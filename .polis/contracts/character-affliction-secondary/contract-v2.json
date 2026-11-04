@@ -1,0 +1,289 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-affliction-secondary/",
+      "src/modules/encounter-session-state/application/execute-character-affliction-secondary.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-secondary.test.ts",
+      "src/modules/encounter-session-state/application/character-affliction-secondary-integration.node.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-attack.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/modules/power-uses/domain/secondary-effect-schedule.ts",
+      "src/modules/power-uses/domain/secondary-effect-schedule.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/affliction/",
+      "src/components/pages/encounter/encounter-affliction-action.tsx",
+      "src/components/pages/encounter/encounter-affliction-action.test.tsx",
+      "src/modules/encounter-state/domain/encounter-state.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-affliction-secondary/",
+      "src/modules/encounter-session-state/application/execute-character-affliction-secondary.test.ts",
+      "src/modules/encounter-session-state/application/character-affliction-secondary-integration.node.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-attack.test.ts",
+      "src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts",
+      "src/modules/power-uses/domain/secondary-effect-schedule.test.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.test.ts",
+      "src/components/pages/encounter/encounter-affliction-action.test.tsx",
+      "src/modules/encounter-state/domain/encounter-state.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical Secondary Effect Affliction rule as an authenticated character-backed encounter action by composing the existing Affliction attack, persisted secondary schedule, and next-turn Affliction resistance resolution without mutating character sheets or accepting unsupported variants.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-SECONDARY-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard, Instant, Close-or-Ranged Affliction powers with one or more Secondary Effect applications and the isolated modifier set allowed by this contract."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-SECONDARY-ISOLATION",
+        "statement": "The ordinary single-target Affliction bridge and its existing route continue to reject Secondary Effect, while the dedicated mode is the only path that can schedule the second occurrence."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-SECONDARY-INITIAL",
+        "statement": "The application validates the active actor, linked character target, Affliction profile, action context, stages, and modifier set before resolving the initial attack and resistance through executePowerAttackWithAffliction."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-SECONDARY-SCHEDULE",
+        "statement": "A hit creates one server-derived Secondary Effect schedule for the end of the attacker's turn in the following round; a miss creates no schedule, and an initial resistance outcome does not suppress the scheduled second Affliction occurrence."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-SECONDARY-DUE",
+        "statement": "The existing advanceEncounterTurn boundary consumes a due Secondary Affliction schedule and resolves only the normal Affliction resistance check, without a second attack check, preserving the target's stages, conditions, session events, and projection."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-SECONDARY-NONSTACKING",
+        "statement": "Pending schedules with the same power, effect, actor, and target identity do not accumulate; a later qualifying hit replaces and postpones the pending occurrence, while different powers, effects, actors, or targets remain independent."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-SECONDARY-AUTHORITY",
+        "statement": "Power rank, modifier, target ownership, defense, attack ability, stages, schedule identity, due turn, resistance, rolls, difficulty, conditions, events, and action consumption are derived or validated on the server."
+      },
+      {
+        "id": "REQ-CHARACTER-AFFLICTION-SECONDARY-COMPATIBILITY",
+        "statement": "Existing ordinary Affliction, Multiattack Affliction, Split Affliction, team actions, turn advancement, conditions, repository, API, and UI behavior remains compatible when Secondary mode is absent, while unsupported Secondary combinations remain unavailable."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-AFFLICTION-SECONDARY-APPLICATION",
+        "statement": "Focused application and schedule tests prove modifier filtering, initial attack outcomes, schedule identity/due turn, non-stacking replacement, action consumption, and character-sheet immutability.",
+        "requirements": [
+          "REQ-CHARACTER-AFFLICTION-SECONDARY-OPTIONS",
+          "REQ-CHARACTER-AFFLICTION-SECONDARY-INITIAL",
+          "REQ-CHARACTER-AFFLICTION-SECONDARY-SCHEDULE",
+          "REQ-CHARACTER-AFFLICTION-SECONDARY-NONSTACKING"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-AFFLICTION-SECONDARY-TURN",
+        "statement": "The integration test proves that a scheduled hit is persisted in EncounterState, consumed at the canonical following turn, applies resistance without another attack, and updates session affliction/conditions through the existing turn boundary.",
+        "requirements": [
+          "REQ-CHARACTER-AFFLICTION-SECONDARY-SCHEDULE",
+          "REQ-CHARACTER-AFFLICTION-SECONDARY-DUE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-AFFLICTION-SECONDARY-BOUNDARY",
+        "statement": "Route, repository, and UI tests prove authenticated actor/target membership, exact mode and field allowlisting, server-side character loading, explicit target selection, scheduled outcome reporting, and persistence of only the returned encounter/session projection.",
+        "requirements": [
+          "REQ-CHARACTER-AFFLICTION-SECONDARY-ISOLATION",
+          "REQ-CHARACTER-AFFLICTION-SECONDARY-AUTHORITY",
+          "REQ-CHARACTER-AFFLICTION-SECONDARY-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SECONDARY-ACTION",
+        "statement": "Exactly one Standard action is consumed for a valid initial Secondary Affliction use; the due occurrence consumes no additional action."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SECONDARY-DUE",
+        "statement": "The schedule due turn is exactly the attacker's next-round turn key and the due resolution is a normal Affliction resistance check without an attack check."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SECONDARY-MISS",
+        "statement": "An initial miss leaves the pending Secondary Effect schedule unchanged and does not create a new occurrence."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SECONDARY-IDENTITY",
+        "statement": "At most one pending schedule exists for each power/effect/actor/target identity; different identities remain independent."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SECONDARY-PERSISTENCE",
+        "statement": "A qualifying initial hit persists the schedule through the EncounterState event projection, and consuming it removes it exactly once."
+      },
+      {
+        "id": "INV-CHARACTER-AFFLICTION-SECONDARY-IMMUTABILITY",
+        "statement": "Character documents remain immutable throughout both the initial and due encounter actions."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SECONDARY-FORGED-DATA",
+        "statement": "A client must not choose or override Affliction effect rank, modifiers, target ownership, target kind, defense, attack ability, schedule identity, due turn, resistance, rolls, difficulty, consequences, action cost, or outcome."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SECONDARY-ROUTING",
+        "statement": "Secondary Effect must not be routed through ordinary single-target, Multiattack, Split, or team Affliction paths."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SECONDARY-STACKING",
+        "statement": "Two pending schedules with the same power, effect, actor, and target identity must not coexist; a later hit replaces and postpones the earlier occurrence."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SECONDARY-TURN",
+        "statement": "The scheduled occurrence must not perform a second attack check, consume a second Standard action, or apply before the end of the attacker's turn in the following round."
+      },
+      {
+        "id": "FORBID-CHARACTER-AFFLICTION-SECONDARY-MUTATION",
+        "statement": "An encounter action must not permanently mutate a character document or silently approximate unsupported rule semantics."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-AFFLICTION-SECONDARY-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and the selected target is a distinct linked character-backed participant in the encounter and session."
+      },
+      {
+        "id": "IN-CHARACTER-AFFLICTION-SECONDARY-SELECTION",
+        "statement": "The action selection identifies one Affliction power/effect with Secondary Effect and an explicit target; the scheduled request carries only server-derived rule data and the target character context required by the existing domain resolver."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-AFFLICTION-SECONDARY-SUMMARY",
+        "statement": "The initial result reports Secondary Affliction mode, actor/power/effect identity, attack and resistance outcome when applicable, target stages/conditions, and the scheduled occurrence identity and due turn when the initial attack hits."
+      },
+      {
+        "id": "OUT-CHARACTER-AFFLICTION-SECONDARY-TURN",
+        "statement": "The advanced encounter projection contains the consumed schedule state and the canonical secondary Affliction resistance consequences in session events/state without exposing client-controlled mechanics."
+      },
+      {
+        "id": "OUT-CHARACTER-AFFLICTION-SECONDARY-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated ordinary, Multiattack, Split, and Secondary Affliction options through the existing Affliction boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-AFFLICTION-SECONDARY-VALIDATION",
+        "statement": "Malformed mode, fields, power, effect, profile, modifier, actor, action context, or target is rejected before any roll, schedule enqueue, or state mutation."
+      },
+      {
+        "id": "FAIL-CHARACTER-AFFLICTION-SECONDARY-TARGET",
+        "statement": "Unknown, self, unlinked, non-character, or non-member targets fail before execution and do not consume an action."
+      },
+      {
+        "id": "FAIL-CHARACTER-AFFLICTION-SECONDARY-MISS",
+        "statement": "An initial miss produces no Affliction resistance consequence and no Secondary Effect schedule."
+      },
+      {
+        "id": "FAIL-CHARACTER-AFFLICTION-SECONDARY-DUE",
+        "statement": "A due Secondary occurrence performs no attack check; Affliction resistance, stages, conditions, and consequences follow the canonical resolver, and the schedule is removed exactly once."
+      },
+      {
+        "id": "FAIL-CHARACTER-AFFLICTION-SECONDARY-UNSUPPORTED",
+        "statement": "Area, Multiattack, Split, Homing, Progressive, Concentration, object, retry, maintenance, and other unsupported combinations fail with a controlled validation error."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "77eeb106636b608cae2f11ce80488beaa7e773cd",
+    "base_tree": "5e7b4bde401ba15d032d5f6d856b241dbcc242ad",
+    "policy_sha256": "7b37f9523aa5dc76d28d0d9d372d44336a89f63180910dcebded1f9f9fc36236",
+    "specification_sha256": "0271d2bdaa05d6d5af0ed40485239f9da6fc7b15d3e502e62317daa3b0aa0bb7"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- 'src/modules/encounter-session-state/application/execute-character-affliction-secondary.test.ts' 'src/modules/encounter-session-state/application/character-affliction-secondary-integration.node.test.ts' 'src/modules/encounter-session-state/application/execute-character-affliction-attack.test.ts' 'src/modules/encounter-session-state/domain/advance-encounter-turn.test.ts' 'src/modules/power-uses/domain/secondary-effect-schedule.test.ts' 'src/app/api/encounters/[encounterId]/affliction/route.test.ts' 'src/components/pages/encounter/encounter-affliction-action.test.tsx' 'src/modules/encounter-state/domain/encounter-state.test.ts'"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-affliction-secondary.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executeCharacterAfflictionSecondary') \u0026\u0026 s.includes('executeSecondaryPowerAttackAffliction')) process.exit(0); console.error('CHARACTER_AFFLICTION_SECONDARY_BRIDGE_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_AFFLICTION_SECONDARY_BRIDGE_MISSING"
+    ]
+  }
+}

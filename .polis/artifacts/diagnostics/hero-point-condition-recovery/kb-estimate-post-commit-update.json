@@ -1,0 +1,54 @@
+{
+  "id": "midnight-engine-coverage-estimate-2026-09-29",
+  "summary": "Estimativa de trabalho: 60–75% dos comportamentos mecanicamente automatizáveis ainda faltam ou estão parciais; a faixa é qualitativa, não uma medição exaustiva.",
+  "content": "# Estimativa preliminar de cobertura do motor M&M\n\n## Estimativa de trabalho\n\nA estimativa atual é que cerca de 60–75% dos comportamentos do Deluxe Hero’s Handbook que cabem ao motor decidir ou executar ainda estão ausentes ou só parcialmente cobertos. Em termos complementares, aproximadamente 25–40% estariam cobertos de ponta a ponta. Esta faixa serve para planejamento e não deve ser apresentada como percentual medido.\n\n## Denominador\n\nConsidera regras executáveis e interações mecânicas dos capítulos 1–8 e as partes do capítulo 9 que podem ser automatizadas com segurança. Exclui ambientação, conselhos de mestragem e adjudicações narrativas que devem permanecer com o GM. Não usa páginas como peso: um capítulo de opções com poucas rotas integradas pode ocupar mais páginas do que uma regra básica já bem executada.\n\n## Evidências que sustentam a faixa\n\n- O motor possui fundações reais para testes, ataques e resistências, condições, recuperação, perícias, partes da construção de personagem, ações e encontro; portanto a cobertura não é próxima de zero.\n- Desde a estimativa, o commit `8e64cdd3f80b7e23fb4033099b28abafb0572a45` integrou recuperação de condições com Hero Point no Encontro, da regra de domínio à autorização, persistência, paridade local e interface. É uma fatia específica; como o denominador ainda não foi atomizado, a faixa ampla de trabalho não foi recalculada.\n- O catálogo lista 74 vantagens, mas a auditoria só localizou explicitamente um subconjunto pequeno com comportamento operacional: Teamwork, Defensive Roll, Equipment, Sidekick/Capanga, Improved Smash e Evasão nos fluxos de Dano em Área e Nulificar em Área. Essa enumeração é evidência de cobertura encontrada, não prova exaustiva de ausência das demais.\n- A camada de poderes contém modelos e resolutores selecionados. O Handbook lista 40 efeitos, 38 extras e 22 falhas; a presença no catálogo/modelo não prova que custos, elegibilidade, resistências, interação temporal e runtime de cada combinação estejam completos. Dynamic Alternate Effects, countering e geometria geral 3D seguem como gaps identificados.\n- Equipamentos, veículos, ações de encontro e algumas ferramentas de GM têm fatias funcionais; uso amplo de Devices, Construct, Headquarters, armas/armaduras/munição, colisões, estados de campanha e ferramentas de GM não está completo.\n\n## Limites e confiança\n\nA auditoria é qualitativa e capítulo a capítulo, sem inventário atomizado de cada regra nem pesos uniformes por comportamento. “Parcial” agrupa casos muito diferentes e a enumeração de vantagens é explicitamente não exaustiva. A confiança é baixa a moderada; a faixa pode mudar após o mapa regra por regra.\n\n## Como tornar a estimativa mensurável\n\nPara reestimar, decompor cada regra aplicável do PDF em comportamentos observáveis, registrar página e fonte, classificar cada um como completo ponta a ponta, parcial, ausente ou adjudicação do GM, e justificar exclusões. Contar o estado de cobertura por comportamento, sem tratar presença em catálogo como implementação. Só então publicar um percentual com denominador reproduzível.",
+  "references": [
+    "records/midnight-deluxe-handbook-gap-audit-2026-09-27.md",
+    "records/00-estado-atual-midnight.md",
+    "records/02-mapa-de-cobertura-atual.md",
+    "records/03-gaps-economia-vantagens-e-avanco.md",
+    "records/04-gaps-combate-condicoes-e-recursos-de-sessao.md",
+    "records/05-gaps-poderes-limites-e-resolucao.md",
+    "records/advantage-evasion-area-dodge-runtime.md",
+    "records/power-attack-maneuver-runtime.md",
+    "records/hero-point-condition-recovery-runtime.md"
+  ],
+  "sources": [
+    "https://drive.google.com/file/d/1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0/view?usp=drive_link",
+    "project:record:midnight-deluxe-handbook-gap-audit-2026-09-27",
+    "project:commit:6b15f44475c8a27f0b964644b0f30adc26d07626",
+    "project:src/modules/advantages/catalog.ts",
+    "project:src/modules/powers/domain/types.ts",
+    "project:src/modules/powers/domain/power-validation.ts",
+    "project:commit:8e64cdd3f80b7e23fb4033099b28abafb0572a45",
+    "project:.polis/artifacts/contracts/sha256-6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d.json",
+    "project:.polis/artifacts/plans/sha256-701d58050b8a0c8de4051b0709aab268037093ccdf46af4425cc2ada8dcff0d9.json",
+    "project:.polis/artifacts/proofs/sha256-6ecb1c23c1038ffa930579f171e6a1ec1fddc0ee1e9885ce56be6a6d821ec0f4.patch",
+    "project:.polis/artifacts/diagnostics/hero-point-condition-recovery/test.complete.log"
+  ],
+  "verified_at": "2026-09-29 09:20:32 UTC",
+  "provenance": [
+    {
+      "origin": "agent",
+      "actor": "Codex",
+      "source": "project:commit:8e64cdd3f80b7e23fb4033099b28abafb0572a45",
+      "captured_at": "2026-09-29 09:20:32 UTC",
+      "note": "Reconciliada a estimativa qualitativa com o fluxo E2E de recuperação de condições por Hero Point, sem recalcular o percentual sem denominador atomizado."
+    },
+    {
+      "origin": "tool",
+      "actor": "POLIS",
+      "source": "project:.polis/artifacts/contracts/sha256-6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d.json",
+      "captured_at": "2026-09-29 09:20:32 UTC",
+      "note": "Plano e prova RED retidos; test.complete, lint, typecheck e build passaram. A faixa de cobertura permanece hipótese de baixa a moderada confiança."
+    }
+  ],
+  "history": [
+    {
+      "change": "Estimativa qualitativa reconciliada com recuperação de condições por Hero Point.",
+      "changed_at": "2026-09-29 09:20:32 UTC",
+      "reason": "Registrar a nova fatia integrada sem declarar precisão que o denominador não permite.",
+      "version": 1
+    }
+  ]
+}

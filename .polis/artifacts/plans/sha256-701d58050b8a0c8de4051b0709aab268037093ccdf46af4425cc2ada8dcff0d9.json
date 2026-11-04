@@ -1,0 +1,392 @@
+{
+  "schema_version": 1,
+  "change_contract_sha256": "6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d",
+  "git_object_format": "sha1",
+  "base_commit": "03a4def95994213b6180300f06689059a2d41f88",
+  "base_tree": "7bce086a59f365c5dc7934bfa2ffc71964e7d0db",
+  "strategy": "red_green",
+  "steps": [
+    {
+      "id": "PLAN-001",
+      "kind": "test",
+      "objective": "Add or update tests for AC-CANONICAL-OUTCOMES",
+      "requirements": [
+        "REQ-CANONICAL-RECOVERY",
+        "REQ-OWNER-AND-TIMING"
+      ],
+      "acceptance_criteria": [
+        "AC-CANONICAL-OUTCOMES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx"
+      ]
+    },
+    {
+      "id": "PLAN-002",
+      "kind": "test",
+      "objective": "Add or update tests for AC-AUTHENTICATED-PERSISTENCE",
+      "requirements": [
+        "REQ-TRANSACTIONAL-SESSION",
+        "REQ-VALIDATION-AND-DELIVERY"
+      ],
+      "acceptance_criteria": [
+        "AC-AUTHENTICATED-PERSISTENCE"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-001"
+      ]
+    },
+    {
+      "id": "PLAN-003",
+      "kind": "test",
+      "objective": "Add or update tests for AC-LOCAL-PARITY",
+      "requirements": [
+        "REQ-LOCAL-PARITY"
+      ],
+      "acceptance_criteria": [
+        "AC-LOCAL-PARITY"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-002"
+      ]
+    },
+    {
+      "id": "PLAN-004",
+      "kind": "test",
+      "objective": "Add or update tests for AC-LIVE-UI",
+      "requirements": [
+        "REQ-USER-FLOW"
+      ],
+      "acceptance_criteria": [
+        "AC-LIVE-UI"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-003"
+      ]
+    },
+    {
+      "id": "PLAN-005",
+      "kind": "test",
+      "objective": "Add or update tests for AC-POLIS-GATES",
+      "requirements": [
+        "REQ-VALIDATION-AND-DELIVERY"
+      ],
+      "acceptance_criteria": [
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-004"
+      ]
+    },
+    {
+      "id": "PLAN-006",
+      "kind": "proof",
+      "objective": "Capture the contract's Red regression proof",
+      "depends_on": [
+        "PLAN-005"
+      ],
+      "contract_proofs": [
+        "regression"
+      ]
+    },
+    {
+      "id": "PLAN-007",
+      "kind": "implementation",
+      "objective": "Implement REQ-CANONICAL-RECOVERY",
+      "requirements": [
+        "REQ-CANONICAL-RECOVERY"
+      ],
+      "acceptance_criteria": [
+        "AC-CANONICAL-OUTCOMES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.ts",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-006"
+      ]
+    },
+    {
+      "id": "PLAN-008",
+      "kind": "implementation",
+      "objective": "Implement REQ-OWNER-AND-TIMING",
+      "requirements": [
+        "REQ-OWNER-AND-TIMING"
+      ],
+      "acceptance_criteria": [
+        "AC-CANONICAL-OUTCOMES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.ts",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-007"
+      ]
+    },
+    {
+      "id": "PLAN-009",
+      "kind": "implementation",
+      "objective": "Implement REQ-TRANSACTIONAL-SESSION",
+      "requirements": [
+        "REQ-TRANSACTIONAL-SESSION"
+      ],
+      "acceptance_criteria": [
+        "AC-AUTHENTICATED-PERSISTENCE"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.ts",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-008"
+      ]
+    },
+    {
+      "id": "PLAN-010",
+      "kind": "implementation",
+      "objective": "Implement REQ-LOCAL-PARITY",
+      "requirements": [
+        "REQ-LOCAL-PARITY"
+      ],
+      "acceptance_criteria": [
+        "AC-LOCAL-PARITY"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.ts",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-009"
+      ]
+    },
+    {
+      "id": "PLAN-011",
+      "kind": "implementation",
+      "objective": "Implement REQ-USER-FLOW",
+      "requirements": [
+        "REQ-USER-FLOW"
+      ],
+      "acceptance_criteria": [
+        "AC-LIVE-UI"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.ts",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-010"
+      ]
+    },
+    {
+      "id": "PLAN-012",
+      "kind": "implementation",
+      "objective": "Implement REQ-VALIDATION-AND-DELIVERY",
+      "requirements": [
+        "REQ-VALIDATION-AND-DELIVERY"
+      ],
+      "acceptance_criteria": [
+        "AC-AUTHENTICATED-PERSISTENCE",
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/hero-point-condition-recovery/",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.ts",
+        "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+        "src/modules/hero-point-uses/index.ts",
+        "src/modules/hero-point-uses/index.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.tsx",
+        "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx",
+        "src/components/pages/encounter/index.ts"
+      ],
+      "depends_on": [
+        "PLAN-011"
+      ]
+    },
+    {
+      "id": "PLAN-013",
+      "kind": "validation",
+      "objective": "Run the locked proof commands and enabled Project Policy gates",
+      "depends_on": [
+        "PLAN-012"
+      ],
+      "contract_proofs": [
+        "regression",
+        "behavior",
+        "affected"
+      ],
+      "project_gates": [
+        "test.complete",
+        "lint",
+        "typecheck",
+        "build"
+      ]
+    }
+  ]
+}

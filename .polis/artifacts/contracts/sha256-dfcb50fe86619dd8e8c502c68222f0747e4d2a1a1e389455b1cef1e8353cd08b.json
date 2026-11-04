@@ -1,0 +1,321 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-session-state/application/execute-stand-up.ts",
+      "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-stand-up-action.tsx",
+      "src/components/pages/encounter/encounter-stand-up-action.test.tsx",
+      "src/components/pages/encounter/index.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/encounter-session-state/application/execute-stand-up.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-stand-up-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement the complete standing-up-from-prone combat action, including the canonical Acrobatics option and Instant Up advantage, across domain, encounter persistence, authenticated API, local repository, and interface.",
+    "requirements": [
+      {
+        "id": "REQ-CANON",
+        "statement": "Follow the exact Deluxe Hero's Handbook: standing from prone normally uses a move action; a trained character may instead stand as a free action with an Acrobatics DC 20 check; the Instant Up advantage allows standing as a free action without a check. The advantage is listed on printed page 138; use the Handbook's Stand action entry for the baseline action/check."
+      },
+      {
+        "id": "REQ-PRONE",
+        "statement": "Recognize the existing canonical prone aliases caido and prone as the same prone state. A successful stand removes all active instances of those aliases for the participant; no standing option is available when the participant is not prone."
+      },
+      {
+        "id": "REQ-CHECK",
+        "statement": "The Acrobatics free-action path uses the server-side character skill resolver with the encounter-frozen Agility and trained ACRO skill snapshot against DC 20. Success removes prone without spending the move action. Failure leaves the encounter and session unchanged and returns the check result; the character may still use the normal move-action path."
+      },
+      {
+        "id": "REQ-INSTANT-UP",
+        "statement": "Instant Up is derived from the character's server-resolved advantage at encounter creation and frozen in the encounter participant profile. Only that snapshot authorizes the no-check free-action path; client-supplied eligibility is rejected. Legacy encounters without the optional snapshot remain readable and do not gain Instant Up implicitly."
+      },
+      {
+        "id": "REQ-MOVE-ACTION",
+        "statement": "The normal Stand path requires a started encounter, the active character participant, a prone condition, and an available move action. Spend the move action and remove prone together; on any rejection, neither encounter nor session is partially changed."
+      },
+      {
+        "id": "REQ-ATOMIC",
+        "statement": "The authenticated Firestore event route and local encounter repository apply the same three methods and persist encounter action budget plus SessionState condition changes atomically. Objects, non-active participants, malformed modes, untrained/missing Acrobatics snapshots, and ineligible Instant Up requests are rejected without mutation."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "During the active participant's turn, expose only valid standing options for a prone participant: move action for everyone, Acrobatics free check only with a trained snapshot, and no-check free stand only with Instant Up. Show check result and errors through the existing encounter action flow."
+      },
+      {
+        "id": "REQ-COMPAT",
+        "statement": "Add optional encounter participant snapshot fields with validation and deep cloning. Previously persisted encounters lacking the fields remain readable without a database migration."
+      },
+      {
+        "id": "REQ-POLIS",
+        "statement": "Lock this contract against the current committed Project Policy, capture a RED proof for the new stand-up use case, run configured POLIS gates on the committed implementation, retain every POLIS artifact under .polis/artifacts/, and do not build the consumable POLIS package."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-STAND-MOVE",
+        "statement": "A prone active character without Instant Up can stand by spending exactly one move action; all prone aliases are removed in the same persisted update.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-PRONE",
+          "REQ-MOVE-ACTION",
+          "REQ-ATOMIC"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ACROBATICS",
+        "statement": "A character with trained Acrobacia can roll a server-owned check against DC 20 as a free action. Success stands without spending move; failure preserves prone and all state, returns the check, and still permits a later move-action stand.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-CHECK",
+          "REQ-ATOMIC"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-INSTANT-UP",
+        "statement": "A character with the server-snapshotted Instant Up advantage stands as a free action without rolling; a forged client eligibility value or an ineligible profile is rejected.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-INSTANT-UP",
+          "REQ-ATOMIC"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-INVALID",
+        "statement": "Non-prone, object, inactive-turn, missing-session, exhausted-move, malformed, and unsupported legacy profile requests do not partially mutate state.",
+        "requirements": [
+          "REQ-PRONE",
+          "REQ-MOVE-ACTION",
+          "REQ-ATOMIC",
+          "REQ-COMPAT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FULL-STACK",
+        "statement": "The authenticated API, local repository, encounter snapshots, frontend options/results, and persistence share the same validated behavior; older encounter data remains readable.",
+        "requirements": [
+          "REQ-ATOMIC",
+          "REQ-UI",
+          "REQ-COMPAT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS",
+        "statement": "All configured applicable POLIS gates pass on the final commit, POLIS artifacts remain in the repository, and no consumable package is built.",
+        "requirements": [
+          "REQ-POLIS"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ELIGIBILITY",
+        "statement": "Instant Up eligibility and trained Acrobatics are derived from the server-resolved character sheet and frozen encounter snapshot, never from request fields."
+      },
+      {
+        "id": "INV-ATOMIC",
+        "statement": "A successful move-action stand cannot spend an action without clearing prone, and cannot clear prone without spending the move action."
+      },
+      {
+        "id": "INV-CHECK-FAILURE",
+        "statement": "A failed free Acrobatics check changes neither SessionState nor the move-action balance."
+      },
+      {
+        "id": "INV-ALIASES",
+        "statement": "caido and prone are treated as aliases of one condition when determining whether the action is available and clearing the condition."
+      },
+      {
+        "id": "INV-LEGACY",
+        "statement": "Legacy encounters without new optional profile fields remain valid; they retain normal move stand and cannot claim unsupported free options."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-FORGED",
+        "statement": "The client grants Instant Up or trained Acrobatics by supplying eligibility or skill values."
+      },
+      {
+        "id": "FORBID-PARTIAL",
+        "statement": "Move action is spent without a matching prone removal, or prone is removed without the required move action."
+      },
+      {
+        "id": "FORBID-FAILED-CHECK",
+        "statement": "A failed DC 20 Acrobatics attempt removes prone or consumes the move action."
+      },
+      {
+        "id": "FORBID-OBJECT",
+        "statement": "An inanimate object participant can stand up from prone."
+      },
+      {
+        "id": "FORBID-LEGACY",
+        "statement": "A legacy participant with no verified profile is treated as if it owns Instant Up or trained Acrobatics."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ACTOR",
+        "statement": "An active character participant with a SessionState that records caido or prone."
+      },
+      {
+        "id": "IN-METHOD",
+        "statement": "One of move, acrobatics, or instant-up, selected from options authorized by the server-resolved encounter profile."
+      },
+      {
+        "id": "IN-ROLL",
+        "statement": "A server-owned d20 for the trained Acrobatics DC 20 free-action attempt; no client roll input."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-STOOD",
+        "statement": "A persisted session without prone aliases; move balance changes only for the move method, with an outcome summary returned to the UI."
+      },
+      {
+        "id": "OUT-FAILED-CHECK",
+        "statement": "A failed Acrobatics check summary with the prone condition and all encounter/session state unchanged."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-AUTH",
+        "statement": "Unauthenticated requests return 401; callers controlling another participant or acting out of turn receive 403."
+      },
+      {
+        "id": "FAIL-MALFORMED",
+        "statement": "Unknown fields or a malformed stand method return 400."
+      },
+      {
+        "id": "FAIL-STATE",
+        "statement": "Not prone, unavailable session, object target, inactive participant, exhausted move action, or unsupported advantage/skill snapshot returns a conflict with no partial write."
+      },
+      {
+        "id": "FAIL-CHECK",
+        "statement": "A failed Acrobatics check is a valid completed attempt: return its resolution and preserve all state so the move action remains available."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "acace51dc5c840e1a26076950864b273ea07f3ca",
+    "base_tree": "114d8b1f21d7c1f449c2257228eda40763d15237",
+    "policy_sha256": "f9f5706a6144f865624537222e714229c1cdddf9b9b157602c3b64ac8f5210b8",
+    "specification_sha256": "29b13e2c66a628b5d69be0d8e56809457287325bc1a25fe62a8cf761f2265d0d"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');if(!fs.existsSync('src/modules/encounter-session-state/application/execute-stand-up.test.ts')) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.test!=='vitest run'||p.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||p.scripts?.build!=='next build')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- --run src/modules/encounter-session-state/application/execute-stand-up.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "execute-stand-up"
+    ]
+  }
+}

@@ -1,0 +1,296 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-perception-planar/",
+      "src/modules/power-uses/domain/execute-power-nullify.ts",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-perception-planar/",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Implement the canonical Shape Perception option of the Area modifier for character-backed ranged Nullify in the encounter flow. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines this shape as working on targets able to perceive the target point with a particular sense chosen when the extra is applied; targets receive Dodge resistance and a successful Dodge suffers no effect. The current application has no authoritative senses, concealment, cover, or three-dimensional model, so this slice must use an explicit per-target perception evidence boundary and must not infer perception from planar positions.",
+    "requirements": [
+      {
+        "id": "REQ-PERCEPTION-SHAPE-CONFIGURATION",
+        "statement": "The authorized Area modifier accepts the persisted areaShape value perception alongside burst, line, cone, cylinder, and cloud. The power builder exposes and persists the choice through modifier options without changing Area cost, and legacy absent areaShape continues to resolve to burst."
+      },
+      {
+        "id": "REQ-PERCEPTION-SENSE-CONFIGURATION",
+        "statement": "A persisted perception Area configuration must declare a non-empty perceptionSense string. The server derives and returns that configured sense, rejects a perception shape without it, and does not invent or normalize an unmodeled catalog of senses."
+      },
+      {
+        "id": "REQ-PERCEPTION-EVIDENCE",
+        "statement": "A perception geometry request contains exactly shape perception, a safe integer origin, and a non-empty list of per-target evidence records. Each record contains exactly targetId, sense, and targetPointPerceived true; the server requires unique evidence ids, exact equality with the submitted target ids, and an exact sense match with the authorized Area configuration."
+      },
+      {
+        "id": "REQ-PERCEPTION-RANGED-PLACEMENT",
+        "statement": "The perception Area origin uses the existing ranged short-distance validation derived from the Nullify effect rank and the actor's authorized persisted position. Perception has no planar radius, direction, width, length, height, elevation, or client-provided dimensions."
+      },
+      {
+        "id": "REQ-PERCEPTION-TARGET-AUTHORITY",
+        "statement": "Perception target ids are a subset of the server-derived linked character roster with compatible non-innate target effects. The server validates participant membership, session kind, linked sheet ownership, descriptor compatibility, and selected target effects; client evidence cannot add arbitrary participants or replace the roster. Unlike positional shapes, perception does not require target positions and does not infer ability to perceive from their presence or absence."
+      },
+      {
+        "id": "REQ-PERCEPTION-DODGE",
+        "statement": "A selected perception target receives the existing Area Dodge check at DC 10 plus the Nullify effect rank. A successful Dodge produces no effect and skips the normal Nullify resistance/opposition check for that target; a failed Dodge proceeds to the existing shared power check and individual opposition."
+      },
+      {
+        "id": "REQ-PERCEPTION-ACTION-RESOLUTION",
+        "statement": "A valid character-backed perception Area activation consumes one standard action, performs the existing shared Nullify power check, resolves selected targets independently, returns Dodge and target outcomes, and leaves character sheets immutable."
+      },
+      {
+        "id": "REQ-PERCEPTION-SUMMARY",
+        "statement": "Options and activation summaries expose perception shape, configured sense, origin, and ranged short-distance metadata. They do not expose a fabricated radius or Area distance rank for a shape that has no geometric dimension."
+      },
+      {
+        "id": "REQ-PERCEPTION-STRICT-FAILURE",
+        "statement": "Malformed or unsupported perception shape, missing sense, invalid origin, duplicate or mismatched evidence, false targetPointPerceived, unsupported geometry fields, ineligible target, missing linked sheet, or sense mismatch fails before rolls, action consumption, or persistence."
+      },
+      {
+        "id": "REQ-PERCEPTION-COMPATIBILITY",
+        "statement": "Existing Burst, Line, Cone, Cylinder, Cloud, manual selection, Area cost, ranged and instant Nullify profile restrictions, target validation, standard action handling, strict API parsing, Dodge half-rank semantics for positional geometry, persistence, and character immutability remain compatible."
+      },
+      {
+        "id": "REQ-PERCEPTION-BOUNDARY",
+        "statement": "This slice implements Shape Perception only. It does not claim Range Perception, its no-Dodge rule, cover/concealment selection, automatic line-of-sight or concealment resolution, blind/deaf/sensory conditions, a complete sense model, Shapeable, height/volume 3D, or movement collision."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-PERCEPTION-ENGINE",
+        "statement": "Power-use tests prove the perception selection mode validates explicit selected ids, applies Dodge, returns unaffected with no counter when Dodge succeeds, performs normal opposition when Dodge fails, consumes the standard action exactly once, and preserves positional geometry half-rank behavior.",
+        "requirements": [
+          "REQ-PERCEPTION-DODGE",
+          "REQ-PERCEPTION-ACTION-RESOLUTION",
+          "REQ-PERCEPTION-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERCEPTION-APPLICATION",
+        "statement": "Application tests prove perception shape and sense configuration, explicit evidence normalization, subset selection from the eligible server roster, target-position independence, exact sense matching, no fabricated dimensions, rejection before rolls/action for malformed evidence, and unchanged legacy shapes.",
+        "requirements": [
+          "REQ-PERCEPTION-SENSE-CONFIGURATION",
+          "REQ-PERCEPTION-EVIDENCE",
+          "REQ-PERCEPTION-RANGED-PLACEMENT",
+          "REQ-PERCEPTION-TARGET-AUTHORITY",
+          "REQ-PERCEPTION-STRICT-FAILURE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERCEPTION-API",
+        "statement": "Route tests prove strict perception geometry parsing with evidence, rejection of direction, radius, height, elevation, range, roll, result, schedule, and arbitrary evidence fields, and server-side linked-sheet loading before the canonical application boundary.",
+        "requirements": [
+          "REQ-PERCEPTION-EVIDENCE",
+          "REQ-PERCEPTION-TARGET-AUTHORITY",
+          "REQ-PERCEPTION-STRICT-FAILURE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERCEPTION-UI",
+        "statement": "UI and modifier-builder tests prove Perception selection, persisted sense configuration, origin controls, target selection without target-position requirements, canonical Shape Perception messaging, unchanged Area cost, and absence of client-side roll, dimension, or outcome authority.",
+        "requirements": [
+          "REQ-PERCEPTION-SHAPE-CONFIGURATION",
+          "REQ-PERCEPTION-SENSE-CONFIGURATION",
+          "REQ-PERCEPTION-SUMMARY",
+          "REQ-PERCEPTION-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERCEPTION-COMPATIBILITY",
+        "statement": "Focused and full test suites prove Burst, Line, Cone, Cylinder, Cloud, manual selection, existing Area Dodge half-rank behavior, strict profile restrictions, type safety, lint, build, formatting, and diff checks remain valid.",
+        "requirements": [
+          "REQ-PERCEPTION-ACTION-RESOLUTION",
+          "REQ-PERCEPTION-COMPATIBILITY",
+          "REQ-PERCEPTION-BOUNDARY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-PERCEPTION-SENSE-MATCH",
+        "statement": "Every accepted perception evidence record has a non-empty sense equal to the server-derived configured perceptionSense for the selected Area power."
+      },
+      {
+        "id": "INV-PERCEPTION-EXPLICIT-TARGETS",
+        "statement": "Perception selection is exactly the unique submitted target set after server authorization and evidence validation; it is never inferred from target coordinates."
+      },
+      {
+        "id": "INV-PERCEPTION-DODGE-NO-EFFECT",
+        "statement": "A successful perception Area Dodge has outcome unaffected, no target resistance value, no opposition counter, and no character mutation."
+      },
+      {
+        "id": "INV-PERCEPTION-DODGE-FAILURE",
+        "statement": "A failed perception Area Dodge preserves the full configured effect rank for the existing Nullify opposition rather than halving it."
+      },
+      {
+        "id": "INV-PERCEPTION-NO-FABRICATED-GEOMETRY",
+        "statement": "Perception summaries and requests never represent radius, direction, width, length, height, elevation, or a planar membership calculation."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-PERCEPTION-CLIENT-AUTHORITY",
+        "statement": "The client cannot provide effect rank, sense configuration, target defense, target resistance, power check, Dodge result, opposition result, target positions, or geometric dimensions."
+      },
+      {
+        "id": "FORBID-PERCEPTION-POSITION-INFERENCE",
+        "statement": "A target cannot be included or excluded from Shape Perception solely because its planar position is present, missing, inside a radius, or blocked by the positional line-of-effect model."
+      },
+      {
+        "id": "FORBID-PERCEPTION-RANGE-CONFLATION",
+        "statement": "Shape Perception cannot be represented as Range Perception: it keeps the current ranged Nullify profile and Dodge behavior, and does not implement Range Perception's no-Dodge, cover, or concealment mode."
+      },
+      {
+        "id": "FORBID-PERCEPTION-UNMODELED-SENSES",
+        "statement": "The implementation cannot claim a complete catalog or automatic state of visual, auditory, mental, concealment, blind, deaf, unaware, cover, or line-of-sight rules absent from the current encounter model."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-PERCEPTION-POWER",
+        "statement": "The authorized actor power contains a character-backed Nullify effect with only the Area modifier, instant duration, distance range, and a positive persisted Area application count with areaShape perception and non-empty perceptionSense."
+      },
+      {
+        "id": "IN-PERCEPTION-GEOMETRY",
+        "statement": "Perception geometry contains exactly shape perception, a safe integer origin, and explicit per-target evidence records; no direction or dimensions are supplied."
+      },
+      {
+        "id": "IN-PERCEPTION-TARGETS",
+        "statement": "Submitted target records contain only participant, power, and effect identifiers. Linked characters, compatibility, defenses, the selected set, rolls, and outcomes are resolved or validated server-side."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PERCEPTION-OPTIONS",
+        "statement": "Area options expose perception shape, configured sense, ranged short distance, and no fabricated planar dimension metadata."
+      },
+      {
+        "id": "OUT-PERCEPTION-SUMMARY",
+        "statement": "The activation summary exposes perception shape, configured sense, origin, ranged short-distance metadata, shared power check, per-target Dodge result when applicable, and existing target outcomes."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-PERCEPTION-EVIDENCE",
+        "statement": "Missing, duplicated, mismatched, false, malformed, or differently sensed evidence is rejected before any roll, action consumption, or persistence."
+      },
+      {
+        "id": "FAIL-PERCEPTION-AUTHORIZATION",
+        "statement": "A target outside the active encounter/session, without an authorized linked character, with an innate effect, or with incompatible descriptors is rejected before resolution."
+      },
+      {
+        "id": "FAIL-PERCEPTION-CONFIGURATION",
+        "statement": "A persisted perception shape without a valid configured sense or with unsupported profile modifiers is not listed as an executable action and fails closed if directly invoked."
+      }
+    ]
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/power-uses/domain/execute-power-nullify.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/app/api/encounters/[encounterId]/nullify-area/route.ts','src/components/pages/encounter/encounter-nullify-area-action.tsx','src/modules/powers/ui/effect-modifier-manager.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); if (s.includes('selectionMode === \"perception\"') && s.includes('targetPointPerceived') && s.includes('perceptionSense') && s.includes('shape: \"perception\"')) process.exit(0); console.error('ENCOUNTER_AREA_PERCEPTION_PLANAR_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_AREA_PERCEPTION_PLANAR_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

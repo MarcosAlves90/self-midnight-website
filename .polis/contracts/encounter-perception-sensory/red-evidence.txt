@@ -1,0 +1,3 @@
+RED fixture for the perception sensory contract. This file is intentionally
+untracked and does not contain the implementation sentinel; capture-red must
+still observe the baseline regression oracle failing before production work.

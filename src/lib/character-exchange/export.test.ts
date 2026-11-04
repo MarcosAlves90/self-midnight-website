@@ -96,6 +96,14 @@ const fixtureCharacter: CharacterDocument = {
       }],
     },
   ],
+  advantages: [
+    {
+      id: "advantage-source",
+      advantageId: "ataque_corpo_a_corpo",
+      ranks: 2,
+      notes: "Aplicado a golpes corpo a corpo.",
+    },
+  ],
   status: { powerLevel: 10, extraPoints: 2, condition: "saudavel" },
   defenses: { aparar: 3, esquiva: 4, fortitude: 5, resistencia: 6, vontade: 7 },
   customDescriptors: ["Amazonas"],
@@ -137,6 +145,14 @@ describe("character pack export", () => {
     expect(pack.characters[0].status).toEqual({ powerLevel: 10, extraPoints: 2, condition: "saudavel" });
     expect(pack.characters[0].defenses).toEqual({ aparar: 3, esquiva: 4, fortitude: 5, resistencia: 6, vontade: 7 });
     expect(pack.characters[0].customDescriptors).toEqual(["Amazonas"]);
+    expect(pack.characters[0].advantages).toEqual([
+      {
+        id: "advantage-source",
+        advantageId: "ataque_corpo_a_corpo",
+        ranks: 2,
+        notes: "Aplicado a golpes corpo a corpo.",
+      },
+    ]);
   });
 
   it("includes only ancestors for an individual export and all folders for a batch", () => {
@@ -197,7 +213,7 @@ describe("character pack export", () => {
     const source = serializeCharacterPack(exportCharacterPack({ characters: [fixtureCharacter], folders: [] }));
 
     expect(source).toContain('"format": "midnight.character-pack"');
-    expect(source).toContain("\n  \"version\": 1");
+    expect(source).toContain("\n  \"version\": 2");
     expect(source.endsWith("\n")).toBe(true);
     expect(() => JSON.parse(source)).not.toThrow();
   });
@@ -217,5 +233,6 @@ describe("character pack export", () => {
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) throw new Error("expected no-image export to be importable");
     expect(result.plan.characters[0].data.identity.profileImage).toBeUndefined();
+    expect(result.plan.characters[0].data.advantages).toEqual(fixtureCharacter.advantages);
   });
 });

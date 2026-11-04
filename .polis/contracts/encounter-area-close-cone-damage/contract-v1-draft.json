@@ -1,0 +1,262 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-close-cone-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.ts",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/power-uses/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-close-cone-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose a character-backed Close Cone Damage Area flow using the immutable Google Drive Mutants & Masterminds Deluxe Hero's Handbook PDF as the canonical rules source. The PDF defines Cone Area as a 60-foot length, width, and height at distance rank 1, halves final height on a level surface, and defines Close Area as originating from the user while not affecting the user. This contract implements only the existing integer x/y planar encounter model and does not claim the complete Area catalog.",
+    "requirements": [
+      {
+        "id": "REQ-DAMAGE-CLOSE-CONE-PROFILE",
+        "statement": "The character-backed Close Cone Damage option is exposed only for Damage with standard action, instantaneous duration, Close effect range, exactly one Area application, Cone shape, and no unsupported modifier combination. Existing single-target, Close Burst, Ranged Burst, Range Perception Burst, Secondary, Split and Multiattack options remain available through their current flows."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-CONE-GEOMETRY",
+        "statement": "The authenticated activation declares only a non-zero safe-integer planar direction. The server derives the origin from the active actor's persisted position and derives the one-application Cone length and width as 60 feet. The client cannot choose or override origin, dimensions, area rank or actor position."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-CONE-SELECTION",
+        "statement": "The server derives the complete character-backed non-object roster in deterministic initiative order, validates every required persisted x/y position and selects participants whose persisted point lies inside or on the inclusive planar Cone boundary. The actor is excluded by Close Area semantics and no client target list or selection is authoritative."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-CONE-RESISTANCE",
+        "statement": "Each selected participant receives exactly one conventional Area Dodge resistance against DC 10 plus effect rank, followed by one normal Damage Toughness resistance using the effective rank and existing impervious, penetrating and consequence rules. A successful Dodge halves the Damage rank with a minimum of one; no attack check is executed."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-CONE-ACTION",
+        "statement": "A valid Close Cone Damage activation consumes exactly one standard action, resolves selected participants in initiative order, persists the existing encounter/session projections and does not consume an additional action for multiple targets."
+      },
+      {
+        "id": "REQ-DAMAGE-CLOSE-CONE-FULL-STACK",
+        "statement": "Local and Firebase repository boundaries transport the distinct Close Cone option and exact direction input, the authenticated route derives the actor and target character sheets inside its transaction, and the encounter UI exposes only direction declaration and renders the server summary. No client geometry, target selection, roll or consequence is trusted."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DAMAGE-CLOSE-CONE-DOMAIN",
+        "statement": "Power-use and application tests prove Cone profile validation, server-derived actor origin, 60-foot length and width, inclusive Cone membership, actor exclusion, Dodge before Toughness, halved rank with minimum one, deterministic initiative order, one action and persisted consequences. Existing Burst behavior remains compatible.",
+        "requirements": [
+          "REQ-DAMAGE-CLOSE-CONE-PROFILE",
+          "REQ-DAMAGE-CLOSE-CONE-GEOMETRY",
+          "REQ-DAMAGE-CLOSE-CONE-SELECTION",
+          "REQ-DAMAGE-CLOSE-CONE-RESISTANCE",
+          "REQ-DAMAGE-CLOSE-CONE-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-CLOSE-CONE-BOUNDARY",
+        "statement": "Route and repository tests prove strict Close Cone input, rejection of forged origin, dimensions, target IDs, positions, rolls and results, server-side character loading for the derived roster and transactional dispatch.",
+        "requirements": [
+          "REQ-DAMAGE-CLOSE-CONE-GEOMETRY",
+          "REQ-DAMAGE-CLOSE-CONE-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE-CLOSE-CONE-UI",
+        "statement": "Encounter component tests prove the distinct Close Cone controls send only the contracted mode and direction, display derived 60-foot planar dimensions, render the returned Dodge/Toughness summary and preserve existing Damage flows.",
+        "requirements": [
+          "REQ-DAMAGE-CLOSE-CONE-PROFILE",
+          "REQ-DAMAGE-CLOSE-CONE-FULL-STACK"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DAMAGE-CLOSE-CONE-NO-ATTACK",
+        "statement": "Close Cone Area Damage never performs an attack check; each selected target receives the Area Dodge resistance followed by normal Damage resistance."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-CONE-DIMENSIONS",
+        "statement": "Exactly one Area application derives a 60-foot Cone length and 60-foot planar width; dimensions and area rank are not client authority."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-CONE-ORIGIN",
+        "statement": "The Cone origin is always the active actor's server-persisted position, and the submitted direction must be a non-zero safe-integer planar vector."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-CONE-ACTOR",
+        "statement": "Close Area automatically excludes the user from its own Cone; this exclusion is not generalized to Ranged or Perception Area."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-CONE-SINGLE-ACTION",
+        "statement": "One valid activation consumes one standard action, and all target rolls and consequences belong to that same action and transaction."
+      },
+      {
+        "id": "INV-DAMAGE-CLOSE-CONE-LEGACY",
+        "statement": "Existing single-target, Close Burst, Ranged Burst, Range Perception Burst, Secondary, Split, Multiattack, Affliction, Nullify, Shapeable and Infinity/admin behavior retain their current contracts."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-DAMAGE-CLOSE-CONE-CLIENT-AUTHORITY",
+        "statement": "The client cannot provide or override the Cone origin, length, width, height, Area rank, actor or target positions, target eligibility, selected target ids, Dodge/Toughness DCs, rolls, effective rank, consequences or final outcomes."
+      },
+      {
+        "id": "FORBID-DAMAGE-CLOSE-CONE-3D",
+        "statement": "This slice cannot infer or claim elevation, volume or 3D height behavior; participant positions remain the existing integer x/y projection on a level encounter plane."
+      },
+      {
+        "id": "FORBID-DAMAGE-CLOSE-CONE-RANGE-REUSE",
+        "statement": "The implementation cannot import Ranged origin selection, Range Perception evidence, concealment/cover selection or no-Dodge semantics into Close Cone."
+      },
+      {
+        "id": "FORBID-DAMAGE-CLOSE-CONE-SCOPE",
+        "statement": "This change cannot implement Ranged Cone, Perception Cone, Burst, Cloud, Cylinder, Line, Shapeable, Selective, Include Self, partial coverage, inferred cover, objects, Strength-based Damage or combined Area modifiers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-DAMAGE-CLOSE-CONE-POWER",
+        "statement": "The actor owns a Damage power effect with standard action, instantaneous duration, Close effect range, exactly one Area application and Cone shape."
+      },
+      {
+        "id": "IN-DAMAGE-CLOSE-CONE-MODE",
+        "statement": "The authenticated boundary submits exactly { powerId, effectId, mode: \"area-close-cone\", geometry: { shape: \"cone\", direction: { x, y } } }."
+      },
+      {
+        "id": "IN-DAMAGE-CLOSE-CONE-STATE",
+        "statement": "Encounter state supplies the active actor, character-backed session roster, safe persisted integer x/y positions and the existing action/session projections."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-DAMAGE-CLOSE-CONE-OPTIONS",
+        "statement": "The actor option exposes Close Cone Damage with rank, derived 60-foot planar length and width; target roster and origin authority remain server-side."
+      },
+      {
+        "id": "OUT-DAMAGE-CLOSE-CONE-RESOLUTION",
+        "statement": "The summary identifies area-close-cone, reports the server-derived actor origin, submitted direction, 60-foot length and width, and includes ordered target entries with selected status, Dodge result, effective rank, Toughness result and persisted Damage state."
+      },
+      {
+        "id": "OUT-DAMAGE-CLOSE-CONE-PERSISTENCE",
+        "statement": "Only the existing encounter/session repository projection is persisted; client direction is request context and no client-derived roster or outcome is stored as a parallel authority."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-DAMAGE-CLOSE-CONE-CONTRACT",
+        "statement": "Malformed input, unsupported range/shape/action/duration, missing Area application, unsupported modifier or forged field is rejected before rolls and action consumption, leaving encounter and session unchanged."
+      },
+      {
+        "id": "FAIL-DAMAGE-CLOSE-CONE-DIRECTION",
+        "statement": "A missing, zero, invalid, non-finite or unsafe direction is rejected before action consumption and before any target resistance roll."
+      },
+      {
+        "id": "FAIL-DAMAGE-CLOSE-CONE-POSITION",
+        "statement": "A missing or invalid persisted position for the actor or any derived character-backed participant rejects the activation rather than inferring geometry from client input."
+      },
+      {
+        "id": "FAIL-DAMAGE-CLOSE-CONE-TARGET",
+        "statement": "Participants outside the inclusive Cone boundary are returned as not-selected without resistance rolls; selected participants resolve Dodge and normal Toughness independently in initiative order."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-session-state/application/execute-character-damage-area.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_CLOSE_CONE_DAMAGE_IMPLEMENTATION_MISSING"
+    ],
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/power-uses/domain/execute-power-saving-damage-area.ts','src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.ts','src/services/repository/encounter-repo.ts','src/app/api/encounters/[encounterId]/damage/route.ts','src/components/pages/encounter/encounter-damage-action.tsx']; const s=files.map(p=>fs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['area-close-cone','executeCharacterDamageCloseConeArea','isWithinConeArea']; if (required.every(token=>s.includes(token))) process.exit(0); console.error('ENCOUNTER_CLOSE_CONE_DAMAGE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}

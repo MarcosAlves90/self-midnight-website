@@ -1,0 +1,153 @@
+{
+  "schema_version": 3,
+  "validation_level": "standard",
+  "gates": [
+    {
+      "id": "test.complete",
+      "mode": "command",
+      "command": {
+        "argv": [
+          "sh",
+          "-c",
+          "npm ci --ignore-scripts --no-audit --no-fund && npm test > .polis/artifacts/diagnostics/hero-point-condition-recovery/test.complete.log 2>&1"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "coverage",
+      "mode": "not_applicable",
+      "reason": "official project waiver"
+    },
+    {
+      "id": "lint",
+      "mode": "command",
+      "command": {
+        "argv": [
+          "sh",
+          "-c",
+          "npm ci --ignore-scripts --no-audit --no-fund && npm run lint"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "typecheck",
+      "mode": "command",
+      "command": {
+        "argv": [
+          "sh",
+          "-c",
+          "npm ci --ignore-scripts --no-audit --no-fund && npm run type"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "build",
+      "mode": "command",
+      "command": {
+        "argv": [
+          "sh",
+          "-c",
+          "npm ci --ignore-scripts --no-audit --no-fund && npm run build"
+        ],
+        "cwd": ".",
+        "timeout_seconds": 1200,
+        "environment": {
+          "mode": "clean",
+          "pass": [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "SystemRoot",
+            "COMSPEC",
+            "PATHEXT",
+            "USERPROFILE",
+            "LOCALAPPDATA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "smoke",
+      "mode": "not_applicable",
+      "reason": "official project policy"
+    },
+    {
+      "id": "compatibility",
+      "mode": "not_applicable",
+      "reason": "official project policy"
+    },
+    {
+      "id": "dependency",
+      "mode": "not_applicable",
+      "reason": "official project waiver"
+    },
+    {
+      "id": "migration",
+      "mode": "not_applicable",
+      "reason": "official project policy"
+    },
+    {
+      "id": "security",
+      "mode": "not_applicable",
+      "reason": "official project policy"
+    },
+    {
+      "id": "platform",
+      "mode": "not_applicable",
+      "reason": "official project policy"
+    }
+  ]
+}

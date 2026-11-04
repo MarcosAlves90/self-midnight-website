@@ -1,0 +1,1884 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
+import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
+import type { CharacterAsset } from "@/modules/character-assets";
+import type { CharacterData } from "@/lib/types/character";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import { LocalCharacterRepository } from "./local-character-repo";
+import {
+  LocalEncounterRepository,
+  resetLocalEncounterRepositoryForTests,
+} from "./local-encounter-repo";
+import type { EncounterDocument } from "./encounter-repo";
+
+const source = readFileSync(
+  new URL("./local-encounter-repo.ts", import.meta.url),
+  "utf8",
+);
+
+function complicationCharacterData(userId: string): CharacterData {
+  return {
+    userId,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    version: 1,
+    identity: {
+      name: "Personagem de teste",
+      heroName: "Guardião",
+      alternateIdentity: "",
+      gender: "",
+      age: "",
+      height: "",
+      weight: "",
+      eyes: "",
+      hair: "",
+      groupAffiliation: "",
+      baseOfOperations: "",
+      powerOrigin: "",
+      motivation: "",
+      placeOfBirth: "",
+      occupation: "",
+      favoriteColor: "#1e3a8a",
+      history: "",
+      complications: [
+        {
+          id: "complication-1",
+          name: "Proteção aos inocentes",
+          description: "O herói não abandona quem precisa de ajuda.",
+        },
+      ],
+    },
+    attributes: INITIAL_ATTRIBUTES.map((attribute) => ({
+      ...attribute,
+      value: 0,
+    })),
+    skills: [],
+    powers: [],
+    advantages: [],
+    status: { powerLevel: 10, extraPoints: 0 },
+    customDescriptors: [],
+  };
+}
+
+describe("local encounter Cloud persistence", () => {
+  afterEach(() => {
+    resetLocalEncounterRepositoryForTests();
+  });
+
+  it("advances the encounter through the same server-owned Cloud schedule path", () => {
+    expect(source).toContain(
+      "advanceEncounterTurn(current.state, current.session",
+    );
+    expect(source).toContain("state: nextState");
+    expect(source).toContain("session: advanced.session");
+  });
+
+  it("spends one Hero Point and persists recovery for an off-turn owner", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      addEventListener: () => undefined,
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const created = await admin.createEncounter({
+        title: "Recuperação com Hero Point",
+        participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
+      });
+      const participantId = created.state.initiativeOrder[0]!;
+      const key = "midnight-local-encounters";
+      const stored = JSON.parse(storage.get(key) ?? "[]") as EncounterDocument[];
+      const storedSession = stored[0]!.session!;
+      storedSession.participants[participantId]!.conditions = [
+        {
+          id: "condition-1",
+          participantId,
+          conditionId: "tonto",
+          label: "Tonto",
+          components: ["action"],
+        },
+      ];
+      storage.set(key, JSON.stringify(stored));
+
+      resetLocalEncounterRepositoryForTests();
+      storage.set(key, JSON.stringify(stored));
+      const participant = new LocalEncounterRepository("user-1", false);
+      const recovered = await participant.applyEvent(created.id, {
+        type: "recover-hero-point",
+        participantId,
+        conditionInstanceId: "condition-1",
+      });
+
+      expect(recovered.version).toBe(created.version + 1);
+      expect(recovered.session?.participants[participantId]).toMatchObject({
+        heroPoints: 0,
+        conditions: [],
+      });
+      expect(recovered.state).toEqual(created.state);
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lets only the owner elect Seize Initiative before rolling and persists its start order", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      addEventListener: () => undefined,
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const userId = "seize-owner";
+      const characterRepository = new LocalCharacterRepository(userId);
+      const data = complicationCharacterData(userId);
+      data.advantages = [
+        { id: "advantage-seize", advantageId: "tomar_iniciativa", ranks: 1 },
+      ];
+      const characterId = await characterRepository.saveCharacter(data);
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const created = await admin.createEncounter({
+        title: "Tomar a Iniciativa",
+        participants: [{ userId, characterId }],
+      });
+      const participantId = created.state.initiativeOrder[0]!;
+
+      expect(created.state.started).toBe(false);
+      expect(created.state.participants[participantId].canSeizeInitiative).toBe(
+        true,
+      );
+      expect(created.session?.participants[participantId].heroPoints).toBe(1);
+      await expect(
+        admin.applyEvent(created.id, {
+          type: "seize-initiative",
+          participantId,
+        }),
+      ).rejects.toThrow(/participante|própria ficha/i);
+
+      const owner = new LocalEncounterRepository(userId, false);
+      const elected = await owner.applyEvent(created.id, {
+        type: "seize-initiative",
+        participantId,
+      });
+      expect(elected.state.participants[participantId].seizeInitiativeUsed).toBe(
+        true,
+      );
+      expect(elected.session?.participants[participantId].heroPoints).toBe(0);
+
+      const started = await admin.applyEvent(created.id, {
+        type: "start-encounter",
+      });
+      expect(started.state.started).toBe(true);
+      expect(started.state.activeParticipantId).toBe(participantId);
+      expect(started.state.participants[participantId].initiativeCheckSkipped).toBe(
+        true,
+      );
+      expect(started.session?.participants[participantId].heroPoints).toBe(0);
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("resolves trained Acrobatics and Instant Up, persists standing, and returns the roll only transiently", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      addEventListener: () => undefined,
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+    try {
+      const userId = "stand-up-owner";
+      const data = complicationCharacterData(userId);
+      const acrobatics = INITIAL_SKILLS.find((skill) => skill.id === "ACRO");
+      if (!acrobatics) throw new Error("Acrobatics skill template is missing");
+      data.attributes = data.attributes.map((attribute) => ({
+        ...attribute,
+        value: attribute.id === "AGI" ? 2 : 0,
+      }));
+      data.skills = [{ ...acrobatics, value: 6 }];
+      data.advantages = [
+        {
+          id: "advantage-instant-up",
+          advantageId: "levantar_instantaneamente",
+          ranks: 1,
+        },
+      ];
+
+      const characters = new LocalCharacterRepository(userId);
+      const characterId = await characters.saveCharacter(data);
+      const administrator = new LocalEncounterRepository("admin-1", true);
+      const created = await administrator.createEncounter({
+        title: "Levantar-se",
+        participants: [{ userId, characterId }],
+      });
+      const participantId = created.state.initiativeOrder[0]!;
+      expect(created.state.participants[participantId]).toMatchObject({
+        standUpProfile: { agility: 2, acrobatics: { ranks: 6 } },
+        canStandUpInstantly: true,
+      });
+
+      await administrator.applyEvent(created.id, { type: "start-encounter" });
+      const key = "midnight-local-encounters";
+      const stored = JSON.parse(storage.get(key) ?? "[]") as EncounterDocument[];
+      stored[0]!.session!.participants[participantId]!.conditions = [
+        {
+          id: "condition-prone",
+          participantId,
+          conditionId: "caido",
+          label: "Caído",
+          components: ["condition"],
+        },
+      ];
+      storage.set(key, JSON.stringify(stored));
+
+      resetLocalEncounterRepositoryForTests();
+      const owner = new LocalEncounterRepository(userId, false);
+      random.mockReturnValueOnce(0);
+      const failed = await owner.applyEvent(created.id, {
+        type: "stand-up",
+        participantId,
+        method: "acrobatics",
+      });
+
+      expect(failed.standUpCheck).toMatchObject({
+        outcome: "failure",
+        difficultyClass: 20,
+        d20: 1,
+        total: 9,
+      });
+      expect(failed.version).toBe(stored[0]!.version);
+      expect(failed.session?.participants[participantId]?.conditions).toEqual([
+        expect.objectContaining({ conditionId: "caido" }),
+      ]);
+      expect(failed.state.actionsByParticipant[participantId]?.move).toBe(1);
+      expect(JSON.parse(storage.get(key) ?? "[]")).toEqual(stored);
+
+      const stood = await owner.applyEvent(created.id, {
+        type: "stand-up",
+        participantId,
+        method: "acrobatics",
+      });
+
+      expect(stood.standUpCheck).toMatchObject({
+        outcome: "success",
+        difficultyClass: 20,
+        d20: 15,
+        total: 23,
+      });
+      expect(stood.session?.participants[participantId]?.conditions).toEqual(
+        [],
+      );
+      expect(stood.state.actionsByParticipant[participantId]?.move).toBe(1);
+
+      const persisted = JSON.parse(
+        storage.get(key) ?? "[]",
+      ) as EncounterDocument[];
+      expect(persisted[0]?.session?.participants[participantId]?.conditions).toEqual(
+        [],
+      );
+      expect(persisted[0]).not.toHaveProperty("standUpCheck");
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("resolves trusted complications and persists one idempotent Hero Point grant", async () => {
+    const userId = `complication-user-${Date.now()}`;
+    const characterRepository = new LocalCharacterRepository(userId);
+    const characterId = await characterRepository.saveCharacter(
+      complicationCharacterData(userId),
+    );
+    const repository = new LocalEncounterRepository("admin-1", true);
+    const created = await repository.createEncounter({
+      title: "Complicação persistida",
+      participants: [{ userId, characterId }],
+    });
+
+    const options = await repository.listComplicationOptions(created.id);
+    expect(options.targets).toEqual([
+      {
+        participantId: created.state.initiativeOrder[0],
+        label: "Guardião",
+        complications: [
+          {
+            id: "complication-1",
+            name: "Proteção aos inocentes",
+            description: "O herói não abandona quem precisa de ajuda.",
+          },
+        ],
+      },
+    ]);
+
+    const input = {
+      occurrenceId: "occurrence-1",
+      participantId: created.state.initiativeOrder[0]!,
+      complicationId: "complication-1",
+      description: "Uma criança ficou presa durante a fuga.",
+    };
+    const first = await repository.executeComplication(created.id, input);
+    const second = await repository.executeComplication(created.id, input);
+
+    expect(first.duplicate).toBe(false);
+    expect(second.duplicate).toBe(true);
+    expect(first.encounter.version).toBe(created.version + 1);
+    expect(second.encounter.version).toBe(first.encounter.version);
+    expect(first.encounter.session?.participants[input.participantId]?.heroPoints).toBe(2);
+    expect(second.encounter.session?.participants[input.participantId]?.heroPoints).toBe(2);
+    expect(first.encounter.session?.complicationOccurrences).toHaveLength(1);
+  });
+
+  it("does not expose or execute the administrator complication surface to participants", async () => {
+    const admin = new LocalEncounterRepository("admin-1", true);
+    const created = await admin.createEncounter({
+      title: "Complicação protegida",
+      participants: [{ userId: "user-1", label: "Alvo", initiative: 1 }],
+    });
+    const repository = new LocalEncounterRepository("user-1", false);
+    await expect(repository.listComplicationOptions(created.id)).rejects.toThrow(
+      "somente o administrador",
+    );
+  });
+
+  it("persists administrator perception blockers through the local repository", async () => {
+    const admin = new LocalEncounterRepository("admin-1", true);
+    const participant = new LocalEncounterRepository("user-1", false);
+    const created = await admin.createEncounter({
+      title: "Cena sensorial",
+      participants: [
+        { userId: "user-1", label: "Alvo", initiative: 10 },
+        { userId: "user-2", label: "Outro", initiative: 5 },
+      ],
+    });
+
+    const blocked = await admin.applyEvent(created.id, {
+      type: "add-perception-blocker",
+      participantId: "user-1",
+      sense: "visual",
+    });
+
+    expect(blocked.state.perceptionBlockers).toEqual([
+      { participantId: "user-1", sense: "visual" },
+    ]);
+    await expect(
+      participant.applyEvent(created.id, {
+        type: "remove-perception-blocker",
+        participantId: "user-1",
+        sense: "visual",
+      }),
+    ).rejects.toThrow("configurar");
+
+    const cleared = await admin.applyEvent(created.id, {
+      type: "remove-perception-blocker",
+      participantId: "user-1",
+      sense: "visual",
+    });
+    expect(cleared.state.perceptionBlockers).toBeUndefined();
+  });
+
+  it("exposes only active maps to match the Firebase subscription", async () => {
+    const storage = new Map<string, string>();
+    const storageListeners = new Set<(event: { key: string | null }) => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (
+        _eventName: string,
+        listener: (event: { key: string | null }) => void,
+      ) => storageListeners.add(listener),
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const now = new Date("2026-09-13T00:00:00.000Z");
+      const active = {
+        id: "active-map",
+        adminId: "admin-1",
+        title: "Mapa ativo",
+        participantUserIds: ["user-1"],
+        state: createEncounterState("active-map"),
+        status: "active" as const,
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      } satisfies EncounterDocument;
+      const ended: EncounterDocument = {
+        ...active,
+        id: "ended-map",
+        title: "Mapa encerrado",
+        state: { ...active.state, id: "ended-map" },
+        status: "ended",
+      };
+      storage.set("midnight-local-encounters", JSON.stringify([ended, active]));
+
+      const repository = new LocalEncounterRepository("admin-1", true);
+      const updates: EncounterDocument[][] = [];
+      const stop = repository.onAvailableEncounters((items) =>
+        updates.push(items),
+      );
+      await Promise.resolve();
+
+      expect(updates.at(-1)?.map((item) => item.id)).toEqual(["active-map"]);
+      stop();
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rehydrates persisted maps and propagates updates to subscribers", async () => {
+    const storage = new Map<string, string>();
+    const storageListeners = new Set<(event: { key: string | null }) => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (
+        _eventName: string,
+        listener: (event: { key: string | null }) => void,
+      ) => storageListeners.add(listener),
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const participant = new LocalEncounterRepository("user-1", false);
+      const updates: EncounterDocument[][] = [];
+      const stop = participant.onAvailableEncounters((items) =>
+        updates.push(items),
+      );
+      const created = await admin.createEncounter({
+        title: "Mapa persistido",
+        participants: [
+          { userId: "user-1", label: "Alvo", initiative: 10 },
+          { userId: "user-2", label: "Outro", initiative: 5 },
+        ],
+      });
+
+      const positioned = await admin.applyEvent(created.id, {
+        type: "set-position",
+        participantId: "user-1",
+        position: { x: 25, y: -10 },
+      });
+      const resized = await admin.applyEvent(positioned.id, {
+        type: "set-size-rank",
+        participantId: "user-1",
+        sizeRank: 0,
+      });
+      expect(storage.has("midnight-local-encounters")).toBe(true);
+      expect(updates.at(-1)?.[0].state.participants["user-1"].position).toEqual(
+        { x: 25, y: -10 },
+      );
+
+      for (const listener of storageListeners) {
+        listener({ key: "midnight-local-encounters" });
+      }
+
+      const recovered = updates
+        .at(-1)
+        ?.find((item) => item.id === positioned.id);
+      expect(recovered?.state.participants["user-1"].position).toEqual({
+        x: 25,
+        y: -10,
+      });
+      expect(recovered?.state.participants["user-1"].sizeRank).toBe(0);
+      expect(recovered?.version).toBe(resized.version);
+      stop();
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rehydrates a remotely controlled vehicle position from local storage", async () => {
+    const storage = new Map<string, string>();
+    const storageListeners = new Set<(event: { key: string | null }) => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (
+        _eventName: string,
+        listener: (event: { key: string | null }) => void,
+      ) => storageListeners.add(listener),
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const userId = `remote-vehicle-user-${Date.now()}`;
+      const vehicle: CharacterAsset = {
+        id: "local-remote-vehicle",
+        name: "Carro remoto",
+        kind: "equipment",
+        pointCost: 10,
+        profile: {
+          kind: "vehicle",
+          size: "medium",
+          strength: 0,
+          speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
+          defense: 0,
+          toughness: 5,
+          features: ["Remote Control"],
+        },
+      };
+      const characterId = await new LocalCharacterRepository(userId).saveCharacter(
+        { ...complicationCharacterData(userId), assets: [vehicle] },
+      );
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const participant = new LocalEncounterRepository(userId, false);
+      const updates: EncounterDocument[][] = [];
+      const stop = participant.onAvailableEncounters((items) =>
+        updates.push(items),
+      );
+      const created = await admin.createEncounter({
+        title: "Veículo remoto persistido",
+        participants: [{ userId, characterId, vehicleAssetId: vehicle.id }],
+      });
+
+      const positioned = await admin.applyEvent(created.id, {
+        type: "set-vehicle-position",
+        participantId: created.state.initiativeOrder[0],
+        position: { x: 40, y: -15 },
+      });
+      expect(storage.has("midnight-local-encounters")).toBe(true);
+
+      for (const listener of storageListeners) {
+        listener({ key: "midnight-local-encounters" });
+      }
+
+      const recovered = updates.at(-1)?.find((item) => item.id === positioned.id);
+      expect(recovered?.state.participants[created.state.initiativeOrder[0]]).toMatchObject(
+        {
+          vehicleAssetId: vehicle.id,
+          vehicleControlMode: "remote",
+          vehiclePosition: { x: 40, y: -15 },
+        },
+      );
+      stop();
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("persists and rehydrates the independent passenger relationship", async () => {
+    const storage = new Map<string, string>();
+    const storageListeners = new Set<(event: { key: string | null }) => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (
+        _eventName: string,
+        listener: (event: { key: string | null }) => void,
+      ) => storageListeners.add(listener),
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const driverUserId = `passenger-driver-${Date.now()}`;
+      const riderUserId = `passenger-rider-${Date.now()}`;
+      const vehicle: CharacterAsset = {
+        id: "passenger-vehicle",
+        name: "Carro de fuga",
+        kind: "equipment",
+        pointCost: 10,
+        profile: {
+          kind: "vehicle",
+          size: "medium",
+          strength: 0,
+          speed: [{ mode: "ground", effectId: "speed", rank: 6 }],
+          defense: 0,
+          toughness: 5,
+          passengerCapacity: 1,
+        },
+      };
+      const driverCharacterId = await new LocalCharacterRepository(
+        driverUserId,
+      ).saveCharacter({
+        ...complicationCharacterData(driverUserId),
+        assets: [vehicle],
+      });
+      const riderCharacterId = await new LocalCharacterRepository(
+        riderUserId,
+      ).saveCharacter(complicationCharacterData(riderUserId));
+      const creator = new LocalEncounterRepository("admin-1", true);
+      const created = await creator.createEncounter({
+        title: "Passageiro persistido",
+        participants: [
+          {
+            userId: driverUserId,
+            characterId: driverCharacterId,
+            vehicleAssetId: vehicle.id,
+          },
+          { userId: riderUserId, characterId: riderCharacterId },
+        ],
+      });
+      const driverId = Object.values(created.state.participants).find(
+        (participant) => participant.userId === driverUserId,
+      )!.id;
+      const riderId = Object.values(created.state.participants).find(
+        (participant) => participant.userId === riderUserId,
+      )!.id;
+
+      const storedDocuments = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      const preStartDocuments = storedDocuments.map((document) =>
+        document.id === created.id
+          ? {
+              ...document,
+              state: {
+                ...document.state,
+                started: false,
+                round: 0,
+                activeParticipantId: null,
+                actionsByParticipant: {},
+              },
+            }
+          : document,
+      );
+      resetLocalEncounterRepositoryForTests();
+      storage.set(
+        "midnight-local-encounters",
+        JSON.stringify(preStartDocuments),
+      );
+      const admin = new LocalEncounterRepository("admin-1", true);
+
+      await admin.applyEvent(created.id, {
+        type: "set-position",
+        participantId: driverId,
+        position: { x: 0, y: 0 },
+      });
+      await admin.applyEvent(created.id, {
+        type: "set-position",
+        participantId: riderId,
+        position: { x: 0, y: 0 },
+      });
+      await admin.applyEvent(created.id, {
+        type: "set-initiative",
+        participantId: riderId,
+        initiative: 20,
+      });
+      await admin.applyEvent(created.id, {
+        type: "set-initiative",
+        participantId: driverId,
+        initiative: 10,
+      });
+      await admin.applyEvent(created.id, { type: "start-encounter" });
+      const boarded = await admin.applyEvent(created.id, {
+        type: "board-vehicle",
+        passengerId: riderId,
+        vehicleParticipantId: driverId,
+      });
+
+      const saved = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      expect(
+        saved.find((document) => document.id === created.id)?.state
+          .participants[riderId]?.ridingVehicleParticipantId,
+      ).toBe(driverId);
+      expect(boarded.state.participants[riderId]?.ridingVehicleParticipantId).toBe(
+        driverId,
+      );
+
+      const storedAfterBoard = storage.get("midnight-local-encounters");
+      resetLocalEncounterRepositoryForTests();
+      storage.set(
+        "midnight-local-encounters",
+        storedAfterBoard ?? "[]",
+      );
+      const riderRepository = new LocalEncounterRepository(riderUserId, false);
+      const recovered = await new Promise<EncounterDocument | undefined>(
+        (resolve) => {
+          let stop: () => void = () => undefined;
+          stop = riderRepository.onAvailableEncounters((items) => {
+            const encounter = items.find((item) => item.id === created.id);
+            if (!encounter) return;
+            stop();
+            resolve(encounter);
+          });
+        },
+      );
+      expect(
+        recovered?.state.participants[riderId]?.ridingVehicleParticipantId,
+      ).toBe(driverId);
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("persists and rehydrates an automatic-failure vehicle pursuit", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    try {
+      const vehicleProfile = {
+        kind: "vehicle" as const,
+        size: "medium" as const,
+        strength: 0,
+        speed: [{ mode: "ground" as const, effectId: "speed", rank: 5 }],
+        defense: 0,
+        toughness: 5,
+      };
+      const vehicleOperator = {
+        skill: {
+          id: "VEICULOS",
+          name: "Veículos",
+          attribute: "DES",
+          value: 8,
+          onlyTrained: true,
+        },
+        attribute: {
+          id: "DES",
+          name: "Destreza",
+          abbreviation: "DES",
+          color: "#000",
+          value: 4,
+          type: "attribute" as const,
+        },
+      };
+      const encounterId = "local-vehicle-pursuit";
+      let state = createEncounterState(encounterId);
+      state = applyEncounterEvent(state, {
+        type: "add-participant",
+        participant: {
+          id: "pursuer",
+          userId: "user-pursuer",
+          characterId: "character-pursuer",
+          label: "Piloto perseguidor",
+          initiative: 20,
+          position: { x: 0, y: 0 },
+          vehicleAssetId: "vehicle-pursuer",
+          vehicleLabel: "Viatura",
+          vehicleProfile,
+          vehicleOperator,
+        },
+      }).state;
+      state = applyEncounterEvent(state, {
+        type: "add-participant",
+        participant: {
+          id: "quarry",
+          userId: "user-quarry",
+          characterId: "character-quarry",
+          label: "Piloto em fuga",
+          initiative: 10,
+          position: { x: 1200, y: 0 },
+          vehicleAssetId: "vehicle-quarry",
+          vehicleLabel: "Carro de fuga",
+          vehicleProfile,
+          vehicleOperator,
+        },
+      }).state;
+      state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+      let session = applySessionEvent(createSessionState(), {
+        type: "register-participant",
+        participantId: "pursuer",
+        kind: "character",
+        absentAbilities: ["DES"],
+      }).state;
+      session = applySessionEvent(session, {
+        type: "register-participant",
+        participantId: "quarry",
+        kind: "character",
+      }).state;
+      const now = new Date("2026-09-27T00:00:00.000Z");
+      const document: EncounterDocument = {
+        id: encounterId,
+        adminId: "admin-1",
+        title: "Perseguição",
+        participantUserIds: ["user-pursuer", "user-quarry"],
+        state,
+        session,
+        status: "active",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+      storage.set("midnight-local-encounters", JSON.stringify([document]));
+
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const updated = await admin.applyEvent(encounterId, {
+        type: "resolve-vehicle-pursuit",
+        pursuerParticipantId: "pursuer",
+        pursuedParticipantId: "quarry",
+        d20Rolls: [15, 10, 7],
+      });
+      const saved = storage.get("midnight-local-encounters") ?? "[]";
+      resetLocalEncounterRepositoryForTests();
+      storage.set("midnight-local-encounters", saved);
+
+      const reloadedRepository = new LocalEncounterRepository("admin-1", true);
+      const reloaded = await new Promise<EncounterDocument | undefined>(
+        (resolve) => {
+          let stop: () => void = () => undefined;
+          stop = reloadedRepository.onAvailableEncounters((items) => {
+            const item = items.find((candidate) => candidate.id === encounterId);
+            if (!item) return;
+            stop();
+            resolve(item);
+          });
+        },
+      );
+
+      expect(updated.state.lastVehiclePursuit).toMatchObject({
+        outcome: "escaped",
+        winner: "pursued",
+        pursuer: { kind: "automatic-failure", requiredAbilityId: "DES" },
+        pursued: { kind: "not-rolled" },
+      });
+      expect(updated.state.lastVehiclePursuit?.pursuer).not.toHaveProperty(
+        "d20",
+      );
+      expect(reloaded?.state.lastVehiclePursuit).toEqual(
+        updated.state.lastVehiclePursuit,
+      );
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("persists the Power Attack tradeoff and Damage consequences locally", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+
+    try {
+      const actorUserId = "power-attack-owner";
+      const targetUserId = "power-attack-target";
+      const actorData = complicationCharacterData(actorUserId);
+      actorData.attributes = actorData.attributes.map((attribute) => ({
+        ...attribute,
+        value:
+          attribute.id === "AGI" ? 5 : attribute.id === "DES" ? 6 : 0,
+      }));
+      actorData.advantages = [
+        {
+          id: "advantage-power-attack",
+          advantageId: "ataque_poderoso",
+          ranks: 1,
+        },
+      ];
+      actorData.powers = [
+        {
+          id: "blast",
+          name: "Rajada",
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+          effects: [
+            {
+              id: "dano",
+              name: "Dano",
+              baseCost: 1,
+              description: "",
+              category: "ataque",
+              action: "padrao",
+              range: "distancia",
+              duration: "instantaneo",
+            },
+          ],
+        },
+      ];
+      const targetData = complicationCharacterData(targetUserId);
+      const actorCharacterId = await new LocalCharacterRepository(
+        actorUserId,
+      ).saveCharacter(actorData);
+      const targetCharacterId = await new LocalCharacterRepository(
+        targetUserId,
+      ).saveCharacter(targetData);
+
+      const admin = new LocalEncounterRepository("power-attack-admin", true);
+      const created = await admin.createEncounter({
+        title: "Ataque Poderoso local",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          { userId: targetUserId, characterId: targetCharacterId },
+        ],
+      });
+      const actorId = created.state.initiativeOrder.find(
+        (participantId) =>
+          created.state.participants[participantId]?.userId === actorUserId,
+      );
+      const targetId = created.state.initiativeOrder.find(
+        (participantId) =>
+          created.state.participants[participantId]?.userId === targetUserId,
+      );
+      if (!actorId || !targetId) throw new Error("Encounter participants missing");
+      const started = await admin.applyEvent(created.id, {
+        type: "start-encounter",
+      });
+      expect(started.state.activeParticipantId).toBe(actorId);
+
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const result = await owner.executeDamageAttack(created.id, {
+        powerId: "blast",
+        effectId: "dano",
+        targetId,
+        powerAttackPenalty: 5,
+      });
+
+      expect(result.summary).toMatchObject({
+        powerAttackPenalty: 5,
+        effectiveDamageRank: 10,
+        outcome: "hit",
+        resistance: { difficultyClass: 25 },
+      });
+      const saved = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      const persisted = saved.find((document) => document.id === created.id);
+      expect(persisted?.version).toBe(result.encounter.version);
+      expect(persisted?.state.participants[actorId]).toMatchObject({
+        powerAttackManeuver: { penalty: 5 },
+      });
+      expect(persisted?.state.actionsByParticipant[actorId]?.standard).toBe(0);
+      expect(persisted?.session?.participants[targetId]?.conditions.length).toBeGreaterThan(0);
+
+      resetLocalEncounterRepositoryForTests();
+      const reloadedOwner = new LocalEncounterRepository(actorUserId, false);
+      await expect(
+        reloadedOwner.listDamageAttackOptions(created.id),
+      ).resolves.toMatchObject({ activePowerAttackPenalty: 5 });
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("persists a Multiattack Power Attack posture locally and restores it in Damage options", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+
+    try {
+      const actorUserId = "multiattack-power-attack-owner";
+      const firstTargetUserId = "multiattack-power-attack-target-1";
+      const secondTargetUserId = "multiattack-power-attack-target-2";
+      const actorData = complicationCharacterData(actorUserId);
+      actorData.attributes = actorData.attributes.map((attribute) => ({
+        ...attribute,
+        value:
+          attribute.id === "AGI" ? 5 : attribute.id === "DES" ? 6 : 0,
+      }));
+      actorData.powers = [
+        {
+          id: "multi-blast",
+          name: "Rajada múltipla",
+          rank: 5,
+          descriptors: [],
+          modifiers: [
+            {
+              id: "multiattack-1",
+              modifierId: "multiataque",
+              modifier: {
+                id: "multiataque",
+                name: "Multiataque",
+                type: "extra",
+                costPerRank: 1,
+                description: "Atinge múltiplos alvos.",
+              },
+            },
+          ],
+          effects: [
+            {
+              id: "dano",
+              name: "Dano",
+              baseCost: 1,
+              description: "Dano físico",
+              category: "ataque",
+              action: "padrao",
+              range: "distancia",
+              duration: "instantaneo",
+            },
+          ],
+        },
+      ];
+      const actorCharacterId = await new LocalCharacterRepository(
+        actorUserId,
+      ).saveCharacter(actorData);
+      const firstTargetCharacterId = await new LocalCharacterRepository(
+        firstTargetUserId,
+      ).saveCharacter(complicationCharacterData(firstTargetUserId));
+      const secondTargetData = complicationCharacterData(secondTargetUserId);
+      secondTargetData.attributes = secondTargetData.attributes.map(
+        (attribute) => ({
+          ...attribute,
+          value: attribute.id === "AGI" ? 1 : 0,
+        }),
+      );
+      const secondTargetCharacterId = await new LocalCharacterRepository(
+        secondTargetUserId,
+      ).saveCharacter(secondTargetData);
+
+      const admin = new LocalEncounterRepository("multiattack-pa-admin", true);
+      const created = await admin.createEncounter({
+        title: "Multiattack com Ataque Poderoso",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          { userId: firstTargetUserId, characterId: firstTargetCharacterId },
+          { userId: secondTargetUserId, characterId: secondTargetCharacterId },
+        ],
+      });
+      const participantIdFor = (userId: string) =>
+        created.state.initiativeOrder.find(
+          (participantId) =>
+            created.state.participants[participantId]?.userId === userId,
+        );
+      const actorId = participantIdFor(actorUserId);
+      const firstTargetId = participantIdFor(firstTargetUserId);
+      const secondTargetId = participantIdFor(secondTargetUserId);
+      if (!actorId || !firstTargetId || !secondTargetId) {
+        throw new Error("Encounter participants missing");
+      }
+      const started = await admin.applyEvent(created.id, {
+        type: "start-encounter",
+      });
+      expect(started.state.activeParticipantId).toBe(actorId);
+
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const result = await owner.executeDamageAttack(created.id, {
+        powerId: "multi-blast",
+        effectId: "dano",
+        targetIds: [firstTargetId, secondTargetId],
+        mode: "multiattack",
+        powerAttackPenalty: 1,
+      });
+
+      expect(result.summary).toMatchObject({
+        mode: "multiattack",
+        powerAttackPenalty: 1,
+        effectiveDamageRank: 6,
+        targetIds: [firstTargetId, secondTargetId],
+      });
+      const saved = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      const persisted = saved.find((document) => document.id === created.id);
+      expect(persisted?.version).toBe(result.encounter.version);
+      expect(persisted?.state.participants[actorId]).toMatchObject({
+        powerAttackManeuver: { penalty: 1 },
+      });
+      expect(persisted?.state.actionsByParticipant[actorId]?.standard).toBe(0);
+
+      resetLocalEncounterRepositoryForTests();
+      const reloadedOwner = new LocalEncounterRepository(actorUserId, false);
+      await expect(
+        reloadedOwner.listDamageAttackOptions(created.id),
+      ).resolves.toMatchObject({ activePowerAttackPenalty: 1 });
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+
+describe("Power Attack Split local persistence", () => {
+  it("persists a Split Power Attack budget and reloads its posture without partial invalid writes", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+    try {
+      const actorUserId = "split-pa-owner";
+      const targetUserIds = ["split-pa-target-1", "split-pa-target-2"];
+      const actorData = complicationCharacterData(actorUserId);
+      actorData.attributes = actorData.attributes.map((attribute) => ({
+        ...attribute,
+        value: attribute.id === "AGI" ? 5 : attribute.id === "DES" ? 6 : 0,
+      }));
+      actorData.powers = [{
+        id: "split-blast", name: "Rajada dividida", rank: 5, descriptors: [],
+        modifiers: [{ id: "split-1", modifierId: "dividido", modifier: {
+          id: "dividido", name: "Dividido", type: "extra", costPerRank: 1,
+          isFlat: true, description: "Divide a graduação entre alvos.",
+        } }],
+        effects: [{ id: "dano", name: "Dano", baseCost: 1, description: "",
+          category: "ataque", action: "padrao", range: "distancia", duration: "instantaneo" }],
+      }];
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+      const targets = await Promise.all(targetUserIds.map(async (userId, index) => {
+        const data = complicationCharacterData(userId);
+        data.attributes = data.attributes.map((attribute) => ({
+          ...attribute, value: attribute.id === "AGI" ? index : attribute.value,
+        }));
+        return { userId, characterId: await new LocalCharacterRepository(userId).saveCharacter(data) };
+      }));
+      const admin = new LocalEncounterRepository("split-pa-admin", true);
+      const created = await admin.createEncounter({ title: "Split com Ataque Poderoso", participants: [
+        { userId: actorUserId, characterId: actorCharacterId }, ...targets,
+      ] });
+      const actorId = created.state.initiativeOrder.find((id) => created.state.participants[id].userId === actorUserId);
+      const targetIds = targetUserIds.map((userId) => created.state.initiativeOrder.find((id) => created.state.participants[id].userId === userId));
+      if (!actorId || targetIds.some((id) => !id)) throw new Error("Encounter participants missing");
+      expect(actorId).not.toBe(actorUserId);
+      const started = await admin.applyEvent(created.id, { type: "start-encounter" });
+      expect(started.state.activeParticipantId).toBe(actorId);
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const input = { powerId: "split-blast", effectId: "dano", mode: "split" as const,
+        targetIds: targetIds as string[], targetRanks: [3, 4], powerAttackPenalty: 2 };
+      const savedBefore = storage.get("midnight-local-encounters");
+      const callsBefore = random.mock.calls.length;
+      await expect(owner.executeDamageAttack(created.id, { ...input, powerAttackPenalty: 3, targetRanks: [4, 4] })).rejects.toThrow(/Power Attack/);
+      expect(storage.get("midnight-local-encounters")).toBe(savedBefore);
+      expect(random.mock.calls.length).toBe(callsBefore);
+      const result = await owner.executeDamageAttack(created.id, input);
+      expect(result.summary).toMatchObject({ mode: "split", powerAttackPenalty: 2, effectiveDamageRank: 7, targetRanks: [3, 4] });
+      const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(persisted?.version).toBe(result.encounter.version);
+      resetLocalEncounterRepositoryForTests();
+      await expect(new LocalEncounterRepository(actorUserId, false).listDamageAttackOptions(created.id)).resolves.toMatchObject({ activePowerAttackPenalty: 2 });
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("persists Power Attack through the direct local Affliction path", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const actorUserId = "affliction-pa-actor";
+    const targetUserId = "affliction-pa-target";
+    const actorData = complicationCharacterData(actorUserId);
+    actorData.attributes = actorData.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? 4 : attribute.id === "AGI" ? 5 : attribute.value,
+    }));
+    actorData.powers = [{
+      id: "stun",
+      name: "Pulso Neural",
+      rank: 5,
+      descriptors: [],
+      modifiers: [],
+      effects: [{ id: "aflicao", name: "Aflição", baseCost: 1, description: "", category: "ataque", action: "padrao", range: "distancia", duration: "instantaneo" }],
+      effectOptions: { aflicao: { aflicaoResistencia: "vontade", aflicaoGrau1: "tonto", aflicaoGrau2: "atordoado", aflicaoGrau3: "incapacitado" } },
+    }];
+    const targetData = complicationCharacterData(targetUserId);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+
+    try {
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+      const targetCharacterId = await new LocalCharacterRepository(targetUserId).saveCharacter(targetData);
+      const admin = new LocalEncounterRepository("affliction-pa-admin", true);
+      const created = await admin.createEncounter({
+        title: "Aflição com Ataque Poderoso",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          { userId: targetUserId, characterId: targetCharacterId },
+        ],
+      });
+      const actorId = created.state.initiativeOrder.find(
+        (id) => created.state.participants[id].userId === actorUserId,
+      );
+      const targetId = created.state.initiativeOrder.find(
+        (id) => created.state.participants[id].userId === targetUserId,
+      );
+      if (!actorId || !targetId) throw new Error("Encounter participants missing");
+      expect(actorId).not.toBe(actorUserId);
+      const started = await admin.applyEvent(created.id, { type: "start-encounter" });
+      expect(started.state.activeParticipantId).toBe(actorId);
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const input = { powerId: "stun", effectId: "aflicao", targetId, powerAttackPenalty: 2 };
+      const storedBefore = storage.get("midnight-local-encounters");
+      const callsBefore = random.mock.calls.length;
+      await expect(owner.executeAfflictionAttack(created.id, { ...input, powerAttackPenalty: 3 })).rejects.toThrow(/Power Attack/);
+      expect(storage.get("midnight-local-encounters")).toBe(storedBefore);
+      expect(random.mock.calls.length).toBe(callsBefore);
+
+      const result = await owner.executeAfflictionAttack(created.id, input);
+      expect(result.summary).toMatchObject({ powerAttackPenalty: 2, effectiveAfflictionRank: 7, resistance: { difficultyClass: 17 } });
+      const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(persisted?.state.afflictionRecoverySchedule?.pending[0]?.request.difficulty?.value).toBe(17);
+      resetLocalEncounterRepositoryForTests();
+      await expect(new LocalEncounterRepository(actorUserId, false).listAfflictionAttackOptions(created.id)).resolves.toMatchObject({ activePowerAttackPenalty: 2, maxPowerAttackPenalty: 2 });
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("local direct Weaken Power Attack persistence", () => {
+  it("persists defense-target Weaken loss and reloads posture without writes on rejection", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const actorUserId = "weaken-pa-actor", targetUserId = "weaken-pa-target";
+    const actorData = complicationCharacterData(actorUserId);
+    actorData.attributes = actorData.attributes.map((attribute) => ({
+      ...attribute, value: attribute.id === "LUT" ? 4 : attribute.id === "AGI" ? 5 : attribute.value,
+    }));
+    actorData.powers = [{ id: "drain", name: "Dreno de força", rank: 5, descriptors: [], modifiers: [],
+      effects: [{ id: "enfraquecer", name: "Enfraquecer", baseCost: 1, description: "", category: "ataque", action: "padrao", range: "perto", duration: "instantaneo" }],
+      effectOptions: { enfraquecer: { enfraquecerResistencia: "fortitude", enfraquecerAlvo: "esquiva" } },
+    }];
+    const targetData = complicationCharacterData(targetUserId);
+    targetData.defenses = { aparar: 0, esquiva: 2, fortitude: 0, resistencia: 0, vontade: 0 };
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.7);
+    try {
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+      const targetCharacterId = await new LocalCharacterRepository(targetUserId).saveCharacter(targetData);
+      const admin = new LocalEncounterRepository("weaken-pa-admin", true);
+      const created = await admin.createEncounter({ title: "Enfraquecer com Ataque Poderoso", participants: [
+        { userId: actorUserId, characterId: actorCharacterId }, { userId: targetUserId, characterId: targetCharacterId },
+      ] });
+      const actorId = created.state.initiativeOrder.find((id) => created.state.participants[id].userId === actorUserId);
+      const targetId = created.state.initiativeOrder.find((id) => created.state.participants[id].userId === targetUserId);
+      if (!actorId || !targetId) throw new Error("Encounter participants missing");
+      expect(actorId).not.toBe(actorUserId);
+      expect((await admin.applyEvent(created.id, { type: "start-encounter" })).state.activeParticipantId).toBe(actorId);
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const input = { powerId: "drain", effectId: "enfraquecer", targetId, powerAttackPenalty: 2 };
+      const before = storage.get("midnight-local-encounters"), callsBefore = random.mock.calls.length;
+      await expect(owner.executeWeakenAttack(created.id, { ...input, powerAttackPenalty: 3 })).rejects.toThrow(/Power Attack/);
+      expect(storage.get("midnight-local-encounters")).toBe(before);
+      expect(random.mock.calls.length).toBe(callsBefore);
+      random.mockReturnValueOnce(0.7).mockReturnValueOnce(0);
+      const result = await owner.executeWeakenAttack(created.id, input);
+      expect(result.summary).toMatchObject({ powerAttackPenalty: 2, effectiveWeakenRank: 7,
+        resistance: { difficultyClass: 17 }, lostPoints: 2,
+        target: { traitId: "esquiva", weakenedPoints: 2, weakenedMaximum: 7 } });
+      const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(persisted?.session?.participants[targetId].weakenedTraits).toEqual([
+        expect.objectContaining({ traitId: "esquiva", points: 2, maximum: 7 }),
+      ]);
+      expect(actorData.powers[0].rank).toBe(5);
+      resetLocalEncounterRepositoryForTests();
+      await expect(new LocalEncounterRepository(actorUserId, false).listWeakenAttackOptions(created.id)).resolves.toMatchObject({
+        activePowerAttackPenalty: 2, maxPowerAttackPenalty: 2,
+      });
+    } finally {
+      random.mockRestore(); resetLocalEncounterRepositoryForTests(); vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("local Weaken Multiattack Power Attack persistence", () => {
+  it("persists R+N weakening and locked posture, then reloads Multiattack options", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const actorUserId = "weaken-multi-pa-actor";
+    const targetUserIds = ["weaken-multi-pa-target-1", "weaken-multi-pa-target-2"];
+    const actorData = complicationCharacterData(actorUserId);
+    actorData.attributes = actorData.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "LUT" ? 5 : attribute.value,
+    }));
+    actorData.powers = [{
+      id: "weaken-multi",
+      name: "Dreno em rajada",
+      rank: 5,
+      descriptors: [],
+      modifiers: [{ id: "multiattack-1", modifierId: "multiataque", modifier: {
+        id: "multiataque", name: "Multiataque", type: "extra", costPerRank: 1, description: "",
+      } }],
+      effects: [{ id: "enfraquecer", name: "Enfraquecer", baseCost: 1, description: "", category: "ataque", action: "padrao", range: "perto", duration: "instantaneo" }],
+      effectOptions: { enfraquecer: { enfraquecerResistencia: "fortitude", enfraquecerAlvo: "forca" } },
+    }];
+    let random: { mockRestore: () => void } | undefined;
+    try {
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+      const targetCharacterIds = await Promise.all(targetUserIds.map((userId) =>
+        new LocalCharacterRepository(userId).saveCharacter(complicationCharacterData(userId)),
+      ));
+      const admin = new LocalEncounterRepository("weaken-multi-pa-admin", true);
+      const created = await admin.createEncounter({
+        title: "Weaken Multiattack Power Attack",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          ...targetUserIds.map((userId, index) => ({ userId, characterId: targetCharacterIds[index] })),
+        ],
+      });
+      const actorId = created.state.initiativeOrder.find((id) => created.state.participants[id].userId === actorUserId);
+      const targetIds = targetUserIds.map((userId) => created.state.initiativeOrder.find((id) => created.state.participants[id].userId === userId));
+      if (!actorId || targetIds.some((id) => !id)) throw new Error("Encounter participants missing");
+      let started = await admin.applyEvent(created.id, { type: "start-encounter" });
+      for (let turn = 0; started.state.activeParticipantId !== actorId && turn < created.state.initiativeOrder.length; turn += 1) {
+        started = await admin.applyEvent(created.id, { type: "advance-turn" });
+      }
+      expect(started.state.activeParticipantId).toBe(actorId);
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      random = vi.spyOn(Math, "random")
+        .mockReturnValueOnce(0.99)
+        .mockReturnValueOnce(0.99)
+        .mockReturnValueOnce(0)
+        .mockReturnValueOnce(0);
+      const result = await owner.executeWeakenAttack(created.id, {
+        mode: "multiattack",
+        powerId: "weaken-multi",
+        effectId: "enfraquecer",
+        targetIds: targetIds as string[],
+        powerAttackPenalty: 2,
+      });
+      expect(result.summary).toMatchObject({
+        mode: "multiattack",
+        powerAttackPenalty: 2,
+        effectiveWeakenRank: 7,
+        attacks: [
+          { targetId: targetIds[0], target: { weakenedMaximum: 7 } },
+          { targetId: targetIds[1], target: { weakenedMaximum: 7 } },
+        ],
+      });
+      const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(persisted?.session?.participants[targetIds[0]!].weakenedTraits?.[0]?.maximum).toBe(7);
+      expect(actorData.powers[0].rank).toBe(5);
+      expect(random).toHaveBeenCalledTimes(4);
+      resetLocalEncounterRepositoryForTests();
+      await expect(new LocalEncounterRepository(actorUserId, false).listWeakenAttackOptions(created.id)).resolves.toMatchObject({
+        activePowerAttackPenalty: 2,
+        maxPowerAttackPenalty: 2,
+      });
+    } finally {
+      random?.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("local Weaken Split Power Attack persistence", () => {
+  it("persists R+N parcels and reloads the locked Split posture", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const actorUserId = "weaken-split-pa-actor";
+    const targetUserIds = ["weaken-split-pa-target-1", "weaken-split-pa-target-2"];
+    const actorData = complicationCharacterData(actorUserId);
+    actorData.attributes = actorData.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "LUT" ? 5 : attribute.value,
+    }));
+    actorData.powers = [{
+      id: "weaken-split",
+      name: "Dreno dividido",
+      rank: 5,
+      descriptors: [],
+      modifiers: [{
+        id: "split-weaken-1",
+        modifierId: "dividido",
+        modifier: {
+          id: "dividido",
+          name: "Dividido",
+          type: "extra",
+          costPerRank: 1,
+          isFlat: true,
+          description: "Divide o efeito entre alvos.",
+        },
+      }],
+      effects: [{
+        id: "enfraquecer",
+        name: "Enfraquecer",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "perto",
+        duration: "instantaneo",
+      }],
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "forca",
+        },
+      },
+    }];
+    let restoreRandom = () => {};
+
+    try {
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+      const targetCharacterIds = await Promise.all(targetUserIds.map((userId) =>
+        new LocalCharacterRepository(userId).saveCharacter(complicationCharacterData(userId)),
+      ));
+      const admin = new LocalEncounterRepository("weaken-split-pa-admin", true);
+      const created = await admin.createEncounter({
+        title: "Weaken Split Power Attack",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          ...targetUserIds.map((userId, index) => ({ userId, characterId: targetCharacterIds[index] })),
+        ],
+      });
+      const actorId = created.state.initiativeOrder.find((id) => created.state.participants[id].userId === actorUserId);
+      const targetIds = targetUserIds.map((userId) =>
+        created.state.initiativeOrder.find((id) => created.state.participants[id].userId === userId),
+      );
+      if (!actorId || targetIds.some((id) => !id)) throw new Error("Encounter participants missing");
+      let started = await admin.applyEvent(created.id, { type: "start-encounter" });
+      for (let turn = 0; started.state.activeParticipantId !== actorId && turn < created.state.initiativeOrder.length; turn += 1) {
+        started = await admin.applyEvent(created.id, { type: "advance-turn" });
+      }
+      expect(started.state.activeParticipantId).toBe(actorId);
+      const random = vi.spyOn(Math, "random");
+      restoreRandom = () => random.mockRestore();
+
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const input = {
+        mode: "split" as const,
+        powerId: "weaken-split",
+        effectId: "enfraquecer",
+        targetIds: targetIds as string[],
+        targetRanks: [3, 4],
+        powerAttackPenalty: 2,
+      };
+      const savedBefore = storage.get("midnight-local-encounters");
+      await expect(owner.executeWeakenAttack(created.id, { ...input, targetRanks: [4, 4] })).rejects.toThrow(/rank/i);
+      expect(storage.get("midnight-local-encounters")).toBe(savedBefore);
+      expect(random).not.toHaveBeenCalled();
+
+      random.mockReturnValueOnce(0.99).mockReturnValueOnce(0).mockReturnValueOnce(0);
+      const result = await owner.executeWeakenAttack(created.id, input);
+      expect(result.summary).toMatchObject({
+        mode: "split",
+        powerAttackPenalty: 2,
+        effectiveWeakenRank: 7,
+        targetRanks: [3, 4],
+        attacks: [
+          { targetId: targetIds[0], rank: 3, outcome: "hit" },
+          { targetId: targetIds[1], rank: 4, outcome: "hit" },
+        ],
+      });
+      const saved = JSON.parse(storage.get("midnight-local-encounters") ?? "[]") as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({ penalty: 2 });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(persisted?.session?.participants[targetIds[0]!].weakenedTraits?.[0]?.maximum).toBe(3);
+      expect(persisted?.session?.participants[targetIds[1]!].weakenedTraits?.[0]?.maximum).toBe(4);
+      expect(actorData.powers[0].rank).toBe(5);
+      expect(random).toHaveBeenCalledTimes(3);
+      resetLocalEncounterRepositoryForTests();
+      await expect(new LocalEncounterRepository(actorUserId, false).listWeakenAttackOptions(created.id)).resolves.toMatchObject({
+        activePowerAttackPenalty: 2,
+        splits: [expect.objectContaining({ powerId: "weaken-split" })],
+      });
+    } finally {
+      restoreRandom();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("local Affliction Multiattack Power Attack persistence", () => {
+  it("persists R+N and posture, then reloads the active Multiattack option", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const actorUserId = "affliction-multi-pa-actor";
+    const targetUserIds = [
+      "affliction-multi-pa-target-1",
+      "affliction-multi-pa-target-2",
+    ];
+    const actorData = complicationCharacterData(actorUserId);
+    actorData.attributes = actorData.attributes.map((attribute) => ({
+      ...attribute,
+      value: attribute.id === "DES" ? 4 : attribute.value,
+    }));
+    actorData.powers = [{
+      id: "affliction-multi",
+      name: "Pulso Neural em rajada",
+      rank: 5,
+      descriptors: [],
+      modifiers: [{
+        id: "multiattack-1",
+        modifierId: "multiataque",
+        modifier: {
+          id: "multiataque",
+          name: "Multiataque",
+          type: "extra",
+          costPerRank: 1,
+          description: "Atinge múltiplos alvos.",
+        },
+      }],
+      effects: [{
+        id: "aflicao",
+        name: "Aflição",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "distancia",
+        duration: "instantaneo",
+      }],
+      effectOptions: {
+        aflicao: {
+          aflicaoResistencia: "vontade",
+          aflicaoGrau1: "tonto",
+          aflicaoGrau2: "atordoado",
+          aflicaoGrau3: "incapacitado",
+        },
+      },
+    }];
+    const targetData = targetUserIds.map(complicationCharacterData);
+    let restoreRandom = () => {};
+
+    try {
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId).saveCharacter(actorData);
+      const targetCharacterIds = await Promise.all(targetUserIds.map((userId, index) =>
+        new LocalCharacterRepository(userId).saveCharacter(targetData[index]),
+      ));
+      const admin = new LocalEncounterRepository("affliction-multi-pa-admin", true);
+      const created = await admin.createEncounter({
+        title: "Affliction Multiattack Power Attack",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          ...targetUserIds.map((userId, index) => ({
+            userId,
+            characterId: targetCharacterIds[index],
+          })),
+        ],
+      });
+      const actorId = created.state.initiativeOrder.find(
+        (id) => created.state.participants[id].userId === actorUserId,
+      );
+      const targetIds = targetUserIds.map((userId) =>
+        created.state.initiativeOrder.find(
+          (id) => created.state.participants[id].userId === userId,
+        ),
+      );
+      if (!actorId || targetIds.some((id) => !id)) {
+        throw new Error("Encounter participants missing");
+      }
+      let started = await admin.applyEvent(created.id, { type: "start-encounter" });
+      for (
+        let turn = 0;
+        started.state.activeParticipantId !== actorId &&
+        turn < created.state.initiativeOrder.length;
+        turn += 1
+      ) {
+        started = await admin.applyEvent(created.id, { type: "advance-turn" });
+      }
+      expect(started.state.activeParticipantId).toBe(actorId);
+
+      const random = vi.spyOn(Math, "random")
+        .mockReturnValueOnce(0.99)
+        .mockReturnValueOnce(0.99)
+        .mockReturnValueOnce(0.35)
+        .mockReturnValueOnce(0.35);
+      restoreRandom = () => random.mockRestore();
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const input = {
+        mode: "multiattack" as const,
+        powerId: "affliction-multi",
+        effectId: "aflicao",
+        targetIds: targetIds as string[],
+        powerAttackPenalty: 1,
+      } as Parameters<typeof owner.executeAfflictionAttack>[1];
+      const result = await owner.executeAfflictionAttack(created.id, input);
+
+      expect(result.summary).toMatchObject({
+        mode: "multiattack",
+        powerAttackPenalty: 1,
+        effectiveAfflictionRank: 6,
+        attacks: [
+          { targetId: targetIds[0], outcome: "hit" },
+          { targetId: targetIds[1], outcome: "hit" },
+        ],
+      });
+      const saved = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({
+        penalty: 1,
+      });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(persisted?.state.afflictionRecoverySchedule?.pending).toHaveLength(2);
+      expect(random).toHaveBeenCalledTimes(4);
+      expect(actorData.powers[0].rank).toBe(5);
+
+      resetLocalEncounterRepositoryForTests();
+      await expect(
+        new LocalEncounterRepository(actorUserId, false).listAfflictionAttackOptions(
+          created.id,
+        ),
+      ).resolves.toMatchObject({
+        activePowerAttackPenalty: 1,
+        multiattacks: [expect.objectContaining({ powerId: "affliction-multi" })],
+      });
+    } finally {
+      restoreRandom();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("local Affliction Split Power Attack persistence", () => {
+  it("persists and reloads the Split budget and rejects invalid allocation without a write", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    let restoreRandom = () => {};
+
+    try {
+      const actorUserId = "affliction-split-pa-actor";
+      const targetUserIds = [
+        "affliction-split-pa-target-1",
+        "affliction-split-pa-target-2",
+      ];
+      const actorData = complicationCharacterData(actorUserId);
+      actorData.attributes = actorData.attributes.map((attribute) => ({
+        ...attribute,
+        value: attribute.id === "DES" ? 4 : attribute.value,
+      }));
+      actorData.powers = [{
+        id: "affliction-split",
+        name: "Aflição dividida",
+        rank: 5,
+        descriptors: [],
+        modifiers: [{
+          id: "split-1",
+          modifierId: "dividido",
+          modifier: {
+            id: "dividido",
+            name: "Dividido",
+            type: "extra",
+            costPerRank: 1,
+            isFlat: true,
+            description: "Divide a graduação entre alvos.",
+          },
+        }],
+        effects: [{
+          id: "aflicao",
+          name: "Aflição",
+          baseCost: 1,
+          description: "",
+          category: "ataque",
+          action: "padrao",
+          range: "distancia",
+          duration: "instantaneo",
+        }],
+        effectOptions: {
+          aflicao: {
+            aflicaoResistencia: "vontade",
+            aflicaoGrau1: "tonto",
+            aflicaoGrau2: "atordoado",
+            aflicaoGrau3: "incapacitado",
+          },
+        },
+      }];
+      const actorCharacterId = await new LocalCharacterRepository(actorUserId)
+        .saveCharacter(actorData);
+      const targetCharacterIds = await Promise.all(
+        targetUserIds.map((userId) => {
+          const targetData = complicationCharacterData(userId);
+          targetData.defenses = {
+            aparar: 0,
+            esquiva: 0,
+            fortitude: 0,
+            resistencia: 0,
+            vontade: 0,
+          };
+          return new LocalCharacterRepository(userId).saveCharacter(targetData);
+        }),
+      );
+      const admin = new LocalEncounterRepository("affliction-split-pa-admin", true);
+      const created = await admin.createEncounter({
+        title: "Affliction Split Power Attack",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          ...targetUserIds.map((userId, index) => ({
+            userId,
+            characterId: targetCharacterIds[index],
+          })),
+        ],
+      });
+      const actorId = created.state.initiativeOrder.find(
+        (id) => created.state.participants[id].userId === actorUserId,
+      );
+      const targetIds = targetUserIds.map((userId) =>
+        created.state.initiativeOrder.find(
+          (id) => created.state.participants[id].userId === userId,
+        ),
+      );
+      if (!actorId || targetIds.some((id) => !id)) {
+        throw new Error("Encounter participants missing");
+      }
+      let started = await admin.applyEvent(created.id, { type: "start-encounter" });
+      for (
+        let turn = 0;
+        started.state.activeParticipantId !== actorId &&
+        turn < created.state.initiativeOrder.length;
+        turn += 1
+      ) {
+        started = await admin.applyEvent(created.id, { type: "advance-turn" });
+      }
+      expect(started.state.activeParticipantId).toBe(actorId);
+
+      const random = vi.spyOn(Math, "random")
+        .mockReturnValueOnce(0.99)
+        .mockReturnValueOnce(0.45)
+        .mockReturnValueOnce(0.45);
+      restoreRandom = () => random.mockRestore();
+      const owner = new LocalEncounterRepository(actorUserId, false);
+      const input = {
+        mode: "split" as const,
+        powerId: "affliction-split",
+        effectId: "aflicao",
+        targetIds: targetIds as string[],
+        targetRanks: [3, 4],
+        powerAttackPenalty: 2,
+      } as Parameters<typeof owner.executeAfflictionAttack>[1];
+      const savedBefore = storage.get("midnight-local-encounters");
+      const callsBefore = random.mock.calls.length;
+      await expect(
+        owner.executeAfflictionAttack(created.id, {
+          mode: "split",
+          powerId: "affliction-split",
+          effectId: "aflicao",
+          targetIds: targetIds as string[],
+          targetRanks: [3, 3],
+          powerAttackPenalty: 2,
+        }),
+      ).rejects.toThrow(/rank/i);
+      expect(storage.get("midnight-local-encounters")).toBe(savedBefore);
+      expect(random.mock.calls.length).toBe(callsBefore);
+
+      const result = await owner.executeAfflictionAttack(created.id, input);
+      expect(result.summary).toMatchObject({
+        mode: "split",
+        powerAttackPenalty: 2,
+        effectiveAfflictionRank: 7,
+        targetRanks: [3, 4],
+      });
+      if (!("mode" in result.summary) || result.summary.mode !== "split") {
+        throw new Error("Expected Split summary");
+      }
+      expect(result.summary.attacks).toMatchObject([
+        {
+          targetId: targetIds[0],
+          rank: 3,
+          outcome: "hit",
+          appliedStage: 1,
+          recoveryScheduled: true,
+          resistance: { difficultyClass: 13, outcome: "failed" },
+        },
+        {
+          targetId: targetIds[1],
+          rank: 4,
+          outcome: "hit",
+          appliedStage: 1,
+          recoveryScheduled: true,
+          resistance: { difficultyClass: 14, outcome: "failed" },
+        },
+      ]);
+      const saved = JSON.parse(
+        storage.get("midnight-local-encounters") ?? "[]",
+      ) as EncounterDocument[];
+      const persisted = saved.find((item) => item.id === created.id);
+      expect(persisted?.state.participants[actorId].powerAttackManeuver).toEqual({
+        penalty: 2,
+      });
+      expect(persisted?.state.actionsByParticipant[actorId].standard).toBe(0);
+      const recoveryCount = result.encounter.state.afflictionRecoverySchedule?.pending.length ?? 0;
+      expect(recoveryCount).toBeGreaterThan(0);
+      expect(persisted?.state.afflictionRecoverySchedule?.pending).toHaveLength(recoveryCount);
+      expect(random).toHaveBeenCalledTimes(3);
+
+      resetLocalEncounterRepositoryForTests();
+      await expect(
+        new LocalEncounterRepository(actorUserId, false).listAfflictionAttackOptions(
+          created.id,
+        ),
+      ).resolves.toMatchObject({
+        activePowerAttackPenalty: 2,
+        splits: [expect.objectContaining({ powerId: "affliction-split" })],
+      });
+    } finally {
+      restoreRandom();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+});

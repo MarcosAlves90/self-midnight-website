@@ -6,6 +6,8 @@ import NoCharacterSelected from "./no-character-selected";
 import { useSelectedCharacter } from "@/hooks/use-selected-character";
 import { IndividualSkeleton } from "@/components/pages/individual/individual-skeleton";
 import { StatusSkeleton } from "@/components/pages/status/status-skeleton";
+import { NotesGridSkeleton } from "@/components/pages/notes/notes-skeleton";
+import { InventorySkeleton } from "@/components/pages/inventory/inventory-skeleton";
 
 export function RequireCharacter({
   children,
@@ -33,6 +35,12 @@ export function RequireCharacter({
     if (pathname?.includes("/status") || pathname?.includes("/skills")) {
       return <StatusSkeleton />;
     }
+    if (pathname?.includes("/anotacoes")) {
+      return <NotesGridSkeleton />;
+    }
+    if (pathname?.includes("/inventario")) {
+      return <InventorySkeleton />;
+    }
     return (
       <div className="flex flex-col items-center justify-center p-12 space-y-4 animate-pulse">
         <div className="h-12 w-12 rounded-full bg-primary/10 border border-primary/20" />
@@ -52,6 +60,12 @@ export function RequireCharacter({
     }
     if (pathname?.includes("/status") || pathname?.includes("/skills")) {
       return <StatusSkeleton />;
+    }
+    if (pathname?.includes("/anotacoes")) {
+      return <NotesGridSkeleton />;
+    }
+    if (pathname?.includes("/inventario")) {
+      return <InventorySkeleton />;
     }
     return (
       <div className="flex flex-col items-center justify-center p-12 space-y-4 animate-pulse">

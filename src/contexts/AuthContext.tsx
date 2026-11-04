@@ -3,12 +3,14 @@
 import * as React from "react";
 import { getClientAuth } from "@/lib/firebase-auth";
 import { isLocalMode } from "@/lib/runtime-mode";
+import { extractEncounterRolesFromClaims } from "@/modules/encounter-state/application/encounter-authorization-claims";
 import type { User } from "firebase/auth";
 import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 
 type AuthContextValue = {
   user: User | null;
   isAdmin: boolean;
+  encounterRoles: readonly string[];
   loading: boolean;
   signOut: () => Promise<void>;
   refreshUser: () => void;
@@ -28,17 +30,19 @@ const LOCAL_USER = {
 } as unknown as User;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = React.useState<User | null>(null);
-  const [isAdmin, setIsAdmin] = React.useState(false);
-  const [loading, setLoading] = React.useState(true);
+  // O usuário local recebe admin para exercitar fluxos sem Firebase. Inicializá-lo
+  // no primeiro render mantém SSR e hidratação iguais.
+  const [user, setUser] = React.useState<User | null>(() =>
+    isLocalMode ? LOCAL_USER : null,
+  );
+  const [isAdmin, setIsAdmin] = React.useState(isLocalMode);
+  const [encounterRoles, setEncounterRoles] = React.useState<readonly string[]>(
+    [],
+  );
+  const [loading, setLoading] = React.useState(!isLocalMode);
 
   React.useEffect(() => {
-    if (isLocalMode) {
-      setUser(LOCAL_USER);
-      setIsAdmin(false);
-      setLoading(false);
-      return;
-    }
+    if (isLocalMode) return;
 
     const auth = getClientAuth();
     const unsub = onAuthStateChanged(auth, async (u) => {
@@ -54,12 +58,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const token = await u.getIdTokenResult(true);
           setIsAdmin(!!token.claims.admin);
+          setEncounterRoles(extractEncounterRolesFromClaims(token.claims));
         } catch (err) {
           console.error("Erro ao verificar claims de admin:", err);
           setIsAdmin(false);
+          setEncounterRoles([]);
         }
       } else {
         setIsAdmin(false);
+        setEncounterRoles([]);
       }
 
       setLoading(false);
@@ -120,7 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isAdmin, loading, signOut, refreshUser }}
+      value={{ user, isAdmin, encounterRoles, loading, signOut, refreshUser }}
     >
       {children}
     </AuthContext.Provider>

@@ -50,3 +50,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# POLIS delivery packages belong in an external archive
+*.polis
+# Keep the documentation directory eligible for tracking
+!/.polis/

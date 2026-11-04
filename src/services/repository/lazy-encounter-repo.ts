@@ -1,0 +1,314 @@
+import { isLocalMode } from "@/lib/runtime-mode";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
+import {
+  type CreateEncounterInput,
+  type DuplicateEncounterInput,
+  type EncounterCureExecution,
+  type EncounterCureOptions,
+  type EncounterAfflictionAttackExecution,
+  type EncounterAfflictionAttackOptions,
+  type EncounterCharacterOption,
+  type EncounterComplicationExecution,
+  type EncounterComplicationOptions,
+  type EncounterDamageAttackOptions,
+  type EncounterDamageExecution,
+  type EncounterNaturalDamageRecoveryExecution,
+  type EncounterNaturalDamageRecoveryOptions,
+  type EncounterDocument,
+  type EncounterNullifyAttackExecution,
+  type EncounterNullifyAttackOptions,
+  type EncounterNullifyAreaExecution,
+  type EncounterNullifyAreaOptions,
+  type EncounterNullifySimultaneousExecution,
+  type EncounterNullifySimultaneousOptions,
+  type EncounterRepository,
+  type EncounterUnsubscribe,
+  type ExecuteEncounterAfflictionInput,
+  type ExecuteEncounterCureInput,
+  type ExecuteEncounterDamageInput,
+  type ExecuteEncounterNaturalDamageRecoveryInput,
+  type ExecuteEncounterComplicationInput,
+  type ExecuteEncounterNullifyInput,
+  type ExecuteEncounterNullifyAreaInput,
+  type ExecuteEncounterNullifySimultaneousInput,
+  type EncounterTeamAfflictionAttackExecution,
+  type EncounterTeamAfflictionAttackOptions,
+  type ExecuteEncounterTeamAfflictionInput,
+  type EncounterTeamDamageAttackExecution,
+  type EncounterTeamDamageAttackOptions,
+  type ExecuteEncounterTeamDamageInput,
+  type EncounterTeamWeakenAttackExecution,
+  type EncounterTeamWeakenAttackOptions,
+  type ExecuteEncounterTeamWeakenInput,
+  type EncounterWeakenAttackExecution,
+  type EncounterWeakenAttackOptions,
+  type ExecuteEncounterWeakenInput,
+} from "./encounter-repo";
+import { LocalEncounterRepository } from "./local-encounter-repo";
+
+export class LazyEncounterRepository implements EncounterRepository {
+  private repositoryPromise: Promise<EncounterRepository> | null = null;
+
+  constructor(
+    public readonly userId: string,
+    public readonly isAdministrator: boolean,
+  ) {}
+
+  private getRepository(): Promise<EncounterRepository> {
+    if (!this.repositoryPromise) {
+      this.repositoryPromise = isLocalMode
+        ? Promise.resolve(
+            new LocalEncounterRepository(this.userId, this.isAdministrator),
+          )
+        : import("./firebase-encounter-repo").then(
+            ({ FirebaseEncounterRepository }) =>
+              new FirebaseEncounterRepository(
+                this.userId,
+                this.isAdministrator,
+              ),
+          );
+    }
+    return this.repositoryPromise;
+  }
+
+  async createEncounter(
+    input: CreateEncounterInput,
+  ): Promise<EncounterDocument> {
+    return (await this.getRepository()).createEncounter(input);
+  }
+
+  async duplicateEncounter(
+    encounterId: string,
+    input: DuplicateEncounterInput,
+  ): Promise<EncounterDocument> {
+    return (await this.getRepository()).duplicateEncounter(encounterId, input);
+  }
+
+  async listAvailableCharacters(
+    userId: string,
+  ): Promise<EncounterCharacterOption[]> {
+    return (await this.getRepository()).listAvailableCharacters(userId);
+  }
+
+  onAvailableEncounters(
+    callback: (encounters: EncounterDocument[]) => void,
+    onError?: (error: Error) => void,
+  ): EncounterUnsubscribe {
+    let active = true;
+    let unsubscribe: EncounterUnsubscribe = () => {};
+
+    void this.getRepository()
+      .then((repository) => {
+        if (active) {
+          unsubscribe = repository.onAvailableEncounters(callback, onError);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          onError?.(cause instanceof Error ? cause : new Error(String(cause)));
+        }
+      });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }
+
+  async applyEvent(
+    encounterId: string,
+    event: EncounterEventCommand,
+  ): Promise<EncounterDocument> {
+    return (await this.getRepository()).applyEvent(encounterId, event);
+  }
+
+  async listNaturalDamageRecoveryOptions(
+    encounterId: string,
+  ): Promise<EncounterNaturalDamageRecoveryOptions> {
+    return (await this.getRepository()).listNaturalDamageRecoveryOptions(
+      encounterId,
+    );
+  }
+
+  async executeNaturalDamageRecovery(
+    encounterId: string,
+    input: ExecuteEncounterNaturalDamageRecoveryInput,
+  ): Promise<EncounterNaturalDamageRecoveryExecution> {
+    return (await this.getRepository()).executeNaturalDamageRecovery(
+      encounterId,
+      input,
+    );
+  }
+
+  async listComplicationOptions(
+    encounterId: string,
+  ): Promise<EncounterComplicationOptions> {
+    return (await this.getRepository()).listComplicationOptions(encounterId);
+  }
+
+  async executeComplication(
+    encounterId: string,
+    input: ExecuteEncounterComplicationInput,
+  ): Promise<EncounterComplicationExecution> {
+    return (await this.getRepository()).executeComplication(
+      encounterId,
+      input,
+    );
+  }
+
+  async listDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterDamageAttackOptions> {
+    return (await this.getRepository()).listDamageAttackOptions(encounterId);
+  }
+
+  async executeDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterDamageInput,
+  ): Promise<EncounterDamageExecution> {
+    return (await this.getRepository()).executeDamageAttack(encounterId, input);
+  }
+
+  async listCureOptions(encounterId: string): Promise<EncounterCureOptions> {
+    return (await this.getRepository()).listCureOptions(encounterId);
+  }
+
+  async executeCure(
+    encounterId: string,
+    input: ExecuteEncounterCureInput,
+  ): Promise<EncounterCureExecution> {
+    return (await this.getRepository()).executeCure(encounterId, input);
+  }
+
+  async listNullifyAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAttackOptions> {
+    return (await this.getRepository()).listNullifyAttackOptions(encounterId);
+  }
+
+  async executeNullifyAttack(
+    encounterId: string,
+    input: ExecuteEncounterNullifyInput,
+  ): Promise<EncounterNullifyAttackExecution> {
+    return (await this.getRepository()).executeNullifyAttack(
+      encounterId,
+      input,
+    );
+  }
+
+  async listNullifyAreaOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAreaOptions> {
+    return (await this.getRepository()).listNullifyAreaOptions(encounterId);
+  }
+
+  async executeNullifyArea(
+    encounterId: string,
+    input: ExecuteEncounterNullifyAreaInput,
+  ): Promise<EncounterNullifyAreaExecution> {
+    return (await this.getRepository()).executeNullifyArea(encounterId, input);
+  }
+
+  async listNullifySimultaneousOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifySimultaneousOptions> {
+    return (await this.getRepository()).listNullifySimultaneousOptions(
+      encounterId,
+    );
+  }
+
+  async executeNullifySimultaneous(
+    encounterId: string,
+    input: ExecuteEncounterNullifySimultaneousInput,
+  ): Promise<EncounterNullifySimultaneousExecution> {
+    return (await this.getRepository()).executeNullifySimultaneous(
+      encounterId,
+      input,
+    );
+  }
+
+  async listAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterAfflictionAttackOptions> {
+    return (await this.getRepository()).listAfflictionAttackOptions(
+      encounterId,
+    );
+  }
+
+  async executeAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterAfflictionInput,
+  ): Promise<EncounterAfflictionAttackExecution> {
+    return (await this.getRepository()).executeAfflictionAttack(
+      encounterId,
+      input,
+    );
+  }
+
+  async listTeamDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamDamageAttackOptions> {
+    return (await this.getRepository()).listTeamDamageAttackOptions(
+      encounterId,
+    );
+  }
+
+  async executeTeamDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamDamageInput,
+  ): Promise<EncounterTeamDamageAttackExecution> {
+    return (await this.getRepository()).executeTeamDamageAttack(
+      encounterId,
+      input,
+    );
+  }
+
+  async listTeamWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamWeakenAttackOptions> {
+    return (await this.getRepository()).listTeamWeakenAttackOptions(
+      encounterId,
+    );
+  }
+
+  async executeTeamWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamWeakenInput,
+  ): Promise<EncounterTeamWeakenAttackExecution> {
+    return (await this.getRepository()).executeTeamWeakenAttack(
+      encounterId,
+      input,
+    );
+  }
+
+  async listTeamAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamAfflictionAttackOptions> {
+    return (await this.getRepository()).listTeamAfflictionAttackOptions(
+      encounterId,
+    );
+  }
+
+  async executeTeamAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamAfflictionInput,
+  ): Promise<EncounterTeamAfflictionAttackExecution> {
+    return (await this.getRepository()).executeTeamAfflictionAttack(
+      encounterId,
+      input,
+    );
+  }
+
+  async listWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterWeakenAttackOptions> {
+    return (await this.getRepository()).listWeakenAttackOptions(encounterId);
+  }
+
+  async executeWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterWeakenInput,
+  ): Promise<EncounterWeakenAttackExecution> {
+    return (await this.getRepository()).executeWeakenAttack(encounterId, input);
+  }
+}

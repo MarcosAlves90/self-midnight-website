@@ -1,0 +1,40 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(
+  new URL("./campaign-management-page.tsx", import.meta.url),
+  "utf8",
+);
+
+describe("campaign management interface", () => {
+  it("shows ownership and custody as separate vehicle relationships", () => {
+    expect(source).toContain("Proprietário:");
+    expect(source).toContain("Custódia:");
+    expect(source).toContain("operador de encontro");
+    expect(source).toContain("Veículos disponíveis");
+  });
+
+  it("exposes invitation, lending, return, shared cost, and transfer actions", () => {
+    for (const action of [
+      'type: "create-invitation"',
+      'type: "accept-invitation"',
+      'type: "decline-invitation"',
+      'type: "lend"',
+      'type: "return"',
+      'type: "cost-shares"',
+      'type: "offer-transfer"',
+      'type: "accept-transfer"',
+    ]) {
+      expect(source).toContain(action);
+    }
+  });
+
+  it("updates the view only after repository success and displays command failures", () => {
+    expect(source).toContain("await campaignRepository.runVehicleCommand");
+    expect(source).toContain("setDetail(updated)");
+    expect(source).toContain("catch (cause)");
+    expect(source).toContain("setError(errorMessage(cause))");
+    expect(source).toContain('role="alert"');
+    expect(source).toContain('role="status"');
+  });
+});

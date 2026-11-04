@@ -1,0 +1,248 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-disease-poison-area/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-disease-poison-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-disease-poison-area.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-disease-poison-area-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-disease-poison-area/",
+      "src/modules/encounter-session-state/application/execute-character-cure-disease-poison-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-disease-poison-area-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical Area Cure disease-and-poison protection as an authenticated character-backed encounter action.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Close/Instant Cure powers with the Area modifier and exposes linked character-backed target participants for one explicit area target set."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-RESOLUTION",
+        "statement": "The application validates the active actor, linked character targets, Cure profile, Area modifier, unique target set, and explicit disease-poison-area mode, then delegates one Area disease-and-poison Cure operation to the canonical engine."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-PROTECTION",
+        "statement": "A valid Area use grants the same canonical temporary protection to every selected target, with a bonus equal to the server-derived Cure rank and scoped to each target's next applicable disease-or-poison saving throw."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, unique targetIds, and the explicit disease-poison-area mode; power profile, rank, descriptors, modifier identity, bonus, membership, and action outcome are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-COMPATIBILITY",
+        "statement": "Existing ordinary, distance, perception, Empathic, Energizing, Stabilize, Restorative, Persistent, unitary disease-poison, and canonical Area Cure behavior remain compatible outside this new character-backed mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-DISEASE-POISON-AREA-RESOLUTION",
+        "statement": "The live encounter flow exposes a compatible Area disease-poison Cure and explicit linked character target set, reports the server-derived rank bonus for every selected target, applies one temporary protection per target, and consumes one Standard action.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-OPTIONS",
+          "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-RESOLUTION",
+          "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-PROTECTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-DISEASE-POISON-AREA-BOUNDARY",
+        "statement": "Unknown, unlinked, non-character, malformed, incompatible, modified, non-area, duplicated, empty, client-forged, or missing-mode selections are rejected before session persistence; no partial target protection is created.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-BOUNDARY",
+          "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-PROTECTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-DISEASE-POISON-AREA-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing Cure modes and encounter behavior; the new path adds no d20 roll, Treatment check, immediate disease removal, disease progression, geometry engine, retry, combo, or character-sheet mutation.",
+        "requirements": [
+          "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-DISEASE-POISON-AREA-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-DISEASE-POISON-AREA-AUTHORIZED-SHEETS",
+        "statement": "The actor and every selected target are current encounter/session participants with linked character sheets; character documents are revalidated against participant linkage and owning user before execution."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-DISEASE-POISON-AREA-PROFILE",
+        "statement": "Only effect cura with Standard action, Close range, Instant duration, an applied Area modifier, and no unsupported applied Cure modifier is exposed by this mode."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-DISEASE-POISON-AREA-TARGET-SET",
+        "statement": "The target set is explicit, non-empty, unique, character-backed, and resolved from current encounter membership; target order does not create additional actions or protections."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-DISEASE-POISON-AREA-ACTION",
+        "statement": "The operation consumes exactly one Standard Cure action through the canonical encounter ledger, performs no d20 roll, and creates one next-applicable-check temporary protection per selected target."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-DISEASE-POISON-AREA-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only the transient encounter/session projection may change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-DISEASE-POISON-AREA-UNSUPPORTED",
+        "statement": "The new boundary must not expose non-area, unitary-only, Perception, Distance touch, Energizing, Empathic, Restorative, Persistent, Stabilize, Resurrection, Affects Objects, object-only, or unsupported modified Cure profiles."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-DISEASE-POISON-AREA-CLIENT-OUTCOME",
+        "statement": "The client must not provide the power profile, modifier identity, rank, bonus, roll, degree, treatment modifiers, target membership, or session outcome."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-DISEASE-POISON-AREA-IMMEDIATE-REMOVAL",
+        "statement": "The feature must not remove, progress, or resolve an existing disease or poison immediately; it only creates the canonical next-saving-throw protections."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-DISEASE-POISON-AREA-PERSISTENCE",
+        "statement": "The feature must not write a character sheet, invent a new condition ledger, add journal persistence, or introduce a new authorization model."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-DISEASE-POISON-AREA-SESSION",
+        "statement": "The encounter and session are active and consistent, include the active character-backed actor, and include a non-empty set of linked character-backed target participants."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-DISEASE-POISON-AREA-SELECTION",
+        "statement": "The action selection identifies one Area Cure power/effect, a unique targetIds set, and the explicit disease-poison-area mode; no target membership, roll, rank, bonus, or descriptor is accepted from the client."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-DISEASE-POISON-AREA-SUMMARY",
+        "statement": "The result reports the explicit disease-poison-area mode, actor/power/effect identity, selected target identities, the server-derived rank bonus, per-target bonuses, action outcome, and target session projections."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-DISEASE-POISON-AREA-PROTECTION",
+        "statement": "On success, every selected target session projection contains one temporary modifier sourced as cure:disease-poison, with value equal to the Cure rank, matching disease/poison descriptors, and next-applicable-check consumption."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-DISEASE-POISON-AREA-VALIDATION",
+        "statement": "Invalid, unauthorized, unlinked, non-character, incompatible, non-area, modified, duplicate, empty, or forged selections fail before session persistence and do not create a protection."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-DISEASE-POISON-AREA-ACTION",
+        "statement": "If the canonical Area Cure action is unavailable, the operation fails without a partial persisted target modifier or character-sheet mutation."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-DISEASE-POISON-AREA-COMPATIBILITY",
+        "statement": "Existing encounter/Cure flows retain their prior behavior and summaries; only the explicit disease-poison-area mode can select this path."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "d6543313b8a0f47c640feea7d30b02182dfdfcb1",
+    "base_tree": "4fdb6f8ac6f219d19e3728b22203c019591755dc",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "607923142e4458580d183ced1e1cfdd2393a9e98d9d7b237a7dfc2220bf4139d"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure-disease-poison-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-disease-poison-area-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); if (fs.existsSync('src/modules/encounter-session-state/application/execute-character-cure-disease-poison-area.ts')) process.exit(0); console.error('CHARACTER_CURE_DISEASE_POISON_AREA_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_DISEASE_POISON_AREA_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

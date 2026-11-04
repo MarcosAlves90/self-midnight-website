@@ -3,6 +3,11 @@
 import * as React from "react";
 import { useAuth } from "./AuthContext";
 import type { UserProfile } from "@/services/user-service";
+import { isLocalMode } from "@/lib/runtime-mode";
+import {
+  shouldAutoLoadAdminUsers,
+  type AdminUsersLoadState,
+} from "./admin-users-loading";
 
 type AdminContextValue = {
   isAdminMode: boolean;
@@ -38,6 +43,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [isAdminRestored, setIsAdminRestored] = React.useState(false);
   const [users, setUsers] = React.useState<UserProfile[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = React.useState(false);
+  const [usersLoadState, setUsersLoadState] =
+    React.useState<AdminUsersLoadState>("idle");
 
   // Resolve o ID de contexto centralizado (Single Source of Truth)
   const activeContextId = React.useMemo(() => {
@@ -81,14 +88,17 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   }, [isAdminMode, targetUserId, targetUserLabel, isAdminRestored]);
 
   const fetchUsers = React.useCallback(async () => {
-    if (!isAdmin) return;
+    if (!isAdmin || isLocalMode) return;
     setIsLoadingUsers(true);
+    setUsersLoadState("loading");
     try {
       const { UserService } = await import("@/services/user-service");
       const allUsers = await UserService.listAllUsers();
       setUsers(allUsers);
+      setUsersLoadState("loaded");
     } catch (err) {
       console.error("Erro ao carregar usuários:", err);
+      setUsersLoadState("failed");
     } finally {
       setIsLoadingUsers(false);
     }
@@ -136,10 +146,25 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   // Carrega usuários automaticamente se entrar no modo admin e a lista estiver vazia
   React.useEffect(() => {
-    if (isAdminMode && users.length === 0 && !isLoadingUsers) {
+    if (
+      shouldAutoLoadAdminUsers({
+        isAdminMode,
+        isLocalMode,
+        userCount: users.length,
+        loadState: usersLoadState,
+      }) &&
+      !isLoadingUsers
+    ) {
       fetchUsers();
     }
-  }, [isAdminMode, users.length, isLoadingUsers, fetchUsers]);
+  }, [isAdminMode, users.length, usersLoadState, isLoadingUsers, fetchUsers]);
+
+  // Permite uma nova carga automática somente ao iniciar outro ciclo admin.
+  React.useEffect(() => {
+    if (!isAdminMode && usersLoadState !== "idle") {
+      setUsersLoadState("idle");
+    }
+  }, [isAdminMode, usersLoadState]);
 
   // Desativa modo admin se o usuário perder permissão de admin (apenas após carregar auth)
   React.useEffect(() => {
@@ -147,6 +172,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       setIsAdminMode(false);
       resetAdmin();
       setUsers([]);
+      setUsersLoadState("idle");
     }
   }, [isAdmin, authLoading, resetAdmin]);
 

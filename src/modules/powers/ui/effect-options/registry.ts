@@ -6,12 +6,15 @@ import { CaracteristicaOptions } from "./caracteristica-options";
 import { MovimentoOptions } from "./movimento-options";
 import { SentidosOptions } from "./sentidos-options";
 import { AflicaoOptions } from "./aflicao-options";
+import { EnfraquecerOptions } from "./enfraquecer-options";
 
 interface EffectOptionConfig {
   component: FC<{
     options: EffectOptions;
     rank: number;
     onChange: (opts: EffectOptions) => void;
+    extraConditionCount?: number;
+    maxAfflictionDegree?: number;
   }>;
   title: string;
   description: string;
@@ -26,6 +29,14 @@ export const EFFECT_OPTIONS_REGISTRY: Record<string, EffectOptionConfig> = {
       "Defina o teste de resistência e as condições aplicadas por grau de falha.",
     infoTip:
       "A Aflição exige teste de Fortitude ou Vontade contra CD (Graduação + 10). Configure os efeitos para falha por 1, 2 e 3 graus.",
+  },
+  enfraquecer: {
+    component: EnfraquecerOptions,
+    title: "Configuração de Enfraquecer",
+    description:
+      "Escolha a resistência e a característica que perderá pontos temporariamente.",
+    infoTip:
+      "Enfraquecer exige Fortitude ou Vontade contra CD (Graduação + 10). A falha reduz a característica pela margem, até o limite da graduação.",
   },
   movimento: {
     component: MovimentoOptions,

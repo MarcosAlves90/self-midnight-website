@@ -1,0 +1,308 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-remote-control/",
+      "src/modules/character-assets/domain/vehicle-features.ts",
+      "src/modules/character-assets/domain/vehicle-features.test.ts",
+      "src/modules/character-assets/index.ts",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/vehicle-control.ts",
+      "src/modules/encounter-state/domain/vehicle-control.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-vehicle-move-action.tsx",
+      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/inventory/inventory.tsx",
+      "src/components/pages/inventory/inventory.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-remote-control/",
+      "src/modules/character-assets/domain/vehicle-features.test.ts",
+      "src/modules/encounter-state/domain/vehicle-control.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/inventory/inventory.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement canonical remote operation for an equipped encounter vehicle without giving it an independent participant, initiative entry, or action budget. The Deluxe Hero's Handbook (Google Drive file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, Chapter 7, pp. 221-225) says the vehicle owner may operate it remotely using a transmitter and control device, using the same kind of action as operation behind the wheel. The app's existing selected encounter vehicle operator remains the authorized controller; campaign custody and ownership snapshots remain unchanged. Remote movement stores a separate vehicle position while keeping the controller's position and shared turn.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-REMOTE",
+        "statement": "Vehicle operation in remote mode is available only when the frozen vehicle profile contains the exact canonical Remote Control feature (case-insensitive comparison after trimming). The owner can operate it using a transmitter/control device; no numeric transmitter range is invented because the canonical text does not define one."
+      },
+      {
+        "id": "REQ-EXISTING-CONTROLLER",
+        "statement": "The participant already authorized as the encounter vehicle operator is the controller. Personal vehicle ownership and campaign custody/assignment are not changed by remote operation, and the standard active-turn actor authorization still applies."
+      },
+      {
+        "id": "REQ-REMOTE-POSITION",
+        "statement": "Remote movement and dramatic maneuvers use the vehicle's own persisted vehiclePosition. On the first remote command without a saved remote position, its origin is the controller's current position. A successful move changes only vehiclePosition; the controller's character position is unchanged."
+      },
+      {
+        "id": "REQ-REMOTE-MANEUVER",
+        "statement": "Remote ordinary movement uses the existing selected Speed and action rules. Remote dramatic maneuvers use the existing frozen Vehicles/Dexterity snapshot and canonical Vehicle Difficulties; a valid failure consumes one move action, preserves the vehicle's position and records the server-owned result."
+      },
+      {
+        "id": "REQ-REMOTE-RETURN",
+        "statement": "A remote vehicle can return to attached operation only when its position equals the controller position. An attached movement then moves the character and vehicle together; attempting to attach while apart is rejected before action consumption."
+      },
+      {
+        "id": "REQ-ADMIN-POSITION",
+        "statement": "Administrators can set or clear a remote vehicle's position through the encounter map. Setting a position establishes remote mode; clearing is accepted only when the vehicle and controller are co-located. Positions must be safe integer encounter coordinates."
+      },
+      {
+        "id": "REQ-STATE-COMPATIBILITY",
+        "statement": "Control mode and remote position are optional frozen participant fields. Legacy encounter participants without them keep current attached-vehicle behavior, and serialization, Firebase/local repositories, validation, and projections preserve remote fields."
+      },
+      {
+        "id": "REQ-SHARED-TURN",
+        "statement": "A remote vehicle remains nested on its controlling character participant, shares that participant's initiative and action budget, and does not create an independent participant, initiative entry, or turn."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "The movement panel offers remote operation only for an equipped vehicle, labels the remote state and uses vehiclePosition for distance and destination feedback. The map renders the remote vehicle separately, permits administrator positioning, and does not move the character token with it."
+      },
+      {
+        "id": "REQ-DAMAGE-COMPATIBILITY",
+        "statement": "Existing vehicle damage targeting continues to resolve the same attached vehicle asset and participant identity while the map stores a separate remote position."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused tests cover exact Remote Control feature recognition, first remote origin, remote position updates, unchanged controller position, canonical maneuver checks, action consumption, invalid mode/feature/position/range rejection, and safe return to attached operation.",
+        "requirements": [
+          "REQ-CANONICAL-REMOTE",
+          "REQ-REMOTE-POSITION",
+          "REQ-REMOTE-MANEUVER",
+          "REQ-REMOTE-RETURN",
+          "REQ-SHARED-TURN"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BOUNDARY",
+        "statement": "Focused policy/API/route/repository tests prove authorized active-turn control, administrator-only vehicle positioning, strict input parsing, and preserved local/Firebase state.",
+        "requirements": [
+          "REQ-EXISTING-CONTROLLER",
+          "REQ-ADMIN-POSITION",
+          "REQ-STATE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused component tests prove remote mode availability only for the canonical feature, independent vehicle token positioning, correct move origin, and attached behavior preservation.",
+        "requirements": [
+          "REQ-UI",
+          "REQ-REMOTE-RETURN"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE",
+        "statement": "Repository/session tests prove the existing vehicle damage target continues to identify and update the same asset after remote movement.",
+        "requirements": [
+          "REQ-DAMAGE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS validation passes the required focused regression, test.complete, lint, typecheck, and build gates.",
+        "requirements": [
+          "REQ-STATE-COMPATIBILITY",
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-REMOTE-REQUIRES-FEATURE",
+        "statement": "Remote control mode cannot be persisted or executed unless the frozen vehicle profile contains Remote Control."
+      },
+      {
+        "id": "INV-CONTROLLER-POSITION",
+        "statement": "Remote movement never changes the controller's character position."
+      },
+      {
+        "id": "INV-ATOMIC-ACTION",
+        "statement": "Action decrement, mode transition, vehicle position and maneuver result change in one validated event transition; rejected input changes nothing."
+      },
+      {
+        "id": "INV-SHARED-ACTION",
+        "statement": "The controller spends the existing move action; the vehicle has no separate initiative or action budget."
+      },
+      {
+        "id": "INV-LEGACY-ATTACHED",
+        "statement": "Legacy participants without control mode or vehiclePosition retain existing attached movement semantics."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-VEHICLE-TURN",
+        "statement": "Do not create a vehicle participant, initiative entry, independent action budget, passenger, pursuit, collision, or mounted-weapon subsystem in this slice."
+      },
+      {
+        "id": "FORBID-CLIENT-AUTH",
+        "statement": "The client must not set maneuver outcomes, submit d20 results, consume actions, or bypass active-turn/admin authorization."
+      },
+      {
+        "id": "FORBID-RANGE-INVENTION",
+        "statement": "Do not invent a numeric transmitter range or claim the Handbook defines one."
+      },
+      {
+        "id": "FORBID-CANONICAL-DRIFT",
+        "statement": "Do not change the Handbook's Remote Control action rule or Vehicle Difficulties."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-REMOTE-VEHICLE",
+        "statement": "The event uses the participant's frozen vehicle profile, frozen Vehicles/Dexterity snapshot, existing controller assignment, current character/vehicle positions, selected Speed mode, and started move-action budget."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-REMOTE-PROJECTION",
+        "statement": "The persisted encounter state and map projection show vehiclePosition separately from the controller position while retaining the same participant, initiative, custody, damage target, and action budget."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-REMOTE-INVALID",
+        "statement": "Missing Remote Control, malformed control mode, missing/non-safe position, unauthorized actor, inactive turn, unavailable movement mode, or out-of-range destination is rejected before action or position mutation."
+      },
+      {
+        "id": "FAIL-REMOTE-MANEUVER",
+        "statement": "A valid failed maneuver consumes the move action, leaves vehiclePosition unchanged, and stores the failed server-owned check."
+      },
+      {
+        "id": "FAIL-REMOTE-REATTACH",
+        "statement": "Attempting attached operation while vehiclePosition differs from controller position is rejected without consuming an action."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "5a1c56ce98fdb2f9d015aa87c4cc88c7931ef713",
+    "base_tree": "bd7601ee9e1077a5bdb34b7abc7f294a4ed1da0a",
+    "policy_sha256": "f9f5706a6144f865624537222e714229c1cdddf9b9b157602c3b64ac8f5210b8",
+    "specification_sha256": "213c042b17e13ec39c4f28f2c037667711eb8a093c49bd5ecef5c61b02d56386"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/encounter-state.ts','src/modules/encounter-state/domain/vehicle-movement.ts','src/components/pages/encounter/encounter-spatial-position.tsx']; if(!files.every(file=\u003efs.existsSync(file))) process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); if(pkg.scripts?.test!=='vitest run'||pkg.scripts?.type!=='tsc --noEmit') process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "npm",
+        "test",
+        "--",
+        "src/modules/encounter-state/domain/vehicle-control.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "vehicle-control.test.ts"
+    ]
+  }
+}

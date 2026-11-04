@@ -1,0 +1,293 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/advantages/domain/power-attack.ts",
+      "src/modules/advantages/domain/power-attack.test.ts",
+      "src/modules/advantages/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/advantages/domain/power-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement the Power Attack tradeoff end-to-end for the existing ordinary, single-target Damage action in an active Encounter, keeping Handbook rules, server-owned eligibility, action resolution, persistence, API validation, and user interface consistent.",
+    "requirements": [
+      {
+        "id": "REQ-CANON",
+        "statement": "Follow the Deluxe Hero’s Handbook: the basic Power Attack maneuver exchanges up to -2 on the attack bonus for the same +2 effect bonus (printed p. 250); the Power Attack advantage extends the selectable tradeoff up to -5/+5 (printed p. 139). The attack bonus cannot be reduced below +0, and the effect bonus cannot more than double its base rank. The maneuver applies only to effects requiring an attack check and allowing a resistance check."
+      },
+      {
+        "id": "REQ-SCOPE",
+        "statement": "Expose this tradeoff only for the existing ordinary, standard-action, instantaneous, close-or-ranged, single-target Damage flow, whose effect requires both an attack check and a Toughness resistance check. Do not expose or silently apply it to Area, Multiattack, Split, Secondary Effect, vehicle, object, or other action flows in this change; those retain their current behavior and remain separately scoped coverage work."
+      },
+      {
+        "id": "REQ-TRADEOFF",
+        "statement": "A missing tradeoff input means zero. A supplied tradeoff must be a finite non-negative integer no greater than 2 without the Power Attack advantage or 5 with it, the base Damage rank, and the attack bonus available before the maneuver. Apply the same selected value as an attack-check penalty and a Damage-rank bonus."
+      },
+      {
+        "id": "REQ-AUTHORITY",
+        "statement": "The API and application derive Power Attack ownership and current power/profile data from the authenticated owner’s server-loaded character sheet. Client input contains only the numeric tradeoff; client-supplied advantage ranks, attack bonus, effect rank, or calculated outcome are rejected or ignored according to the existing request contract. Recompute all limits at execution time before rolling or consuming an action."
+      },
+      {
+        "id": "REQ-RESOLUTION",
+        "statement": "The selected attack penalty participates in the existing server-side attack check. On a hit, the equally increased Damage rank is used for Toughness resistance DC and downstream Damage consequences. With tradeoff zero, the established Damage behavior and result stay unchanged."
+      },
+      {
+        "id": "REQ-FULL-STACK",
+        "statement": "Carry the optional tradeoff through the encounter UI, shared repository request type, local repository, authenticated Firebase API transaction, domain execution, and result summary. Persist encounter action/session effects using the existing atomic repository behavior; no new database field or migration is required."
+      },
+      {
+        "id": "REQ-ERRORS",
+        "statement": "Reject malformed, unsupported, or over-limit tradeoffs before rolling and without changing EncounterState, SessionState, action balances, or persisted documents. The existing zero-value requests remain backward compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-BASE",
+        "statement": "A character without Power Attack may choose 0, 1, or 2 when the attack bonus and Damage rank support it; the check modifier falls by exactly that value and the on-hit Damage rank rises by exactly the same value.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-TRADEOFF",
+          "REQ-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ADVANTAGE",
+        "statement": "A server-loaded character with Power Attack may use tradeoffs above 2 through 5, bounded by base Damage rank and current attack bonus; a client cannot obtain the extension by claiming the advantage.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-TRADEOFF",
+          "REQ-AUTHORITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DAMAGE",
+        "statement": "A successful attack uses the increased Damage rank for Toughness resistance and persisted consequences; a miss does not make a resistance check or apply Damage consequences.",
+        "requirements": [
+          "REQ-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI-API",
+        "statement": "The interface offers a bounded tradeoff control only for the supported ordinary Damage attack, submits the numeric selection, and displays its resolved result; the authenticated route rejects malformed or forged eligibility inputs.",
+        "requirements": [
+          "REQ-SCOPE",
+          "REQ-AUTHORITY",
+          "REQ-FULL-STACK",
+          "REQ-ERRORS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSIST",
+        "statement": "A successful action updates EncounterState and SessionState through local and Firebase-backed repository paths; invalid attempts leave both unchanged and require no schema migration.",
+        "requirements": [
+          "REQ-FULL-STACK",
+          "REQ-ERRORS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-COMPAT",
+        "statement": "Existing requests omitting the optional tradeoff execute as Power Attack value zero and preserve their previous results.",
+        "requirements": [
+          "REQ-TRADEOFF",
+          "REQ-RESOLUTION",
+          "REQ-ERRORS"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-TRADEOFF",
+        "statement": "One integer N is applied as -N to the attack modifier and +N to the Damage rank; N cannot exceed 2/5, the base Damage rank, or the available attack bonus."
+      },
+      {
+        "id": "INV-SERVER",
+        "statement": "Only the server-loaded character sheet determines whether the maximum is 2 or 5; client data cannot grant the advantage."
+      },
+      {
+        "id": "INV-ATOMIC",
+        "statement": "A valid action persists its attack/action state and Damage resistance consequences consistently; an invalid action consumes no action, rolls no die, and writes no partial state."
+      },
+      {
+        "id": "INV-COMPAT",
+        "statement": "An omitted optional tradeoff is behaviorally equivalent to N=0 and adds no persisted schema requirement."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-FORGE",
+        "statement": "A client obtains the -5/+5 extension by submitting Power Attack ranks or eligibility instead of owning the advantage on the server-loaded character sheet."
+      },
+      {
+        "id": "FORBID-CAPS",
+        "statement": "The attack bonus becomes negative from the chosen tradeoff or the effective Damage rank exceeds twice the base rank."
+      },
+      {
+        "id": "FORBID-PARTIAL",
+        "statement": "The attack consumes an action, rolls dice, alters SessionState, or persists a partial Encounter update after rejecting a malformed or over-limit tradeoff."
+      },
+      {
+        "id": "FORBID-SCOPE",
+        "statement": "The user interface offers Power Attack for unsupported Damage modes or the implementation changes their current execution semantics without a separate validated scope."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ACTOR",
+        "statement": "An authenticated active character participant, its server-loaded character sheet, and the current Encounter/Session state."
+      },
+      {
+        "id": "IN-ATTACK",
+        "statement": "An ordinary supported Damage power/effect, a valid target character participant, and an optional non-negative integer Power Attack tradeoff."
+      },
+      {
+        "id": "IN-ROLL",
+        "statement": "Server-owned d20 outcomes for the attack check and any required Toughness resistance check."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-RESULT",
+        "statement": "A persisted encounter/session result and response summary identifying the selected tradeoff, attack result, effective Damage rank/resistance, and resulting target state."
+      },
+      {
+        "id": "OUT-ZERO",
+        "statement": "For omitted or zero tradeoff, the existing attack result and persisted effects remain unchanged."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-MALFORMED",
+        "statement": "Malformed or unknown input fields return the existing client validation error without rolling or mutation."
+      },
+      {
+        "id": "FAIL-LIMIT",
+        "statement": "A non-integer, negative, unowned-extension, over-rank, or over-attack-bonus tradeoff is rejected before the roller or action consumer runs."
+      },
+      {
+        "id": "FAIL-STATE",
+        "statement": "Inactive actors, missing sheets/targets, unsupported Damage variants, or an unavailable session follow existing errors and leave state unchanged."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "ddeb53ab8aab6870275185b43af8848f4a66a470",
+    "base_tree": "776d0a97be46876769aa75a4c80ddbdef384aff3",
+    "policy_sha256": "f28138dd436a83d57938de8aa55c0b5c1df36e5f2130b489801d2dac11137fed",
+    "specification_sha256": "5cee0ebe1365a50d57508fb1440200f69884c38844520b2769dbb367dec1f479"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/power-uses/domain/execute-power-attack.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/advantages/domain/power-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "npm",
+        "test",
+        "--",
+        "src/modules/advantages/domain/power-attack.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "Power Attack tradeoff"
+    ]
+  }
+}

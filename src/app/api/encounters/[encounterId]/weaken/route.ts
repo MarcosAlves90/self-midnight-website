@@ -1,0 +1,640 @@
+import { NextResponse } from "next/server";
+import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { hasPowerAttackAdvantage } from "@/modules/advantages";
+import {
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+  type EncounterState,
+} from "@/modules/encounter-state";
+import {
+  executeCharacterWeakenAttack,
+  executeCharacterWeakenMultiattack,
+  executeCharacterWeakenSplit,
+  listCharacterWeakenAttackOptions,
+  listCharacterWeakenMultiattackOptions,
+  listCharacterWeakenSplitOptions,
+} from "@/modules/encounter-session-state";
+import type { SessionState } from "@/modules/session-state";
+import type {
+  EncounterDocument,
+  EncounterWeakenAttackOptions,
+  ExecuteEncounterWeakenInput,
+  ExecuteEncounterWeakenMultiattackInput,
+  ExecuteEncounterWeakenSplitInput,
+} from "@/services/repository/encounter-repo";
+
+export const runtime = "nodejs";
+
+class EncounterWeakenHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function verifyRequest(request: Request) {
+  const header = request.headers.get("Authorization");
+  if (!header?.startsWith("Bearer ")) return null;
+  const token = header.slice("Bearer ".length).trim();
+  if (!token) return null;
+
+  try {
+    const decoded = await verifyIdToken(token);
+    return { uid: decoded.uid };
+  } catch {
+    return null;
+  }
+}
+
+function mapStoredEncounter(
+  id: string,
+  data: FirebaseFirestore.DocumentData,
+): EncounterDocument {
+  return {
+    id,
+    adminId: String(data.adminId ?? ""),
+    title: String(data.title ?? "Encontro"),
+    participantUserIds: Array.isArray(data.participantUserIds)
+      ? data.participantUserIds.filter(
+          (value: unknown): value is string => typeof value === "string",
+        )
+      : [],
+    state: data.state as EncounterState,
+    ...(data.session === undefined
+      ? {}
+      : { session: data.session as SessionState }),
+    status: data.status === "ended" ? "ended" : "active",
+    version: Number(data.version ?? 1),
+    createdAt: data.createdAt?.toDate?.() ?? new Date(),
+    updatedAt: data.updatedAt?.toDate?.() ?? new Date(),
+  };
+}
+
+function serializeEncounter(document: EncounterDocument) {
+  return {
+    ...document,
+    createdAt: document.createdAt.toISOString(),
+    updatedAt: document.updatedAt.toISOString(),
+  };
+}
+
+function requiredText(value: unknown, message: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(message);
+  }
+  return value.trim();
+}
+
+function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Entrada do ataque de Enfraquecer inválida");
+  }
+  const input = value as Record<string, unknown>;
+  if (input.mode === "split") {
+    const allowedFields = new Set([
+      "mode",
+      "powerId",
+      "effectId",
+      "targetIds",
+      "targetRanks",
+      "powerAttackPenalty",
+    ]);
+    const requiredFields = ["mode", "powerId", "effectId", "targetIds", "targetRanks"];
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error("O Enfraquecer Dividido contém campos não permitidos");
+    }
+    if (requiredFields.some((field) => !Object.prototype.hasOwnProperty.call(input, field))) {
+      throw new Error(
+        "O Enfraquecer Dividido exige modo, poder, efeito, alvos e graduações",
+      );
+    }
+    if (
+      input.powerAttackPenalty !== undefined &&
+      (!Number.isInteger(input.powerAttackPenalty) ||
+        (input.powerAttackPenalty as number) < 0 ||
+        (input.powerAttackPenalty as number) > 5)
+    ) {
+      throw new Error("A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5");
+    }
+    if (!Array.isArray(input.targetIds) || input.targetIds.length < 2) {
+      throw new Error("O Enfraquecer Dividido exige pelo menos dois alvos");
+    }
+    if (
+      !Array.isArray(input.targetRanks) ||
+      input.targetRanks.length !== input.targetIds.length ||
+      input.targetRanks.some(
+        (rank) => !Number.isInteger(rank) || (rank as number) < 1,
+      )
+    ) {
+      throw new Error(
+        "As graduações do Enfraquecer Dividido devem ser positivas e corresponder aos alvos",
+      );
+    }
+    const targetIds = input.targetIds.map((targetId) =>
+      requiredText(
+        targetId,
+        "Os alvos do Enfraquecer Dividido são obrigatórios",
+      ),
+    );
+    if (new Set(targetIds).size !== targetIds.length) {
+      throw new Error("O Enfraquecer Dividido não aceita alvos duplicados");
+    }
+    const splitInput: ExecuteEncounterWeakenSplitInput = {
+      mode: "split",
+      powerId: requiredText(
+        input.powerId,
+        "O poder do Enfraquecer Dividido é obrigatório",
+      ),
+      effectId: requiredText(
+        input.effectId,
+        "O efeito do Enfraquecer Dividido é obrigatório",
+      ),
+      targetIds,
+      targetRanks: input.targetRanks as number[],
+      ...(input.powerAttackPenalty === undefined
+        ? {}
+        : { powerAttackPenalty: input.powerAttackPenalty as number }),
+    };
+    return splitInput;
+  }
+  if (input.mode === "multiattack") {
+    const allowedFields = new Set([
+      "mode",
+      "powerId",
+      "effectId",
+      "targetIds",
+      "powerAttackPenalty",
+    ]);
+    const requiredFields = ["mode", "powerId", "effectId", "targetIds"];
+    if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+      throw new Error("O Enfraquecer Multiataque contém campos não permitidos");
+    }
+    if (requiredFields.some((field) => !Object.prototype.hasOwnProperty.call(input, field))) {
+      throw new Error(
+        "O Enfraquecer Multiataque exige modo, poder, efeito e alvos",
+      );
+    }
+    if (
+      input.powerAttackPenalty !== undefined &&
+      (!Number.isInteger(input.powerAttackPenalty) ||
+        (input.powerAttackPenalty as number) < 0 ||
+        (input.powerAttackPenalty as number) > 5)
+    ) {
+      throw new Error("A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5");
+    }
+    if (!Array.isArray(input.targetIds) || input.targetIds.length < 2) {
+      throw new Error("O Enfraquecer Multiataque exige pelo menos dois alvos");
+    }
+    const targetIds = input.targetIds.map((targetId) =>
+      requiredText(
+        targetId,
+        "Os alvos do Enfraquecer Multiataque são obrigatórios",
+      ),
+    );
+    if (new Set(targetIds).size !== targetIds.length) {
+      throw new Error("O Enfraquecer Multiataque não aceita alvos duplicados");
+    }
+    const multiattackInput: ExecuteEncounterWeakenMultiattackInput = {
+      mode: "multiattack",
+      powerId: requiredText(
+        input.powerId,
+        "O poder do Enfraquecer Multiataque é obrigatório",
+      ),
+      effectId: requiredText(
+        input.effectId,
+        "O efeito do Enfraquecer Multiataque é obrigatório",
+      ),
+      targetIds,
+      ...(input.powerAttackPenalty === undefined
+        ? {}
+        : { powerAttackPenalty: input.powerAttackPenalty as number }),
+    };
+    return multiattackInput;
+  }
+  const allowedFields = new Set(["powerId", "effectId", "targetId", "powerAttackPenalty"]);
+  if (Object.keys(input).some((field) => !allowedFields.has(field))) {
+    throw new Error("O ataque de Enfraquecer contém campos não permitidos");
+  }
+  if (Object.keys(input).length !== 3 && Object.keys(input).length !== 4) {
+    throw new Error("O ataque de Enfraquecer exige poder, efeito e alvo");
+  }
+  if (input.powerAttackPenalty !== undefined &&
+      (!Number.isInteger(input.powerAttackPenalty) || (input.powerAttackPenalty as number) < 0 ||
+       (input.powerAttackPenalty as number) > 5)) {
+    throw new Error("A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5");
+  }
+  return {
+    powerId: requiredText(input.powerId, "O poder do ataque é obrigatório"),
+    effectId: requiredText(input.effectId, "O efeito do ataque é obrigatório"),
+    targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
+    ...(input.powerAttackPenalty === undefined ? {} : { powerAttackPenalty: input.powerAttackPenalty as number }),
+  };
+}
+
+function assertActionContext(
+  current: EncounterDocument,
+  userId: string,
+): asserts current is EncounterDocument & { session: SessionState } {
+  if (current.status !== "active") {
+    throw new EncounterWeakenHttpError(409, "O encontro não está ativo");
+  }
+  if (!current.session) {
+    throw new EncounterWeakenHttpError(
+      409,
+      "Este encontro legado não possui estado de combate persistido",
+    );
+  }
+  const actorId = getActiveEncounterParticipantIdForUser(
+    current.state,
+    userId,
+  );
+  if (!actorId) {
+    throw new EncounterWeakenHttpError(
+      403,
+      "Somente o participante do turno atual pode executar o ataque",
+    );
+  }
+  if (!current.participantUserIds.includes(userId)) {
+    throw new EncounterWeakenHttpError(403, "Participante fora do encontro");
+  }
+  const actor = current.state.participants[actorId];
+  if (!actor?.characterId) {
+    throw new EncounterWeakenHttpError(
+      409,
+      "O participante ativo não possui uma ficha vinculada",
+    );
+  }
+  if (!current.session.participants[actorId]) {
+    throw new EncounterWeakenHttpError(
+      409,
+      "O participante ativo não possui estado de sessão",
+    );
+  }
+}
+
+function getTargetOptions(
+  current: EncounterDocument & { session: SessionState },
+  actorId: string,
+): EncounterWeakenAttackOptions["targets"] {
+  return current.state.initiativeOrder.flatMap((participantId) => {
+    if (participantId === actorId) return [];
+    const participant = current.state.participants[participantId];
+    if (!participant?.characterId) return [];
+    if (!current.session.participants[participantId]) return [];
+    return [{ participantId, label: participant.label }];
+  });
+}
+
+function randomD20(): number {
+  return Math.floor(Math.random() * 20) + 1;
+}
+
+function cachedSequenceRoller(values: number[], maximumRolls: number) {
+  let index = 0;
+  return () => {
+    if (index >= maximumRolls) {
+      throw new Error("A resolução consumiu mais rolagens do que o fluxo suporta");
+    }
+    const value = values[index] ?? randomD20();
+    values[index] = value;
+    index += 1;
+    return value;
+  };
+}
+
+function cachedDirectRoller(values: number[]) {
+  let index = 0;
+  return () => {
+    if (index >= 2) {
+      throw new Error("A resolução direta consumiu mais de dois dados");
+    }
+    const value = values[index] ?? randomD20();
+    values[index] = value;
+    index += 1;
+    return value;
+  };
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterSnapshot = await db
+      .collection("encounters")
+      .doc(encounterId)
+      .get();
+    if (!encounterSnapshot.exists) {
+      throw new EncounterWeakenHttpError(404, "Encontro não encontrado");
+    }
+
+    const current = mapStoredEncounter(
+      encounterSnapshot.id,
+      encounterSnapshot.data() ?? {},
+    );
+    assertActionContext(current, user.uid);
+    const actorId = getActiveEncounterParticipantIdForUser(
+      current.state,
+      user.uid,
+    );
+    if (!actorId)
+      throw new EncounterWeakenHttpError(403, "Participante fora do encontro");
+    const actor = current.state.participants[actorId];
+    const characterId = actor.characterId!;
+    const characterSnapshot = await db
+      .collection("users")
+      .doc(user.uid)
+      .collection("characters")
+      .doc(characterId)
+      .get();
+    if (!characterSnapshot.exists) {
+      throw new EncounterWeakenHttpError(
+        404,
+        "Ficha do participante não encontrada",
+      );
+    }
+    const character = mapFirestoreToCharacter(
+      characterSnapshot.id,
+      characterSnapshot.data()!,
+    );
+    if (character.id !== characterId || character.userId !== user.uid) {
+      throw new EncounterWeakenHttpError(
+        409,
+        "A ficha vinculada ao encontro é inválida",
+      );
+    }
+
+    const options: EncounterWeakenAttackOptions = {
+      actorId,
+      attacks: listCharacterWeakenAttackOptions(character),
+      multiattacks: listCharacterWeakenMultiattackOptions(character),
+      splits: listCharacterWeakenSplitOptions(character),
+      targets: getTargetOptions(current, actorId),
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages) ? 5 : 2,
+      activePowerAttackPenalty: current.state.participants[actorId]?.powerAttackManeuver?.penalty,
+    };
+    return NextResponse.json({ options });
+  } catch (cause) {
+    if (cause instanceof EncounterWeakenHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[EncounterAPI] Weaken options failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível consultar os ataques de Enfraquecer" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  }
+
+  let input: ExecuteEncounterWeakenInput;
+  try {
+    input = parseWeakenInput(await request.json());
+  } catch (cause) {
+    return NextResponse.json(
+      { message: cause instanceof Error ? cause.message : "Entrada inválida" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounterReference = db.collection("encounters").doc(encounterId);
+
+    // Preserve resolved d20s across retries, but draw only when a validated
+    // resolver asks for one.
+    const checkRolls: number[] = [];
+
+    const execution = await db.runTransaction(async (transaction) => {
+      const encounterSnapshot = await transaction.get(encounterReference);
+      if (!encounterSnapshot.exists) {
+        throw new EncounterWeakenHttpError(404, "Encontro não encontrado");
+      }
+      const current = mapStoredEncounter(
+        encounterSnapshot.id,
+        encounterSnapshot.data() ?? {},
+      );
+      assertActionContext(current, user.uid);
+
+      const actorId = getActiveEncounterParticipantIdForUser(
+        current.state,
+        user.uid,
+      );
+      if (!actorId)
+        throw new EncounterWeakenHttpError(403, "Participante fora do encontro");
+      const actor = current.state.participants[actorId];
+      const targetIds =
+        input.mode === "multiattack" || input.mode === "split"
+          ? input.targetIds
+          : [input.targetId];
+      if (
+        targetIds.length <
+          (input.mode === "multiattack" || input.mode === "split" ? 2 : 1) ||
+        new Set(targetIds).size !== targetIds.length
+      ) {
+        throw new EncounterWeakenHttpError(400, "Alvos do ataque inválidos");
+      }
+      const targetParticipants = targetIds.map((targetId) => {
+        const target = current.state.participants[targetId];
+        if (targetId === actorId || !target?.characterId) {
+          throw new EncounterWeakenHttpError(400, "Alvo do ataque inválido");
+        }
+        if (!current.session.participants[targetId]) {
+          throw new EncounterWeakenHttpError(
+            409,
+            "Um alvo não possui estado de sessão",
+          );
+        }
+        return target;
+      });
+
+      const actorCharacterReference = db
+        .collection("users")
+        .doc(user.uid)
+        .collection("characters")
+        .doc(actor.characterId!);
+      const [actorCharacterSnapshot, ...targetCharacterSnapshots] =
+        await Promise.all([
+          transaction.get(actorCharacterReference),
+          ...targetParticipants.map((target, index) =>
+            transaction.get(
+              db
+                .collection("users")
+                .doc(getEncounterParticipantUserId(target))
+                .collection("characters")
+                .doc(target.characterId!),
+            ),
+          ),
+        ]);
+      if (
+        !actorCharacterSnapshot.exists ||
+        targetCharacterSnapshots.some((snapshot) => !snapshot.exists)
+      ) {
+        throw new EncounterWeakenHttpError(
+          404,
+          "Uma das fichas vinculadas ao Enfraquecer não foi encontrada",
+        );
+      }
+
+      const actorCharacter = mapFirestoreToCharacter(
+        actorCharacterSnapshot.id,
+        actorCharacterSnapshot.data()!,
+      );
+      if (
+        actorCharacter.id !== actor.characterId ||
+        actorCharacter.userId !== user.uid
+      ) {
+        throw new EncounterWeakenHttpError(
+          409,
+          "A ficha do participante ativo vinculada ao Enfraquecer é inválida",
+        );
+      }
+      const targetCharacters = targetCharacterSnapshots.map((snapshot, index) =>
+        mapFirestoreToCharacter(snapshot.id, snapshot.data()!),
+      );
+      for (const [index, targetCharacter] of targetCharacters.entries()) {
+        const target = targetParticipants[index];
+        if (
+              targetCharacter.id !== target.characterId ||
+          targetCharacter.userId !== getEncounterParticipantUserId(target)
+        ) {
+          throw new EncounterWeakenHttpError(
+            409,
+            "Uma das fichas vinculadas ao Enfraquecer é inválida",
+          );
+        }
+      }
+
+      const rollD20 = input.mode === "multiattack" || input.mode === "split"
+        ? cachedSequenceRoller(checkRolls, targetIds.length * 2)
+        : cachedDirectRoller(checkRolls);
+      let result;
+      try {
+        if (input.mode === "multiattack") {
+          result = executeCharacterWeakenMultiattack(
+            current.state,
+            current.session,
+            {
+              actorId,
+              targetIds,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacters.map((character, index) => [
+                  targetIds[index],
+                  character,
+                ]),
+              ),
+            },
+            rollD20,
+          );
+        } else if (input.mode === "split") {
+          result = executeCharacterWeakenSplit(
+            current.state,
+            current.session,
+            {
+              actorId,
+              targetIds,
+              targetRanks: input.targetRanks,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
+              actorCharacter,
+              targetCharacters: Object.fromEntries(
+                targetCharacters.map((character, index) => [
+                  targetIds[index],
+                  character,
+                ]),
+              ),
+            },
+            rollD20,
+          );
+        } else {
+          result = executeCharacterWeakenAttack(
+            current.state,
+            current.session,
+            {
+              actorId,
+              targetId: targetIds[0],
+              powerId: input.powerId,
+              effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
+              actorCharacter,
+              targetCharacter: targetCharacters[0],
+            },
+            rollD20,
+          );
+        }
+      } catch (cause) {
+        throw new EncounterWeakenHttpError(
+          400,
+          cause instanceof Error
+            ? cause.message
+            : "Ataque de Enfraquecer inválido",
+        );
+      }
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      transaction.update(encounterReference, {
+        state: updated.state,
+        session: updated.session,
+        version: updated.version,
+        updatedAt: updated.updatedAt,
+      });
+      return { encounter: updated, summary: result.summary };
+    });
+
+    return NextResponse.json({
+      encounter: serializeEncounter(execution.encounter),
+      summary: execution.summary,
+    });
+  } catch (cause) {
+    if (cause instanceof EncounterWeakenHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[EncounterAPI] Weaken execution failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível executar o ataque de Enfraquecer" },
+      { status: 500 },
+    );
+  }
+}

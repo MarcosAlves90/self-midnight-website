@@ -1,0 +1,245 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-perception/",
+      "src/modules/encounter-session-state/application/execute-character-cure.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-at-perception.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure-at-perception.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-at-perception-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/cure/",
+      "src/components/pages/encounter/encounter-cure-action.tsx",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-cure-perception/",
+      "src/modules/encounter-session-state/application/execute-character-cure-at-perception.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-at-perception-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose canonical Perception Cure through the character-backed encounter boundary for one linked character target, requiring explicit perceived-target evidence without inventing geometry or mutating character sheets.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-CURE-PERCEPTION-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Distance/Instant Cure powers with exactly the Perception extra and no other applied Cure modifier, and exposes a different linked character-backed target."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-PERCEPTION-RESOLUTION",
+        "statement": "The application validates the active actor, linked character target, Cure profile, Treatment skill, and explicit perceived-target mode, then delegates one Perception Cure check to the canonical engine."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-PERCEPTION-EVIDENCE",
+        "statement": "The bridge supplies the canonical engine's explicit perception evidence only for the selected at-perception mode; it does not infer or claim physical distance, line of effect, vision, or sensor state that the current model cannot represent."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-PERCEPTION-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI accept only powerId, effectId, targetId, and the explicit at-perception mode; power profile, rank, descriptors, modifier identity, Treatment modifiers, ownership, membership, roll, and outcomes are resolved server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-CURE-PERCEPTION-COMPATIBILITY",
+        "statement": "Existing ordinary Cure, distance Cure, Empathic Cure, Energizing Cure, Cure Stabilize, both Restorative modes, and canonical Perception domain behavior remain compatible outside this new mode."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-CURE-PERCEPTION-RESOLUTION",
+        "statement": "The live encounter flow exposes a compatible Perception Cure and linked character target, reports the canonical Treatment outcome, consumes one standard action, and reports the final target conditions."
+        ,"requirements": [
+          "REQ-CHARACTER-CURE-PERCEPTION-OPTIONS",
+          "REQ-CHARACTER-CURE-PERCEPTION-RESOLUTION",
+          "REQ-CHARACTER-CURE-PERCEPTION-EVIDENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-PERCEPTION-BOUNDARY",
+        "statement": "Unknown, unlinked, non-character, malformed, incompatible, modified, non-distance, non-standard, non-instant, non-perceived, or client-forged selections are rejected before persistence; a failed Cure consumes the canonical action but leaves the target unchanged."
+        ,"requirements": [
+          "REQ-CHARACTER-CURE-PERCEPTION-BOUNDARY",
+          "REQ-CHARACTER-CURE-PERCEPTION-EVIDENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-CURE-PERCEPTION-COMPATIBILITY",
+        "statement": "Focused and full project validations remain green for existing Cure modes and encounter behavior; the new path adds no Area, Resurrection, Stabilize, Empathic, Energizing, object, multiple-target, retry, or character-sheet semantics."
+        ,"requirements": [
+          "REQ-CHARACTER-CURE-PERCEPTION-COMPATIBILITY",
+          "REQ-CHARACTER-CURE-PERCEPTION-RESOLUTION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-CURE-PERCEPTION-AUTHORIZED-SHEETS",
+        "statement": "The actor and target are current encounter/session participants with linked character sheets; both character documents are revalidated against participant linkage and owning user before resolution."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-PERCEPTION-PROFILE",
+        "statement": "Only effect cura with Standard action, Distance range, Instant duration, exactly one Perception modifier, and no other applied Cure modifier is exposed by this mode."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-PERCEPTION-EVIDENCE",
+        "statement": "The canonical request contains { kind: perception, targetPerceived: true } only after the explicit at-perception mode and supported power profile have been selected; no geometry or sensor calculation is implied."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-PERCEPTION-SKILL",
+        "statement": "Treatment modifiers are derived from the actor's linked character and current session; the client cannot provide or override the skill result inputs."
+      },
+      {
+        "id": "INV-CHARACTER-CURE-PERCEPTION-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; only the transient encounter/session projection may change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-CURE-PERCEPTION-ADVANCED",
+        "statement": "The new boundary must not expose Area, Distance touch, Energizing, Empathic, Restorative, Persistent, Stabilize, Resurrection, Affects Objects, object-only, multiple-target, retry, or other modified Cure variants."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-PERCEPTION-CLIENT-OUTCOME",
+        "statement": "The client must not provide the power profile, modifier identity, Treatment modifiers, perception result, roll, degree, healed amount, or target condition outcomes."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-PERCEPTION-GEOMETRY",
+        "statement": "The feature must not infer physical distance, line of effect, vision, sensors, cover, or a different target policy from the selected mode."
+      },
+      {
+        "id": "FORBID-CHARACTER-CURE-PERCEPTION-PERSISTENCE",
+        "statement": "The feature must not write a character sheet, invent a new perception or condition ledger, add journal persistence, or introduce a new authorization model."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-CURE-PERCEPTION-REQUEST",
+        "statement": "The caller supplies only actor context from the authenticated encounter, powerId, effectId, targetId, and the explicit at-perception mode; repository and API identity/session context is authoritative."
+      },
+      {
+        "id": "IN-CHARACTER-CURE-PERCEPTION-CHARACTERS",
+        "statement": "The boundary loads the actor and target character documents from their verified encounter participant links and derives the Treatment check modifiers."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-CURE-PERCEPTION-SUMMARY",
+        "statement": "The result reports the selected Cure, target, explicit at-perception mode, canonical outcome, check total, difficulty, degree, healed count, and final target conditions."
+      },
+      {
+        "id": "OUT-CHARACTER-CURE-PERCEPTION-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated Perception Cure options and execution through the existing Cure boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-CURE-PERCEPTION-VALIDATION",
+        "statement": "Invalid, unauthorized, unlinked, non-character, incompatible, non-perceived, or forged selections fail before the d20 roll and before any session persistence."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-PERCEPTION-ROLL",
+        "statement": "A valid failed Perception Cure consumes the canonical standard action, leaves target conditions unchanged, and reports the failed canonical resolution."
+      },
+      {
+        "id": "FAIL-CHARACTER-CURE-PERCEPTION-COMPATIBILITY",
+        "statement": "Existing encounter/Cure flows retain their prior behavior and summaries; only the explicit at-perception mode can select this path."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-cure-at-perception.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-cure.test.ts",
+      "src/modules/encounter-session-state/application/character-cure-at-perception-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/cure/route.test.ts",
+      "src/components/pages/encounter/encounter-cure-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); if (fs.existsSync('src/modules/encounter-session-state/application/execute-character-cure-at-perception.ts')) process.exit(0); console.error('CHARACTER_CURE_AT_PERCEPTION_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_CURE_AT_PERCEPTION_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

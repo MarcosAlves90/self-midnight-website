@@ -1,0 +1,162 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-damage-split/",
+      ".polis/artifacts/contracts/",
+      ".polis/artifacts/proofs/",
+      "src/modules/encounter-session-state/application/execute-character-damage-split.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-split.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-damage-split/",
+      ".polis/artifacts/contracts/",
+      ".polis/artifacts/proofs/",
+      "src/modules/encounter-session-state/application/execute-character-damage-split.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Close the reviewed Damage Split temporary-attack-modifier source-filter defect with the smallest shared-path correction and focused regression coverage.",
+    "requirements": [
+      {
+        "id": "REQ-SOURCE-INDEPENDENT",
+        "statement": "Applicable temporary attack modifiers for Damage Split are included and consumed regardless of source being aid, scene-effect, another value, or absent; unrelated condition modifiers are not consumed as temporary modifiers."
+      },
+      {
+        "id": "REQ-POWER-ATTACK-LIMIT",
+        "statement": "All applicable temporary attack modifiers, including negative values, contribute to the Power Attack penalty limit before rolls or state mutation, with target-specific scoping preserved."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-REGRESSION",
+        "statement": "Focused tests fail on the locked baseline for an applicable non-aid or missing-source modifier and pass after the correction, proving inclusion, consumption, and unchanged unrelated state.",
+        "requirements": [
+          "REQ-SOURCE-INDEPENDENT",
+          "REQ-POWER-ATTACK-LIMIT"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ONCE",
+        "statement": "An applicable temporary modifier is consumed no more than once and only for its matching target/check."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-OMISSION",
+        "statement": "An applicable temporary attack modifier is not silently omitted from resolution, consumption, or the Power Attack limit because of its source string."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-MODIFIER-STATE",
+        "statement": "The session contains applicable temporary attack modifiers that may carry source values other than aid or scene-effect, including a missing source value."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-RESOLUTION",
+        "statement": "The returned attack modifiers and session state reflect all applicable modifiers consumed exactly once before Power Attack tradeoff resolution."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-VALIDATION",
+        "statement": "Invalid target or modifier state is rejected before rolling; unrelated modifiers and conditions remain unchanged."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "17e9c0ff1d023a4a2341cb722a242c9a25c459d2",
+    "base_tree": "0354f575b1f92d6579f3b473725fc2482eecd783",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "709b44663158d18c8c064659b63d5734075fc51dc6183876cfa9db8252eade38"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci \u0026\u0026 npm test -- src/modules/encounter-session-state/application/execute-character-damage-split.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci \u0026\u0026 npm test -- src/modules/encounter-session-state/application/execute-character-damage-split.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "source"
+    ]
+  }
+}

@@ -1,0 +1,650 @@
+import type { InitiativeProfile, InitiativeTieBreak } from "./initiative";
+import type {
+  SecondaryEffectSchedule,
+  SecondaryEffectScheduleState,
+} from "../../power-uses/domain/secondary-effect-schedule";
+import type {
+  ProgressiveAfflictionSchedule,
+  ProgressiveAfflictionScheduleState,
+} from "../../power-uses/domain/progressive-affliction-schedule";
+import type {
+  AfflictionRecoverySchedule,
+  AfflictionRecoveryScheduleState,
+} from "../../power-uses/domain/affliction-recovery-schedule";
+import type {
+  ProgressivePowerWeakenSchedule,
+  ProgressivePowerWeakenScheduleState,
+} from "../../power-uses/domain/progressive-weaken-schedule";
+import type {
+  ProgressiveSimultaneousWeakenSchedule,
+  ProgressiveSimultaneousWeakenScheduleState,
+} from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
+import type {
+  HomingAttackSchedule,
+  HomingAttackScheduleState,
+} from "../../power-uses/domain/homing-attack-schedule";
+import type {
+  HomingMultiTargetDamageSchedule,
+  HomingMultiTargetDamageScheduleState,
+} from "../../power-uses/domain/homing-multi-target-damage-schedule";
+import type {
+  HomingMultiTargetAfflictionSchedule,
+  HomingMultiTargetAfflictionScheduleState,
+} from "../../power-uses/domain/homing-multi-target-affliction-schedule";
+import type {
+  HomingMultiTargetWeakenSchedule,
+  HomingMultiTargetWeakenScheduleState,
+} from "../../power-uses/domain/homing-multi-target-weaken-schedule";
+import type {
+  HomingMultiTargetScheduleEntry,
+  HomingMultiTargetScheduleState,
+} from "../../power-uses/domain/homing-multi-target-schedule";
+import type { HomingLockBreakObservation } from "../../power-uses/domain/homing-lock";
+import type { PowerConcentrationAffliction } from "../../power-uses/domain/execute-concentration-power-affliction";
+import type {
+  CloudAreaResolutionRecord,
+  CloudAreaSchedule,
+  CloudAreaScheduleState,
+} from "../../power-uses/domain/cloud-area-schedule";
+import type { CharacterSizeRank } from "./character-size";
+import type {
+  EquipmentVehicleMovementMode,
+  EquipmentVehicleProfile,
+} from "../../character-assets";
+import type { ResolutionResult } from "../../check-resolution";
+import type { Attribute, Skill } from "@/lib/types/character";
+
+export type {
+  CloudAreaResolutionRecord,
+  CloudAreaSchedule,
+  CloudAreaScheduleState,
+} from "../../power-uses/domain/cloud-area-schedule";
+
+export interface EncounterPosition {
+  /** X coordinate in integer feet on the encounter plane. */
+  x: number;
+  /** Y coordinate in integer feet on the encounter plane. */
+  y: number;
+}
+
+export type VehicleManeuverId =
+  | "easy-turn"
+  | "sudden-reverse-or-dodge"
+  | "tight-turn"
+  | "bootlegger-reverse-loop-barrel-roll"
+  | "high-speed-jump-or-obstacles";
+
+export interface EncounterVehicleOperatorSnapshot {
+  skill: Skill;
+  attribute: Attribute;
+}
+
+export interface EncounterVehicleAutomaticFailure {
+  requiredAbilityId: string;
+  outcome: "failure";
+  explanation: string;
+}
+
+interface EncounterVehicleManeuverResolutionBase {
+  participantId: string;
+  maneuverId: VehicleManeuverId;
+  mode: EquipmentVehicleMovementMode;
+  from: EncounterPosition;
+  destination: EncounterPosition;
+}
+
+export type EncounterVehicleManeuverResolution =
+  | (EncounterVehicleManeuverResolutionBase & {
+      moved: boolean;
+      outcome: "success" | "failure";
+      check: ResolutionResult;
+      automaticFailure?: never;
+    })
+  | (EncounterVehicleManeuverResolutionBase & {
+      moved: false;
+      outcome: "failure";
+      check?: never;
+      automaticFailure: EncounterVehicleAutomaticFailure;
+    });
+
+interface EncounterVehiclePursuitSideCheckBase {
+  participantId: string;
+  participantLabel: string;
+  vehicleLabel: string;
+}
+
+export type EncounterVehiclePursuitSideCheck =
+  | (EncounterVehiclePursuitSideCheckBase & {
+      /** Missing on legacy numeric records. */
+      kind?: "resolved";
+      d20: number;
+      modifierTotal: number;
+      total: number;
+      modifiers: readonly { label: string; value: number }[];
+    })
+  | (EncounterVehiclePursuitSideCheckBase & {
+      kind: "automatic-failure";
+      requiredAbilityId: string;
+      outcome: "failure";
+      explanation: string;
+      d20?: never;
+      modifierTotal?: never;
+      total?: never;
+      modifiers?: never;
+    })
+  | (EncounterVehiclePursuitSideCheckBase & {
+      kind: "not-rolled";
+      d20?: never;
+      modifierTotal?: never;
+      total?: never;
+      modifiers?: never;
+    });
+
+export interface EncounterVehiclePursuitResolution {
+  pursuerParticipantId: string;
+  pursuedParticipantId: string;
+  outcome: "caught" | "escaped" | "unresolved";
+  winner: "pursuer" | "pursued" | "none";
+  pursuer: EncounterVehiclePursuitSideCheck;
+  pursued: EncounterVehiclePursuitSideCheck;
+  tieBreak?: { d20: number; winner: "pursuer" | "pursued" };
+}
+
+export interface EncounterShapeableCell {
+  /** X coordinate of a one-cubic-foot Shapeable cell. */
+  x: number;
+  /** Y coordinate of a one-cubic-foot Shapeable cell. */
+  y: number;
+  /** Z elevation of a one-cubic-foot Shapeable cell. */
+  z: number;
+}
+
+export interface EncounterLineOfEffectBlocker {
+  /** Stable administrator-defined identifier for a solid blocking segment. */
+  id: string;
+  /** First endpoint in integer feet on the encounter plane. */
+  start: EncounterPosition;
+  /** Second endpoint in integer feet on the encounter plane. */
+  end: EncounterPosition;
+}
+
+export interface EncounterPerceptionBlocker {
+  /** Participant whose perception is blocked for the configured sense. */
+  participantId: string;
+  /** Exact textual sense selected for the Shape Perception effect. */
+  sense: string;
+}
+
+export type EncounterVehicleControlMode = "attached" | "remote";
+
+/** Frozen character values required by the Acrobatics stand-up option. */
+export interface EncounterStandUpProfile {
+  agility: number;
+  acrobatics: {
+    ranks: number;
+    otherBonus?: number;
+  };
+}
+
+export interface EncounterParticipant {
+  id: string;
+  /** Generic inanimate objects have no owning account or character sheet. */
+  kind?: "object";
+  /** Character participant currently holding or wearing this object, when applicable. */
+  heldByParticipantId?: string;
+  /** Owning account for new character-backed participants; absent in legacy state. */
+  userId?: string;
+  label: string;
+  /** Optional visual snapshot from the selected character sheet. */
+  profileImage?: string;
+  initiative: number;
+  /** Effective size rank used by the engine and projected by the map token. */
+  sizeRank?: CharacterSizeRank;
+  /** Optional spatial projection retained for legacy encounters when absent. */
+  position?: EncounterPosition;
+  /** Character backing this participant. Absent on legacy encounters. */
+  characterId?: string;
+  /** Stable Equipment asset selected for the character's deployed vehicle. */
+  vehicleAssetId?: string;
+  /** Frozen source-asset label shown in encounter projections. */
+  vehicleLabel?: string;
+  /** Frozen operational profile of the selected vehicle. */
+  vehicleProfile?: EquipmentVehicleProfile;
+  /** Optional remote-control state; absent means legacy attached operation. */
+  vehicleControlMode?: EncounterVehicleControlMode;
+  /** Separate map position for a remotely controlled vehicle. */
+  vehiclePosition?: EncounterPosition;
+  /** Vehicle participant carrying this character during the encounter. */
+  ridingVehicleParticipantId?: string;
+  /** Frozen Vehicles skill and Dexterity used by dramatic maneuver checks. */
+  vehicleOperator?: EncounterVehicleOperatorSnapshot;
+  /** Frozen campaign ownership and custody context for a shared vehicle. */
+  vehicleCampaignContext?: EncounterVehicleCampaignContext;
+  /** Rule-faithful M&M tie-break profile. Absent on legacy encounters. */
+  initiativeTieBreak?: InitiativeTieBreak;
+  /** Frozen server-resolved initiative profile used when combat starts. */
+  initiativeProfile?: InitiativeProfile;
+  /** Server-resolved Seize Initiative eligibility; absent on legacy encounters. */
+  canSeizeInitiative?: boolean;
+  /** Frozen trained Acrobatics profile; absent on legacy or untrained characters. */
+  standUpProfile?: EncounterStandUpProfile;
+  /** Server-resolved Instant Up eligibility; absent on legacy encounters. */
+  canStandUpInstantly?: boolean;
+  /** Owner elected Seize Initiative and spent its Hero Point. */
+  seizeInitiativeUsed?: boolean;
+  /** Power Attack tradeoff that remains active until this participant's next turn. */
+  powerAttackManeuver?: { penalty: number };
+  /** This participant went first automatically without an initiative check. */
+  initiativeCheckSkipped?: boolean;
+  /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
+  tiebreaker?: number;
+}
+
+export interface EncounterVehicleCampaignContext {
+  campaignId: string;
+  campaignName: string;
+  owner: { userId: string; characterId: string; label: string };
+  custody:
+    | { kind: "campaign-storage" }
+    | { kind: "member"; userId: string; characterId: string; label: string };
+}
+
+export type EncounterActionType =
+  | "standard"
+  | "move"
+  | "full"
+  | "free"
+  | "reaction";
+
+export type EncounterActionNature = "physical" | "mental";
+
+export interface EncounterReactionTrigger {
+  id: string;
+  kind: string;
+  participantId: string;
+  sourceParticipantId?: string;
+}
+
+export type EncounterReactionDispatchStatus =
+  | "pending"
+  | "claimed"
+  | "completed";
+
+export interface EncounterReactionDispatch {
+  id: string;
+  triggerId: string;
+  actorId: string;
+  powerId: string;
+  effectId: string;
+  priority?: number;
+  status?: EncounterReactionDispatchStatus;
+  claimId?: string;
+  execution?: EncounterReactionDispatchExecution;
+}
+
+export interface EncounterReactionDispatchClaim {
+  dispatchId: string;
+  actorId: string;
+  claimId: string;
+}
+
+export interface EncounterReactionDispatchSuccessfulExecution {
+  dispatchId: string;
+  executionId: string;
+  claimId: string;
+  outcome: "succeeded";
+  kind: "attack" | "saving-throw";
+  powerId: string;
+  effectId: string;
+  resolutionOutcome: string;
+}
+
+export interface EncounterReactionDispatchFailedExecution {
+  dispatchId: string;
+  executionId: string;
+  claimId: string;
+  outcome: "failed";
+  message: string;
+}
+
+export type EncounterReactionDispatchExecution =
+  | EncounterReactionDispatchSuccessfulExecution
+  | EncounterReactionDispatchFailedExecution;
+
+export interface EncounterReactionDispatchRelease {
+  dispatchId: string;
+  claimId: string;
+  execution?: EncounterReactionDispatchFailedExecution;
+}
+
+export interface EncounterReactionDispatchSelectionWindow {
+  triggerIds: readonly string[];
+}
+
+export type EncounterActionConversion = {
+  from: "standard";
+  to: "move";
+};
+
+export type EncounterGrantableActionType = "standard" | "move";
+
+export interface ActionBudget {
+  standard: number;
+  move: number;
+  free: number;
+}
+
+export interface DelayedTurn {
+  round: number;
+  initiativeIndex: number;
+}
+
+export interface EncounterState {
+  id: string;
+  started: boolean;
+  round: number;
+  participants: Readonly<Record<string, EncounterParticipant>>;
+  initiativeOrder: readonly string[];
+  activeParticipantId: string | null;
+  actionsByParticipant: Readonly<Record<string, ActionBudget>>;
+  /** Last server-owned dramatic vehicle maneuver result, when one was resolved. */
+  lastVehicleManeuver?: EncounterVehicleManeuverResolution;
+  /** Latest completed opposed vehicle pursuit, when one has been resolved. */
+  lastVehiclePursuit?: EncounterVehiclePursuitResolution;
+  /** Optional for legacy encounters; absent is equivalent to no blockers. */
+  lineOfEffectBlockers?: readonly EncounterLineOfEffectBlocker[];
+  /** Optional for legacy encounters; absent is equivalent to no sensory blockers. */
+  perceptionBlockers?: readonly EncounterPerceptionBlocker[];
+  delayedTurnsByParticipant?: Readonly<Record<string, DelayedTurn>>;
+  cureUseTurnByParticipant?: Readonly<Record<string, string>>;
+  reactionTriggersById?: Readonly<Record<string, EncounterReactionTrigger>>;
+  reactionDispatchesById?: Readonly<Record<string, EncounterReactionDispatch>>;
+  homingAttackSchedule?: HomingAttackScheduleState;
+  homingMultiTargetDamageSchedule?: HomingMultiTargetDamageScheduleState;
+  homingMultiTargetAfflictionSchedule?: HomingMultiTargetAfflictionScheduleState;
+  homingMultiTargetWeakenSchedule?: HomingMultiTargetWeakenScheduleState;
+  secondaryEffectSchedule?: SecondaryEffectScheduleState;
+  afflictionRecoverySchedule?: AfflictionRecoveryScheduleState;
+  progressiveAfflictionSchedule?: ProgressiveAfflictionScheduleState;
+  progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
+  progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
+  /** Optional for legacy encounters; stores the server-owned one-round Cloud linger. */
+  cloudAreaSchedule?: CloudAreaScheduleState;
+  /** Optional append-only audit of Cloud re-evaluations. */
+  cloudAreaResolutions?: readonly CloudAreaResolutionRecord[];
+  concentrationAfflictions?: readonly PowerConcentrationAffliction[];
+}
+
+export type EncounterEvent =
+  | { type: "add-participant"; participant: EncounterParticipant }
+  | { type: "remove-participant"; participantId: string }
+  | { type: "seize-initiative"; participantId: string }
+  | {
+      type: "set-initiative";
+      participantId: string;
+      initiative: number;
+      tiebreaker?: number;
+    }
+  | {
+      type: "set-position";
+      participantId: string;
+      position: EncounterPosition | null;
+    }
+  | {
+      type: "set-vehicle-position";
+      participantId: string;
+      position: EncounterPosition | null;
+    }
+  | {
+      type: "move-vehicle";
+      participantId: string;
+      mode: EquipmentVehicleMovementMode;
+      position: EncounterPosition;
+      controlMode?: EncounterVehicleControlMode;
+    }
+  | {
+      type: "vehicle-maneuver";
+      participantId: string;
+      mode: EquipmentVehicleMovementMode;
+      maneuverId: VehicleManeuverId;
+      position: EncounterPosition;
+      controlMode?: EncounterVehicleControlMode;
+      /** Internal server-owned roll; remote parsers never accept this field. */
+      d20?: number;
+    }
+  | {
+      type: "resolve-vehicle-pursuit";
+      pursuerParticipantId: string;
+      pursuedParticipantId: string;
+      /** Internal server-owned rolls; remote parsers never accept this field. */
+      d20Rolls?: readonly [number, number, number];
+    }
+  | {
+      type: "board-vehicle";
+      passengerId: string;
+      vehicleParticipantId: string;
+    }
+  | { type: "leave-vehicle"; passengerId: string }
+  | {
+      type: "set-size-rank";
+      participantId: string;
+      sizeRank: CharacterSizeRank;
+    }
+  | {
+      type: "add-line-of-effect-blocker";
+      blocker: EncounterLineOfEffectBlocker;
+    }
+  | {
+      type: "remove-line-of-effect-blocker";
+      blockerId: string;
+    }
+  | {
+      type: "add-perception-blocker";
+      participantId: string;
+      sense: string;
+    }
+  | {
+      type: "remove-perception-blocker";
+      participantId: string;
+      sense: string;
+    }
+  | { type: "start-encounter" }
+  | {
+      type: "spend-action";
+      participantId: string;
+      actionType: EncounterActionType;
+      actionNature?: EncounterActionNature;
+      reactionTrigger?: EncounterReactionTrigger;
+    }
+  | { type: "delay-turn"; participantId: string }
+  | {
+      type: "spend-team-attack";
+      participantIds: readonly string[];
+      actionType: "standard";
+      actionNature?: EncounterActionNature;
+    }
+  | {
+      type: "record-reaction-trigger";
+      trigger: EncounterReactionTrigger;
+    }
+  | {
+      type: "record-reaction-dispatches";
+      dispatches: readonly EncounterReactionDispatch[];
+    }
+  | {
+      type: "complete-reaction-dispatches";
+      dispatchIds: readonly string[];
+      executions?: readonly EncounterReactionDispatchSuccessfulExecution[];
+    }
+  | {
+      type: "claim-reaction-dispatches";
+      claims: readonly EncounterReactionDispatchClaim[];
+    }
+  | {
+      type: "release-reaction-dispatches";
+      releases: readonly EncounterReactionDispatchRelease[];
+    }
+  | {
+      type: "record-cure-use";
+      participantId: string;
+      turnKey: string;
+    }
+  | {
+      type: "replace-secondary-effect-schedule";
+      schedule: SecondaryEffectScheduleState;
+    }
+  | {
+      type: "enqueue-secondary-effect-schedules";
+      schedules: readonly SecondaryEffectSchedule[];
+    }
+  | {
+      type: "consume-secondary-effect-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-homing-attack-schedule";
+      schedule: HomingAttackScheduleState;
+    }
+  | {
+      type: "enqueue-homing-attack-schedules";
+      schedules: readonly HomingAttackSchedule[];
+    }
+  | {
+      type: "consume-homing-attack-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-homing-multi-target-damage-schedule";
+      schedule: HomingMultiTargetDamageScheduleState;
+    }
+  | {
+      type: "enqueue-homing-multi-target-damage-schedules";
+      schedules: readonly HomingMultiTargetDamageSchedule[];
+    }
+  | {
+      type: "consume-homing-multi-target-damage-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-homing-multi-target-affliction-schedule";
+      schedule: HomingMultiTargetAfflictionScheduleState;
+    }
+  | {
+      type: "enqueue-homing-multi-target-affliction-schedules";
+      schedules: readonly HomingMultiTargetAfflictionSchedule[];
+    }
+  | {
+      type: "consume-homing-multi-target-affliction-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-homing-multi-target-weaken-schedule";
+      schedule: HomingMultiTargetWeakenScheduleState;
+    }
+  | {
+      type: "enqueue-homing-multi-target-weaken-schedules";
+      schedules: readonly HomingMultiTargetWeakenSchedule[];
+    }
+  | {
+      type: "consume-homing-multi-target-weaken-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-homing-multi-target-schedule";
+      schedule: HomingMultiTargetScheduleState;
+    }
+  | {
+      type: "enqueue-homing-multi-target-schedules";
+      schedules: readonly HomingMultiTargetScheduleEntry[];
+    }
+  | {
+      type: "consume-homing-multi-target-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "break-homing-locks";
+      observation: HomingLockBreakObservation;
+    }
+  | {
+      type: "enqueue-affliction-recovery-schedules";
+      schedules: readonly AfflictionRecoverySchedule[];
+    }
+  | {
+      type: "remove-affliction-recovery-schedules";
+      scheduleIds: readonly string[];
+    }
+  | {
+      type: "replace-progressive-affliction-schedule";
+      schedule: ProgressiveAfflictionScheduleState;
+    }
+  | {
+      type: "enqueue-progressive-affliction-schedules";
+      schedules: readonly ProgressiveAfflictionSchedule[];
+    }
+  | {
+      type: "consume-progressive-affliction-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-progressive-weaken-schedule";
+      schedule: ProgressivePowerWeakenScheduleState;
+    }
+  | {
+      type: "enqueue-progressive-weaken-schedules";
+      schedules: readonly ProgressivePowerWeakenSchedule[];
+    }
+  | {
+      type: "consume-progressive-weaken-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-progressive-simultaneous-weaken-schedule";
+      schedule: ProgressiveSimultaneousWeakenScheduleState;
+    }
+  | {
+      type: "enqueue-progressive-simultaneous-weaken-schedules";
+      schedules: readonly ProgressiveSimultaneousWeakenSchedule[];
+    }
+  | {
+      type: "consume-progressive-simultaneous-weaken-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "replace-cloud-area-schedule";
+      schedule: CloudAreaScheduleState;
+    }
+  | {
+      type: "enqueue-cloud-area-schedules";
+      schedules: readonly CloudAreaSchedule[];
+    }
+  | {
+      type: "consume-cloud-area-schedules";
+      dueTurnKey: string;
+    }
+  | {
+      type: "record-cloud-area-resolutions";
+      resolutions: readonly CloudAreaResolutionRecord[];
+    }
+  | {
+      type: "replace-concentration-afflictions";
+      concentrations: readonly PowerConcentrationAffliction[];
+    }
+  | {
+      type: "enqueue-concentration-afflictions";
+      concentrations: readonly PowerConcentrationAffliction[];
+    }
+  | {
+      type: "remove-concentration-affliction";
+      concentrationId: string;
+    }
+  | ({
+      type: "convert-action";
+      participantId: string;
+    } & EncounterActionConversion)
+  | {
+      type: "grant-action";
+      participantId: string;
+      actionType: EncounterGrantableActionType;
+      source: "extra-effort";
+    }
+  | { type: "advance-turn" };

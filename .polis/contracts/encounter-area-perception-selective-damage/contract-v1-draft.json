@@ -1,0 +1,226 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-perception-selective-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.ts",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-perception-selective-damage/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Implement the canonical Selective extra for character-backed Damage Area Perception Burst and Perception Line while preserving non-selective behavior. The immutable Google Drive Mutants & Masterminds Deluxe Hero's Handbook PDF is canonical: Selective lets a resistible effect choose who is affected, is especially useful for Area effects, and requires accurately perceiving a target to decide whether to affect it. Keep the existing integer x/y plane, Perception blocking and normal Damage resistance without Dodge.",
+    "requirements": [
+      {
+        "id": "REQ-SELECTIVE-PROFILE",
+        "statement": "Perception Burst and Perception Line options expose whether the persisted Damage effect has Selective. Existing non-selective options retain their behavior."
+      },
+      {
+        "id": "REQ-SELECTIVE-DOMAIN",
+        "statement": "A selective Perception Burst or Line activation requires exactly a selection object with mode selective and targetIds; a non-selective activation omits selection. The domain rejects malformed, duplicate, empty-ID, unknown or non-roster IDs before rolls, action consumption or persistence. An empty valid targetIds list affects nobody."
+      },
+      {
+        "id": "REQ-SELECTIVE-ROSTER",
+        "statement": "The server continues to derive the complete character-backed roster in initiative order, include the actor as current Perception semantics require, exclude objects, load linked sheets and validate perception evidence for every participant. Selection IDs express user choice only."
+      },
+      {
+        "id": "REQ-SELECTIVE-SELECTION",
+        "statement": "For Burst, selected means inside the derived radius, unblocked and in targetIds; for Line, selected means inside the inclusive derived Line, unblocked and in targetIds. Without Selective, selection remains inside and unblocked."
+      },
+      {
+        "id": "REQ-SELECTIVE-RULE",
+        "statement": "Perception Selective keeps configured sense evidence, concealment/cover blocking, no attack check, no Area Dodge resistance and one normal Damage resistance for every selected target."
+      },
+      {
+        "id": "REQ-SELECTIVE-GUARD",
+        "statement": "Close Burst, Close Cone, Close Line, Ranged Burst and Ranged Line explicitly reject Selective until a separate contract establishes their perception/effect targeting boundary; they must not silently ignore or expose the purchased extra."
+      },
+      {
+        "id": "REQ-SELECTIVE-STACK",
+        "statement": "The strict HTTP parser accepts optional selection only for area-perception and area-perception-line, local/Firebase boundaries forward it, and the encounter UI renders checkboxes only for selective options. No client geometry, roster, position, character, roll, CD or outcome is trusted."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-SELECTIVE-ENGINE",
+        "statement": "Application tests prove selective metadata, required/forbidden selection, empty selection, duplicate/unknown rejection, actor/object roster rules, inclusive geometry, blocking, no Dodge, normal Damage resistance, initiative order, one action and persistence.",
+        "requirements": ["REQ-SELECTIVE-PROFILE", "REQ-SELECTIVE-DOMAIN", "REQ-SELECTIVE-SELECTION", "REQ-SELECTIVE-RULE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SELECTIVE-API",
+        "statement": "Route tests prove optional exact nested selection parsing for both Perception modes, rejection of malformed nested fields, bridge forwarding, complete server-derived roster and transactional persistence.",
+        "requirements": ["REQ-SELECTIVE-DOMAIN", "REQ-SELECTIVE-ROSTER", "REQ-SELECTIVE-STACK"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SELECTIVE-UI",
+        "statement": "Component tests prove checkboxes appear only for selective Perception options, selected IDs are sent only in selective payloads, empty selection is allowed and the server summary remains authoritative.",
+        "requirements": ["REQ-SELECTIVE-PROFILE", "REQ-SELECTIVE-SELECTION", "REQ-SELECTIVE-STACK"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SELECTIVE-COMPATIBILITY",
+        "statement": "Close/Ranged Area tests prove Selective is rejected explicitly, while focused/full tests, typecheck, lint, build, formatting and diff checks preserve existing behavior.",
+        "requirements": ["REQ-SELECTIVE-GUARD", "REQ-SELECTIVE-STACK"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SELECTIVE-AUTHORITY",
+        "statement": "The server-derived roster and persisted positions determine eligibility; targetIds can only choose among that roster."
+      },
+      {
+        "id": "INV-SELECTIVE-EVIDENCE",
+        "statement": "Perception evidence remains complete, unique and sense-matched for every derived participant, including unchosen participants."
+      },
+      {
+        "id": "INV-SELECTIVE-NO-DODGE",
+        "statement": "Perception Area Selective never adds an attack or Area Dodge check; selected targets receive only normal Damage resistance."
+      },
+      {
+        "id": "INV-SELECTIVE-COMPATIBILITY",
+        "statement": "Absent selection on a non-selective option preserves current target selection, action, resistance and summary behavior."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-SELECTIVE-IMPLICIT-AUTHORITY",
+        "statement": "A selective power cannot treat missing selection as all targets, and a non-selective power cannot accept selection."
+      },
+      {
+        "id": "FORBID-SELECTIVE-CLIENT-DATA",
+        "statement": "The client cannot provide or override roster, positions, character sheets, blocking, dimensions, DCs, rolls, consequences or outcomes."
+      },
+      {
+        "id": "FORBID-SELECTIVE-SCOPE",
+        "statement": "Do not implement Selective for Close/Ranged Damage, other effects, new shapes, Include Self, combos, 3D, new blocking rules, duration or Infinity/admin."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-SELECTIVE-POWER",
+        "statement": "The actor owns a valid Perception Damage Area Burst or Line effect whose persisted modifier applications determine whether Selective is required."
+      },
+      {
+        "id": "IN-SELECTIVE-PAYLOAD",
+        "statement": "The authenticated payload retains existing Perception geometry/evidence and may contain selection { mode: selective, targetIds: string[] }; no client result authority is accepted."
+      },
+      {
+        "id": "IN-SELECTIVE-STATE",
+        "statement": "Encounter/session state supplies active actor, initiative order, character-backed participants, safe persisted positions, block state and linked character sheets."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SELECTIVE-OPTIONS",
+        "statement": "Perception Burst and Line options identify Selective status; Close/Ranged options omit profiles with Selective because they reject it."
+      },
+      {
+        "id": "OUT-SELECTIVE-RESOLUTION",
+        "statement": "Perception summaries identify Selective status, derived geometry and ordered target entries with server-derived selected status, resistance and persisted state."
+      },
+      {
+        "id": "OUT-SELECTIVE-PERSISTENCE",
+        "statement": "Only the existing encounter/session projection is persisted; selection is request context, not alternate roster authority."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-SELECTIVE-REQUIRED",
+        "statement": "Missing, malformed or wrong-mode selection for a selective Perception power fails before rolls, action or persistence."
+      },
+      {
+        "id": "FAIL-SELECTIVE-IDENTITY",
+        "statement": "Duplicate, empty, unknown or non-roster IDs fail before resistance; an empty list is valid and yields no selected targets."
+      },
+      {
+        "id": "FAIL-SELECTIVE-FORBIDDEN",
+        "statement": "Selection on a non-selective Perception power and Selective in unsupported Close/Ranged profiles are rejected explicitly."
+      },
+      {
+        "id": "FAIL-SELECTIVE-EVIDENCE",
+        "statement": "Invalid or incomplete Perception evidence remains rejected before action and resistance regardless of selected subset."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts src/app/api/encounters/[encounterId]/damage/route.test.ts src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["ENCOUNTER_SELECTIVE_PERCEPTION_DAMAGE_MISSING"],
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-session-state/application/execute-character-damage-perception-area.ts','src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.ts','src/app/api/encounters/[encounterId]/damage/route.ts','src/components/pages/encounter/encounter-damage-action.tsx']; const s=files.map(p=>fs.readFileSync(p,'utf8')).join('\\\\n'); const required=['validateDamagePerceptionSelection','selection','selective']; if (required.every(token=>s.includes(token))) process.exit(0); console.error('ENCOUNTER_SELECTIVE_PERCEPTION_DAMAGE_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE", "LOCALAPPDATA"]
+      }
+    }
+  }
+}

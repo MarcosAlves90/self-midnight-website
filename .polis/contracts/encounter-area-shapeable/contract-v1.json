@@ -1,0 +1,264 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-shapeable/",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/area-geometry.ts",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-shapeable/",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Add the first executable Shapeable Area slice to the existing character-backed Nullify Area flow. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines Shapeable as a contiguous 30-cubic-foot volume that may be shaped as desired. The current encounter map stores only integer x/y participant positions, so this contract uses validated unit cubic cells with a ground-level participant projection and states the missing elevation model explicitly.",
+    "requirements": [
+      {
+        "id": "REQ-SHAPEABLE-MODIFIER",
+        "statement": "The Area modifier can persist areaShape shapeable in the existing power options and the character-backed Nullify Area option list exposes it. This first slice accepts exactly one Area application, representing the canonical 30-cubic-foot base volume; higher Area ranks remain rejected rather than silently changing the volume. Existing shapes and legacy options remain unchanged."
+      },
+      {
+        "id": "REQ-SHAPEABLE-CELLS",
+        "statement": "A Shapeable geometry contains exactly shape, origin and cells. Each cell is an object with only safe integer x, y and z fields; cells are unique, face-connected through the six orthogonal neighbors, include the ground-level anchor at origin x/y/z=0, and contain at most 30 unit cubic feet."
+      },
+      {
+        "id": "REQ-SHAPEABLE-API",
+        "statement": "The authenticated nullify-area route accepts only the declared Shapeable geometry fields, rejects malformed cells, duplicate cells, disconnected cells, missing anchor cells, more than 30 cells and unknown geometry fields before execution, and does not accept client dimensions, participants, rolls or outcomes."
+      },
+      {
+        "id": "REQ-SHAPEABLE-SELECTION",
+        "statement": "For a Shapeable activation, the server validates the ranged origin, builds the eligible linked-character roster through the existing boundary, maps each target's existing x/y position to z=0, selects only targets whose ground-level point is in the validated cell set and whose line of effect is not blocked, and retains the existing all-eligible-target request invariant."
+      },
+      {
+        "id": "REQ-SHAPEABLE-RESOLUTION",
+        "statement": "Selected Shapeable targets preserve the published Nullify Area Dodge, resistance, opposition, action and shared power-check behavior. Targets outside the shape or behind a line-of-effect blocker remain not-selected and receive no target-side roll; character documents remain immutable and the encounter/session projection uses the existing persistence boundary."
+      },
+      {
+        "id": "REQ-SHAPEABLE-UI",
+        "statement": "The power modifier UI can select Shapeable and communicates the base volume and ground-level limitation. The encounter action UI accepts an origin and a bounded newline-separated x,y,z cell list, validates obvious input before dispatch, displays the 30-cell limit and does not claim to edit target results or elevation."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-SHAPEABLE-GEOMETRY",
+        "statement": "Geometry tests prove safe integer cell validation, exact fields, uniqueness, six-neighbor contiguity, anchor requirement, 30-cell capacity, boundary inclusion and rejection before any roll or action mutation.",
+        "requirements": [
+          "REQ-SHAPEABLE-CELLS",
+          "REQ-SHAPEABLE-API"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SHAPEABLE-SERVER-FLOW",
+        "statement": "Application and route tests prove server-derived Shapeable selection, ground-level projection, line-of-effect filtering, not-selected outcomes without target rolls, preservation of selected-target resolution and rejection of unsupported Area ranks without changing legacy shapes.",
+        "requirements": [
+          "REQ-SHAPEABLE-MODIFIER",
+          "REQ-SHAPEABLE-SELECTION",
+          "REQ-SHAPEABLE-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SHAPEABLE-FULL-STACK",
+        "statement": "Modifier and encounter component tests prove Shapeable is configurable and dispatches only normalized cell geometry, while existing manual, Burst, Line, Cone, Cylinder, Cloud and Perception paths remain unchanged.",
+        "requirements": [
+          "REQ-SHAPEABLE-MODIFIER",
+          "REQ-SHAPEABLE-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SHAPEABLE-CONTIGUOUS-VOLUME",
+        "statement": "Every accepted Shapeable volume has one or more unique unit cells, all cells are connected by face adjacency, and the volume contains no more than the canonical 30 cubic feet of this base slice."
+      },
+      {
+        "id": "INV-SHAPEABLE-ANCHOR",
+        "statement": "The selected geometry must contain the ground-level cell at the requested origin, so the origin is a placement anchor rather than an unrelated client coordinate."
+      },
+      {
+        "id": "INV-SHAPEABLE-SERVER-AUTHORITY",
+        "statement": "Client cells describe intended shape only; the server validates the shape, roster, target positions, line of effect, rolls, target outcomes and state transitions."
+      },
+      {
+        "id": "INV-SHAPEABLE-GROUND-PROJECTION",
+        "statement": "Participants without a z coordinate are evaluated only at z=0; no target is treated as elevated or affected by an arbitrary client-provided height."
+      },
+      {
+        "id": "INV-SHAPEABLE-LEGACY",
+        "statement": "Absent areaShape continues to mean Burst, and every non-Shapeable geometry and manual selection path retains its current contract."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-SHAPEABLE-DISCONNECTED",
+        "statement": "The server cannot execute a disconnected cell set, duplicate cell set, empty cell set, non-integer cell set, missing-anchor set or set larger than 30 unit cells."
+      },
+      {
+        "id": "FORBID-SHAPEABLE-CLIENT-OUTCOME",
+        "statement": "The client cannot provide eligible participants, dimensions, rank, line-of-effect result, rolls, resistance result or target outcome as authoritative input."
+      },
+      {
+        "id": "FORBID-SHAPEABLE-RANK-DRIFT",
+        "statement": "A Shapeable Area modifier with more than one application cannot be accepted as if the extra application had an unverified volume or distance meaning."
+      },
+      {
+        "id": "FORBID-SHAPEABLE-SCOPE-EXPANSION",
+        "statement": "The change cannot implement full elevation, arbitrary target z positions, continuous geometry, partial coverage, movement collision, Range Perception, new senses, Cloud maintenance or unrelated modifier combinations."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-SHAPEABLE-MODIFIER",
+        "statement": "An actor power has the existing Area modifier configured with areaShape shapeable and exactly one Area application in this slice."
+      },
+      {
+        "id": "IN-SHAPEABLE-GEOMETRY",
+        "statement": "The client submits only a two-dimensional origin and a finite list of absolute unit cubic cells containing the ground-level origin cell."
+      },
+      {
+        "id": "IN-SHAPEABLE-ROSTER",
+        "statement": "The existing character-backed request supplies the linked actor, linked target characters and intended target identifiers; the server remains responsible for eligibility and selection."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SHAPEABLE-OPTIONS",
+        "statement": "The actor option and summary expose Shapeable, base volume 30 cubic feet, cell count and the explicit ground-level projection."
+      },
+      {
+        "id": "OUT-SHAPEABLE-RESOLUTION",
+        "statement": "The existing summary reports selected and not-selected target outcomes, with no target-side roll for targets outside the validated shape."
+      },
+      {
+        "id": "OUT-SHAPEABLE-PERSISTENCE",
+        "statement": "Only the existing encounter/session projection is persisted through the current repository boundary; no parallel shape or character authority is introduced."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-SHAPEABLE-GEOMETRY",
+        "statement": "Malformed or unsupported Shapeable geometry is rejected before rolls and action consumption, leaving the previous encounter and session unchanged."
+      },
+      {
+        "id": "FAIL-SHAPEABLE-RANK",
+        "statement": "A Shapeable modifier with an unsupported Area application count is rejected before execution with an explicit validation error."
+      },
+      {
+        "id": "FAIL-SHAPEABLE-SELECTION",
+        "statement": "A valid Shapeable activation that has eligible targets outside the cell set returns them as not-selected without failing the whole activation; selected targets follow the existing resolution."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "fecb706749be753d46ebd7e7f69344c04bd01672",
+    "base_tree": "568ad32e01ffc07fb141c74cdb8eba4995c3d6f2",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "ddb0847476286464ffc98703b517946453c6945cd88fd3c73fff61a3558fd6b2"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/powers/ui/effect-modifier-manager.tsx','src/modules/encounter-state/domain/area-geometry.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/app/api/encounters/[encounterId]/nullify-area/route.ts','src/components/pages/encounter/encounter-nullify-area-action.tsx']; const s=files.map(p=\u003efs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); const required=['shapeable','EncounterShapeableCell','isWithinShapeableArea','cells']; if (required.every(token=\u003es.includes(token))) process.exit(0); console.error('ENCOUNTER_AREA_SHAPEABLE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_AREA_SHAPEABLE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

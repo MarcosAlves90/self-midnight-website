@@ -1,0 +1,552 @@
+diff --git a/src/app/api/encounters/[encounterId]/events/route.test.ts b/src/app/api/encounters/[encounterId]/events/route.test.ts
+index 55d92babf87a3c1d236fd09a31ae227194c2bec5..2fff0fd258e80750103f6023b58a3df123214316 100644
+--- a/src/app/api/encounters/[encounterId]/events/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/events/route.test.ts
+@@ -26,8 +26,15 @@ describe("encounter event Cloud advancement", () => {
+ 
+   it("persists administrator-controlled Regeneration source access through session state", () => {
+     expect(source).toContain("applySessionEvent");
+-    expect(source).toContain('event.type === "set-regeneration-source"');
++    expect(source).toContain("isEncounterSessionEvent(event)");
+     expect(source).toContain("sourceSession");
+     expect(source).toContain("session: sourceSession");
+   });
++
++  it("routes all session lifecycle events through the persisted session branch", () => {
++    expect(source).toContain("isEncounterSessionEvent");
++    expect(source).toContain("const sessionEvent = isEncounterSessionEvent(event)");
++    expect(source).toContain("current.state");
++    expect(source).toContain("session: sourceSession");
++  });
+ });
+diff --git a/src/app/api/encounters/encounter-api.test.ts b/src/app/api/encounters/encounter-api.test.ts
+index 5a285fd9db3a43fd880c35ece0fcdf76c55f0504..55a1d572391be9c44c53f9762ebe4e95c714e791 100644
+--- a/src/app/api/encounters/encounter-api.test.ts
++++ b/src/app/api/encounters/encounter-api.test.ts
+@@ -295,4 +295,64 @@ describe("encounter API input", () => {
+       }),
+     ).toThrow(/fonte|campos|evento/i);
+   });
++
++  it("strictly parses Equipment lifecycle adjudications without resolving rules in the API client", () => {
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "damage-equipment",
++          participantId: " hero-1 ",
++          assetId: " field-kit ",
++          mode: "feature-loss",
++          source: "gm-adjudication",
++        },
++      }),
++    ).toEqual({
++      type: "damage-equipment",
++      participantId: "hero-1",
++      assetId: "field-kit",
++      mode: "feature-loss",
++      source: "gm-adjudication",
++    });
++    expect(
++      parseEncounterEvent({
++        event: {
++          type: "repair-equipment",
++          participantId: "hero-1",
++          assetId: "field-kit",
++          check: { skillId: "TECNOLOGIA", outcome: "success" },
++          source: "technology-check",
++        },
++      }),
++    ).toEqual({
++      type: "repair-equipment",
++      participantId: "hero-1",
++      assetId: "field-kit",
++      check: { skillId: "TECNOLOGIA", outcome: "success" },
++      source: "technology-check",
++    });
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "repair-equipment",
++          participantId: "hero-1",
++          assetId: "field-kit",
++          check: { skillId: "TECNOLOGIA", outcome: "failure" },
++          source: "technology-check",
++        },
++      }),
++    ).toThrow(/sucesso|successful|check/i);
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "damage-equipment",
++          participantId: "hero-1",
++          assetId: "field-kit",
++          mode: "feature-loss",
++          source: "gm-adjudication",
++          inferred: true,
++        },
++      }),
++    ).toThrow(/equipamento|campos|evento/i);
++  });
+ });
+diff --git a/src/components/pages/encounter/encounter-equipment-lifecycle.test.tsx b/src/components/pages/encounter/encounter-equipment-lifecycle.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..182a826cee879376b3631b81a164bde72320145f
+--- /dev/null
++++ b/src/components/pages/encounter/encounter-equipment-lifecycle.test.tsx
+@@ -0,0 +1,28 @@
++import { readFileSync } from "node:fs";
++import { describe, expect, it } from "vitest";
++
++const source = readFileSync(
++  new URL("./encounter-equipment-lifecycle.tsx", import.meta.url),
++  "utf8",
++);
++
++describe("EncounterEquipmentLifecycle", () => {
++  it("renders persisted Equipment state and explicit administrative adjudications", () => {
++    expect(source).toContain("equipmentAssets");
++    expect(source).toContain("equipmentLifecycle");
++    expect(source).toContain("Ciclo de vida de Equipment");
++    expect(source).toContain('type: "damage-equipment"');
++    expect(source).toContain('type: "repair-equipment"');
++    expect(source).toContain('type: "jury-rig-equipment"');
++    expect(source).toContain('type: "expire-jury-rigged-equipment"');
++    expect(source).toContain('type: "restore-equipment"');
++    expect(source).toContain('skillId: "TECNOLOGIA"');
++    expect(source).toContain('outcome: "success"');
++  });
++
++  it("does not roll or calculate Equipment rules in the browser", () => {
++    expect(source).not.toContain("Math.random");
++    expect(source).not.toContain("getEquipmentEffective");
++    expect(source).toContain("onApplyEvent");
++  });
++});
+diff --git a/src/components/pages/encounter/encounter-live-console.test.tsx b/src/components/pages/encounter/encounter-live-console.test.tsx
+index 12fd610410207541877da2bf610e14ffad303742..028e290cff4557efeacf2983623a6b692d5a8b63 100644
+--- a/src/components/pages/encounter/encounter-live-console.test.tsx
++++ b/src/components/pages/encounter/encounter-live-console.test.tsx
+@@ -65,4 +65,10 @@ describe("EncounterLiveConsole", () => {
+     expect(source).toContain('type: "set-regeneration-source"');
+     expect(source).toContain("isAdministrator");
+   });
++
++  it("mounts the administrator Equipment lifecycle adjudication surface", () => {
++    expect(source).toContain("EncounterEquipmentLifecycle");
++    expect(source).toContain("onApplyEvent={onApplyEvent}");
++    expect(source).toContain("isAdministrator &&");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/create-encounter-session.test.ts b/src/modules/encounter-session-state/application/create-encounter-session.test.ts
+index 72757055c94ff8fea2614f24711ebc98fcd2bd87..169ceee8e408962967cae2276c51a0f397e9225a 100644
+--- a/src/modules/encounter-session-state/application/create-encounter-session.test.ts
++++ b/src/modules/encounter-session-state/application/create-encounter-session.test.ts
+@@ -1,5 +1,6 @@
+ import { describe, expect, it } from "vitest";
+ import type { CharacterDocument } from "@/lib/types/character";
++import type { CharacterAsset } from "@/modules/character-assets";
+ import type { Power } from "@/modules/powers";
+ import {
+   createCharacterEncounterSessionRegistration,
+@@ -8,9 +9,9 @@ import {
+ 
+ function character(
+   overrides: Partial<
+-    Pick<CharacterDocument, "attributes" | "constructProfile">
++    Pick<CharacterDocument, "attributes" | "constructProfile" | "assets">
+   > = {},
+-): Pick<CharacterDocument, "attributes" | "constructProfile"> {
++): Pick<CharacterDocument, "attributes" | "constructProfile" | "assets"> {
+   return {
+     attributes: [
+       { id: "FOR", name: "Força", abbreviation: "FOR", color: "", value: 1, type: "attribute" },
+@@ -27,6 +28,32 @@ function character(
+ }
+ 
+ describe("createEncounterSession", () => {
++  it("snapshots common Equipment assets into the character registration", () => {
++    const equipment: CharacterAsset = {
++      id: "field-kit",
++      name: "Kit de campo",
++      kind: "equipment",
++      pointCost: 2,
++    };
++    const device: CharacterAsset = {
++      id: "energy-device",
++      name: "Dispositivo de energia",
++      kind: "device",
++      pointCost: 4,
++      linkedPowerIds: ["power-1"],
++    };
++    const registration = createCharacterEncounterSessionRegistration(
++      "hero",
++      character({ assets: [equipment, device] }),
++    );
++
++    expect(registration.equipmentAssets).toEqual([equipment]);
++    expect(
++      createEncounterSession([{ participantId: "hero", registration }])
++        .participants.hero.equipmentAssets,
++    ).toEqual([equipment]);
++  });
++
+   it("registers persisted base ability ranks for a character-backed participant", () => {
+     const registration = createCharacterEncounterSessionRegistration(
+       "hero",
+diff --git a/src/modules/encounter-state/application/encounter-event-policy.test.ts b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+index 7f8b86225d6e29bfb5cb48b216acb1d0112390fe..094f264241fa9697e65c829e2bef87d233d820d2 100644
+--- a/src/modules/encounter-state/application/encounter-event-policy.test.ts
++++ b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, expect, it } from "vitest";
+ import { createEncounterState } from "../domain/encounter-state";
+ import type { EncounterEvent, EncounterState } from "../domain/types";
++import type { EncounterEventCommand } from "./encounter-event-policy";
+ import {
+   assertEncounterEventAuthorized,
+   assertEncounterCreationAuthorized,
+@@ -176,6 +177,47 @@ describe("encounter event authorization policy", () => {
+     ).toThrow("configurar");
+   });
+ 
++  it("allows only the encounter administrator to adjudicate Equipment lifecycle events", () => {
++    const event: EncounterEventCommand = {
++      type: "damage-equipment",
++      participantId: "user-1",
++      assetId: "field-kit",
++      mode: "feature-loss",
++      source: "gm-adjudication",
++    };
++
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "admin-1",
++        isAdministrator: true,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).not.toThrow();
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "user-1",
++        isAdministrator: false,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).toThrow(/adjudicar|configurar|permitido/i);
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "admin-2",
++        isAdministrator: true,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).toThrow(/administrador/i);
++  });
++
+   it("allows administrators to configure line-of-effect blockers only", () => {
+     const event: EncounterEvent = {
+       type: "add-line-of-effect-blocker",
+diff --git a/src/modules/session-state/domain/equipment-lifecycle-session.test.ts b/src/modules/session-state/domain/equipment-lifecycle-session.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b0674f64dcdb4c90123f3ff6b4c1b19017b63f9
+--- /dev/null
++++ b/src/modules/session-state/domain/equipment-lifecycle-session.test.ts
+@@ -0,0 +1,184 @@
++import { describe, expect, it } from "vitest";
++
++import type { CharacterAsset } from "../../character-assets";
++import {
++  getEquipmentEffectiveCondition,
++  getEquipmentEffectiveDamage,
++} from "../../equipment-lifecycle";
++import {
++  advanceSessionDurations,
++  applySessionEvent,
++  createSessionState,
++  endSessionScene,
++  getEquipmentLifecycleState,
++} from "./session-state";
++import type { SessionEvent } from "./types";
++import {
++  createSessionEventJournal,
++  replaySessionEventJournal,
++} from "./session-event-journal";
++
++const equipment: CharacterAsset = {
++  id: "field-kit",
++  name: "Kit de campo",
++  kind: "equipment",
++  pointCost: 2,
++};
++
++const device: CharacterAsset = {
++  id: "energy-device",
++  name: "Dispositivo de energia",
++  kind: "device",
++  pointCost: 4,
++  linkedPowerIds: ["power-1"],
++};
++
++function registration(
++  participantId: string,
++  assets: readonly CharacterAsset[] = [equipment, device],
++): SessionEvent {
++  return {
++    type: "register-participant",
++    participantId,
++    kind: "character",
++    equipmentAssets: assets,
++  };
++}
++
++function damage(
++  participantId: string,
++  mode: "feature-loss" | "circumstance-penalty",
++): SessionEvent {
++  return {
++    type: "damage-equipment",
++    participantId,
++    assetId: equipment.id,
++    mode,
++    source: "gm-adjudication",
++  };
++}
++
++describe("session equipment lifecycle", () => {
++  it("snapshots only common Equipment and isolates the same asset id per participant", () => {
++    let state = createSessionState();
++    state = applySessionEvent(state, registration("hero-a")).state;
++    state = applySessionEvent(state, registration("hero-b")).state;
++
++    expect(state.participants["hero-a"].equipmentAssets).toEqual([equipment]);
++    expect(state.participants["hero-a"].equipmentAssets).not.toBe(
++      state.participants["hero-b"].equipmentAssets,
++    );
++
++    const damaged = applySessionEvent(state, damage("hero-a", "feature-loss"));
++
++    expect(
++      getEquipmentEffectiveDamage(
++        getEquipmentLifecycleState(damaged.state, "hero-a"),
++        "hero-a",
++        equipment.id,
++      ),
++    ).toEqual({ lostFeatureCount: 1, circumstancePenalty: 0 });
++    expect(
++      getEquipmentLifecycleState(damaged.state, "hero-b").entries,
++    ).toEqual([]);
++  });
++
++  it("keeps raw damage, exposes jury-rigged effectiveness, and expires it at scene end", () => {
++    let state = applySessionEvent(
++      createSessionState(),
++      registration("hero"),
++    ).state;
++    state = applySessionEvent(state, damage("hero", "feature-loss")).state;
++    state = applySessionEvent(state, {
++      type: "jury-rig-equipment",
++      participantId: "hero",
++      assetId: equipment.id,
++      mode: "feature-loss",
++      check: { skillId: "TECNOLOGIA", outcome: "success" },
++      source: "technology-check",
++    }).state;
++
++    const juryRigged = getEquipmentLifecycleState(state, "hero");
++    expect(
++      getEquipmentEffectiveDamage(juryRigged, "hero", equipment.id),
++    ).toEqual({
++      lostFeatureCount: 0,
++      circumstancePenalty: 0,
++    });
++    expect(
++      getEquipmentEffectiveCondition(juryRigged, "hero", equipment.id),
++    ).toBe("intact");
++
++    const ended = endSessionScene(state);
++    const expired = getEquipmentLifecycleState(ended, "hero");
++    expect(expired.entries[0]?.juryRigged).toMatchObject({ status: "expired" });
++    expect(
++      getEquipmentEffectiveDamage(expired, "hero", equipment.id),
++    ).toEqual({
++      lostFeatureCount: 1,
++      circumstancePenalty: 0,
++    });
++    expect(
++      getEquipmentEffectiveCondition(expired, "hero", equipment.id),
++    ).toBe("damaged");
++  });
++
++  it("preserves the ledger through duration transforms and journal replay", () => {
++    const records = [
++      {
++        eventId: "equipment-register",
++        revision: 1,
++        recordedAt: 1,
++        source: "test",
++        event: registration("hero"),
++      },
++      {
++        eventId: "equipment-damage",
++        revision: 2,
++        recordedAt: 2,
++        source: "test",
++        event: damage("hero", "circumstance-penalty"),
++      },
++    ];
++    const replayed = replaySessionEventJournal(
++      createSessionEventJournal(records),
++    );
++    const advanced = advanceSessionDurations(replayed);
++
++    expect(getEquipmentLifecycleState(advanced, "hero").entries).toEqual([
++      {
++        participantId: "hero",
++        assetId: equipment.id,
++        condition: "damaged",
++        damage: { lostFeatureCount: 0, circumstancePenalty: 1 },
++      },
++    ]);
++  });
++
++  it("repairs damaged equipment only after an explicit successful Technology check", () => {
++    let state = applySessionEvent(
++      createSessionState(),
++      registration("hero"),
++    ).state;
++    state = applySessionEvent(state, damage("hero", "feature-loss")).state;
++
++    expect(() =>
++      applySessionEvent(state, {
++        type: "repair-equipment",
++        participantId: "hero",
++        assetId: equipment.id,
++        check: { skillId: "TECNOLOGIA", outcome: "success" },
++        source: "technology-check",
++      }),
++    ).not.toThrow();
++
++    const repaired = applySessionEvent(state, {
++      type: "repair-equipment",
++      participantId: "hero",
++      assetId: equipment.id,
++      check: { skillId: "TECNOLOGIA", outcome: "success" },
++      source: "technology-check",
++    }).state;
++    expect(getEquipmentLifecycleState(repaired, "hero").entries).toEqual([]);
++  });
++});
+diff --git a/src/services/repository/encounter-repo.test.ts b/src/services/repository/encounter-repo.test.ts
+index 795c50dbab37bef80af8a1ae6ac5d0b662d974dc..e73b721edc718e0d2318e61fbf9c8390cc184b83 100644
+--- a/src/services/repository/encounter-repo.test.ts
++++ b/src/services/repository/encounter-repo.test.ts
+@@ -1,5 +1,6 @@
+ import { afterEach, describe, expect, it } from "vitest";
+ import type { CharacterDocument } from "@/lib/types/character";
++import type { CharacterAsset } from "@/modules/character-assets";
+ import type { EncounterEvent } from "@/modules/encounter-state";
+ import type { Power } from "@/modules/powers";
+ import {
+@@ -23,6 +24,7 @@ function character(
+   userId: string,
+   id: string,
+   profileImage?: string,
++  assets?: CharacterAsset[],
+ ): CharacterDocument {
+   return {
+     id,
+@@ -120,6 +122,7 @@ function character(
+     skills: [],
+     powers: [],
+     advantages: [],
++    ...(assets === undefined ? {} : { assets }),
+     defenses: {
+       aparar: 0,
+       esquiva: 5,
+@@ -211,6 +214,79 @@ describe("LocalEncounterRepository", () => {
+     );
+   });
+ 
++  it("snapshots common Equipment and applies its lifecycle through the local repository", async () => {
++    const equipment: CharacterAsset = {
++      id: "field-kit",
++      name: "Kit de campo",
++      kind: "equipment",
++      pointCost: 2,
++    };
++    const device: CharacterAsset = {
++      id: "energy-device",
++      name: "Dispositivo de energia",
++      kind: "device",
++      pointCost: 4,
++      linkedPowerIds: ["power-1"],
++    };
++    const userId = "user-equipment";
++    const characterId = "character-equipment";
++    await new LocalCharacterRepository(userId).saveCharacter(
++      character(userId, characterId, undefined, [equipment, device]),
++      characterId,
++    );
++
++    const admin = new LocalEncounterRepository("admin-equipment", true);
++    const participant = new LocalEncounterRepository(userId, false);
++    const created = await admin.createEncounter({
++      title: "Ciclo do equipamento",
++      participants: [{ userId, characterId }],
++    });
++    const participantId = getResolvedEncounterParticipantId({
++      userId,
++      characterId,
++    });
++
++    expect(
++      created.session?.participants[participantId].equipmentAssets,
++    ).toEqual([equipment]);
++    const damaged = await admin.applyEvent(created.id, {
++      type: "damage-equipment",
++      participantId,
++      assetId: equipment.id,
++      mode: "circumstance-penalty",
++      source: "gm-adjudication",
++    });
++    expect(
++      damaged.session?.equipmentLifecycle?.[participantId].entries,
++    ).toEqual([
++      {
++        participantId,
++        assetId: equipment.id,
++        condition: "damaged",
++        damage: { lostFeatureCount: 0, circumstancePenalty: 1 },
++      },
++    ]);
++    await expect(
++      participant.applyEvent(created.id, {
++        type: "repair-equipment",
++        participantId,
++        assetId: equipment.id,
++        check: { skillId: "TECNOLOGIA", outcome: "success" },
++        source: "technology-check",
++      }),
++    ).rejects.toThrow(/adjudicar|configurar|permitido/i);
++    const repaired = await admin.applyEvent(created.id, {
++      type: "repair-equipment",
++      participantId,
++      assetId: equipment.id,
++      check: { skillId: "TECNOLOGIA", outcome: "success" },
++      source: "technology-check",
++    });
++    expect(
++      repaired.session?.equipmentLifecycle?.[participantId],
++    ).toBeUndefined();
++  });
++
+   it("persists a character's Persistent Regeneration snapshot when creating an encounter", async () => {
+     const regeneration: Power = {
+       id: "power-persistent-regeneration",

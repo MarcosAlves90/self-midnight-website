@@ -1,0 +1,235 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-movement-runtime/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.ts",
+      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-move-action.tsx",
+      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/vehicle-movement-runtime/",
+      "src/modules/encounter-state/domain/vehicle-movement.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement normal movement for an attached vehicle in the encounter runtime. The Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0) defines Speed as a movement rank and the Move action as movement up to the available speed rank; an attached vehicle shares its owner's initiative and does not receive an independent turn.",
+    "requirements": [
+      {
+        "id": "REQ-VEHICLE-MOVE-EVENT",
+        "statement": "The encounter domain accepts a move-vehicle event containing the owning participant, a configured vehicle movement mode and an integer destination position. The event is valid only for a started encounter, the active participant, an attached vehicle with a frozen profile, an available mode and a defined current position."
+      },
+      {
+        "id": "REQ-CANONICAL-SPEED",
+        "statement": "The server derives the maximum movement distance from the vehicle mode rank using the canonical Measurements Table: rank 0 is 30 feet, rank 1 is 60, rank 2 is 120, rank 3 is 250, rank 4 is 500, rank 5 is 900, rank 6 is 1,800, rank 7 is one-half mile, and later ranks double."
+      },
+      {
+        "id": "REQ-ACTION-CONSUMPTION",
+        "statement": "A valid vehicle movement consumes exactly one move action from the owning participant and atomically persists the new position; invalid movement does not consume an action."
+      },
+      {
+        "id": "REQ-SHARED-TURN",
+        "statement": "Vehicle movement moves the attached participant token and never adds the vehicle to initiative order, action budgets or session participants."
+      },
+      {
+        "id": "REQ-REMOTE-BOUNDARY",
+        "statement": "The event parser and authorization boundary accept only exact movement fields and allow a non-administrator to move only the active participant mapped to that user's account; the administrator may adjudicate the same event."
+      },
+      {
+        "id": "REQ-UI",
+        "statement": "The map action menu exposes vehicle movement for an eligible attached vehicle, and the live encounter panel submits the selected mode and destination to the server-owned event boundary."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain tests prove canonical rank distances, successful position update/action consumption, shared initiative, and rejection of missing profile, missing position, unavailable mode, excessive distance and inactive turns.",
+        "requirements": [
+          "REQ-VEHICLE-MOVE-EVENT",
+          "REQ-CANONICAL-SPEED",
+          "REQ-ACTION-CONSUMPTION",
+          "REQ-SHARED-TURN"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BOUNDARY",
+        "statement": "Focused policy and API tests prove participant authorization and strict parsing of movement mode, position and exact fields.",
+        "requirements": [
+          "REQ-REMOTE-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused component tests prove the map/action surface and live console mount a vehicle movement panel without moving canonical validation into the client.",
+        "requirements": [
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes focused tests, complete test, lint, typecheck and build. Coverage and Knip/dependency gates remain waived by explicit project instruction.",
+        "requirements": [
+          "REQ-VEHICLE-MOVE-EVENT",
+          "REQ-REMOTE-BOUNDARY",
+          "REQ-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-FROZEN-VEHICLE",
+        "statement": "Movement rank and available modes come from the encounter participant's frozen vehicleProfile; no live character asset is reloaded during event application."
+      },
+      {
+        "id": "INV-ATOMIC-MOVE",
+        "statement": "Position and move-action budget change together or not at all."
+      },
+      {
+        "id": "INV-NO-VEHICLE-TURN",
+        "statement": "The attached vehicle remains a profile on its owner and never becomes a participant."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLIENT-RULES",
+        "statement": "The client must not authorize, consume actions or decide whether the destination is within Speed range."
+      },
+      {
+        "id": "FORBID-ADMIN-SET-POSITION",
+        "statement": "Normal vehicle movement must not be implemented by reusing administrator-only set-position as the player action."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ENCOUNTER-VEHICLE",
+        "statement": "The event uses the attached participant's frozen vehicle profile, current position and started encounter action budget."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-ENCOUNTER-VEHICLE",
+        "statement": "The persisted encounter contains the new participant position and the consumed move action."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-MOVE",
+        "statement": "Malformed, unauthorized or out-of-range movement is rejected before state mutation and before action consumption."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "fb8e86c658a1edb6165b397eaaa3ade3ef30a4bf",
+    "base_tree": "93c70d7cf3824b3a7610fbcb1f020b35d6cdae6c",
+    "policy_sha256": "f28138dd436a83d57938de8aa55c0b5c1df36e5f2130b489801d2dac11137fed",
+    "specification_sha256": "77d5c9a748034a59a5d4c91ad01cef872a352ffe14ae517c73da7e06165ef8ef"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/vehicle-movement.test.ts src/modules/encounter-state/application/encounter-event-policy.test.ts src/app/api/encounters/encounter-api.test.ts src/services/repository/encounter-repo.test.ts src/components/pages/encounter/encounter-vehicle-move-action.test.tsx src/components/pages/encounter/encounter-spatial-position.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm run type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const movementFile='src/modules/encounter-state/domain/vehicle-movement.ts'; const stateFile='src/modules/encounter-state/domain/encounter-state.ts'; const movement=fs.existsSync(movementFile)?fs.readFileSync(movementFile,'utf8'):''; const state=fs.existsSync(stateFile)?fs.readFileSync(stateFile,'utf8'):''; if(movement.includes('getVehicleMovementDistanceFeet') \u0026\u0026 state.includes('move-vehicle')) process.exit(0); console.error('VEHICLE_MOVEMENT_RUNTIME_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "VEHICLE_MOVEMENT_RUNTIME_MISSING"
+    ]
+  }
+}

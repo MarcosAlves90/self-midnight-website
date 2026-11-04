@@ -1,0 +1,257 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area/",
+      "src/modules/encounter-state/domain/area-geometry.ts",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/modules/power-uses/domain/execute-power-nullify.ts",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/modules/power-uses/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area/",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/power-uses/domain/execute-power-nullify.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Add a server-authoritative, deterministic Burst geometry mode to the character-backed Area Nullify encounter flow using persisted integer-foot positions. The immutable Mutants & Masterminds Deluxe Hero's Handbook Drive PDF (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0), pages 190-191, is the canonical source for the 30-foot Burst radius and rank-times-25-feet ranged short distance.",
+    "requirements": [
+      {
+        "id": "REQ-BURST-GEOMETRY",
+        "statement": "A Burst Area Nullify use accepts an integer-foot origin, requires a positioned actor, validates the origin within the actor's server-derived short range, and includes every eligible compatible character participant whose persisted position is within the inclusive 30-foot radius."
+      },
+      {
+        "id": "REQ-BURST-SERVER-AUTHORITY",
+        "statement": "The server derives the Burst shape, 30-foot radius, short range from effect rank, eligible target set, selected target ids, target effects, descriptors, resistance, rolls, outcomes, and action consumption; the client supplies only power/effect identifiers, target effect identifiers, and a validated geometry origin."
+      },
+      {
+        "id": "REQ-BURST-LEGACY-COMPATIBILITY",
+        "statement": "The existing explicit participant-set Area flow remains available when geometry is omitted, and encounters or eligible participants without positions fail the geometry mode before rolling, consuming an action, or persisting state."
+      },
+      {
+        "id": "REQ-BURST-AREA-ENGINE",
+        "statement": "The canonical Area engine continues to make one shared power check and one independent counter resolution for each selected target; targets outside the Burst are reported as not-selected without a counter."
+      },
+      {
+        "id": "REQ-BURST-BOUNDARY",
+        "statement": "The authenticated API and repository accept only the strict shape burst with origin x/y safe integers in addition to existing identifier records, load every linked character participant needed to derive eligibility, and reject unknown geometry fields."
+      },
+      {
+        "id": "REQ-BURST-UI",
+        "statement": "The live encounter action exposes Burst mode, origin coordinate inputs, position availability, automatic eligible target presentation, server-validation messaging, execution locking, and the existing manual fallback."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-BURST-DOMAIN",
+        "statement": "Geometry tests prove safe-integer validation, inclusive radius membership, rank-based short range, and deterministic behavior without client-side rolls.",
+        "requirements": [
+          "REQ-BURST-GEOMETRY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-APPLICATION",
+        "statement": "Application tests prove origin range validation, missing-position rejection before action or rolling, exact eligible target-set validation, inside/outside target derivation, shared power check, per-target opposition, action consumption, and character-sheet immutability.",
+        "requirements": [
+          "REQ-BURST-GEOMETRY",
+          "REQ-BURST-LEGACY-COMPATIBILITY",
+          "REQ-BURST-AREA-ENGINE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-BOUNDARY",
+        "statement": "Route and repository tests prove strict geometry parsing, all-target loading in geometry mode, rejection of forged fields or incomplete target sets, transactional encounter/session persistence, and preservation of the identifier-only legacy request.",
+        "requirements": [
+          "REQ-BURST-SERVER-AUTHORITY",
+          "REQ-BURST-BOUNDARY",
+          "REQ-BURST-LEGACY-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-UI",
+        "statement": "UI tests prove Burst mode and origin controls, automatic compatible target derivation, explicit unavailable-position fallback, geometry payload construction, and that rank, resistance, rolls, and outcomes are not client-controlled.",
+        "requirements": [
+          "REQ-BURST-UI",
+          "REQ-BURST-BOUNDARY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-BURST-RULE",
+        "statement": "Every Burst geometry execution uses exactly 30 feet as radius and effect rank times 25 feet as short range; both boundaries are inclusive."
+      },
+      {
+        "id": "INV-BURST-ELIGIBILITY",
+        "statement": "The submitted target records are exactly the server-derived compatible non-Innate character participant set for the selected Area power; geometric selection is computed only from persisted positions."
+      },
+      {
+        "id": "INV-BURST-ATOMICITY",
+        "statement": "Missing or malformed actor/target positions, out-of-range origins, incomplete target sets, forged identifiers, or unknown geometry fields fail before a d20 roll, action consumption, or persistence."
+      },
+      {
+        "id": "INV-BURST-RESOLUTION",
+        "statement": "One accepted geometry use consumes one Standard action and one shared power check; only targets inside the Burst receive independent opposition, and outside targets remain not-selected."
+      },
+      {
+        "id": "INV-BURST-IMMUTABILITY",
+        "statement": "The use updates only encounter/session projections; character sheets, powers, effects, and persisted positions remain unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-BURST-CLIENT-RULES",
+        "statement": "Client input cannot choose or forge radius, range, rank, descriptors, modifiers, resistance, target eligibility, selected target ids, rolls, outcomes, Dodge resolution, cover, concealment, or line of effect."
+      },
+      {
+        "id": "FORBID-BURST-INCOMPLETE-STATE",
+        "statement": "Geometry mode cannot invent default positions, silently omit an eligible participant, accept a partial target set, or execute when the actor or any eligible target lacks a valid persisted position."
+      },
+      {
+        "id": "FORBID-BURST-UNIMPLEMENTED-RULES",
+        "statement": "This slice does not claim to implement Dodge half-rank resistance, cover, concealment, line of effect, Cloud, Cone, Cylinder, Line, Shapeable, Perception, Close, medium/long range, or non-integer map semantics."
+      },
+      {
+        "id": "FORBID-BURST-SCOPE",
+        "statement": "This slice does not combine geometry with Selective, Broad, Randomize, Side Effect, Concentration, Sustained, Homing, Secondary Effect, Multiattack, retry, maintenance, replay, combos, or permanent character mutation."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-BURST-GEOMETRY",
+        "statement": "An optional geometry object with exactly shape burst and origin containing exactly safe integer x and y coordinates in feet."
+      },
+      {
+        "id": "IN-BURST-TARGETS",
+        "statement": "The existing unique target records containing targetId, targetPowerId, and targetEffectId, which must equal the server-derived eligible set in geometry mode."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-BURST-OPTIONS",
+        "statement": "Area options expose server-derived Burst shape, radius, and short-range metadata while retaining the existing target effect identifiers."
+      },
+      {
+        "id": "OUT-BURST-SUMMARY",
+        "statement": "A geometry result reports the canonical Burst origin, radius, range, shared power check, and each eligible target's inside/outside outcome without exposing client-derived mechanics."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-BURST-INPUT",
+        "statement": "Malformed, extra-field, non-integer, non-finite, unsafe, out-of-range, duplicate, incomplete, forged, or incompatible geometry input fails before resolution."
+      },
+      {
+        "id": "FAIL-BURST-POSITION",
+        "statement": "Absent or invalid actor or eligible target positions fail geometry mode before a roll, action event, encounter version update, or persistence."
+      },
+      {
+        "id": "FAIL-BURST-LEGACY",
+        "statement": "Omitting geometry preserves the existing explicit target-set Area behavior and does not infer geometry from legacy state."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/modules/power-uses/domain/execute-power-nullify.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-state/domain/area-geometry.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('BURST_AREA_RADIUS_FEET') && s.includes('isWithinDistance')) process.exit(0); console.error('ENCOUNTER_BURST_AREA_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_BURST_AREA_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

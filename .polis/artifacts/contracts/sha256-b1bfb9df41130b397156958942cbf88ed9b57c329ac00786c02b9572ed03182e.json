@@ -1,0 +1,209 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/components/pages/status/skills/skill-check-dialog.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Make the generic skill-check dialog handle untrained trained-only skills with a localized explanation instead of exposing an action that fails with a technical resolver error. The v2 regression command checks formatting before exercising the exact skill-dialog behavior.",
+    "requirements": [
+      {
+        "id": "REQ-TRAINED-ONLY",
+        "statement": "A skill marked onlyTrained with zero or fewer ranks cannot be resolved by this generic dialog; do not invoke a random roller or the domain resolver, and do not render normal-roll or routine actions."
+      },
+      {
+        "id": "REQ-LOCALIZED-GUIDANCE",
+        "statement": "For an ineligible skill, present a clear Portuguese message that at least one rank is required. For Expertise, accurately state that the GM may allow some basic untrained tasks at DC 10-15, but this generic dialog lacks task context and does not resolve that exception."
+      },
+      {
+        "id": "REQ-ELIGIBLE-CONTROLS",
+        "statement": "A trained-only skill with positive ranks retains normal rolling and routine where allowed; a skill usable untrained retains normal and routine actions."
+      },
+      {
+        "id": "REQ-CANON",
+        "statement": "Follow Deluxe Hero's Handbook (2013), Chapter 4, p. 114: Acrobatics is trained-only. Chapter 4, p. 120: an untrained Expertise check cannot be routine, and the GM may allow some basic untrained Expertise tasks at DC 10-15. Do not generalize that narrow exception or change the catalog's trained-only status."
+      },
+      {
+        "id": "REQ-GATES",
+        "statement": "Retain all POLIS artifacts in the repository; the focused regression checks Prettier on both in-scope files and passes, as do enabled test.complete, lint, typecheck, and build gates."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-UNTRAINED-ACROBATICS",
+        "statement": "An untrained trained-only skill such as Acrobatics shows a localized training requirement and renders neither normal-roll nor routine actions; no technical error is shown.",
+        "requirements": [
+          "REQ-TRAINED-ONLY",
+          "REQ-LOCALIZED-GUIDANCE",
+          "REQ-CANON"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-EXPERTISE-EXCEPTION-BOUNDED",
+        "statement": "An untrained Expertise specialization shows no generic roll action and explains the limited GM-adjudicated basic-task exception and missing task context; it never offers routine.",
+        "requirements": [
+          "REQ-TRAINED-ONLY",
+          "REQ-LOCALIZED-GUIDANCE",
+          "REQ-CANON"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ELIGIBLE-SKILLS",
+        "statement": "A trained-only skill with positive ranks and a skill usable untrained retain their existing normal and routine options.",
+        "requirements": [
+          "REQ-ELIGIBLE-CONTROLS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS-GATES",
+        "statement": "The focused dialog regression and all enabled POLIS gates pass on the exact target tree.",
+        "requirements": [
+          "REQ-GATES"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ENGINE",
+        "statement": "The dialog must not attempt a roll for a trained-only skill with zero or fewer ranks; it must not rely on catching or translating the domain error as normal control flow."
+      },
+      {
+        "id": "INV-CANON-EXPERTISE",
+        "statement": "The Expertise basic-task exception remains GM-adjudicated and cannot be used as a generic untrained check or routine check without task context."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-TECHNICAL-ERROR",
+        "statement": "Do not expose a button that produces the English technical error skill requires training."
+      },
+      {
+        "id": "FORBID-UNTRAINED-EXPERTISE",
+        "statement": "Do not treat every untrained Expertise check as allowed, and do not allow it to be routine."
+      },
+      {
+        "id": "FORBID-CATALOG-CHANGE",
+        "statement": "Do not change the Handbook-derived onlyTrained catalog status for Acrobatics or Expertise."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-SKILL",
+        "statement": "The dialog receives the selected skill and its onlyTrained flag and rank value."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-STATUS",
+        "statement": "The dialog renders either eligible roll controls or an explanatory ineligible status, without recalculating skill mechanics."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-UNTRAINED",
+        "statement": "When the selected skill requires training and has no positive ranks, show the localized requirement and expose no resolution action; no die is rolled."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "34a8f8611830afec07b55d3d615c127a38bd3218",
+    "base_tree": "569ba29f6234dbaae0da6d349f4c4116ff32f78b",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "2903e50cae089f4e1b7a40340cc10ce3b2f628418a03e671b3820343b3600cba"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const{spawnSync}=require('node:child_process');const run=(command,args)=\u003e{const result=spawnSync(command,args,{stdio:'inherit'});if(result.status!==0)process.exit(result.status??1)};run('npm',['ci','--ignore-scripts','--no-audit','--no-fund']);run('npx',['prettier','--check','src/components/pages/status/skills/skill-check-dialog.tsx','src/components/pages/status/skills/skill-check-dialog.test.tsx']);run('npm',['test','--','src/components/pages/status/skills/skill-check-dialog.test.tsx'])"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const{spawnSync}=require('node:child_process');const run=(command,args)=\u003e{const result=spawnSync(command,args,{stdio:'inherit'});if(result.status!==0)process.exit(result.status??1)};run('npm',['ci','--ignore-scripts','--no-audit','--no-fund']);run('npx',['prettier','--check','src/components/pages/status/skills/skill-check-dialog.tsx','src/components/pages/status/skills/skill-check-dialog.test.tsx']);run('npm',['test','--','src/components/pages/status/skills/skill-check-dialog.test.tsx'])"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "Rolar perícia"
+    ]
+  }
+}

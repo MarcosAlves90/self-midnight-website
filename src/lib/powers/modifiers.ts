@@ -479,6 +479,15 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "O efeito funciona em seres corpóreos com graduação igual à graduação do extra. (+1 PF por graduação)",
   },
   {
+    id: "afeta-usuario",
+    name: "Afeta Usuário",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["dano"],
+    description:
+      "Uma Área Corpo a Corpo também afeta o usuário ao mesmo tempo; equivalente a Afeta Outros. (+1 PP por graduação)",
+  },
+  {
     id: "afeta-objetos",
     name: "Afeta Objetos",
     type: "extra",
@@ -486,6 +495,71 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     appliesTo: ["cura", "enfraquecer"],
     description:
       "Efeito resistido por Fortitude funciona sobre objetos. (+0 ou +1 PP)",
+  },
+  {
+    id: "afeta-apenas-objetos",
+    name: "Afeta Apenas Objetos",
+    type: "extra",
+    costPerRank: 0,
+    appliesTo: ["cura", "enfraquecer"],
+    description:
+      "Efeito funciona somente sobre objetos, sem afetar criaturas vivas. (+0 PP)",
+  },
+  {
+    id: "concentracao-enfraquecer",
+    name: "Concentração",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["enfraquecer"],
+    description:
+      "Após acertar, mantenha Enfraquecer com uma ação padrão para impor um novo salvamento, sem novo ataque. (+1 PP por graduação)",
+  },
+  {
+    id: "concentracao-nulificar",
+    name: "Concentração",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["nulificar"],
+    description:
+      "Mantém qualquer efeito contra-atacado suprimido enquanto você se concentra; o usuário do efeito pode usar Esforço Extra para uma nova oposição. (+1 PP por graduação)",
+  },
+  {
+    id: "preciso-nulificar",
+    name: "Preciso",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["nulificar"],
+    description:
+      "Permite escolher quais efeitos são nulificados quando Nulificar pode afetar múltiplos efeitos. (+1 PF)",
+  },
+  {
+    id: "randomizar-nulificar",
+    name: "Randomizar",
+    type: "extra",
+    costPerRank: 0,
+    appliesTo: ["nulificar"],
+    description:
+      "Em vez de ser contra-atacado, o efeito alvo adquire a falha Incontrolável e sai de controle conforme a decisão do mestre. (+0 PP por graduação)",
+  },
+  {
+    id: "sustentado-nulificar",
+    name: "Sustentado",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["nulificar"],
+    description:
+      "Quando aplicado a Nulificar com Concentração, manter os efeitos suprimidos exige apenas uma ação livre por turno. (+1 PP por graduação)",
+  },
+  {
+    id: "preciso-enfraquecer",
+    name: "Preciso",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["enfraquecer"],
+    description:
+      "Permite escolher quais traços de um Enfraquecer amplo e simultâneo serão afetados. (+1 PP)",
   },
   {
     id: "aumentar-massa",
@@ -506,6 +580,29 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     appliesTo: ["dano", "enfraquecer"],
     description:
       "Efeito não pode ser contra-atacado ou removido usando Cura ou Regeneração. (+1 PF)",
+  },
+  {
+    id: "persistente",
+    name: "Persistente",
+    type: "extra",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["cura", "regeneracao"],
+    pricingByEffect: {
+      cura: { costPerRank: 1, isFlat: true },
+      regeneracao: { costPerRank: 1, isFlat: false, rankBasis: "effect" },
+    },
+    description:
+      "Cura e Regeneração podem remover efeitos Incuráveis. (+1 PF para Cura; +1 PP por graduação para Regeneração)",
+  },
+  {
+    id: "restaurativo",
+    name: "Restaurativo",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description:
+      "Cura restaura pontos de característica removidos por Enfraquecer. (+1 PP)",
   },
   {
     id: "amarrar",
@@ -586,6 +683,14 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     costPerRank: 1,
     appliesTo: ["cura"],
     description: "Permite restaurar a vida dos mortos. (+1 PP)",
+  },
+  {
+    id: "estabilizar",
+    name: "Estabilizar",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["cura"],
+    description: "Torna automática a estabilização de Moribundo. (+1 PP)",
   },
   {
     id: "controlado",
@@ -869,6 +974,31 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
 ];
 
 export const EFFECT_SPECIFIC_FLAWS: Modifier[] = [
+  {
+    id: "empatico",
+    name: "Empático",
+    type: "falha",
+    costPerRank: -1,
+    appliesTo: ["cura"],
+    description:
+      "Quando você cura outra pessoa, adquire as condições removidas e deve se recuperar delas normalmente. (–1 PP por graduação)",
+  },
+  {
+    id: "fonte",
+    name: "Fonte",
+    type: "falha",
+    costPerRank: -1,
+    appliesTo: ["regeneracao"],
+    pricingByEffect: {
+      regeneracao: {
+        costPerRank: -1,
+        isFlat: false,
+        rankBasis: "effect",
+      },
+    },
+    description:
+      "Sua Regeneração funciona apenas quando você tem acesso a uma fonte específica para se reabastecer, como sangue, eletricidade, areia, sucata, luz solar e assim por diante. (–1 PP por graduação)",
+  },
   {
     id: "caracteristica-diminuida",
     name: "Característica Diminuída",

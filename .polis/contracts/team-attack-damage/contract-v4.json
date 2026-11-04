@@ -1,0 +1,251 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/team-attack-damage/",
+      "src/modules/combat-actions/domain/execute-team-attack-damage.ts",
+      "src/modules/combat-actions/domain/execute-team-attack-damage.test.ts",
+      "src/modules/combat-actions/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-team-damage-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-team-damage-attack.test.ts",
+      "src/modules/encounter-session-state/application/team-damage-attack-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/team-damage/",
+      "src/app/api/encounters/[encounterId]/team-damage/route.test.ts",
+      "src/components/pages/encounter/encounter-team-damage-action.tsx",
+      "src/components/pages/encounter/encounter-team-damage-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/team-attack-damage/",
+      "src/modules/combat-actions/domain/execute-team-attack-damage.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-team-damage-attack.test.ts",
+      "src/modules/encounter-session-state/application/team-damage-attack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/team-damage/route.test.ts",
+      "src/components/pages/encounter/encounter-team-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Integrate ordinary character-backed Team Attack with Damage into the encounter session without mutating character sheets.",
+    "requirements": [
+      {
+        "id": "REQ-TEAM-DAMAGE-REQUEST",
+        "statement": "The encounter boundary accepts at least two authorized character-backed participants, one main member, one shared target, and one ordinary instant standard-action Damage effect per member."
+      },
+      {
+        "id": "REQ-TEAM-DAMAGE-RESOLUTION",
+        "statement": "The application resolves each Team Attack member, applies the existing Team Attack supporting-degree bonus to one Damage resistance, and delegates Damage consequences to the canonical consequence pipeline."
+      },
+      {
+        "id": "REQ-TEAM-DAMAGE-ACTION",
+        "statement": "A valid Team Attack consumes one standard action from every member atomically and preserves Delay, session, encounter, and target-state invariants."
+      },
+      {
+        "id": "REQ-TEAM-DAMAGE-BOUNDARY",
+        "statement": "The repository, API, and live encounter UI expose only the selected participants, powers, and target authorized by the current encounter and linked character sheets."
+      },
+      {
+        "id": "REQ-TEAM-DAMAGE-COMPATIBILITY",
+        "statement": "Existing single-character Damage and Team Attack flows remain behaviorally compatible; advanced Damage variants remain unavailable in this slice."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-TEAM-DAMAGE-RESOLUTION",
+        "statement": "A coordinated character-backed Damage attack resolves attack outcomes, Team Attack bonus, resistance, consequences, and action consumption as one observable result.",
+        "requirements": [
+          "REQ-TEAM-DAMAGE-REQUEST",
+          "REQ-TEAM-DAMAGE-RESOLUTION",
+          "REQ-TEAM-DAMAGE-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TEAM-DAMAGE-BOUNDARY",
+        "statement": "Unauthorized members, forged powers, mismatched effects, invalid targets, and malformed payloads are rejected before mutation.",
+        "requirements": [
+          "REQ-TEAM-DAMAGE-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TEAM-DAMAGE-COMPATIBILITY",
+        "statement": "The existing ordinary Damage and Team Attack tests remain green while unsupported variants stay out of the new flow.",
+        "requirements": [
+          "REQ-TEAM-DAMAGE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-TEAM-DAMAGE-AUTHORIZED-SHEETS",
+        "statement": "Every selected attacker and the target belongs to the encounter, has session state, and is resolved from its linked character sheet."
+      },
+      {
+        "id": "INV-TEAM-DAMAGE-SHARED-EFFECT",
+        "statement": "All Team Attack members share the same target, Damage effect, and resistance kind, with exactly one main member."
+      },
+      {
+        "id": "INV-TEAM-DAMAGE-ATOMIC-ACTIONS",
+        "statement": "No partial Team Attack action consumption is observable when validation, Delay, action, or Damage request checks fail."
+      },
+      {
+        "id": "INV-TEAM-DAMAGE-SHEET-IMMUTABILITY",
+        "statement": "Character documents are read-only inputs; combat consequences are stored only in encounter and session state."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-TEAM-DAMAGE-FORGED-RANK",
+        "statement": "A caller cannot replace a selected sheet effect rank, effect identity, or power ownership with client-supplied values."
+      },
+      {
+        "id": "FORBID-TEAM-DAMAGE-MULTI-CONSEQUENCE",
+        "statement": "A successful Team Attack cannot apply one Damage resistance per member; it produces at most one shared Damage resistance and consequence."
+      },
+      {
+        "id": "FORBID-TEAM-DAMAGE-ADVANCED-VARIANTS",
+        "statement": "Area, Homing, Secondary Effect, Multiattack, Split, Affliction, and Weaken variants are not silently accepted by this ordinary Damage flow."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-TEAM-DAMAGE-SESSION",
+        "statement": "The encounter and session are active, consistent, and include the current participant and every selected Team Attack member."
+      },
+      {
+        "id": "IN-TEAM-DAMAGE-SELECTION",
+        "statement": "The action selection identifies a target and one power/effect per participant, including exactly one main member."
+      },
+      {
+        "id": "IN-TEAM-DAMAGE-ROLLER",
+        "statement": "All attack and resistance rolls are supplied by the existing d20 roller boundary."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-TEAM-DAMAGE-SUMMARY",
+        "statement": "The result reports member attack outcomes, Team Attack bonus, shared Damage resistance when applicable, target consequences, and final encounter/session state."
+      },
+      {
+        "id": "OUT-TEAM-DAMAGE-HTTP",
+        "statement": "The repository and API expose a validated options/execute contract for the live encounter console."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-TEAM-DAMAGE-VALIDATION",
+        "statement": "Malformed, unauthorized, unsupported, or inconsistent requests fail with a domain or HTTP error before state persistence."
+      },
+      {
+        "id": "FAIL-TEAM-DAMAGE-MISS",
+        "statement": "A Team Attack miss still consumes the coordinated actions but does not execute Damage resistance or consequences."
+      },
+      {
+        "id": "FAIL-TEAM-DAMAGE-IMPERvious",
+        "statement": "When the canonical Damage resistance rank is null because of Impervious, the action remains successful without creating a resistance roll or consequence."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "f964d6142742101e4daed1e662d698f344bf06df",
+    "base_tree": "de07d59692958cb05704df6a4d45f655405a5b05",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "5c941ed21daa579150ac12d2728d5cc95951b9ecbf4b15e293ce9dce926afd30"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/combat-actions/domain/execute-team-attack-damage.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-team-damage-attack.test.ts",
+      "src/modules/encounter-session-state/application/team-damage-attack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/team-damage/route.test.ts",
+      "src/components/pages/encounter/encounter-team-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); if (fs.existsSync('src/modules/encounter-session-state/application/execute-character-team-damage-attack.ts')) process.exit(0); console.error('TEAM_DAMAGE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "TEAM_DAMAGE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

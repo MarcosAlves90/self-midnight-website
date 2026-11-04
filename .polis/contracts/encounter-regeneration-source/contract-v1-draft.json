@@ -1,0 +1,316 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-regeneration-source/",
+      "src/lib/powers/modifiers.ts",
+      "src/lib/powers/modifiers.test.ts",
+      "src/modules/powers/ui/use-power-builder.ts",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/regeneration.ts",
+      "src/modules/session-state/domain/regeneration.test.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-regeneration-source/",
+      "src/lib/powers/modifiers.test.ts",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx",
+      "src/modules/session-state/domain/regeneration.test.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Implement the Source flaw for character-backed Regeneration in the Midnight Encounter flow. The immutable Google Drive Deluxe Hero's Handbook PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, page 175, defines Source as a flaw requiring access to a particular replenishing source and reducing cost by 1 per rank.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-CATALOG",
+        "statement": "The Fonte catalog entry is an effect-specific flaw for Regeneracao, costs -1 per Regeneration effect rank, and records the canonical requirement that the effect only works with access to a particular replenishing source. Its value is not inferred from narrative descriptors."
+      },
+      {
+        "id": "REQ-SOURCE-CONFIGURATION",
+        "statement": "The power builder exposes a required explicit source text for Fonte on Regeneracao, stores it in the modifier instance options and prevents proceeding with a blank source. Fonte is priced from the effect rank and does not expose an editable modifier-rank control."
+      },
+      {
+        "id": "REQ-SOURCE-SNAPSHOT",
+        "statement": "Encounter creation resolves exactly one valid Fonte application for Regeneracao and snapshots the trimmed source text into the participant Regeneration profile. Duplicate Fonte applications, malformed source options and unsupported modifiers do not produce an executable automatic profile. Legacy profiles without a source remain valid and behave as base Regeneration."
+      },
+      {
+        "id": "REQ-SOURCE-ACCESS",
+        "statement": "A sourced Regeneration profile starts with source access unavailable, fails closed when the access flag is absent, and can change only through a server-side set-regeneration-source session event. The event changes only source availability and preserves both recovery progress counters."
+      },
+      {
+        "id": "REQ-SOURCE-TICK",
+        "statement": "When source access is unavailable, the existing server-side round-wrap Regeneration tick is a no-op for that participant and reports source-unavailable without clearing progress. When access is available, the existing penalty-before-condition timing, rank scaling and eligibility rules execute unchanged."
+      },
+      {
+        "id": "REQ-AUTHORIZATION",
+        "statement": "Only the encounter's authenticated administrator may toggle a participant's source access. Participants and unauthenticated callers are rejected, and the client cannot submit progress, recovered damage or a replacement source."
+      },
+      {
+        "id": "REQ-FULL-STACK",
+        "statement": "Encounter creation, session serialization, local/Firebase/lazy repositories, the authenticated events route and the live console preserve and apply source configuration consistently without a new persistence schema or client-side rule engine."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CATALOG-UI",
+        "statement": "Focused catalog and builder tests prove Fonte's canonical targeting, -1 per effect-rank pricing, required source control and blank-source rejection.",
+        "requirements": [
+          "REQ-CANONICAL-CATALOG",
+          "REQ-SOURCE-CONFIGURATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-RESOLUTION",
+        "statement": "Focused resolver and encounter creation tests prove trimmed source snapshotting, legacy compatibility, duplicate/malformed rejection and no cross-effect targeting.",
+        "requirements": [
+          "REQ-SOURCE-SNAPSHOT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused session and turn tests prove fail-closed source-unavailable no-op behavior, progress preservation, source-enabled recovery and unchanged object/dead boundaries.",
+        "requirements": [
+          "REQ-SOURCE-ACCESS",
+          "REQ-SOURCE-TICK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SECURITY-REPOSITORY",
+        "statement": "Focused policy, API, route and repository tests prove strict event parsing, administrator-only authorization and persisted source-access updates through local and remote contracts.",
+        "requirements": [
+          "REQ-AUTHORIZATION",
+          "REQ-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LIVE-CONSOLE",
+        "statement": "Focused live-console tests prove the persisted source and access state are visible and the administrator receives an access toggle without client-side recovery calculations.",
+        "requirements": [
+          "REQ-AUTHORIZATION",
+          "REQ-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes the enabled complete test, lint, typecheck and build gates. Coverage and Knip/dependency gates are intentionally not applicable under the explicit user instruction for this project.",
+        "requirements": [
+          "REQ-CANONICAL-CATALOG",
+          "REQ-SOURCE-TICK",
+          "REQ-FULL-STACK"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CANONICAL-FLAW",
+        "statement": "Fonte reduces Regeneracao by 1 point per effect rank and does not grant a source merely because a narrative descriptor has a matching word."
+      },
+      {
+        "id": "INV-SERVER-RULES",
+        "statement": "The server owns source snapshotting, availability, progress and recovery outcomes; the client sends only the explicitly authorized availability command."
+      },
+      {
+        "id": "INV-FAIL-CLOSED",
+        "statement": "A sourced profile without explicit sourceAvailable true cannot advance recovery. A source-free profile retains prior behavior."
+      },
+      {
+        "id": "INV-PROGRESS",
+        "statement": "Source-unavailable ticks do not erase or advance penaltyProgress or conditionProgress."
+      },
+      {
+        "id": "INV-OWNER-ONLY",
+        "statement": "Only the encounter administrator may change source availability, and the command cannot change any other participant or session field."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-OBJECT-REPAIR",
+        "statement": "Do not implement object repair, general Healing changes, Resurrection, Stabilize or automatic recovery of moribundo/morto participants in this slice."
+      },
+      {
+        "id": "FORBID-SOURCE-CONSUMPTION",
+        "statement": "Do not invent source quantity, depletion, replenishment, distance, duration, line of sight or automatic consumption semantics; this slice models only explicit session access."
+      },
+      {
+        "id": "FORBID-DESCRIPTOR-CONFLATION",
+        "statement": "Do not use Power.descriptors as operational source access and do not infer the source text from descriptors."
+      },
+      {
+        "id": "FORBID-CLIENT-RULES",
+        "statement": "Do not calculate source eligibility, recovery progress or recovery outcomes in React components."
+      },
+      {
+        "id": "FORBID-MIGRATION",
+        "statement": "Do not introduce a database migration or change unrelated encounter event contracts, modifier pricing or regeneration variants."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-POWER",
+        "statement": "Encounter creation receives a persisted character power with an effect-targeted Fonte instance and explicit options.source text."
+      },
+      {
+        "id": "IN-EVENT",
+        "statement": "An authenticated caller submits a strict set-regeneration-source event with participantId and boolean available."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PROFILE",
+        "statement": "The participant session contains the immutable source text and fail-closed availability state."
+      },
+      {
+        "id": "OUT-SESSION",
+        "statement": "A valid administrator command persists only the source availability transition and leaves encounter state and progress intact."
+      },
+      {
+        "id": "OUT-UI",
+        "statement": "The live console shows source identity and access state and exposes the administrator toggle."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-MALFORMED-POWER",
+        "statement": "A Fonte instance with missing, blank or non-string source options is rejected from automatic Regeneration resolution rather than treated as source-free."
+      },
+      {
+        "id": "FAIL-DUPLICATE-POWER",
+        "statement": "More than one Fonte application for Regeneracao is omitted from automatic resolution rather than charged or executed with guessed semantics."
+      },
+      {
+        "id": "FAIL-UNAUTHORIZED-EVENT",
+        "statement": "Unauthenticated and non-administrator source commands are rejected without mutating session state."
+      },
+      {
+        "id": "FAIL-LEGACY",
+        "statement": "A legacy session without a source remains valid and uses the previous source-free Regeneration behavior."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/lib/powers/modifiers.test.ts",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx",
+      "src/modules/session-state/domain/regeneration.test.ts",
+      "src/modules/encounter-session-state/application/resolve-character-regeneration.test.ts",
+      "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/session-state/domain/types.ts'; const s=fs.readFileSync(p,'utf8'); const block=s.match(/export interface RegenerationProfile\\s*\\{([\\s\\S]*?)\\}/)?.[1]??''; if(/\\bsource\\?:\\s*string\\b/.test(block)) process.exit(0); console.error('SOURCE_REGENERATION_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 120,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "SOURCE_REGENERATION_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

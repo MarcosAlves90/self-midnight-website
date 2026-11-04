@@ -1,0 +1,781 @@
+import { describe, expect, it } from "vitest";
+import { createEncounterState } from "../domain/encounter-state";
+import type { EncounterEvent, EncounterState } from "../domain/types";
+import type { EncounterEventCommand } from "./encounter-event-policy";
+import {
+  assertEncounterEventAuthorized,
+  assertEncounterCreationAuthorized,
+} from "./encounter-event-policy";
+import { createCharacterEncounterParticipantId } from "../domain/participant-identity";
+
+function activeState(): EncounterState {
+  return {
+    ...createEncounterState("encounter-1"),
+    started: true,
+    round: 1,
+    participants: {
+      "user-1": { id: "user-1", label: "Um", initiative: 10 },
+      "user-2": { id: "user-2", label: "Dois", initiative: 5 },
+    },
+    initiativeOrder: ["user-1", "user-2"],
+    activeParticipantId: "user-1",
+    actionsByParticipant: {
+      "user-1": { standard: 1, move: 1, free: 1 },
+      "user-2": { standard: 1, move: 1, free: 1 },
+    },
+  };
+}
+
+describe("encounter event authorization policy", () => {
+  it("allows only administrators to create an encounter", () => {
+    expect(() => assertEncounterCreationAuthorized(false)).toThrow(
+      "administrador",
+    );
+    expect(() => assertEncounterCreationAuthorized(true)).not.toThrow();
+  });
+
+  it("allows a participant to spend only their active turn", () => {
+    const event: EncounterEvent = {
+      type: "spend-action",
+      participantId: "user-1",
+      actionType: "standard",
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("próprio turno");
+  });
+
+  it("limits standing up to the active character and its owner or an administrator", () => {
+    const event: Extract<EncounterEventCommand, { type: "stand-up" }> = {
+      type: "stand-up",
+      participantId: "user-1",
+      method: "move",
+    };
+    const policyInput = {
+      adminId: "admin-1",
+      participantUserIds: ["user-1", "user-2"],
+      state: activeState(),
+      event,
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        ...policyInput,
+        actorId: "user-1",
+        isAdministrator: false,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        ...policyInput,
+        actorId: "user-2",
+        isAdministrator: false,
+      }),
+    ).toThrow(/própria ficha/);
+    expect(() =>
+      assertEncounterEventAuthorized({
+        ...policyInput,
+        actorId: "admin-1",
+        isAdministrator: true,
+        event: { ...event, participantId: "user-2" },
+      }),
+    ).toThrow(/próprio turno/);
+  });
+
+  it("allows Hero Point recovery off-turn only for the participant's own character", () => {
+    const event: EncounterEventCommand = {
+      type: "recover-hero-point",
+      participantId: "user-2",
+      conditionInstanceId: "condition-1",
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("própria ficha");
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("participante");
+  });
+
+  it("allows Seize Initiative only for the owning account, including when the requester is an administrator", () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "user-2",
+      "character-2",
+    );
+    const state: EncounterState = {
+      ...createEncounterState("encounter-seize"),
+      participants: {
+        [participantId]: {
+          id: participantId,
+          userId: "user-2",
+          characterId: "character-2",
+          label: "Dois",
+          initiative: 0,
+          canSeizeInitiative: true,
+          initiativeProfile: {
+            id: participantId,
+            agility: 2,
+            dodge: 5,
+            awareness: 2,
+            improvedInitiativeRanks: 0,
+          },
+        },
+      },
+      initiativeOrder: [participantId],
+    };
+    const event: EncounterEventCommand = {
+      type: "seize-initiative",
+      participantId,
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-2"],
+        state,
+        event,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event,
+      }),
+    ).toThrow("própria ficha");
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-2"],
+        state,
+        event,
+      }),
+    ).toThrow("participante");
+  });
+
+  it("allows boarding and leaving only for the active participant", () => {
+    for (const event of [
+      {
+        type: "board-vehicle" as const,
+        passengerId: "user-1",
+        vehicleParticipantId: "vehicle-1",
+      },
+      { type: "leave-vehicle" as const, passengerId: "user-1" },
+    ]) {
+      expect(() =>
+        assertEncounterEventAuthorized({
+          actorId: "user-1",
+          isAdministrator: false,
+          adminId: "admin-1",
+          participantUserIds: ["user-1", "user-2"],
+          state: activeState(),
+          event,
+        }),
+      ).not.toThrow();
+
+      expect(() =>
+        assertEncounterEventAuthorized({
+          actorId: "user-2",
+          isAdministrator: false,
+          adminId: "admin-1",
+          participantUserIds: ["user-1", "user-2"],
+          state: activeState(),
+          event,
+        }),
+      ).toThrow("próprio turno");
+    }
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event: {
+          type: "board-vehicle",
+          passengerId: "user-2",
+          vehicleParticipantId: "vehicle-1",
+        },
+      }),
+    ).toThrow("próprio turno");
+  });
+
+  it("authorizes an opaque active participant through its owning account", () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "user-1",
+      "character-a",
+    );
+    const state: EncounterState = {
+      ...activeState(),
+      participants: {
+        [participantId]: {
+          id: participantId,
+          userId: "user-1",
+          label: "Hero A",
+          initiative: 10,
+        },
+        "user-2": activeState().participants["user-2"],
+      },
+      initiativeOrder: [participantId, "user-2"],
+      activeParticipantId: participantId,
+      actionsByParticipant: {
+        [participantId]: { standard: 1, move: 1, free: 1 },
+        "user-2": { standard: 1, move: 1, free: 1 },
+      },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: {
+          type: "spend-action",
+          participantId,
+          actionType: "standard",
+        },
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: {
+          type: "spend-action",
+          participantId,
+          actionType: "standard",
+        },
+      }),
+    ).toThrow("próprio turno");
+  });
+
+  it("does not let participants reconfigure the encounter or outsiders act", () => {
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event: {
+          type: "set-initiative",
+          participantId: "user-2",
+          initiative: 20,
+        },
+      }),
+    ).toThrow("configurar");
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "outsider",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event: { type: "advance-turn" },
+      }),
+    ).toThrow("participante");
+  });
+
+  it("allows administrators to configure positions but not participants", () => {
+    const event: EncounterEvent = {
+      type: "set-position",
+      participantId: "user-2",
+      position: { x: 30, y: -15 },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("configurar");
+  });
+
+  it("allows only administrators to configure a remote vehicle position", () => {
+    const event: EncounterEvent = {
+      type: "set-vehicle-position",
+      participantId: "user-2",
+      position: { x: 30, y: -15 },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("configurar");
+  });
+
+  it("allows the active participant to move an attached vehicle only on their own turn", () => {
+    const event: EncounterEventCommand = {
+      type: "move-vehicle",
+      participantId: "user-1",
+      mode: "ground",
+      position: { x: 30, y: 0 },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("próprio turno");
+  });
+
+  it("allows the active participant to resolve a vehicle maneuver only on their own turn", () => {
+    const event: EncounterEventCommand = {
+      type: "vehicle-maneuver",
+      participantId: "user-1",
+      mode: "ground",
+      maneuverId: "easy-turn",
+      position: { x: 30, y: 0 },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("próprio turno");
+  });
+
+  it("allows only the active pursuer to resolve a vehicle pursuit", () => {
+    const event: EncounterEventCommand = {
+      type: "resolve-vehicle-pursuit",
+      pursuerParticipantId: "user-1",
+      pursuedParticipantId: "user-2",
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("próprio turno");
+  });
+
+  it("allows only the encounter administrator to adjudicate Equipment lifecycle events", () => {
+    const event: EncounterEventCommand = {
+      type: "damage-equipment",
+      participantId: "user-1",
+      assetId: "field-kit",
+      mode: "feature-loss",
+      source: "gm-adjudication",
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/adjudicar|configurar|permitido/i);
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-2",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/administrador/i);
+  });
+
+  it("allows only the encounter administrator to adjudicate Construct repair", () => {
+    const event = {
+      type: "repair-construct",
+      participantId: "construct-1",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    } as unknown as EncounterEventCommand;
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/Construct|adjudicar|permitido/i);
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-2",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/administrador/i);
+  });
+
+  it("keeps inanimate object lifecycle adjudication administrator-only", () => {
+    const objectEvent: EncounterEventCommand = {
+      type: "adjudicate-object-damage",
+      participantId: "object-wall",
+      intent: "bend-break-destroy",
+      failureDegrees: 2,
+      source: "toughness-check",
+    };
+    const state: EncounterState = {
+      ...activeState(),
+      participants: {
+        ...activeState().participants,
+        "object-wall": {
+          id: "object-wall",
+          kind: "object",
+          label: "Parede",
+          initiative: 1,
+        },
+      },
+      initiativeOrder: ["user-1", "user-2", "object-wall"],
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: objectEvent,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "object-wall",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: { ...state, activeParticipantId: "object-wall" },
+        event: objectEvent,
+      }),
+    ).toThrow(/administrador|adjudicar/i);
+  });
+
+  it("allows administrators to configure line-of-effect blockers only", () => {
+    const event: EncounterEvent = {
+      type: "add-line-of-effect-blocker",
+      blocker: {
+        id: "wall-a",
+        start: { x: 10, y: -10 },
+        end: { x: 10, y: 10 },
+      },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("configurar");
+  });
+
+  it("allows administrators to configure perception blockers but not participants", () => {
+    const event = {
+      type: "add-perception-blocker",
+      participantId: "user-2",
+      sense: "visual",
+    } as unknown as EncounterEvent;
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow("configurar");
+  });
+
+  it("allows only the encounter administrator to toggle Regeneration source access", () => {
+    const event = {
+      type: "set-regeneration-source",
+      participantId: "user-1",
+      available: true,
+    } as unknown as EncounterEvent;
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/administrador|configurar/i);
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-2",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/administrador|encontro/i);
+  });
+});
+
+describe("alternate vehicle deployment authorization", () => {
+  it("allows the owning player to call a vehicle without spending an action on their turn", () => {
+    const state: EncounterState = {
+      ...activeState(),
+      activeParticipantId: "user-2",
+      participants: {
+        ...activeState().participants,
+        "user-1": {
+          ...activeState().participants["user-1"],
+          userId: "user-1",
+          characterId: "character-1",
+        },
+      },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: "user-1",
+          assetId: "motorcycle",
+        },
+      }),
+    ).not.toThrow();
+  });
+
+  it("rejects calls for a character owned by another player", () => {
+    const state: EncounterState = {
+      ...activeState(),
+      participants: {
+        ...activeState().participants,
+        "user-1": {
+          ...activeState().participants["user-1"],
+          userId: "user-1",
+          characterId: "character-1",
+        },
+      },
+    };
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-2",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state,
+        event: {
+          type: "deploy-alternate-vehicle",
+          participantId: "user-1",
+          assetId: "motorcycle",
+        },
+      }),
+    ).toThrow(/própria ficha/i);
+  });
+});

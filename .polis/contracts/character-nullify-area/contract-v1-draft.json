@@ -1,0 +1,242 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify-area/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-area-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify-area/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-area-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose the canonical Area Nullify resolution as an authenticated character-backed encounter action without mutating character sheets.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-NULLIFY-AREA-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard, ranged, Instant Nullify powers with the Area modifier as an isolated modifier and exposes linked character-backed participants with their non-Innate effects whose descriptors exactly match at least one listed Area power."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-AREA-CANONICAL",
+        "statement": "The implementation follows the Manual Deluxe Area rule for this slice: the effect uses +1 per rank, does not make an attack check, and resolves the effect independently against each explicitly selected target's resistance; the app represents the target area as a server-validated explicit participant set because the persisted encounter state has no position, map, distance, cover, or shape model."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-AREA-RESOLUTION",
+        "statement": "A valid Area Nullify action loads every linked actor and target sheet on the server, validates exact power/effect identities, descriptors, non-Innate targets, membership, active turn, session registration, and the isolated Area profile, then delegates one shared Area Nullify operation to the canonical engine."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-AREA-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter UI exchange only powerId, effectId, and unique target records containing targetId, targetPowerId, and targetEffectId; ranks, descriptors, modifiers, resistances, rolls, geometry, selection authority, and action outcomes are derived server-side."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-AREA-COMPATIBILITY",
+        "statement": "Existing ordinary, Broad, Precise, Simultaneous, and other encounter actions remain compatible; this slice exposes only isolated Area Nullify and does not enable Area with Selective, Broad, Randomize, Side Effect, Concentration, Sustained, Homing, Secondary Effect, Multiattack, retry, maintenance, replay, or permanent character mutation."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-NULLIFY-AREA-APPLICATION",
+        "statement": "Application tests prove Area option derivation, exact descriptor filtering, Innate exclusion, isolated modifier and profile validation, explicit target-set validation, one shared power check, per-target counter outcomes, action consumption, target resistance projection, and character-sheet immutability.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-AREA-OPTIONS",
+          "REQ-CHARACTER-NULLIFY-AREA-CANONICAL",
+          "REQ-CHARACTER-NULLIFY-AREA-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-AREA-BOUNDARY",
+        "statement": "Integration and route tests prove authenticated actor and target membership, strict identifier-only parsing, server-side loading of all linked sheets, delegation to the canonical Area engine, transactional persistence of only the encounter/session projection, and rejection of client-supplied rule data.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-AREA-RESOLUTION",
+          "REQ-CHARACTER-NULLIFY-AREA-BOUNDARY",
+          "REQ-CHARACTER-NULLIFY-AREA-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-AREA-UI",
+        "statement": "UI tests prove explicit loading, empty, retry, target selection, one target effect selection per participant, execution and result states, and that the request contains only repository-provided identifiers.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-AREA-OPTIONS",
+          "REQ-CHARACTER-NULLIFY-AREA-BOUNDARY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-NULLIFY-AREA-SHARED-CHECK",
+        "statement": "One Area Nullify use consumes one Standard action and one shared power check; each selected target gets its own counter resolution using the shared power check result."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-AREA-TARGETS",
+        "statement": "Every submitted target is a distinct non-self character participant with one server-loaded non-Innate effect and an exact descriptor match to the selected actor power."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-AREA-SERVER",
+        "statement": "The server derives the Area profile, rank, descriptors, resistance, target effect data, action budget, rolls, and session membership; the client supplies identifiers only."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-AREA-IMMUTABILITY",
+        "statement": "Encounter actions may update only the encounter/session projection; actor and target character documents remain unchanged."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-AREA-ISOLATION",
+        "statement": "Area compatibility is exposed only through this ordinary multi-target character-backed flow; unsupported modifier combinations and other Nullify variants remain in their dedicated boundaries."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-AREA-CLIENT-RULES",
+        "statement": "A browser request must not choose, widen, or forge rank, descriptors, Area modifier identity, resistance, geometry, shape, range, cover, line of effect, rolls, or action outcomes."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-AREA-UNSCOPED",
+        "statement": "The action must reject an empty or duplicate target set, self targets, non-members, missing or stale linked sheets, missing target effects, Innate effects, incompatible descriptors, and target metadata absent from the server-loaded sheets."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-AREA-GEOMETRY",
+        "statement": "This slice must not claim to resolve Burst, Cloud, Cone, Cylinder, Line, Perception, Close, Dodge resistance, distance, cover, concealment, shapeable volume, or line-of-effect geometry that the encounter state cannot observe."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-AREA-SCOPE",
+        "statement": "Area must not be combined here with Selective, Broad, Randomize, Side Effect, Concentration, Sustained, Homing, Secondary Effect, Multiattack, retry, maintenance, replay, combos, or permanent character mutation."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-NULLIFY-AREA-SESSION",
+        "statement": "An active encounter with persisted session state, an active linked character-backed actor, at least one distinct linked character-backed target, and a non-empty server-persisted adminId only when other features require it; Area itself does not consume GM authorization."
+      },
+      {
+        "id": "IN-CHARACTER-NULLIFY-AREA-EXECUTION",
+        "statement": "Execution receives only powerId, effectId, and unique target records of targetId, targetPowerId, and targetEffectId; every rule and target value is reconstructed from server-loaded character and encounter state."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-NULLIFY-AREA-OPTIONS",
+        "statement": "Options identify supported Area Nullify powers and eligible participant/effect identifier pairs with server-derived labels, ranks, descriptors, resistance kinds, and exact compatible power ids."
+      },
+      {
+        "id": "OUT-CHARACTER-NULLIFY-AREA-SUMMARY",
+        "statement": "The result reports the shared power check and each selected target's canonical counter outcome and resistance without returning client-supplied rule data or mutating permanent character sheets."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-AREA-VALIDATION",
+        "statement": "Malformed, unauthenticated, non-member, self-targeted, unlinked, missing, stale, unsupported, forged, duplicate, empty, Innate, descriptor-incompatible, or target-incomplete input fails with a controlled error before a d20 roll, action consumption, or persistence."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-AREA-PROFILE",
+        "statement": "An Area action fails before rolling when the selected effect is not Nullify, is not Standard/ranged/Instant, lacks a descriptor, lacks exactly the isolated Area modifier, has invalid resistance configuration, or contains an unsupported modifier."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-AREA-BOUNDARY",
+        "statement": "Unknown client fields, client-supplied ranks/descriptors/modifiers/resistances/rolls/geometry, and any target record that does not match the server-loaded sheet are rejected before the canonical engine is called."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/modules/encounter-session-state/application/character-nullify-area-integration.node.test.ts 'src/app/api/encounters/[encounterId]/nullify-area/route.test.ts' src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-nullify-area.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executePowerNullifyArea') && s.includes('EncounterNullifyAreaOptions')) process.exit(0); console.error('CHARACTER_NULLIFY_AREA_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_NULLIFY_AREA_IMPLEMENTATION_MISSING"
+    ]
+  }
+}
+

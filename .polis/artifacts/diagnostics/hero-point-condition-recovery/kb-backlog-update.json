@@ -1,0 +1,42 @@
+{
+  "id": "10-backlog-priorizado-plataforma-m-m",
+  "summary": "Backlog restante após Evasão/Área, PL ataque + efeito, Close Burst Affliction e recuperação de condições com Hero Point passarem os gates POLIS 6.9.0. Próximas prioridades: mapa das 74 vantagens, usos restantes de Hero Points/Extra Effort e perfis/formas de Área.",
+  "references": [
+    "records/00-estado-atual-midnight.md",
+    "records/arquivo-historico-kb-readme.md",
+    "records/lasting-injury-complication-adjudication.md",
+    "records/encounter-complication-polis-validation.md",
+    "records/character-approval-complication-minimum.md",
+    "records/vehicle-profile-inventory-editor.md",
+    "records/vehicle-encounter-deployment.md",
+    "records/vehicle-encounter-maneuver-runtime.md",
+    "records/headquarters-profile-inventory-editor.md",
+    "records/polis-development-protocol.md",
+    "records/vehicle-alternate-equipment.md",
+    "records/vehicle-encounter-passengers-runtime.md",
+    "records/vehicle-encounter-pursuit-runtime.md",
+    "records/midnight-deluxe-handbook-gap-audit-2026-09-27.md",
+    "records/vehicle-encounter-mounted-weapon-runtime.md",
+    "records/power-level-attack-effect-validation.md",
+    "records/advantage-evasion-area-dodge-runtime.md",
+    "records/encounter-affliction-close-burst-runtime.md",
+    "records/hero-point-condition-recovery-runtime.md"
+  ],
+  "provenance": [
+    {
+      "origin": "agent",
+      "actor": "Codex",
+      "source": "project:polis-contract:sha256-6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d",
+      "captured_at": "2026-09-29T08:50:51Z",
+      "note": "Atualiza a prioridade de recursos de sessão para separar a recuperação entregue dos gaps restantes."
+    }
+  ],
+  "history": [
+    {
+      "version": 16,
+      "changed_at": "2026-09-29T08:50:51Z",
+      "change": "Atualizada a prioridade de Hero Points e Extra Effort após integrar recuperação de condições.",
+      "reason": "A recuperação em combate foi entregue; outros usos canônicos e o fluxo transversal de Extra Effort permanecem no backlog."
+    }
+  ]
+}

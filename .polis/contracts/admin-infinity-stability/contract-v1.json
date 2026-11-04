@@ -1,0 +1,218 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/admin-infinity-stability/",
+      "src/contexts/AdminContext.tsx",
+      "src/contexts/admin-users-loading.ts",
+      "src/contexts/admin-users-loading.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/admin-infinity-stability/",
+      "src/contexts/admin-users-loading.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Keep the local Infinity/admin dashboard responsive when Firebase is unavailable, without weakening the Firebase-backed admin flow.",
+    "requirements": [
+      {
+        "id": "REQ-LOCAL-GUARD",
+        "statement": "Automatic admin-user loading is disabled in local runtime mode, which has no Firebase user directory."
+      },
+      {
+        "id": "REQ-LOAD-STATE-GUARD",
+        "statement": "Automatic loading runs only for an active admin mode with an empty list and an idle loader; loading, loaded, and failed states do not start another automatic request."
+      },
+      {
+        "id": "REQ-EXPLICIT-RETRY",
+        "statement": "The existing fetchUsers function remains an explicit retry boundary and preserves its successful Firebase behavior."
+      },
+      {
+        "id": "REQ-REGRESSION-PROOF",
+        "statement": "Focused regression tests cover local suppression, idle Firebase eligibility, duplicate-load prevention, and terminal failure behavior."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-LOCAL-INFINITY-INTERACTIVE",
+        "statement": "With Infinity/admin active and Firebase unavailable, the dashboard has no repeating Firebase error cycle and remains able to receive interaction and navigation events.",
+        "requirements": [
+          "REQ-LOCAL-GUARD",
+          "REQ-LOAD-STATE-GUARD"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FIREBASE-COMPATIBILITY",
+        "statement": "Firebase-backed admin loading remains eligible from idle state, while loading and failed states prevent duplicate automatic requests and explicit fetchUsers remains available.",
+        "requirements": [
+          "REQ-LOAD-STATE-GUARD",
+          "REQ-EXPLICIT-RETRY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SCOPE-COMPATIBILITY",
+        "statement": "The focused regression tests and project typecheck validate the scoped change without changing authentication, character, or encounter behavior.",
+        "requirements": [
+          "REQ-REGRESSION-PROOF"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-AUTO-LOAD-AT-MOST-ONCE",
+        "statement": "For an unchanged active admin context, an automatic user-load failure cannot cause a second automatic attempt solely because loading finished."
+      },
+      {
+        "id": "INV-LOCAL-NO-FIREBASE",
+        "statement": "The local runtime path has no dependency on Firebase initialization for entering or rendering the admin dashboard."
+      },
+      {
+        "id": "INV-PUBLIC-CONTEXT",
+        "statement": "AdminContext consumers continue to receive the existing fields and callable fetchUsers API."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-LOCAL-FIREBASE-IMPORT",
+        "statement": "Local runtime mode must not trigger the dynamic UserService/Firebase path merely because Infinity/admin mode is active."
+      },
+      {
+        "id": "FORBID-AUTH-REGRESSION",
+        "statement": "The change must not disable local authentication, remove administrator capability, alter target context semantics, or mutate character/encounter state."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ADMIN-MODE",
+        "statement": "The authenticated user is an administrator and the Infinity/admin context may be active."
+      },
+      {
+        "id": "IN-RUNTIME-MODE",
+        "statement": "The runtime mode identifies whether the application is local or Firebase-backed."
+      },
+      {
+        "id": "IN-USER-LOAD-STATE",
+        "statement": "The admin user loader tracks whether an automatic request is idle, loading, loaded, or failed."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-LOCAL-STABILITY",
+        "statement": "Local Infinity/admin entry does not import or request Firebase-backed admin users and remains interactive when Firebase is not configured."
+      },
+      {
+        "id": "OUT-FIREBASE-RETRY-BOUNDARY",
+        "statement": "A failed automatic Firebase user load reaches a terminal failed state for that admin session, while an explicit fetchUsers call remains available for a deliberate retry."
+      },
+      {
+        "id": "OUT-COMPATIBLE-ADMIN-API",
+        "statement": "The existing AdminContext public value, admin-mode persistence, target selection, and successful Firebase user loading remain compatible."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-NO-UNBOUNDED-RETRY",
+        "statement": "A missing Firebase configuration or other automatic user-load failure must not re-arm an effect indefinitely while the user list remains empty."
+      },
+      {
+        "id": "FAIL-EXPLICIT-RETRY",
+        "statement": "A deliberate fetchUsers call may attempt the Firebase load again and reports its failure without creating an automatic retry loop."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "8e88590307a758a9de6208ba5de81ac4161da433",
+    "base_tree": "4dd9b58267a74c4319f3a478ab88af968cff42a9",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "a15514d9974cd587408020a8fdd9240dad9bbd98cce4c3d00b5723542b24be48"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/contexts/admin-users-loading.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "npm",
+        "test",
+        "--",
+        "src/contexts/admin-users-loading.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "No test files found"
+    ]
+  }
+}

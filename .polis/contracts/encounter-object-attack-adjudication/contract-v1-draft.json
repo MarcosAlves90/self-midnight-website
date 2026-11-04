@@ -1,0 +1,275 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-object-attack-adjudication/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/modules/encounter-session-state/application/execute-inanimate-object-damage-attack.ts",
+      "src/modules/encounter-session-state/application/execute-inanimate-object-damage-attack.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-console.tsx",
+      "src/components/pages/encounter/encounter-console.test.tsx",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-object-attack-adjudication/",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/modules/encounter-session-state/application/execute-inanimate-object-damage-attack.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-console.test.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Connect canonical Mutants & Masterminds object attack rules to Midnight encounter sessions. The exact Deluxe Hero's Handbook PDF in Google Drive (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pp. 240-241, 244 and 248-249) defines Damage resistance as Toughness vs. Damage rank + 15, says inanimate objects are defenseless and can use Finishing Attack, gives routine or normal attack modes with a normal-hit critical and +5 resistance DC, and defines Smash as attacking the defense of the character holding or wearing the object with a -5 held-object penalty unless Improved Smash applies.",
+    "requirements": [
+      {
+        "id": "REQ-OBJECT-ATTACK-MODEL",
+        "statement": "An encounter object may persist an optional heldByParticipantId relation to an existing character participant. The relation remains accountless on the object, rejects self/object/unknown holders at publication, and exposes object target options without making the object a controllable participant."
+      },
+      {
+        "id": "REQ-FINISHING-ATTACK",
+        "statement": "A character Damage attack against an unheld inanimate object supports only close-range Finishing Attack modes: routine resolves the attack as a routine check, while normal resolves against DC 10 and treats a hit as a critical with the canonical +5 resistance DC effect."
+      },
+      {
+        "id": "REQ-SMASH",
+        "statement": "A Damage attack against an object held or worn by another character resolves the attack against that holder's matching active defense, applies the canonical -5 held-object circumstance penalty unless the actor has Improved Smash, and damages the object only after a successful attack."
+      },
+      {
+        "id": "REQ-OBJECT-RESISTANCE",
+        "statement": "A successful object attack resolves Toughness resistance server-side against Damage rank + 15 plus +5 for a selected critical increased-effect result, includes existing object damage resistance penalties, maps the resulting failure degree through the existing object adjudication event, and persists the resulting SessionState."
+      },
+      {
+        "id": "REQ-REMOTE-FLOW",
+        "statement": "The local repository, Firebase-compatible route and strict input parser load actor/holder sheets from trusted encounter identity, reject character-only paths for object targets, and preserve the existing single-target character Damage contract."
+      },
+      {
+        "id": "REQ-CLIENT-BOUNDARY",
+        "statement": "The live Damage panel lists object targets and lets the user choose Finishing/Smash and declared damage intent, but never rolls, computes attack or defense totals, computes Toughness DCs, or derives failure degrees."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DOMAIN",
+        "statement": "Focused domain tests prove unheld Finishing routine/normal behavior, automatic critical marking and +5 resistance DC, held-object Smash defense selection, -5 and Improved Smash handling, Toughness resistance, failure-degree event mapping, action consumption, object-only validation and invalid holder/mode failures.",
+        "requirements": [
+          "REQ-FINISHING-ATTACK",
+          "REQ-SMASH",
+          "REQ-OBJECT-RESISTANCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSISTENCE",
+        "statement": "Repository tests prove object target options are returned separately from character targets, holder sheets are resolved from persisted encounter identity, local execution updates encounter/session state, and object relations survive publication and duplication.",
+        "requirements": [
+          "REQ-OBJECT-ATTACK-MODEL",
+          "REQ-REMOTE-FLOW"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-API",
+        "statement": "API parser and route seam tests prove exact object attack fields, supported modes/intents, trusted holder lookup, rejection of malformed or character-incompatible object commands, and no client-supplied numeric authority.",
+        "requirements": [
+          "REQ-REMOTE-FLOW",
+          "REQ-OBJECT-RESISTANCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI",
+        "statement": "Focused UI source tests prove object targets and canonical mode labels are presented in the Damage panel, intent is submitted as a domain value, and client source contains no attack roll, defense total, resistance DC or failure-degree calculation for this flow.",
+        "requirements": [
+          "REQ-CLIENT-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes complete test, lint, typecheck and build. Coverage and Knip/dependency gates remain not applicable under the explicit project instruction.",
+        "requirements": [
+          "REQ-OBJECT-ATTACK-MODEL",
+          "REQ-REMOTE-FLOW",
+          "REQ-CLIENT-BOUNDARY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-OBJECT-HOLDER",
+        "statement": "Only an object can declare a holder; its holder is a distinct non-object encounter participant with a character backing, and an object cannot become an account authorization fallback."
+      },
+      {
+        "id": "INV-FINISHING",
+        "statement": "Finishing Attack is offered only for an unheld inanimate object and a close-range Damage effect; routine has no critical bonus and normal hits use the canonical +5 resistance DC effect."
+      },
+      {
+        "id": "INV-SMASH",
+        "statement": "Smash targets the holder's defense but applies consequences to the held object's stable id; the -5 penalty is absent only when the actor sheet has a positive Improved Smash advantage."
+      },
+      {
+        "id": "INV-SERVER-AUTHORITY",
+        "statement": "Attack checks, defense selection, critical state, resistance DC, Toughness total, damage penalty and failure degree are derived from trusted sheets/session state on the server-side domain boundary."
+      },
+      {
+        "id": "INV-CHARACTER-COMPATIBILITY",
+        "statement": "Existing character Damage attacks and area/multi-target flows continue to target only character-backed participants; object targets are isolated to the explicit single-target object mode."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLIENT-MECHANICS",
+        "statement": "Do not calculate attack rolls, defense totals, critical hits, resistance DCs, Toughness checks or failure degrees in React or accept those numeric results from the request."
+      },
+      {
+        "id": "FORBID-OBJECT-AS-CHARACTER",
+        "statement": "Do not load an object as a character sheet, include it in character area/multiattack target sets, or expose it to player turn control."
+      },
+      {
+        "id": "FORBID-UNSCOPED-RULES",
+        "statement": "Do not infer rules for vehicles, Devices, Equipment destruction, Lasting Injuries, range geometry or non-Damage effects in this slice."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-OBJECT-HOLDER",
+        "statement": "Object encounter creation may provide heldByParticipantId in addition to the existing strict object profile."
+      },
+      {
+        "id": "IN-OBJECT-ATTACK",
+        "statement": "A character submits powerId, effectId, targetId, mode object, objectAttackMode finishing-routine, finishing-normal or smash, and intent damage or bend-break-destroy."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-OBJECT-ATTACK",
+        "statement": "The persisted encounter/session contains consumed action state, trusted attack/resistance results in the returned summary and object damage/structural state changes."
+      },
+      {
+        "id": "OUT-OBJECT-OPTIONS",
+        "statement": "The Damage options response separates character targets from object targets and describes only the object modes valid for the persisted holder relation."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-OBJECT-MODE",
+        "statement": "Held objects reject Finishing modes; unheld objects reject Smash; ranged Damage rejects Finishing modes; invalid mode, intent or target fails before mutation."
+      },
+      {
+        "id": "FAIL-HOLDER",
+        "statement": "Missing, object, self, characterless or mismatched holder identity is rejected without treating the object as a character."
+      },
+      {
+        "id": "FAIL-ATTACK",
+        "statement": "A miss consumes the declared attack action but does not roll Toughness or emit object damage consequences; a resistance success leaves object damage unchanged."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-inanimate-object-damage-attack.test.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-console.test.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const file='src/modules/encounter-session-state/application/execute-inanimate-object-damage-attack.ts'; const text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''; if(text.includes('finishing-routine') && text.includes('finishing-normal') && text.includes('smash') && text.includes('adjudicate-object-damage')) process.exit(0); console.error('ENCOUNTER_OBJECT_ATTACK_ADJUDICATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_OBJECT_ATTACK_ADJUDICATION_MISSING"
+    ]
+  }
+}

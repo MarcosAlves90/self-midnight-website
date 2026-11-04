@@ -1,0 +1,607 @@
+{
+  "schema_version": 1,
+  "change_contract_sha256": "f3d3fbc265f9072238d7c6deaa57b473c07092560646d6fd2f0a2f9346a086f4",
+  "git_object_format": "sha1",
+  "base_commit": "7ddf4b7ee0ccc97270ee88bb4b52b6d9d59c1d94",
+  "base_tree": "f9d20205166459f00c631d587f9890d43c49be8a",
+  "strategy": "red_green",
+  "steps": [
+    {
+      "id": "PLAN-001",
+      "kind": "test",
+      "objective": "Add or update tests for AC-CAMPAIGN-ACCESS",
+      "requirements": [
+        "REQ-CAMPAIGN-MEMBERSHIP",
+        "REQ-ATOMIC-AUTHORIZATION"
+      ],
+      "acceptance_criteria": [
+        "AC-CAMPAIGN-ACCESS"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/asset-budget.test.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/services/repository/",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/"
+      ]
+    },
+    {
+      "id": "PLAN-002",
+      "kind": "test",
+      "objective": "Add or update tests for AC-CUSTODY-AND-TRANSFER",
+      "requirements": [
+        "REQ-VEHICLE-IDENTITY",
+        "REQ-PERSISTENT-CUSTODY",
+        "REQ-OWNERSHIP-TRANSFER",
+        "REQ-ATOMIC-AUTHORIZATION"
+      ],
+      "acceptance_criteria": [
+        "AC-CUSTODY-AND-TRANSFER"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/asset-budget.test.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/services/repository/",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/"
+      ],
+      "depends_on": [
+        "PLAN-001"
+      ]
+    },
+    {
+      "id": "PLAN-003",
+      "kind": "test",
+      "objective": "Add or update tests for AC-EQUIPMENT-ACCOUNTING",
+      "requirements": [
+        "REQ-SHARED-EQUIPMENT-COST",
+        "REQ-ALTERNATE-VEHICLES"
+      ],
+      "acceptance_criteria": [
+        "AC-EQUIPMENT-ACCOUNTING"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/asset-budget.test.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/services/repository/",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/"
+      ],
+      "depends_on": [
+        "PLAN-002"
+      ]
+    },
+    {
+      "id": "PLAN-004",
+      "kind": "test",
+      "objective": "Add or update tests for AC-ENCOUNTER-OPERATOR",
+      "requirements": [
+        "REQ-ENCOUNTER-OPERATOR",
+        "REQ-ENCOUNTER-INTERFACE"
+      ],
+      "acceptance_criteria": [
+        "AC-ENCOUNTER-OPERATOR"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/asset-budget.test.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/services/repository/",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/"
+      ],
+      "depends_on": [
+        "PLAN-003"
+      ]
+    },
+    {
+      "id": "PLAN-005",
+      "kind": "test",
+      "objective": "Add or update tests for AC-PERSISTENCE-AND-SECURITY",
+      "requirements": [
+        "REQ-CAMPAIGN-MEMBERSHIP",
+        "REQ-ATOMIC-AUTHORIZATION",
+        "REQ-VEHICLE-IDENTITY"
+      ],
+      "acceptance_criteria": [
+        "AC-PERSISTENCE-AND-SECURITY"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/asset-budget.test.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/services/repository/",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/"
+      ],
+      "depends_on": [
+        "PLAN-004"
+      ]
+    },
+    {
+      "id": "PLAN-006",
+      "kind": "test",
+      "objective": "Add or update tests for AC-POLIS-GATES",
+      "requirements": [
+        "REQ-CAMPAIGN-INTERFACE",
+        "REQ-ENCOUNTER-INTERFACE",
+        "REQ-ATOMIC-AUTHORIZATION"
+      ],
+      "acceptance_criteria": [
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/asset-budget.test.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/services/repository/",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/"
+      ],
+      "depends_on": [
+        "PLAN-005"
+      ]
+    },
+    {
+      "id": "PLAN-007",
+      "kind": "proof",
+      "objective": "Capture the contract's Red regression proof",
+      "depends_on": [
+        "PLAN-006"
+      ],
+      "contract_proofs": [
+        "regression"
+      ]
+    },
+    {
+      "id": "PLAN-008",
+      "kind": "implementation",
+      "objective": "Implement REQ-CAMPAIGN-MEMBERSHIP",
+      "requirements": [
+        "REQ-CAMPAIGN-MEMBERSHIP"
+      ],
+      "acceptance_criteria": [
+        "AC-CAMPAIGN-ACCESS",
+        "AC-PERSISTENCE-AND-SECURITY"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-007"
+      ]
+    },
+    {
+      "id": "PLAN-009",
+      "kind": "implementation",
+      "objective": "Implement REQ-VEHICLE-IDENTITY",
+      "requirements": [
+        "REQ-VEHICLE-IDENTITY"
+      ],
+      "acceptance_criteria": [
+        "AC-CUSTODY-AND-TRANSFER",
+        "AC-PERSISTENCE-AND-SECURITY"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-008"
+      ]
+    },
+    {
+      "id": "PLAN-010",
+      "kind": "implementation",
+      "objective": "Implement REQ-PERSISTENT-CUSTODY",
+      "requirements": [
+        "REQ-PERSISTENT-CUSTODY"
+      ],
+      "acceptance_criteria": [
+        "AC-CUSTODY-AND-TRANSFER"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-009"
+      ]
+    },
+    {
+      "id": "PLAN-011",
+      "kind": "implementation",
+      "objective": "Implement REQ-SHARED-EQUIPMENT-COST",
+      "requirements": [
+        "REQ-SHARED-EQUIPMENT-COST"
+      ],
+      "acceptance_criteria": [
+        "AC-EQUIPMENT-ACCOUNTING"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-010"
+      ]
+    },
+    {
+      "id": "PLAN-012",
+      "kind": "implementation",
+      "objective": "Implement REQ-ALTERNATE-VEHICLES",
+      "requirements": [
+        "REQ-ALTERNATE-VEHICLES"
+      ],
+      "acceptance_criteria": [
+        "AC-EQUIPMENT-ACCOUNTING"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-011"
+      ]
+    },
+    {
+      "id": "PLAN-013",
+      "kind": "implementation",
+      "objective": "Implement REQ-OWNERSHIP-TRANSFER",
+      "requirements": [
+        "REQ-OWNERSHIP-TRANSFER"
+      ],
+      "acceptance_criteria": [
+        "AC-CUSTODY-AND-TRANSFER"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-012"
+      ]
+    },
+    {
+      "id": "PLAN-014",
+      "kind": "implementation",
+      "objective": "Implement REQ-ENCOUNTER-OPERATOR",
+      "requirements": [
+        "REQ-ENCOUNTER-OPERATOR"
+      ],
+      "acceptance_criteria": [
+        "AC-ENCOUNTER-OPERATOR"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-013"
+      ]
+    },
+    {
+      "id": "PLAN-015",
+      "kind": "implementation",
+      "objective": "Implement REQ-ATOMIC-AUTHORIZATION",
+      "requirements": [
+        "REQ-ATOMIC-AUTHORIZATION"
+      ],
+      "acceptance_criteria": [
+        "AC-CAMPAIGN-ACCESS",
+        "AC-CUSTODY-AND-TRANSFER",
+        "AC-PERSISTENCE-AND-SECURITY",
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-014"
+      ]
+    },
+    {
+      "id": "PLAN-016",
+      "kind": "implementation",
+      "objective": "Implement REQ-CAMPAIGN-INTERFACE",
+      "requirements": [
+        "REQ-CAMPAIGN-INTERFACE"
+      ],
+      "acceptance_criteria": [
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-015"
+      ]
+    },
+    {
+      "id": "PLAN-017",
+      "kind": "implementation",
+      "objective": "Implement REQ-ENCOUNTER-INTERFACE",
+      "requirements": [
+        "REQ-ENCOUNTER-INTERFACE"
+      ],
+      "acceptance_criteria": [
+        "AC-ENCOUNTER-OPERATOR",
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/vehicle-sharing-custody/",
+        "src/modules/campaigns/",
+        "src/modules/vehicle-sharing/",
+        "src/modules/character-assets/domain/",
+        "src/lib/types/character.ts",
+        "src/services/repository/",
+        "src/services/repository/campaign-repo.ts",
+        "src/services/repository/local-campaign-repo.ts",
+        "src/services/repository/firebase-campaign-repo.ts",
+        "src/services/repository/lazy-campaign-repo.ts",
+        "src/services/repository/character-repo.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/app/api/campaigns/",
+        "src/app/api/encounters/",
+        "src/app/campaigns/",
+        "src/components/pages/campaign/",
+        "src/components/pages/inventory/",
+        "src/components/pages/encounter/",
+        "src/modules/encounter-state/",
+        "src/modules/encounter-session-state/",
+        "firebase/firestore.rules"
+      ],
+      "depends_on": [
+        "PLAN-016"
+      ]
+    },
+    {
+      "id": "PLAN-018",
+      "kind": "validation",
+      "objective": "Run the locked proof commands and enabled Project Policy gates",
+      "depends_on": [
+        "PLAN-017"
+      ],
+      "contract_proofs": [
+        "regression",
+        "behavior",
+        "affected"
+      ],
+      "project_gates": [
+        "test.complete",
+        "lint",
+        "typecheck",
+        "build"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,237 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-distance/",
+      "src/modules/encounter-state/domain/area-geometry.ts",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-burst-area-distance/",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Add server-authoritative distance-rank metadata for extra Area applications in the published Burst geometry mode of character-backed Area Nullify. The immutable Mutants & Masterminds Deluxe Hero's Handbook Drive PDF (file 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0), pages 190-191, is the canonical source: Burst has base distance rank 0 and each additional Area rank increases the area's distance rank by 1.",
+    "requirements": [
+      {
+        "id": "REQ-BURST-AREA-DISTANCE-COUNT",
+        "statement": "For a supported Nullify power, the server counts the configured Area applications for the selected effect and derives areaDistanceRank as total Area applications minus one; the base Area application therefore has distance rank 0."
+      },
+      {
+        "id": "REQ-BURST-AREA-DISTANCE-SCALE",
+        "statement": "The server converts the derived Burst area distance rank to feet using the canonical distance progression: rank 0 is 30 feet, rank 1 is 60 feet, rank 2 is 120 feet, and each further rank doubles the preceding distance."
+      },
+      {
+        "id": "REQ-BURST-AREA-DISTANCE-AUTHORITY",
+        "statement": "Area application count, area distance rank, and area distance feet are derived from the authorized actor power on the server; the client submits no Area rank, distance rank, distance, radius, or replacement value."
+      },
+      {
+        "id": "REQ-BURST-AREA-DISTANCE-OUTPUT",
+        "statement": "The authenticated options response and an accepted Burst geometry summary expose the server-derived areaDistanceRank and areaDistanceFeet alongside the existing Burst radius and effect ranged short range."
+      },
+      {
+        "id": "REQ-BURST-AREA-DISTANCE-COMPATIBILITY",
+        "statement": "The published 30-foot Burst radius, effect-rank-times-25-feet ranged short range, server-derived target selection, Dodge resolution, manual identifier-only path, action consumption, and character/session persistence behavior remain unchanged by this metadata slice."
+      },
+      {
+        "id": "REQ-BURST-AREA-DISTANCE-UI",
+        "statement": "The live encounter action presents the server-derived Area distance rank and feet without allowing edits, while continuing to submit only the existing power/effect identifiers, target effect identifiers, and geometry origin."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-BURST-AREA-DISTANCE-DOMAIN",
+        "statement": "Geometry tests prove the canonical Burst distance progression for ranks 0, 1, and 2 and reject invalid or unsafe ranks.",
+        "requirements": [
+          "REQ-BURST-AREA-DISTANCE-SCALE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-AREA-DISTANCE-APPLICATION",
+        "statement": "Character-backed application tests prove one base Area application yields rank 0 and 30 feet, configured extra Area applications yield rank 1/60 feet and rank 2/120 feet, and the execution summary carries the same server-derived values without changing target selection or Dodge resolution.",
+        "requirements": [
+          "REQ-BURST-AREA-DISTANCE-COUNT",
+          "REQ-BURST-AREA-DISTANCE-OUTPUT",
+          "REQ-BURST-AREA-DISTANCE-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-AREA-DISTANCE-BOUNDARY",
+        "statement": "Route boundary tests prove the request remains identifier-and-origin-only and that server-derived options and summary are the only source of Area distance metadata.",
+        "requirements": [
+          "REQ-BURST-AREA-DISTANCE-AUTHORITY",
+          "REQ-BURST-AREA-DISTANCE-OUTPUT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-BURST-AREA-DISTANCE-UI",
+        "statement": "UI tests prove the Area distance rank and feet are rendered from the response and are absent from the client execution payload.",
+        "requirements": [
+          "REQ-BURST-AREA-DISTANCE-AUTHORITY",
+          "REQ-BURST-AREA-DISTANCE-UI"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-BURST-AREA-DISTANCE-BASE",
+        "statement": "A supported Burst effect with exactly one Area application always reports areaDistanceRank 0 and areaDistanceFeet 30."
+      },
+      {
+        "id": "INV-BURST-AREA-DISTANCE-PROGRESSION",
+        "statement": "Each additional configured Area application increases the area distance rank by exactly one and doubles the canonical Burst area distance in feet."
+      },
+      {
+        "id": "INV-BURST-AREA-DISTANCE-SERVER",
+        "statement": "No client-provided field can override or influence Area application count, area distance rank, or area distance feet."
+      },
+      {
+        "id": "INV-BURST-AREA-DISTANCE-LEGACY",
+        "statement": "Omitting geometry preserves the existing explicit target-set Area resolution and does not require or emit geometry-only selection behavior."
+      },
+      {
+        "id": "INV-BURST-AREA-DISTANCE-IMMUTABILITY",
+        "statement": "The feature changes only derived response metadata; character sheets, powers, effects, defenses, encounter positions, target outcomes, and session projections remain otherwise unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-BURST-AREA-DISTANCE-CLIENT-RULES",
+        "statement": "Client input cannot choose or forge Area application count, distance rank, distance in feet, radius, effect rank, target eligibility, Dodge result, rolls, outcomes, or action results."
+      },
+      {
+        "id": "FORBID-BURST-AREA-DISTANCE-DRIFT",
+        "statement": "The feature cannot replace the already published effect ranged short range with the Area distance metadata or alter the canonical 30-foot Burst radius."
+      },
+      {
+        "id": "FORBID-BURST-AREA-DISTANCE-SCOPE",
+        "statement": "This slice does not claim to implement cover, concealment, line of effect, Cloud, Cone, Cylinder, Line, Shapeable, Perception, Close, medium/long range, or other unimplemented modifier combinations."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-BURST-AREA-DISTANCE-EXISTING",
+        "statement": "The existing strict Burst geometry object and identifier-only target records remain the only client-provided inputs."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-BURST-AREA-DISTANCE-OPTIONS",
+        "statement": "Area options expose server-derived areaDistanceRank and areaDistanceFeet for each supported Burst Area power."
+      },
+      {
+        "id": "OUT-BURST-AREA-DISTANCE-SUMMARY",
+        "statement": "An accepted Burst geometry result reports server-derived areaDistanceRank and areaDistanceFeet together with the existing origin, radius, short range, shared check, and target results."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-BURST-AREA-DISTANCE-RANK",
+        "statement": "A non-safe, negative, or non-representable derived distance rank or distance fails before an action, roll, outcome, or persistence; the client cannot provide a fallback."
+      },
+      {
+        "id": "FAIL-BURST-AREA-DISTANCE-MANUAL",
+        "statement": "Omitting geometry keeps the prior manual Area resolution and its response compatibility."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-state/domain/area-geometry.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('getBurstAreaDistanceFeet') && s.includes('BURST_AREA_DISTANCE_BASE_FEET')) process.exit(0); console.error('ENCOUNTER_BURST_AREA_DISTANCE_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_BURST_AREA_DISTANCE_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

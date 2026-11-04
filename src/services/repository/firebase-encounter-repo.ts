@@ -1,0 +1,967 @@
+"use client";
+
+import {
+  collection,
+  onSnapshot,
+  query,
+  where,
+  type Unsubscribe,
+} from "firebase/firestore";
+import { getAuth } from "firebase/auth";
+import { db } from "@/lib/firebase";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
+import type { StandUpCheckSummary } from "@/modules/encounter-session-state";
+import {
+  getCharacterAssetOperationalProfileViolations,
+  type EquipmentVehicleProfile,
+} from "@/modules/character-assets";
+import {
+  type CreateEncounterInput,
+  type DuplicateEncounterInput,
+  type EncounterCureExecution,
+  type EncounterCureOptions,
+  type EncounterAfflictionAttackExecution,
+  type EncounterAfflictionAttackOptions,
+  type EncounterCharacterOption,
+  type EncounterVehicleOption,
+  type EncounterComplicationExecution,
+  type EncounterComplicationOptions,
+  type EncounterDamageAttackOptions,
+  type EncounterDamageExecution,
+  type EncounterDocument,
+  type EncounterNaturalDamageRecoveryExecution,
+  type EncounterNaturalDamageRecoveryOptions,
+  type EncounterStandUpExecution,
+  type EncounterRepository,
+  type EncounterNullifyAttackExecution,
+  type EncounterNullifyAttackOptions,
+  type EncounterNullifyAreaExecution,
+  type EncounterNullifyAreaOptions,
+  type EncounterNullifySimultaneousExecution,
+  type EncounterNullifySimultaneousOptions,
+  type EncounterUnsubscribe,
+  type ExecuteEncounterAfflictionInput,
+  type ExecuteEncounterCureInput,
+  type ExecuteEncounterDamageInput,
+  type ExecuteEncounterNaturalDamageRecoveryInput,
+  type ExecuteEncounterComplicationInput,
+  type ExecuteEncounterNullifyInput,
+  type ExecuteEncounterNullifyAreaInput,
+  type ExecuteEncounterNullifySimultaneousInput,
+  type EncounterTeamAfflictionAttackExecution,
+  type EncounterTeamAfflictionAttackOptions,
+  type ExecuteEncounterTeamAfflictionInput,
+  type EncounterTeamDamageAttackExecution,
+  type EncounterTeamDamageAttackOptions,
+  type ExecuteEncounterTeamDamageInput,
+  type EncounterTeamWeakenAttackExecution,
+  type EncounterTeamWeakenAttackOptions,
+  type ExecuteEncounterTeamWeakenInput,
+  type EncounterWeakenAttackExecution,
+  type EncounterWeakenAttackOptions,
+  type ExecuteEncounterWeakenInput,
+} from "./encounter-repo";
+import type { ComplicationOccurrence } from "@/modules/session-state";
+
+const ENCOUNTERS_COLLECTION = "encounters";
+
+function parseVehicleOption(value: unknown): EncounterVehicleOption {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Veículo disponível inválido");
+  }
+  const candidate = value as Record<string, unknown>;
+  if (
+    typeof candidate.id !== "string" ||
+    candidate.id.trim() === "" ||
+    typeof candidate.label !== "string" ||
+    candidate.label.trim() === "" ||
+    !candidate.profile ||
+    typeof candidate.profile !== "object" ||
+    Array.isArray(candidate.profile)
+  ) {
+    throw new Error("Veículo disponível inválido");
+  }
+  const profile = candidate.profile as EquipmentVehicleProfile;
+  if (profile.kind !== "vehicle") {
+    throw new Error("Veículo disponível inválido");
+  }
+  const violation = getCharacterAssetOperationalProfileViolations(
+    { kind: "equipment", profile },
+    "vehicle",
+  ).find((item) => item.severity === "error");
+  if (violation) throw new Error("Veículo disponível inválido");
+  return {
+    id: candidate.id,
+    label: candidate.label,
+    profile,
+  };
+}
+
+function mapDocument(
+  id: string,
+  data: Record<string, unknown>,
+): EncounterDocument {
+  const createdAt = data.createdAt;
+  const updatedAt = data.updatedAt;
+  return {
+    id,
+    adminId: String(data.adminId ?? ""),
+    title: String(data.title ?? "Encontro"),
+    participantUserIds: Array.isArray(data.participantUserIds)
+      ? data.participantUserIds.filter(
+          (value): value is string => typeof value === "string",
+        )
+      : [],
+    state: data.state as EncounterDocument["state"],
+    ...(data.session === undefined
+      ? {}
+      : { session: data.session as EncounterDocument["session"] }),
+    status: data.status === "ended" ? "ended" : "active",
+    version: Number(data.version ?? 1),
+    createdAt:
+      createdAt && typeof createdAt === "object" && "toDate" in createdAt
+        ? (createdAt as { toDate: () => Date }).toDate()
+        : new Date(String(createdAt ?? Date.now())),
+    updatedAt:
+      updatedAt && typeof updatedAt === "object" && "toDate" in updatedAt
+        ? (updatedAt as { toDate: () => Date }).toDate()
+        : new Date(String(updatedAt ?? Date.now())),
+  };
+}
+
+function mapResponse(value: unknown): EncounterDocument {
+  if (!value || typeof value !== "object") {
+    throw new Error("resposta de encontro inválida");
+  }
+  const document = value as Record<string, unknown>;
+  return mapDocument(String(document.id ?? ""), document);
+}
+
+function parseStandUpCheck(value: unknown): StandUpCheckSummary | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("resultado do teste para ficar de pé é inválido");
+  }
+  const result = value as Record<string, unknown>;
+  if (
+    (result.outcome !== "success" && result.outcome !== "failure") ||
+    result.difficultyClass !== 20 ||
+    typeof result.explanation !== "string"
+  ) {
+    throw new Error("resultado do teste para ficar de pé é inválido");
+  }
+  if (result.automaticFailure === true) {
+    if (
+      result.outcome !== "failure" ||
+      result.d20 !== undefined ||
+      result.modifierTotal !== undefined ||
+      result.total !== undefined
+    ) {
+      throw new Error("falha automática de Acrobacia é inválida");
+    }
+    return {
+      outcome: "failure",
+      difficultyClass: 20,
+      automaticFailure: true,
+      explanation: result.explanation,
+    };
+  }
+  if (
+    result.automaticFailure !== undefined ||
+    typeof result.d20 !== "number" ||
+    !Number.isInteger(result.d20) ||
+    (result.d20 as number) < 1 ||
+    (result.d20 as number) > 20 ||
+    typeof result.modifierTotal !== "number" ||
+    !Number.isInteger(result.modifierTotal) ||
+    typeof result.total !== "number" ||
+    !Number.isInteger(result.total)
+  ) {
+    throw new Error("resultado do teste para ficar de pé é inválido");
+  }
+  const d20 = result.d20 as number;
+  const modifierTotal = result.modifierTotal as number;
+  const total = result.total as number;
+  const expectedOutcome = total >= 20 ? "success" : "failure";
+  if (
+    d20 + modifierTotal !== total ||
+    result.outcome !== expectedOutcome
+  ) {
+    throw new Error("resultado do teste para ficar de pé é inválido");
+  }
+  return {
+    outcome: result.outcome,
+    difficultyClass: 20,
+    d20,
+    modifierTotal,
+    total,
+    explanation: result.explanation,
+  };
+}
+
+function parseComplicationOccurrence(value: unknown): ComplicationOccurrence {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Ocorrência de complicação inválida");
+  }
+  const occurrence = value as Record<string, unknown>;
+  const textFields = [
+    "id",
+    "sceneId",
+    "participantId",
+    "complicationId",
+    "complicationName",
+    "complicationDescription",
+    "description",
+  ] as const;
+  if (
+    textFields.some(
+      (field) =>
+        typeof occurrence[field] !== "string" ||
+        (occurrence[field] as string).trim() === "",
+    ) ||
+    occurrence.heroPointAwarded !== true
+  ) {
+    throw new Error("Ocorrência de complicação inválida");
+  }
+  return {
+    id: occurrence.id as string,
+    sceneId: occurrence.sceneId as string,
+    participantId: occurrence.participantId as string,
+    complicationId: occurrence.complicationId as string,
+    complicationName: occurrence.complicationName as string,
+    complicationDescription: occurrence.complicationDescription as string,
+    description: occurrence.description as string,
+    heroPointAwarded: true,
+  };
+}
+
+export class FirebaseEncounterRepository implements EncounterRepository {
+  constructor(
+    public readonly userId: string,
+    public readonly isAdministrator: boolean,
+  ) {}
+
+  private async request<T>(path: string, init: RequestInit): Promise<T> {
+    const token = await getAuth().currentUser?.getIdToken();
+    if (!token) throw new Error("Usuário não autenticado");
+
+    const response = await fetch(path, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...(init.headers ?? {}),
+      },
+    });
+    const body = (await response.json()) as Record<string, unknown> & {
+      message?: string;
+    };
+    if (!response.ok) {
+      throw new Error(body.message || "Falha ao atualizar o encontro");
+    }
+    return body as T;
+  }
+
+  async createEncounter(
+    input: CreateEncounterInput,
+  ): Promise<EncounterDocument> {
+    const body = await this.request<{ encounter: unknown }>("/api/encounters", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    return mapResponse(body.encounter);
+  }
+
+  async duplicateEncounter(
+    encounterId: string,
+    input: DuplicateEncounterInput,
+  ): Promise<EncounterDocument> {
+    const body = await this.request<{ encounter: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/duplicate`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    return mapResponse(body.encounter);
+  }
+
+  async listAvailableCharacters(
+    userId: string,
+  ): Promise<EncounterCharacterOption[]> {
+    if (!this.isAdministrator) {
+      throw new Error(
+        "Somente administradores podem consultar fichas do encontro",
+      );
+    }
+    if (!userId.trim()) {
+      throw new Error("Usuário do participante é obrigatório");
+    }
+
+    const body = await this.request<{ characters: unknown }>(
+      `/api/encounters?userId=${encodeURIComponent(userId)}`,
+      { method: "GET" },
+    );
+    if (!Array.isArray(body.characters)) {
+      throw new Error("Resposta de fichas do encontro inválida");
+    }
+
+    return body.characters.map((value) => {
+      if (!value || typeof value !== "object") {
+        throw new Error("Ficha disponível inválida");
+      }
+      const candidate = value as Record<string, unknown>;
+      if (
+        typeof candidate.id !== "string" ||
+        candidate.id.trim() === "" ||
+        typeof candidate.userId !== "string" ||
+        candidate.userId !== userId ||
+        typeof candidate.label !== "string" ||
+        candidate.label.trim() === ""
+      ) {
+        throw new Error("Ficha disponível inválida");
+      }
+      const vehicles = candidate.vehicles;
+      if (vehicles !== undefined && !Array.isArray(vehicles)) {
+        throw new Error("Veículos disponíveis inválidos");
+      }
+      return {
+        id: candidate.id,
+        userId: candidate.userId,
+        label: candidate.label,
+        vehicles: (vehicles ?? []).map(parseVehicleOption),
+      };
+    });
+  }
+
+  onAvailableEncounters(
+    callback: (encounters: EncounterDocument[]) => void,
+    onError?: (error: Error) => void,
+  ): EncounterUnsubscribe {
+    const encounters = collection(db, ENCOUNTERS_COLLECTION);
+    const constraints = this.isAdministrator
+      ? [where("adminId", "==", this.userId)]
+      : [where("participantUserIds", "array-contains", this.userId)];
+
+    const unsubscribe: Unsubscribe = onSnapshot(
+      query(encounters, ...constraints),
+      (snapshot) => {
+        const documents = snapshot.docs
+          .map((document) => mapDocument(document.id, document.data()))
+          .filter((document) => document.status === "active")
+          .sort(
+            (left, right) =>
+              right.updatedAt.getTime() - left.updatedAt.getTime(),
+          );
+        callback(documents);
+      },
+      (cause) => onError?.(cause as Error),
+    );
+
+    return unsubscribe;
+  }
+
+  async applyEvent(
+    encounterId: string,
+    event: EncounterEventCommand,
+  ): Promise<EncounterDocument> {
+    const result = await this.applyEventWithResult(encounterId, event);
+    return result.check === undefined
+      ? result.encounter
+      : { ...result.encounter, standUpCheck: result.check };
+  }
+
+  private async applyEventWithResult(
+    encounterId: string,
+    event: EncounterEventCommand,
+  ): Promise<EncounterStandUpExecution> {
+    const body = await this.request<{
+      encounter: unknown;
+      standUpCheck?: unknown;
+    }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/events`,
+      {
+        method: "POST",
+        body: JSON.stringify({ event }),
+      },
+    );
+    const response: EncounterStandUpExecution = {
+      encounter: mapResponse(body.encounter),
+    };
+    const check = parseStandUpCheck(body.standUpCheck);
+    return check === undefined ? response : { ...response, check };
+  }
+
+  async listNaturalDamageRecoveryOptions(
+    encounterId: string,
+  ): Promise<EncounterNaturalDamageRecoveryOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/recover-damage`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de recuperação natural de Dano inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (!Array.isArray(options.targets)) {
+      throw new Error("Resposta de recuperação natural de Dano inválida");
+    }
+    return options as unknown as EncounterNaturalDamageRecoveryOptions;
+  }
+
+  async executeNaturalDamageRecovery(
+    encounterId: string,
+    input: ExecuteEncounterNaturalDamageRecoveryInput,
+  ): Promise<EncounterNaturalDamageRecoveryExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/recover-damage`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de recuperação natural de Dano inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary:
+        body.summary as EncounterNaturalDamageRecoveryExecution["summary"],
+    };
+  }
+
+  async listComplicationOptions(
+    encounterId: string,
+  ): Promise<EncounterComplicationOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/complications`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de complicações do encontro inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (!Array.isArray(options.targets)) {
+      throw new Error("Resposta de complicações do encontro inválida");
+    }
+    const targets = options.targets.map((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error("Alvo de complicação inválido");
+      }
+      const target = value as Record<string, unknown>;
+      if (
+        typeof target.participantId !== "string" ||
+        target.participantId.trim() === "" ||
+        typeof target.label !== "string" ||
+        target.label.trim() === "" ||
+        !Array.isArray(target.complications)
+      ) {
+        throw new Error("Alvo de complicação inválido");
+      }
+      const complications = target.complications.map((candidate) => {
+        if (
+          !candidate ||
+          typeof candidate !== "object" ||
+          Array.isArray(candidate)
+        ) {
+          throw new Error("Definição de complicação inválida");
+        }
+        const complication = candidate as Record<string, unknown>;
+        if (
+          typeof complication.id !== "string" ||
+          complication.id.trim() === "" ||
+          typeof complication.name !== "string" ||
+          complication.name.trim() === "" ||
+          typeof complication.description !== "string" ||
+          complication.description.trim() === ""
+        ) {
+          throw new Error("Definição de complicação inválida");
+        }
+        return {
+          id: complication.id,
+          name: complication.name,
+          description: complication.description,
+        };
+      });
+      return {
+        participantId: target.participantId,
+        label: target.label,
+        complications,
+      };
+    });
+    return { targets };
+  }
+
+  async executeComplication(
+    encounterId: string,
+    input: ExecuteEncounterComplicationInput,
+  ): Promise<EncounterComplicationExecution> {
+    const body = await this.request<{
+      encounter: unknown;
+      occurrence: unknown;
+      duplicate: unknown;
+    }>(`/api/encounters/${encodeURIComponent(encounterId)}/complications`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    if (typeof body.duplicate !== "boolean") {
+      throw new Error("Resultado de complicação do encontro inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      occurrence: parseComplicationOccurrence(body.occurrence),
+      duplicate: body.duplicate,
+    };
+  }
+
+  async listDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterDamageAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/damage`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Dano inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.areaBursts) ||
+      !Array.isArray(options.areaCloseCones) ||
+      !Array.isArray(options.areaCloseLines) ||
+      !Array.isArray(options.areaRangedBursts) ||
+      !Array.isArray(options.areaRangedLines) ||
+      !Array.isArray(options.areaPerceptions) ||
+      !Array.isArray(options.areaPerceptionLines) ||
+      !Array.isArray(options.secondaries) ||
+      !Array.isArray(options.multiattacks) ||
+      !Array.isArray(options.splits) ||
+      !Array.isArray(options.targets) ||
+      !Array.isArray(options.vehicleTargets) ||
+      !Array.isArray(options.objectTargets) ||
+      !Array.isArray(options.areaPerceptionTargets)
+    ) {
+      throw new Error("Resposta de ataques de Dano inválida");
+    }
+    return options as unknown as EncounterDamageAttackOptions;
+  }
+
+  async executeDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterDamageInput,
+  ): Promise<EncounterDamageExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/damage`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado do ataque de Dano inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterDamageExecution["summary"],
+    };
+  }
+
+  async listCureOptions(encounterId: string): Promise<EncounterCureOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/cure`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ações de Cura inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.cures) ||
+      !Array.isArray(options.empatheticCures) ||
+      !Array.isArray(options.energizingCures) ||
+      !Array.isArray(options.diseasePoisonCures) ||
+      !Array.isArray(options.diseasePoisonAreaCures) ||
+      !Array.isArray(options.areaCures) ||
+      !Array.isArray(options.stabilizeAreaCures) ||
+      !Array.isArray(options.afflictionRecoveryCures) ||
+      !Array.isArray(options.resurrections) ||
+      !Array.isArray(options.distanceCures) ||
+      !Array.isArray(options.perceptionCures) ||
+      !Array.isArray(options.stabilizations) ||
+      !Array.isArray(options.restorations) ||
+      !Array.isArray(options.persistentRestorations) ||
+      !Array.isArray(options.targets) ||
+      !Array.isArray(options.empatheticTargets) ||
+      !Array.isArray(options.energizingTargets) ||
+      !Array.isArray(options.diseasePoisonTargets) ||
+      !Array.isArray(options.diseasePoisonAreaTargets) ||
+      !Array.isArray(options.areaTargets) ||
+      !Array.isArray(options.stabilizeAreaTargets) ||
+      !Array.isArray(options.distanceTargets) ||
+      !Array.isArray(options.perceptionTargets) ||
+      !Array.isArray(options.stabilizationTargets) ||
+      !Array.isArray(options.resurrectionTargets)
+    ) {
+      throw new Error("Resposta de ações de Cura inválida");
+    }
+    return options as unknown as EncounterCureOptions;
+  }
+
+  async executeCure(
+    encounterId: string,
+    input: ExecuteEncounterCureInput,
+  ): Promise<EncounterCureExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/cure`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de Cura inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterCureExecution["summary"],
+    };
+  }
+
+  async listNullifyAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Nulificar inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.secondaries) ||
+      !Array.isArray(options.multiattacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ataques de Nulificar inválida");
+    }
+    return options as unknown as EncounterNullifyAttackOptions;
+  }
+
+  async executeNullifyAttack(
+    encounterId: string,
+    input: ExecuteEncounterNullifyInput,
+  ): Promise<EncounterNullifyAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado do ataque de Nulificar inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterNullifyAttackExecution["summary"],
+    };
+  }
+
+  async listNullifyAreaOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAreaOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify-area`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Nulificar em Área inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ataques de Nulificar em Área inválida");
+    }
+    return options as unknown as EncounterNullifyAreaOptions;
+  }
+
+  async executeNullifyArea(
+    encounterId: string,
+    input: ExecuteEncounterNullifyAreaInput,
+  ): Promise<EncounterNullifyAreaExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify-area`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de Nulificar em Área inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterNullifyAreaExecution["summary"],
+    };
+  }
+
+  async listNullifySimultaneousOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifySimultaneousOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify-simultaneous`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Nulificar Simultâneo inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ataques de Nulificar Simultâneo inválida");
+    }
+    return options as unknown as EncounterNullifySimultaneousOptions;
+  }
+
+  async executeNullifySimultaneous(
+    encounterId: string,
+    input: ExecuteEncounterNullifySimultaneousInput,
+  ): Promise<EncounterNullifySimultaneousExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/nullify-simultaneous`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado do ataque de Nulificar Simultâneo inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterNullifySimultaneousExecution["summary"],
+    };
+  }
+
+  async listAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterAfflictionAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/affliction`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Aflição inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.multiattacks) ||
+      !Array.isArray(options.splits) ||
+      !Array.isArray(options.targets) ||
+      !Array.isArray(options.areaPerceptions) ||
+      !Array.isArray(options.areaTargets)
+    ) {
+      throw new Error("Resposta de ataques de Aflição inválida");
+    }
+    return options as unknown as EncounterAfflictionAttackOptions;
+  }
+
+  async executeAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterAfflictionInput,
+  ): Promise<EncounterAfflictionAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/affliction`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado do ataque de Aflição inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterAfflictionAttackExecution["summary"],
+    };
+  }
+
+  async listTeamDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamDamageAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-damage`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de Team Attack com Dano inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.participants) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de Team Attack com Dano inválida");
+    }
+    return options as unknown as EncounterTeamDamageAttackOptions;
+  }
+
+  async executeTeamDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamDamageInput,
+  ): Promise<EncounterTeamDamageAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-damage`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de Team Attack com Dano inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterTeamDamageAttackExecution["summary"],
+    };
+  }
+
+  async listTeamWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamWeakenAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-weaken`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de Team Attack com Enfraquecer inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.participants) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de Team Attack com Enfraquecer inválida");
+    }
+    return options as unknown as EncounterTeamWeakenAttackOptions;
+  }
+
+  async executeTeamWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamWeakenInput,
+  ): Promise<EncounterTeamWeakenAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-weaken`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de Team Attack com Enfraquecer inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterTeamWeakenAttackExecution["summary"],
+    };
+  }
+
+  async listTeamAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamAfflictionAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-affliction`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de Team Attack com Aflição inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.participants) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de Team Attack com Aflição inválida");
+    }
+    return options as unknown as EncounterTeamAfflictionAttackOptions;
+  }
+
+  async executeTeamAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamAfflictionInput,
+  ): Promise<EncounterTeamAfflictionAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/team-affliction`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado de Team Attack com Aflição inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary:
+        body.summary as EncounterTeamAfflictionAttackExecution["summary"],
+    };
+  }
+
+  async listWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterWeakenAttackOptions> {
+    const body = await this.request<{ options: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/weaken`,
+      { method: "GET" },
+    );
+    if (!body.options || typeof body.options !== "object") {
+      throw new Error("Resposta de ataques de Enfraquecer inválida");
+    }
+    const options = body.options as Record<string, unknown>;
+    if (
+      typeof options.actorId !== "string" ||
+      !Array.isArray(options.attacks) ||
+      !Array.isArray(options.targets)
+    ) {
+      throw new Error("Resposta de ataques de Enfraquecer inválida");
+    }
+    return options as unknown as EncounterWeakenAttackOptions;
+  }
+
+  async executeWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterWeakenInput,
+  ): Promise<EncounterWeakenAttackExecution> {
+    const body = await this.request<{ encounter: unknown; summary: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/weaken`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (!body.summary || typeof body.summary !== "object") {
+      throw new Error("Resultado do ataque de Enfraquecer inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      summary: body.summary as EncounterWeakenAttackExecution["summary"],
+    };
+  }
+}

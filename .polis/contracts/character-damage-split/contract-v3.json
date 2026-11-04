@@ -1,0 +1,271 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-damage-split/",
+      "src/modules/encounter-session-state/application/execute-character-damage-split.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-split.test.ts",
+      "src/modules/encounter-session-state/application/character-damage-split-integration.node.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-damage-multiattack-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/damage/",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-damage-split/",
+      "src/modules/encounter-session-state/application/execute-character-damage-split.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-damage-split-integration.node.test.ts",
+      "src/modules/encounter-session-state/application/character-damage-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose the canonical Split Damage rule as an authenticated character-backed encounter action by composing the existing Split attack and Damage resistance resolution without mutating character sheets or silently accepting unsupported variants.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-DAMAGE-SPLIT-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard, Instant, Close-or-Ranged Damage powers with one or more Split applications and the isolated Accurate modifier set allowed by this contract."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-SPLIT-ISOLATION",
+        "statement": "The ordinary single-target Damage bridge rejects Split powers and the Multiattack Damage bridge continues to reject Split powers so neither path bypasses Split rank allocation or per-target resolution."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-SPLIT-RESOLUTION",
+        "statement": "The application validates the active actor, distinct linked character targets, Damage profile, Split capacity, positive allocated ranks, total allocated rank, target defenses, and action context before delegating to executePowerSplitWithDamageResistance."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-SPLIT-CHECKS",
+        "statement": "Each target receives an independent defense-derived attack and, only after a hit, a server-derived Damage resistance resolution at that target's allocated rank; miss, resistance, and consequence outcomes remain independent."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-SPLIT-AUTHORITY",
+        "statement": "Target order, target ranks, target character data, defense, attack ability, Accurate modifiers, resistance, rolls, difficulty, consequences, events, and action consumption are server-controlled; client values are not mechanical authority."
+      },
+      {
+        "id": "REQ-CHARACTER-DAMAGE-SPLIT-COMPATIBILITY",
+        "statement": "Existing ordinary Damage, Multiattack Damage, team actions, conditions, resistance penalties, repository, API, and UI behavior remains compatible when Split mode is absent, while unsupported Split combinations remain unavailable."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-DAMAGE-SPLIT-RESOLUTION",
+        "statement": "Focused application and integration tests prove explicit rank allocation, Split capacity, independent attack and resistance outcomes, Damage consequences, action consumption, and sheet immutability.",
+        "requirements": [
+          "REQ-CHARACTER-DAMAGE-SPLIT-OPTIONS",
+          "REQ-CHARACTER-DAMAGE-SPLIT-RESOLUTION",
+          "REQ-CHARACTER-DAMAGE-SPLIT-CHECKS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-DAMAGE-SPLIT-BOUNDARY",
+        "statement": "Route and UI tests prove mode and field allowlisting, authenticated actor and target membership, linked characters, ordered targets, explicit ranks, server-side derivation, and persistence of only the returned encounter/session projection.",
+        "requirements": [
+          "REQ-CHARACTER-DAMAGE-SPLIT-ISOLATION",
+          "REQ-CHARACTER-DAMAGE-SPLIT-AUTHORITY",
+          "REQ-CHARACTER-DAMAGE-SPLIT-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-DAMAGE-SPLIT-OUTCOME",
+        "statement": "The encounter projection reports Split mode, actor/power/effect identity, ordered per-target allocated ranks, attack totals and defense classes, resistance results when applicable, damage conditions and penalties when applicable, and one Standard action consumption without fabricated fields.",
+        "requirements": [
+          "REQ-CHARACTER-DAMAGE-SPLIT-RESOLUTION",
+          "REQ-CHARACTER-DAMAGE-SPLIT-CHECKS"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-DAMAGE-SPLIT-SESSION",
+        "statement": "The encounter and session are active and consistent, the current actor is character-backed, and every selected target is a distinct linked character-backed participant in the encounter and session."
+      },
+      {
+        "id": "IN-CHARACTER-DAMAGE-SPLIT-SELECTION",
+        "statement": "The action selection identifies one Damage power/effect, an ordered list of at least two distinct target IDs, and one positive allocated rank per target whose sum equals the effect rank."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-DAMAGE-SPLIT-SUMMARY",
+        "statement": "The result reports Split mode, actor/power/effect identity, ordered per-target allocated ranks, attack totals and defense classes, resistance results when applicable, damage conditions and resistance penalties when applicable, and one Standard action consumption without fabricated fields."
+      },
+      {
+        "id": "OUT-CHARACTER-DAMAGE-SPLIT-HTTP",
+        "statement": "The repository, authenticated API, and live encounter console expose validated ordinary, Multiattack, and Split Damage options and execution through the existing Damage boundary."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-DAMAGE-SPLIT-VALIDATION",
+        "statement": "Malformed mode, fields, power, effect, profile, modifier, actor, action context, target, allocation, or Split capacity is rejected before any roll or state mutation."
+      },
+      {
+        "id": "FAIL-CHARACTER-DAMAGE-SPLIT-TARGET",
+        "statement": "Unknown, duplicated, self, unlinked, non-character, or non-member targets fail before execution and do not consume an action."
+      },
+      {
+        "id": "FAIL-CHARACTER-DAMAGE-SPLIT-ISOLATION",
+        "statement": "Multiattack, Area, Homing, Secondary Effect, Progressive, Concentration, object, retry, geometry, maintenance, and other unsupported combinations fail with a controlled validation error."
+      },
+      {
+        "id": "FAIL-CHARACTER-DAMAGE-SPLIT-OUTCOME",
+        "statement": "A miss produces no resistance roll or Damage consequence for that target; a resisted target does not receive the consequence; other targets continue independently."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-DAMAGE-SPLIT-FORGED-DATA",
+        "statement": "A client must not choose or override Damage effect rank, modifier capacity, target ownership, target kind, defense, resistance, rolls, difficulty, consequences, action cost, or outcome."
+      },
+      {
+        "id": "FORBID-CHARACTER-DAMAGE-SPLIT-ALLOCATION",
+        "statement": "Allocated ranks must not be zero, negative, fractional, duplicated by target, greater than the effect rank, or inconsistent with the total effect rank."
+      },
+      {
+        "id": "FORBID-CHARACTER-DAMAGE-SPLIT-ROUTING",
+        "statement": "Split must not be routed through ordinary single-target or Multiattack Damage, and one target must not receive more than one Split application."
+      },
+      {
+        "id": "FORBID-CHARACTER-DAMAGE-SPLIT-SUPPRESSION",
+        "statement": "A miss or resistance result for one target must not suppress another target's independent resolution."
+      },
+      {
+        "id": "FORBID-CHARACTER-DAMAGE-SPLIT-MUTATION",
+        "statement": "An encounter action must not permanently mutate a character document or silently approximate unsupported rule semantics."
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-DAMAGE-SPLIT-CAPACITY",
+        "statement": "Split capacity is one target plus the number of Split ranks and never exceeds the effect rank."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-SPLIT-ALLOCATION",
+        "statement": "Every selected target receives at least one allocated rank and the allocation sum equals the effect rank."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-SPLIT-ACTION",
+        "statement": "Exactly one Standard action is consumed for a valid Split Damage use."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-SPLIT-ORDER",
+        "statement": "Target order in the request and projection is preserved."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-SPLIT-OUTCOMES",
+        "statement": "Resistance consequences and events are created only from canonical per-target outcomes."
+      },
+      {
+        "id": "INV-CHARACTER-DAMAGE-SPLIT-IMMUTABILITY",
+        "statement": "Character documents remain immutable throughout the encounter action."
+      }
+    ]
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-damage-split.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/character-damage-split-integration.node.test.ts",
+      "src/modules/encounter-session-state/application/character-damage-multiattack-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/damage/route.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-damage-split.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('executePowerSplitWithDamageResistance')) process.exit(0); console.error('CHARACTER_DAMAGE_SPLIT_BRIDGE_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_DAMAGE_SPLIT_BRIDGE_MISSING"
+    ]
+  }
+}

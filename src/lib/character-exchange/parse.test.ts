@@ -5,7 +5,7 @@ import type { CharacterPack } from "./types";
 
 const validPack: CharacterPack = {
   format: "midnight.character-pack",
-  version: 1,
+  version: 2,
   folders: [{ key: "vigilantes", name: "Vigilantes", parentKey: null }],
   characters: [{
     folderKey: "vigilantes",
@@ -32,6 +32,7 @@ const validPack: CharacterPack = {
     attributes: { FOR: 4 },
     skills: [{ id: "ATLETISMO", value: 2, others: 0 }],
     powers: [],
+    advantages: [],
     status: { powerLevel: 10, extraPoints: 0 },
     defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
     customDescriptors: [],
@@ -285,5 +286,54 @@ describe("character pack parsing", () => {
     expect(result.plan.characters[0].data.identity).not.toHaveProperty("id");
     expect(result.plan.characters[0].data.identity).not.toHaveProperty("userId");
     expect(result.plan.characters[0].data.identity).not.toHaveProperty("createdAt");
+  });
+
+  it("rejects duplicate IDs in nested power alternatives", () => {
+    const result = parseCharacterPack(
+      JSON.stringify({
+        ...validPack,
+        characters: [
+          {
+            ...validPack.characters[0],
+            powers: [
+              {
+                ...validPower,
+                alternatives: [{ ...validPower, name: "Alternativa" }],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({
+          path: "characters[0].powers[0].alternatives[0].id",
+        }),
+      ]),
+    });
+  });
+
+  it("rejects duplicate IDs across top-level powers", () => {
+    const result = parseCharacterPack(
+      JSON.stringify({
+        ...validPack,
+        characters: [
+          {
+            ...validPack.characters[0],
+            powers: [validPower, { ...validPower, name: "Laço duplicado" }],
+          },
+        ],
+      }),
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({ path: "characters[0].powers[1].id" }),
+      ]),
+    });
   });
 });

@@ -1,0 +1,52 @@
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { Power } from "@/modules/powers/domain/types";
+import type { AbsentAbilityId, SessionState } from "../../session-state";
+
+export const CHARACTER_DEFENSE_IDS = [
+  "aparar",
+  "esquiva",
+  "fortitude",
+  "resistencia",
+  "vontade",
+] as const;
+
+export type CharacterDefenseId = (typeof CHARACTER_DEFENSE_IDS)[number];
+
+export interface CharacterDefenseProjectionInput {
+  attributes: readonly { id: string; value: number }[];
+  defenses?: Partial<Record<CharacterDefenseId, number>>;
+  powers?: readonly Power[];
+  advantages?: readonly AdvantageInstance[];
+  session?: SessionState;
+  participantId?: string;
+}
+
+export interface ProjectedCharacterDefense {
+  id: CharacterDefenseId;
+  attributeId: string;
+  base: number;
+  invested: number;
+  /** Lost ranks of the underlying ability; the session ledger stores PP. */
+  weakened: number;
+  absentAbilities?: readonly AbsentAbilityId[];
+  total: number;
+}
+
+export type CharacterDefenseProjection = Readonly<
+  Record<CharacterDefenseId, ProjectedCharacterDefense>
+>;
+
+export interface CharacterToughnessProjectionInput extends CharacterDefenseProjectionInput {
+  powers?: readonly Power[];
+  advantages?: readonly AdvantageInstance[];
+}
+
+export interface CharacterToughnessProjection {
+  defenses: CharacterDefenseProjection;
+  base: ProjectedCharacterDefense;
+  protection: number;
+  impervious: number;
+  defensiveRoll: number;
+  defensiveRollActive: boolean;
+  total: number;
+}

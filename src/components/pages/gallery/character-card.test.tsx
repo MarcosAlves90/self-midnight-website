@@ -83,6 +83,7 @@ const character: CharacterDocument = {
   attributes: [],
   skills: [],
   powers: [],
+  advantages: [],
   status: { powerLevel: 1, extraPoints: 0 },
   customDescriptors: [],
 };
@@ -110,5 +111,39 @@ describe("CharacterCard", () => {
     expect(markup).toContain("Eliminar ficha");
     expect(markup).not.toContain("data-character-context-trigger");
     expect(markup).toContain("Acessar ficha de Codinome");
+  });
+
+  it("shows the automatic approval status from the character complications", () => {
+    const approvedCharacter: CharacterDocument = {
+      ...character,
+      identity: {
+        ...character.identity,
+        complications: [
+          {
+            id: "motivation",
+            name: "Motivação: Justiça",
+            description: "Protege inocentes e pune os culpados.",
+          },
+          {
+            id: "identity",
+            name: "Identidade",
+            description: "A vida civil precisa permanecer protegida.",
+          },
+        ],
+      },
+    };
+
+    const markup = renderToStaticMarkup(
+      <CharacterCard
+        character={approvedCharacter}
+        onSelect={vi.fn()}
+        onDelete={vi.fn()}
+        isDeleting={false}
+        canToggleAdminHidden={false}
+      />,
+    );
+
+    expect(markup).toContain('data-approval-status="approved"');
+    expect(markup).toContain("Aprovado");
   });
 });

@@ -1,0 +1,68 @@
+import type { Attribute, CharacterDocument } from "@/lib/types/character";
+import {
+  CHARACTER_DEFENSE_IDS,
+  getActiveDefenseCondition,
+  projectCharacterDefenses,
+  type CharacterDefenseId,
+} from "../../character-defense";
+import type { SessionState } from "../../session-state";
+import type { AttackTarget } from "./types";
+import { getDefenseClass } from "./defense-class";
+
+const DEFENSE_LABELS: Readonly<Record<CharacterDefenseId, string>> = {
+  aparar: "Aparar",
+  esquiva: "Esquiva",
+  fortitude: "Fortitude",
+  resistencia: "Resistência",
+  vontade: "Vontade",
+};
+
+export interface CharacterDefenseTargetRequest {
+  character: {
+    attributes: readonly Pick<Attribute, "id" | "value">[];
+    defenses?: CharacterDocument["defenses"];
+  };
+  defense: CharacterDefenseId;
+  session?: SessionState;
+  participantId?: string;
+}
+
+function isDefenseId(value: unknown): value is CharacterDefenseId {
+  return (
+    typeof value === "string" &&
+    (CHARACTER_DEFENSE_IDS as readonly string[]).includes(value)
+  );
+}
+
+export function createCharacterDefenseTarget(
+  request: CharacterDefenseTargetRequest,
+): AttackTarget {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("defense target request must be an object");
+  }
+  if (!isDefenseId(request.defense)) {
+    throw new Error("defense is invalid");
+  }
+  if (typeof request.character !== "object" || request.character === null) {
+    throw new Error("defense target character must be an object");
+  }
+
+  const projection = projectCharacterDefenses({
+    attributes: request.character.attributes,
+    defenses: request.character.defenses,
+    session: request.session,
+    participantId: request.participantId,
+  });
+  const isActiveDefense =
+    request.defense === "aparar" || request.defense === "esquiva";
+  const defenseless =
+    isActiveDefense &&
+    getActiveDefenseCondition(request.session, request.participantId) ===
+      "indefeso";
+  return {
+    label: DEFENSE_LABELS[request.defense],
+    value: getDefenseClass(projection[request.defense].total),
+    kind: "defesa",
+    ...(defenseless ? { defenseless: true } : {}),
+  };
+}

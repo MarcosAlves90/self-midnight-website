@@ -1,0 +1,244 @@
+{
+  "schema_version": 5,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/hero-point-condition-recovery/",
+      "src/modules/hero-point-uses/domain/execute-hero-point-recovery.ts",
+      "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+      "src/modules/hero-point-uses/index.ts",
+      "src/modules/hero-point-uses/index.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-hero-point-recovery-action.tsx",
+      "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx",
+      "src/components/pages/encounter/index.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/hero-point-condition-recovery/",
+      "src/modules/hero-point-uses/domain/execute-hero-point-recovery.test.ts",
+      "src/modules/hero-point-uses/index.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-hero-point-recovery-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Expose canonical Hero Point condition recovery as a complete authenticated encounter action, backed by the existing recovery domain operation and persisted transactionally in the encounter session.",
+    "requirements": [
+      {
+        "id": "REQ-CANONICAL-RECOVERY",
+        "statement": "Follow the exact Deluxe Hero's Handbook, printed pages 20-21: spending a Hero Point is a reaction taking no time; Recover removes one dazed, fatigued, or stunned condition without taking an action, and converts exhausted to fatigued. For the composite staggered condition, removing dazed leaves hindered."
+      },
+      {
+        "id": "REQ-OWNER-AND-TIMING",
+        "statement": "Midnight authorizes a player to spend Hero Points only for a character participant linked to that authenticated user. Recovery is not limited to the participant's active turn and does not spend an encounter action, matching the canonical reaction timing. Objects and participants owned by another user cannot spend the point."
+      },
+      {
+        "id": "REQ-TRANSACTIONAL-SESSION",
+        "statement": "The authenticated event route must execute the existing domain recovery against the current persisted SessionState and transactionally save its returned state on the encounter document. A failed or stale recovery must not spend a point or alter conditions."
+      },
+      {
+        "id": "REQ-LOCAL-PARITY",
+        "statement": "The local encounter repository must apply the same recover-hero-point command, ownership policy, domain operation, and encounter version update as the authenticated repository path."
+      },
+      {
+        "id": "REQ-USER-FLOW",
+        "statement": "The live encounter token action is available only for the authenticated user's own character when the session has at least one Hero Point and a recoverable condition. It shows the balance and eligible conditions, spends one point per chosen condition, reflects the updated encounter state, and reports failures accessibly."
+      },
+      {
+        "id": "REQ-VALIDATION-AND-DELIVERY",
+        "statement": "Reject malformed events, absent session state, non-character targets, missing or non-recoverable conditions, empty Hero Point balance, and unauthorized ownership without partial mutation. Validate only through POLIS. Retain POLIS artifacts in the repository and do not build a consumable POLIS package."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CANONICAL-OUTCOMES",
+        "statement": "Domain tests prove direct removal of dazed, fatigued, and stunned; downgrade of exhausted to fatigued; and downgrade of staggered to hindered, with exactly one Hero Point spent and no encounter action event.",
+        "requirements": ["REQ-CANONICAL-RECOVERY", "REQ-OWNER-AND-TIMING"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-AUTHENTICATED-PERSISTENCE",
+        "statement": "POLIS tests prove request parsing, own-character authorization outside the active turn, rejection of another user's or object participant, transactional session persistence, and unchanged state on failure.",
+        "requirements": ["REQ-TRANSACTIONAL-SESSION", "REQ-VALIDATION-AND-DELIVERY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LOCAL-PARITY",
+        "statement": "POLIS tests prove the local repository applies and persists the same recovery result and rejects invalid requests without consuming Hero Points.",
+        "requirements": ["REQ-LOCAL-PARITY"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LIVE-UI",
+        "statement": "POLIS component tests prove the recovery action is shown only for an eligible character owned by the authenticated user, dispatches the selected condition through the event boundary, and displays balance, updated result, and errors.",
+        "requirements": ["REQ-USER-FLOW"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS-GATES",
+        "statement": "All enabled POLIS gates pass on the implementation. No POLIS consumer package is built.",
+        "requirements": ["REQ-VALIDATION-AND-DELIVERY"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ONE-POINT-ONE-RECOVERY",
+        "statement": "Each successful recovery spends exactly one Hero Point and changes exactly the selected recoverable condition according to its canonical composition."
+      },
+      {
+        "id": "INV-REACTION-NO-ACTION",
+        "statement": "Recovery can occur outside the participant's active turn and never consumes a standard, move, or free encounter action."
+      },
+      {
+        "id": "INV-SERVER-OWNERSHIP",
+        "statement": "The server derives authority from the authenticated token and encounter participant ownership; client visibility is not an authorization boundary."
+      },
+      {
+        "id": "INV-ATOMIC-FAILURE",
+        "statement": "A rejected recovery leaves both the Hero Point balance and all condition instances unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-OTHER-PLAYER-SPEND",
+        "statement": "Do not allow a user or encounter administrator to spend Hero Points from another user's character through this player action."
+      },
+      {
+        "id": "FORBID-ACTION-COST",
+        "statement": "Do not impose an encounter turn or action cost on this canonical reaction."
+      },
+      {
+        "id": "FORBID-CLIENT-MUTATION",
+        "statement": "Do not accept client-supplied balance, condition outcome, replacement condition, or updated SessionState as authority."
+      },
+      {
+        "id": "FORBID-PARTIAL-WRITE",
+        "statement": "Do not persist the Hero Point spend unless the selected recovery succeeds in the same transaction."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-RECOVERY-COMMAND",
+        "statement": "A recover-hero-point command contains only a participant ID and condition-instance ID; the current balance and condition instance are read from the persisted encounter session."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-UPDATED-ENCOUNTER",
+        "statement": "The response and repository state contain the encounter with one Hero Point spent and the selected condition removed or downgraded according to the Deluxe Hero's Handbook."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-REQUEST",
+        "statement": "Malformed command fields return a client error before a database transaction mutates encounter state."
+      },
+      {
+        "id": "FAIL-UNAUTHORIZED-OWNER",
+        "statement": "Unauthenticated users receive 401; users who are not the participant owner receive 403; no state is changed."
+      },
+      {
+        "id": "FAIL-STALE-OR-EMPTY",
+        "statement": "A missing session, absent or non-recoverable condition, non-character target, or empty Hero Point balance rejects with no partial session update."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "require('node:fs').accessSync('src/app/api/encounters/[encounterId]/events/route.ts')"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const p=JSON.parse(require('node:fs').readFileSync('package.json','utf8'));if(p.scripts?.test!=='vitest run'||p.scripts?.type!=='tsc --noEmit'||p.scripts?.lint!=='eslint .')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["evento de encontro não permitido"],
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/app/api/encounters/encounter-api.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}

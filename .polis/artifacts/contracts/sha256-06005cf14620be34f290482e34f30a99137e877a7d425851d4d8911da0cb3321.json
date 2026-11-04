@@ -1,0 +1,234 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/weaken-defense-investment/decision.md",
+      "src/app/api/encounters/[encounterId]/weaken/route.power-attack-direct.test.ts",
+      "src/modules/character-defense/domain/project-character-defenses.test.ts",
+      "src/modules/character-defense/domain/project-character-defenses.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.ts",
+      "src/modules/power-uses/domain/execute-power-attack-weaken.test.ts",
+      "src/modules/power-uses/domain/execute-power-attack-weaken.ts",
+      "src/modules/powers/ui/effect-options/enfraquecer-options.test.tsx",
+      "src/modules/powers/ui/effect-options/enfraquecer-options.tsx",
+      "src/services/repository/local-encounter-repo.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/app/api/encounters/[encounterId]/weaken/route.power-attack-direct.test.ts",
+      "src/modules/character-defense/domain/project-character-defenses.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts",
+      "src/modules/power-uses/domain/execute-power-attack-weaken.test.ts",
+      "src/modules/powers/ui/effect-options/enfraquecer-options.test.tsx",
+      "src/services/repository/local-encounter-repo.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Complete the authorized defense-target Weaken slice without losing legacy session data or exceeding per-source/target investment budgets, including Split resolution.",
+    "requirements": [
+      {
+        "id": "REQ-WEAKEN-LEGACY-LEDGER",
+        "statement": "Defense-target Weaken aggregates existing loss by stable source identity and canonical defense ID even when legacy ledger IDs or casing differ; it preserves independent sources and never exceeds the effective Weaken rank for one source."
+      },
+      {
+        "id": "REQ-WEAKEN-PURCHASED-DEFENSE-CAP",
+        "statement": "Across all sources, direct and Split Weaken losses cannot exceed that target's purchased defense ranks; base ability-derived defense remains unaffected by this direct-defense target mode."
+      },
+      {
+        "id": "REQ-WEAKEN-SPLIT-TARGET-BUDGET",
+        "statement": "Split resolves each target against that target's existing ledger and purchased-defense investment, while also respecting the rank allocated to that target; one target's losses do not consume another target's budget."
+      },
+      {
+        "id": "REQ-WEAKEN-VALIDATION-ORDER",
+        "statement": "Malformed or negative defense investment is rejected before attack/resistance rolls or session mutation."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-WEAKEN-LEGACY-SOURCE-CAP",
+        "statement": "A pre-existing noncanonical-ID Weaken ledger entry with the same source and a case-variant defense ID is included in the source cap; retrying does not add a second loss beyond effective rank, while a different source remains independent.",
+        "requirements": [
+          "REQ-WEAKEN-LEGACY-LEDGER"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-WEAKEN-SPLIT-TARGET-CAP",
+        "statement": "Split integration covers one target already weakened by a different source and another at full investment: the first loses only its remaining purchased ranks, the second loses up to its allocation, and one target's state does not consume another's budget. The deterministic fixture uses one shared attack roll and a separate failed resistance roll per hit.",
+        "requirements": [
+          "REQ-WEAKEN-PURCHASED-DEFENSE-CAP",
+          "REQ-WEAKEN-SPLIT-TARGET-BUDGET"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-WEAKEN-COMPATIBILITY",
+        "statement": "The authorized direct, Multiattack, Split, API, defense projection, UI options, and local persistence tests pass; malformed defense investment still fails before rolls or mutation.",
+        "requirements": [
+          "REQ-WEAKEN-LEGACY-LEDGER",
+          "REQ-WEAKEN-PURCHASED-DEFENSE-CAP",
+          "REQ-WEAKEN-VALIDATION-ORDER"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-WEAKEN-SOURCE",
+        "statement": "Ledger aggregation uses source identity when available and canonical defense identity independent of identifier casing; unrelated sources remain separately budgeted."
+      },
+      {
+        "id": "INV-WEAKEN-TARGET-BUDGET",
+        "statement": "The sum of active defense-target PP losses across all sources never exceeds purchased investment, and one Split target's allocation never changes another target's allowance."
+      },
+      {
+        "id": "INV-WEAKEN-FAIL-CLOSED",
+        "statement": "Invalid defense investment is rejected before any random roll, action consumption, or session write."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-WEAKEN-OVER-CAP",
+        "statement": "The implementation must not exceed the source's effective rank budget, the target's purchased defense investment, or a Split target's allocation; it must not merge unrelated source ledgers."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-WEAKEN-LEDGER",
+        "statement": "The session may contain multiple active WeakenedTrait entries from the same or different powers, including older noncanonical IDs and defense IDs with different casing."
+      },
+      {
+        "id": "IN-WEAKEN-SPLIT",
+        "statement": "A Split attempt supplies validated target characters, per-target ranks, current session ledger entries, and server-derived defense investment."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-WEAKEN-BOUNDED-LEDGER",
+        "statement": "Each resolved target reports only the applied PP loss and resulting session ledger; the per-source and purchased-rank caps remain satisfied."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-WEAKEN-NO-OVER-CAP",
+        "statement": "When either the source rank budget or purchased-defense budget is exhausted, the result is capped with zero additional loss and existing ledger entries are preserved."
+      },
+      {
+        "id": "FAIL-WEAKEN-INVALID-INVESTMENT",
+        "statement": "Malformed defense investment throws before rolling and leaves encounter and session inputs unchanged."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "ce5a4275ea79eb0744907421300a0d690c6735a0",
+    "base_tree": "aca71769309a89d91619c44eefc8c1acbc3deb35",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "1eb945551ced32ee4fafb44a98aed0ee12497cd9a90d6fe3ecc4ead24414dd1b"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/app/api/encounters/[encounterId]/weaken/route.power-attack-direct.test.ts",
+      "src/modules/character-defense/domain/project-character-defenses.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts",
+      "src/modules/power-uses/domain/execute-power-attack-weaken.test.ts",
+      "src/modules/powers/ui/effect-options/enfraquecer-options.test.tsx",
+      "src/services/repository/local-encounter-repo.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const{spawnSync}=require('node:child_process');const install=spawnSync('npm',['ci','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit'});if(install.status!==0)process.exit(install.status??1);const test=spawnSync('npm',['test','--',...process.argv.slice(1)],{stdio:'inherit'});process.exit(test.status??1)",
+        "src/app/api/encounters/[encounterId]/weaken/route.power-attack-direct.test.ts",
+        "src/modules/character-defense/domain/project-character-defenses.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-weaken-attack.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-weaken-multiattack.test.ts",
+        "src/modules/encounter-session-state/application/execute-character-weaken-split.test.ts",
+        "src/modules/power-uses/domain/execute-power-attack-weaken.test.ts",
+        "src/modules/powers/ui/effect-options/enfraquecer-options.test.tsx",
+        "src/services/repository/local-encounter-repo.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "caps each Split target by its remaining purchased defense ranks"
+    ]
+  }
+}

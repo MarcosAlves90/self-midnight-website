@@ -1,0 +1,630 @@
+diff --git a/src/components/pages/status/advantages/advantages.test.tsx b/src/components/pages/status/advantages/advantages.test.tsx
+index f8a27247c55aad21d1885fb9511ca7edae7b39a4..d4c0bc3f3ff821c621ed9343fe93a4627b8ab356 100644
+--- a/src/components/pages/status/advantages/advantages.test.tsx
++++ b/src/components/pages/status/advantages/advantages.test.tsx
+@@ -7,6 +7,7 @@ import type {
+ import type { CharacterBuildReport } from "@/modules/character-build";
+ import { validateCharacterBuild } from "@/modules/character-build";
+ import type { AdvantageInstance } from "@/modules/advantages";
++import type { Skill } from "@/lib/types/character";
+ import AdvancedStatus from "@/components/pages/status/advanced-status/advanced-status";
+ import StatusPageContent from "@/components/pages/status/status-page-content";
+ import AdvantagesSection from "./index";
+@@ -88,6 +89,68 @@ const advantages: AdvantageInstance[] = [
+ ];
+ 
+ describe("AdvantagesSection", () => {
++  it("renders an accessible mastered-skill selector for every Skill Mastery rank", () => {
++    const mastery: AdvantageInstance = {
++      id: "adv-mastery",
++      advantageId: "maestria_em_pericia",
++      ranks: 2,
++    };
++    const skills: Skill[] = [
++      { id: "INVESTIGACAO", name: "Investigação", attribute: "INT" },
++      { id: "INTIMIDACAO", name: "Intimidação", attribute: "PRE" },
++    ];
++    setSheetContext({
++      advantages: [mastery],
++      skills,
++      report: buildReport({ advantages: [mastery], skills }),
++    });
++
++    const markup = renderToStaticMarkup(
++      <AdvantagesSection initialIsEditMode />,
++    );
++
++    expect(markup).toContain("Perícias dominadas");
++    expect(markup).toContain('aria-label="Perícia dominada (grau 1)"');
++    expect(markup).toContain('aria-label="Perícia dominada (grau 2)"');
++    expect(markup).toContain("Investigação");
++    expect(markup).toContain("Intimidação");
++  });
++
++  it("stores selected mastery skills by rank and trims selections when ranks decrease", async () => {
++    const mastery: AdvantageInstance = {
++      id: "adv-mastery",
++      advantageId: "maestria_em_pericia",
++      ranks: 2,
++      masteredSkillIds: [null, null],
++    };
++    type ChangeMasteredSkills = (
++      advantages: AdvantageInstance[],
++      instanceId: string,
++      skillIds: Array<string | null>,
++    ) => AdvantageInstance[];
++    const loadedModule = (await import("./advantage-list")) as unknown as {
++      changeAdvantageMasteredSkillIds?: ChangeMasteredSkills;
++    };
++    const changeMasteredSkillIds = loadedModule.changeAdvantageMasteredSkillIds;
++    expect(typeof changeMasteredSkillIds).toBe("function");
++    if (!changeMasteredSkillIds) {
++      throw new Error("expected the Skill Mastery update helper to exist");
++    }
++    const assigned = changeMasteredSkillIds(
++      [mastery],
++      mastery.id,
++      ["INVESTIGACAO", "INTIMIDACAO"],
++    );
++
++    expect(assigned[0].masteredSkillIds).toEqual([
++      "INVESTIGACAO",
++      "INTIMIDACAO",
++    ]);
++    expect(
++      changeAdvantageRanks(assigned, mastery.id, 1)[0].masteredSkillIds,
++    ).toEqual(["INVESTIGACAO"]);
++  });
++
+   it("renders catalog advantages with category, ranks, cost, summary and accessible edit controls", () => {
+     setSheetContext({
+       advantages,
+@@ -358,16 +421,18 @@ describe("status integration with the character build report", () => {
+ 
+ function setSheetContext({
+   advantages = [],
++  skills = [],
+   report = buildReport({ advantages }),
+ }: {
+   advantages?: AdvantageInstance[];
++  skills?: Skill[];
+   report?: CharacterBuildReport;
+ }) {
+   sheetContextRef.current = {
+     state: {
+       identity: {} as CharacterSheetState["identity"],
+       attributes: [],
+-      skills: [],
++      skills,
+       powers: [],
+       advantages,
+       assets: [],
+diff --git a/src/components/pages/status/skills/skill-check-dialog.test.tsx b/src/components/pages/status/skills/skill-check-dialog.test.tsx
+index 5f558fc020ef48ccaadf620d1057dde5b172d6f3..cf9df73320defd8030ffeb27d5c0cfe03db92941 100644
+--- a/src/components/pages/status/skills/skill-check-dialog.test.tsx
++++ b/src/components/pages/status/skills/skill-check-dialog.test.tsx
+@@ -113,6 +113,41 @@ describe("SkillCheckDialog", () => {
+     expect(markup).toContain('value="15"');
+     expect(markup).toContain("Rolar perícia");
+     expect(markup).toContain("A CD é definida pelo mestre");
++    expect(markup).toContain("Teste sob pressão");
++  });
++
++  it("keeps pressure and task routine eligibility checkbox IDs unique across mounted dialogs", () => {
++    const markup = renderToStaticMarkup(
++      <>
++        <SkillCheckDialog
++          open
++          onOpenChange={() => undefined}
++          skill={skill}
++          attributes={attributes}
++          initialUnderPressure
++          masteredSkillIds={[skill.id]}
++        />
++        <SkillCheckDialog
++          open
++          onOpenChange={() => undefined}
++          skill={skill}
++          attributes={attributes}
++          initialUnderPressure
++          masteredSkillIds={[skill.id]}
++        />
++      </>,
++    );
++    const checkboxIds = Array.from(
++      markup.matchAll(/<input\b([^>]*)>/g),
++      ([, attributes]) => attributes,
++    )
++      .filter((attributes) => attributes.includes('type="checkbox"'))
++      .map((attributes) => attributes.match(/\bid="([^"]+)"/)?.[1])
++      .filter((id): id is string => id !== undefined);
++
++    expect(checkboxIds).toHaveLength(4);
++    expect(new Set(checkboxIds).size).toBe(4);
++    checkboxIds.forEach((id) => expect(markup).toContain(`for="${id}"`));
+   });
+ 
+   it("offers a routine action for an eligible trained skill", () => {
+@@ -248,6 +283,85 @@ describe("SkillCheckDialog", () => {
+     });
+   });
+ 
++  it("requires ordinary routine eligibility and mastery for under-pressure checks", async () => {
++    const request = {
++      skillId: skill.id,
++      skills: [skill],
++      attributes,
++      target: { label: "CD 20", value: 20, kind: "cd" as const },
++    };
++    type EligibilityInput = {
++      skillId: string;
++      canAttemptCheck: boolean;
++      underPressure: boolean;
++      taskNormallyAllowsRoutine: boolean;
++      masteredSkillIds: readonly string[];
++    };
++    type ResolutionInput = EligibilityInput & { request: typeof request };
++    type RoutineHelpers = {
++      canUseSkillRoutine?: (input: EligibilityInput) => boolean;
++      resolveSkillRoutineCheck?: (input: ResolutionInput) => unknown;
++    };
++    const loadedModule =
++      (await import("./skill-check-dialog")) as unknown as RoutineHelpers;
++    const canUse = loadedModule.canUseSkillRoutine;
++    const resolve = loadedModule.resolveSkillRoutineCheck;
++    expect(typeof canUse).toBe("function");
++    expect(typeof resolve).toBe("function");
++    if (!canUse || !resolve) {
++      throw new Error("expected Skill Mastery routine helpers to exist");
++    }
++
++    const base = {
++      skillId: skill.id,
++      canAttemptCheck: true,
++      underPressure: true,
++      taskNormallyAllowsRoutine: true,
++      masteredSkillIds: [skill.id],
++    };
++    expect(canUse({ ...base, masteredSkillIds: [] })).toBe(false);
++    expect(canUse({ ...base, taskNormallyAllowsRoutine: false })).toBe(false);
++    expect(canUse(base)).toBe(true);
++    expect(
++      canUse({
++        ...base,
++        underPressure: false,
++        taskNormallyAllowsRoutine: false,
++        masteredSkillIds: [],
++      }),
++    ).toBe(true);
++    expect(canUse({ ...base, canAttemptCheck: false })).toBe(false);
++
++    const masteredOutcome = resolve({ ...base, request });
++    expect(masteredOutcome).not.toBeNull();
++    expect(
++      presentSkillCheckOutcome(
++        masteredOutcome as Parameters<typeof presentSkillCheckOutcome>[0],
++      ),
++    ).toMatchObject({
++      methodLabel:
++        "Teste de rotina sob pressão (Maestria em Perícia; d20 = 10)",
++      d20: 10,
++    });
++    expect(
++      resolve({ ...base, taskNormallyAllowsRoutine: false, request }),
++    ).toBeNull();
++    expect(resolve({ ...base, masteredSkillIds: [], request })).toBeNull();
++
++    const normalOutcome = resolve({
++      ...base,
++      underPressure: false,
++      masteredSkillIds: [],
++      request,
++    });
++    expect(normalOutcome).not.toBeNull();
++    expect(
++      presentSkillCheckOutcome(
++        normalOutcome as Parameters<typeof presentSkillCheckOutcome>[0],
++      ),
++    ).toMatchObject({ methodLabel: "Teste de rotina (d20 = 10)", d20: 10 });
++  });
++
+   it("presents automatic failures without inventing a d20 result", () => {
+     const view = presentSkillCheckOutcome({
+       kind: "automatic-failure",
+diff --git a/src/contexts/skills-context.test.tsx b/src/contexts/skills-context.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..3832acf8036881d937265f665eec673061aa1851
+--- /dev/null
++++ b/src/contexts/skills-context.test.tsx
+@@ -0,0 +1,154 @@
++import { renderToStaticMarkup } from "react-dom/server";
++import type { SetStateAction } from "react";
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import type { CharacterDocument, Skill } from "@/lib/types/character";
++import { exportCharacterPack } from "@/lib/character-exchange/export";
++import { parseCharacterPack } from "@/lib/character-exchange/parse";
++import { serializeCharacterPack } from "@/lib/character-exchange/serialize";
++import type { AdvantageInstance } from "@/modules/advantages/domain/types";
++import type { CharacterSheetState } from "./CharacterSheetContext";
++import { SkillsProvider, useSkillsContext } from "./SkillsContext";
++
++const sheetContextRef = vi.hoisted(() => ({
++  current: {
++    state: null as CharacterSheetState | null,
++    updateSkills: vi.fn(),
++    updateAdvantages: vi.fn(),
++    isSyncing: false,
++    dirtyFields: new Set<string>(),
++    markFieldDirty: vi.fn(),
++  },
++}));
++
++vi.mock("./CharacterSheetContext", () => ({
++  useCharacterSheet: () => sheetContextRef.current,
++}));
++
++const specialization: Skill = {
++  id: "ESPECIALIDADE-1",
++  name: "Especialidade: Esgrima",
++  attribute: "INT",
++  value: 0,
++  others: 0,
++  parentId: "ESPECIALIDADE",
++  specialization: "Esgrima",
++};
++const otherMasteredSkill: Skill = {
++  id: "INVESTIGACAO",
++  name: "Investigação",
++  attribute: "INT",
++  value: 1,
++  others: 0,
++  onlyTrained: true,
++};
++const mastery: AdvantageInstance = {
++  id: "mastery",
++  advantageId: "maestria_em_pericia",
++  ranks: 2,
++  masteredSkillIds: [specialization.id, otherMasteredSkill.id],
++};
++const character: CharacterDocument = {
++  id: "character-1",
++  userId: "user-1",
++  createdAt: new Date("2026-01-01T00:00:00.000Z"),
++  updatedAt: new Date("2026-01-01T00:00:00.000Z"),
++  version: 1,
++  identity: {
++    name: "Heroína de teste",
++    heroName: "Esgrima",
++    alternateIdentity: "",
++    gender: "",
++    age: "",
++    height: "",
++    weight: "",
++    eyes: "",
++    hair: "",
++    groupAffiliation: "",
++    baseOfOperations: "",
++    powerOrigin: "",
++    motivation: "",
++    placeOfBirth: "",
++    occupation: "",
++    favoriteColor: "",
++    history: "",
++    complications: [],
++  },
++  attributes: [
++    {
++      id: "INT",
++      name: "Intelecto",
++      abbreviation: "INT",
++      color: "blue",
++      value: 4,
++      type: "attribute",
++    },
++  ],
++  skills: [specialization, otherMasteredSkill],
++  powers: [],
++  advantages: [mastery],
++  assets: [],
++  status: { powerLevel: 10, extraPoints: 0 },
++  defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
++  customDescriptors: [],
++};
++
++function SkillContextProbe() {
++  useSkillsContext().removeSkill(specialization.id);
++  return null;
++}
++
++beforeEach(() => {
++  sheetContextRef.current.state = {
++    identity: character.identity,
++    attributes: character.attributes,
++    skills: character.skills,
++    powers: character.powers,
++    advantages: character.advantages,
++    assets: character.assets ?? [],
++    status: character.status,
++    defenses: character.defenses,
++    customDescriptors: character.customDescriptors,
++  };
++  sheetContextRef.current.updateSkills.mockClear();
++  sheetContextRef.current.updateAdvantages.mockClear();
++  sheetContextRef.current.markFieldDirty.mockClear();
++});
++
++describe("SkillsProvider mastery cleanup", () => {
++  it("clears removed specialization from Skill Mastery before export/import", () => {
++    renderToStaticMarkup(
++      <SkillsProvider>
++        <SkillContextProbe />
++      </SkillsProvider>,
++    );
++    const skillUpdater = sheetContextRef.current.updateSkills.mock
++      .calls[0]?.[0] as SetStateAction<Skill[]>;
++    const advantageUpdater = sheetContextRef.current.updateAdvantages.mock
++      .calls[0]?.[0] as SetStateAction<AdvantageInstance[]>;
++    expect(typeof skillUpdater).toBe("function");
++    expect(typeof advantageUpdater).toBe("function");
++
++    const previousState = sheetContextRef.current.state!;
++    const skills =
++      typeof skillUpdater === "function"
++        ? skillUpdater(previousState.skills)
++        : skillUpdater;
++    const advantages =
++      typeof advantageUpdater === "function"
++        ? advantageUpdater(previousState.advantages)
++        : advantageUpdater;
++
++    expect(skills.map((skill) => skill.id)).toEqual([otherMasteredSkill.id]);
++    expect(advantages[0].masteredSkillIds).toEqual([
++      null,
++      otherMasteredSkill.id,
++    ]);
++
++    const exported = exportCharacterPack({
++      characters: [{ ...character, skills, advantages }],
++      folders: [],
++    });
++    const result = parseCharacterPack(serializeCharacterPack(exported));
++    expect(result).toMatchObject({ ok: true });
++  });
++});
+diff --git a/src/lib/character-exchange/advantages.test.ts b/src/lib/character-exchange/advantages.test.ts
+index 633b7cbb6f74d94714ec35773718498e582a4c0e..716fdafba29ed559f4db88b7fb9d28080c194726 100644
+--- a/src/lib/character-exchange/advantages.test.ts
++++ b/src/lib/character-exchange/advantages.test.ts
+@@ -3,7 +3,9 @@ import { exportCharacterPack } from "./export";
+ import { migrateCharacterPack } from "./migrations";
+ import { parseCharacterPack } from "./parse";
+ import { serializeCharacterPack } from "./serialize";
++import type { CharacterDocument } from "@/lib/types/character";
+ import type { CharacterPack } from "./types";
++import { toCharacterImportPlan } from "./validate";
+ 
+ const baseCharacter = {
+   identity: {
+@@ -55,6 +57,161 @@ const v2Pack: CharacterPack = {
+ };
+ 
+ describe("character pack advantages and v2 migration", () => {
++  it("round-trips configured Skill Mastery skill IDs", () => {
++    const advantages = [
++      {
++        id: "mastery",
++        advantageId: "maestria_em_pericia",
++        ranks: 2,
++        masteredSkillIds: ["ATLETISMO", null],
++      },
++    ];
++    const pack = {
++      ...v2Pack,
++      characters: [{ ...v2Pack.characters[0], advantages }],
++    };
++    const result = parseCharacterPack(serializeCharacterPack(pack));
++
++    expect(result).toMatchObject({ ok: true });
++    if (!result.ok) throw new Error("expected configured mastery pack to parse");
++    expect(result.pack.characters[0].advantages).toEqual(advantages);
++  });
++
++  it("allows a mastered zero-rank base skill to survive pack export and import", () => {
++    const advantages = [
++      {
++        id: "mastery",
++        advantageId: "maestria_em_pericia",
++        ranks: 1,
++        masteredSkillIds: ["ATLETISMO"],
++      },
++    ];
++    const sourcePack: CharacterPack = {
++      ...v2Pack,
++      characters: [
++        {
++          ...v2Pack.characters[0],
++          skills: [],
++          advantages,
++        },
++      ],
++    };
++    const importedData = toCharacterImportPlan(sourcePack).characters[0].data;
++    const character: CharacterDocument = {
++      ...importedData,
++      id: "zero-rank-mastery",
++      userId: "user-1",
++      createdAt: new Date("2026-01-01T00:00:00.000Z"),
++      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
++      version: 1,
++    };
++
++    const exported = exportCharacterPack({ characters: [character], folders: [] });
++    const result = parseCharacterPack(serializeCharacterPack(exported));
++
++    expect(exported.characters[0].skills.map((skill) => skill.id)).not.toContain(
++      "ATLETISMO",
++    );
++    expect(result).toMatchObject({ ok: true });
++    if (!result.ok) throw new Error("expected zero-rank mastery export to parse");
++    expect(result.plan.characters[0].data.advantages).toEqual(advantages);
++  });
++
++  it("rejects duplicate skills assigned to Skill Mastery ranks", () => {
++    const result = parseCharacterPack(
++      JSON.stringify({
++        ...v2Pack,
++        characters: [
++          {
++            ...v2Pack.characters[0],
++            advantages: [
++              {
++                id: "mastery",
++                advantageId: "maestria_em_pericia",
++                ranks: 2,
++                masteredSkillIds: ["ATLETISMO", "ATLETISMO"],
++              },
++            ],
++          },
++        ],
++      }),
++    );
++
++    expect(result).toMatchObject({
++      ok: false,
++      errors: expect.arrayContaining([
++        expect.objectContaining({
++          path: "characters[0].advantages[0].masteredSkillIds",
++          message: expect.stringContaining("únicas"),
++        }),
++      ]),
++    });
++  });
++
++  it("rejects a Skill Mastery ID absent from the character skills", () => {
++    const result = parseCharacterPack(
++      JSON.stringify({
++        ...v2Pack,
++        characters: [
++          {
++            ...v2Pack.characters[0],
++            advantages: [
++              {
++                id: "mastery",
++                advantageId: "maestria_em_pericia",
++                ranks: 1,
++                masteredSkillIds: ["NAO_EXISTE"],
++              },
++            ],
++          },
++        ],
++      }),
++    );
++
++    expect(result).toMatchObject({
++      ok: false,
++      errors: expect.arrayContaining([
++        expect.objectContaining({
++          path: "characters[0].advantages[0].masteredSkillIds",
++        }),
++      ]),
++    });
++  });
++
++  it("rejects a template skill assigned to Skill Mastery", () => {
++    const result = parseCharacterPack(
++      serializeCharacterPack({
++        ...v2Pack,
++        characters: [
++          {
++            ...v2Pack.characters[0],
++            skills: [
++              ...v2Pack.characters[0].skills,
++              { id: "ESPECIALIDADE", value: 0, others: 0 },
++            ],
++            advantages: [
++              {
++                id: "mastery",
++                advantageId: "maestria_em_pericia",
++                ranks: 1,
++                masteredSkillIds: ["ESPECIALIDADE"],
++              },
++            ],
++          },
++        ],
++      }),
++    );
++
++    expect(result).toMatchObject({
++      ok: false,
++      errors: expect.arrayContaining([
++        expect.objectContaining({
++          path: "characters[0].advantages[0].masteredSkillIds",
++        }),
++      ]),
++    });
++  });
++
+   it("migrates v1 packs to canonical v2 by adding empty advantages without dropping unknown fields", () => {
+     const v1Pack = {
+       ...v2Pack,
+@@ -208,7 +365,7 @@ describe("character pack advantages and v2 migration", () => {
+     });
+   });
+ 
+-  it("round-trips exported advantages without creating duplicate instances", () => {
++  it("round-trips exported advantages and a mastered specialization", () => {
+     const exported = exportCharacterPack({
+       folders: [],
+       characters: [{
+@@ -224,11 +381,27 @@ describe("character pack advantages and v2 migration", () => {
+         attributes: [
+           { id: "forca", name: "Força", abbreviation: "FOR", color: "red", value: 4, type: "attribute" },
+         ],
+-        skills: [],
++        skills: [
++          {
++            id: "ESPECIALIDADE-CIENCIA",
++            name: "Especialidade: Ciência",
++            attribute: "INT",
++            value: 2,
++            others: 0,
++            parentId: "ESPECIALIDADE",
++            specialization: "Ciência",
++          },
++        ],
+         powers: [],
+         advantages: [
+           { id: "advantage-1", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
+           { id: "advantage-2", advantageId: "sorte", ranks: 1, notes: "Reservar para rerrolagens." },
++          {
++            id: "mastery-1",
++            advantageId: "maestria_em_pericia",
++            ranks: 1,
++            masteredSkillIds: ["ESPECIALIDADE-CIENCIA"],
++          },
+         ],
+         status: { powerLevel: 10, extraPoints: 0 },
+         defenses: baseCharacter.defenses,
+@@ -240,7 +413,21 @@ describe("character pack advantages and v2 migration", () => {
+ 
+     expect(result).toMatchObject({ ok: true });
+     if (!result.ok) throw new Error("expected exported v2 pack to parse");
+-    expect(result.pack.characters[0].advantages).toHaveLength(2);
++    expect(result.pack.characters[0].advantages).toHaveLength(3);
+     expect(result.plan.characters[0].data.advantages).toEqual(exported.characters[0].advantages);
++    expect(result.pack.characters[0].skills).toContainEqual({
++      id: "ESPECIALIDADE-CIENCIA",
++      value: 2,
++      others: 0,
++      parentId: "ESPECIALIDADE",
++      specialization: "Ciência",
++    });
++    expect(result.plan.characters[0].data.skills).toContainEqual(
++      expect.objectContaining({
++        id: "ESPECIALIDADE-CIENCIA",
++        parentId: "ESPECIALIDADE",
++        specialization: "Ciência",
++      }),
++    );
+   });
+ });

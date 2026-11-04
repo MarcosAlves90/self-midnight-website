@@ -1,0 +1,3058 @@
+import {
+  applyEncounterEvent,
+  assertEncounterEventAuthorized,
+  getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+  isEncounterSessionEvent,
+  startEncounterStateWithInitiative,
+  type EncounterEvent,
+  type EncounterEventCommand,
+} from "@/modules/encounter-state";
+import { hasPowerAttackAdvantage } from "@/modules/advantages";
+import {
+  applySessionEvent,
+  getNaturalDamageRecoveryStep,
+  recoverNaturalDamage,
+} from "@/modules/session-state";
+import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
+import {
+  advanceEncounterTurn,
+  executeAlternateVehicleDeployment,
+  executeSeizeInitiative,
+  executeStandUp,
+  executeCharacterCure,
+  executeCharacterCureEmpathetic,
+  executeCharacterCureEnergizing,
+  executeCharacterCureAtDistance,
+  executeCharacterCureAtPerception,
+  executeCharacterCureDiseasePoison,
+  executeCharacterCureDiseasePoisonArea,
+  executeCharacterCureArea,
+  executeCharacterCureStabilizeArea,
+  executeCharacterCureAfflictionRecovery,
+  executeCharacterCureResurrection,
+  executeCharacterCureRestorative,
+  executeCharacterCureRestorativePersistent,
+  executeCharacterCureStabilize,
+  executeCharacterAfflictionAttack,
+  executeCharacterAfflictionArea,
+  executeCharacterAfflictionSecondary,
+  executeCharacterAfflictionMultiattack,
+  executeCharacterAfflictionSplit,
+  executeCharacterDamageAttack,
+  executeInanimateObjectDamageAttack,
+  executeCharacterDamageArea,
+  executeCharacterDamageCloseConeArea,
+  executeCharacterDamageCloseLineArea,
+  executeCharacterDamageRangedArea,
+  executeCharacterDamageRangedLineArea,
+  executeCharacterDamagePerceptionArea,
+  executeCharacterDamagePerceptionLineArea,
+  executeCharacterDamageMultiattack,
+  executeCharacterDamageSecondary,
+  executeCharacterDamageSplit,
+  createCharacterNullifyBroadAuthorization,
+  executeCharacterNullify,
+  executeCharacterNullifyArea,
+  executeCharacterNullifySimultaneous,
+  executeCharacterTeamAfflictionAttack,
+  executeCharacterTeamDamageAttack,
+  executeCharacterTeamWeakenAttack,
+  executeCharacterWeakenAttack,
+  executeCharacterWeakenMultiattack,
+  executeCharacterWeakenSplit,
+  recordEncounterComplication,
+  getDamageResistancePenalty,
+  listCharacterAfflictionAttackOptions,
+  listCharacterAfflictionAreaOptions,
+  listCharacterAfflictionSecondaryOptions,
+  listCharacterAfflictionMultiattackOptions,
+  listCharacterAfflictionSplitOptions,
+  listCharacterCureOptions,
+  listCharacterCureEmpatheticOptions,
+  listCharacterCureEnergizingOptions,
+  listCharacterCureAtDistanceOptions,
+  listCharacterCureAtPerceptionOptions,
+  listCharacterCureDiseasePoisonOptions,
+  listCharacterCureDiseasePoisonAreaOptions,
+  listCharacterCureAreaOptions,
+  listCharacterCureStabilizeAreaOptions,
+  listCharacterCureAfflictionRecoveryOptions,
+  listCharacterCureResurrectionOptions,
+  listCharacterCureRestorativeOptions,
+  listCharacterCureRestorativePersistentOptions,
+  listCharacterCureStabilizeOptions,
+  listCharacterDamageAttackOptions,
+  executeVehicleDamageAttack,
+  listVehicleDamageTargets,
+  listCharacterDamageAreaOptions,
+  listCharacterDamageCloseConeAreaOptions,
+  listCharacterDamageCloseLineAreaOptions,
+  listCharacterDamageRangedAreaOptions,
+  listCharacterDamageRangedLineAreaOptions,
+  listCharacterDamagePerceptionAreaOptions,
+  listCharacterDamagePerceptionLineAreaOptions,
+  listCharacterDamageMultiattackOptions,
+  listCharacterDamageSecondaryOptions,
+  listCharacterDamageSplitOptions,
+  listCharacterNullifyOptions,
+  listCharacterNullifyAreaOptions,
+  listCharacterNullifySimultaneousOptions,
+  listCharacterTeamAfflictionOptions,
+  listCharacterTeamDamageOptions,
+  listCharacterTeamWeakenOptions,
+  listCharacterWeakenAttackOptions,
+  listCharacterWeakenMultiattackOptions,
+  listCharacterWeakenSplitOptions,
+  type EncounterCureRestorativeTargetInput,
+} from "@/modules/encounter-session-state";
+import { buildFolderVisibility } from "@/lib/folder-visibility";
+import type { CharacterDocument, Folder } from "@/lib/types/character";
+import { LocalCampaignRepository } from "./local-campaign-repo";
+import { LocalCharacterRepository } from "./local-character-repo";
+import {
+  createEncounterDocument,
+  duplicateEncounterDocument,
+  getEncounterCharacterLabel,
+  getEncounterVehicleOptions,
+  resolveEncounterParticipantDrafts,
+  type CreateEncounterInput,
+  type DuplicateEncounterInput,
+  type EncounterCureExecution,
+  type EncounterCureOptions,
+  type EncounterAfflictionAttackExecution,
+  type EncounterAfflictionAttackOptions,
+  type EncounterTeamAfflictionAttackExecution,
+  type EncounterTeamAfflictionAttackOptions,
+  type EncounterCharacterOption,
+  type EncounterDamageAttackOptions,
+  type EncounterDamageObjectTargetOption,
+  type EncounterDamageExecution,
+  type EncounterDocument,
+  type EncounterNaturalDamageRecoveryExecution,
+  type EncounterNaturalDamageRecoveryOptions,
+  type EncounterNaturalDamageRecoverySummary,
+  type EncounterComplicationExecution,
+  type EncounterComplicationOptions,
+  type EncounterComplicationTargetOption,
+  type EncounterNullifyAttackExecution,
+  type EncounterNullifyAttackOptions,
+  type EncounterNullifyAreaExecution,
+  type EncounterNullifyAreaOptions,
+  type EncounterNullifySimultaneousExecution,
+  type EncounterNullifySimultaneousOptions,
+  type EncounterRepository,
+  type EncounterUnsubscribe,
+  type ExecuteEncounterAfflictionAttackInput,
+  type ExecuteEncounterAfflictionInput,
+  type ExecuteEncounterCureInput,
+  type ExecuteEncounterTeamAfflictionInput,
+  type ExecuteEncounterDamageInput,
+  type ExecuteEncounterNaturalDamageRecoveryInput,
+  type ExecuteEncounterComplicationInput,
+  type ExecuteEncounterNullifyInput,
+  type ExecuteEncounterNullifyAreaInput,
+  type ExecuteEncounterNullifySimultaneousInput,
+  type EncounterTeamDamageAttackExecution,
+  type EncounterTeamDamageAttackOptions,
+  type ExecuteEncounterTeamDamageInput,
+  type EncounterTeamWeakenAttackExecution,
+  type EncounterTeamWeakenAttackOptions,
+  type ExecuteEncounterTeamWeakenInput,
+  type EncounterWeakenAttackExecution,
+  type EncounterWeakenAttackOptions,
+  type ExecuteEncounterWeakenInput,
+  type EncounterStandUpExecution,
+} from "./encounter-repo";
+
+const STORAGE_KEY = "midnight-local-encounters";
+
+interface EncounterListener {
+  userId: string;
+  isAdministrator: boolean;
+  callback: (encounters: EncounterDocument[]) => void;
+}
+
+const encountersById = new Map<string, EncounterDocument>();
+const listeners = new Set<EncounterListener>();
+let storageLoaded = false;
+let storageListenerAttached = false;
+
+function canUseStorage(): boolean {
+  return typeof window !== "undefined" && typeof localStorage !== "undefined";
+}
+
+function clone<T>(value: T): T {
+  if (typeof structuredClone === "function") return structuredClone(value);
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function createId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `encounter-${crypto.randomUUID()}`;
+  }
+  return `encounter-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function readStorage(): EncounterDocument[] {
+  if (!canUseStorage()) return [];
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Array<
+      EncounterDocument & {
+        createdAt: string;
+        updatedAt: string;
+      }
+    >;
+    return parsed.map((document) => ({
+      ...document,
+      status: document.status === "ended" ? "ended" : "active",
+      createdAt: new Date(document.createdAt),
+      updatedAt: new Date(document.updatedAt),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function persist(): void {
+  if (!canUseStorage()) return;
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([...encountersById.values()]),
+    );
+  } catch {
+    // A memória continua sendo a fonte local quando o storage está indisponível.
+  }
+}
+
+function emit(): void {
+  const documents = [...encountersById.values()].sort(
+    (left, right) => right.updatedAt.getTime() - left.updatedAt.getTime(),
+  );
+
+  for (const listener of listeners) {
+    listener.callback(
+      documents
+        .filter(
+          (document) =>
+            document.status === "active" &&
+            (listener.isAdministrator ||
+              document.adminId === listener.userId ||
+              document.participantUserIds.includes(listener.userId)),
+        )
+        .map(clone),
+    );
+  }
+}
+
+function ensureStorageLoaded(): void {
+  if (!storageLoaded) {
+    storageLoaded = true;
+    for (const document of readStorage()) {
+      encountersById.set(document.id, document);
+    }
+  }
+
+  if (canUseStorage() && !storageListenerAttached) {
+    storageListenerAttached = true;
+    window.addEventListener("storage", (event) => {
+      if (event.key !== STORAGE_KEY) return;
+      storageLoaded = false;
+      encountersById.clear();
+      ensureStorageLoaded();
+      emit();
+    });
+  }
+}
+
+export class LocalEncounterRepository implements EncounterRepository {
+  constructor(
+    public readonly userId: string,
+    public readonly isAdministrator: boolean,
+  ) {
+    if (!userId.trim()) throw new Error("usuário do encontro é obrigatório");
+    ensureStorageLoaded();
+  }
+
+  async createEncounter(
+    input: CreateEncounterInput,
+  ): Promise<EncounterDocument> {
+    if (!this.isAdministrator) {
+      throw new Error("somente um administrador pode criar um encontro");
+    }
+
+    const characterRepositories = new Map<string, LocalCharacterRepository>();
+    const folderCache = new Map<string, Promise<Folder[]>>();
+    const repositoryFor = (userId: string) => {
+      const existing = characterRepositories.get(userId);
+      if (existing) return existing;
+      const repository = new LocalCharacterRepository(userId);
+      characterRepositories.set(userId, repository);
+      return repository;
+    };
+    const foldersFor = (userId: string) => {
+      const existing = folderCache.get(userId);
+      if (existing) return existing;
+      const pending = repositoryFor(userId).listFolders();
+      folderCache.set(userId, pending);
+      return pending;
+    };
+    const participants = await resolveEncounterParticipantDrafts(
+      input.participants,
+      async (userId, characterId) => {
+        const character = await repositoryFor(userId).getCharacter(characterId);
+        if (!character || character.userId !== userId) return null;
+        const folders = await foldersFor(userId);
+        return this.canUseCharacter(userId, character, folders)
+          ? character
+          : null;
+      },
+      undefined,
+      (campaignId, vehicleAssetId, operator) =>
+        new LocalCampaignRepository(this.userId).resolveEncounterVehicle(
+          campaignId,
+          vehicleAssetId,
+          operator,
+        ),
+    );
+
+    const document = createEncounterDocument(
+      { title: input.title, participants },
+      createId(),
+      this.userId,
+    );
+    encountersById.set(document.id, document);
+    persist();
+    emit();
+    return clone(document);
+  }
+
+  async duplicateEncounter(
+    encounterId: string,
+    input: DuplicateEncounterInput,
+  ): Promise<EncounterDocument> {
+    if (!this.isAdministrator) {
+      throw new Error("somente um administrador pode duplicar um mapa");
+    }
+
+    const source = encountersById.get(encounterId);
+    if (!source) throw new Error("encontro não encontrado");
+    if (source.adminId !== this.userId) {
+      throw new Error("somente o administrador do mapa pode duplicá-lo");
+    }
+
+    const duplicate = duplicateEncounterDocument(source, createId(), input);
+    encountersById.set(duplicate.id, duplicate);
+    persist();
+    emit();
+    return clone(duplicate);
+  }
+
+  private canUseCharacter(
+    ownerId: string,
+    character: CharacterDocument,
+    folders: readonly Folder[],
+  ): boolean {
+    if (ownerId === this.userId) return true;
+    if (character.adminHidden) return false;
+    return !buildFolderVisibility([...folders]).isHidden(character.folderId);
+  }
+
+  private getCombatActor(document: EncounterDocument) {
+    if (document.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (document.session === undefined) {
+      throw new Error("o encontro ainda não possui estado de combate");
+    }
+    const actorId = getActiveEncounterParticipantIdForUser(
+      document.state,
+      this.userId,
+    );
+    if (!actorId) {
+      throw new Error(
+        "somente o participante ativo pode executar ações de combate",
+      );
+    }
+    const participant = document.state.participants[actorId];
+    if (!participant?.characterId) {
+      throw new Error("o participante ativo não possui uma ficha vinculada");
+    }
+    return { actorId, participant, session: document.session };
+  }
+
+  private assertNaturalDamageRecoveryAdministrator(
+    document: EncounterDocument,
+  ): void {
+    if (!this.isAdministrator) {
+      throw new Error(
+        "somente o administrador pode executar recuperação natural de Dano",
+      );
+    }
+    if (document.adminId !== this.userId) {
+      throw new Error(
+        "somente o administrador do encontro pode executar recuperação natural de Dano",
+      );
+    }
+  }
+
+  private assertComplicationAdministrator(document: EncounterDocument): void {
+    if (!this.isAdministrator) {
+      throw new Error(
+        "somente o administrador pode registrar uma complicação do encontro",
+      );
+    }
+    if (document.adminId !== this.userId) {
+      throw new Error(
+        "somente o administrador do encontro pode registrar uma complicação",
+      );
+    }
+  }
+
+  private async getComplicationTargets(
+    document: EncounterDocument,
+  ): Promise<EncounterComplicationTargetOption[]> {
+    const session = document.session;
+    if (!session) return [];
+    const participantIds =
+      document.state.initiativeOrder.length > 0
+        ? document.state.initiativeOrder
+        : Object.keys(document.state.participants);
+    const targets: Array<EncounterComplicationTargetOption | null> =
+      await Promise.all(
+        participantIds.map(async (participantId) => {
+          const participant = document.state.participants[participantId];
+          const sessionParticipant = session.participants[participantId];
+          if (
+            !participant?.characterId ||
+            participant.kind === "object" ||
+            sessionParticipant?.kind === "object"
+          ) {
+            return null;
+          }
+          const character = await this.loadEncounterCharacter(
+            document,
+            participantId,
+          );
+          const complications = (character.identity.complications ?? [])
+            .filter(
+              (complication) =>
+                complication.id.trim() !== "" &&
+                complication.name.trim() !== "" &&
+                complication.description.trim() !== "",
+            )
+            .map((complication) => ({
+              id: complication.id.trim(),
+              name: complication.name.trim(),
+              description: complication.description.trim(),
+            }));
+          if (complications.length === 0) return null;
+          return {
+            participantId,
+            label: participant.label,
+            complications,
+          } satisfies EncounterComplicationTargetOption;
+        }),
+      );
+    return targets.filter(
+      (target): target is EncounterComplicationTargetOption => target !== null,
+    );
+  }
+
+  private getNaturalDamageRecoveryTargets(
+    document: EncounterDocument,
+  ): EncounterNaturalDamageRecoveryOptions["targets"] {
+    const session = document.session;
+    if (!session) return [];
+
+    const participantIds =
+      document.state.initiativeOrder.length > 0
+        ? document.state.initiativeOrder
+        : Object.keys(document.state.participants);
+
+    return participantIds.flatMap((participantId) => {
+      const participant = document.state.participants[participantId];
+      const sessionParticipant = session.participants[participantId];
+      if (
+        !participant?.characterId ||
+        sessionParticipant === undefined ||
+        sessionParticipant.kind === "object" ||
+        sessionParticipant.noStamina === true
+      ) {
+        return [];
+      }
+      return [
+        {
+          participantId,
+          label: participant.label,
+          step: getNaturalDamageRecoveryStep(session, participantId),
+          damage: sessionParticipant.damage,
+          damageResistancePenalty:
+            getDamageResistancePenalty(sessionParticipant),
+          conditions: sessionParticipant.conditions.map(
+            (condition) => condition.label,
+          ),
+        },
+      ];
+    });
+  }
+
+  private async loadEncounterCharacter(
+    document: EncounterDocument,
+    participantId: string,
+  ): Promise<CharacterDocument> {
+    const participant = document.state.participants[participantId];
+    if (!participant?.characterId) {
+      throw new Error("o alvo não possui uma ficha vinculada");
+    }
+    const ownerId = getEncounterParticipantUserId(participant);
+    const character = await new LocalCharacterRepository(ownerId).getCharacter(
+      participant.characterId,
+    );
+    if (
+      !character ||
+      character.id !== participant.characterId ||
+      character.userId !== ownerId
+    ) {
+      throw new Error("a ficha vinculada ao encontro não pôde ser carregada");
+    }
+    return character;
+  }
+
+  private listCombatTargets(
+    current: EncounterDocument,
+    actorId: string,
+  ): Array<{ participantId: string; label: string }> {
+    return current.state.initiativeOrder
+      .filter((participantId) => participantId !== actorId)
+      .map((participantId) => current.state.participants[participantId])
+      .filter(
+        (participant): participant is NonNullable<typeof participant> =>
+          participant !== undefined &&
+          participant.characterId !== undefined &&
+          current.session?.participants[participant.id] !== undefined,
+      )
+      .map((participant) => ({
+        participantId: participant.id,
+        label: participant.label,
+      }));
+  }
+
+  private listObjectDamageTargets(
+    current: EncounterDocument,
+  ): EncounterDamageObjectTargetOption[] {
+    return current.state.initiativeOrder.flatMap<EncounterDamageObjectTargetOption>(
+      (participantId): EncounterDamageObjectTargetOption[] => {
+        const participant = current.state.participants[participantId];
+        const sessionParticipant = current.session?.participants[participantId];
+        if (
+          participant?.kind !== "object" ||
+          sessionParticipant?.kind !== "object"
+        ) {
+          return [];
+        }
+        const holderId = participant.heldByParticipantId;
+        if (holderId === undefined) {
+          return [
+            {
+              participantId,
+              label: participant.label,
+              objectAttackModes: [
+                "finishing-routine",
+                "finishing-normal",
+              ] as const,
+            },
+          ];
+        }
+        const holder = current.state.participants[holderId];
+        if (
+          holder === undefined ||
+          holder.kind === "object" ||
+          holder.characterId === undefined ||
+          current.session?.participants[holderId] === undefined
+        ) {
+          return [];
+        }
+        return [
+          {
+            participantId,
+            label: participant.label,
+            objectAttackModes: ["smash"] as const,
+            heldByParticipantId: holderId,
+            holderLabel: holder.label,
+          },
+        ];
+      },
+    );
+  }
+
+  private listAfflictionAreaTargets(
+    current: EncounterDocument,
+  ): Array<{ participantId: string; label: string }> {
+    return current.state.initiativeOrder
+      .map((participantId) => current.state.participants[participantId])
+      .filter(
+        (participant): participant is NonNullable<typeof participant> =>
+          participant !== undefined &&
+          participant.characterId !== undefined &&
+          current.session?.participants[participant.id] !== undefined &&
+          current.session?.participants[participant.id]?.kind !== "object",
+      )
+      .map((participant) => ({
+        participantId: participant.id,
+        label: participant.label,
+      }));
+  }
+
+  private listCureTargets(
+    current: EncounterDocument,
+  ): Array<{ participantId: string; label: string }> {
+    return current.state.initiativeOrder
+      .map((participantId) => current.state.participants[participantId])
+      .filter(
+        (participant): participant is NonNullable<typeof participant> =>
+          participant !== undefined &&
+          participant.characterId !== undefined &&
+          current.session?.participants[participant.id] !== undefined,
+      )
+      .map((participant) => ({
+        participantId: participant.id,
+        label: participant.label,
+      }));
+  }
+
+  private listCureStabilizeTargets(
+    current: EncounterDocument,
+  ): Array<{ participantId: string; label: string }> {
+    return this.listCureTargets(current).filter(
+      (target) =>
+        current.session?.participants[target.participantId]?.kind !==
+          "object" &&
+        current.session?.participants[target.participantId]?.conditions.some(
+          (condition) => condition.conditionId === "moribundo",
+        ),
+    );
+  }
+
+  private listCureStabilizeAreaTargets(
+    current: EncounterDocument,
+  ): Array<{ participantId: string; label: string }> {
+    return this.listCureStabilizeTargets(current);
+  }
+
+  private listCureRestorativeTargets(
+    current: EncounterDocument,
+  ): EncounterCureRestorativeTargetInput[] {
+    return current.state.initiativeOrder.flatMap((participantId) => {
+      const participant = current.state.participants[participantId];
+      const sessionParticipant = current.session?.participants[participantId];
+      if (
+        !participant?.characterId ||
+        !current.participantUserIds.includes(
+          getEncounterParticipantUserId(participant),
+        ) ||
+        !sessionParticipant ||
+        sessionParticipant.kind === "object"
+      ) {
+        return [];
+      }
+      return [
+        {
+          participantId,
+          label: participant.label,
+          weakenedTraits: sessionParticipant.weakenedTraits ?? [],
+        },
+      ];
+    });
+  }
+
+  async listDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterDamageAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const activePowerAttackPenalty =
+      current.state.participants[actorId]?.powerAttackManeuver?.penalty;
+
+    return {
+      actorId,
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
+        ? 5
+        : 2,
+      ...(activePowerAttackPenalty === undefined
+        ? {}
+        : { activePowerAttackPenalty }),
+      attacks: listCharacterDamageAttackOptions(actorCharacter),
+      areaBursts: listCharacterDamageAreaOptions(actorCharacter),
+      areaCloseCones: listCharacterDamageCloseConeAreaOptions(actorCharacter),
+      areaCloseLines: listCharacterDamageCloseLineAreaOptions(actorCharacter),
+      areaRangedBursts: listCharacterDamageRangedAreaOptions(actorCharacter),
+      areaRangedLines: listCharacterDamageRangedLineAreaOptions(actorCharacter),
+      areaPerceptions: listCharacterDamagePerceptionAreaOptions(actorCharacter),
+      areaPerceptionLines:
+        listCharacterDamagePerceptionLineAreaOptions(actorCharacter),
+      multiattacks: listCharacterDamageMultiattackOptions(actorCharacter),
+      splits: listCharacterDamageSplitOptions(actorCharacter),
+      secondaries: listCharacterDamageSecondaryOptions(actorCharacter),
+      targets: this.listCombatTargets(current, actorId),
+      vehicleTargets: listVehicleDamageTargets(current.state, session, actorId),
+      objectTargets: this.listObjectDamageTargets(current),
+      areaPerceptionTargets: this.listAfflictionAreaTargets(current),
+    };
+  }
+
+  async executeDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterDamageInput,
+  ): Promise<EncounterDamageExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "area-perception") {
+      const targetEntries = this.listAfflictionAreaTargets(current);
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries
+            .filter(({ participantId }) => participantId !== actorId)
+            .map(
+              async (entry) =>
+                [
+                  entry.participantId,
+                  await this.loadEncounterCharacter(
+                    current,
+                    entry.participantId,
+                  ),
+                ] as const,
+            ),
+        ),
+      ]);
+      const result = executeCharacterDamagePerceptionArea(
+        current.state,
+        session,
+        {
+          actorId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          origin: input.geometry.origin,
+          perception: input.perception,
+          selection: input.selection,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "area-perception-line") {
+      const targetEntries = this.listAfflictionAreaTargets(current);
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries
+            .filter(({ participantId }) => participantId !== actorId)
+            .map(
+              async (entry) =>
+                [
+                  entry.participantId,
+                  await this.loadEncounterCharacter(
+                    current,
+                    entry.participantId,
+                  ),
+                ] as const,
+            ),
+        ),
+      ]);
+      const result = executeCharacterDamagePerceptionLineArea(
+        current.state,
+        session,
+        {
+          actorId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          origin: input.geometry.origin,
+          direction: input.geometry.direction,
+          perception: input.perception,
+          selection: input.selection,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "area-ranged-burst") {
+      const targetEntries = this.listAfflictionAreaTargets(current).filter(
+        ({ participantId }) => participantId !== actorId,
+      );
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries.map(
+            async (entry) =>
+              [
+                entry.participantId,
+                await this.loadEncounterCharacter(current, entry.participantId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageRangedArea(current.state, session, {
+        actorId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        origin: input.geometry.origin,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "area-ranged-line") {
+      const targetEntries = this.listAfflictionAreaTargets(current).filter(
+        ({ participantId }) => participantId !== actorId,
+      );
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries.map(
+            async (entry) =>
+              [
+                entry.participantId,
+                await this.loadEncounterCharacter(current, entry.participantId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageRangedLineArea(
+        current.state,
+        session,
+        {
+          actorId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          origin: input.geometry.origin,
+          direction: input.geometry.direction,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "area-burst") {
+      const targetEntries = this.listCombatTargets(current, actorId).filter(
+        ({ participantId }) =>
+          session.participants[participantId]?.kind !== "object",
+      );
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries.map(
+            async (entry) =>
+              [
+                entry.participantId,
+                await this.loadEncounterCharacter(current, entry.participantId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageArea(current.state, session, {
+        actorId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "area-close-cone") {
+      const targetEntries = this.listCombatTargets(current, actorId).filter(
+        ({ participantId }) =>
+          session.participants[participantId]?.kind !== "object",
+      );
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries.map(
+            async (entry) =>
+              [
+                entry.participantId,
+                await this.loadEncounterCharacter(current, entry.participantId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageCloseConeArea(
+        current.state,
+        session,
+        {
+          actorId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          direction: input.geometry.direction,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "area-close-line") {
+      const targetEntries = this.listCombatTargets(current, actorId).filter(
+        ({ participantId }) =>
+          session.participants[participantId]?.kind !== "object",
+      );
+      const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetEntries.map(
+            async (entry) =>
+              [
+                entry.participantId,
+                await this.loadEncounterCharacter(current, entry.participantId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageCloseLineArea(
+        current.state,
+        session,
+        {
+          actorId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          direction: input.geometry.direction,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntriesWithCharacters),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "secondary") {
+      const targetId = input.targetId.trim();
+      if (!targetId || targetId === actorId) {
+        throw new Error("o alvo do Dano com Efeito Secundário é inválido");
+      }
+      const [actorCharacter, targetCharacter] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, targetId),
+      ]);
+      const result = executeCharacterDamageSecondary(current.state, session, {
+        actorId,
+        targetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacter,
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "split") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId)
+      ) {
+        throw new Error("os alvos do Dano Dividido são inválidos");
+      }
+      if (
+        !Array.isArray(input.targetRanks) ||
+        input.targetRanks.length !== targetIds.length
+      ) {
+        throw new Error("as graduações do Dano Dividido são inválidas");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageSplit(current.state, session, {
+        actorId,
+        targetIds,
+        targetRanks: input.targetRanks,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        ...(input.powerAttackPenalty === undefined
+          ? {}
+          : { powerAttackPenalty: input.powerAttackPenalty }),
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "multiattack") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId)
+      ) {
+        throw new Error("os alvos do Multiataque são inválidos");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterDamageMultiattack(current.state, session, {
+        actorId,
+        targetIds,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        ...(input.powerAttackPenalty === undefined
+          ? {}
+          : { powerAttackPenalty: input.powerAttackPenalty }),
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "vehicle") {
+      const targetId = input.targetId.trim();
+      const actorCharacter = await this.loadEncounterCharacter(
+        current,
+        actorId,
+      );
+      const result = executeVehicleDamageAttack(current.state, session, {
+        actorId,
+        targetId,
+        vehicleAssetId: input.vehicleAssetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        damageMode: input.damageMode,
+        actorCharacter,
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "object") {
+      const targetId = input.targetId.trim();
+      const target = current.state.participants[targetId];
+      if (!targetId || targetId === actorId || target?.kind !== "object") {
+        throw new Error("o alvo de ataque contra objeto é inválido");
+      }
+      const actorCharacter = await this.loadEncounterCharacter(
+        current,
+        actorId,
+      );
+      const holderCharacter =
+        target.heldByParticipantId === undefined
+          ? undefined
+          : await this.loadEncounterCharacter(
+              current,
+              target.heldByParticipantId,
+            );
+      const result = executeInanimateObjectDamageAttack(
+        current.state,
+        session,
+        {
+          actorId,
+          targetId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          objectAttackMode: input.objectAttackMode,
+          intent: input.intent,
+          actorCharacter,
+          ...(holderCharacter === undefined ? {} : { holderCharacter }),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    const targetId = "targetId" in input ? input.targetId.trim() : "";
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo do ataque é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result = executeCharacterDamageAttack(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      ...(input.powerAttackPenalty === undefined
+        ? {}
+        : { powerAttackPenalty: input.powerAttackPenalty }),
+      actorCharacter,
+      targetCharacter,
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listCureOptions(encounterId: string): Promise<EncounterCureOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const options = listCharacterCureOptions(
+      actorCharacter,
+      this.listCureTargets(current),
+    );
+    const empathetic = listCharacterCureEmpatheticOptions(
+      actorCharacter,
+      this.listCureTargets(current).filter(
+        ({ participantId }) =>
+          current.session?.participants[participantId]?.kind === "character",
+      ),
+    );
+    const energizing = listCharacterCureEnergizingOptions(
+      actorCharacter,
+      this.listCureTargets(current).filter(
+        ({ participantId }) =>
+          current.session?.participants[participantId]?.kind === "character",
+      ),
+    );
+    const diseasePoison = listCharacterCureDiseasePoisonOptions(
+      actorCharacter,
+      this.listCureTargets(current).filter(
+        ({ participantId }) =>
+          current.session?.participants[participantId]?.kind === "character",
+      ),
+    );
+    const diseasePoisonArea = listCharacterCureDiseasePoisonAreaOptions(
+      actorCharacter,
+      this.listCureTargets(current).filter(
+        ({ participantId }) =>
+          current.session?.participants[participantId]?.kind === "character",
+      ),
+    );
+    const area = listCharacterCureAreaOptions(
+      actorCharacter,
+      this.listCureTargets(current).filter(
+        ({ participantId }) =>
+          current.session?.participants[participantId]?.kind === "character",
+      ),
+    );
+    const stabilizeArea = listCharacterCureStabilizeAreaOptions(
+      actorCharacter,
+      this.listCureStabilizeAreaTargets(current),
+    );
+    const characterTargets = this.listCureTargets(current).filter(
+      ({ participantId }) =>
+        participantId !== actorId &&
+        current.session?.participants[participantId]?.kind === "character",
+    );
+    const sourceEntries = await Promise.all(
+      this.listCureTargets(current)
+        .filter(
+          ({ participantId }) =>
+            current.session?.participants[participantId]?.kind === "character",
+        )
+        .map(async ({ participantId }) => {
+          try {
+            return [
+              participantId,
+              await this.loadEncounterCharacter(current, participantId),
+            ] as const;
+          } catch {
+            return null;
+          }
+        }),
+    );
+    const afflictionRecovery = listCharacterCureAfflictionRecoveryOptions(
+      actorCharacter,
+      session,
+      characterTargets,
+      Object.fromEntries(
+        sourceEntries.filter(
+          (entry): entry is readonly [string, CharacterDocument] =>
+            entry !== null,
+        ),
+      ),
+    );
+    const resurrection = listCharacterCureResurrectionOptions(
+      actorCharacter,
+      session,
+      characterTargets,
+    );
+    const distance = listCharacterCureAtDistanceOptions(
+      actorCharacter,
+      this.listCombatTargets(current, actorId).filter(
+        ({ participantId }) =>
+          current.session?.participants[participantId]?.kind === "character",
+      ),
+    );
+    const perception = listCharacterCureAtPerceptionOptions(
+      actorCharacter,
+      this.listCombatTargets(current, actorId).filter(
+        ({ participantId }) =>
+          current.session?.participants[participantId]?.kind === "character",
+      ),
+    );
+    const restorative = listCharacterCureRestorativeOptions(
+      actorCharacter,
+      this.listCureRestorativeTargets(current),
+    );
+    const persistentRestorative = listCharacterCureRestorativePersistentOptions(
+      actorCharacter,
+      this.listCureRestorativeTargets(current),
+    );
+
+    return {
+      actorId,
+      cures: options.cures,
+      empatheticCures: empathetic.empatheticCures,
+      energizingCures: energizing.energizingCures,
+      diseasePoisonCures: diseasePoison.diseasePoisonCures,
+      diseasePoisonAreaCures: diseasePoisonArea.diseasePoisonAreaCures,
+      areaCures: area.areaCures,
+      stabilizeAreaCures: stabilizeArea.stabilizeAreaCures,
+      afflictionRecoveryCures: afflictionRecovery,
+      resurrections: resurrection.resurrections,
+      distanceCures: distance.distanceCures,
+      perceptionCures: perception.perceptionCures,
+      stabilizations: listCharacterCureStabilizeOptions(
+        actorCharacter,
+        this.listCureStabilizeTargets(current),
+      ).stabilizations,
+      restorations: restorative.restorations,
+      persistentRestorations: persistentRestorative.restorations,
+      targets: options.targets,
+      empatheticTargets: empathetic.targets,
+      energizingTargets: energizing.targets,
+      diseasePoisonTargets: diseasePoison.targets,
+      diseasePoisonAreaTargets: diseasePoisonArea.targets,
+      areaTargets: area.targets,
+      stabilizeAreaTargets: stabilizeArea.stabilizeAreaTargets,
+      distanceTargets: distance.targets,
+      perceptionTargets: perception.targets,
+      stabilizationTargets: this.listCureStabilizeTargets(current),
+      resurrectionTargets: resurrection.targets,
+    };
+  }
+
+  async executeCure(
+    encounterId: string,
+    input: ExecuteEncounterCureInput,
+  ): Promise<EncounterCureExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+
+    if (input.mode === "resurrection") {
+      if (
+        !Number.isInteger(input.minutesSinceDeath) ||
+        input.minutesSinceDeath < 0
+      ) {
+        throw new Error(
+          "os minutos desde a morte devem ser um inteiro não negativo",
+        );
+      }
+      const [actorCharacter, targetCharacter] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, input.targetId),
+      ]);
+      const result = executeCharacterCureResurrection(current.state, session, {
+        actorId,
+        targetId: input.targetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        minutesSinceDeath: input.minutesSinceDeath,
+        actorCharacter,
+        targetCharacter,
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if (input.mode === "affliction-recovery") {
+      const targetId = input.targetId.trim();
+      const sourceParticipantId = input.afflictionSourceParticipantId.trim();
+      const afflictionPowerId = input.afflictionPowerId.trim();
+      const afflictionEffectId = input.afflictionEffectId.trim();
+      if (
+        !targetId ||
+        !sourceParticipantId ||
+        !afflictionPowerId ||
+        !afflictionEffectId
+      ) {
+        throw new Error("a recuperação de Aflição é inválida");
+      }
+      const [actorCharacter, targetCharacter, afflictionSourceCharacter] =
+        await Promise.all([
+          this.loadEncounterCharacter(current, actorId),
+          this.loadEncounterCharacter(current, targetId),
+          this.loadEncounterCharacter(current, sourceParticipantId),
+        ]);
+      const result = executeCharacterCureAfflictionRecovery(
+        current.state,
+        session,
+        {
+          actorId,
+          targetId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          afflictionSourceParticipantId: sourceParticipantId,
+          afflictionPowerId,
+          afflictionEffectId,
+          actorCharacter,
+          targetCharacter,
+          afflictionSourceCharacter,
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if (input.mode === "area") {
+      if (
+        !Array.isArray(input.targetIds) ||
+        input.targetIds.length === 0 ||
+        input.targetIds.some(
+          (targetId) => typeof targetId !== "string" || !targetId.trim(),
+        )
+      ) {
+        throw new Error("os alvos da Cura em Área são inválidos");
+      }
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterCureArea(current.state, session, {
+        actorId,
+        targetIds,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if (input.mode === "disease-poison-area") {
+      if (
+        !Array.isArray(input.targetIds) ||
+        input.targetIds.length === 0 ||
+        input.targetIds.some(
+          (targetId) => typeof targetId !== "string" || !targetId.trim(),
+        )
+      ) {
+        throw new Error("os alvos da Cura em Área são inválidos");
+      }
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterCureDiseasePoisonArea(
+        current.state,
+        session,
+        {
+          actorId,
+          targetIds,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntries),
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if (input.mode === "stabilize-area") {
+      if (
+        !Array.isArray(input.targetIds) ||
+        input.targetIds.length === 0 ||
+        input.targetIds.some(
+          (targetId) => typeof targetId !== "string" || !targetId.trim(),
+        )
+      ) {
+        throw new Error("os alvos de Estabilizar em Área são inválidos");
+      }
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterCureStabilizeArea(current.state, session, {
+        actorId,
+        targetIds,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    const targetId = input.targetId.trim();
+    if (!targetId) {
+      throw new Error("o alvo de Cura é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result =
+      input.mode === "disease-poison"
+        ? executeCharacterCureDiseasePoison(current.state, session, {
+            actorId,
+            targetId,
+            powerId: input.powerId,
+            effectId: input.effectId,
+            actorCharacter,
+            targetCharacter,
+          })
+        : input.mode === "energizing"
+          ? executeCharacterCureEnergizing(current.state, session, {
+              actorId,
+              targetId,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              actorCharacter,
+              targetCharacter,
+            })
+          : input.mode === "empathetic"
+            ? executeCharacterCureEmpathetic(current.state, session, {
+                actorId,
+                targetId,
+                powerId: input.powerId,
+                effectId: input.effectId,
+                actorCharacter,
+                targetCharacter,
+              })
+            : input.mode === "at-distance"
+              ? executeCharacterCureAtDistance(current.state, session, {
+                  actorId,
+                  targetId,
+                  powerId: input.powerId,
+                  effectId: input.effectId,
+                  actorCharacter,
+                  targetCharacter,
+                })
+              : input.mode === "at-perception"
+                ? executeCharacterCureAtPerception(current.state, session, {
+                    actorId,
+                    targetId,
+                    powerId: input.powerId,
+                    effectId: input.effectId,
+                    actorCharacter,
+                    targetCharacter,
+                  })
+                : input.mode === "stabilize"
+                  ? executeCharacterCureStabilize(current.state, session, {
+                      actorId,
+                      targetId,
+                      powerId: input.powerId,
+                      effectId: input.effectId,
+                      actorCharacter,
+                    })
+                  : input.mode === "restorative"
+                    ? executeCharacterCureRestorative(current.state, session, {
+                        actorId,
+                        targetId,
+                        powerId: input.powerId,
+                        effectId: input.effectId,
+                        traitId: input.traitId ?? "",
+                        actorCharacter,
+                      })
+                    : input.mode === "restorative-persistent"
+                      ? executeCharacterCureRestorativePersistent(
+                          current.state,
+                          session,
+                          {
+                            actorId,
+                            targetId,
+                            powerId: input.powerId,
+                            effectId: input.effectId,
+                            traitId: input.traitId ?? "",
+                            actorCharacter,
+                          },
+                        )
+                      : executeCharacterCure(current.state, session, {
+                          actorId,
+                          targetId,
+                          powerId: input.powerId,
+                          effectId: input.effectId,
+                          actorCharacter,
+                        });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listNullifyAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const targets = await Promise.all(
+      this.listCombatTargets(current, actorId).map(async (target) => ({
+        ...target,
+        character: await this.loadEncounterCharacter(
+          current,
+          target.participantId,
+        ),
+      })),
+    );
+    const options = listCharacterNullifyOptions(actorCharacter, targets, {
+      allowBroad: current.adminId.trim() !== "",
+    });
+
+    return {
+      actorId,
+      attacks: options.attacks,
+      targets: options.targets,
+    };
+  }
+
+  async executeNullifyAttack(
+    encounterId: string,
+    input: ExecuteEncounterNullifyInput,
+  ): Promise<EncounterNullifyAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo de Nulificar é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const actorPower = actorCharacter.powers.find(
+      (power) => power.id === input.powerId,
+    );
+    const broadAuthorization =
+      actorPower === undefined
+        ? undefined
+        : createCharacterNullifyBroadAuthorization(
+            current.adminId,
+            actorPower,
+            input.effectId,
+            targetCharacter,
+            input.targetPowerId,
+            input.targetEffectId,
+          );
+    const result = executeCharacterNullify(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      targetPowerId: input.targetPowerId,
+      targetEffectId: input.targetEffectId,
+      actorCharacter,
+      targetCharacter,
+      ...(broadAuthorization === undefined ? {} : { broadAuthorization }),
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listNullifyAreaOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifyAreaOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const targets = await Promise.all(
+      this.listCombatTargets(current, actorId).map(async (target) => ({
+        ...target,
+        character: await this.loadEncounterCharacter(
+          current,
+          target.participantId,
+        ),
+      })),
+    );
+    const options = listCharacterNullifyAreaOptions(actorCharacter, targets);
+
+    return {
+      actorId,
+      attacks: options.attacks,
+      targets: options.targets,
+    };
+  }
+
+  async executeNullifyArea(
+    encounterId: string,
+    input: ExecuteEncounterNullifyAreaInput,
+  ): Promise<EncounterNullifyAreaExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    if (
+      !Array.isArray(input.targets) ||
+      input.targets.length === 0 ||
+      input.targets.some(
+        (target) =>
+          typeof target.targetId !== "string" ||
+          !target.targetId.trim() ||
+          typeof target.targetPowerId !== "string" ||
+          !target.targetPowerId.trim() ||
+          typeof target.targetEffectId !== "string" ||
+          !target.targetEffectId.trim(),
+      )
+    ) {
+      throw new Error("os alvos de Nulificar em Área são inválidos");
+    }
+    const targets = input.targets.map((target) => ({
+      targetId: target.targetId.trim(),
+      targetPowerId: target.targetPowerId.trim(),
+      targetEffectId: target.targetEffectId.trim(),
+    }));
+    if (
+      new Set(targets.map((target) => target.targetId)).size !== targets.length
+    ) {
+      throw new Error("os alvos de Nulificar em Área devem ser únicos");
+    }
+    if (targets.some((target) => target.targetId === actorId)) {
+      throw new Error(
+        "o participante ativo não pode ser alvo de Nulificar em Área",
+      );
+    }
+
+    const [actorCharacter, targetEntries] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      Promise.all(
+        (input.geometry
+          ? this.listCombatTargets(current, actorId).map(
+              (target) => target.participantId,
+            )
+          : targets.map((target) => target.targetId)
+        ).map(
+          async (targetId) =>
+            [
+              targetId,
+              await this.loadEncounterCharacter(current, targetId),
+            ] as const,
+        ),
+      ),
+    ]);
+    const result = executeCharacterNullifyArea(current.state, session, {
+      actorId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      targets,
+      actorCharacter,
+      targetCharacters: Object.fromEntries(targetEntries),
+      ...(input.geometry === undefined ? {} : { geometry: input.geometry }),
+      ...(input.perception === undefined
+        ? {}
+        : { perception: input.perception }),
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listNullifySimultaneousOptions(
+    encounterId: string,
+  ): Promise<EncounterNullifySimultaneousOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const targets = await Promise.all(
+      this.listCombatTargets(current, actorId).map(async (target) => ({
+        ...target,
+        character: await this.loadEncounterCharacter(
+          current,
+          target.participantId,
+        ),
+      })),
+    );
+    const options = listCharacterNullifySimultaneousOptions(
+      actorCharacter,
+      targets,
+    );
+
+    return {
+      actorId,
+      attacks: options.attacks,
+      targets: options.targets,
+    };
+  }
+
+  async executeNullifySimultaneous(
+    encounterId: string,
+    input: ExecuteEncounterNullifySimultaneousInput,
+  ): Promise<EncounterNullifySimultaneousExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo de Nulificar Simultâneo é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result = executeCharacterNullifySimultaneous(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      actorCharacter,
+      targetCharacter,
+      targetEffectIds: input.targetEffectIds,
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterAfflictionAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+
+    return {
+      actorId,
+      attacks: listCharacterAfflictionAttackOptions(actorCharacter),
+      secondaries: listCharacterAfflictionSecondaryOptions(actorCharacter),
+      multiattacks: listCharacterAfflictionMultiattackOptions(actorCharacter),
+      splits: listCharacterAfflictionSplitOptions(actorCharacter),
+      targets: this.listCombatTargets(current, actorId),
+      areaPerceptions: listCharacterAfflictionAreaOptions(actorCharacter),
+      areaTargets: this.listAfflictionAreaTargets(current),
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
+        ? 5
+        : 2,
+      ...(current.state.participants[actorId]?.powerAttackManeuver?.penalty ===
+      undefined
+        ? {}
+        : {
+            activePowerAttackPenalty:
+              current.state.participants[actorId]!.powerAttackManeuver!.penalty,
+          }),
+    };
+  }
+
+  async executeAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterAfflictionInput,
+  ): Promise<EncounterAfflictionAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+
+    if ("mode" in input && input.mode === "area-perception") {
+      const areaTargets = this.listAfflictionAreaTargets(current);
+      const targetEntries = await Promise.all(
+        areaTargets.map(
+          async (target) =>
+            [
+              target.participantId,
+              await this.loadEncounterCharacter(current, target.participantId),
+            ] as const,
+        ),
+      );
+      const actorCharacter = targetEntries.find(
+        ([participantId]) => participantId === actorId,
+      )?.[1];
+      if (!actorCharacter) {
+        throw new Error("a ficha do participante ativo não pôde ser carregada");
+      }
+      const result = executeCharacterAfflictionArea(current.state, session, {
+        actorId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        origin: input.geometry.origin,
+        perception: input.perception,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(
+          targetEntries.filter(([participantId]) => participantId !== actorId),
+        ),
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "secondary") {
+      const targetId = input.targetId.trim();
+      if (!targetId || targetId === actorId) {
+        throw new Error("o alvo da Aflição com Efeito Secundário é inválido");
+      }
+      const [actorCharacter, targetCharacter] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, targetId),
+      ]);
+      const result = executeCharacterAfflictionSecondary(
+        current.state,
+        session,
+        {
+          actorId,
+          targetId,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:secondary-affliction:${actorId}:${targetId}`,
+          actorCharacter,
+          targetCharacter,
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "split") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId) ||
+        new Set(targetIds).size !== targetIds.length
+      ) {
+        throw new Error("os alvos da Aflição Dividida são inválidos");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterAfflictionSplit(current.state, session, {
+        actorId,
+        targetIds,
+        targetRanks: input.targetRanks,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:split-affliction:${actorId}`,
+        actorCharacter,
+        targetCharacters: Object.fromEntries(targetEntries),
+        powerAttackPenalty: input.powerAttackPenalty,
+      });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    if ("mode" in input && input.mode === "multiattack") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId) ||
+        new Set(targetIds).size !== targetIds.length
+      ) {
+        throw new Error("os alvos da Aflição Multiataque são inválidos");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const result = executeCharacterAfflictionMultiattack(
+        current.state,
+        session,
+        {
+          actorId,
+          targetIds,
+          powerId: input.powerId,
+          effectId: input.effectId,
+          conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:multiattack-affliction:${actorId}`,
+          actorCharacter,
+          targetCharacters: Object.fromEntries(targetEntries),
+          powerAttackPenalty: input.powerAttackPenalty,
+        },
+      );
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo da Aflição é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result = executeCharacterAfflictionAttack(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      powerAttackPenalty: input.powerAttackPenalty,
+      conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetId}`,
+      actorCharacter,
+      targetCharacter,
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listTeamDamageAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamDamageAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const entries = await Promise.all(
+      current.state.initiativeOrder.map(async (participantId) => {
+        const participant = current.state.participants[participantId];
+        if (
+          !participant?.characterId ||
+          !current.session?.participants[participantId]
+        ) {
+          return null;
+        }
+        return [
+          participantId,
+          await this.loadEncounterCharacter(current, participantId),
+        ] as const;
+      }),
+    );
+    const characters = Object.fromEntries(
+      entries.filter(
+        (entry): entry is readonly [string, CharacterDocument] =>
+          entry !== null,
+      ),
+    );
+    const options = listCharacterTeamDamageOptions(current.state, characters);
+    return { actorId, ...options };
+  }
+
+  async executeTeamDamageAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamDamageInput,
+  ): Promise<EncounterTeamDamageAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo do Team Attack é inválido");
+    }
+
+    const targetCharacter = await this.loadEncounterCharacter(
+      current,
+      targetId,
+    );
+    const members = await Promise.all(
+      input.members.map(async (member) => ({
+        ...member,
+        character: await this.loadEncounterCharacter(
+          current,
+          member.participantId,
+        ),
+      })),
+    );
+    const result = executeCharacterTeamDamageAttack(current.state, session, {
+      targetId,
+      targetCharacter,
+      members,
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listTeamWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamWeakenAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const entries = await Promise.all(
+      current.state.initiativeOrder.map(async (participantId) => {
+        const participant = current.state.participants[participantId];
+        if (
+          !participant?.characterId ||
+          !current.session?.participants[participantId]
+        ) {
+          return null;
+        }
+        return [
+          participantId,
+          await this.loadEncounterCharacter(current, participantId),
+        ] as const;
+      }),
+    );
+    const characters = Object.fromEntries(
+      entries.filter(
+        (entry): entry is readonly [string, CharacterDocument] =>
+          entry !== null,
+      ),
+    );
+    const options = listCharacterTeamWeakenOptions(current.state, characters);
+    return { actorId, ...options };
+  }
+
+  async executeTeamWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamWeakenInput,
+  ): Promise<EncounterTeamWeakenAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo do Team Attack é inválido");
+    }
+
+    const targetCharacter = await this.loadEncounterCharacter(
+      current,
+      targetId,
+    );
+    const members = await Promise.all(
+      input.members.map(async (member) => ({
+        ...member,
+        character: await this.loadEncounterCharacter(
+          current,
+          member.participantId,
+        ),
+      })),
+    );
+    const result = executeCharacterTeamWeakenAttack(current.state, session, {
+      targetId,
+      targetCharacter,
+      members,
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listTeamAfflictionAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterTeamAfflictionAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const entries = await Promise.all(
+      current.state.initiativeOrder.map(async (participantId) => {
+        const participant = current.state.participants[participantId];
+        if (
+          !participant?.characterId ||
+          !current.session?.participants[participantId]
+        ) {
+          return null;
+        }
+        return [
+          participantId,
+          await this.loadEncounterCharacter(current, participantId),
+        ] as const;
+      }),
+    );
+    const characters = Object.fromEntries(
+      entries.filter(
+        (entry): entry is readonly [string, CharacterDocument] =>
+          entry !== null,
+      ),
+    );
+    const options = listCharacterTeamAfflictionOptions(
+      current.state,
+      characters,
+    );
+    return { actorId, ...options };
+  }
+
+  async executeTeamAfflictionAttack(
+    encounterId: string,
+    input: ExecuteEncounterTeamAfflictionInput,
+  ): Promise<EncounterTeamAfflictionAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo do Team Attack é inválido");
+    }
+
+    const targetCharacter = await this.loadEncounterCharacter(
+      current,
+      targetId,
+    );
+    const members = await Promise.all(
+      input.members.map(async (member) => ({
+        ...member,
+        character: await this.loadEncounterCharacter(
+          current,
+          member.participantId,
+        ),
+      })),
+    );
+    const result = executeCharacterTeamAfflictionAttack(
+      current.state,
+      session,
+      {
+        targetId,
+        conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:team-affliction:${actorId}:${targetId}`,
+        targetCharacter,
+        members,
+      },
+    );
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listWeakenAttackOptions(
+    encounterId: string,
+  ): Promise<EncounterWeakenAttackOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId } = this.getCombatActor(current);
+    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+
+    return {
+      actorId,
+      attacks: listCharacterWeakenAttackOptions(actorCharacter),
+      multiattacks: listCharacterWeakenMultiattackOptions(actorCharacter),
+      splits: listCharacterWeakenSplitOptions(actorCharacter),
+      targets: this.listCombatTargets(current, actorId),
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
+        ? 5
+        : 2,
+      activePowerAttackPenalty:
+        current.state.participants[actorId]?.powerAttackManeuver?.penalty,
+    };
+  }
+
+  async executeWeakenAttack(
+    encounterId: string,
+    input: ExecuteEncounterWeakenInput,
+  ): Promise<EncounterWeakenAttackExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    const { actorId, session } = this.getCombatActor(current);
+
+    if (input.mode === "multiattack" || input.mode === "split") {
+      const targetIds = input.targetIds.map((targetId) => targetId.trim());
+      if (
+        targetIds.length < 2 ||
+        targetIds.some((targetId) => !targetId || targetId === actorId) ||
+        new Set(targetIds).size !== targetIds.length
+      ) {
+        throw new Error("os alvos múltiplos do Enfraquecer são inválidos");
+      }
+      const [actorCharacter, targetEntries] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        Promise.all(
+          targetIds.map(
+            async (targetId) =>
+              [
+                targetId,
+                await this.loadEncounterCharacter(current, targetId),
+              ] as const,
+          ),
+        ),
+      ]);
+      const targetCharacters = Object.fromEntries(targetEntries);
+      const result =
+        input.mode === "multiattack"
+          ? executeCharacterWeakenMultiattack(current.state, session, {
+              actorId,
+              targetIds,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
+              actorCharacter,
+              targetCharacters,
+            })
+          : executeCharacterWeakenSplit(current.state, session, {
+              actorId,
+              targetIds,
+              targetRanks: input.targetRanks,
+              powerId: input.powerId,
+              effectId: input.effectId,
+              powerAttackPenalty: input.powerAttackPenalty,
+              actorCharacter,
+              targetCharacters,
+            });
+
+      const updated: EncounterDocument = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated), summary: clone(result.summary) };
+    }
+
+    const targetId = input.targetId.trim();
+    if (!targetId || targetId === actorId) {
+      throw new Error("o alvo do Enfraquecer é inválido");
+    }
+
+    const [actorCharacter, targetCharacter] = await Promise.all([
+      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, targetId),
+    ]);
+    const result = executeCharacterWeakenAttack(current.state, session, {
+      actorId,
+      targetId,
+      powerId: input.powerId,
+      effectId: input.effectId,
+      powerAttackPenalty: input.powerAttackPenalty,
+      actorCharacter,
+      targetCharacter,
+    });
+
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(result.summary) };
+  }
+
+  async listAvailableCharacters(
+    userId: string,
+  ): Promise<EncounterCharacterOption[]> {
+    if (!this.isAdministrator) {
+      throw new Error(
+        "somente um administrador pode consultar fichas do encontro",
+      );
+    }
+    if (!userId.trim()) {
+      throw new Error("usuário do participante é obrigatório");
+    }
+
+    const repository = new LocalCharacterRepository(userId);
+    const [characters, folders] = await Promise.all([
+      repository.listCharacters(),
+      repository.listFolders(),
+    ]);
+    const eligibleCharacters = characters.filter((character) =>
+      this.canUseCharacter(userId, character, folders),
+    );
+    const campaignRepository = new LocalCampaignRepository(this.userId);
+    const options = await Promise.all(
+      eligibleCharacters.map(async (character) => ({
+        id: character.id,
+        userId,
+        label: getEncounterCharacterLabel(character),
+        vehicles: [
+          ...getEncounterVehicleOptions(character),
+          ...(await campaignRepository.listEncounterVehicleOptions(
+            userId,
+            character.id,
+          )),
+        ],
+      })),
+    );
+    return options.sort((left, right) =>
+      left.label.localeCompare(right.label, "pt-BR"),
+    );
+  }
+
+  onAvailableEncounters(
+    callback: (encounters: EncounterDocument[]) => void,
+    _onError?: (error: Error) => void,
+  ): EncounterUnsubscribe {
+    const listener: EncounterListener = {
+      userId: this.userId,
+      isAdministrator: this.isAdministrator,
+      callback,
+    };
+    listeners.add(listener);
+    queueMicrotask(() => {
+      if (listeners.has(listener)) emit();
+    });
+    return () => listeners.delete(listener);
+  }
+
+  async applyEvent(
+    encounterId: string,
+    event: EncounterEventCommand,
+  ): Promise<EncounterDocument> {
+    const result = await this.applyEventWithResult(encounterId, event);
+    return result.check === undefined
+      ? result.encounter
+      : { ...result.encounter, standUpCheck: result.check };
+  }
+
+  private async applyEventWithResult(
+    encounterId: string,
+    event: EncounterEventCommand,
+  ): Promise<EncounterStandUpExecution> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+
+    const actorId = this.userId;
+    assertEncounterEventAuthorized({
+      actorId,
+      isAdministrator: this.isAdministrator,
+      adminId: current.adminId,
+      participantUserIds: current.participantUserIds,
+      state: current.state,
+      event,
+    });
+
+    const heroPointRecovery =
+      event.type === "recover-hero-point"
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            return executeHeroPointRecovery(current.session, {
+              participantId: event.participantId,
+              conditionInstanceId: event.conditionInstanceId,
+            });
+          })()
+        : null;
+
+    const seizeInitiativeExecution =
+      event.type === "seize-initiative"
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            return executeSeizeInitiative(current.state, current.session, {
+              participantId: event.participantId,
+            });
+          })()
+        : null;
+
+    const standUpExecution =
+      event.type === "stand-up"
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            const roll =
+              event.method === "acrobatics"
+                ? Math.floor(Math.random() * 20) + 1
+                : undefined;
+            return executeStandUp(
+              current.state,
+              current.session,
+              {
+                participantId: event.participantId,
+                method: event.method,
+              },
+              roll === undefined ? undefined : () => roll,
+            );
+          })()
+        : null;
+    if (standUpExecution?.check?.outcome === "failure") {
+      return {
+        encounter: clone(current),
+        check: standUpExecution.check,
+      };
+    }
+
+    const vehicleDeployment =
+      event.type === "deploy-alternate-vehicle"
+        ? (() => {
+            if (current.session === undefined) {
+              throw new Error(
+                "este encontro não possui estado de combate persistido",
+              );
+            }
+            return executeAlternateVehicleDeployment(
+              current.state,
+              current.session,
+              event,
+            );
+          })()
+        : null;
+    const sessionEvent = isEncounterSessionEvent(event) ? event : null;
+    const encounterEvent: EncounterEvent | null =
+      sessionEvent === null &&
+      vehicleDeployment === null &&
+      heroPointRecovery === null &&
+      seizeInitiativeExecution === null &&
+      standUpExecution === null
+        ? (event as EncounterEvent)
+        : null;
+    const sourceSession =
+      vehicleDeployment !== null
+        ? vehicleDeployment.session
+        : heroPointRecovery !== null
+          ? heroPointRecovery.session
+          : seizeInitiativeExecution !== null
+            ? seizeInitiativeExecution.session
+            : standUpExecution !== null
+              ? standUpExecution.session
+              : sessionEvent !== null
+                ? (() => {
+                    if (current.session === undefined) {
+                      throw new Error(
+                        "este encontro não possui estado de combate persistido",
+                      );
+                    }
+                    return applySessionEvent(current.session, sessionEvent)
+                      .state;
+                  })()
+                : undefined;
+
+    const advanced =
+      event.type === "advance-turn" && current.session !== undefined
+        ? advanceEncounterTurn(current.state, current.session)
+        : undefined;
+    const started =
+      event.type === "start-encounter"
+        ? startEncounterStateWithInitiative(current.state)
+        : undefined;
+    const nextState =
+      vehicleDeployment !== null
+        ? vehicleDeployment.encounter
+        : seizeInitiativeExecution !== null
+          ? seizeInitiativeExecution.encounter
+          : standUpExecution !== null
+            ? standUpExecution.encounter
+            : heroPointRecovery !== null || sessionEvent !== null
+              ? current.state
+              : (advanced?.encounter ??
+                started?.state ??
+                applyEncounterEvent(
+                  current.state,
+                  encounterEvent!,
+                  current.session,
+                ).state);
+    const sessionUpdate =
+      sourceSession !== undefined
+        ? { session: sourceSession }
+        : advanced === undefined
+          ? {}
+          : { session: advanced.session };
+    const updated: EncounterDocument = {
+      ...current,
+      state: nextState,
+      ...sessionUpdate,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return {
+      encounter: clone(updated),
+      ...(standUpExecution?.check === undefined
+        ? {}
+        : { check: standUpExecution.check }),
+    };
+  }
+
+  async listComplicationOptions(
+    encounterId: string,
+  ): Promise<EncounterComplicationOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    this.assertComplicationAdministrator(current);
+    if (current.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (!current.session) {
+      throw new Error("este encontro não possui estado de combate persistido");
+    }
+    return { targets: clone(await this.getComplicationTargets(current)) };
+  }
+
+  async executeComplication(
+    encounterId: string,
+    input: ExecuteEncounterComplicationInput,
+  ): Promise<EncounterComplicationExecution> {
+    const occurrenceId = input.occurrenceId.trim();
+    const participantId = input.participantId.trim();
+    const complicationId = input.complicationId.trim();
+    const description = input.description.trim();
+    if (!occurrenceId) throw new Error("o id da ocorrência é obrigatório");
+    if (!participantId)
+      throw new Error("o participante da complicação é obrigatório");
+    if (!complicationId) throw new Error("a complicação é obrigatória");
+    if (!description)
+      throw new Error("a descrição da ocorrência é obrigatória");
+
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    this.assertComplicationAdministrator(current);
+    if (current.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (!current.session) {
+      throw new Error("este encontro não possui estado de combate persistido");
+    }
+
+    const existing = current.session.complicationOccurrences?.find(
+      (occurrence) => occurrence.id === occurrenceId,
+    );
+    if (existing !== undefined) {
+      if (
+        existing.sceneId !== encounterId ||
+        existing.participantId !== participantId ||
+        existing.complicationId !== complicationId ||
+        existing.description !== description
+      ) {
+        throw new Error("complication occurrence id conflicts");
+      }
+      return {
+        encounter: clone(current),
+        occurrence: clone(existing),
+        duplicate: true,
+      };
+    }
+
+    const participant = current.state.participants[participantId];
+    const sessionParticipant = current.session.participants[participantId];
+    if (!participant?.characterId || participant.kind === "object") {
+      throw new Error("o alvo da complicação deve ser um personagem");
+    }
+    if (!sessionParticipant || sessionParticipant.kind === "object") {
+      throw new Error("o alvo da complicação não possui estado de personagem");
+    }
+    const character = await this.loadEncounterCharacter(current, participantId);
+    const complication = (character.identity.complications ?? []).find(
+      (candidate) => candidate.id.trim() === complicationId,
+    );
+    if (!complication) {
+      throw new Error("a complicação não foi encontrada na ficha vinculada");
+    }
+    if (!complication.name.trim() || !complication.description.trim()) {
+      throw new Error("a definição da complicação vinculada é inválida");
+    }
+
+    const result = recordEncounterComplication(current.session, {
+      sceneId: encounterId,
+      occurrenceId,
+      participantId,
+      complicationId,
+      complicationName: complication.name.trim(),
+      complicationDescription: complication.description.trim(),
+      description,
+    });
+    if (!result.changed) {
+      return {
+        encounter: clone(current),
+        occurrence: clone(result.occurrence),
+        duplicate: true,
+      };
+    }
+
+    const updated: EncounterDocument = {
+      ...current,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return {
+      encounter: clone(updated),
+      occurrence: clone(result.occurrence),
+      duplicate: false,
+    };
+  }
+
+  async listNaturalDamageRecoveryOptions(
+    encounterId: string,
+  ): Promise<EncounterNaturalDamageRecoveryOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    this.assertNaturalDamageRecoveryAdministrator(current);
+    if (current.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (!current.session) {
+      throw new Error("este encontro não possui estado de combate persistido");
+    }
+    return { targets: clone(this.getNaturalDamageRecoveryTargets(current)) };
+  }
+
+  async executeNaturalDamageRecovery(
+    encounterId: string,
+    input: ExecuteEncounterNaturalDamageRecoveryInput,
+  ): Promise<EncounterNaturalDamageRecoveryExecution> {
+    const targetId = input.targetId.trim();
+    const idempotencyKey = input.idempotencyKey.trim();
+    if (!targetId) throw new Error("o alvo da recuperação é obrigatório");
+    if (!idempotencyKey) {
+      throw new Error("a chave de idempotência é obrigatória");
+    }
+
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    this.assertNaturalDamageRecoveryAdministrator(current);
+    if (current.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (!current.session) {
+      throw new Error("este encontro não possui estado de combate persistido");
+    }
+
+    const ledger = current.naturalDamageRecoveryLedger ?? {};
+    if (Object.prototype.hasOwnProperty.call(ledger, idempotencyKey)) {
+      const previous = ledger[idempotencyKey];
+      if (previous === undefined) {
+        throw new Error("o registro de idempotência da recuperação é inválido");
+      }
+      return { encounter: clone(current), summary: clone(previous) };
+    }
+
+    const participant = current.state.participants[targetId];
+    const sessionParticipant = current.session.participants[targetId];
+    if (!participant?.characterId) {
+      throw new Error("o alvo não possui uma ficha vinculada");
+    }
+    if (!sessionParticipant) {
+      throw new Error("o alvo não possui estado de sessão");
+    }
+    if (sessionParticipant.kind === "object") {
+      throw new Error("objetos não recuperam Dano naturalmente");
+    }
+    if (sessionParticipant.noStamina === true) {
+      throw new Error("Constructs não recuperam Dano naturalmente");
+    }
+
+    const result = recoverNaturalDamage(current.session, targetId);
+    if (result.step.kind === "ineligible") {
+      throw new Error(
+        result.step.reason === "morto"
+          ? "um alvo morto não recupera Dano naturalmente"
+          : result.step.reason === "moribundo"
+            ? "um alvo moribundo não recupera Dano naturalmente"
+            : result.step.reason === "construct"
+              ? "Constructs não recuperam Dano naturalmente"
+              : "objetos não recuperam Dano naturalmente",
+      );
+    }
+
+    const nextSession = result.state;
+    const nextSessionParticipant = nextSession.participants[targetId];
+    if (!nextSessionParticipant) {
+      throw new Error("o alvo não possui estado de sessão");
+    }
+    const summary: EncounterNaturalDamageRecoverySummary = {
+      participantId: targetId,
+      label: participant.label,
+      step: result.step,
+      damage: nextSessionParticipant.damage,
+      damageResistancePenalty: getDamageResistancePenalty(
+        nextSessionParticipant,
+      ),
+      conditions: nextSessionParticipant.conditions.map(
+        (condition) => condition.label,
+      ),
+    };
+    const updated: EncounterDocument = {
+      ...current,
+      ...(result.changed ? { session: nextSession } : {}),
+      naturalDamageRecoveryLedger: {
+        ...ledger,
+        [idempotencyKey]: summary,
+      },
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return { encounter: clone(updated), summary: clone(summary) };
+  }
+}
+
+export function resetLocalEncounterRepositoryForTests(): void {
+  const persisted = canUseStorage() ? localStorage.getItem(STORAGE_KEY) : null;
+  const matchesMemory =
+    persisted === JSON.stringify([...encountersById.values()]);
+  const hasActivePowerAttack = [...encountersById.values()].some((document) =>
+    Object.values(document.state.participants).some(
+      (participant) => participant.powerAttackManeuver !== undefined,
+    ),
+  );
+  // Preserve test-authored snapshots used to simulate a storage reload, including
+  // snapshots containing a turn-scoped Power Attack posture.
+  encountersById.clear();
+  listeners.clear();
+  storageLoaded = false;
+  if (
+    canUseStorage() &&
+    (persisted === null || (matchesMemory && !hasActivePowerAttack))
+  ) {
+    localStorage.removeItem(STORAGE_KEY);
+  }
+}

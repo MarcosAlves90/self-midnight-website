@@ -1,0 +1,238 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-spatial-position/",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-spatial-position/",
+      "src/modules/encounter-state/domain/encounter-state.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/services/repository/encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Persist and administer optional two-dimensional encounter coordinates in integer feet as the observable spatial foundation for later canonical Area geometry.",
+    "requirements": [
+      {
+        "id": "REQ-SPATIAL-POSITION-DOMAIN",
+        "statement": "Encounter participants may carry an optional position with safe integer x and y coordinates measured in feet. The set-position event validates participant identity and coordinates, supports clearing with null, preserves all unrelated state, and does not consume an action or change turn state."
+      },
+      {
+        "id": "REQ-SPATIAL-POSITION-AUTHORIZATION",
+        "statement": "Position changes are configuration events authorized only for encounter administrators. Non-administrator participants cannot move or clear another participant's position through the event boundary."
+      },
+      {
+        "id": "REQ-SPATIAL-POSITION-REMOTE-BOUNDARY",
+        "statement": "The authenticated event API accepts only the set-position event with participantId and either null or an object containing exactly safe integer x and y fields; domain validation remains authoritative for membership and state application."
+      },
+      {
+        "id": "REQ-SPATIAL-POSITION-UI",
+        "statement": "The live encounter console displays each participant's current coordinates and gives administrators accessible coordinate inputs with save and clear actions. Existing local and Firebase repositories continue to use the shared event boundary without a second persistence path."
+      },
+      {
+        "id": "REQ-SPATIAL-POSITION-COMPATIBILITY",
+        "statement": "Legacy encounters and participants without positions remain valid and retain their existing behavior. This slice does not alter Area target selection, power checks, distance calculation, range, shape, Dodge, cover, concealment, line of effect, or character documents."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-SPATIAL-POSITION-DOMAIN",
+        "statement": "Domain tests prove setting, clearing, cloning, safe-integer validation, unknown-participant rejection, and immutability of unrelated encounter state.",
+        "requirements": [
+          "REQ-SPATIAL-POSITION-DOMAIN",
+          "REQ-SPATIAL-POSITION-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SPATIAL-POSITION-BOUNDARY",
+        "statement": "Event-policy, parser, and repository tests prove administrator-only authorization, strict coordinate input parsing, local persistence/version updates, and rejection before state mutation for malformed or unauthorized input.",
+        "requirements": [
+          "REQ-SPATIAL-POSITION-AUTHORIZATION",
+          "REQ-SPATIAL-POSITION-REMOTE-BOUNDARY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SPATIAL-POSITION-UI",
+        "statement": "UI tests prove readable coordinate output, editable administrator controls, save and clear event payloads, disabled synchronization state, and explicit legacy empty-position state.",
+        "requirements": [
+          "REQ-SPATIAL-POSITION-UI",
+          "REQ-SPATIAL-POSITION-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SPATIAL-POSITION-VALUE",
+        "statement": "A persisted position is absent or contains only finite safe integers x and y; NaN, infinity, fractions, unsafe integers, and partial coordinates are invalid."
+      },
+      {
+        "id": "INV-SPATIAL-POSITION-STATE",
+        "statement": "Setting or clearing a position changes only the addressed participant's spatial projection, encounter version and timestamp at the repository boundary; action budgets, initiative, active participant and session state remain unchanged."
+      },
+      {
+        "id": "INV-SPATIAL-POSITION-AUTH",
+        "statement": "Only an authenticated administrator may submit a position event; the domain still rejects an unknown participant regardless of caller."
+      },
+      {
+        "id": "INV-SPATIAL-POSITION-UNITLESS-RULES",
+        "statement": "Coordinates are stored in feet for later distance/range work, but no current operation infers geometry or rule outcomes from them."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-SPATIAL-POSITION-FORGED",
+        "statement": "A client must not add arbitrary coordinate fields, change another event type into a position event, submit malformed coordinates, or bypass administrator authorization."
+      },
+      {
+        "id": "FORBID-SPATIAL-POSITION-LEGACY",
+        "statement": "Loading or applying an existing encounter without positions must not invent default coordinates or invalidate the legacy participant shape."
+      },
+      {
+        "id": "FORBID-SPATIAL-POSITION-RULE-CLAIM",
+        "statement": "This change must not claim to resolve Burst, Cloud, Cone, Cylinder, Line, Shapeable, Perception, Close, range, distance, Dodge, cover, concealment, or line-of-effect semantics."
+      },
+      {
+        "id": "FORBID-SPATIAL-POSITION-MUTATION",
+        "statement": "Position management must not mutate character sheets, powers, effects, action budgets, initiative, or session conditions."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-SPATIAL-POSITION-EVENT",
+        "statement": "An authenticated administrator submits participantId and either position null or position with x and y safe integers."
+      },
+      {
+        "id": "IN-SPATIAL-POSITION-LEGACY",
+        "statement": "An encounter state may omit participant positions because persisted legacy encounters predate the spatial projection."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-SPATIAL-POSITION-STATE",
+        "statement": "The encounter projection exposes optional participant positions for all clients and preserves absence for participants that have not been placed."
+      },
+      {
+        "id": "OUT-SPATIAL-POSITION-UI",
+        "statement": "The live console reports coordinates in feet or an explicit not-defined state, with administrator save and clear controls."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-SPATIAL-POSITION-INPUT",
+        "statement": "Malformed, partial, non-integer, non-finite, unsafe, extra-field, or unknown-participant position input fails before state mutation."
+      },
+      {
+        "id": "FAIL-SPATIAL-POSITION-AUTH",
+        "statement": "Unauthenticated or non-administrator position changes fail with the existing controlled authorization response and do not update the encounter."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "7f57e50d863ec56c08764211867ac15427485298",
+    "base_tree": "f8f179282efe1113c0129fdd6520dc8943fe6628",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "213b6e3462952ef66163e81c49a199aee2a566b10364ff3f99fa8a3218545b26"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/encounter-state.test.ts src/modules/encounter-state/application/encounter-event-policy.test.ts src/app/api/encounters/encounter-api.test.ts src/services/repository/encounter-repo.test.ts src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-state/domain/types.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('interface EncounterPosition') \u0026\u0026 s.includes('type: \"set-position\"')) process.exit(0); console.error('ENCOUNTER_SPATIAL_POSITION_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_SPATIAL_POSITION_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

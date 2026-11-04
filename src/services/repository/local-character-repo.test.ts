@@ -34,6 +34,7 @@ function characterData(userId: string): CharacterData {
     attributes: [],
     skills: [],
     powers: [],
+    advantages: [],
     status: { powerLevel: 10, extraPoints: 0 },
     customDescriptors: [],
   };
@@ -136,6 +137,35 @@ const importPlan: CharacterImportPlan = {
 };
 
 describe("LazyCharacterRepository local mode", () => {
+  it("hydrates imported documents missing advantages without losing existing fields", async () => {
+    const plan = structuredClone(importPlan);
+    delete (plan.characters[0].data as unknown as Record<string, unknown>).advantages;
+    const repository = new LocalCharacterRepository(`incomplete-import-${Date.now()}`);
+
+    const result = await repository.importCharacterPack(plan);
+    const character = await repository.getCharacter(result.characterIds[0]);
+
+    expect(character?.advantages).toEqual([]);
+    expect(character?.identity.heroName).toBe("A");
+    expect(character?.powers).toHaveLength(1);
+  });
+
+  it("hydrates a new legacy-shaped document with empty advantages through editing", async () => {
+    const repository = new LocalCharacterRepository("legacy-user");
+    const legacyData = characterData(repository.userId) as unknown as CharacterData;
+    delete (legacyData as unknown as Record<string, unknown>).advantages;
+
+    const characterId = await repository.saveCharacter(legacyData);
+    expect((await repository.getCharacter(characterId))?.advantages).toEqual([]);
+
+    const update = await repository.updateCharacter(characterId, {
+      identity: { ...legacyData.identity, name: "Editado" },
+    });
+
+    expect(update).toEqual({ success: true, newVersion: 2 });
+    expect((await repository.getCharacter(characterId))?.advantages).toEqual([]);
+  });
+
   it("omits absent alternatives with the same import projection as Firebase", async () => {
     const plan = structuredClone(importPlan);
     delete (plan.characters[0].data.powers[0] as Power).alternatives;

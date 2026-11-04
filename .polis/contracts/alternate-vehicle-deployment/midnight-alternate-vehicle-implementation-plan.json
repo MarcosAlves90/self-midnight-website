@@ -1,0 +1,523 @@
+{
+  "schema_version": 1,
+  "change_contract_sha256": "f9f775f93a63e778f6c604902a9d9ba4aa78a66f348b2a5a2cfdaf91b995b1b0",
+  "git_object_format": "sha1",
+  "base_commit": "f0970735fdc03271be907b78e34db87c675b95f2",
+  "base_tree": "4b13fe01d6edaca1c7bce110dba768c1912e74af",
+  "strategy": "red_green",
+  "steps": [
+    {
+      "id": "PLAN-001",
+      "kind": "test",
+      "objective": "Add or update tests for AC-DOMAIN-INVENTORY",
+      "requirements": [
+        "REQ-CANONICAL-EQUIPMENT-COST",
+        "REQ-ALTERNATE-VALIDATION"
+      ],
+      "acceptance_criteria": [
+        "AC-DOMAIN-INVENTORY"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ]
+    },
+    {
+      "id": "PLAN-002",
+      "kind": "test",
+      "objective": "Add or update tests for AC-ENCOUNTER",
+      "requirements": [
+        "REQ-SESSION-SNAPSHOT",
+        "REQ-DEPLOY-ALTERNATE",
+        "REQ-SHARED-PARTICIPANT"
+      ],
+      "acceptance_criteria": [
+        "AC-ENCOUNTER"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-001"
+      ]
+    },
+    {
+      "id": "PLAN-003",
+      "kind": "test",
+      "objective": "Add or update tests for AC-REMOTE-BOUNDARY",
+      "requirements": [
+        "REQ-ATOMIC-SERVER-STATE",
+        "REQ-DEPLOY-ALTERNATE"
+      ],
+      "acceptance_criteria": [
+        "AC-REMOTE-BOUNDARY"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-002"
+      ]
+    },
+    {
+      "id": "PLAN-004",
+      "kind": "test",
+      "objective": "Add or update tests for AC-LIVE-UI",
+      "requirements": [
+        "REQ-INTERFACE",
+        "REQ-ATOMIC-SERVER-STATE"
+      ],
+      "acceptance_criteria": [
+        "AC-LIVE-UI"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-003"
+      ]
+    },
+    {
+      "id": "PLAN-005",
+      "kind": "test",
+      "objective": "Add or update tests for AC-POLIS-GATES",
+      "requirements": [
+        "REQ-CANONICAL-EQUIPMENT-COST",
+        "REQ-ATOMIC-SERVER-STATE",
+        "REQ-INTERFACE"
+      ],
+      "acceptance_criteria": [
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-004"
+      ]
+    },
+    {
+      "id": "PLAN-006",
+      "kind": "proof",
+      "objective": "Capture the contract's Red regression proof",
+      "depends_on": [
+        "PLAN-005"
+      ],
+      "contract_proofs": [
+        "regression"
+      ]
+    },
+    {
+      "id": "PLAN-007",
+      "kind": "implementation",
+      "objective": "Implement REQ-CANONICAL-EQUIPMENT-COST",
+      "requirements": [
+        "REQ-CANONICAL-EQUIPMENT-COST"
+      ],
+      "acceptance_criteria": [
+        "AC-DOMAIN-INVENTORY",
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/types.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/modules/character-assets/index.ts",
+        "src/components/pages/inventory/inventory-form.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.tsx",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.tsx",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-006"
+      ]
+    },
+    {
+      "id": "PLAN-008",
+      "kind": "implementation",
+      "objective": "Implement REQ-ALTERNATE-VALIDATION",
+      "requirements": [
+        "REQ-ALTERNATE-VALIDATION"
+      ],
+      "acceptance_criteria": [
+        "AC-DOMAIN-INVENTORY"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/types.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/modules/character-assets/index.ts",
+        "src/components/pages/inventory/inventory-form.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.tsx",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.tsx",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-007"
+      ]
+    },
+    {
+      "id": "PLAN-009",
+      "kind": "implementation",
+      "objective": "Implement REQ-SESSION-SNAPSHOT",
+      "requirements": [
+        "REQ-SESSION-SNAPSHOT"
+      ],
+      "acceptance_criteria": [
+        "AC-ENCOUNTER"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/types.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/modules/character-assets/index.ts",
+        "src/components/pages/inventory/inventory-form.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.tsx",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.tsx",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-008"
+      ]
+    },
+    {
+      "id": "PLAN-010",
+      "kind": "implementation",
+      "objective": "Implement REQ-DEPLOY-ALTERNATE",
+      "requirements": [
+        "REQ-DEPLOY-ALTERNATE"
+      ],
+      "acceptance_criteria": [
+        "AC-ENCOUNTER",
+        "AC-REMOTE-BOUNDARY"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/types.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/modules/character-assets/index.ts",
+        "src/components/pages/inventory/inventory-form.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.tsx",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.tsx",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-009"
+      ]
+    },
+    {
+      "id": "PLAN-011",
+      "kind": "implementation",
+      "objective": "Implement REQ-ATOMIC-SERVER-STATE",
+      "requirements": [
+        "REQ-ATOMIC-SERVER-STATE"
+      ],
+      "acceptance_criteria": [
+        "AC-REMOTE-BOUNDARY",
+        "AC-LIVE-UI",
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/types.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/modules/character-assets/index.ts",
+        "src/components/pages/inventory/inventory-form.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.tsx",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.tsx",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-010"
+      ]
+    },
+    {
+      "id": "PLAN-012",
+      "kind": "implementation",
+      "objective": "Implement REQ-SHARED-PARTICIPANT",
+      "requirements": [
+        "REQ-SHARED-PARTICIPANT"
+      ],
+      "acceptance_criteria": [
+        "AC-ENCOUNTER"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/types.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/modules/character-assets/index.ts",
+        "src/components/pages/inventory/inventory-form.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.tsx",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.tsx",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-011"
+      ]
+    },
+    {
+      "id": "PLAN-013",
+      "kind": "implementation",
+      "objective": "Implement REQ-INTERFACE",
+      "requirements": [
+        "REQ-INTERFACE"
+      ],
+      "acceptance_criteria": [
+        "AC-LIVE-UI",
+        "AC-POLIS-GATES"
+      ],
+      "allowed_paths": [
+        ".polis/contracts/alternate-vehicle-deployment/",
+        "src/modules/character-assets/domain/types.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.ts",
+        "src/modules/character-assets/domain/alternate-vehicles.test.ts",
+        "src/modules/character-assets/index.ts",
+        "src/components/pages/inventory/inventory-form.ts",
+        "src/components/pages/inventory/inventory-form.test.ts",
+        "src/components/pages/inventory/inventory.tsx",
+        "src/components/pages/inventory/inventory.test.tsx",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/modules/encounter-state/domain/encounter-state.ts",
+        "src/modules/encounter-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.ts",
+        "src/modules/encounter-session-state/application/create-encounter-session.test.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.ts",
+        "src/modules/encounter-session-state/application/execute-alternate-vehicle-deployment.test.ts",
+        "src/modules/encounter-session-state/index.ts",
+        "src/services/repository/encounter-repo.ts",
+        "src/services/repository/encounter-repo.test.ts",
+        "src/services/repository/local-encounter-repo.ts",
+        "src/services/repository/local-encounter-repo.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-vehicle-deployment.tsx",
+        "src/components/pages/encounter/encounter-vehicle-deployment.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-012"
+      ]
+    },
+    {
+      "id": "PLAN-014",
+      "kind": "validation",
+      "objective": "Run the locked proof commands and enabled Project Policy gates",
+      "depends_on": [
+        "PLAN-013"
+      ],
+      "contract_proofs": [
+        "regression",
+        "behavior",
+        "affected"
+      ],
+      "project_gates": [
+        "test.complete",
+        "lint",
+        "typecheck",
+        "build"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,271 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-map/",
+      "src/components/pages/encounter/encounter-console.tsx",
+      "src/components/pages/encounter/encounter-console.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-map/",
+      "src/components/pages/encounter/encounter-console.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Transform the active Encounter page into a full-page canvas-first experience: use an infinite square-cell map with fluid pan/zoom and visible-cell rendering, square character tokens with hover details and direct drag-and-drop positioning, and keep tools in collapsed floating menus without changing Encounter domain rules.",
+    "requirements": [
+      {
+        "id": "REQ-MAP-SQUARE-GRID",
+        "statement": "The Encounter map presents square cells in a square-cell aspect-ratio layout; the presentation change does not redefine persisted x/y feet coordinates or domain geometry."
+      },
+      {
+        "id": "REQ-CANVAS-FULL-PAGE",
+        "statement": "The active Encounter surface occupies the available page viewport as a canvas-first layout; the map is the primary interaction surface and permanent side columns do not reserve the main workspace."
+      },
+      {
+        "id": "REQ-CANVAS-INFINITE-GRID",
+        "statement": "The map presents an apparently infinite square grid by deriving visible cells from an unbounded camera position instead of a fixed row and column boundary."
+      },
+      {
+        "id": "REQ-CANVAS-NAVIGATION",
+        "statement": "The user can pan the canvas fluidly and zoom within bounded, usable limits; zooming around the pointer preserves the world point under the pointer."
+      },
+      {
+        "id": "REQ-CANVAS-VISIBLE-CELLS",
+        "statement": "The renderer derives and mounts only the cells intersecting the viewport, with a small safety margin, rather than mounting a fixed full-map matrix."
+      },
+      {
+        "id": "REQ-MAP-SQUARE-TOKEN",
+        "statement": "Each participant is represented by an independently keyed square token using the character photo when available and a readable initials fallback otherwise."
+      },
+      {
+        "id": "REQ-MAP-HOVER-DETAILS",
+        "statement": "Participant information is visually hidden in the default token state and is revealed when the pointer hovers the token; keyboard focus may expose the same information for accessibility."
+      },
+      {
+        "id": "REQ-MAP-DIRECT-DRAG",
+        "statement": "An administrator can drag a participant token directly and drop it on a map cell; the drop identifies the dragged participant and emits the existing integer set-position event without requiring prior selection or a separate movement mode."
+      },
+      {
+        "id": "REQ-TURN-ACTIONS-COLLAPSE",
+        "statement": "The actions-per-turn panel has an explicit accessible expand/collapse control; collapsing it hides only the panel contents and does not mutate the EncounterState action budget or authorization rules."
+      },
+      {
+        "id": "REQ-CONTEXTUAL-ACTIONS-NO-DUPLICATE",
+        "statement": "The live console does not render a separate permanent section duplicating token contextual actions; those actions remain available through the token context/dropdown menu and on-demand Sheet."
+      },
+      {
+        "id": "REQ-FLOATING-MENUS",
+        "statement": "Map/session controls and turn controls are rendered as floating, collapsed-by-default panels and expand only when the user requests them, without reducing the canvas workspace permanently."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-MAP-SQUARE-GRID",
+        "statement": "The map and accessible cell labels identify square cells, and the cell presentation has no hexagonal clip path or hexagonal overlap geometry.",
+        "requirements": ["REQ-MAP-SQUARE-GRID"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CANVAS-VIEWPORT",
+        "statement": "The active console mounts a full-height canvas surface with an apparently infinite square grid, camera pan/zoom handlers, and a visible-cell derivation instead of a fixed grid matrix.",
+        "requirements": [
+          "REQ-CANVAS-FULL-PAGE",
+          "REQ-CANVAS-INFINITE-GRID",
+          "REQ-CANVAS-NAVIGATION",
+          "REQ-CANVAS-VISIBLE-CELLS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-SQUARE-TOKEN",
+        "statement": "Positioned and staged participants use square token surfaces with photo/initial fallback and retain contextual actions.",
+        "requirements": ["REQ-MAP-SQUARE-TOKEN", "REQ-MAP-HOVER-DETAILS"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MAP-DIRECT-DRAG",
+        "statement": "The token drag source carries its participant id and the map cell drop handler calls the existing set-position boundary for that id and target coordinates.",
+        "requirements": ["REQ-MAP-DIRECT-DRAG"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TURN-ACTIONS-COLLAPSE",
+        "statement": "The turn action card exposes aria-expanded state and a control that toggles the action balances and controls while preserving the existing callbacks.",
+        "requirements": ["REQ-TURN-ACTIONS-COLLAPSE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CONTEXTUAL-ACTIONS-NO-DUPLICATE",
+        "statement": "EncounterLiveConsole keeps the on-demand action Sheet and token menu wiring but has no permanent contextual-actions action list.",
+        "requirements": ["REQ-CONTEXTUAL-ACTIONS-NO-DUPLICATE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FLOATING-MENUS",
+        "statement": "Map/session and turn controls are inside collapsed floating details panels while the canvas remains mounted underneath.",
+        "requirements": ["REQ-FLOATING-MENUS"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-MAP-COORDINATE-CONTRACT",
+        "statement": "Square-cell and drag presentation changes do not change the persisted integer x/y coordinate model or introduce client-side geometry/rule resolution."
+      },
+      {
+        "id": "INV-MAP-EVENT-AUTHORITY",
+        "statement": "Drag-and-drop only selects a participant and target coordinate in the client; existing repository/API authorization and event validation remain the persistence authority."
+      },
+      {
+        "id": "INV-TURN-BUDGET",
+        "statement": "Collapsing the turn panel is local UI state and does not spend, reset, or reinterpret action budgets."
+      },
+      {
+        "id": "INV-ACTION-VOCABULARY",
+        "statement": "Removing the permanent duplicate action section does not remove, rename, or change any existing action family or its on-demand execution path."
+      },
+      {
+        "id": "INV-CAMERA-PRESENTATION",
+        "statement": "Camera offsets, zoom, cell windowing, and token presentation are local UI state; they do not enter EncounterEvent payloads or alter persisted coordinates."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-MAP-HEX-REMAINS",
+        "statement": "The primary map or participant token must not retain hexagonal clip-path presentation after this slice."
+      },
+      {
+        "id": "FORBID-MAP-SELECT-BEFORE-DRAG",
+        "statement": "A drop must not depend on selectedParticipantId or a separate movement-mode toggle; it must use the participant id carried by the drag source."
+      },
+      {
+        "id": "FORBID-CLIENT-RULES",
+        "statement": "The drag handler must not calculate distance, range, collision, cover, line of effect, or power outcomes."
+      },
+      {
+        "id": "FORBID-ACTION-DUPLICATE",
+        "statement": "The live console must not retain a second permanent section that lists the same contextual action families already exposed from tokens."
+      },
+      {
+        "id": "FORBID-FIXED-MAP-BOUNDARY",
+        "statement": "The primary canvas must not derive its mounted cell set from a fixed MAP_ROWS × MAP_COLUMNS matrix or expose a finite visual boundary as the map extent."
+      },
+      {
+        "id": "FORBID-PERMANENT-SIDEBAR",
+        "statement": "Map/session and turn tools must not occupy permanent main-layout columns beside the canvas by default."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-MAP-DRAG",
+        "statement": "A browser drag event provides a participant id through the controlled application/x-midnight-encounter-participant data-transfer key."
+      },
+      {
+        "id": "IN-MAP-DROP-CELL",
+        "statement": "A map cell provides canonical integer x/y values from the existing map coordinate projection."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-MAP-SET-POSITION",
+        "statement": "The existing EncounterEvent set-position event is sent with the dragged participant id and dropped cell coordinates."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-MAP-INVALID-DRAG",
+        "statement": "Missing, unknown, non-administrator, or busy drag/drop inputs are ignored without a persistence write."
+      },
+      {
+        "id": "FAIL-MAP-APPLY",
+        "statement": "Repository/API errors continue through the existing page error channel; the UI does not claim the drop is persisted solely because the browser drop completed."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund && npm test -- src/components/pages/encounter/encounter-spatial-position.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx src/components/pages/encounter/encounter-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": ["npm", "run", "type"],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const s=fs.readFileSync('src/components/pages/encounter/encounter-spatial-position.tsx','utf8'); const l=fs.readFileSync('src/components/pages/encounter/encounter-live-console.tsx','utf8'); const c=fs.readFileSync('src/components/pages/encounter/encounter-console.tsx','utf8'); if (!s.includes('HEX_CLIP_PATH') && s.includes('onDrop') && s.includes('draggable') && l.includes('Ações do turno') && !l.includes('Ações contextuais') && c.includes('aria-expanded')) process.exit(0); console.error('ENCOUNTER_MAP_SQUARE_DRAG_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_MAP_SQUARE_DRAG_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

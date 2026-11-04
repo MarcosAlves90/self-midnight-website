@@ -23,6 +23,7 @@ export const SkillsProvider: React.FC<{ children: React.ReactNode }> = ({
   const {
     state,
     updateSkills: updateSheet,
+    updateAdvantages,
     isSyncing,
     dirtyFields,
     markFieldDirty,
@@ -72,8 +73,20 @@ export const SkillsProvider: React.FC<{ children: React.ReactNode }> = ({
   const removeSkill = useCallback(
     (id: string) => {
       updateSkills((prev) => prev.filter((s) => s.id !== id));
+      updateAdvantages((prev) =>
+        prev.map((advantage) =>
+          advantage.masteredSkillIds?.includes(id)
+            ? {
+                ...advantage,
+                masteredSkillIds: advantage.masteredSkillIds.map((skillId) =>
+                  skillId === id ? null : skillId,
+                ),
+              }
+            : advantage,
+        ),
+      );
     },
-    [updateSkills],
+    [updateSkills, updateAdvantages],
   );
 
   const value = useMemo(

@@ -3,7 +3,6 @@ import { useState, useCallback, useMemo } from "react";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
 import { useAttributesContext } from "@/contexts/AttributesContext";
-import { useSkillsContext } from "@/contexts/SkillsContext";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { useDefenses } from "@/contexts/DefensesContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
@@ -13,7 +12,8 @@ import { EditToggle } from "@/components/ui/edit-toggle";
 import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
-import { calculatePowerTotalCost } from "@/modules/powers";
+import type { RuleViolation } from "@/modules/character-build";
+import { projectCharacterToughness } from "@/modules/character-defense";
 
 interface SingleLimitWarning {
   pair: string;
@@ -69,7 +69,10 @@ function DefenseCard({
 }: DefenseCardProps) {
   const handleRollDefense = () => {
     const points = Number(inputValue) || 0;
-    const modifiers = [attributeValue, points].filter((val) => val !== 0);
+    const projectedBonus = total - attributeValue - points;
+    const modifiers = [attributeValue, points, projectedBonus].filter(
+      (val) => val !== 0,
+    );
     rollDice({
       count: 1,
       faces: 20,
@@ -168,11 +171,11 @@ function DefenseCard({
 
 export default function AdvancedStatus() {
   const { attributes } = useAttributesContext();
-  const { skills } = useSkillsContext();
   const { powerLevel, updatePowerLevel, extraPoints, updateExtraPoints } =
     useStatusContext();
 
-  const { markFieldDirty, state } = useCharacterSheet();
+  const { markFieldDirty, buildReport, state: characterState } =
+    useCharacterSheet();
   const { defenses, updateDefense } = useDefenses();
 
   const [isEditMode, setIsEditMode] = useState(false);
@@ -216,7 +219,6 @@ export default function AdvancedStatus() {
     updateExtraPoints(0);
   };
 
-  const totalPowerPoints = powerLevel * 15 + extraPoints;
 
   const apararState = useEditableValue(
     defenses.aparar,
@@ -289,65 +291,46 @@ export default function AdvancedStatus() {
   const vigorColor = getAttrColor("VIG");
   const prontidaoColor = getAttrColor("PRO");
 
-  // Defense totals
-  const apararTotal = luta + apararState.value;
-  const esquivaTotal = agilidade + esquivaState.value;
-  const fortitudeTotal = vigor + fortitudeState.value;
-  const resistenciaTotal = vigor + resistenciaState.value;
-  const vontadeTotal = prontidao + vontadeState.value;
-
-  // Calculate spent points (Attributes: 2 per rank, Defenses: 1 per rank, Skills: 1 per 2 ranks)
-  const attributesSpent = useMemo(
-    () => attributes.reduce((acc, attr) => acc + attr.value * 2, 0),
-    [attributes],
-  );
-  const defensesSpent = useMemo(
+  const toughnessProjection = useMemo(
     () =>
-      apararState.value +
-      esquivaState.value +
-      fortitudeState.value +
-      resistenciaState.value +
-      vontadeState.value,
+      projectCharacterToughness({
+        attributes,
+        defenses,
+        powers: characterState?.powers,
+        advantages: characterState?.advantages,
+      }),
     [
-      apararState.value,
-      esquivaState.value,
-      fortitudeState.value,
-      resistenciaState.value,
-      vontadeState.value,
+      attributes,
+      defenses,
+      characterState?.powers,
+      characterState?.advantages,
     ],
   );
-  const skillsSpent = useMemo(
-    () =>
-      Math.ceil(skills.reduce((acc, skill) => acc + (skill.value || 0), 0) / 2),
-    [skills],
-  );
-  const powersSpent = useMemo(() => {
-    const powers = state?.powers || [];
-    return powers.reduce(
-      (acc, power) => acc + calculatePowerTotalCost(power),
-      0,
-    );
-  }, [state?.powers]);
+  const defenseProjection = toughnessProjection.defenses;
 
-  const totalSpent = useMemo(
-    () => attributesSpent + defensesSpent + skillsSpent + powersSpent,
-    [attributesSpent, defensesSpent, skillsSpent, powersSpent],
-  );
-  const isOverLimit = useMemo(
-    () => totalSpent > totalPowerPoints,
-    [totalSpent, totalPowerPoints],
-  );
+  // Defense totals
+  const apararTotal = defenseProjection.aparar.total;
+  const esquivaTotal = defenseProjection.esquiva.total;
+  const fortitudeTotal = defenseProjection.fortitude.total;
+  const resistenciaTotal = toughnessProjection.total;
+  const vontadeTotal = defenseProjection.vontade.total;
 
-  // Defense pair limits validation (each pair cannot exceed 2 × powerLevel)
-  const defenseLimit = powerLevel * 2;
+  const budget = buildReport?.budget;
+  const totalPowerPoints = budget?.initial ?? 0;
+  const totalSpent = budget?.totalSpent ?? 0;
+  const remaining = budget?.remaining ?? 0;
+  const isOverLimit = remaining < 0;
+  const violations = buildReport?.violations ?? [];
+  const visibleViolations = violations.filter(
+    (violation) =>
+      violation.severity === "error" ||
+      violation.severity === "warning" ||
+      violation.severity === "not-evaluable",
+  );
 
   const esquivaResistenciaTotal = esquivaTotal + resistenciaTotal;
   const apararResistenciaTotal = apararTotal + resistenciaTotal;
   const fortitudeVontadeTotal = fortitudeTotal + vontadeTotal;
-
-  const isEsquivaResistenciaExceeded = esquivaResistenciaTotal > defenseLimit;
-  const isApararResistenciaExceeded = apararResistenciaTotal > defenseLimit;
-  const isFortitudeVontadeExceeded = fortitudeVontadeTotal > defenseLimit;
 
   // Check for 50% disparity within pairs
   const getDisparity = (value1: number, value2: number) => {
@@ -370,6 +353,35 @@ export default function AdvancedStatus() {
   const hasEsquivaResistenciaDisparity = esquivaResistenciaDisparity > 50;
   const hasApararResistenciaDisparity = apararResistenciaDisparity > 50;
   const hasFortitudeVontadeDisparity = fortitudeVontadeDisparity > 50;
+
+  const defenseLimit = powerLevel * 2;
+  const defenseLimitWarnings = [
+    {
+      path: "defenses.esquiva+resistencia",
+      total: esquivaResistenciaTotal,
+    },
+    {
+      path: "defenses.aparar+resistencia",
+      total: apararResistenciaTotal,
+    },
+    {
+      path: "defenses.fortitude+vontade",
+      total: fortitudeVontadeTotal,
+    },
+  ].flatMap(({ path, total }) =>
+    total > defenseLimit
+      ? [
+          {
+            path,
+            pair: defensePairLabel(path),
+            exceed: total - defenseLimit,
+          },
+        ]
+      : [],
+  );
+
+  const getDefenseLimitWarnings = (defense: string) =>
+    defenseLimitWarnings.filter((warning) => warning.path.includes(defense));
 
   return (
     <div className="bg-muted/50 rounded-none p-6 border border-white/5 space-y-4">
@@ -489,9 +501,17 @@ export default function AdvancedStatus() {
                 </span>
                 {isOverLimit && (
                   <span className="ml-1 text-[9px] font-bold text-red-500 animate-pulse">
-                    ({totalSpent - totalPowerPoints})
+                    ({Math.abs(remaining)})
                   </span>
                 )}
+              </div>
+              <div className="mt-1 flex items-center gap-1 text-[10px] leading-none text-muted-foreground">
+                <span>Saldo</span>
+                <span
+                  className={`font-mono font-bold ${remaining < 0 ? "text-red-500" : "text-emerald-400"}`}
+                >
+                  {remaining} PP
+                </span>
               </div>
             </div>
           </div>
@@ -532,6 +552,58 @@ export default function AdvancedStatus() {
         </div>
       </div>
 
+      {budget && (
+        <div
+          aria-label="Distribuição de pontos de poder"
+          className="grid grid-cols-2 gap-2 text-[10px] text-muted-foreground sm:grid-cols-5"
+        >
+          <BudgetCategory
+            label="Atributos"
+            value={budget.spentByCategory.attributes}
+          />
+          <BudgetCategory
+            label="Defesas"
+            value={budget.spentByCategory.defenses}
+          />
+          <BudgetCategory
+            label="Perícias"
+            value={budget.spentByCategory.skills}
+          />
+          <BudgetCategory
+            label="Vantagens"
+            value={budget.spentByCategory.advantages}
+          />
+          <BudgetCategory
+            label="Poderes"
+            value={budget.spentByCategory.powers}
+          />
+        </div>
+      )}
+
+      {visibleViolations.length > 0 && (
+        <div
+          aria-label="Violações de construção"
+          className="space-y-2 border border-amber-500/20 bg-amber-500/5 p-3"
+        >
+          <h3 className="text-[10px] font-black uppercase tracking-widest text-amber-300">
+            Alertas de construção
+          </h3>
+          <ul className="space-y-1.5">
+            {visibleViolations.map((violation) => (
+              <li
+                key={`${violation.code}-${violation.path}`}
+                className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground"
+              >
+                <span className={violationClassName(violation.severity)}>
+                  {violationSeverityLabel(violation.severity)}
+                </span>
+                <span>{violation.message}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="space-y-3">
         <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
           <Shield className="h-4 w-4 text-blue-400" />
@@ -550,9 +622,8 @@ export default function AdvancedStatus() {
             onInputChange={apararState.handleChange}
             onBlur={apararState.handleBlur}
             onKeyDown={apararState.handleKeyDown}
-            isLimitExceeded={isApararResistenciaExceeded}
+            limitWarnings={getDefenseLimitWarnings("aparar")}
             hasDisparity={hasApararResistenciaDisparity}
-            exceedValue={Math.max(0, apararResistenciaTotal - defenseLimit)}
             disparityPercent={apararResistenciaDisparity}
             defensePair="Aparar + Resistência"
           />
@@ -568,9 +639,8 @@ export default function AdvancedStatus() {
             onInputChange={esquivaState.handleChange}
             onBlur={esquivaState.handleBlur}
             onKeyDown={esquivaState.handleKeyDown}
-            isLimitExceeded={isEsquivaResistenciaExceeded}
+            limitWarnings={getDefenseLimitWarnings("esquiva")}
             hasDisparity={hasEsquivaResistenciaDisparity}
-            exceedValue={Math.max(0, esquivaResistenciaTotal - defenseLimit)}
             disparityPercent={esquivaResistenciaDisparity}
             defensePair="Esquiva + Resistência"
           />
@@ -586,9 +656,8 @@ export default function AdvancedStatus() {
             onInputChange={fortitudeState.handleChange}
             onBlur={fortitudeState.handleBlur}
             onKeyDown={fortitudeState.handleKeyDown}
-            isLimitExceeded={isFortitudeVontadeExceeded}
+            limitWarnings={getDefenseLimitWarnings("fortitude")}
             hasDisparity={hasFortitudeVontadeDisparity}
-            exceedValue={Math.max(0, fortitudeVontadeTotal - defenseLimit)}
             disparityPercent={fortitudeVontadeDisparity}
             defensePair="Fortitude + Vontade"
           />
@@ -604,25 +673,7 @@ export default function AdvancedStatus() {
             onInputChange={resistenciaState.handleChange}
             onBlur={resistenciaState.handleBlur}
             onKeyDown={resistenciaState.handleKeyDown}
-            // pass arrays so both pairs show if needed
-            limitWarnings={[
-              ...(isEsquivaResistenciaExceeded
-                ? [
-                    {
-                      pair: "Esquiva + Resistência",
-                      exceed: esquivaResistenciaTotal - defenseLimit,
-                    },
-                  ]
-                : []),
-              ...(isApararResistenciaExceeded
-                ? [
-                    {
-                      pair: "Aparar + Resistência",
-                      exceed: apararResistenciaTotal - defenseLimit,
-                    },
-                  ]
-                : []),
-            ]}
+            limitWarnings={getDefenseLimitWarnings("resistencia")}
             disparityWarnings={[
               ...(hasEsquivaResistenciaDisparity
                 ? [
@@ -642,7 +693,8 @@ export default function AdvancedStatus() {
                 : []),
             ]}
             defensePair={
-              isEsquivaResistenciaExceeded || hasEsquivaResistenciaDisparity
+              getDefenseLimitWarnings("esquiva").length > 0 ||
+              hasEsquivaResistenciaDisparity
                 ? "Esquiva + Resistência"
                 : "Aparar + Resistência"
             }
@@ -659,9 +711,8 @@ export default function AdvancedStatus() {
             onInputChange={vontadeState.handleChange}
             onBlur={vontadeState.handleBlur}
             onKeyDown={vontadeState.handleKeyDown}
-            isLimitExceeded={isFortitudeVontadeExceeded}
+            limitWarnings={getDefenseLimitWarnings("vontade")}
             hasDisparity={hasFortitudeVontadeDisparity}
-            exceedValue={Math.max(0, fortitudeVontadeTotal - defenseLimit)}
             disparityPercent={fortitudeVontadeDisparity}
             defensePair="Fortitude + Vontade"
           />
@@ -669,4 +720,40 @@ export default function AdvancedStatus() {
       </div>
     </div>
   );
+}
+
+function BudgetCategory({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="border border-white/5 bg-background/25 px-2 py-1.5">
+      <span className="block uppercase tracking-widest">{label}</span>
+      <span className="font-mono text-sm font-bold text-foreground">
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function defensePairLabel(path: string): string {
+  if (path.includes("esquiva+resistencia")) return "Esquiva + Resistência";
+  if (path.includes("aparar+resistencia")) return "Aparar + Resistência";
+  if (path.includes("fortitude+vontade")) return "Fortitude + Vontade";
+  return "Defesa";
+}
+
+function violationSeverityLabel(severity: RuleViolation["severity"]): string {
+  if (severity === "error") return "Erro";
+  if (severity === "warning") return "Aviso";
+  return "Não avaliável";
+}
+
+function violationClassName(severity: RuleViolation["severity"]): string {
+  if (severity === "error") {
+    return "border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-red-300";
+  }
+
+  if (severity === "warning") {
+    return "border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-amber-300";
+  }
+
+  return "border border-zinc-500/30 bg-zinc-500/10 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-zinc-300";
 }

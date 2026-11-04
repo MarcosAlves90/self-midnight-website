@@ -1,12 +1,11 @@
 "use client";
 
-"use client";
-
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import AttributesGrid from "@/components/pages/status/attributes-grid";
 import AdvancedStatus from "@/components/pages/status/advanced-status";
 import SkillsList from "@/components/pages/status/skills";
+import AdvantagesSection from "@/components/pages/status/advantages";
 
 const PowersSection = dynamic(() => import("@/modules/powers/ui"), {
   ssr: false,
@@ -22,9 +21,7 @@ function PowersSectionFallback() {
 function DeferredPowersSection() {
   const sectionRef = useRef<HTMLDivElement>(null);
   const [shouldLoad, setShouldLoad] = useState(
-    () =>
-      typeof window === "undefined" ||
-      !("IntersectionObserver" in window),
+    () => typeof window === "undefined" || !("IntersectionObserver" in window),
   );
 
   useEffect(() => {
@@ -63,12 +60,17 @@ export default function StatusPageContent() {
           <AttributesGrid />
           <AdvancedStatus />
         </div>
-        <div className="flex gap-4 flex-1 max-xl:flex-col">
-          <div className="bg-muted/50 flex-1 rounded-none p-6 h-fit border border-white/5">
+        <div className="grid min-w-0 flex-1 gap-4 xl:grid-cols-2">
+          <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">
             <SkillsList />
           </div>
-          <div className="bg-muted/50 flex-1 rounded-none p-6 h-fit border border-white/5">
-            <DeferredPowersSection />
+          <div className="min-w-0 space-y-4">
+            <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">
+              <DeferredPowersSection />
+            </div>
+            <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">
+              <AdvantagesSection />
+            </div>
           </div>
         </div>
       </div>

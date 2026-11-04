@@ -1,0 +1,307 @@
+diff --git a/src/app/api/encounters/[encounterId]/damage/route.test.ts b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+index eb2e7aa7e0e3a0e828b751a2bd1d26cb4860345c..15822c16e4d981cdb53a135302849c2fb295640f 100644
+--- a/src/app/api/encounters/[encounterId]/damage/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/damage/route.test.ts
+@@ -173,3 +173,34 @@ describe("character Close Cone Area Damage route", () => {
+     expect(source).toContain("transaction.update(encounterReference");
+   });
+ });
++
++describe("character Close Line Area Damage route", () => {
++  it("allowlists only the contracted direction and preserves server-derived origin", () => {
++    expect(source).toContain('input.mode === "area-close-line"');
++    const lineParser = source.slice(
++      source.indexOf('if (input.mode === "area-close-line")'),
++      source.indexOf('if (input.mode === "area-burst")'),
++    );
++    expect(lineParser).toContain(
++      'new Set(["powerId", "effectId", "mode", "geometry"])',
++    );
++    expect(lineParser).toContain(
++      'hasExactFields(input.geometry, ["shape", "direction"])',
++    );
++    expect(lineParser).toContain('geometry.shape !== "line"');
++    expect(lineParser).toContain("parseDamageAreaDirection");
++    expect(lineParser).not.toContain('"origin"');
++    expect(lineParser).not.toContain('"targetIds"');
++    expect(lineParser).not.toContain("widthFeet");
++    expect(lineParser).not.toContain("lengthFeet");
++    expect(source).toContain('mode: "area-close-line"');
++  });
++
++  it("derives the Close roster and invokes the Line character bridge transactionally", () => {
++    expect(source).toContain("getAreaTargetIds");
++    expect(source).toContain("executeCharacterDamageCloseLineArea(");
++    expect(source).toContain("stableAreaRoller");
++    expect(source).toContain("targetCharacterReferences");
++    expect(source).toContain("transaction.update(encounterReference");
++  });
++});
+diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
+index 50ec1558f9cf30b4eae433c7c86a7b1f6f882af5..26006d816aebfb63c28507c23e22f234ae5f0737 100644
+--- a/src/components/pages/encounter/encounter-damage-action.test.tsx
++++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -88,4 +88,18 @@ describe("EncounterDamageAction", () => {
+     expect(source).not.toContain("selectedCloseConeAreaTargetIds");
+     expect(source).not.toContain("Math.random");
+   });
++
++  it("exposes Close Line Area Damage with server-derived origin and selection", () => {
++    expect(source).toContain("areaCloseLines");
++    expect(source).toContain("Dano em Área Line");
++    expect(source).toContain('mode: "area-close-line"');
++    expect(source).toContain('shape: "line"');
++    expect(source).toContain("damage-area-close-line-direction-x");
++    expect(source).toContain("damage-area-close-line-direction-y");
++    expect(source).toContain("widthFeet");
++    expect(source).toContain("lengthFeet");
++    expect(source).toContain("origem é derivada da posição do ator");
++    expect(source).not.toContain("selectedCloseLineAreaTargetIds");
++    expect(source).not.toContain("Math.random");
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..06202e78b0cf66a199bee0c8b2c0b165d1e50ee9
+--- /dev/null
++++ b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
+@@ -0,0 +1,207 @@
++import { describe, expect, it, vi } from "vitest";
++import type { CharacterDocument } from "@/lib/types/character";
++import {
++  applyEncounterEvent,
++  createEncounterState,
++} from "@/modules/encounter-state";
++import type { Power } from "@/modules/powers";
++import { applySessionEvent, createSessionState } from "@/modules/session-state";
++import {
++  executeCharacterDamageCloseLineArea,
++  listCharacterDamageCloseLineAreaOptions,
++} from "./execute-character-damage-close-line-area";
++
++const attributes = [
++  ["FOR", 1],
++  ["VIG", 2],
++  ["AGI", 3],
++  ["DES", 4],
++  ["LUT", 5],
++  ["INT", 0],
++  ["PRO", 1],
++  ["PRE", 0],
++].map(([id, value]) => ({
++  id: String(id),
++  name: String(id),
++  abbreviation: String(id),
++  color: "",
++  value: Number(value),
++  type: "attribute" as const,
++}));
++
++function lineDamagePower(): Power {
++  return {
++    id: "close-line-damage",
++    name: "Raio Ígneo",
++    rank: 5,
++    descriptors: [],
++    modifiers: [
++      {
++        id: "area-1",
++        modifierId: "area",
++        modifier: {
++          id: "area",
++          name: "Área",
++          type: "extra",
++          costPerRank: 1,
++          description: "",
++        },
++        options: { areaShape: "line" },
++      },
++    ],
++    effects: [
++      {
++        id: "dano",
++        name: "Dano",
++        baseCost: 1,
++        description: "",
++        category: "ataque",
++        action: "padrao",
++        range: "perto",
++        duration: "instantaneo",
++      },
++    ],
++  };
++}
++
++function character(id: string, powers: readonly Power[] = []): CharacterDocument {
++  return {
++    id: "char-" + id,
++    userId: id,
++    createdAt: new Date(0),
++    updatedAt: new Date(0),
++    version: 1,
++    identity: { name: id, heroName: id } as CharacterDocument["identity"],
++    attributes: structuredClone(attributes),
++    skills: [],
++    powers: [...powers],
++    advantages: [],
++    status: { powerLevel: 10, extraPoints: 0 },
++    defenses: {
++      aparar: 0,
++      esquiva: 0,
++      fortitude: 0,
++      resistencia: 0,
++      vontade: 0,
++    },
++    customDescriptors: [],
++  };
++}
++
++function encounterWithPositions() {
++  let state = createEncounterState("encounter");
++  for (const [id, initiative, position] of [
++    ["actor", 40, { x: 0, y: 0 }],
++    ["endpoint", 30, { x: 30, y: 3 }],
++    ["outside-width", 20, { x: 30, y: 4 }],
++    ["behind", 10, { x: -1, y: 0 }],
++  ] as const) {
++    state = applyEncounterEvent(state, {
++      type: "add-participant",
++      participant: {
++        id,
++        label: id,
++        initiative,
++        characterId: "char-" + id,
++        position,
++      },
++    }).state;
++  }
++  return applyEncounterEvent(state, { type: "start-encounter" }).state;
++}
++
++function session() {
++  let state = createSessionState();
++  for (const id of ["actor", "endpoint", "outside-width", "behind"]) {
++    state = applySessionEvent(state, {
++      type: "register-participant",
++      participantId: id,
++      kind: "character",
++    }).state;
++  }
++  return state;
++}
++
++describe("character Close Line Damage Area", () => {
++  it("derives canonical planar membership and excludes the Close actor", () => {
++    const power = lineDamagePower();
++    const roll = vi.fn().mockReturnValue(1);
++    const result = executeCharacterDamageCloseLineArea(
++      encounterWithPositions(),
++      session(),
++      {
++        actorId: "actor",
++        powerId: power.id,
++        effectId: "dano",
++        direction: { x: 1, y: 0 },
++        actorCharacter: character("actor", [power]),
++        targetCharacters: {
++          endpoint: character("endpoint"),
++          "outside-width": character("outside-width"),
++          behind: character("behind"),
++        },
++      },
++      roll,
++    );
++
++    expect(listCharacterDamageCloseLineAreaOptions(character("actor", [power]))).toEqual([
++      {
++        powerId: power.id,
++        effectId: "dano",
++        label: "Raio Ígneo",
++        rank: 5,
++        range: "close",
++        areaShape: "line",
++        widthFeet: 6,
++        lengthFeet: 30,
++      },
++    ]);
++    expect(result.summary).toMatchObject({
++      mode: "area-close-line",
++      origin: { x: 0, y: 0 },
++      direction: { x: 1, y: 0 },
++      widthFeet: 6,
++      lengthFeet: 30,
++    });
++    expect(
++      result.summary.targets.map((target) => [target.targetId, target.selected]),
++    ).toEqual([
++      ["endpoint", true],
++      ["outside-width", false],
++      ["behind", false],
++    ]);
++    expect(result.summary.targets.some((target) => target.targetId === "actor")).toBe(
++      false,
++    );
++    expect(roll).toHaveBeenCalledTimes(2);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
++
++  it("rejects a zero direction before consuming the action or rolling", () => {
++    const power = lineDamagePower();
++    const roll = vi.fn().mockReturnValue(1);
++    const encounter = encounterWithPositions();
++
++    expect(() =>
++      executeCharacterDamageCloseLineArea(
++        encounter,
++        session(),
++        {
++          actorId: "actor",
++          powerId: power.id,
++          effectId: "dano",
++          direction: { x: 0, y: 0 },
++          actorCharacter: character("actor", [power]),
++          targetCharacters: {
++            endpoint: character("endpoint"),
++            "outside-width": character("outside-width"),
++            behind: character("behind"),
++          },
++        },
++        roll,
++      ),
++    ).toThrow(/direction/i);
++    expect(roll).not.toHaveBeenCalled();
++    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
++  });
++});
+diff --git a/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts b/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
+index a2bfde5e735ca2903adaa35e8e863ab4284c6c74..1e15a043060b7beb75586e5bb9280ddcd95600d7 100644
+--- a/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
++++ b/src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts
+@@ -214,4 +214,27 @@ describe("Power Damage Area", () => {
+       resistance: { request: { difficulty: { value: 20 } } },
+     });
+   });
++
++  it("accepts the explicitly requested Close Line shape", () => {
++    const power = areaPower();
++    power.modifiers[0] = {
++      ...power.modifiers[0],
++      options: { areaShape: "line" },
++    };
++    const result = executePowerSavingThrowWithDamageArea(
++      startedEncounter(),
++      session(),
++      {
++        ...request(power),
++        areaShape: "line" as const,
++      },
++      vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(1),
++    );
++
++    expect(result.targets[0]).toMatchObject({
++      kind: "resolved",
++      dodge: { outcome: "failed", effectiveDamageRank: 5 },
++      resistance: { request: { difficulty: { value: 20 } } },
++    });
++  });
+ });

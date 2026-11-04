@@ -1,0 +1,82 @@
+import type { D20Roller } from "../../check-resolution";
+import {
+  createCharacterSavingThrowModifier,
+  getCharacterSavingThrowAbsentAbilities,
+  getCharacterSavingThrowLabel,
+} from "./create-character-saving-throw-modifier";
+import { resolveSavingThrow } from "./resolve-combat";
+import type {
+  CharacterSavingThrowAutomaticFailure,
+  CharacterSavingThrowOutcome,
+  CharacterSavingThrowRequest,
+  SavingThrowRequest,
+} from "./types";
+
+function validateRequest(request: CharacterSavingThrowRequest): void {
+  if (typeof request !== "object" || request === null) {
+    throw new Error("character saving throw request must be an object");
+  }
+  if (request.modifiers !== undefined && !Array.isArray(request.modifiers)) {
+    throw new Error("character saving throw modifiers must be a list");
+  }
+}
+
+export function buildCharacterSavingThrowRequest(
+  request: CharacterSavingThrowRequest,
+): SavingThrowRequest {
+  validateRequest(request);
+  const characterModifier = createCharacterSavingThrowModifier(request);
+
+  return {
+    attackerId: request.attackerId,
+    targetId: request.targetId,
+    effectId: request.effectId,
+    save: request.save,
+    modifiers: [characterModifier, ...(request.modifiers ?? [])],
+    difficulty: request.difficulty,
+  };
+}
+
+export type CharacterSavingThrowAutomaticFailureDetails = Pick<
+  CharacterSavingThrowAutomaticFailure,
+  "absentAbilities" | "outcome" | "explanation"
+>;
+
+export function getCharacterSavingThrowAutomaticFailureDetails(
+  request: CharacterSavingThrowRequest,
+): CharacterSavingThrowAutomaticFailureDetails | undefined {
+  const absentAbilities = getCharacterSavingThrowAbsentAbilities(request);
+  if (absentAbilities.length === 0) return undefined;
+
+  return {
+    absentAbilities,
+    outcome: "failed",
+    explanation: `falha automática: salvamento ${getCharacterSavingThrowLabel(request.save)} requer habilidades ausentes ${absentAbilities.join(", ")}`,
+  };
+}
+
+export function resolveCharacterSavingThrowOutcome(
+  request: CharacterSavingThrowRequest,
+  rollD20?: D20Roller,
+): CharacterSavingThrowOutcome {
+  const savingThrow = buildCharacterSavingThrowRequest(request);
+  const automaticFailure =
+    getCharacterSavingThrowAutomaticFailureDetails(request);
+
+  if (automaticFailure !== undefined) {
+    return {
+      kind: "automatic-failure",
+      request,
+      savingThrow,
+      ...automaticFailure,
+    };
+  }
+
+  return {
+    kind: "resolved",
+    result: {
+      request,
+      savingThrow: resolveSavingThrow(savingThrow, rollD20),
+    },
+  };
+}

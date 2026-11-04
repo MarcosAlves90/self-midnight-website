@@ -1,0 +1,122 @@
+diff --git a/src/app/dashboard/dashboard-performance.test.ts b/src/app/dashboard/dashboard-performance.test.ts
+index 18151386850788e249534e468827078609bf69e4..fc463d7e7c065443d20439a3805a515100bdcdf0 100644
+--- a/src/app/dashboard/dashboard-performance.test.ts
++++ b/src/app/dashboard/dashboard-performance.test.ts
+@@ -15,6 +15,21 @@ const dashboardHookSource = readFileSync(
+   ),
+   "utf8",
+ );
++const operationsBulletinSource = readFileSync(
++  fileURLToPath(
++    new URL(
++      "../../components/pages/dashboard/operations-bulletin.tsx",
++      import.meta.url,
++    ),
++  ),
++  "utf8",
++);
++const glitchTextSource = readFileSync(
++  fileURLToPath(
++    new URL("../../components/ui/custom/glitch-text.tsx", import.meta.url),
++  ),
++  "utf8",
++);
+ 
+ describe("dashboard home performance contract", () => {
+   it("uses the lightweight recent-character data path", () => {
+@@ -23,4 +38,13 @@ describe("dashboard home performance contract", () => {
+     expect(dashboardHookSource).toContain("listenToRecentCharacters");
+     expect(dashboardHookSource).toContain("RECENT_DOSSIERS_LIMIT");
+   });
++
++  it("pauses decorative timers when the page is hidden", () => {
++    expect(dashboardSource).toContain("usePageVisibility");
++    expect(dashboardSource).toContain("if (!isPageVisible) return;");
++    expect(operationsBulletinSource).toContain("usePageVisibility");
++    expect(operationsBulletinSource).toContain("if (!isPageVisible) return;");
++    expect(glitchTextSource).toContain("usePageVisibility");
++    expect(glitchTextSource).toContain("!isPageVisible");
++  });
+ });
+diff --git a/src/hooks/use-page-visibility.test.ts b/src/hooks/use-page-visibility.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..eecfa27fdd02fba5bfd12e674b9e867a5a28148f
+--- /dev/null
++++ b/src/hooks/use-page-visibility.test.ts
+@@ -0,0 +1,76 @@
++import { afterEach, describe, expect, it, vi } from "vitest";
++import {
++  getPageVisibilitySnapshot,
++  getServerPageVisibilitySnapshot,
++  subscribePageVisibility,
++} from "./use-page-visibility";
++
++const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
++
++afterEach(() => {
++  vi.restoreAllMocks();
++  if (previousDocument) {
++    Object.defineProperty(globalThis, "document", previousDocument);
++  } else {
++    Reflect.deleteProperty(globalThis, "document");
++  }
++});
++
++describe("page visibility source", () => {
++  it("uses a visible server snapshot", () => {
++    expect(getServerPageVisibilitySnapshot()).toBe(true);
++  });
++
++  it("reports the current visible or hidden document state", () => {
++    const fakeDocument = { visibilityState: "hidden" } as unknown as Document;
++    Object.defineProperty(globalThis, "document", {
++      configurable: true,
++      value: fakeDocument,
++    });
++
++    expect(getPageVisibilitySnapshot()).toBe(false);
++
++    Object.defineProperty(fakeDocument, "visibilityState", {
++      configurable: true,
++      value: "visible",
++    });
++    expect(getPageVisibilitySnapshot()).toBe(true);
++  });
++
++  it("subscribes, notifies and unsubscribes through visibilitychange", () => {
++    const listeners = new Set<EventListener>();
++    const addEventListener = vi.fn((_type: string, listener: EventListener) => {
++      listeners.add(listener);
++    });
++    const removeEventListener = vi.fn(
++      (_type: string, listener: EventListener) => {
++        listeners.delete(listener);
++      },
++    );
++    const fakeDocument = {
++      visibilityState: "visible",
++      addEventListener,
++      removeEventListener,
++    } as unknown as Document;
++    Object.defineProperty(globalThis, "document", {
++      configurable: true,
++      value: fakeDocument,
++    });
++
++    const listener = vi.fn();
++    const unsubscribe = subscribePageVisibility(listener);
++    expect(addEventListener).toHaveBeenCalledWith(
++      "visibilitychange",
++      listener,
++    );
++    listeners.forEach((registered) => registered(new Event("visibilitychange")));
++    expect(listener).toHaveBeenCalledTimes(1);
++
++    unsubscribe();
++    expect(removeEventListener).toHaveBeenCalledWith(
++      "visibilitychange",
++      listener,
++    );
++    expect(listeners).toHaveLength(0);
++  });
++});

@@ -1,4 +1,95 @@
-import { Effect, EffectOptions, ModifierInstance, Power } from "./types";
+import type {
+  Effect,
+  EffectOptions,
+  Modifier,
+  ModifierInstance,
+  ModifierRankBasis,
+  Power,
+} from "./types";
+
+export interface ResolvedModifierEffectPricing {
+  costPerRank: number;
+  isFlat: boolean;
+  rankBasis: ModifierRankBasis;
+}
+
+export const getModifierEffectPricingDomain = (
+  effect: Effect,
+  modifier: Modifier,
+): ResolvedModifierEffectPricing => {
+  const effectPricing = modifier.pricingByEffect?.[effect.id];
+  return {
+    costPerRank: effectPricing?.costPerRank ?? modifier.costPerRank,
+    isFlat: effectPricing?.isFlat ?? modifier.isFlat ?? false,
+    rankBasis: effectPricing?.rankBasis ?? "modifier",
+  };
+};
+
+export const getPowerModifierPricingDomain = (
+  effect: Effect,
+  instance: ModifierInstance,
+): ResolvedModifierEffectPricing => {
+  const pricing = getModifierEffectPricingDomain(effect, instance.modifier);
+  const configuredCost = instance.options?.costPerRank as number | undefined;
+  return {
+    ...pricing,
+    ...(configuredCost === undefined ? {} : { costPerRank: configuredCost }),
+  };
+};
+
+export const doesModifierApplyToEffectDomain = (
+  instance: ModifierInstance,
+  effectId: string,
+): boolean => {
+  const targets = instance.appliesTo ?? instance.modifier.appliesTo;
+  return (
+    targets === undefined || targets.length === 0 || targets.includes(effectId)
+  );
+};
+
+export const getPowerModifierIsFlatDomain = (
+  effect: Effect,
+  instance: ModifierInstance,
+): boolean => getPowerModifierPricingDomain(effect, instance).isFlat;
+
+export const getPowerModifierRankBasisDomain = (
+  effect: Effect,
+  instance: ModifierInstance,
+): ModifierRankBasis =>
+  getPowerModifierPricingDomain(effect, instance).rankBasis;
+
+export const getPowerModifierRankDomain = (
+  effect: Effect,
+  effectOptions: EffectOptions,
+  instance: ModifierInstance,
+  fallbackRank: number = 1,
+): number => {
+  const pricing = getPowerModifierPricingDomain(effect, instance);
+  if (pricing.rankBasis === "effect") {
+    return Math.max(1, Number(effectOptions.rank ?? fallbackRank) || 1);
+  }
+  return Math.max(1, Number(instance.options?.rank ?? 1) || 1);
+};
+
+export const getPowerModifierCostPerRankDomain = (
+  effect: Effect,
+  effectOptions: EffectOptions,
+  instance: ModifierInstance,
+): number => {
+  const configuredCost = instance.options?.costPerRank as number | undefined;
+  if (configuredCost !== undefined) return configuredCost;
+
+  const pricing = getPowerModifierPricingDomain(effect, instance);
+
+  if (instance.modifierId !== "reacao") {
+    return pricing.costPerRank;
+  }
+
+  const action = effectOptions.action ?? effect.action;
+  if (action === "padrao") return 3;
+  if (action === "livre") return 1;
+  return pricing.costPerRank;
+};
 
 export const calculatePowerCostDomain = (
   selectedEffects: Effect[],
@@ -16,22 +107,22 @@ export const calculatePowerCostDomain = (
 
     const modifiersTotal = selectedModifierInstances
       .filter((inst) => {
-        if (inst.modifier.isFlat) return false;
-
-        const targets = inst.appliesTo || inst.modifier.appliesTo;
-        if (!targets || targets.length === 0) return true;
-        return targets.includes(effect.id);
+        return (
+          !getPowerModifierIsFlatDomain(effect, inst) &&
+          doesModifierApplyToEffectDomain(inst, effect.id)
+        );
       })
       .reduce((sum, inst) => {
-        const modifierRank = Math.max(
-          1,
-          Number(inst.options?.rank ?? 1) || 1,
+        const modifierRank = getPowerModifierRankDomain(
+          effect,
+          opts,
+          inst,
+          effectRank,
         );
 
         return (
           sum +
-          (((inst.options?.costPerRank as number) ?? inst.modifier.costPerRank) *
-            modifierRank)
+          getPowerModifierCostPerRankDomain(effect, opts, inst) * modifierRank
         );
       }, 0);
 
@@ -48,13 +139,22 @@ export const calculatePowerCostDomain = (
   }, 0);
 
   const flatModifiersTotal = selectedModifierInstances
-    .filter((inst) => inst.modifier.isFlat)
-    .reduce((sum, inst) => {
-      return (
-        sum +
-        ((inst.options?.costPerRank as number) ?? inst.modifier.costPerRank)
+    .flatMap((inst) => {
+      const effect = selectedEffects.find(
+        (candidate) =>
+          getPowerModifierIsFlatDomain(candidate, inst) &&
+          doesModifierApplyToEffectDomain(inst, candidate.id),
       );
-    }, 0);
+      if (effect === undefined) return [];
+      return [
+        getPowerModifierCostPerRankDomain(
+          effect,
+          effectOptions[effect.id] ?? {},
+          inst,
+        ),
+      ];
+    })
+    .reduce((sum, cost) => sum + cost, 0);
 
   return Math.max(1, effectsCost + flatModifiersTotal);
 };

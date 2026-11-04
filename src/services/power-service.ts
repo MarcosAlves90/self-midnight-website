@@ -1,6 +1,6 @@
-import { db } from "@/lib/firebase";
-import { doc, setDoc, collection, serverTimestamp } from "firebase/firestore";
+import { isLocalMode } from "@/lib/runtime-mode";
 import type { Power } from "@/modules/powers/domain/types";
+import { getPowerReactionActionViolations } from "@/modules/powers/domain/power-validation";
 
 const POWERS_COLLECTION = "powers";
 const USERS_COLLECTION = "users";
@@ -24,6 +24,11 @@ export class PowerService {
       if (!power.name || power.effects.length === 0) {
         throw new Error("Poder deve ter um nome e pelo menos um efeito.");
       }
+      if (getPowerReactionActionViolations(power).length > 0) {
+        throw new Error(
+          "Reação só é compatível com efeitos de ação padrão ou livre.",
+        );
+      }
 
       // Validar se cada efeito tem os campos obrigatórios (via fallback ou override)
       for (const effect of power.effects) {
@@ -39,14 +44,23 @@ export class PowerService {
         }
       }
 
+      const powerId = power.id || crypto.randomUUID();
+
+      if (isLocalMode) {
+        return { success: true, powerId };
+      }
+
+      const [{ db }, { collection, doc, serverTimestamp, setDoc }] =
+        await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/firestore"),
+        ]);
       const userPowersRef = collection(
         db,
         USERS_COLLECTION,
         userId,
         POWERS_COLLECTION,
       );
-
-      const powerId = power.id || crypto.randomUUID();
       const powerRef = doc(userPowersRef, powerId);
 
       // Limpar campos undefined para o Firestore de forma segura

@@ -1,0 +1,107 @@
+import type { AdvantageInstance } from "@/modules/advantages/domain/types";
+import type { Power } from "@/modules/powers/domain/types";
+import { countModifierApplications, getPowerEffectProfile } from "../../powers";
+import {
+  getActiveDefenseCondition,
+  projectCharacterDefenses,
+} from "./project-character-defenses";
+import type {
+  CharacterToughnessProjection,
+  CharacterToughnessProjectionInput,
+} from "./types";
+
+const PROTECTION_EFFECT_ID = "protecao";
+const IMPERVIOUS_MODIFIER_ID = "impenetravel";
+const DEFENSIVE_ROLL_ADVANTAGE_ID = "rolamento_defensivo";
+const DEFENSIVE_ROLL_DISABLED_CONDITIONS = new Set(["vulneravel", "indefeso"]);
+
+function getProtectionRanks(powers: readonly Power[] | undefined): number {
+  if (powers === undefined) return 0;
+
+  return powers.reduce((total, power) => {
+    const protectionEffects = power.effects.filter(
+      (effect) => effect.id === PROTECTION_EFFECT_ID,
+    );
+    return (
+      total +
+      protectionEffects.reduce((effectTotal, effect) => {
+        const profile = getPowerEffectProfile(power, effect.id);
+        return profile.duration === "permanente"
+          ? effectTotal + profile.rank
+          : effectTotal;
+      }, 0)
+    );
+  }, 0);
+}
+
+function getImperviousRanks(powers: readonly Power[] | undefined): number {
+  if (powers === undefined) return 0;
+
+  return powers.reduce((total, power) => {
+    return (
+      total +
+      power.effects.reduce((effectTotal, effect) => {
+        if (effect.id !== PROTECTION_EFFECT_ID) return effectTotal;
+        const profile = getPowerEffectProfile(power, effect.id);
+        return profile.duration === "permanente"
+          ? effectTotal +
+              countModifierApplications(
+                power.modifiers,
+                effect.id,
+                IMPERVIOUS_MODIFIER_ID,
+              )
+          : effectTotal;
+      }, 0)
+    );
+  }, 0);
+}
+
+function getDefensiveRollRanks(
+  advantages: readonly AdvantageInstance[] | undefined,
+): number {
+  if (advantages === undefined) return 0;
+
+  return advantages.reduce((total, advantage) => {
+    if (advantage.advantageId !== DEFENSIVE_ROLL_ADVANTAGE_ID) return total;
+    if (!Number.isInteger(advantage.ranks) || advantage.ranks < 0) {
+      throw new Error("defensive roll ranks must be a non-negative integer");
+    }
+    return total + advantage.ranks;
+  }, 0);
+}
+
+function hasDisabledActiveDefense(
+  input: CharacterToughnessProjectionInput,
+): boolean {
+  if (input.session === undefined || input.participantId === undefined) {
+    return false;
+  }
+
+  const activeDefenseCondition = getActiveDefenseCondition(
+    input.session,
+    input.participantId,
+  );
+  return DEFENSIVE_ROLL_DISABLED_CONDITIONS.has(activeDefenseCondition);
+}
+
+export function projectCharacterToughness(
+  input: CharacterToughnessProjectionInput,
+): CharacterToughnessProjection {
+  const defenses = projectCharacterDefenses(input);
+  const protection = getProtectionRanks(input.powers);
+  const impervious = getImperviousRanks(input.powers);
+  const defensiveRollRanks = getDefensiveRollRanks(input.advantages);
+  const defensiveRollActive =
+    defensiveRollRanks > 0 && !hasDisabledActiveDefense(input);
+  const defensiveRoll = defensiveRollActive ? defensiveRollRanks : 0;
+
+  return {
+    defenses,
+    base: defenses.resistencia,
+    protection,
+    impervious,
+    defensiveRoll,
+    defensiveRollActive,
+    total: defenses.resistencia.total + protection + defensiveRoll,
+  };
+}

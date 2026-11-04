@@ -1,0 +1,75 @@
+{
+  "id": "10-backlog-priorizado-plataforma-m-m",
+  "summary": "Backlog restante após recuperação de condições com Hero Point passar os gates POLIS no commit local 8e64cdd. Próximas prioridades: mapa funcional das 74 vantagens, usos restantes de Hero Points/Extra Effort e lacunas de poderes, equipamento e área.",
+  "content": "# Backlog Priorizado — Plataforma M&M\n\n## Estado\n\nCada fatia exige consulta ao PDF canônico, contrato POLIS, RED/GREEN, testes das camadas afetadas, validação E2E proporcional e publicação por commit/push.\n\n## Entregue\n\n- Lasting injury: ocorrência de complicação no Encontro, com Hero Point idempotente, snapshot auditável e nenhuma trilha médica automática.\n- Aprovação de personagem: pelo menos duas complicações válidas, uma Motivação, geram status derivado na edição e na galeria.\n- Editor de perfil de veículo: Equipment persiste Size, Strength, Speed declarativa, Defense, Toughness, Features e capacidade opcional de passageiros adicionais definida pelo Midnight, usando os baselines canônicos sem inferir capacidade a partir de Size.\n- Deployment de veículo no Encontro: veículo fica anexado ao personagem e compartilha iniciativa/turno por decisão específica do produto, sem runtime independente.\n- Damage contra veículo anexado: ataque padrão contra Defense + 10, resistência de Toughness e persistência de dano no lifecycle do asset; proprietário sem dano/condição e sem iniciativa própria. Publicado em fb8e86c6.\n- Editor de perfil de Headquarters: Equipment persiste Size, Toughness e Features; começa em Small/Toughness 6, mostra referência de custo e mantém pointCost explícito. Publicado em 109d9195.\n- Movimento e manobras dramáticas de veículo: Speed ordinário sem teste; Vehicles/DEX contra CD 5/10/15/20/25, d20 no servidor, snapshot congelado, consumo da ação na falha, posição inalterada na falha e lastVehicleManeuver persistido. Commit 9d4a40e8.\n- Alternate Equipment de veículos: custo completo no veículo-base, 1 ponto de Equipment por alternativo, custo normal preservado; recuperar outro veículo pela primeira vez usa 1 Hero Point e swaps on-hand são gratuitos por decisão do Midnight. Publicado em 7ddf4b7e.\n\n## Publicado em release/general\n\n- Propriedade e custódia persistente em campanha, empréstimo e transferência com aceite, rateio opcional, seleção de veículos pessoais e de campanha por encontro e operador separado; contrato vehicle-sharing-custody, gates POLIS completos e preflight estrito aprovados. Commit afef7a512259dc92d6425fd2a4e2274e442feaff publicado em release/general e incluído em origin/release/general.\n\n## Fatias de veículo validadas localmente via POLIS 6.9.0\n\n- Ataque montado Damage e preservação de `vehiclePowers` validados na árvore local, commit `483e67a60be967d6fd28580401e2d1e2a9a53170`.\n- Runtime de perseguição e as demais fatias de veículo presentes na árvore também foram incluídos na execução completa.\n- `polis gates --repo .` com `.polis/policy.json`: `test.complete`, `lint`, `typecheck` e `build` passaram. O log detalhado registra 401 arquivos e 3.180 testes aprovados.\n- Contrato v2, plano e prova RED foram retidos em `.polis/artifacts/`; os logs estão em `.polis/diagnostics/`.\n- O pacote POLIS consumível não foi construído, conforme pedido do usuário.\n## Validação concluída — PL ataque + efeito\n\n- A fatia de domínio, UI e intercâmbio entrou em 588c83c96621a2989d4b827f51d29a6ae5d1ca22; falhas de teste/typecheck foram corrigidas em d4447a79e7b467a9532290ec36a84d9dbfd3ec6d.\n- No follow-up POLIS 6.9.0, `check-red-scope` e `capture-red` passaram; `polis gates --repo . --format json` aprovou `test.complete`, `lint`, `typecheck` e `build`.\n- As causas eram o import de teste não declarado `@testing-library/react` e `AttackMode | undefined` passado a `getAttackBonus`. Os testes de UI agora seguem o padrão SSR existente; modo ausente resulta em `not-evaluable` com motivo.\n- Draft, contrato, prova RED e diagnósticos estão em `.polis/artifacts/`. O usuário dispensou `polis build`; o pacote consumível não foi gerado e `polis status` permanece `implementation_pending` somente por essa ausência.\n\n## Próxima fila\n\nA auditoria completa elege estas lacunas como fila candidata (a ordem é técnica, não normativa do livro):\n\n1. Mapa funcional das 74 vantagens: efeito, custo/graduação/requisitos, execução, interações, UI e persistência; separar adjudicação do GM.\n2. Recursos de sessão: usos restantes de Hero Points/Extra Effort, fadiga e limites por turno, demais rotas de recuperação e usos narrativos. A recuperação imediata de condições com Hero Point está entregue.\n3. Poderes: efeitos/modifiers não cobertos, countering, arrays dinâmicos, custo/combinações, duração e manutenção.\n4. Regras de veículo: colisões, ataques montados além de Damage e integração de campanha com Device, Construct e Headquarters.\n5. Equipment: Device, armas/armaduras/munição em uso e autonomia/runtime de Construct e Headquarters em campanha.\n6. Encontro/GM: manobras, NPCs, villains/minions/animais, challenges/hazards, recompensas, série/cena e persistência de campanha.\n7. Geometria: elevação/3D, cobertura/ocultação e colisões.\n\nPassageiros, perseguição, controle remoto no Encontro e Damage montado têm implementação local e gates aprovados; não voltam à fila como ausências. Ver records/midnight-deluxe-handbook-gap-audit-2026-09-27.md.\n\n## Governança\n\nNa fatia alternate-vehicle-deployment, test.complete, lint, typecheck, build, verify e inspect passaram; preflight estrito no baseline limpo retornou safe_to_apply=true. Árvore f9d20205166459f00c631d587f9890d43c49be8a; artefato POLIS c4e5a3e6432fc7bf8968a88e6c491334f496af4c26146f69047693397dc5831e; RED a7f5943f8d91c91b1a5aa26c67e1705559fa0796c27e0d5b27212db1f9214543. Commit 7ddf4b7ee0ccc97270ee88bb4b52b6d9d59c1d94 publicado em release/general. Coverage, smoke, compatibility, migration, dependency, security e platform ficaram desabilitados pelo contrato. Implementação de vehicle-sharing-custody validada e publicada em release/general no commit afef7a512259dc92d6425fd2a4e2274e442feaff: árvore cfbd76c5f485f9db86b21838c58daf832194e55a, artefato POLIS eb03ae3b7c94e067f4a3759bb9b05871be13605feaf86b1582d5817e2f4883e8, RED 8439c5277cf36ce7155955b032060cdde321c9b33afe1b3a539f4d2fddb0f19d; test.complete, lint, typecheck, build, verify, inspect e preflight estrito passaram, Safe to apply: yes contra o baseline 7ddf4b7ee0ccc97270ee88bb4b52b6d9d59c1d94.\n\n## Entrega incremental — Evasão — 2026-09-29\n\nEvasão está implementada nos testes de Esquiva existentes para Dano em Área e Nulificar em Área; a entrega e seus limites canônicos estão em [[records/advantage-evasion-area-dodge-runtime|Evasão nos testes de Esquiva contra Área]]. Isso fecha somente uma fatia, não o mapa das 74 vantagens. Affliction Area e Damage Perception Area usam Range: Perception + Area e não fazem Esquiva conforme p. 192; essa ausência é canônica, não um gap. Outras famílias de Área ainda requerem auditoria. A fila de mapeamento funcional das vantagens permanece prioritária, separando regras do Handbook de adjudicação do GM e decisões do Midnight.\n\n## Entrega incremental — recuperação de condições com Hero Point — 2026-09-29\n\nCommitado localmente em `8e64cdd3f80b7e23fb4033099b28abafb0572a45`: ação de recuperação ponta a ponta no Encontro. O Handbook (pp. 20–21) define o gasto como reação sem ação e os resultados para Dazed, Fatigued, Stunned, Exhausted e Staggered; a política específica do Midnight autoriza apenas o dono da ficha de personagem. Domínio, evento autenticado, persistência transacional, paridade local e interface estão integrados.\n\nPOLIS gerou e reteve o plano `.polis/artifacts/plans/sha256-701d58050b8a0c8de4051b0709aab268037093ccdf46af4425cc2ada8dcff0d9.json` e a prova RED `.polis/artifacts/proofs/sha256-6ecb1c23c1038ffa930579f171e6a1ec1fddc0ee1e9885ce56be6a6d821ec0f4.patch`. Os gates `test.complete`, `lint`, `typecheck` e `build` passaram; foram 400 arquivos de teste e 3.173 testes aprovados. O pacote consumível POLIS não foi construído conforme pedido.\n",
+  "sources": [
+    "sources/legacy/10 Backlog Priorizado - Plataforma M&M.md",
+    "project:commit:9d4a40e810ba801b6cefa0f8850170e5600092f1",
+    "project:tree:5e5158d421807a6f9d60c5de1711d962e3999895",
+    "project:src/modules/encounter-state/domain/vehicle-movement.ts",
+    "project:src/services/repository/encounter-repo.ts",
+    "project:.polis/contracts/vehicle-maneuver-runtime/",
+    "polis:artifact:0a05afd81b1dfb7a19630ee68e60fb6d5fc2988553100ceea03c33a72d9e2ad",
+    "polis:red:3a6a6654fc3e7af0e71aa21e349a93a6914fd368d2b3d9f9b7552440181d65a1",
+    "project:.polis/contracts/alternate-vehicle-deployment/contract-v1-lock.json",
+    "project:tree:f9d20205166459f00c631d587f9890d43c49be8a",
+    "polis:artifact:c4e5a3e6432fc7bf8968a88e6c491334f496af4c26146f69047693397dc5831e",
+    "polis:red:a7f5943f8d91c91b1a5aa26c67e1705559fa0796c27e0d5b27212db1f9214543",
+    "project:commit:7ddf4b7ee0ccc97270ee88bb4b52b6d9d59c1d94",
+    "project:.polis/contracts/vehicle-sharing-custody/contract-v1-lock.json",
+    "project:tree:cfbd76c5f485f9db86b21838c58daf832194e55a",
+    "polis:artifact:eb03ae3b7c94e067f4a3759bb9b05871be13605feaf86b1582d5817e2f4883e8",
+    "polis:red:8439c5277cf36ce7155955b032060cdde321c9b33afe1b3a539f4d2fddb0f19d",
+    "project:commit:afef7a512259dc92d6425fd2a4e2274e442feaff",
+    "project:.polis/contracts/vehicle-pursuit-runtime/contract-v1-lock.json",
+    "project:.polis/contracts/vehicle-pursuit-runtime/validation/polis-build-blocker.md",
+    "project:record:midnight-deluxe-handbook-gap-audit-2026-09-27",
+    "project:commit:483e67a60be967d6fd28580401e2d1e2a9a53170",
+    "project:.polis/artifacts/contracts/sha256-e7ee7e05807cb8a364df2ed85bace3e08028a7d583db735b9eef35c8a475d749.json",
+    "project:.polis/artifacts/plans/sha256-393e041a31095c46c7802a3f9f0656962d0dd4a6dd5405f4687353152bc69734.json",
+    "project:.polis/artifacts/proofs/sha256-8ade143f6584d24107a9806ce99f327507a4a4ed3aed4c5422173f2e89c75820.patch",
+    "project:.polis/diagnostics/polis-6.9.0-post-fix-2-2026-09-28/test.complete.log",
+    "project:.polis/diagnostics/polis-6.9.0-post-fix-2-2026-09-28/typecheck.log",
+    "project:.polis/artifact-retention.json",
+    "project:.polis/policy.json",
+    "project:commit:588c83c96621a2989d4b827f51d29a6ae5d1ca22",
+    "project:.polis/artifacts/contracts/sha256-ff721236b8220847d5954c7d2bfbdd3c3b83b4d8005829191de34b0814eb1c3c.json",
+    "project:.polis/artifacts/plans/sha256-ccf1045b031a95577dedf10fe1772d1b267eadf3fb60ea8916f438f2522428b9.json",
+    "project:.polis/artifacts/proofs/sha256-c5ba218f83dc066c797e30ed9ba1e2edc3148d10cb6616b2ac3f8e9197c8653a.patch",
+    "project:commit:6b15f44475c8a27f0b964644b0f30adc26d07626",
+    "project:.polis/artifacts/contracts/sha256-2a97dd8bb22e8df54e7cc57492b4b10b76be38b8be531f5e653b4a7be6ba4687.json",
+    "project:.polis/artifacts/proofs/sha256-e6b0740e2947deeca2030995873ee3f563139147c867bf3dd7654dcd6b3ee606.patch",
+    "project:record:advantage-evasion-area-dodge-runtime",
+    "https://drive.google.com/file/d/1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0/view?usp=drive_link#page=192",
+    "project:commit:8e64cdd3f80b7e23fb4033099b28abafb0572a45",
+    "project:.polis/artifacts/contracts/sha256-6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d.json",
+    "project:.polis/artifacts/plans/sha256-701d58050b8a0c8de4051b0709aab268037093ccdf46af4425cc2ada8dcff0d9.json",
+    "project:.polis/artifacts/proofs/sha256-6ecb1c23c1038ffa930579f171e6a1ec1fddc0ee1e9885ce56be6a6d821ec0f4.patch",
+    "project:.polis/artifacts/diagnostics/hero-point-condition-recovery/test.complete.log"
+  ],
+  "verified_at": "2026-09-29 09:19:24 UTC",
+  "provenance": [
+    {
+      "origin": "agent",
+      "actor": "Codex",
+      "source": "project:commit:8e64cdd3f80b7e23fb4033099b28abafb0572a45",
+      "captured_at": "2026-09-29 09:19:24 UTC",
+      "note": "Marca a recuperação imediata de condições com Hero Point como entregue e mantém os demais usos de recursos na fila."
+    },
+    {
+      "origin": "tool",
+      "actor": "POLIS",
+      "source": "project:.polis/artifacts/contracts/sha256-6897be66f496919d3b83594859b306577081720421e55a154ec40452c7c5f91d.json",
+      "captured_at": "2026-09-29 09:19:24 UTC",
+      "note": "Plano e prova RED retidos; gates test.complete, lint, typecheck e build passaram. O pacote consumível não foi gerado por pedido do usuário."
+    }
+  ],
+  "history": [
+    {
+      "change": "Recuperação imediata de condições com Hero Point movida para entregues; backlog de recursos clarificado.",
+      "changed_at": "2026-09-29 09:19:24 UTC",
+      "reason": "Não manter como lacuna a recuperação já integrada, preservando os usos restantes e demais gaps de recursos.",
+      "version": 17
+    }
+  ]
+}

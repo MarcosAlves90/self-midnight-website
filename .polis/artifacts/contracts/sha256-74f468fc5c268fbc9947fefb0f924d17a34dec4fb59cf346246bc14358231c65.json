@@ -1,0 +1,369 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/encounter-state/domain/encounter-state.ts",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/modules/encounter-state/domain/vehicle-session-check.test.ts",
+      "src/modules/encounter-state/domain/vehicle-pursuit.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-vehicle-move-action.tsx",
+      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-pursuit-action.tsx",
+      "src/components/pages/encounter/encounter-vehicle-pursuit-action.test.tsx",
+      "src/modules/encounter-state/domain/vehicle-result-integrity.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/artifacts/",
+      "src/modules/encounter-state/domain/vehicle-session-check.test.ts",
+      "src/modules/encounter-state/domain/vehicle-pursuit.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/components/pages/encounter/encounter-vehicle-move-action.test.tsx",
+      "src/components/pages/encounter/encounter-vehicle-pursuit-action.test.tsx",
+      "src/modules/encounter-state/domain/vehicle-result-integrity.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Make vehicle maneuver and pursuit skill checks consume the persisted encounter SessionState so applicable session modifiers and absent-ability automatic failures are respected in both server and local repositories, with accurate persisted and visible outcomes. The persisted maneuver-result discriminator is validated so contradictory roll, movement, and outcome fields cannot survive cloning or reload. The persisted numeric maneuver check must also be a valid, internally consistent ResolutionResult; legacy numeric pursuit records without the new discriminator must remain cloneable. Persisted vehicle maneuver and pursuit records must reject unknown or cross-variant fields rather than preserving contradictory metadata. The exact baseline-to-target regression-test delta is captured before implementation and remains immutable through validation. Strict own-key validation also rejects symbol-keyed unknown properties whose values are undefined. Required request and modifier fields must be own properties so cloning cannot turn inherited values into missing persisted fields. Pursuit resolution, side, tie-break, and nested modifier records require schema-defined own fields; inherited or unsupported symbol-keyed data is rejected while legacy resolved sides may omit only the optional kind discriminator. The follow-up proof uses valid legacy numeric pursuit fixtures so rejection is attributable to missing own fields or unsupported symbol/array shapes rather than unrelated baseline incompatibility.",
+    "requirements": [
+      {
+        "id": "REQ-SESSION-CONTEXT",
+        "statement": "Vehicle maneuver and pursuit checks use the stored SessionState for their encounter participant IDs, so the existing character skill-resolution rules apply session modifiers and automatic failures. The client cannot supply or override SessionState."
+      },
+      {
+        "id": "REQ-MANEUVER-AUTOFAIL",
+        "statement": "When a vehicle maneuver's required Dexterity is absent, record automatic failure without a numeric d20 result, consume the existing move action, and leave the vehicle and passenger positions unchanged."
+      },
+      {
+        "id": "REQ-PURSUIT-AUTOFAIL",
+        "statement": "Vehicle pursuit uses the character opposed-check outcome resolver. A side requiring an absent ability automatically fails without fabricated numeric checks; the other side wins without rolling, or the result is unresolved if both sides automatically fail. The pursuer's existing move-action cost remains unchanged."
+      },
+      {
+        "id": "REQ-MANEUVER-RESULT-INTEGRITY",
+        "statement": "Persisted vehicle maneuver results are strictly discriminated: automatic failure has no numeric check, moved is false, and outcome is failure; resolved numeric results have no automatic-failure variant and their movement/outcome match the check result."
+      },
+      {
+        "id": "REQ-UI-OUTCOMES",
+        "statement": "Maneuver and pursuit status displays distinguish numeric checks from automatic failure/no-roll outcomes and never render absent d20/totals as numbers. Existing resolved checks remain visible."
+      },
+      {
+        "id": "REQ-LEGACY",
+        "statement": "Encounters without persisted SessionState retain their existing snapshot-based resolution behavior, and previously stored numeric pursuit results remain readable."
+      },
+      {
+        "id": "REQ-CANON",
+        "statement": "Follow Deluxe Hero's Handbook (2013), Chapter 3, p. 109: checks requiring an absent ability automatically fail; Chapter 3, p. 108: Dexterity applies to Vehicles skill checks. Keep the existing Midnight action costs and movement/pursuit composition unchanged."
+      },
+      {
+        "id": "REQ-GATES",
+        "statement": "Retain POLIS 6.12 evidence in the repository. The focused vehicle regression and enabled test.complete, lint, typecheck, and build gates pass on the target tree."
+      },
+      {
+        "id": "REQ-MANEUVER-CHECK-INTEGRITY",
+        "statement": "A persisted numeric maneuver check is accepted only when its request has own kind, d20, modifiers, and target fields (checkTrait alone is optional), each modifier and target has its required own fields, and all derived ResolutionResult fields, including the explanation, match the canonical resolveCheck(request) result."
+      },
+      {
+        "id": "REQ-PERSISTED-RESULT-SHAPE",
+        "statement": "Persisted pursuit side variants and maneuver check requests accept only fields defined by their schemas; no-roll variants cannot retain roll fields or metadata from another variant. Required request and modifier fields must be own properties; unsupported own keys, including symbol keys with undefined values, are rejected. Pursuit resolution, side, tie-break, and nested modifier records must require their schema-defined own fields and reject unsupported symbol-keyed properties; legacy resolved sides may omit only the optional kind discriminator."
+      },
+      {
+        "id": "REQ-RED-TESTS-FROZEN",
+        "statement": "The Red proof contains the complete test-only delta for every test path changed from the baseline, and those captured test bytes remain unchanged through implementation and validation."
+      },
+      {
+        "id": "REQ-PURSUIT-PERSISTED-SHAPE",
+        "statement": "Persisted pursuit resolution and side variants are non-array records with all required fields present as own properties; tie-break d20/winner and nested modifier label/value are required own fields. Unknown own keys, including symbols, are rejected, and legacy resolved sides may omit only the optional kind discriminator."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-MANEUV-ABSENT-DEX",
+        "statement": "An encounter vehicle maneuver by a participant with absent Dexterity is recorded as automatic failure, spends the move action, does not move the vehicle/passengers, and contains no d20/total.",
+        "requirements": [
+          "REQ-SESSION-CONTEXT",
+          "REQ-MANEUVER-AUTOFAIL",
+          "REQ-CANON"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PURSUIT-ABSENT-DEX",
+        "statement": "In an opposed vehicle pursuit, one absent-Dexterity operator automatically loses without numeric checks; if both operators lack Dexterity, the stored result is unresolved with no fabricated winner or rolls.",
+        "requirements": [
+          "REQ-SESSION-CONTEXT",
+          "REQ-PURSUIT-AUTOFAIL",
+          "REQ-CANON"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MANEUVER-RESULT-INTEGRITY",
+        "statement": "The regression rejects (1) an automatic-failure record with a numeric check despite otherwise valid failure/no-movement fields, (2) automatic-failure records without a check but with movement or success outcome, and (3) numeric results whose moved flag contradicts their check outcome.",
+        "requirements": [
+          "REQ-MANEUVER-RESULT-INTEGRITY",
+          "REQ-MANEUVER-AUTOFAIL"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-TRANSPORT-SESSION",
+        "statement": "The API and local repository each pass their server-loaded encounter session to the reducer, and persisted results survive reload/clone validation.",
+        "requirements": [
+          "REQ-SESSION-CONTEXT",
+          "REQ-LEGACY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI-RESULTS",
+        "statement": "Both vehicle action panels render the automatic-failure/no-roll explanation without d20 fields, while retaining numeric output for resolved checks.",
+        "requirements": [
+          "REQ-UI-OUTCOMES",
+          "REQ-LEGACY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POLIS-GATES",
+        "statement": "The scoped regression is genuinely red on the locked baseline and green on the target; all enabled POLIS gates pass.",
+        "requirements": [
+          "REQ-GATES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MANEUVER-CHECK-INTEGRITY",
+        "statement": "Cloning rejects a maneuver whose numeric check has an invalid request or a derived field inconsistent with resolveCheck(request), even when check.outcome, movement, and outcome agree.",
+        "requirements": [
+          "REQ-MANEUVER-CHECK-INTEGRITY",
+          "REQ-MANEUVER-RESULT-INTEGRITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LEGACY-PURSUIT-SHAPE",
+        "statement": "A legacy numeric pursuit record with no kind property on either side remains readable and cloneable on the next encounter transition.",
+        "requirements": [
+          "REQ-LEGACY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PERSISTED-RESULT-SHAPE",
+        "statement": "Cloning rejects unknown properties on no-roll pursuit side variants, tie-break metadata when no roll occurred, and unknown or invalid fields in a persisted maneuver check request; valid legacy numeric pursuit records remain readable. Cloning also rejects pursuit resolution/side/tie-break records whose required fields are inherited, whose required tie-break or modifier fields are absent as own properties, or that contain unknown symbol keys; valid legacy resolved sides without kind remain readable.",
+        "requirements": [
+          "REQ-PERSISTED-RESULT-SHAPE",
+          "REQ-LEGACY",
+          "REQ-MANEUVER-CHECK-INTEGRITY",
+          "REQ-PURSUIT-PERSISTED-SHAPE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-RED-TESTS-FROZEN",
+        "statement": "The captured Red proof covers every changed test path in test_scope, and target test files exactly match the captured bytes.",
+        "requirements": [
+          "REQ-RED-TESTS-FROZEN"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MANEUVER-OWN-KEYS",
+        "statement": "Cloning rejects a persisted maneuver check request with an unsupported symbol-keyed own property, even when its value is undefined.",
+        "requirements": [
+          "REQ-PERSISTED-RESULT-SHAPE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-MANEUVER-OWN-REQUEST-FIELDS",
+        "statement": "Cloning rejects maneuver requests whose required fields or modifier label/value are inherited rather than own, even when those inherited values would satisfy resolveCheck and canonical totals.",
+        "requirements": [
+          "REQ-MANEUVER-CHECK-INTEGRITY",
+          "REQ-PERSISTED-RESULT-SHAPE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PURSUIT-OWN-SHAPE",
+        "statement": "Cloning rejects valid legacy numeric pursuit fixtures whose required resolution, side identity, modifier, or tie-break fields are inherited; rejects unknown symbol-keyed side and tie-break fields and array impostors for these records; and continues to clone valid legacy numeric pursuit records.",
+        "requirements": [
+          "REQ-PURSUIT-PERSISTED-SHAPE",
+          "REQ-LEGACY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-TRUST-SESSION",
+        "statement": "SessionState is read only from the stored encounter document inside the trusted event handler; no request field can set or alter it."
+      },
+      {
+        "id": "INV-NO-FAKE-ROLL",
+        "statement": "Automatic-failure and skipped-side pursuit outcomes never store or display fabricated d20, modifier, or total values."
+      },
+      {
+        "id": "INV-LEGACY-SHAPE",
+        "statement": "Previously persisted numeric vehicle pursuit results without a new outcome discriminator remain valid and cloneable."
+      },
+      {
+        "id": "INV-MANEUVER-RESULT-DISCRIMINATOR",
+        "statement": "Persisted maneuver results contain exactly one valid variant: automatic failure cannot contain check data and must mean failure without movement; numeric results cannot carry automaticFailure, and their outcome/moved flags match the check. Every numeric check must also match the canonical resolver output for its stored request."
+      },
+      {
+        "id": "INV-EXACT-RESULT-SHAPE",
+        "statement": "Persisted vehicle result variants contain only fields belonging to the selected variant and canonical resolver request."
+      },
+      {
+        "id": "INV-PURSUIT-OWN-FIELDS",
+        "statement": "Every persisted pursuit resolution, side variant, nested modifier, and present tie-break owns every required field; cloning cannot silently drop inherited values."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLIENT-SESSION",
+        "statement": "Do not accept SessionState or session modifiers from the client event payload."
+      },
+      {
+        "id": "FORBID-FAKE-RESULT",
+        "statement": "Do not use a fabricated d20/total to encode an automatic failure or a side that was not rolled."
+      },
+      {
+        "id": "FORBID-CHANGED-COMPOSITION",
+        "statement": "Do not change vehicle maneuver movement rules, pursuit action costs, or tie-break rules beyond representing the existing opposed resolver's automatic-failure outcome."
+      },
+      {
+        "id": "FORBID-CONTRADICTORY-MANEUVER-RESULT",
+        "statement": "Do not preserve or display a maneuver record combining automatic failure with a numeric check, or inconsistent check, outcome, and movement fields."
+      },
+      {
+        "id": "FORBID-MALFORMED-MANEUVER-CHECK",
+        "statement": "Do not preserve a numeric maneuver ResolutionResult whose request is invalid or whose derived fields disagree with resolveCheck(request)."
+      },
+      {
+        "id": "FORBID-UNKNOWN-RESULT-FIELDS",
+        "statement": "Do not preserve unknown/cross-variant pursuit metadata or unsupported persisted maneuver request fields."
+      },
+      {
+        "id": "FORBID-INHERITED-PURSUIT-FIELDS",
+        "statement": "Do not preserve pursuit identity, result, modifier, or tie-break values supplied only through an object prototype, nor unsupported symbol-keyed pursuit metadata."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-SESSION",
+        "statement": "The trusted repository/API loads the optional SessionState from the encounter document; event input contains only the existing user choices and no session payload."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-VEHICLE-RESULT",
+        "statement": "EncounterState persists either a numeric resolved check or a discriminated automatic-failure/no-roll vehicle result; the UI renders the matching form."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-ABSENT-ABILITY",
+        "statement": "If a required ability is absent in the stored session, do not resolve or expose numeric check results; apply the existing failed-action cost and movement behavior."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "95cdc181e28ac8ed366638bf46a7274a13d4a2ef",
+    "base_tree": "40451722b3ac58a5a52673d22500c6cb88f6fbfa",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "5c2641988f467b3e48b0dc399cb6106c6ff0ed911304f9d1675d7e111cfa44c3"
+  },
+  "behavior": {
+    "argv": [
+      "/bin/sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- 'src/modules/encounter-state/domain/vehicle-session-check.test.ts' 'src/modules/encounter-state/domain/vehicle-pursuit.test.ts' 'src/modules/encounter-state/domain/vehicle-result-integrity.test.ts' 'src/app/api/encounters/[encounterId]/events/route.test.ts' 'src/services/repository/local-encounter-repo.test.ts' 'src/components/pages/encounter/encounter-vehicle-move-action.test.tsx' 'src/components/pages/encounter/encounter-vehicle-pursuit-action.test.tsx'"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "/bin/sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- 'src/modules/encounter-state/domain/vehicle-session-check.test.ts' 'src/modules/encounter-state/domain/vehicle-pursuit.test.ts' 'src/modules/encounter-state/domain/vehicle-result-integrity.test.ts' 'src/app/api/encounters/[encounterId]/events/route.test.ts' 'src/services/repository/local-encounter-repo.test.ts' 'src/components/pages/encounter/encounter-vehicle-move-action.test.tsx' 'src/components/pages/encounter/encounter-vehicle-pursuit-action.test.tsx'"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "rejects pursuit sides whose required identity fields are inherited",
+      "rejects inherited required fields on a tie-break record",
+      "rejects symbol-keyed unknown fields on a tie-break record"
+    ]
+  }
+}

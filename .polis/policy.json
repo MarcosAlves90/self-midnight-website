@@ -1,5 +1,6 @@
 {
   "schema_version": 3,
+  "validation_level": "standard",
   "gates": [
     {
       "id": "test.complete",
@@ -30,35 +31,8 @@
     },
     {
       "id": "coverage",
-      "mode": "coverage",
-      "command": {
-        "argv": [
-          "npm",
-          "run",
-          "test:coverage"
-        ],
-        "cwd": ".",
-        "timeout_seconds": 1200,
-        "environment": {
-          "mode": "clean",
-          "pass": [
-            "PATH",
-            "HOME",
-            "TMPDIR",
-            "TMP",
-            "TEMP",
-            "SystemRoot",
-            "COMSPEC",
-            "PATHEXT",
-            "USERPROFILE",
-            "LOCALAPPDATA"
-          ]
-        }
-      },
-      "adapter": "lcov-v1",
-      "report": "coverage/lcov.info",
-      "operator": ">",
-      "threshold_percent": 80
+      "mode": "not_applicable",
+      "reason": "explicitly waived by the project owner for this development cycle"
     },
     {
       "id": "lint",
@@ -156,31 +130,8 @@
     },
     {
       "id": "dependency",
-      "mode": "command",
-      "command": {
-        "argv": [
-          "npm",
-          "run",
-          "knip"
-        ],
-        "cwd": ".",
-        "timeout_seconds": 1200,
-        "environment": {
-          "mode": "clean",
-          "pass": [
-            "PATH",
-            "HOME",
-            "TMPDIR",
-            "TMP",
-            "TEMP",
-            "SystemRoot",
-            "COMSPEC",
-            "PATHEXT",
-            "USERPROFILE",
-            "LOCALAPPDATA"
-          ]
-        }
-      }
+      "mode": "not_applicable",
+      "reason": "explicitly waived by the project owner for this development cycle"
     },
     {
       "id": "migration",

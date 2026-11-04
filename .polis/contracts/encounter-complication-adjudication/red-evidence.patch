@@ -1,0 +1,49 @@
+diff --git a/src/modules/encounter-session-state/application/record-encounter-complication.test.ts b/src/modules/encounter-session-state/application/record-encounter-complication.test.ts
+index e826368471fcc64d8b17a547516ba6d9b6789f92..bc681db2c5215b5d8754cbd9412f53d63e777380 100644
+--- a/src/modules/encounter-session-state/application/record-encounter-complication.test.ts
++++ b/src/modules/encounter-session-state/application/record-encounter-complication.test.ts
+@@ -1,5 +1,6 @@
+ import { describe, expect, it } from "vitest";
+ import {
++  advanceSessionDurations,
+   applySessionEvent,
+   createSessionState,
+ } from "@/modules/session-state";
+@@ -31,6 +32,8 @@ describe("recordEncounterComplication", () => {
+       type: "record-complication",
+       source: "gm-complication",
+       occurrenceId: "occurrence-1",
++      sceneId: "encounter-1",
++      participantId: "hero-1",
+     });
+     expect(result.occurrence).toEqual({
+       id: "occurrence-1",
+@@ -44,6 +47,9 @@ describe("recordEncounterComplication", () => {
+     });
+     expect(result.session.participants["hero-1"]?.heroPoints).toBe(2);
+     expect(result.session.complicationOccurrences).toHaveLength(1);
++    expect(advanceSessionDurations(result.session).complicationOccurrences).toEqual(
++      result.session.complicationOccurrences,
++    );
+   });
+ 
+   it("does not award a second point when the same occurrence is retried", () => {
+@@ -106,4 +112,18 @@ describe("recordEncounterComplication", () => {
+       }),
+     ).toThrow("complication occurrence id conflicts");
+   });
++
++  it("rejects empty narrative fields before changing the session", () => {
++    expect(() =>
++      recordEncounterComplication(createCharacterSession(), {
++        sceneId: "encounter-1",
++        occurrenceId: "occurrence-1",
++        participantId: "hero-1",
++        complicationId: "complication-1",
++        complicationName: "Proteção aos inocentes",
++        complicationDescription: "O herói não abandona quem precisa de ajuda.",
++        description: " ",
++      }),
++    ).toThrow("complication occurrence description must not be empty");
++  });
+ });

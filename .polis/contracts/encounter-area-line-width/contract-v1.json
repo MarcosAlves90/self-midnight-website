@@ -1,0 +1,250 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-line-width/",
+      "src/modules/encounter-state/domain/area-geometry.ts",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-state/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-line-width/",
+      "src/modules/encounter-state/domain/area-geometry.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-area/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-area-action.test.tsx",
+      "src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement canonical Line width-rank allocation for character-backed Area Nullify. The immutable Google Drive PDF 1cYcomJq3UV_Mszjf7L-CgR9prU2bvcM0, pages 190-191, defines Line as 6 feet wide and 30 feet long, says additional Area ranks increase length, and requires additional purchased ranks to increase width.",
+    "requirements": [
+      {
+        "id": "REQ-LINE-WIDTH-ALLOCATION",
+        "statement": "For a Line Area modifier with total purchased Area applications N, widthRank is an optional non-negative integer allocation from that same total budget; missing legacy data resolves to widthRank 0."
+      },
+      {
+        "id": "REQ-LINE-WIDTH-DIMENSIONS",
+        "statement": "The server derives lengthRank as N - 1 - widthRank, width as 6 feet doubled widthRank times, and length as 30 feet doubled lengthRank times; widthRank 0 preserves the existing Line dimensions."
+      },
+      {
+        "id": "REQ-LINE-WIDTH-PERSISTENCE",
+        "statement": "The power builder exposes width allocation only for Line and persists it through the existing modifier options; the encounter option and summary expose the resulting server-derived width and length metadata."
+      },
+      {
+        "id": "REQ-LINE-WIDTH-COST",
+        "statement": "Reallocating purchased Area applications between width and length does not change the total Area modifier rank or grant an additional rank for free; a one-application Line has no additional width rank available."
+      },
+      {
+        "id": "REQ-LINE-WIDTH-AUTHORITY",
+        "statement": "The server validates persisted widthRank against the authorized Area application count and derives all dimensions; encounter requests cannot override widthRank, lengthRank, width, length, or target selection."
+      },
+      {
+        "id": "REQ-LINE-WIDTH-FAILURE",
+        "statement": "Malformed, fractional, negative, out-of-budget, unsafe, or otherwise unsupported width allocation fails before rolls, action consumption, or persistence."
+      },
+      {
+        "id": "REQ-LINE-WIDTH-COMPATIBILITY",
+        "statement": "Burst, legacy Line data without widthRank, manual selection, blockers, Dodge, Nullify, persistence, action consumption, and character immutability remain compatible."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-LINE-WIDTH-GEOMETRY",
+        "statement": "Tests cover canonical width ranks 0, 1, and 2, canonical length reallocation, inclusive width and length boundaries, invalid ranks, and safe-integer overflow behavior.",
+        "requirements": [
+          "REQ-LINE-WIDTH-ALLOCATION",
+          "REQ-LINE-WIDTH-DIMENSIONS",
+          "REQ-LINE-WIDTH-FAILURE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LINE-WIDTH-APPLICATION",
+        "statement": "Application tests cover legacy widthRank 0, a multi-rank Line reallocating one Area application to width, server-derived dimensions in options and summary, malformed width allocation, and unchanged Burst behavior.",
+        "requirements": [
+          "REQ-LINE-WIDTH-DIMENSIONS",
+          "REQ-LINE-WIDTH-AUTHORITY",
+          "REQ-LINE-WIDTH-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LINE-WIDTH-UI",
+        "statement": "UI tests cover a Line-only width-rank control, persistence through modifier options, the available rank budget, and continued absence of client-side dimension or target overrides.",
+        "requirements": [
+          "REQ-LINE-WIDTH-PERSISTENCE",
+          "REQ-LINE-WIDTH-COST",
+          "REQ-LINE-WIDTH-AUTHORITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LINE-WIDTH-API",
+        "statement": "API tests continue to prove strict geometry parsing and that width allocation is not accepted as a client-controlled request field.",
+        "requirements": [
+          "REQ-LINE-WIDTH-AUTHORITY",
+          "REQ-LINE-WIDTH-FAILURE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-LINE-WIDTH-BUDGET",
+        "statement": "For N purchased Area applications, widthRank + lengthRank = N - 1 and both allocations are non-negative integers."
+      },
+      {
+        "id": "INV-LINE-WIDTH-EXACT",
+        "statement": "Derived dimensions remain safe integer values and Line membership continues to use exact integer-safe comparisons with inclusive boundaries."
+      },
+      {
+        "id": "INV-LINE-WIDTH-BACKCOMPAT",
+        "statement": "Absent widthRank means zero width allocation, so existing Line powers retain 6-foot width and all Area applications continue to increase length."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-LINE-WIDTH-CLIENT",
+        "statement": "Requests cannot contain widthRank, lengthRank, dimensions, selected-target overrides, rolls, resistance values, or outcomes."
+      },
+      {
+        "id": "FORBID-LINE-WIDTH-SCOPE",
+        "statement": "This slice excludes Burst width changes, Cone, Cylinder, Cloud, Perception, Shapeable, partial cover, concealment senses, 3D geometry, movement collision, and medium or long range."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-LINE-WIDTH-POWER",
+        "statement": "The authorized Area modifier has optional areaShape burst or line, existing total rank application, and optional widthRank."
+      },
+      {
+        "id": "IN-LINE-WIDTH-GEOMETRY",
+        "statement": "Line geometry contains exactly shape, origin, and non-zero safe-integer direction."
+      },
+      {
+        "id": "IN-LINE-WIDTH-TARGETS",
+        "statement": "Targets contain only participant, power, and effect identifiers."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-LINE-WIDTH-OPTIONS",
+        "statement": "Options expose Line widthRank, lengthRank, width, length, and existing Area distance metadata derived from the authorized power."
+      },
+      {
+        "id": "OUT-LINE-WIDTH-SUMMARY",
+        "statement": "The summary exposes the reallocated Line shape, widthRank, lengthRank, width, length, Area distance metadata, short range, and existing target outcomes."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-LINE-WIDTH-CONFIGURATION",
+        "statement": "Malformed or out-of-budget persisted width allocation fails before any attack roll, action consumption, or state persistence."
+      },
+      {
+        "id": "FAIL-LINE-WIDTH-REQUEST",
+        "statement": "Client-supplied width allocation or dimensions are rejected as unsupported fields, while existing strict Line request validation remains unchanged."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "6088de65cc374e433079c9f9fd649f9aec3a4f4b",
+    "base_tree": "97219b5404d3170ce1af58f0b286a051096bf9d1",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "e77de0a25d53459949761f362f5517352bd7cc15725f45fce3dc434920960118"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/encounter-state/domain/area-geometry.test.ts src/modules/encounter-session-state/application/execute-character-nullify-area.test.ts src/app/api/encounters/[encounterId]/nullify-area/route.test.ts src/components/pages/encounter/encounter-nullify-area-action.test.tsx src/modules/powers/ui/effect-modifier-manager.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/encounter-state/domain/area-geometry.ts','src/modules/encounter-session-state/application/execute-character-nullify-area.ts','src/modules/powers/ui/effect-modifier-manager.tsx']; const s=files.map(p=\u003efs.existsSync(p)?fs.readFileSync(p,'utf8'):'').join('\\n'); if (s.includes('getLineAreaWidthFeet') \u0026\u0026 s.includes('widthRank')) process.exit(0); console.error('ENCOUNTER_AREA_LINE_WIDTH_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_AREA_LINE_WIDTH_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

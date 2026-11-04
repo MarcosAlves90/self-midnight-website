@@ -1,0 +1,972 @@
+import type {
+  EncounterEventCommand,
+  EncounterEvent,
+} from "@/modules/encounter-state";
+import {
+  getEffectiveCharacterSizeRank,
+  isVehicleManeuverId,
+} from "@/modules/encounter-state";
+import {
+  validateEquipmentLifecycleEvent,
+  type EquipmentLifecycleEvent,
+} from "@/modules/equipment-lifecycle";
+import type {
+  DuplicateEncounterInput,
+  ExecuteEncounterComplicationInput,
+  EncounterParticipantDraft,
+} from "@/services/repository/encounter-repo";
+import {
+  validateInanimateObjectProfile,
+  type InanimateObjectProfile,
+} from "@/modules/session-state";
+
+const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
+  "add-participant",
+  "remove-participant",
+  "set-initiative",
+  "set-position",
+  "set-vehicle-position",
+  "move-vehicle",
+  "deploy-alternate-vehicle",
+  "vehicle-maneuver",
+  "resolve-vehicle-pursuit",
+  "board-vehicle",
+  "leave-vehicle",
+  "set-size-rank",
+  "add-line-of-effect-blocker",
+  "remove-line-of-effect-blocker",
+  "add-perception-blocker",
+  "remove-perception-blocker",
+  "start-encounter",
+  "spend-action",
+  "delay-turn",
+  "spend-team-attack",
+  "advance-turn",
+  "set-regeneration-source",
+  "repair-construct",
+  "recover-hero-point",
+  "seize-initiative",
+  "stand-up",
+  "adjudicate-object-damage",
+  "repair-object",
+  "damage-equipment",
+  "repair-equipment",
+  "jury-rig-equipment",
+  "expire-jury-rigged-equipment",
+  "set-equipment-condition",
+  "restore-equipment",
+]);
+
+const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
+  EquipmentLifecycleEvent["type"]
+>([
+  "damage-equipment",
+  "repair-equipment",
+  "jury-rig-equipment",
+  "expire-jury-rigged-equipment",
+  "set-equipment-condition",
+  "restore-equipment",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function requiredString(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(`${field} é obrigatório`);
+  }
+  return value.trim();
+}
+
+function integer(value: unknown, field: string): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    !Number.isFinite(value)
+  ) {
+    throw new Error(`${field} deve ser um número inteiro`);
+  }
+  return value;
+}
+
+function safeInteger(value: unknown, field: string): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    !Number.isFinite(value)
+  ) {
+    throw new Error(field + " deve ser um número inteiro seguro");
+  }
+  return value;
+}
+
+function parseSpatialPosition(value: unknown): { x: number; y: number } | null {
+  if (value === null) return null;
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new Error("posição deve ser nula ou um objeto");
+  }
+  const allowedFields = new Set(["x", "y"]);
+  const fields = Object.keys(value);
+  if (
+    fields.length !== allowedFields.size ||
+    fields.some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error("posição deve conter apenas x e y");
+  }
+  return {
+    x: safeInteger(value.x, "posição x"),
+    y: safeInteger(value.y, "posição y"),
+  };
+}
+
+function parseLineOfEffectBlocker(value: unknown): {
+  id: string;
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+} {
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new Error("bloqueador de linha de efeito deve ser um objeto");
+  }
+  const allowedFields = new Set(["id", "start", "end"]);
+  const fields = Object.keys(value);
+  if (
+    fields.length !== allowedFields.size ||
+    fields.some((field) => !allowedFields.has(field))
+  ) {
+    throw new Error("bloqueador de linha de efeito contém campos inválidos");
+  }
+  const start = parseSpatialPosition(value.start);
+  const end = parseSpatialPosition(value.end);
+  if (start === null || end === null) {
+    throw new Error("bloqueador de linha de efeito exige dois pontos");
+  }
+  if (start.x === end.x && start.y === end.y) {
+    throw new Error("bloqueador de linha de efeito não pode ser degenerado");
+  }
+  return {
+    id: requiredString(value.id, "id do bloqueador"),
+    start,
+    end,
+  };
+}
+
+function assertFieldsWithOptional(
+  value: Record<string, unknown>,
+  required: readonly string[],
+  optional: readonly string[],
+  message: string,
+): void {
+  const allowed = new Set([...required, ...optional]);
+  const actual = Object.keys(value);
+  if (
+    required.some((field) => !Object.prototype.hasOwnProperty.call(value, field)) ||
+    actual.some((field) => !allowed.has(field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function parseOptionalVehicleControlMode(
+  value: unknown,
+): "attached" | "remote" | undefined {
+  if (value === undefined) return undefined;
+  if (value === "attached" || value === "remote") return value;
+  throw new Error("modo de controle do veículo é inválido");
+}
+
+function assertExactFields(
+  value: Record<string, unknown>,
+  fields: readonly string[],
+  message: string,
+): void {
+  const allowed = new Set(fields);
+  const actual = Object.keys(value);
+  if (
+    actual.length !== allowed.size ||
+    actual.some((field) => !allowed.has(field))
+  ) {
+    throw new Error(message);
+  }
+}
+
+function parseTechnologyRepairCheck(value: unknown): {
+  skillId: "TECNOLOGIA";
+  outcome: "success";
+} {
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new Error("check de reparo deve ser um objeto");
+  }
+  assertExactFields(
+    value,
+    ["skillId", "outcome"],
+    "check de reparo contém campos inválidos",
+  );
+  if (value.skillId !== "TECNOLOGIA") {
+    throw new Error("o reparo exige Technology");
+  }
+  if (value.outcome !== "success") {
+    throw new Error("o reparo exige um check de Technology bem-sucedido");
+  }
+  return { skillId: "TECNOLOGIA", outcome: "success" };
+}
+
+function parseInanimateObjectProfile(value: unknown): InanimateObjectProfile {
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new Error("perfil de objeto deve ser um objeto");
+  }
+  assertExactFields(
+    value,
+    ["material", "baseToughness", "thicknessRankAdjustment"],
+    "perfil de objeto contém campos inválidos",
+  );
+  const profile = {
+    material: requiredString(value.material, "material do objeto"),
+    baseToughness: integer(value.baseToughness, "Toughness-base do objeto"),
+    thicknessRankAdjustment: integer(
+      value.thicknessRankAdjustment,
+      "ajuste de espessura do objeto",
+    ),
+  } as InanimateObjectProfile;
+  validateInanimateObjectProfile(profile);
+  return profile;
+}
+
+function parseEquipmentLifecycleEvent(
+  event: Record<string, unknown>,
+): EquipmentLifecycleEvent {
+  const type = event.type;
+  const participantId = requiredString(
+    event.participantId,
+    "participante do equipamento",
+  );
+  const assetId = requiredString(event.assetId, "ativo do equipamento");
+
+  if (type === "damage-equipment") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "mode", "source"],
+      "evento de dano de equipamento contém campos inválidos",
+    );
+    const parsed = {
+      type,
+      participantId,
+      assetId,
+      mode: requiredString(event.mode, "modo de dano do equipamento"),
+      source: requiredString(event.source, "origem do dano do equipamento"),
+    } as EquipmentLifecycleEvent;
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  if (type === "repair-equipment") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "check", "source"],
+      "evento de reparo de equipamento contém campos inválidos",
+    );
+    const parsed: EquipmentLifecycleEvent = {
+      type,
+      participantId,
+      assetId,
+      check: parseTechnologyRepairCheck(event.check),
+      source: "technology-check",
+    };
+    if (event.source !== "technology-check") {
+      throw new Error("origem do reparo de equipamento é inválida");
+    }
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  if (type === "jury-rig-equipment") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "mode", "check", "source"],
+      "evento de jury-rig de equipamento contém campos inválidos",
+    );
+    const parsed = {
+      type,
+      participantId,
+      assetId,
+      mode: requiredString(event.mode, "modo de jury-rig do equipamento"),
+      check: parseTechnologyRepairCheck(event.check),
+      source: "technology-check",
+    } as EquipmentLifecycleEvent;
+    if (event.source !== "technology-check") {
+      throw new Error("origem do jury-rig de equipamento é inválida");
+    }
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  if (type === "expire-jury-rigged-equipment") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "source"],
+      "evento de expiração de equipamento contém campos inválidos",
+    );
+    const parsed: EquipmentLifecycleEvent = {
+      type,
+      participantId,
+      assetId,
+      source: "scene-end",
+    };
+    if (event.source !== "scene-end") {
+      throw new Error("origem da expiração de equipamento é inválida");
+    }
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  if (type === "set-equipment-condition") {
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "condition", "source"],
+      "evento de condição de equipamento contém campos inválidos",
+    );
+    const parsed = {
+      type,
+      participantId,
+      assetId,
+      condition: requiredString(event.condition, "condição do equipamento"),
+      source: requiredString(event.source, "origem da condição do equipamento"),
+    } as EquipmentLifecycleEvent;
+    validateEquipmentLifecycleEvent(parsed);
+    return parsed;
+  }
+
+  assertExactFields(
+    event,
+    ["type", "participantId", "assetId", "source"],
+    "evento de restauração de equipamento contém campos inválidos",
+  );
+  const parsed: EquipmentLifecycleEvent = {
+    type: "restore-equipment",
+    participantId,
+    assetId,
+    source: requiredString(
+      event.source,
+      "origem da restauração do equipamento",
+    ),
+  } as EquipmentLifecycleEvent;
+  validateEquipmentLifecycleEvent(parsed);
+  return parsed;
+}
+
+export function parseCreateEncounterInput(body: unknown): {
+  title: string;
+  participants: readonly EncounterParticipantDraft[];
+} {
+  if (!isRecord(body)) throw new Error("corpo de criação inválido");
+  const title = requiredString(body.title, "título");
+  if (!Array.isArray(body.participants) || body.participants.length === 0) {
+    throw new Error("participantes são obrigatórios");
+  }
+  if (body.participants.length > 64) {
+    throw new Error("o encontro excede o limite de participantes");
+  }
+
+  const participants = body.participants.map((value) => {
+    if (!isRecord(value)) throw new Error("participante inválido");
+    if (value.kind === "object") {
+      const fields = Object.keys(value);
+      const allowedFields = new Set([
+        "kind",
+        "participantId",
+        "label",
+        "initiative",
+        "tiebreaker",
+        "objectProfile",
+        "heldByParticipantId",
+      ]);
+      if (fields.some((field) => !allowedFields.has(field))) {
+        throw new Error("participante objeto contém campos inválidos");
+      }
+      const participant: EncounterParticipantDraft = {
+        kind: "object",
+        participantId: requiredString(
+          value.participantId,
+          "identificador do objeto",
+        ),
+        label: requiredString(value.label, "nome do objeto"),
+        initiative: integer(value.initiative, "iniciativa do objeto"),
+        objectProfile: parseInanimateObjectProfile(value.objectProfile),
+      };
+      if (value.heldByParticipantId !== undefined) {
+        participant.heldByParticipantId = requiredString(
+          value.heldByParticipantId,
+          "portador do objeto",
+        );
+      }
+      if (value.tiebreaker !== undefined) {
+        participant.tiebreaker = integer(
+          value.tiebreaker,
+          "desempate do objeto",
+        );
+      }
+      return participant;
+    }
+    if (value.kind !== undefined) {
+      throw new Error("tipo de participante inválido");
+    }
+    const userId = requiredString(value.userId, "usuário do participante");
+
+    if (value.characterId !== undefined) {
+      const characterId = requiredString(
+        value.characterId,
+        "ficha do participante",
+      );
+      if (
+        value.initiative !== undefined ||
+        value.tiebreaker !== undefined ||
+        value.label !== undefined
+      ) {
+        throw new Error(
+          "participante com ficha não pode definir nome, iniciativa ou desempate",
+        );
+      }
+      const participant: EncounterParticipantDraft = { userId, characterId };
+      const allowedFields = new Set([
+        "userId",
+        "characterId",
+        "vehicleAssetId",
+        "vehicleCampaignId",
+      ]);
+      if (Object.keys(value).some((field) => !allowedFields.has(field))) {
+        throw new Error("participante com ficha contém campos inválidos");
+      }
+      if (value.vehicleAssetId !== undefined) {
+        participant.vehicleAssetId = requiredString(
+          value.vehicleAssetId,
+          "veículo do participante",
+        );
+      }
+      if (value.vehicleCampaignId !== undefined) {
+        if (participant.vehicleAssetId === undefined) {
+          throw new Error("a campanha do veículo exige um veículo selecionado");
+        }
+        participant.vehicleCampaignId = requiredString(
+          value.vehicleCampaignId,
+          "campanha do veículo",
+        );
+      }
+      return participant;
+    }
+
+    if (
+      value.vehicleAssetId !== undefined ||
+      value.vehicleCampaignId !== undefined
+    ) {
+      throw new Error("veículo só pode ser anexado a uma ficha de personagem");
+    }
+
+    const participant: EncounterParticipantDraft = {
+      userId,
+      label: requiredString(value.label, "nome do participante"),
+      initiative: integer(value.initiative, "iniciativa"),
+    };
+    if (value.tiebreaker !== undefined) {
+      participant.tiebreaker = integer(value.tiebreaker, "desempate");
+    }
+    return participant;
+  });
+
+  return { title, participants };
+}
+
+export function parseDuplicateEncounterInput(
+  body: unknown,
+): DuplicateEncounterInput {
+  if (!isRecord(body)) throw new Error("corpo de duplicação inválido");
+  if (
+    Object.keys(body).some((field) => field !== "title") ||
+    !Object.prototype.hasOwnProperty.call(body, "title")
+  ) {
+    throw new Error("a duplicação aceita somente um título");
+  }
+  return { title: requiredString(body.title, "título") };
+}
+
+export function parseEncounterComplicationInput(
+  body: unknown,
+): ExecuteEncounterComplicationInput {
+  if (!isRecord(body)) {
+    throw new Error("corpo de complicação inválido");
+  }
+  assertExactFields(
+    body,
+    ["occurrenceId", "participantId", "complicationId", "description"],
+    "a complicação aceita somente ids e descrição",
+  );
+  return {
+    occurrenceId: requiredString(body.occurrenceId, "id da ocorrência"),
+    participantId: requiredString(
+      body.participantId,
+      "participante da complicação",
+    ),
+    complicationId: requiredString(
+      body.complicationId,
+      "complicação selecionada",
+    ),
+    description: requiredString(body.description, "descrição da ocorrência"),
+  };
+}
+
+export function parseEncounterEvent(body: unknown): EncounterEventCommand {
+  if (!isRecord(body) || !isRecord(body.event)) {
+    throw new Error("evento de encontro é obrigatório");
+  }
+  const eventType = body.event.type;
+  if (
+    typeof eventType !== "string" ||
+    !REMOTE_EVENT_TYPES.has(eventType as EncounterEventCommand["type"])
+  ) {
+    throw new Error("evento de encontro não permitido");
+  }
+
+  if (eventType === "add-participant") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participant"],
+      "evento de participante contém campos inválidos",
+    );
+    if (!isRecord(event.participant)) {
+      throw new Error("participante do encontro é inválido");
+    }
+    const serverOwnedFields = [
+      "initiativeProfile",
+      "canSeizeInitiative",
+      "seizeInitiativeUsed",
+      "initiativeCheckSkipped",
+      "standUpProfile",
+      "canStandUpInstantly",
+    ];
+    if (
+      serverOwnedFields.some((field) =>
+        Object.prototype.hasOwnProperty.call(event.participant, field),
+      )
+    ) {
+      throw new Error("a elegibilidade pertence ao servidor");
+    }
+    return event as unknown as EncounterEventCommand;
+  }
+
+  if (eventType === "set-regeneration-source") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "participantId", "available"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error("evento de fonte contém campos inválidos");
+    }
+    if (typeof event.available !== "boolean") {
+      throw new Error("disponibilidade da fonte deve ser booleana");
+    }
+    return {
+      type: "set-regeneration-source",
+      participantId: requiredString(
+        event.participantId,
+        "participante da fonte",
+      ),
+      available: event.available,
+    };
+  }
+
+  if (eventType === "repair-construct") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "check", "source"],
+      "evento de reparo de Construct contém campos inválidos",
+    );
+    if (event.source !== "technology-check") {
+      throw new Error("origem do reparo de Construct é inválida");
+    }
+    return {
+      type: "repair-construct",
+      participantId: requiredString(
+        event.participantId,
+        "participante do Construct",
+      ),
+      check: parseTechnologyRepairCheck(event.check),
+      source: "technology-check",
+    };
+  }
+
+  if (eventType === "recover-hero-point") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "conditionInstanceId"],
+      "evento de recuperação com Hero Point contém campos inválidos",
+    );
+    return {
+      type: "recover-hero-point",
+      participantId: requiredString(
+        event.participantId,
+        "participante da recuperação",
+      ),
+      conditionInstanceId: requiredString(
+        event.conditionInstanceId,
+        "condição para recuperação",
+      ),
+    };
+  }
+
+  if (eventType === "seize-initiative") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId"],
+      "evento Tomar a Iniciativa contém campos inválidos",
+    );
+    return {
+      type: "seize-initiative",
+      participantId: requiredString(
+        event.participantId,
+        "participante de Tomar a Iniciativa",
+      ),
+    };
+  }
+
+  if (eventType === "stand-up") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "method"],
+      "evento para ficar de pé contém campos inválidos",
+    );
+    if (
+      event.method !== "move" &&
+      event.method !== "acrobatics" &&
+      event.method !== "instant-up"
+    ) {
+      throw new Error("método para ficar de pé é inválido");
+    }
+    return {
+      type: "stand-up",
+      participantId: requiredString(
+        event.participantId,
+        "participante para ficar de pé",
+      ),
+      method: event.method,
+    };
+  }
+
+  if (eventType === "adjudicate-object-damage") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "intent", "failureDegrees", "source"],
+      "evento de dano de objeto contém campos inválidos",
+    );
+    if (event.source !== "toughness-check") {
+      throw new Error("origem do dano de objeto é inválida");
+    }
+    const intent = requiredString(event.intent, "intenção do dano de objeto");
+    if (intent !== "damage" && intent !== "bend-break-destroy") {
+      throw new Error("intenção do dano de objeto é inválida");
+    }
+    const failureDegrees = integer(
+      event.failureDegrees,
+      "graus de falha do objeto",
+    );
+    if (failureDegrees < 0 || failureDegrees > 4) {
+      throw new Error("graus de falha do objeto devem estar entre 0 e 4");
+    }
+    return {
+      type: "adjudicate-object-damage",
+      participantId: requiredString(
+        event.participantId,
+        "participante do objeto",
+      ),
+      intent,
+      failureDegrees,
+      source: "toughness-check",
+    };
+  }
+
+  if (eventType === "repair-object") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "check", "source"],
+      "evento de reparo de objeto contém campos inválidos",
+    );
+    if (event.source !== "technology-check") {
+      throw new Error("origem do reparo de objeto é inválida");
+    }
+    return {
+      type: "repair-object",
+      participantId: requiredString(
+        event.participantId,
+        "participante do objeto",
+      ),
+      check: parseTechnologyRepairCheck(event.check),
+      source: "technology-check",
+    };
+  }
+
+  if (
+    EQUIPMENT_LIFECYCLE_EVENT_TYPES.has(
+      eventType as EquipmentLifecycleEvent["type"],
+    )
+  ) {
+    return parseEquipmentLifecycleEvent(body.event);
+  }
+
+  if (eventType === "board-vehicle") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "passengerId", "vehicleParticipantId"],
+      "evento de embarque contém campos inválidos",
+    );
+    return {
+      type: "board-vehicle",
+      passengerId: requiredString(event.passengerId, "passageiro do veículo"),
+      vehicleParticipantId: requiredString(
+        event.vehicleParticipantId,
+        "participante do veículo",
+      ),
+    };
+  }
+
+  if (eventType === "leave-vehicle") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "passengerId"],
+      "evento de desembarque contém campos inválidos",
+    );
+    return {
+      type: "leave-vehicle",
+      passengerId: requiredString(event.passengerId, "passageiro do veículo"),
+    };
+  }
+
+  if (eventType === "set-position") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "position"],
+      "evento de posição contém campos inválidos",
+    );
+    return {
+      type: "set-position",
+      participantId: requiredString(
+        event.participantId,
+        "participante da posição",
+      ),
+      position: parseSpatialPosition(event.position),
+    };
+  }
+
+  if (eventType === "set-vehicle-position") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "position"],
+      "evento de posição do veículo contém campos inválidos",
+    );
+    return {
+      type: "set-vehicle-position",
+      participantId: requiredString(
+        event.participantId,
+        "participante da posição do veículo",
+      ),
+      position: parseSpatialPosition(event.position),
+    };
+  }
+
+  if (eventType === "move-vehicle") {
+    const event = body.event;
+    assertFieldsWithOptional(
+      event,
+      ["type", "participantId", "mode", "position"],
+      ["controlMode"],
+      "evento de movimento de veículo contém campos inválidos",
+    );
+    const mode = requiredString(event.mode, "modo de movimento do veículo");
+    if (!["ground", "water", "air", "space", "special"].includes(mode)) {
+      throw new Error("modo de movimento do veículo é inválido");
+    }
+    const position = parseSpatialPosition(event.position);
+    if (position === null) {
+      throw new Error("movimento de veículo exige uma posição de destino");
+    }
+    return {
+      type: "move-vehicle",
+      participantId: requiredString(
+        event.participantId,
+        "participante do movimento de veículo",
+      ),
+      mode: mode as "ground" | "water" | "air" | "space" | "special",
+      position,
+      ...(event.controlMode === undefined
+        ? {}
+        : { controlMode: parseOptionalVehicleControlMode(event.controlMode) }),
+    };
+  }
+
+  if (eventType === "vehicle-maneuver") {
+    const event = body.event;
+    assertFieldsWithOptional(
+      event,
+      ["type", "participantId", "mode", "maneuverId", "position"],
+      ["controlMode"],
+      "evento de manobra de veículo contém campos inválidos",
+    );
+    const mode = requiredString(event.mode, "modo de movimento do veículo");
+    if (!["ground", "water", "air", "space", "special"].includes(mode)) {
+      throw new Error("modo de movimento do veículo é inválido");
+    }
+    const maneuverId = requiredString(event.maneuverId, "manobra de veículo");
+    if (!isVehicleManeuverId(maneuverId)) {
+      throw new Error("manobra de veículo é inválida");
+    }
+    const position = parseSpatialPosition(event.position);
+    if (position === null) {
+      throw new Error("manobra de veículo exige uma posição de destino");
+    }
+    return {
+      type: "vehicle-maneuver",
+      participantId: requiredString(
+        event.participantId,
+        "participante da manobra de veículo",
+      ),
+      mode: mode as "ground" | "water" | "air" | "space" | "special",
+      maneuverId,
+      position,
+      ...(event.controlMode === undefined
+        ? {}
+        : { controlMode: parseOptionalVehicleControlMode(event.controlMode) }),
+    };
+  }
+
+  if (eventType === "resolve-vehicle-pursuit") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "pursuerParticipantId", "pursuedParticipantId"],
+      "evento de perseguição de veículo contém campos inválidos",
+    );
+    return {
+      type: "resolve-vehicle-pursuit",
+      pursuerParticipantId: requiredString(
+        event.pursuerParticipantId,
+        "participante perseguidor",
+      ),
+      pursuedParticipantId: requiredString(
+        event.pursuedParticipantId,
+        "participante perseguido",
+      ),
+    };
+  }
+
+  if (eventType === "deploy-alternate-vehicle") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId"],
+      "evento de veículo alternativo contém campos inválidos",
+    );
+    return {
+      type: "deploy-alternate-vehicle",
+      participantId: requiredString(
+        event.participantId,
+        "participante do veículo alternativo",
+      ),
+      assetId: requiredString(event.assetId, "ativo do veículo alternativo"),
+    };
+  }
+
+  if (eventType === "set-size-rank") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "participantId", "sizeRank"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error("evento de tamanho contém campos inválidos");
+    }
+    return {
+      type: "set-size-rank",
+      participantId: requiredString(
+        event.participantId,
+        "participante do tamanho",
+      ),
+      sizeRank: getEffectiveCharacterSizeRank(
+        integer(event.sizeRank, "rank de tamanho"),
+      ),
+    };
+  }
+
+  if (eventType === "add-line-of-effect-blocker") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "blocker"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error(
+        "evento de bloqueador de linha de efeito contém campos inválidos",
+      );
+    }
+    return {
+      type: "add-line-of-effect-blocker",
+      blocker: parseLineOfEffectBlocker(event.blocker),
+    };
+  }
+
+  if (eventType === "remove-line-of-effect-blocker") {
+    const event = body.event;
+    const allowedFields = new Set(["type", "blockerId"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error(
+        "evento de remoção de bloqueador contém campos inválidos",
+      );
+    }
+    return {
+      type: "remove-line-of-effect-blocker",
+      blockerId: requiredString(event.blockerId, "id do bloqueador"),
+    };
+  }
+
+  if (
+    eventType === "add-perception-blocker" ||
+    eventType === "remove-perception-blocker"
+  ) {
+    const event = body.event;
+    const allowedFields = new Set(["type", "participantId", "sense"]);
+    const fields = Object.keys(event);
+    if (
+      fields.length !== allowedFields.size ||
+      fields.some((field) => !allowedFields.has(field))
+    ) {
+      throw new Error(
+        "evento de bloqueador de percepção contém campos inválidos",
+      );
+    }
+    return {
+      type: eventType,
+      participantId: requiredString(
+        event.participantId,
+        "participante do bloqueador de percepção",
+      ),
+      sense: requiredString(event.sense, "sentido do bloqueador de percepção"),
+    };
+  }
+
+  return body.event as EncounterEvent;
+}

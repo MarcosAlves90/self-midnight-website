@@ -1,0 +1,266 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify-simultaneous/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.ts",
+      "src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-simultaneous-integration.node.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-simultaneous-action.tsx",
+      "src/components/pages/encounter/encounter-nullify-simultaneous-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/character-nullify-simultaneous/",
+      "src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-simultaneous-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-simultaneous-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical Simultaneous Nullify rule as an authenticated character-backed encounter action without mutating character sheets, inventing suppression state, or accepting client-controlled mechanics.",
+    "requirements": [
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-OPTIONS",
+        "statement": "The encounter boundary lists only the active participant's Standard/Ranged/Instant Nullify powers that have the Simultaneous modifier, a non-empty descriptor, and the supported isolated modifier set, together with eligible encounter targets and every compatible non-Innate target effect derived from their linked character sheets."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-RESOLUTION",
+        "statement": "The application validates the active actor, linked target, selected Nullify profile, descriptor compatibility, target effect set, projected Dodge, and session membership before delegating one attack and one independent Nullify opposition per compatible target effect to executePowerNullifySimultaneous."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-CANONICAL",
+        "statement": "A successful attack resolves all compatible non-Innate effects of the target descriptor in the server-derived set, reporting nullified, randomized, or not-nullified outcomes per effect as returned by the canonical domain executor; this slice excludes Randomize, Broad, Precise, Side Effect, and other unsupported modifiers."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-ACTION",
+        "statement": "A valid Simultaneous Nullify use consumes exactly one Standard action from the active participant, including an attack miss, and persists only the resulting encounter/session projection through the existing repository transaction."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-AUTHORITY",
+        "statement": "Power rank, modifier membership, descriptor compatibility, target effect ranks, target defenses, resistance kind, attack modifiers, opposition modifiers, action availability, participant ownership, rolls, outcomes, and persistence are derived or validated on the server from linked character and session state."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-BOUNDARY",
+        "statement": "The repository, authenticated API, and live encounter console exchange only actor/target/power/effect identifiers for execution and expose target-effect metadata and per-effect outcomes without accepting a client-provided effect list, rank, difficulty, result, or mechanics override."
+      },
+      {
+        "id": "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-COMPATIBILITY",
+        "statement": "Existing ordinary Nullify, Damage, Weaken, Affliction, Cure, team actions, turn advancement, adapters, and session behavior remain compatible when Simultaneous mode is absent, while unsupported Nullify combinations remain unavailable."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CHARACTER-NULLIFY-SIMULTANEOUS-APPLICATION",
+        "statement": "Application tests prove option filtering, descriptor matching, Innate exclusion, server-derived defense/resistance, one attack against multiple compatible effects, independent opposition outcomes, action consumption, miss behavior, and rejection before rolling for forged or unsupported selections.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-OPTIONS",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-RESOLUTION",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-CANONICAL",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-ACTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-SIMULTANEOUS-BOUNDARY",
+        "statement": "Node integration and route tests prove local persistence, authenticated authorization, identifier-only execution input, response projection, and no permanent mutation of actor or target character documents.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-AUTHORITY",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-BOUNDARY",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-NULLIFY-SIMULTANEOUS-UI",
+        "statement": "UI tests prove loading, empty, error, retry, attack/target selection, execution lock, miss, per-effect results, and synchronized encounter update states.",
+        "requirements": [
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-BOUNDARY",
+          "REQ-CHARACTER-NULLIFY-SIMULTANEOUS-COMPATIBILITY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-ACTION",
+        "statement": "Exactly one Standard action is consumed for every accepted use, including a miss; validation failures consume none."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-ATTACK",
+        "statement": "One accepted use performs exactly one ranged attack; target oppositions occur only after a hit and are evaluated independently from the same server-derived effect set."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-EFFECT-SET",
+        "statement": "Every compatible non-Innate target effect is represented once with a stable internal identity, and no client-supplied target-effect list can omit or add an effect."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-PERSISTENCE",
+        "statement": "The returned encounter projection and versioned repository update contain the canonical action/result only; actor and target character sources remain unchanged."
+      },
+      {
+        "id": "INV-CHARACTER-NULLIFY-SIMULTANEOUS-ISOLATION",
+        "statement": "Ordinary Nullify behavior and every previously delivered encounter action remain unchanged when the Simultaneous modifier is absent."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-SIMULTANEOUS-FORGED-DATA",
+        "statement": "Client input cannot set rank, modifier membership, descriptors, target effects, defense, resistance, roll values, difficulty, outcome, or action availability."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-SIMULTANEOUS-UNSUPPORTED",
+        "statement": "Area/geometric targeting, Broad, Precise, Randomize, Side Effect, Concentration, Sustained, Homing, Secondary Effect, Multiattack, retry, maintenance, and uncontracted combinations are not silently accepted."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-SIMULTANEOUS-PARTIAL",
+        "statement": "A rejected or unauthorized request cannot persist a partial encounter/session update or consume an action."
+      },
+      {
+        "id": "FORBID-CHARACTER-NULLIFY-SIMULTANEOUS-MUTATION",
+        "statement": "The action cannot permanently mutate the actor or target character document and cannot invent persistent Nullify suppression state."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-NULLIFY-SIMULTANEOUS-SESSION",
+        "statement": "An active encounter with a session, an active participant, linked actor and target character documents, and session membership for both participants."
+      },
+      {
+        "id": "IN-CHARACTER-NULLIFY-SIMULTANEOUS-SELECTION",
+        "statement": "Execution receives only actorId, targetId, powerId, and effectId; the server loads and validates the actor power and derives the complete compatible target-effect set."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CHARACTER-NULLIFY-SIMULTANEOUS-SUMMARY",
+        "statement": "The result reports actor, target, selected Simultaneous power/effect, ranged attack total and defense, critical flag, miss/resolved outcome, and each compatible target effect's identity, resistance, opposition, and canonical outcome when the attack hits."
+      },
+      {
+        "id": "OUT-CHARACTER-NULLIFY-SIMULTANEOUS-HTTP",
+        "statement": "The repository and authenticated API expose validated Simultaneous options and execution results for the live encounter console, with the existing ordinary Nullify route unchanged."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-SIMULTANEOUS-VALIDATION",
+        "statement": "Malformed, unauthorized, missing, self-targeted, unlinked, non-member, forged, incompatible, duplicate-identity, unsupported, or inconsistent requests fail with a controlled domain or HTTP error before state persistence or a d20 roll."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-SIMULTANEOUS-NO-TARGET-EFFECT",
+        "statement": "A target with no compatible non-Innate effect for the Nullify descriptor is not listed and cannot be executed; the server never converts an empty effect set into a successful action."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-SIMULTANEOUS-MISS",
+        "statement": "An attack miss consumes the Standard action, returns the canonical miss result, performs no target oppositions, and does not claim that any target effect was nullified."
+      },
+      {
+        "id": "FAIL-CHARACTER-NULLIFY-SIMULTANEOUS-OPPOSITION",
+        "statement": "A lost opposition returns not-nullified for that target effect and does not claim suppression; independent effects keep their own canonical outcomes."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "bff8b2451b3a36a941b95d589250ba9a847daf4c",
+    "base_tree": "575554dbb90ad5d1b1a69c8fdb4dc289772e5c98",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "63be1d5bda49a96aa2d0f71e56f22b613b1252c2c551741b62aff87c2894a292"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.test.ts",
+      "src/modules/encounter-session-state/application/character-nullify-simultaneous-integration.node.test.ts",
+      "src/app/api/encounters/[encounterId]/nullify-simultaneous/route.test.ts",
+      "src/components/pages/encounter/encounter-nullify-simultaneous-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-nullify-simultaneous.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('listCharacterNullifySimultaneousOptions') \u0026\u0026 s.includes('executeCharacterNullifySimultaneous')) process.exit(0); console.error('CHARACTER_NULLIFY_SIMULTANEOUS_BRIDGE_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "CHARACTER_NULLIFY_SIMULTANEOUS_BRIDGE_MISSING"
+    ]
+  }
+}

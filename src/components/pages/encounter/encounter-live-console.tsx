@@ -1,0 +1,903 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import {
+  getEncounterParticipantUserId,
+  type EncounterEventCommand,
+} from "@/modules/encounter-state";
+import type {
+  EncounterAfflictionAttackSummary,
+  EncounterAfflictionAreaSummary,
+  EncounterAfflictionMultiattackSummary,
+  EncounterAfflictionSplitSummary,
+  EncounterCureSummary,
+  EncounterDamageSummary,
+  EncounterNullifySummary,
+  EncounterNullifyAreaSummary,
+  EncounterNullifySimultaneousSummary,
+  EncounterTeamAfflictionSummary,
+  EncounterTeamDamageSummary,
+  EncounterTeamWeakenSummary,
+  EncounterWeakenAttackSummary,
+  EncounterWeakenMultiattackSummary,
+  EncounterWeakenSplitSummary,
+  StandUpCheckSummary,
+} from "@/modules/encounter-session-state";
+import { isProneCondition } from "@/modules/session-state";
+import type {
+  EncounterAfflictionAttackOptions,
+  EncounterCureOptions,
+  EncounterDamageAttackOptions,
+  EncounterDocument,
+  EncounterNaturalDamageRecoveryOptions,
+  EncounterNaturalDamageRecoverySummary,
+  EncounterComplicationExecution,
+  EncounterComplicationOptions,
+  EncounterNullifyAttackOptions,
+  EncounterNullifyAreaOptions,
+  EncounterNullifySimultaneousOptions,
+  ExecuteEncounterAfflictionInput,
+  ExecuteEncounterCureInput,
+  ExecuteEncounterDamageInput,
+  ExecuteEncounterNaturalDamageRecoveryInput,
+  ExecuteEncounterComplicationInput,
+  ExecuteEncounterNullifyInput,
+  ExecuteEncounterNullifyAreaInput,
+  ExecuteEncounterNullifySimultaneousInput,
+  EncounterTeamAfflictionAttackOptions,
+  ExecuteEncounterTeamAfflictionInput,
+  ExecuteEncounterTeamDamageInput,
+  EncounterWeakenAttackOptions,
+  ExecuteEncounterWeakenInput,
+  EncounterTeamDamageAttackOptions,
+  EncounterTeamWeakenAttackOptions,
+  ExecuteEncounterTeamWeakenInput,
+} from "@/services/repository/encounter-repo";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { EncounterTurnSidebar } from "./encounter-console";
+import { EncounterDamageAction } from "./encounter-damage-action";
+import { EncounterCureAction } from "./encounter-cure-action";
+import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
+import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recovery-action";
+import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
+import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
+import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
+import { EncounterComplicationAction } from "./encounter-complication-action";
+import { EncounterNullifyAction } from "./encounter-nullify-action";
+import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
+import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
+import { EncounterAfflictionAction } from "./encounter-affliction-action";
+import { EncounterTeamDamageAction } from "./encounter-team-damage-action";
+import { EncounterTeamAfflictionAction } from "./encounter-team-affliction-action";
+import { EncounterTeamWeakenAction } from "./encounter-team-weaken-action";
+import { EncounterWeakenAction } from "./encounter-weaken-action";
+import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
+import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-action";
+import { EncounterVehiclePursuitAction } from "./encounter-vehicle-pursuit-action";
+import { EncounterInitiativeSetup } from "./encounter-initiative-setup";
+import {
+  EncounterVehicleDeployment,
+  getEncounterAlternateVehicleDeploymentCandidates,
+} from "./encounter-vehicle-deployment";
+import {
+  ENCOUNTER_ACTION_PANEL_LABELS,
+  EncounterSpatialPosition,
+  type EncounterActionPanel,
+} from "./encounter-spatial-position";
+
+export interface EncounterLiveConsoleProps {
+  currentUserId: string;
+  encounter: EncounterDocument;
+  availableMaps?: readonly EncounterDocument[];
+  error?: string | null;
+  isAdministrator: boolean;
+  isApplying?: boolean;
+  isDuplicating?: boolean;
+  onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
+  onApplyEventWithResult: (
+    event: EncounterEventCommand,
+  ) => Promise<EncounterDocument | undefined>;
+  onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
+  onExecuteDamageAttack: (
+    input: ExecuteEncounterDamageInput,
+  ) => Promise<EncounterDamageSummary>;
+  onLoadCureOptions: () => Promise<EncounterCureOptions>;
+  onExecuteCure: (
+    input: ExecuteEncounterCureInput,
+  ) => Promise<EncounterCureSummary>;
+  onLoadNaturalDamageRecoveryOptions?: () => Promise<EncounterNaturalDamageRecoveryOptions>;
+  onExecuteNaturalDamageRecovery?: (
+    input: ExecuteEncounterNaturalDamageRecoveryInput,
+  ) => Promise<EncounterNaturalDamageRecoverySummary>;
+  onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
+  onExecuteComplication: (
+    input: ExecuteEncounterComplicationInput,
+  ) => Promise<EncounterComplicationExecution>;
+  onLoadNullifyAttackOptions: () => Promise<EncounterNullifyAttackOptions>;
+  onExecuteNullifyAttack: (
+    input: ExecuteEncounterNullifyInput,
+  ) => Promise<EncounterNullifySummary>;
+  onLoadNullifyAreaOptions: () => Promise<EncounterNullifyAreaOptions>;
+  onExecuteNullifyArea: (
+    input: ExecuteEncounterNullifyAreaInput,
+  ) => Promise<EncounterNullifyAreaSummary>;
+  onLoadNullifySimultaneousOptions: () => Promise<EncounterNullifySimultaneousOptions>;
+  onExecuteNullifySimultaneous: (
+    input: ExecuteEncounterNullifySimultaneousInput,
+  ) => Promise<EncounterNullifySimultaneousSummary>;
+  onLoadAfflictionAttackOptions: () => Promise<EncounterAfflictionAttackOptions>;
+  onExecuteAfflictionAttack: (
+    input: ExecuteEncounterAfflictionInput,
+  ) => Promise<
+    | EncounterAfflictionAttackSummary
+    | EncounterAfflictionAreaSummary
+    | EncounterAfflictionMultiattackSummary
+    | EncounterAfflictionSplitSummary
+  >;
+  onLoadWeakenAttackOptions: () => Promise<EncounterWeakenAttackOptions>;
+  onExecuteWeakenAttack: (
+    input: ExecuteEncounterWeakenInput,
+  ) => Promise<
+    | EncounterWeakenAttackSummary
+    | EncounterWeakenMultiattackSummary
+    | EncounterWeakenSplitSummary
+  >;
+  onLoadTeamDamageAttackOptions: () => Promise<EncounterTeamDamageAttackOptions>;
+  onExecuteTeamDamageAttack: (
+    input: ExecuteEncounterTeamDamageInput,
+  ) => Promise<EncounterTeamDamageSummary>;
+  onLoadTeamAfflictionAttackOptions: () => Promise<EncounterTeamAfflictionAttackOptions>;
+  onExecuteTeamAfflictionAttack: (
+    input: ExecuteEncounterTeamAfflictionInput,
+  ) => Promise<EncounterTeamAfflictionSummary>;
+  onLoadTeamWeakenAttackOptions: () => Promise<EncounterTeamWeakenAttackOptions>;
+  onExecuteTeamWeakenAttack: (
+    input: ExecuteEncounterTeamWeakenInput,
+  ) => Promise<EncounterTeamWeakenSummary>;
+  onSelectMap?: (mapId: string) => void;
+  onDuplicateMap?: (title: string) => Promise<void>;
+  onConfigureAnother?: () => void;
+}
+
+interface EncounterStandUpActionProps {
+  encounter: EncounterDocument;
+  currentUserId: string;
+  isAdministrator: boolean;
+  isApplying: boolean;
+  onApplyEvent: EncounterLiveConsoleProps["onApplyEventWithResult"];
+}
+
+function EncounterStandUpAction({
+  encounter,
+  currentUserId,
+  isAdministrator,
+  isApplying,
+  onApplyEvent,
+}: EncounterStandUpActionProps) {
+  const [checkResult, setCheckResult] = useState<{
+    check: StandUpCheckSummary;
+    version: number;
+  } | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const participantId = encounter.state.activeParticipantId;
+  const participant = participantId
+    ? encounter.state.participants[participantId]
+    : undefined;
+  const conditions = participantId
+    ? (encounter.session?.participants[participantId]?.conditions ?? [])
+    : [];
+  const isProne = conditions.some((condition) =>
+    isProneCondition(condition.conditionId),
+  );
+  const canControlParticipant =
+    participant !== undefined &&
+    participant.kind !== "object" &&
+    (isAdministrator ||
+      getEncounterParticipantUserId(participant) === currentUserId);
+  const moveActions = participantId
+    ? (encounter.state.actionsByParticipant[participantId]?.move ?? 0)
+    : 0;
+
+  if (
+    !encounter.state.started ||
+    !participantId ||
+    !participant ||
+    participant.kind === "object" ||
+    !isProne ||
+    !canControlParticipant
+  ) {
+    return null;
+  }
+
+  const stand = async (method: "move" | "acrobatics" | "instant-up") => {
+    if (isApplying || isSubmitting) return;
+    setCheckResult(null);
+    setIsSubmitting(true);
+    try {
+      const updated = await onApplyEvent({
+        type: "stand-up",
+        participantId,
+        method,
+      });
+      if (updated?.standUpCheck) {
+        setCheckResult({
+          check: updated.standUpCheck,
+          version: updated.version,
+        });
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+  const isBusy = isApplying || isSubmitting;
+
+  return (
+    <section
+      aria-label="Levantar-se de Caído"
+      className="pointer-events-auto absolute left-16 top-1/2 z-40 w-[min(20rem,calc(100vw-5rem))] -translate-y-1/2 rounded-xl border border-amber-300/30 bg-slate-950/95 p-3 text-slate-100 shadow-xl backdrop-blur sm:left-20 sm:p-4"
+    >
+      <h2 className="text-sm font-semibold">Levantar-se</h2>
+      <p className="mt-1 text-xs text-slate-300">
+        {participant.label} está Caído. Escolha uma opção:
+      </p>
+      <div className="mt-3 flex flex-col gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isBusy || moveActions < 1}
+          onClick={() => void stand("move")}
+        >
+          Ação de movimento
+        </Button>
+        {participant.standUpProfile && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isBusy}
+            onClick={() => void stand("acrobatics")}
+          >
+            Acrobacia (ação livre, CD 20)
+          </Button>
+        )}
+        {participant.canStandUpInstantly === true && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isBusy}
+            onClick={() => void stand("instant-up")}
+          >
+            Instant Up (ação livre)
+          </Button>
+        )}
+      </div>
+      {moveActions < 1 && (
+        <p className="mt-2 text-xs text-amber-200" role="status">
+          Sem ação de movimento disponível neste turno.
+        </p>
+      )}
+      {checkResult?.version === encounter.version && (
+        <p
+          className="mt-2 text-xs text-slate-200"
+          role="status"
+          aria-live="polite"
+        >
+          Acrobacia: {checkResult.check.outcome === "success" ? "sucesso" : "falha"}. {checkResult.check.explanation}
+          {checkResult.check.total === undefined
+            ? ""
+            : ` Resultado ${checkResult.check.d20} + ${checkResult.check.modifierTotal} = ${checkResult.check.total} contra CD ${checkResult.check.difficultyClass}.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function getRegenerationStatuses(encounter: EncounterDocument) {
+  return Object.entries(encounter.session?.participants ?? {}).flatMap(
+    ([participantId, participant]) => {
+      const regeneration = participant.regeneration;
+      if (regeneration === undefined) return [];
+      return [
+        {
+          participantId,
+          label:
+            encounter.state.participants[participantId]?.label ?? participantId,
+          rank: regeneration.rank,
+          persistent: regeneration.persistent === true,
+          source: regeneration.source,
+          sourceAvailable:
+            regeneration.source === undefined ||
+            regeneration.sourceAvailable === true,
+          penaltyProgress: regeneration.penaltyProgress,
+          conditionProgress: regeneration.conditionProgress,
+        },
+      ];
+    },
+  );
+}
+
+export function EncounterLiveConsole({
+  currentUserId,
+  encounter,
+  availableMaps,
+  error,
+  isAdministrator,
+  isApplying = false,
+  isDuplicating = false,
+  onApplyEvent,
+  onApplyEventWithResult,
+  onLoadDamageAttackOptions,
+  onExecuteDamageAttack,
+  onLoadCureOptions,
+  onExecuteCure,
+  onLoadNaturalDamageRecoveryOptions,
+  onExecuteNaturalDamageRecovery,
+  onLoadComplicationOptions,
+  onExecuteComplication,
+  onLoadNullifyAttackOptions,
+  onExecuteNullifyAttack,
+  onLoadNullifyAreaOptions,
+  onExecuteNullifyArea,
+  onLoadNullifySimultaneousOptions,
+  onExecuteNullifySimultaneous,
+  onLoadAfflictionAttackOptions,
+  onExecuteAfflictionAttack,
+  onLoadWeakenAttackOptions,
+  onExecuteWeakenAttack,
+  onLoadTeamDamageAttackOptions,
+  onExecuteTeamDamageAttack,
+  onLoadTeamAfflictionAttackOptions,
+  onExecuteTeamAfflictionAttack,
+  onLoadTeamWeakenAttackOptions,
+  onExecuteTeamWeakenAttack,
+  onSelectMap,
+  onDuplicateMap,
+  onConfigureAnother,
+}: EncounterLiveConsoleProps) {
+  const [openAction, setOpenAction] = useState<EncounterActionPanel | null>(
+    null,
+  );
+  const [duplicateTitle, setDuplicateTitle] = useState("");
+  const [selectedParticipantId, setSelectedParticipantId] = useState<
+    string | null
+  >(null);
+  const apply = (event: EncounterEventCommand) => {
+    if (isApplying) return;
+    void onApplyEvent(event);
+  };
+  const activeParticipantId = encounter.state.activeParticipantId;
+  const hasAlternateVehicleDeployments =
+    getEncounterAlternateVehicleDeploymentCandidates(
+      encounter,
+      currentUserId,
+      isAdministrator,
+    ).length > 0;
+  const hasEncounterVehicleParticipants = Object.values(
+    encounter.state.participants,
+  ).some(
+    (participant) =>
+      participant.vehicleAssetId !== undefined &&
+      participant.vehicleProfile?.kind === "vehicle",
+  );
+  const maps =
+    availableMaps && availableMaps.length > 0 ? availableMaps : [encounter];
+  const regenerationStatuses = getRegenerationStatuses(encounter);
+  const automaticFirstParticipant = encounter.state.initiativeOrder
+    .map((participantId) => encounter.state.participants[participantId])
+    .find((participant) => participant?.initiativeCheckSkipped === true);
+  const submitDuplicate = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!onDuplicateMap || isDuplicating) return;
+    const title = duplicateTitle.trim() || `${encounter.title} — cópia`;
+    void onDuplicateMap(title)
+      .then(() => setDuplicateTitle(""))
+      .catch(() => undefined);
+  };
+
+  const renderActionPanel = () => {
+    if (!openAction) return null;
+
+    switch (openAction) {
+      case "damage":
+        return (
+          <EncounterDamageAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadDamageAttackOptions}
+            onExecute={onExecuteDamageAttack}
+          />
+        );
+      case "cure":
+        return (
+          <EncounterCureAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadCureOptions}
+            onExecute={onExecuteCure}
+          />
+        );
+      case "natural-damage-recovery":
+        if (
+          !onLoadNaturalDamageRecoveryOptions ||
+          !onExecuteNaturalDamageRecovery
+        ) {
+          return null;
+        }
+        return (
+          <EncounterNaturalDamageRecoveryAction
+            encounter={encounter}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadNaturalDamageRecoveryOptions}
+            onExecute={onExecuteNaturalDamageRecovery}
+          />
+        );
+      case "hero-point-recovery": {
+        const targetParticipantId = selectedParticipantId ?? activeParticipantId;
+        if (!targetParticipantId) return null;
+        return (
+          <EncounterHeroPointRecoveryAction
+            key={targetParticipantId}
+            encounter={encounter}
+            currentUserId={currentUserId}
+            participantId={targetParticipantId}
+            isExecuting={isApplying}
+            onApplyEvent={onApplyEvent}
+          />
+        );
+      }
+      case "complication":
+        if (!isAdministrator) return null;
+        return (
+          <EncounterComplicationAction
+            encounter={encounter}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadComplicationOptions}
+            onExecute={onExecuteComplication}
+          />
+        );
+      case "nullify":
+        return (
+          <EncounterNullifyAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadNullifyAttackOptions}
+            onExecute={onExecuteNullifyAttack}
+          />
+        );
+      case "nullify-area":
+        return (
+          <EncounterNullifyAreaAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadNullifyAreaOptions}
+            onExecute={onExecuteNullifyArea}
+          />
+        );
+      case "nullify-simultaneous":
+        return (
+          <EncounterNullifySimultaneousAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadNullifySimultaneousOptions}
+            onExecute={onExecuteNullifySimultaneous}
+          />
+        );
+      case "team-damage":
+        return (
+          <EncounterTeamDamageAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadTeamDamageAttackOptions}
+            onExecute={onExecuteTeamDamageAttack}
+          />
+        );
+      case "team-affliction":
+        return (
+          <EncounterTeamAfflictionAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadTeamAfflictionAttackOptions}
+            onExecute={onExecuteTeamAfflictionAttack}
+          />
+        );
+      case "team-weaken":
+        return (
+          <EncounterTeamWeakenAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadTeamWeakenAttackOptions}
+            onExecute={onExecuteTeamWeakenAttack}
+          />
+        );
+      case "affliction":
+        return (
+          <EncounterAfflictionAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadAfflictionAttackOptions}
+            onExecute={onExecuteAfflictionAttack}
+          />
+        );
+      case "weaken":
+        return (
+          <EncounterWeakenAction
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isExecuting={isApplying}
+            onLoadOptions={onLoadWeakenAttackOptions}
+            onExecute={onExecuteWeakenAttack}
+          />
+        );
+      case "vehicle-move":
+        return (
+          <div className="space-y-5">
+            <EncounterVehiclePassengerAction
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              isExecuting={isApplying}
+              onApplyEvent={onApplyEvent}
+            />
+            <EncounterVehicleDeployment
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              preferredParticipantId={selectedParticipantId ?? activeParticipantId}
+              isExecuting={isApplying}
+              onApplyEvent={onApplyEvent}
+            />
+            {(selectedParticipantId ?? activeParticipantId) &&
+              encounter.state.participants[
+                selectedParticipantId ?? activeParticipantId ?? ""
+              ]?.vehicleProfile?.kind === "vehicle" && (
+                <EncounterVehicleMoveAction
+                  key={selectedParticipantId ?? "active-participant"}
+                  encounter={encounter}
+                  currentUserId={currentUserId}
+                  participantId={selectedParticipantId}
+                  isExecuting={isApplying}
+                  onApplyEvent={onApplyEvent}
+                />
+              )}
+            <EncounterVehiclePursuitAction
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              isExecuting={isApplying}
+              onApplyEvent={onApplyEvent}
+            />
+          </div>
+        );
+    }
+  };
+
+  return (
+    <div
+      className="relative -mx-4 -mb-4 flex h-[calc(100svh-4rem)] min-h-[28rem] min-w-0 flex-1 overflow-hidden bg-slate-950/95"
+      data-encounter-canvas="true"
+    >
+      <EncounterSpatialPosition
+        key={encounter.id}
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isAdministrator={isAdministrator}
+        isApplying={isApplying}
+        onApplyEvent={onApplyEvent}
+        onSelectParticipant={setSelectedParticipantId}
+        onOpenAction={setOpenAction}
+      />
+
+      {!encounter.state.started && (
+        <EncounterInitiativeSetup
+          encounter={encounter}
+          currentUserId={currentUserId}
+          isAdministrator={isAdministrator}
+          isApplying={isApplying}
+          onApplyEvent={onApplyEvent}
+        />
+      )}
+
+      <div className="pointer-events-none absolute inset-0 z-30">
+        <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-16 sm:top-3 sm:px-24">
+          <p className="max-w-[min(80vw,40rem)] truncate text-center text-[11px] leading-5 text-slate-400">
+            <span className="font-mono uppercase tracking-[0.16em] text-primary">
+              {encounter.title}
+            </span>
+            <span aria-hidden="true"> · </span>
+            <span>sessão compartilhada · tempo real</span>
+            <span aria-hidden="true"> · </span>
+            <span>
+              {encounter.state.round > 0
+                ? "Rodada " + encounter.state.round
+                : "Pré-encontro"}
+            </span>
+            {isApplying && (
+              <span className="text-slate-300" aria-live="polite">
+                {" · Sincronizando…"}
+              </span>
+            )}
+          </p>
+          {encounter.state.round === 1 && automaticFirstParticipant && (
+            <p className="mt-1 max-w-[min(80vw,40rem)] truncate text-center text-xs text-emerald-300">
+              {automaticFirstParticipant.label} age primeiro por Tomar a
+              Iniciativa, sem rolagem.
+            </p>
+          )}
+        </div>
+
+        {(hasAlternateVehicleDeployments ||
+          hasEncounterVehicleParticipants) && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="pointer-events-auto absolute right-3 top-3 z-40 sm:right-4"
+            disabled={isApplying}
+            onClick={() => setOpenAction("vehicle-move")}
+          >
+            Veículos
+          </Button>
+        )}
+
+        <details className="pointer-events-auto absolute left-3 top-3 z-40 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-xl backdrop-blur sm:left-4">
+          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4">
+            Mapas e sessão
+          </summary>
+          <div className="max-h-[min(70vh,38rem)] overflow-y-auto border-t border-slate-800 p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                  Mapas salvos
+                </p>
+                <p className="mt-1 text-xs text-slate-300/80">
+                  Troque de sessão sem reduzir a área útil do canvas.
+                </p>
+              </div>
+              {onConfigureAnother && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onConfigureAnother}
+                >
+                  Novo mapa
+                </Button>
+              )}
+            </div>
+            {onDuplicateMap && (
+              <form
+                className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
+                onSubmit={submitDuplicate}
+              >
+                <label htmlFor="duplicate-map-title" className="sr-only">
+                  Nome do mapa duplicado
+                </label>
+                <Input
+                  id="duplicate-map-title"
+                  value={duplicateTitle}
+                  onChange={(event) => setDuplicateTitle(event.target.value)}
+                  placeholder={`${encounter.title} — cópia`}
+                  disabled={isDuplicating}
+                  className="border-slate-700 bg-slate-900/80 sm:max-w-sm"
+                />
+                <Button
+                  type="submit"
+                  variant="outline"
+                  size="sm"
+                  disabled={isDuplicating}
+                >
+                  {isDuplicating ? "Duplicando…" : "Duplicar mapa"}
+                </Button>
+              </form>
+            )}
+            <div
+              className="mt-3 grid gap-2 sm:grid-cols-2"
+              role="tablist"
+              aria-label="Selecionar mapa salvo"
+            >
+              {maps.map((map) => {
+                const isCurrent = map.id === encounter.id;
+                return (
+                  <button
+                    key={map.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isCurrent}
+                    className={
+                      "rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+                      (isCurrent
+                        ? "border-primary bg-primary/10"
+                        : "border-slate-700 hover:border-primary/50")
+                    }
+                    onClick={() => onSelectMap?.(map.id)}
+                  >
+                    <span className="block truncate text-sm font-medium">
+                      {map.title}
+                    </span>
+                    <span className="block text-xs text-slate-300/70">
+                      {map.state.initiativeOrder.length} participantes · rodada{" "}
+                      {map.state.round}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {isAdministrator && (
+              <>
+                <EncounterEquipmentLifecycle
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onApplyEvent={onApplyEvent}
+                />
+                <EncounterConstructLifecycle
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onApplyEvent={onApplyEvent}
+                />
+                <EncounterInanimateObjectLifecycle
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onApplyEvent={onApplyEvent}
+                />
+              </>
+            )}
+          </div>
+        </details>
+
+        {error && (
+          <p
+            role="alert"
+            className="pointer-events-auto absolute right-3 top-20 max-w-[min(28rem,calc(100vw-1.5rem))] rounded-md border border-destructive/40 bg-destructive/90 px-3 py-2 text-sm text-destructive-foreground shadow-lg sm:right-4"
+          >
+            {error}
+          </p>
+        )}
+
+        {regenerationStatuses.length > 0 && (
+          <section
+            aria-label="Regeneração automática"
+            className="pointer-events-auto absolute bottom-3 right-3 z-30 w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-emerald-400/30 bg-slate-950/90 p-3 text-slate-100 shadow-xl backdrop-blur sm:right-4 sm:p-4"
+          >
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-300">
+              Regeneração automática
+            </p>
+            <p className="mt-1 text-xs text-slate-300/80">
+              Aplica-se no fim de cada rodada de ação; 10 rodadas de ação
+              representam 1 minuto.
+            </p>
+            <ul className="mt-3 space-y-2">
+              {regenerationStatuses.map((status) => (
+                <li
+                  key={status.participantId}
+                  className="rounded-lg border border-slate-800 px-2.5 py-2"
+                >
+                  <span className="block truncate text-sm font-medium">
+                    {status.label}
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-400">
+                    Graduação {status.rank} · progresso de penalidade{" "}
+                    {status.penaltyProgress}/10 · progresso de condição{" "}
+                    {status.conditionProgress}/10
+                    {status.persistent
+                      ? " · Persistente: inclui Incurável"
+                      : ""}
+                  </span>
+                  {status.source !== undefined && (
+                    <span className="mt-1 block text-xs text-amber-200/90">
+                      Fonte: {status.source} ·{" "}
+                      {status.sourceAvailable
+                        ? "acesso disponível"
+                        : "acesso indisponível"}
+                    </span>
+                  )}
+                  {status.source !== undefined && isAdministrator && (
+                    <button
+                      type="button"
+                      className="mt-2 rounded-md border border-amber-300/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-amber-100 transition hover:bg-amber-300/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={isApplying}
+                      aria-pressed={status.sourceAvailable}
+                      onClick={() =>
+                        apply({
+                          type: "set-regeneration-source",
+                          participantId: status.participantId,
+                          available: !status.sourceAvailable,
+                        })
+                      }
+                    >
+                      {status.sourceAvailable
+                        ? "Bloquear fonte"
+                        : "Liberar fonte"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {encounter.state.started && (
+          <>
+            <EncounterStandUpAction
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              isApplying={isApplying}
+              onApplyEvent={onApplyEventWithResult}
+            />
+            <EncounterTurnSidebar
+              encounter={encounter.state}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              encounterVersion={encounter.version}
+              onAdvance={() => apply({ type: "advance-turn" })}
+              onDelay={() => {
+                if (activeParticipantId) {
+                  apply({
+                    type: "delay-turn",
+                    participantId: activeParticipantId,
+                  });
+                }
+              }}
+              onReset={onConfigureAnother}
+              onSpendAction={(actionType) => {
+                if (activeParticipantId) {
+                  apply({
+                    type: "spend-action",
+                    participantId: activeParticipantId,
+                    actionType,
+                  });
+                }
+              }}
+            />
+          </>
+        )}
+      </div>
+
+      <Sheet
+        open={openAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setOpenAction(null);
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="w-full overflow-y-auto sm:max-w-2xl"
+        >
+          <SheetHeader>
+            <SheetTitle>
+              {openAction === "vehicle-move"
+                ? "Veículos"
+                : openAction
+                  ? ENCOUNTER_ACTION_PANEL_LABELS[openAction]
+                  : "Ação"}
+            </SheetTitle>
+            <SheetDescription>
+              Ação aberta a partir do contexto visual do mapa. As regras e
+              autorizações permanecem no domínio do encontro.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="px-4 pb-6">{renderActionPanel()}</div>
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}

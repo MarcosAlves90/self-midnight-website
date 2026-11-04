@@ -1,0 +1,270 @@
+{
+  "schema_version": 3,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-range-perception-affliction/",
+      "src/modules/power-uses/domain/execute-power-saving-affliction-area.ts",
+      "src/modules/power-uses/domain/execute-power-saving-affliction-area.test.ts",
+      "src/modules/power-uses/index.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-area.test.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.test.ts",
+      "src/components/pages/encounter/encounter-affliction-action.tsx",
+      "src/components/pages/encounter/encounter-affliction-action.test.tsx",
+      "src/components/pages/encounter/encounter-page.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/modules/encounter-session-state/application/character-affliction-area-integration.node.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-range-perception-affliction/",
+      "src/modules/power-uses/domain/execute-power-saving-affliction-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-area.test.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.test.ts",
+      "src/components/pages/encounter/encounter-affliction-action.test.tsx",
+      "src/modules/encounter-session-state/application/character-affliction-area-integration.node.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v1",
+  "specification": {
+    "objective": "Add the smallest full-stack character-backed Affliction Area slice justified by the immutable Mutants & Masterminds Deluxe Hero's Handbook PDF: one standard-action Burst Area Affliction with effective Perception range, server-derived target membership, no attack or Dodge check, and one normal resistance check per selected target. Keep existing single-target, Secondary Effect, Multiattack and Split Affliction flows unchanged.",
+    "requirements": [
+      {
+        "id": "REQ-AFF-AREA-PROFILE",
+        "statement": "The character-backed option list exposes an Affliction Area option only when the effective effect is aflicao with standard action, Perception range, instant duration, exactly one Area application, Burst shape, a non-empty configured perceptionSense and a valid concealment-or-cover perceptionBlockMode; unsupported targeting, maintenance and attack modifiers remain unavailable."
+      },
+      {
+        "id": "REQ-AFF-AREA-EVIDENCE",
+        "statement": "The area request has a strict area-perception mode, Burst origin with safe integer x/y, and exactly sense, originPerceived true and targetEvidence in its perception object; each evidence entry has exactly targetId, matching sense and targetPointPerceived true."
+      },
+      {
+        "id": "REQ-AFF-AREA-SELECTION",
+        "statement": "The server derives every linked character participant eligible for the area, validates evidence coverage and persisted positions, derives the one-Area Burst radius, and selects only targets inside the radius that are not blocked by the configured concealment blocker or cover-mode solid line-of-effect blocker."
+      },
+      {
+        "id": "REQ-AFF-AREA-RESOLUTION",
+        "statement": "A valid area activation consumes exactly one standard action, performs no attack or Dodge check, resolves one normal Fortitude-or-Will resistance check per selected target, applies the existing Affliction stage semantics and schedules the existing recovery for applied first- or second-degree conditions."
+      },
+      {
+        "id": "REQ-AFF-AREA-AUTHORITY",
+        "statement": "The client cannot authorize the area mode, eligible roster, target selection, radius, positions, blockers, rolls, resistance or outcomes; the authenticated server derives these values from the actor sheet and persisted encounter/session state."
+      },
+      {
+        "id": "REQ-AFF-AREA-FULL-STACK",
+        "statement": "The repository, local adapter, authenticated API route, encounter page and action component expose the new option and transport only stable IDs, origin and perception evidence while preserving existing Affliction modes."
+      },
+      {
+        "id": "REQ-AFF-AREA-REGRESSION",
+        "statement": "Focused domain, application, route, component and integration tests prove atomic validation, per-target resistance, one action consumption, selection/blocking semantics and compatibility with existing Affliction flows."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-AFF-AREA-CONTRACT",
+        "statement": "Domain and application tests reject unsupported profiles, malformed evidence, incomplete target coverage and missing server positions before any roll or state mutation.",
+        "requirements": [
+          "REQ-AFF-AREA-PROFILE",
+          "REQ-AFF-AREA-EVIDENCE",
+          "REQ-AFF-AREA-AUTHORITY",
+          "REQ-AFF-AREA-REGRESSION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-AFF-AREA-SELECTION",
+        "statement": "Application tests prove Burst membership is derived from persisted positions, out-of-area and explicitly blocked targets do not roll, concealment and cover modes use their configured blockers, and the actor sheet's mode cannot be overridden by the request.",
+        "requirements": [
+          "REQ-AFF-AREA-SELECTION",
+          "REQ-AFF-AREA-AUTHORITY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-AFF-AREA-RESOLUTION",
+        "statement": "Domain tests prove one standard action, no attack or Dodge resolution, independent normal resistance rolls, stage application and existing recovery scheduling for selected targets.",
+        "requirements": [
+          "REQ-AFF-AREA-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-AFF-AREA-FULL-STACK",
+        "statement": "Route, repository, integration and component tests prove stable-ID full-stack transport, area-origin/evidence controls and preservation of the existing single, secondary, multiattack and split modes.",
+        "requirements": [
+          "REQ-AFF-AREA-FULL-STACK",
+          "REQ-AFF-AREA-REGRESSION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-AFF-AREA-CANONICAL",
+        "statement": "Perception-range Area Affliction performs no attack check and no Dodge resistance check; each selected target receives only its normal configured Fortitude-or-Will resistance check."
+      },
+      {
+        "id": "INV-AFF-AREA-SERVER-AUTHORITY",
+        "statement": "The server derives the eligible roster, Burst radius, positions, blocker result, selected targets, d20 rolls, resistance totals, stages, recovery schedules and persisted state transitions."
+      },
+      {
+        "id": "INV-AFF-AREA-ATOMIC-ACTION",
+        "statement": "All profile, payload, evidence, roster and position validation completes before any d20 roll, action consumption, temporary-modifier consumption or condition event; a valid activation consumes one standard action for the whole Area."
+      },
+      {
+        "id": "INV-AFF-AREA-COMPATIBILITY",
+        "statement": "Existing Affliction attack, Secondary Effect, Multiattack and Split options and their attack/Dodge/resistance semantics remain unchanged; unsupported variants are still hidden or rejected."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-AFF-AREA-CLIENT-MECHANICS",
+        "statement": "A client-supplied target list, target selection result, area radius, participant position, blocker, d20, resistance, stage or outcome cannot become authoritative."
+      },
+      {
+        "id": "FORBID-AFF-AREA-ATTACK",
+        "statement": "The area-perception flow cannot create an attack check, attack bonus, defense target, Dodge check or one shared resistance result for all targets."
+      },
+      {
+        "id": "FORBID-AFF-AREA-SCOPE",
+        "statement": "This slice does not add other Area shapes, finite or distance range, Shape Perception, partial cover, inferred line of sight, 3D/elevation, Progressiva, Concentração, Homing, Efeito Secundário, Multiataque or Dividida."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-AFF-AREA-POWER",
+        "statement": "The authenticated actor has a linked character with a supported Affliction power configured as one Burst Area Perception-range effect and a valid perception sense/blocking mode."
+      },
+      {
+        "id": "IN-AFF-AREA-PAYLOAD",
+        "statement": "The client submits mode area-perception, powerId, effectId, Burst origin and strict perception evidence; it does not submit target IDs, mode, radius, positions, blockers or rolls."
+      },
+      {
+        "id": "IN-AFF-AREA-STATE",
+        "statement": "The encounter supplies an active actor, linked character participants, persisted x/y positions, session participants, optional perception blockers and optional solid line-of-effect blockers."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-AFF-AREA-OPTIONS",
+        "statement": "The options response exposes the configured Affliction Area Perception option and a server-derived roster used only to render perception evidence/origin controls."
+      },
+      {
+        "id": "OUT-AFF-AREA-SUMMARY",
+        "statement": "The execution summary identifies area-perception, the configured sense/block mode and every server-evaluated target as not-selected, resisted, failed or automatic-failure without exposing client mechanics."
+      },
+      {
+        "id": "OUT-AFF-AREA-PERSISTENCE",
+        "statement": "Only the existing encounter/session state projection, action spend, conditions and recovery schedules are persisted; no new client-controlled authority is created."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-AFF-AREA-CONFIG",
+        "statement": "Invalid range, action, duration, Area count, shape, sense, block mode or unsupported modifier is rejected before rolls and state mutation."
+      },
+      {
+        "id": "FAIL-AFF-AREA-EVIDENCE",
+        "statement": "Malformed, duplicated, incomplete, extra or sense-mismatched perception evidence is rejected before rolls and state mutation."
+      },
+      {
+        "id": "FAIL-AFF-AREA-POSITION",
+        "statement": "An eligible character without a valid persisted x/y position cannot be evaluated and causes rejection rather than geometric inference."
+      },
+      {
+        "id": "FAIL-AFF-AREA-SELECTION",
+        "statement": "A valid activation may report targets outside Burst or blocked by the configured explicit blocker as not-selected; not-selected targets consume no resistance roll."
+      }
+    ]
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/power-uses/domain/execute-power-saving-affliction-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-affliction-area.test.ts",
+      "src/app/api/encounters/[encounterId]/affliction/route.test.ts",
+      "src/components/pages/encounter/encounter-affliction-action.test.tsx",
+      "src/modules/encounter-session-state/application/character-affliction-area-integration.node.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const files=['src/modules/power-uses/domain/execute-power-saving-affliction-area.ts','src/modules/encounter-session-state/application/execute-character-affliction-area.ts','src/app/api/encounters/[encounterId]/affliction/route.ts','src/components/pages/encounter/encounter-affliction-action.tsx']; const s=files.map(function(p){ return fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; }).join('\\n'); const required=['executePowerSavingThrowWithAfflictionArea','executeCharacterAfflictionArea','area-perception','Range Perception']; let ok=true; for (const token of required) { if (s.indexOf(token) === -1) ok=false; } if (ok) process.exit(0); console.error('ENCOUNTER_AFFLICTION_AREA_IMPLEMENTATION_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_AFFLICTION_AREA_IMPLEMENTATION_MISSING"
+    ]
+  }
+}

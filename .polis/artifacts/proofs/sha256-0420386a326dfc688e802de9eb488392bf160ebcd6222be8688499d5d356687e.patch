@@ -1,0 +1,121 @@
+diff --git a/src/components/pages/status/skills/skill-check-dialog.test.tsx b/src/components/pages/status/skills/skill-check-dialog.test.tsx
+index bb28c7d5d7b84577f0d8d1bd83eb0b95ed566b14..ffc4cc660daba3165255ff361430fc01c4a54fbd 100644
+--- a/src/components/pages/status/skills/skill-check-dialog.test.tsx
++++ b/src/components/pages/status/skills/skill-check-dialog.test.tsx
+@@ -3,7 +3,10 @@ import type { ReactNode } from "react";
+ import { describe, expect, it, vi } from "vitest";
+ 
+ import type { Attribute, Skill } from "@/lib/types/character";
+-import type { CharacterSkillCheckOutcome } from "@/modules/skill-resolution";
++import {
++  resolveCharacterRoutineSkillCheckOutcome,
++  type CharacterSkillCheckOutcome,
++} from "@/modules/skill-resolution";
+ import {
+   SkillCheckDialog,
+   parseSkillCheckDifficulty,
+@@ -34,6 +37,7 @@ const skill: Skill = {
+   attribute: "INT",
+   value: 8,
+   others: 2,
++  onlyTrained: true,
+ };
+ 
+ const attributes: Attribute[] = [
+@@ -111,6 +115,73 @@ describe("SkillCheckDialog", () => {
+     expect(markup).toContain("A CD é definida pelo mestre");
+   });
+ 
++  it("offers a routine action for an eligible trained skill", () => {
++    const markup = renderToStaticMarkup(
++      <SkillCheckDialog
++        open
++        onOpenChange={() => undefined}
++        skill={skill}
++        attributes={attributes}
++      />,
++    );
++
++    expect(markup).toContain("Testar como rotina");
++    expect(markup).toContain("Rolar perícia");
++    expect(markup).toContain("sem pressão");
++    expect(markup).toContain("ainda pode fazer uma rolagem normal");
++  });
++
++  it("does not offer a routine action for untrained Expertise", () => {
++    const expertise: Skill = {
++      ...skill,
++      id: "ESPECIALIDADE-1",
++      parentId: "ESPECIALIDADE",
++      specialization: "Ciência",
++      name: "Especialidade: Ciência",
++      value: 0,
++    };
++    const markup = renderToStaticMarkup(
++      <SkillCheckDialog
++        open
++        onOpenChange={() => undefined}
++        skill={expertise}
++        attributes={attributes}
++      />,
++    );
++
++    expect(markup).not.toContain("Testar como rotina");
++    expect(markup).toContain("Rolar perícia");
++  });
++
++  it("offers a routine action for a skill usable untrained", () => {
++    const intimidation: Skill = {
++      ...skill,
++      id: "INTIMIDACAO",
++      name: "Intimidação",
++      attribute: "PRE",
++      value: 0,
++      onlyTrained: false,
++    };
++    const markup = renderToStaticMarkup(
++      <SkillCheckDialog
++        open
++        onOpenChange={() => undefined}
++        skill={intimidation}
++        attributes={[
++          ...attributes,
++          {
++            ...attributes[0],
++            id: "PRE",
++            name: "Presença",
++            abbreviation: "PRE",
++          },
++        ]}
++      />,
++    );
++
++    expect(markup).toContain("Testar como rotina");
++  });
++
+   it("normalizes only non-negative integer difficulties", () => {
+     expect(parseSkillCheckDifficulty("20")).toBe(20);
+     expect(parseSkillCheckDifficulty(" 0 ")).toBe(0);
+@@ -134,6 +205,22 @@ describe("SkillCheckDialog", () => {
+     });
+   });
+ 
++  it("presents routine outcomes with the engine's fixed d20 result", () => {
++    const outcome = resolveCharacterRoutineSkillCheckOutcome({
++      skillId: skill.id,
++      skills: [skill],
++      attributes,
++      target: { label: "CD 20", value: 20, kind: "cd" },
++    });
++
++    expect(presentSkillCheckOutcome(outcome)).toMatchObject({
++      status: "success",
++      methodLabel: "Teste de rotina (d20 = 10)",
++      d20: 10,
++      total: 24,
++    });
++  });
++
+   it("presents automatic failures without inventing a d20 result", () => {
+     const view = presentSkillCheckOutcome({
+       kind: "automatic-failure",

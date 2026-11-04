@@ -1,0 +1,557 @@
+diff --git a/src/components/pages/encounter/encounter-damage-action.test.tsx b/src/components/pages/encounter/encounter-damage-action.test.tsx
+index c7dc381a1e70888a0385cf899853236e46df200c..a7fae29712f71cfaed312f1ef8f6657fa33a9412 100644
+--- a/src/components/pages/encounter/encounter-damage-action.test.tsx
++++ b/src/components/pages/encounter/encounter-damage-action.test.tsx
+@@ -89,6 +89,12 @@ describe("EncounterDamageAction", () => {
+     expect(source).not.toContain("Math.random");
+   });
+ 
++  it("exposes the server-derived Include Self state for Close Area Damage", () => {
++    expect(source).toContain("includeSelf");
++    expect(source).toContain("Afeta Usuário");
++    expect(source).toContain("inclui o usuário");
++  });
++
+   it("exposes Close Line Area Damage with server-derived origin and selection", () => {
+     expect(source).toContain("areaCloseLines");
+     expect(source).toContain("Dano em Área Line");
+diff --git a/src/lib/powers/modifiers.test.ts b/src/lib/powers/modifiers.test.ts
+index 190a87438c998672ecd2a303fd1e351894141383..c058cb98b56d03812548ceabdf4d98f6629d3e5b 100644
+--- a/src/lib/powers/modifiers.test.ts
++++ b/src/lib/powers/modifiers.test.ts
+@@ -108,4 +108,15 @@ describe("power modifier catalog", () => {
+       description: expect.any(String),
+     });
+   });
++
++  it("exposes Include Self as a Damage-specific +1/rank extra", () => {
++    expect(EFFECT_SPECIFIC_EXTRAS).toContainEqual({
++      id: "afeta-usuario",
++      name: "Afeta Usuário",
++      type: "extra",
++      costPerRank: 1,
++      appliesTo: ["dano"],
++      description: expect.stringContaining("+1 PP por graduação"),
++    });
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
+index b2a16f9b51933df9408bb5536599f79ff378a5c8..7f39016887fd398523684d449454c919fbca3563 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-area.test.ts
+@@ -32,6 +32,7 @@ const attributes = [
+ function damageAreaPower(
+   overrides: Partial<Power> = {},
+   selective = false,
++  includeSelf = false,
+ ): Power {
+   return {
+     id: "burst-damage",
+@@ -65,6 +66,21 @@ function damageAreaPower(
+             },
+           ]
+         : []),
++      ...(includeSelf
++        ? [
++            {
++              id: "include-self-1",
++              modifierId: "afeta-usuario",
++              modifier: {
++                id: "afeta-usuario",
++                name: "Afeta Usuário",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -180,6 +196,7 @@ describe("character Damage Area encounter integration", () => {
+           range: "close",
+           areaShape: "burst",
+           radiusFeet: 30,
++          includeSelf: false,
+         },
+       ],
+     );
+@@ -188,6 +205,7 @@ describe("character Damage Area encounter integration", () => {
+       actorId: "actor",
+       origin: { x: 0, y: 0 },
+       radiusFeet: 30,
++      includeSelf: false,
+     });
+     expect(
+       result.summary.targets.map((target) => [
+@@ -243,4 +261,50 @@ describe("character Damage Area encounter integration", () => {
+       ),
+     ).toEqual([]);
+   });
++
++  it("includes the actor only with Include Self and resolves it from actorCharacter", () => {
++    const power = damageAreaPower({}, false, true);
++    const actorCharacter = character("actor", [power]);
++    const roll = vi.fn().mockReturnValue(1);
++    const result = executeCharacterDamageArea(
++      encounterWithPositions(),
++      session(),
++      {
++        actorId: "actor",
++        powerId: power.id,
++        effectId: "dano",
++        actorCharacter,
++        targetCharacters: {
++          near: character("near"),
++          boundary: character("boundary"),
++          far: character("far"),
++        },
++      },
++      roll,
++    );
++
++    expect(
++      listCharacterDamageAreaOptions(character("actor", [power])),
++    ).toMatchObject([{ includeSelf: true }]);
++    expect(result.summary).toMatchObject({ includeSelf: true });
++    expect(
++      result.summary.targets.map((target) => [
++        target.targetId,
++        target.selected,
++      ]),
++    ).toEqual([
++      ["actor", true],
++      ["near", true],
++      ["boundary", true],
++      ["far", false],
++    ]);
++    expect(result.summary.targets[0]).toMatchObject({
++      targetId: "actor",
++      selected: true,
++      dodge: { outcome: "failed" },
++      resistance: { outcome: "failed" },
++    });
++    expect(roll).toHaveBeenCalledTimes(6);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts
+index b785af6d608cc0aa93ac10afbeea889302b8ef38..6953441365a8d82a9d3841a2f83c04ed7192adb1 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-close-cone-area.test.ts
+@@ -29,7 +29,7 @@ const attributes = [
+   type: "attribute" as const,
+ }));
+ 
+-function coneDamagePower(selective = false): Power {
++function coneDamagePower(selective = false, includeSelf = false): Power {
+   return {
+     id: "close-cone-damage",
+     name: "Sopro Ígneo",
+@@ -63,6 +63,21 @@ function coneDamagePower(selective = false): Power {
+             },
+           ]
+         : []),
++      ...(includeSelf
++        ? [
++            {
++              id: "include-self-1",
++              modifierId: "afeta-usuario",
++              modifier: {
++                id: "afeta-usuario",
++                name: "Afeta Usuário",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -174,6 +189,7 @@ describe("character Close Cone Damage Area", () => {
+         areaShape: "cone",
+         widthFeet: 60,
+         lengthFeet: 60,
++        includeSelf: false,
+       },
+     ]);
+     expect(result.summary).toMatchObject({
+@@ -182,6 +198,7 @@ describe("character Close Cone Damage Area", () => {
+       direction: { x: 1, y: 0 },
+       widthFeet: 60,
+       lengthFeet: 60,
++      includeSelf: false,
+     });
+     expect(
+       result.summary.targets.map((target) => [
+@@ -235,4 +252,51 @@ describe("character Close Cone Damage Area", () => {
+       ),
+     ).toEqual([]);
+   });
++
++  it("includes the actor only with Include Self and resolves it from actorCharacter", () => {
++    const power = coneDamagePower(false, true);
++    const actorCharacter = character("actor", [power]);
++    const roll = vi.fn().mockReturnValue(1);
++    const result = executeCharacterDamageCloseConeArea(
++      encounterWithPositions(),
++      session(),
++      {
++        actorId: "actor",
++        powerId: power.id,
++        effectId: "dano",
++        direction: { x: 1, y: 0 },
++        actorCharacter,
++        targetCharacters: {
++          near: character("near"),
++          edge: character("edge"),
++          outside: character("outside"),
++        },
++      },
++      roll,
++    );
++
++    expect(
++      listCharacterDamageCloseConeAreaOptions(character("actor", [power])),
++    ).toMatchObject([{ includeSelf: true }]);
++    expect(result.summary).toMatchObject({ includeSelf: true });
++    expect(
++      result.summary.targets.map((target) => [
++        target.targetId,
++        target.selected,
++      ]),
++    ).toEqual([
++      ["actor", true],
++      ["near", true],
++      ["edge", true],
++      ["outside", false],
++    ]);
++    expect(result.summary.targets[0]).toMatchObject({
++      targetId: "actor",
++      selected: true,
++      dodge: { outcome: "failed" },
++      resistance: { outcome: "failed" },
++    });
++    expect(roll).toHaveBeenCalledTimes(6);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
+index 85616e628b27a59b91d59451c304a666a1818ffd..64356e0491f0424a97c3a5ce6837b006556b390e 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts
+@@ -33,6 +33,7 @@ function lineDamagePower(
+   areaApplications = 1,
+   widthRank?: number,
+   selective = false,
++  includeSelf = false,
+ ): Power {
+   return {
+     id: "close-line-damage",
+@@ -71,6 +72,21 @@ function lineDamagePower(
+             },
+           ]
+         : []),
++      ...(includeSelf
++        ? [
++            {
++              id: "include-self-1",
++              modifierId: "afeta-usuario",
++              modifier: {
++                id: "afeta-usuario",
++                name: "Afeta Usuário",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -224,6 +240,7 @@ describe("character Close Line Damage Area", () => {
+         lengthRank: 0,
+         widthFeet: 6,
+         lengthFeet: 30,
++        includeSelf: false,
+       },
+     ]);
+     expect(result.summary).toMatchObject({
+@@ -232,6 +249,7 @@ describe("character Close Line Damage Area", () => {
+       direction: { x: 1, y: 0 },
+       widthFeet: 6,
+       lengthFeet: 30,
++      includeSelf: false,
+     });
+     expect(
+       result.summary.targets.map((target) => [
+@@ -370,4 +388,51 @@ describe("character Close Line Damage Area", () => {
+       ),
+     ).toEqual([]);
+   });
++
++  it("includes the actor only with Include Self and resolves it from actorCharacter", () => {
++    const power = lineDamagePower(1, undefined, false, true);
++    const actorCharacter = character("actor", [power]);
++    const roll = vi.fn().mockReturnValue(1);
++    const result = executeCharacterDamageCloseLineArea(
++      encounterWithPositions(),
++      session(),
++      {
++        actorId: "actor",
++        powerId: power.id,
++        effectId: "dano",
++        direction: { x: 1, y: 0 },
++        actorCharacter,
++        targetCharacters: {
++          endpoint: character("endpoint"),
++          "outside-width": character("outside-width"),
++          behind: character("behind"),
++        },
++      },
++      roll,
++    );
++
++    expect(
++      listCharacterDamageCloseLineAreaOptions(character("actor", [power])),
++    ).toMatchObject([{ includeSelf: true }]);
++    expect(result.summary).toMatchObject({ includeSelf: true });
++    expect(
++      result.summary.targets.map((target) => [
++        target.targetId,
++        target.selected,
++      ]),
++    ).toEqual([
++      ["actor", true],
++      ["endpoint", true],
++      ["outside-width", false],
++      ["behind", false],
++    ]);
++    expect(result.summary.targets[0]).toMatchObject({
++      targetId: "actor",
++      selected: true,
++      dodge: { outcome: "failed" },
++      resistance: { outcome: "failed" },
++    });
++    expect(roll).toHaveBeenCalledTimes(4);
++    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
+index f6700cb8cc8126b06602bfe961ceaab077d13ac6..daec51fc408440e30a1fbbc7fb9ea06102a1163e 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-perception-area.test.ts
+@@ -32,6 +32,7 @@ const attributes = [
+ function perceptionPower(
+   blockMode: "concealment" | "cover" = "cover",
+   selective = false,
++  includeSelf = false,
+ ): Power {
+   return {
+     id: "perception-damage",
+@@ -70,6 +71,21 @@ function perceptionPower(
+             },
+           ]
+         : []),
++      ...(includeSelf
++        ? [
++            {
++              id: "include-self-1",
++              modifierId: "afeta-usuario",
++              modifier: {
++                id: "afeta-usuario",
++                name: "Afeta Usuário",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -431,4 +447,24 @@ describe("character Damage Range Perception Area integration", () => {
+     ).toThrow(/position|posição/i);
+     expect(roll).not.toHaveBeenCalled();
+   });
++
++  it("rejects Include Self because Perception Area is not Close Area", () => {
++    const power = perceptionPower("cover", false, true);
++    const roll = vi.fn().mockReturnValue(1);
++
++    expect(
++      listCharacterDamagePerceptionAreaOptions(
++        character("actor", [power]),
++      ),
++    ).toEqual([]);
++    expect(() =>
++      executeCharacterDamagePerceptionArea(
++        encounter(),
++        session(),
++        request(power),
++        roll,
++      ),
++    ).toThrow(/afeta-usuario|include self|supported/i);
++    expect(roll).not.toHaveBeenCalled();
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts
+index 658eab7472be5984c0514c945ee35dcb00436219..92225011ee6f0a7301cef6f228d06baac05e6d44 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-perception-line-area.test.ts
+@@ -40,6 +40,7 @@ function perceptionLinePower(
+   blockMode: "concealment" | "cover" = "concealment",
+   overrides: Partial<Power> = {},
+   selective = false,
++  includeSelf = false,
+ ): Power {
+   return {
+     id: "perception-line-damage",
+@@ -80,6 +81,21 @@ function perceptionLinePower(
+             },
+           ]
+         : []),
++      ...(includeSelf
++        ? [
++            {
++              id: "include-self-1",
++              modifierId: "afeta-usuario",
++              modifier: {
++                id: "afeta-usuario",
++                name: "Afeta Usuário",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -390,4 +406,24 @@ describe("character Damage Perception Line Area integration", () => {
+       ),
+     ).toEqual([]);
+   });
++
++  it("rejects Include Self because Perception Line Area is not Close Area", () => {
++    const power = perceptionLinePower(1, undefined, "concealment", {}, false, true);
++    const roll = vi.fn().mockReturnValue(1);
++
++    expect(
++      listCharacterDamagePerceptionLineAreaOptions(
++        character("actor", [power]),
++      ),
++    ).toEqual([]);
++    expect(() =>
++      executeCharacterDamagePerceptionLineArea(
++        encounterWithEntries(entries),
++        sessionWithEntries(entries),
++        request(power, entries),
++        roll,
++      ),
++    ).toThrow(/afeta-usuario|include self|supported/i);
++    expect(roll).not.toHaveBeenCalled();
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts
+index 6ebf2b5468bdf1b2c394c5bbe961eaf1cdb96eda..259c334de40f9c8e9c348dedb16f9898f7f9a5c0 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-ranged-area.test.ts
+@@ -32,6 +32,7 @@ const attributes = [
+ function rangedDamageAreaPower(
+   overrides: Partial<Power> = {},
+   selective = false,
++  includeSelf = false,
+ ): Power {
+   return {
+     id: "ranged-burst-damage",
+@@ -65,6 +66,21 @@ function rangedDamageAreaPower(
+             },
+           ]
+         : []),
++      ...(includeSelf
++        ? [
++            {
++              id: "include-self-1",
++              modifierId: "afeta-usuario",
++              modifier: {
++                id: "afeta-usuario",
++                name: "Afeta Usuário",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -223,4 +239,12 @@ describe("character Ranged Burst Damage Area", () => {
+       ),
+     ).toEqual([]);
+   });
++
++  it("does not expose Include Self in the unsupported Ranged Burst profile", () => {
++    expect(
++      listCharacterDamageRangedAreaOptions(
++        character("actor", [rangedDamageAreaPower({}, false, true)]),
++      ),
++    ).toEqual([]);
++  });
+ });
+diff --git a/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts b/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
+index 95d67fff8e29d8cff5b3f80a75e3e50b9f26f423..e33677067e90b63f3893d775f7ab9e94ed35fe6a 100644
+--- a/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
++++ b/src/modules/encounter-session-state/application/execute-character-damage-ranged-line-area.test.ts
+@@ -39,6 +39,7 @@ function rangedLineDamagePower(
+   widthRank?: number,
+   overrides: Partial<Power> = {},
+   selective = false,
++  includeSelf = false,
+ ): Power {
+   return {
+     id: "ranged-line-damage",
+@@ -77,6 +78,21 @@ function rangedLineDamagePower(
+             },
+           ]
+         : []),
++      ...(includeSelf
++        ? [
++            {
++              id: "include-self-1",
++              modifierId: "afeta-usuario",
++              modifier: {
++                id: "afeta-usuario",
++                name: "Afeta Usuário",
++                type: "extra" as const,
++                costPerRank: 1,
++                description: "",
++              },
++            },
++          ]
++        : []),
+     ],
+     effects: [
+       {
+@@ -387,4 +403,14 @@ describe("character Ranged Line Damage Area", () => {
+       ),
+     ).toEqual([]);
+   });
++
++  it("does not expose Include Self in the unsupported Ranged Line profile", () => {
++    expect(
++      listCharacterDamageRangedLineAreaOptions(
++        character("actor", [
++          rangedLineDamagePower(1, undefined, {}, false, true),
++        ]),
++      ),
++    ).toEqual([]);
++  });
+ });

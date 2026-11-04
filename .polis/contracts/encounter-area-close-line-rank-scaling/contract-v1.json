@@ -1,0 +1,253 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-close-line-rank-scaling/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.ts",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.tsx",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/encounter-area-close-line-rank-scaling/",
+      "src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts",
+      "src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts",
+      "src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose the canonical Area-rank scalability already represented by the power editor in the character-backed Close Line Damage flow, using only the integer x/y planar encounter model and the immutable Google Drive Mutants \u0026 Masterminds Deluxe Hero's Handbook PDF as rules authority.",
+    "requirements": [
+      {
+        "id": "REQ-CLOSE-LINE-RANK-COUNT",
+        "statement": "For a Damage effect configured with Line Area, the server counts the positive Area applications for that effect from the authorized actor power. One application is the canonical base Line; additional applications are the purchased Area-rank budget."
+      },
+      {
+        "id": "REQ-CLOSE-LINE-RANK-ALLOCATION",
+        "statement": "The server reads the existing Line widthRank option, defaults it to zero, rejects a non-safe or out-of-budget value, and derives lengthRank as Area applications minus one minus widthRank. The derived length and width use the existing canonical geometry functions."
+      },
+      {
+        "id": "REQ-CLOSE-LINE-RANK-AUTHORITY",
+        "statement": "The Close Line request remains exactly powerId, effectId, mode, shape and non-zero safe-integer direction. The client cannot provide or override Area application count, widthRank, lengthRank, length, width, origin, positions, targets, rolls, DCs, effective ranks or outcomes."
+      },
+      {
+        "id": "REQ-CLOSE-LINE-RANK-RESOLUTION",
+        "statement": "The derived dimensions alone change Line membership; the existing Close semantics remain: actor origin from persisted encounter state, actor excluded, character-backed roster in initiative order, Area Dodge against 10 plus effect rank, normal Toughness resistance, one standard action and existing persistence."
+      },
+      {
+        "id": "REQ-CLOSE-LINE-RANK-OUTPUT",
+        "statement": "Options and the accepted summary expose the server-derived Area application count, widthRank, lengthRank, widthFeet and lengthFeet so the UI can explain the selected geometry without recalculating it."
+      },
+      {
+        "id": "REQ-CLOSE-LINE-RANK-FULL-STACK",
+        "statement": "The power-use boundary, character application bridge and encounter UI remain coherent for scaled Close Line powers, while existing single-target, Burst, Cone, Ranged Burst, Range Perception Burst, Secondary, Split, Multiattack, Affliction, Nullify, Shapeable and Infinity/admin flows retain their current behavior."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CLOSE-LINE-RANK-DERIVATION",
+        "statement": "Application tests prove one Area application yields lengthRank 0, widthRank 0 and 30 by 6 feet; three applications allocated to length yield 120 by 6 feet; three applications with widthRank 1 yield 60 by 12 feet; and three applications with widthRank 2 yield 30 by 24 feet.",
+        "requirements": [
+          "REQ-CLOSE-LINE-RANK-COUNT",
+          "REQ-CLOSE-LINE-RANK-ALLOCATION",
+          "REQ-CLOSE-LINE-RANK-OUTPUT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CLOSE-LINE-RANK-BOUNDARY",
+        "statement": "Application tests prove invalid widthRank is rejected before any roll or action consumption, and scaled dimensions change only server-derived target membership while preserving actor exclusion and ordered Dodge/Toughness resolution.",
+        "requirements": [
+          "REQ-CLOSE-LINE-RANK-AUTHORITY",
+          "REQ-CLOSE-LINE-RANK-RESOLUTION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CLOSE-LINE-RANK-ENGINE",
+        "statement": "The shared Area Damage engine accepts a supported Line power with more than one Area application without weakening the exact-one-application rule for Burst and Cone flows.",
+        "requirements": [
+          "REQ-CLOSE-LINE-RANK-COUNT",
+          "REQ-CLOSE-LINE-RANK-FULL-STACK"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CLOSE-LINE-RANK-UI",
+        "statement": "Encounter UI tests prove the response-derived Area budget and length/width rank allocation are rendered, while the execution payload still contains only the contracted identifiers, shape and direction.",
+        "requirements": [
+          "REQ-CLOSE-LINE-RANK-AUTHORITY",
+          "REQ-CLOSE-LINE-RANK-OUTPUT",
+          "REQ-CLOSE-LINE-RANK-FULL-STACK"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CLOSE-LINE-RANK-BASE",
+        "statement": "One Area application always derives widthRank 0, lengthRank 0, width 6 feet and length 30 feet."
+      },
+      {
+        "id": "INV-CLOSE-LINE-RANK-BUDGET",
+        "statement": "widthRank and lengthRank are non-negative safe integers whose sum equals the purchased additional Area-rank budget, Area applications minus one."
+      },
+      {
+        "id": "INV-CLOSE-LINE-RANK-SERVER",
+        "statement": "All Area-rank allocation and dimensions are derived from the authorized actor power on the server; no request field can replace them."
+      },
+      {
+        "id": "INV-CLOSE-LINE-RANK-ACTION",
+        "statement": "Scaling a Line changes geometry only and does not add actions, attacks, rolls or persistence paths."
+      },
+      {
+        "id": "INV-CLOSE-LINE-RANK-LEGACY",
+        "statement": "Existing flows and their contracts remain behaviorally compatible; only Close Line Damage accepts multiple Area applications in this slice."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CLOSE-LINE-RANK-CLIENT-RULES",
+        "statement": "The client cannot submit or control Area applications, widthRank, lengthRank, dimensions, origin, target selection, position, rolls, DCs, ranks or outcomes."
+      },
+      {
+        "id": "FORBID-CLOSE-LINE-RANK-AMBIGUITY",
+        "statement": "A missing widthRank defaults to zero; a non-safe, negative or out-of-budget widthRank is rejected rather than clamped or inferred."
+      },
+      {
+        "id": "FORBID-CLOSE-LINE-RANK-SCOPE",
+        "statement": "This slice does not implement Ranged or Perception Line, new shapes, 3D volume, coverage, concealment, Shapeable, Selective, Include Self, modifier combinations, objects, Strength-based Damage or Infinity/admin changes."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CLOSE-LINE-RANK-POWER",
+        "statement": "The actor owns a Close Damage power with standard action, instantaneous duration, Line Area shape and one or more configured Area applications."
+      },
+      {
+        "id": "IN-CLOSE-LINE-RANK-REQUEST",
+        "statement": "The authenticated request is exactly { powerId, effectId, mode: \"area-close-line\", geometry: { shape: \"line\", direction: { x, y } } }."
+      },
+      {
+        "id": "IN-CLOSE-LINE-RANK-STATE",
+        "statement": "Encounter state supplies the active actor, character-backed session participants, persisted integer x/y positions and existing action/session projections."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CLOSE-LINE-RANK-OPTIONS",
+        "statement": "The options response reports the actor power's Area applications, widthRank, lengthRank, widthFeet and lengthFeet."
+      },
+      {
+        "id": "OUT-CLOSE-LINE-RANK-SUMMARY",
+        "statement": "The accepted result reports the same server-derived rank allocation and dimensions with the existing ordered target and resistance summaries."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CLOSE-LINE-RANK-PROFILE",
+        "statement": "A Line Damage power without a positive Area application or with unsupported modifiers is rejected before rolls and action consumption."
+      },
+      {
+        "id": "FAIL-CLOSE-LINE-RANK-WIDTH",
+        "statement": "A malformed widthRank or a widthRank outside zero through Area applications minus one is rejected before geometry selection, rolls, action consumption or persistence."
+      },
+      {
+        "id": "FAIL-CLOSE-LINE-RANK-CANONICAL-DIMENSION",
+        "statement": "A non-representable derived rank or dimension fails rather than overflowing, clamping or falling back to a client value."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "8b7b2fe606a586343ae81a6a672d7ec098af611e",
+    "base_tree": "cf2c8e96917654046f634948177a01a4719c4870",
+    "policy_sha256": "fb443562b705afd67a431f1e33e89fd19849a3febdc6295004764658663ca5e0",
+    "specification_sha256": "8bfacf78dce7aeb27a7fbf41d2cc4aaae4aec7dbedeb6c2c166cb22d5781cef2"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/power-uses/domain/execute-power-saving-damage-area.test.ts src/modules/encounter-session-state/application/execute-character-damage-close-line-area.test.ts src/components/pages/encounter/encounter-damage-action.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const fs=require('node:fs'); const p='src/modules/encounter-session-state/application/execute-character-damage-close-line-area.ts'; const s=fs.existsSync(p)?fs.readFileSync(p,'utf8'):''; if (s.includes('areaApplications') \u0026\u0026 s.includes('widthRank') \u0026\u0026 s.includes('lengthRank')) process.exit(0); console.error('ENCOUNTER_CLOSE_LINE_RANK_SCALING_MISSING'); process.exit(1)"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "ENCOUNTER_CLOSE_LINE_RANK_SCALING_MISSING"
+    ]
+  }
+}

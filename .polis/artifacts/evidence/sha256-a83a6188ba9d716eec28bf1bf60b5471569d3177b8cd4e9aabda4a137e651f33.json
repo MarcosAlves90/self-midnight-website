@@ -1,0 +1,40 @@
+{"event":"gate_started","gate":"regression"}
+{"event":"command_finished","gate":"regression","status":"FAIL","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/advantages/domain/power-attack.test.ts src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts"],"cwd":".","exit_code":1,"duration_ms":7553,"stdout_bytes":2297,"stderr_bytes":5616,"stdout_sha256":"708775fefe9ae1ba3e0b6a880b1b96dcafec0234e70af7170cc0fedcc76ce1e9","stderr_sha256":"8fdd7d9cd7c071586cc43d30a0fd9eadfa8db6a300e0da6cfa6e399f4713688e","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"oracle_checked","gate":"regression","status":"PASS","oracle":"baseline_output_contains","oracle_index":0}
+{"event":"gate_finished","gate":"regression","status":"PASS"}
+{"event":"gate_started","gate":"regression"}
+{"event":"command_finished","gate":"regression","status":"PASS","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/advantages/domain/power-attack.test.ts src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts"],"cwd":".","exit_code":0,"duration_ms":6043,"stdout_bytes":676,"stderr_bytes":621,"stdout_sha256":"7c58384dbbc1d44bfe1f43dc6bc4fa38386c19eebdb864f854f2d7b331e7f349","stderr_sha256":"258567996ee3dfa59e31c2312efdb560b744050da17ef3dc32d483cd409b4d5c","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"regression","status":"PASS"}
+{"event":"gate_started","gate":"behavior"}
+{"event":"command_finished","gate":"behavior","status":"PASS","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/power-uses/domain/execute-power-attack.test.ts"],"cwd":".","exit_code":0,"duration_ms":8622,"stdout_bytes":499,"stderr_bytes":621,"stdout_sha256":"2ff9149aee6589532f48b8aa4f37e592a767244bda78607e7684218a258674ea","stderr_sha256":"2477d3b8b27f16e4810e16b3210484c902c587b14e32201428041462ac4f4c95","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"behavior","status":"PASS"}
+{"event":"gate_started","gate":"affected"}
+{"event":"command_finished","gate":"affected","status":"PASS","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/advantages/domain/power-attack.test.ts src/modules/encounter-session-state/application/execute-character-damage-attack.test.ts src/services/repository/local-encounter-repo.test.ts 'src/app/api/encounters/[encounterId]/damage/route.test.ts' src/components/pages/encounter/encounter-damage-action.test.tsx"],"cwd":".","exit_code":0,"duration_ms":9200,"stdout_bytes":1088,"stderr_bytes":621,"stdout_sha256":"4bada1f5cc8d4445799a60e29f148166016e09a4f1c057fbd3947ab9d94846ab","stderr_sha256":"6360d78c3cbd431ab92036d5b4c5c0a9b0083a61d2a843c1a0c7f0772f62272c","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"affected","status":"PASS"}
+{"event":"validation_configured","gate":"policy","validation_level":"standard","enabled_gates":["test.complete","lint","typecheck","build"],"disabled_gates":["coverage","smoke","compatibility","dependency","migration","security","platform"],"deferred_gates":[]}
+{"event":"gate_started","gate":"test.complete"}
+{"event":"command_finished","gate":"test.complete","status":"PASS","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test"],"cwd":".","exit_code":0,"duration_ms":29142,"stdout_bytes":36387,"stderr_bytes":803,"stdout_sha256":"dd5d2aba4d372bd8578d796eee8b6fe55e38c0da16f4a7dba20282d9ea62d7cc","stderr_sha256":"fd33e6cac2bd58d61b0592fdfd5aa04b11e3125031fa9c4535ee0a0894a2908f","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"test.complete","status":"PASS"}
+{"event":"gate_started","gate":"coverage"}
+{"event":"gate_finished","gate":"coverage","status":"NOT_APPLICABLE","reason":"explicitly waived by the project owner for this development cycle"}
+{"event":"gate_started","gate":"lint"}
+{"event":"command_finished","gate":"lint","status":"PASS","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm run lint"],"cwd":".","exit_code":0,"duration_ms":19100,"stdout_bytes":105,"stderr_bytes":277,"stdout_sha256":"dbaf39617db027c7c8b834ab807a1ac4165c81a9e2f795378d8c602b5cdab4e6","stderr_sha256":"7111c62ae2092d9b58027df87630d8b02e59865110181ada987f1c997e08f6b2","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"lint","status":"PASS"}
+{"event":"gate_started","gate":"typecheck"}
+{"event":"command_finished","gate":"typecheck","status":"PASS","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm run type"],"cwd":".","exit_code":0,"duration_ms":12598,"stdout_bytes":75,"stderr_bytes":277,"stdout_sha256":"1659f725ef356273c02cd4a4af7ae56f16f625ced878452250aad02a60792220","stderr_sha256":"7111c62ae2092d9b58027df87630d8b02e59865110181ada987f1c997e08f6b2","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"typecheck","status":"PASS"}
+{"event":"gate_started","gate":"build"}
+{"event":"command_finished","gate":"build","status":"PASS","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm run build"],"cwd":".","exit_code":0,"duration_ms":20191,"stdout_bytes":2231,"stderr_bytes":743,"stdout_sha256":"bea7f47e6cc629c20faa099709ab1fd45580a32f0cd6e35ff1cadb7eabe5aac1","stderr_sha256":"39556e4cd3264e0ead7e0f6bec852e4aa15c79346aecf5619d0399951c2dd40d","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"build","status":"PASS"}
+{"event":"gate_started","gate":"smoke"}
+{"event":"gate_finished","gate":"smoke","status":"NOT_APPLICABLE","reason":"project has no explicit smoke-test command"}
+{"event":"gate_started","gate":"compatibility"}
+{"event":"gate_finished","gate":"compatibility","status":"NOT_APPLICABLE","reason":"project has no explicit compatibility validation command"}
+{"event":"gate_started","gate":"dependency"}
+{"event":"gate_finished","gate":"dependency","status":"NOT_APPLICABLE","reason":"explicitly waived by the project owner for this development cycle"}
+{"event":"gate_started","gate":"migration"}
+{"event":"gate_finished","gate":"migration","status":"NOT_APPLICABLE","reason":"project has no migration validation command"}
+{"event":"gate_started","gate":"security"}
+{"event":"gate_finished","gate":"security","status":"NOT_APPLICABLE","reason":"project has no explicit security validation command"}
+{"event":"gate_started","gate":"platform"}
+{"event":"gate_finished","gate":"platform","status":"NOT_APPLICABLE","reason":"project has no explicit platform validation command"}
