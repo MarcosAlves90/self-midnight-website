@@ -33,6 +33,7 @@ import type {
   EncounterNaturalDamageRecoverySummary,
   EncounterComplicationExecution,
   EncounterComplicationOptions,
+  EncounterHeroPointGrantExecution,
   EncounterNullifyAttackOptions,
   EncounterNullifyAreaOptions,
   EncounterNullifySimultaneousOptions,
@@ -41,6 +42,7 @@ import type {
   ExecuteEncounterDamageInput,
   ExecuteEncounterNaturalDamageRecoveryInput,
   ExecuteEncounterComplicationInput,
+  ExecuteEncounterHeroPointGrantInput,
   ExecuteEncounterNullifyInput,
   ExecuteEncounterNullifyAreaInput,
   ExecuteEncounterNullifySimultaneousInput,
@@ -70,7 +72,10 @@ import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recover
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
-import { EncounterComplicationAction } from "./encounter-complication-action";
+import {
+  EncounterComplicationAction,
+  EncounterHeroPointGrantAction,
+} from "./encounter-complication-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
@@ -121,6 +126,9 @@ export interface EncounterLiveConsoleProps {
   onExecuteComplication: (
     input: ExecuteEncounterComplicationInput,
   ) => Promise<EncounterComplicationExecution>;
+  onExecuteHeroPointGrant: (
+    input: ExecuteEncounterHeroPointGrantInput,
+  ) => Promise<EncounterHeroPointGrantExecution>;
   onLoadNullifyAttackOptions: () => Promise<EncounterNullifyAttackOptions>;
   onExecuteNullifyAttack: (
     input: ExecuteEncounterNullifyInput,
@@ -292,7 +300,9 @@ function EncounterStandUpAction({
           role="status"
           aria-live="polite"
         >
-          Acrobacia: {checkResult.check.outcome === "success" ? "sucesso" : "falha"}. {checkResult.check.explanation}
+          Acrobacia:{" "}
+          {checkResult.check.outcome === "success" ? "sucesso" : "falha"}.{" "}
+          {checkResult.check.explanation}
           {checkResult.check.total === undefined
             ? ""
             : ` Resultado ${checkResult.check.d20} + ${checkResult.check.modifierTotal} = ${checkResult.check.total} contra CD ${checkResult.check.difficultyClass}.`}
@@ -344,6 +354,7 @@ export function EncounterLiveConsole({
   onExecuteNaturalDamageRecovery,
   onLoadComplicationOptions,
   onExecuteComplication,
+  onExecuteHeroPointGrant,
   onLoadNullifyAttackOptions,
   onExecuteNullifyAttack,
   onLoadNullifyAreaOptions,
@@ -444,7 +455,8 @@ export function EncounterLiveConsole({
           />
         );
       case "hero-point-recovery": {
-        const targetParticipantId = selectedParticipantId ?? activeParticipantId;
+        const targetParticipantId =
+          selectedParticipantId ?? activeParticipantId;
         if (!targetParticipantId) return null;
         return (
           <EncounterHeroPointRecoveryAction
@@ -465,6 +477,15 @@ export function EncounterLiveConsole({
             isExecuting={isApplying}
             onLoadOptions={onLoadComplicationOptions}
             onExecute={onExecuteComplication}
+          />
+        );
+      case "hero-point-grant":
+        if (!isAdministrator) return null;
+        return (
+          <EncounterHeroPointGrantAction
+            encounter={encounter}
+            isExecuting={isApplying}
+            onExecute={onExecuteHeroPointGrant}
           />
         );
       case "nullify":
@@ -561,7 +582,9 @@ export function EncounterLiveConsole({
               encounter={encounter}
               currentUserId={currentUserId}
               isAdministrator={isAdministrator}
-              preferredParticipantId={selectedParticipantId ?? activeParticipantId}
+              preferredParticipantId={
+                selectedParticipantId ?? activeParticipantId
+              }
               isExecuting={isApplying}
               onApplyEvent={onApplyEvent}
             />

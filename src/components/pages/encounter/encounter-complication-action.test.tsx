@@ -26,4 +26,15 @@ describe("EncounterComplicationAction", () => {
     expect(source).not.toContain("failureDegrees");
     expect(source).not.toContain("resistance");
   });
+
+  it("exposes explicit acts-of-heroism and roleplaying grants with a retry-safe id", () => {
+    expect(source).toContain("EncounterHeroPointGrantAction");
+    expect(source).toContain("Ato de heroísmo");
+    expect(source).toContain("Interpretação");
+    expect(source).toContain("Motivo da concessão");
+    expect(source).toContain("pendingOccurrenceId.current");
+    expect(source).toContain("reason: reason.trim()");
+    expect(source).toContain("onExecute({");
+    expect(source).toContain("duplicate");
+  });
 });

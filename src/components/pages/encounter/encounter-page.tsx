@@ -30,10 +30,12 @@ import type {
   EncounterComplicationExecution,
   EncounterComplicationOptions,
   EncounterDocument,
+  EncounterHeroPointGrantExecution,
   EncounterNaturalDamageRecoverySummary,
   ExecuteEncounterAfflictionInput,
   ExecuteEncounterCureInput,
   ExecuteEncounterComplicationInput,
+  ExecuteEncounterHeroPointGrantInput,
   ExecuteEncounterDamageInput,
   ExecuteEncounterNaturalDamageRecoveryInput,
   ExecuteEncounterNullifyInput,
@@ -244,7 +246,6 @@ export function EncounterPage() {
     }
   };
 
-
   const loadDamageAttackOptions = useCallback(async () => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Dano.");
@@ -370,19 +371,24 @@ export function EncounterPage() {
     [activeEncounter, repository],
   );
 
-  const loadComplicationOptions = useCallback(async (): Promise<EncounterComplicationOptions> => {
-    if (!repository || !activeEncounter) {
-      throw new Error("Encontro indisponível para registrar uma complicação.");
-    }
-    return repository.listComplicationOptions(activeEncounter.id);
-  }, [activeEncounter, repository]);
+  const loadComplicationOptions =
+    useCallback(async (): Promise<EncounterComplicationOptions> => {
+      if (!repository || !activeEncounter) {
+        throw new Error(
+          "Encontro indisponível para registrar uma complicação.",
+        );
+      }
+      return repository.listComplicationOptions(activeEncounter.id);
+    }, [activeEncounter, repository]);
 
   const executeComplication = useCallback(
     async (
       input: ExecuteEncounterComplicationInput,
     ): Promise<EncounterComplicationExecution> => {
       if (!repository || !activeEncounter) {
-        throw new Error("Encontro indisponível para registrar uma complicação.");
+        throw new Error(
+          "Encontro indisponível para registrar uma complicação.",
+        );
       }
       setIsApplying(true);
       setError(null);
@@ -402,6 +408,40 @@ export function EncounterPage() {
           cause instanceof Error
             ? cause.message
             : "Não foi possível registrar a complicação.";
+        setError(message);
+        throw cause instanceof Error ? cause : new Error(message);
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
+
+  const executeHeroPointGrant = useCallback(
+    async (
+      input: ExecuteEncounterHeroPointGrantInput,
+    ): Promise<EncounterHeroPointGrantExecution> => {
+      if (!repository || !activeEncounter) {
+        throw new Error("Encontro indisponível para conceder Hero Point.");
+      }
+      setIsApplying(true);
+      setError(null);
+      try {
+        const execution = await repository.executeHeroPointGrant(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === execution.encounter.id ? execution.encounter : item,
+          ),
+        );
+        return execution;
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível conceder o Hero Point.";
         setError(message);
         throw cause instanceof Error ? cause : new Error(message);
       } finally {
@@ -823,6 +863,7 @@ export function EncounterPage() {
         onExecuteNaturalDamageRecovery={executeNaturalDamageRecovery}
         onLoadComplicationOptions={loadComplicationOptions}
         onExecuteComplication={executeComplication}
+        onExecuteHeroPointGrant={executeHeroPointGrant}
         onLoadNullifyAttackOptions={loadNullifyAttackOptions}
         onExecuteNullifyAttack={executeNullifyAttack}
         onLoadNullifyAreaOptions={loadNullifyAreaOptions}

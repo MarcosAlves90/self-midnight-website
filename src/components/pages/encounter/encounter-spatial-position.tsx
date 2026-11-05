@@ -55,6 +55,7 @@ export type EncounterActionPanel =
   | "natural-damage-recovery"
   | "hero-point-recovery"
   | "complication"
+  | "hero-point-grant"
   | "nullify"
   | "nullify-area"
   | "nullify-simultaneous"
@@ -73,6 +74,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   "natural-damage-recovery": "Recuperação natural de Dano",
   "hero-point-recovery": "Recuperação com Hero Point",
   complication: "Complicação / lesão duradoura",
+  "hero-point-grant": "Concessão de Hero Point",
   nullify: "Nulificar",
   "nullify-area": "Nulificar em Área",
   "nullify-simultaneous": "Nulificar Simultâneo",
@@ -404,6 +406,12 @@ function createTokenActions(
             onSelect: () => onOpenAction("complication"),
             separatorBefore: true,
           } satisfies CardAction,
+          {
+            id: "hero-point-grant",
+            label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-grant"],
+            icon: HeartPulse,
+            onSelect: () => onOpenAction("hero-point-grant"),
+          } satisfies CardAction,
         ]
       : []),
     {
@@ -543,7 +551,8 @@ function EncounterToken({
             </span>
             {passengerCarrierLabel && (
               <span className="block truncate text-[10px] text-amber-200">
-                A bordo de {passengerCarrierLabel} · mantém turno e ações próprios
+                A bordo de {passengerCarrierLabel} · mantém turno e ações
+                próprios
               </span>
             )}
             <span className="block truncate text-[10px] text-slate-400">
@@ -1153,23 +1162,23 @@ export function EncounterSpatialPosition({
       );
 
     return {
-    participant,
-    cellSize,
-    isSelected: selectedId === participant.id,
-    isApplying,
-    canDrag: isAdministrator,
-    allowNaturalDamageRecovery: isAdministrator,
-    allowComplication: isAdministrator,
-    allowHeroPointRecovery,
-    allowVehicleMove: canMoveVehicle(participant),
-    isDragging: tokenDragPreview?.participantId === participant.id,
-    onSelect: () => selectParticipant(participant.id),
-    onOpenAction: (action: EncounterActionPanel) => {
-      selectParticipant(participant.id);
-      onOpenAction?.(action);
-    },
-    onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) =>
-      handleTokenPointerDown(event, participant.id),
+      participant,
+      cellSize,
+      isSelected: selectedId === participant.id,
+      isApplying,
+      canDrag: isAdministrator,
+      allowNaturalDamageRecovery: isAdministrator,
+      allowComplication: isAdministrator,
+      allowHeroPointRecovery,
+      allowVehicleMove: canMoveVehicle(participant),
+      isDragging: tokenDragPreview?.participantId === participant.id,
+      onSelect: () => selectParticipant(participant.id),
+      onOpenAction: (action: EncounterActionPanel) => {
+        selectParticipant(participant.id);
+        onOpenAction?.(action);
+      },
+      onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) =>
+        handleTokenPointerDown(event, participant.id),
     };
   };
 
@@ -1280,18 +1289,20 @@ export function EncounterSpatialPosition({
               : [];
             const passengerIndex = passengerIds.indexOf(participantId);
             const passengerRing = Math.floor(passengerIndex / 8) + 1;
-            const passengerAngle =
-              ((passengerIndex % 8) * Math.PI) / 4;
+            const passengerAngle = ((passengerIndex % 8) * Math.PI) / 4;
             const passengerOffsetX =
               passengerIndex < 0
                 ? 0
-                : Math.cos(passengerAngle) * visibleMap.cellSize * passengerRing;
+                : Math.cos(passengerAngle) *
+                  visibleMap.cellSize *
+                  passengerRing;
             const passengerOffsetY =
               passengerIndex < 0
                 ? 0
-                : Math.sin(passengerAngle) * visibleMap.cellSize * passengerRing;
-            const left =
-              visibleMap.originX + cell.column * visibleMap.cellSize;
+                : Math.sin(passengerAngle) *
+                  visibleMap.cellSize *
+                  passengerRing;
+            const left = visibleMap.originX + cell.column * visibleMap.cellSize;
             const top = visibleMap.originY + cell.row * visibleMap.cellSize;
             return (
               <div
@@ -1327,9 +1338,13 @@ export function EncounterSpatialPosition({
                 key={participant.id + ":remote-vehicle"}
                 className="absolute z-30 -translate-x-1/2 -translate-y-1/2"
                 style={{
-                  left: visibleMap.originX + cell.column * visibleMap.cellSize +
+                  left:
+                    visibleMap.originX +
+                    cell.column * visibleMap.cellSize +
                     visibleMap.cellSize / 2,
-                  top: visibleMap.originY + cell.row * visibleMap.cellSize +
+                  top:
+                    visibleMap.originY +
+                    cell.row * visibleMap.cellSize +
                     visibleMap.cellSize / 2,
                 }}
               >
@@ -1543,11 +1558,17 @@ export function EncounterSpatialPosition({
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div className="space-y-1">
-                            <Label htmlFor={"vehicle-position-x-" + selectedParticipant.id}>
+                            <Label
+                              htmlFor={
+                                "vehicle-position-x-" + selectedParticipant.id
+                              }
+                            >
                               X (pés)
                             </Label>
                             <Input
-                              id={"vehicle-position-x-" + selectedParticipant.id}
+                              id={
+                                "vehicle-position-x-" + selectedParticipant.id
+                              }
                               name="vehicleX"
                               type="number"
                               step="1"
@@ -1560,11 +1581,17 @@ export function EncounterSpatialPosition({
                             />
                           </div>
                           <div className="space-y-1">
-                            <Label htmlFor={"vehicle-position-y-" + selectedParticipant.id}>
+                            <Label
+                              htmlFor={
+                                "vehicle-position-y-" + selectedParticipant.id
+                              }
+                            >
                               Y (pés)
                             </Label>
                             <Input
-                              id={"vehicle-position-y-" + selectedParticipant.id}
+                              id={
+                                "vehicle-position-y-" + selectedParticipant.id
+                              }
                               name="vehicleY"
                               type="number"
                               step="1"
@@ -1586,7 +1613,8 @@ export function EncounterSpatialPosition({
                             variant="outline"
                             disabled={
                               isApplying ||
-                              selectedParticipant.vehicleControlMode !== "remote" ||
+                              selectedParticipant.vehicleControlMode !==
+                                "remote" ||
                               selectedParticipant.position?.x !==
                                 selectedParticipant.vehiclePosition?.x ||
                               selectedParticipant.position?.y !==
