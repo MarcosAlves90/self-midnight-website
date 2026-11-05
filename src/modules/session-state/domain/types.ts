@@ -99,6 +99,7 @@ export interface ParticipantSessionState {
   extraEffort: ExtraEffortState;
   temporaryModifiers: readonly TemporaryModifier[];
   weakenedTraits?: readonly WeakenedTrait[];
+  heroPointGrants?: readonly HeroPointGrantOccurrence[];
 }
 
 export type HeroPointPurpose =
@@ -182,6 +183,18 @@ export interface ComplicationOccurrence {
   description: string;
   heroPointAwarded: boolean;
   heroPointAwardReason?: string;
+}
+
+export type HeroPointGrantSource =
+  | "complication"
+  | "act-of-heroism"
+  | "roleplaying";
+
+export interface HeroPointGrantOccurrence {
+  id: string;
+  participantId: string;
+  source: HeroPointGrantSource;
+  reason: string;
 }
 
 export interface SessionState {
@@ -268,7 +281,7 @@ export type SessionEvent =
       participantId: string;
       occurrenceId: string;
       reason: string;
-      source: "complication";
+      source: HeroPointGrantSource;
     }
   | {
       type: "spend-hero-point";

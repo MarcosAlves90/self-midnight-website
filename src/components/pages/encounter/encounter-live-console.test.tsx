@@ -100,6 +100,13 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("isAdministrator");
   });
 
+  it("mounts narrative Hero Point adjudication only for the administrator", () => {
+    expect(source).toContain("EncounterHeroPointGrantAction");
+    expect(source).toContain('case "hero-point-grant"');
+    expect(source).toContain("onExecuteHeroPointGrant");
+    expect(source).toContain("if (!isAdministrator) return null");
+  });
+
   it("mounts Hero Point recovery for the selected encounter participant", () => {
     expect(source).toContain("EncounterHeroPointRecoveryAction");
     expect(source).toContain('case "hero-point-recovery"');
@@ -125,6 +132,6 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("participant.standUpProfile");
     expect(source).toContain("participant.canStandUpInstantly === true");
     expect(source).toContain("updated?.standUpCheck");
-    expect(source).toContain("aria-live=\"polite\"");
+    expect(source).toContain('aria-live="polite"');
   });
 });

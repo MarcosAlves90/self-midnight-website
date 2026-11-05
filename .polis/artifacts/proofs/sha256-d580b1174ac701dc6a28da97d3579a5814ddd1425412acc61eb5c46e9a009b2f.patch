@@ -1,0 +1,17 @@
+diff --git a/src/components/pages/encounter/encounter-complication-action.test.tsx b/src/components/pages/encounter/encounter-complication-action.test.tsx
+index 977096e7471887801c1081a4ccc4e8f44a939c82..93eb19eada7c89d94946389913cafd9c7f50332f 100644
+--- a/src/components/pages/encounter/encounter-complication-action.test.tsx
++++ b/src/components/pages/encounter/encounter-complication-action.test.tsx
+@@ -37,4 +37,12 @@ describe("EncounterComplicationAction", () => {
+     expect(source).toContain("onExecute({");
+     expect(source).toContain("duplicate");
+   });
++
++  it("keeps grant confirmation bound to the submitted character and source", () => {
++    expect(source).toContain("participantLabel: selectedTarget.label");
++    expect(source).toContain("sourceLabel,");
++    expect(source).toContain("lastExecution.participantLabel");
++    expect(source).toContain("lastExecution.sourceLabel");
++    expect(source).toContain("lastExecution.execution.grant.reason");
++  });
+ });

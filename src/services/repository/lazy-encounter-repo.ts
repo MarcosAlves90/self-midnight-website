@@ -10,6 +10,7 @@ import {
   type EncounterCharacterOption,
   type EncounterComplicationExecution,
   type EncounterComplicationOptions,
+  type EncounterHeroPointGrantExecution,
   type EncounterDamageAttackOptions,
   type EncounterDamageExecution,
   type EncounterNaturalDamageRecoveryExecution,
@@ -28,6 +29,7 @@ import {
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNaturalDamageRecoveryInput,
   type ExecuteEncounterComplicationInput,
+  type ExecuteEncounterHeroPointGrantInput,
   type ExecuteEncounterNullifyInput,
   type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
@@ -151,6 +153,16 @@ export class LazyEncounterRepository implements EncounterRepository {
     input: ExecuteEncounterComplicationInput,
   ): Promise<EncounterComplicationExecution> {
     return (await this.getRepository()).executeComplication(
+      encounterId,
+      input,
+    );
+  }
+
+  async executeHeroPointGrant(
+    encounterId: string,
+    input: ExecuteEncounterHeroPointGrantInput,
+  ): Promise<EncounterHeroPointGrantExecution> {
+    return (await this.getRepository()).executeHeroPointGrant(
       encounterId,
       input,
     );

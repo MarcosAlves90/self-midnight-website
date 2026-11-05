@@ -136,6 +136,7 @@ import {
   type EncounterComplicationExecution,
   type EncounterComplicationOptions,
   type EncounterComplicationTargetOption,
+  type EncounterHeroPointGrantExecution,
   type EncounterNullifyAttackExecution,
   type EncounterNullifyAttackOptions,
   type EncounterNullifyAreaExecution,
@@ -151,6 +152,7 @@ import {
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNaturalDamageRecoveryInput,
   type ExecuteEncounterComplicationInput,
+  type ExecuteEncounterHeroPointGrantInput,
   type ExecuteEncounterNullifyInput,
   type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
@@ -2930,6 +2932,68 @@ export class LocalEncounterRepository implements EncounterRepository {
     return {
       encounter: clone(updated),
       occurrence: clone(award.occurrence),
+      duplicate: false,
+    };
+  }
+
+  async executeHeroPointGrant(
+    encounterId: string,
+    input: ExecuteEncounterHeroPointGrantInput,
+  ): Promise<EncounterHeroPointGrantExecution> {
+    const occurrenceId = input.occurrenceId.trim();
+    const participantId = input.participantId.trim();
+    const reason = input.reason.trim();
+    if (!occurrenceId) throw new Error("o id da ocorrência é obrigatório");
+    if (!participantId) throw new Error("o participante da concessão é obrigatório");
+    if (!reason) throw new Error("o motivo da concessão é obrigatório");
+    if (input.source !== "act-of-heroism" && input.source !== "roleplaying") {
+      throw new Error("a fonte da concessão é inválida");
+    }
+
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    this.assertComplicationAdministrator(current);
+    if (current.status !== "active") {
+      throw new Error("o encontro não está ativo");
+    }
+    if (!current.session) {
+      throw new Error("este encontro não possui estado de combate persistido");
+    }
+    const participant = current.state.participants[participantId];
+    const sessionParticipant = current.session.participants[participantId];
+    if (!participant || participant.kind === "object") {
+      throw new Error("o alvo da concessão deve ser um personagem");
+    }
+    if (!sessionParticipant || sessionParticipant.kind === "object") {
+      throw new Error("o alvo da concessão não possui estado de personagem");
+    }
+
+    const result = grantEncounterHeroPoint(current.session, {
+      occurrenceId,
+      participantId,
+      reason,
+      source: input.source,
+    });
+    if (!result.changed) {
+      return {
+        encounter: clone(current),
+        grant: clone(result.occurrence),
+        duplicate: true,
+      };
+    }
+
+    const updated: EncounterDocument = {
+      ...current,
+      session: result.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return {
+      encounter: clone(updated),
+      grant: clone(result.occurrence),
       duplicate: false,
     };
   }

@@ -149,6 +149,15 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("allowComplication: isAdministrator");
   });
 
+  it("exposes narrative Hero Point grants only in administrator token menus", () => {
+    expect(source).toContain('id: "hero-point-grant"');
+    expect(source).toContain('onOpenAction("hero-point-grant")');
+    expect(source).toContain(
+      'label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-grant"]',
+    );
+    expect(source).toContain("allowComplication: isAdministrator");
+  });
+
   it("offers Hero Point recovery only for the owning character with an eligible condition", () => {
     expect(source).toContain('"hero-point-recovery"');
     expect(source).toContain("getEncounterParticipantUserId(participant)");

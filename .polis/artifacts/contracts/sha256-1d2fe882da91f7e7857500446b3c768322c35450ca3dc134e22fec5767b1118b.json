@@ -1,0 +1,247 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts",
+      "src/modules/encounter-session-state/index.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Add explicit, idempotent domain grants for the Handbook’s non-Complication Hero Point sources (acts of heroism and roleplaying), without changing existing Complication adjudication or adding campaign/session/scene organization.",
+    "requirements": [
+      {
+        "id": "REQ-CANON",
+        "statement": "The primary source lists Complications, acts of heroism, and roleplaying as Hero Point sources; the application must represent each source explicitly and leave adjudication to the GM."
+      },
+      {
+        "id": "REQ-GENERIC-GRANT",
+        "statement": "An explicit grant for an act of heroism or roleplaying records the source, participant, stable occurrence identifier, and non-empty GM reason while incrementing the existing Hero Point balance once."
+      },
+      {
+        "id": "REQ-IDEMPOTENT",
+        "statement": "Retrying the identical source/occurrence/participant/reason is a no-op; a reused occurrence identifier with conflicting grant data is rejected without partial state mutation."
+      },
+      {
+        "id": "REQ-SPENDING",
+        "statement": "The existing Hero Point spending operation consumes the granted point and preserves its grant ledger record."
+      },
+      {
+        "id": "REQ-COMPAT",
+        "statement": "The existing Complication-linked award path remains source-specific and behavior-compatible; recording a Complication alone never awards a point."
+      },
+      {
+        "id": "REQ-SCOPE",
+        "statement": "This slice changes only domain/application grant behavior and its tests; no automatic narrative classification or campaign/session/scene organizer is added."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-GENERIC",
+        "statement": "Each of the two non-Complication sources can be explicitly awarded once, recording source, occurrence, participant and reason.",
+        "requirements": [
+          "REQ-CANON",
+          "REQ-GENERIC-GRANT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-RETRY",
+        "statement": "Identical retries are unchanged; conflicting occurrence reuse fails without changing balance or grant record.",
+        "requirements": [
+          "REQ-IDEMPOTENT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SPEND",
+        "statement": "A generic award can be spent through the existing Hero Point spending event and its record remains.",
+        "requirements": [
+          "REQ-SPENDING"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-COMPAT",
+        "statement": "Existing Complication award remains linked to its Complication occurrence, while an unawarded occurrence remains unawarded.",
+        "requirements": [
+          "REQ-COMPAT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "Configured POLIS test, lint, typecheck and build gates pass.",
+        "requirements": [
+          "REQ-SCOPE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-EXPLICIT",
+        "statement": "No category is inferred automatically; only an explicit GM grant credits a point."
+      },
+      {
+        "id": "INV-ONE-CREDIT",
+        "statement": "One stable grant occurrence credits at most one point."
+      },
+      {
+        "id": "INV-IMMUTABLE",
+        "statement": "Invalid and conflicting grants do not mutate the input session, balance, or grant ledger."
+      },
+      {
+        "id": "INV-COMPAT",
+        "statement": "Complication adjudication continues to require the recorded Complication occurrence."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-AUTO",
+        "statement": "A narrative source, scene/session end, or occurrence record alone increments Hero Points."
+      },
+      {
+        "id": "FORBID-UNTRACKED",
+        "statement": "A Hero Point balance increment exists without source, occurrence identifier, participant and GM reason."
+      },
+      {
+        "id": "FORBID-DUPLICATE",
+        "statement": "An identical retry increments the balance twice."
+      },
+      {
+        "id": "FORBID-OUT-OF-SCOPE",
+        "statement": "Any campaign/session/scene organization or unrelated code path is changed."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-HANDBOOK",
+        "statement": "Deluxe Hero’s Handbook (Steve Kenson, 2013), chapter 1, printed p. 21: Complications, acts of heroism, roleplaying; pp. 27–28 explain Complications and p. 251 applies them to lasting injury."
+      },
+      {
+        "id": "IN-SCOPE",
+        "statement": "User explicitly authorized adding explicit grants for acts of heroism and roleplaying to complete issue #146; no narrative organizer is authorized."
+      },
+      {
+        "id": "IN-RUNTIME",
+        "statement": "Current committed branch includes Complication-linked grant event/helper and existing Hero Point spending."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-GRANT",
+        "statement": "Immutable session state containing a single source/participant/occurrence/reason record and one incremented balance, or unchanged state for an identical retry."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-REASON",
+        "statement": "Blank reason or identifiers are rejected before mutation."
+      },
+      {
+        "id": "FAIL-CONFLICT",
+        "statement": "A reused occurrence ID with conflicting source, participant, or reason is rejected without mutation."
+      },
+      {
+        "id": "FAIL-BASELINE",
+        "statement": "The new non-Complication domain test must fail on the committed baseline because the current grant helper only accepts Complication occurrences."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "8c17e6f772503db15cb97326057be882c01eedd3",
+    "base_tree": "1a4055cce6f286407439b55302f9704a2980cf3a",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "a82dac6fcfc77bb2db003a028f4728c46d2ff288c82d6a8dbf30bef0580d74a6"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.test!=='vitest run'||!fs.existsSync('src/modules/encounter-session-state/application/record-encounter-complication.test.ts'))process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const p=JSON.parse(require('node:fs').readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||p.scripts?.build!=='next build')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/modules/encounter-session-state/application/record-encounter-complication.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "complication occurrence must exist"
+    ]
+  }
+}

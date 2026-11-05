@@ -30,9 +30,13 @@ describe("EncounterPage map-first composition", () => {
     expect(source).toContain(
       "onLoadComplicationOptions={loadComplicationOptions}",
     );
-    expect(source).toContain(
-      "onExecuteComplication={executeComplication}",
-    );
+    expect(source).toContain("onExecuteComplication={executeComplication}");
+  });
+
+  it("connects explicit narrative Hero Point grants to the repository", () => {
+    expect(source).toContain("executeHeroPointGrant");
+    expect(source).toContain("repository.executeHeroPointGrant");
+    expect(source).toContain("onExecuteHeroPointGrant={executeHeroPointGrant}");
   });
 
   it("returns server action results to the live console without widening legacy action callbacks", () => {
