@@ -136,6 +136,18 @@ const importPlan: CharacterImportPlan = {
   ],
 };
 
+function stubLocalStorage() {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  };
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("localStorage", storage);
+  return { storage, values, restore: () => vi.unstubAllGlobals() };
+}
+
 describe("LazyCharacterRepository local mode", () => {
   it("hydrates imported documents missing advantages without losing existing fields", async () => {
     const plan = structuredClone(importPlan);
@@ -330,12 +342,187 @@ describe("LazyCharacterRepository local mode", () => {
     const unsubscribe = repository.onCharactersChange((characters) => {
       snapshots.push(characters.map((character) => character.id));
     });
+    await Promise.resolve();
+    await Promise.resolve();
 
     const characterId = await repository.saveCharacter(characterData(userId));
     await new Promise((resolve) => setTimeout(resolve, 0));
     unsubscribe();
 
     expect(snapshots.at(-1)).toEqual([characterId]);
+  });
+
+  it("preserves the authoritative awarded balance when updating from a stale tab", async () => {
+    const { storage, restore } = stubLocalStorage();
+    const userId = `stale-update-${Date.now()}-${Math.random()}`;
+    try {
+      const repository = new LocalCharacterRepository(userId);
+      const characterId = await repository.saveCharacter(characterData(userId));
+      await repository.getCharacter(characterId);
+      storage.setItem(
+        "midnight-local-power-point-state-v1",
+        JSON.stringify({
+          grants: [],
+          balances: [{ userId, characterId, balance: 7 }],
+        }),
+      );
+
+      await repository.updateCharacter(characterId, {
+        identity: { ...characterData(userId).identity, name: "Atualizado" },
+      });
+
+      const storedCharacters = JSON.parse(
+        storage.getItem(
+          `midnight-local-characters:${encodeURIComponent(userId)}`,
+        ) ?? "[]",
+      ) as Array<Record<string, unknown>>;
+      expect(
+        storedCharacters.find((character) => character.id === characterId)
+          ?.awardedPowerPoints,
+      ).toBe(7);
+    } finally {
+      restore();
+    }
+  });
+
+  it("preserves the authoritative awarded balance when saving an existing stale character", async () => {
+    const { storage, restore } = stubLocalStorage();
+    const userId = `stale-save-${Date.now()}-${Math.random()}`;
+    try {
+      const repository = new LocalCharacterRepository(userId);
+      const characterId = await repository.saveCharacter(characterData(userId));
+      await repository.getCharacter(characterId);
+      storage.setItem(
+        "midnight-local-power-point-state-v1",
+        JSON.stringify({
+          grants: [],
+          balances: [{ userId, characterId, balance: 5 }],
+        }),
+      );
+
+      await repository.saveCharacter(
+        { ...characterData(userId), awardedPowerPoints: 999 },
+        characterId,
+      );
+
+      const storedCharacters = JSON.parse(
+        storage.getItem(
+          `midnight-local-characters:${encodeURIComponent(userId)}`,
+        ) ?? "[]",
+      ) as Array<Record<string, unknown>>;
+      expect(
+        storedCharacters.find((character) => character.id === characterId)
+          ?.awardedPowerPoints,
+      ).toBe(5);
+    } finally {
+      restore();
+    }
+  });
+
+  it("refreshes folders under the shared lock before every folder mutation", async () => {
+    const { storage, restore } = stubLocalStorage();
+    const userId = `folder-lock-${Date.now()}-${Math.random()}`;
+    let lockTail = Promise.resolve();
+    const request = vi.fn(
+      (_name: string, operation: () => Promise<unknown>) => {
+        const result = lockTail.then(operation);
+        lockTail = result.then(
+          () => undefined,
+          () => undefined,
+        );
+        return result;
+      },
+    );
+    vi.stubGlobal("navigator", { locks: { request } });
+
+    try {
+      const repository = new LocalCharacterRepository(userId);
+      const initialId = await repository.createFolder("Initial");
+      request.mockClear();
+      const storageKey = `midnight-local-folders:${encodeURIComponent(userId)}`;
+      const initial = (await repository.listFolders())[0]!;
+      const remote = { ...initial, id: "remote-folder", name: "Remote" };
+      storage.setItem(
+        storageKey,
+        JSON.stringify([{ ...initial, name: "Remote rename" }, remote]),
+      );
+
+      await repository.createFolder("Local");
+      expect((await repository.listFolders()).map((folder) => folder.name)).toEqual(
+        ["Local", "Remote", "Remote rename"],
+      );
+
+      const beforeUpdate = await repository.listFolders();
+      storage.setItem(
+        storageKey,
+        JSON.stringify(
+          beforeUpdate.map((folder) =>
+            folder.id === initialId ? { ...folder, name: "Updated elsewhere" } : folder,
+          ),
+        ),
+      );
+      await repository.updateFolder(initialId, "Updated locally");
+      expect((await repository.listFolders()).map((folder) => folder.name)).toContain(
+        "Remote",
+      );
+
+      const beforeVisibilityUpdate = await repository.listFolders();
+      storage.setItem(
+        storageKey,
+        JSON.stringify([
+          ...beforeVisibilityUpdate,
+          { ...initial, id: "remote-folder-two", name: "Remote two" },
+        ]),
+      );
+      await repository.setFolderAdminHidden(initialId, true);
+
+      expect(
+        (await repository.listFolders()).find((folder) => folder.id === initialId)
+          ?.adminHidden,
+      ).toBe(true);
+      expect(
+        (await repository.listFolders()).some(
+          (folder) => folder.id === "remote-folder-two",
+        ),
+      ).toBe(true);
+      expect(request).toHaveBeenCalledTimes(3);
+    } finally {
+      restore();
+    }
+  });
+
+  it("rejects persistent character and folder writes when localStorage fails", async () => {
+    const { storage, values, restore } = stubLocalStorage();
+    const userId = `storage-write-failure-${Date.now()}-${Math.random()}`;
+
+    try {
+      const repository = new LocalCharacterRepository(userId);
+      const characterId = await repository.saveCharacter(characterData(userId));
+      const charactersBefore = await repository.listCharacters();
+      const foldersBefore = await repository.listFolders();
+      const storageBefore = new Map(values);
+      const setItem = vi
+        .spyOn(storage, "setItem")
+        .mockImplementation(() => {
+          throw new Error("storage quota exceeded");
+        });
+
+      await expect(
+        repository.updateCharacter(characterId, {
+          identity: { ...characterData(userId).identity, name: "Unpersisted" },
+        }),
+      ).rejects.toThrow("storage quota exceeded");
+      await expect(repository.createFolder("Unpersisted folder")).rejects.toThrow(
+        "storage quota exceeded",
+      );
+
+      expect(await repository.listCharacters()).toEqual(charactersBefore);
+      expect(await repository.listFolders()).toEqual(foldersBefore);
+      expect(values).toEqual(storageBefore);
+      setItem.mockRestore();
+    } finally {
+      restore();
+    }
   });
 
   it("limits recent character snapshots", async () => {
