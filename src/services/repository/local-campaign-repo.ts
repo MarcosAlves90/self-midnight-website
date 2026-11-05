@@ -19,6 +19,7 @@ import {
   removeCampaignMember,
   revokeCampaignInvitation,
   type Campaign,
+  type CampaignPowerPointGrant,
   type CampaignVehicleFundingRecord,
 } from "@/modules/campaigns";
 import {
@@ -38,19 +39,50 @@ import {
   LocalCharacterRepository,
 } from "./local-character-repo";
 import {
+  campaignPowerPointRecipientKey,
   projectCampaignVehicleFunding,
   stripProjectedCampaignAssets,
+  visiblePowerPointGrants,
   type CampaignCommand,
   type CampaignDetail,
   type CampaignRepository,
   type CampaignVehicleCommand,
+  type CampaignPowerPointGrantCommand,
 } from "./campaign-repo";
 
 const CAMPAIGNS_STORAGE_KEY = "midnight-local-campaigns-v1";
+const LOCAL_POWER_POINT_GRANT_LOCK = "midnight-local-power-point-grants";
+let localPowerPointGrantLock = Promise.resolve();
+
+async function withLocalPowerPointGrantLock<T>(
+  operation: () => Promise<T>,
+): Promise<T> {
+  if (typeof window !== "undefined") {
+    if (typeof navigator === "undefined" || !navigator.locks) {
+      throw new Error(
+        "Este navegador não oferece suporte a concessões locais seguras.",
+      );
+    }
+    return navigator.locks.request(LOCAL_POWER_POINT_GRANT_LOCK, operation);
+  }
+
+  const previous = localPowerPointGrantLock;
+  let release!: () => void;
+  localPowerPointGrantLock = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+  }
+}
 
 interface LocalCampaignRecord {
   campaign: Campaign;
   vehicles: CampaignVehicleRecord[];
+  powerPointGrants: CampaignPowerPointGrant[];
 }
 
 function randomId(prefix: string): string {
@@ -197,14 +229,70 @@ function readStore(): LocalCampaignRecord[] {
       const entry = value as Record<string, unknown>;
       const campaign = reviveCampaign(entry.campaign);
       if (!campaign) return [];
-      return [{
-        campaign,
-        vehicles: Array.isArray(entry.vehicles)
-          ? entry.vehicles.map(reviveVehicle).filter(
-              (vehicle): vehicle is CampaignVehicleRecord => vehicle !== null,
-            )
-          : [],
-      }];
+      return [
+        {
+          campaign,
+          vehicles: Array.isArray(entry.vehicles)
+            ? entry.vehicles
+                .map(reviveVehicle)
+                .filter(
+                  (vehicle): vehicle is CampaignVehicleRecord =>
+                    vehicle !== null,
+                )
+            : [],
+          powerPointGrants: Array.isArray(entry.powerPointGrants)
+            ? entry.powerPointGrants.flatMap((value) => {
+                if (typeof value !== "object" || value === null) return [];
+                const grant = value as Record<string, unknown>;
+                if (
+                  typeof grant.id !== "string" ||
+                  typeof grant.campaignId !== "string" ||
+                  !Number.isSafeInteger(grant.amount) ||
+                  Number(grant.amount) <= 0 ||
+                  typeof grant.source !== "string" ||
+                  typeof grant.reason !== "string" ||
+                  typeof grant.createdBy !== "string" ||
+                  !Array.isArray(grant.recipients)
+                )
+                  return [];
+                const recipients = grant.recipients.flatMap((recipient) => {
+                  if (typeof recipient !== "object" || recipient === null)
+                    return [];
+                  const item = recipient as Record<string, unknown>;
+                  if (
+                    typeof item.userId !== "string" ||
+                    typeof item.characterId !== "string" ||
+                    !Number.isSafeInteger(item.balanceBefore) ||
+                    !Number.isSafeInteger(item.balanceAfter)
+                  )
+                    return [];
+                  return [
+                    {
+                      userId: item.userId,
+                      characterId: item.characterId,
+                      balanceBefore: Number(item.balanceBefore),
+                      balanceAfter: Number(item.balanceAfter),
+                    },
+                  ];
+                });
+                return recipients.length
+                  ? [
+                      {
+                        id: grant.id,
+                        campaignId: grant.campaignId,
+                        amount: Number(grant.amount),
+                        source: grant.source,
+                        reason: grant.reason,
+                        createdBy: grant.createdBy,
+                        createdAt: asDate(grant.createdAt),
+                        recipients,
+                      },
+                    ]
+                  : [];
+              })
+            : [],
+        },
+      ];
     });
   } catch {
     return [];
@@ -324,7 +412,15 @@ export class LocalCampaignRepository implements CampaignRepository {
         };
       }),
     );
-    return { campaign: entry.campaign, vehicles };
+    return {
+      campaign: entry.campaign,
+      vehicles,
+      powerPointGrants: visiblePowerPointGrants(
+        entry.campaign,
+        this.userId,
+        entry.powerPointGrants,
+      ),
+    };
   }
 
   async listEncounterVehicleOptions(
@@ -521,8 +617,203 @@ export class LocalCampaignRepository implements CampaignRepository {
       name,
       ownerUserId: this.userId,
     });
-    this.commit([...state, { campaign, vehicles: [] }], []);
-    return { campaign, vehicles: [] };
+    const entry = { campaign, vehicles: [], powerPointGrants: [] };
+    this.commit([...state, entry], []);
+    return entry;
+  }
+
+  async runPowerPointGrant(
+    campaignId: string,
+    command: CampaignPowerPointGrantCommand,
+  ): Promise<CampaignDetail> {
+    return withLocalPowerPointGrantLock(() =>
+      this.runPowerPointGrantUnlocked(campaignId, command),
+    );
+  }
+
+  private async runPowerPointGrantUnlocked(
+    campaignId: string,
+    command: CampaignPowerPointGrantCommand,
+  ): Promise<CampaignDetail> {
+    const state = readStore();
+    const index = state.findIndex((entry) => entry.campaign.id === campaignId);
+    if (index < 0) throw new Error("Campanha não encontrada.");
+    const entry = state[index];
+    requireCampaignMember(entry.campaign, this.userId);
+    if (
+      !entry.campaign.members.some(
+        (member) =>
+          member.userId === this.userId && member.role === "administrator",
+      )
+    ) {
+      throw new Error("Somente um administrador pode conceder Power Points.");
+    }
+    const idempotencyKey = command.idempotencyKey;
+    const source = command.source.trim();
+    const reason = command.reason.trim();
+    if (
+      typeof idempotencyKey !== "string" ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(idempotencyKey)
+    ) {
+      throw new Error("A chave da concessão é inválida.");
+    }
+    if (!Number.isSafeInteger(command.amount) || command.amount <= 0)
+      throw new Error("A quantidade deve ser um inteiro positivo.");
+    if (!source || source.length > 200)
+      throw new Error("Informe uma origem válida (máximo de 200 caracteres).");
+    if (!reason || reason.length > 1000)
+      throw new Error("Informe um motivo válido (máximo de 1000 caracteres).");
+    if (command.recipients.length < 1 || command.recipients.length > 499)
+      throw new Error("Selecione entre 1 e 499 personagens.");
+    const recipientKeys = command.recipients.map(({ userId, characterId }) =>
+      campaignPowerPointRecipientKey(userId, characterId),
+    );
+    if (new Set(recipientKeys).size !== recipientKeys.length)
+      throw new Error("Há personagens duplicados na concessão.");
+    const normalizedRecipients = command.recipients
+      .map(({ userId, characterId }) => ({ userId, characterId }))
+      .sort((left, right) =>
+        campaignPowerPointRecipientKey(
+          left.userId,
+          left.characterId,
+        ).localeCompare(
+          campaignPowerPointRecipientKey(right.userId, right.characterId),
+        ),
+      );
+    const matchesRequest = (grant: CampaignPowerPointGrant) => {
+      const sameRecipients =
+        grant.recipients.length === normalizedRecipients.length &&
+        grant.recipients.every((recipient, recipientIndex) => {
+          const requested = normalizedRecipients[recipientIndex];
+          return (
+            recipient.userId === requested.userId &&
+            recipient.characterId === requested.characterId
+          );
+        });
+      return (
+        grant.amount === command.amount &&
+        grant.source === source &&
+        grant.reason === reason &&
+        sameRecipients
+      );
+    };
+    const prior = entry.powerPointGrants.find(
+      (grant) => grant.id === idempotencyKey,
+    );
+    if (prior) {
+      if (!matchesRequest(prior)) {
+        throw new Error(
+          "A chave da concessão já foi usada com dados diferentes.",
+        );
+      }
+      return this.getCampaign(campaignId);
+    }
+    const characterChanges: Array<{
+      userId: string;
+      characterId: string;
+      updates: Record<string, unknown>;
+      awardedPowerPointsDelta: number;
+      awardedPowerPointsSnapshot: {
+        balanceBefore: number;
+        balanceAfter: number;
+      };
+    }> = [];
+    const recipients = [];
+    const characterRepositories = new Map<string, LocalCharacterRepository>();
+    for (const { userId, characterId } of normalizedRecipients) {
+      const member = entry.campaign.members.find(
+        (candidate) => candidate.userId === userId,
+      );
+      if (!member?.characterIds.includes(characterId))
+        throw new Error(
+          "O personagem não está vinculado a um membro da campanha.",
+        );
+      let characterRepository = characterRepositories.get(userId);
+      if (!characterRepository) {
+        characterRepository = new LocalCharacterRepository(userId);
+        characterRepository.refreshFromStorage();
+        characterRepositories.set(userId, characterRepository);
+      }
+      const character = await characterRepository.getCharacter(characterId);
+      if (!character || character.userId !== userId)
+        throw new Error("Personagem não encontrado ou sem acesso.");
+      const balanceBefore = character.awardedPowerPoints ?? 0;
+      const balanceAfter = balanceBefore + command.amount;
+      if (
+        !Number.isSafeInteger(balanceBefore) ||
+        balanceBefore < 0 ||
+        !Number.isSafeInteger(balanceAfter)
+      ) {
+        throw new Error(
+          "O saldo do personagem não pode ser atualizado com segurança.",
+        );
+      }
+      const recipient = { userId, characterId, balanceBefore, balanceAfter };
+      recipients.push(recipient);
+      characterChanges.push({
+        userId,
+        characterId,
+        updates: {},
+        awardedPowerPointsDelta: command.amount,
+        awardedPowerPointsSnapshot: recipient,
+      });
+    }
+    const grant: CampaignPowerPointGrant = {
+      id: idempotencyKey,
+      campaignId,
+      amount: command.amount,
+      source,
+      reason,
+      createdBy: this.userId,
+      createdAt: new Date(),
+      recipients,
+    };
+    const latestState = readStore();
+    const latestIndex = latestState.findIndex(
+      (candidate) => candidate.campaign.id === campaignId,
+    );
+    if (latestIndex < 0) throw new Error("Campanha não encontrada.");
+    const latestEntry = latestState[latestIndex];
+    const concurrentGrant = latestEntry.powerPointGrants.find(
+      (item) => item.id === idempotencyKey,
+    );
+    if (concurrentGrant) {
+      if (!matchesRequest(concurrentGrant)) {
+        throw new Error(
+          "A chave da concessão já foi usada com dados diferentes.",
+        );
+      }
+      return this.getCampaign(campaignId);
+    }
+    if (
+      !latestEntry.campaign.members.some(
+        (member) =>
+          member.userId === this.userId && member.role === "administrator",
+      )
+    ) {
+      throw new Error("Somente um administrador pode conceder Power Points.");
+    }
+    if (
+      normalizedRecipients.some(
+        ({ userId, characterId }) =>
+          !latestEntry.campaign.members.some(
+            (member) =>
+              member.userId === userId &&
+              member.characterIds.includes(characterId),
+          ),
+      )
+    ) {
+      throw new Error(
+        "O personagem não está vinculado a um membro da campanha.",
+      );
+    }
+    const next = [...latestState];
+    next[latestIndex] = {
+      ...latestEntry,
+      powerPointGrants: [...latestEntry.powerPointGrants, grant],
+    };
+    this.commit(next, characterChanges);
+    return this.getCampaign(campaignId);
   }
 
   async runCampaignCommand(
@@ -631,9 +922,7 @@ export class LocalCampaignRepository implements CampaignRepository {
       if (!member?.characterIds.includes(command.characterId)) {
         throw new Error("Vincule o personagem à campanha antes de registrar seus veículos.");
       }
-      const character = await new LocalCharacterRepository(this.userId).getCharacter(
-        command.characterId,
-      );
+      const character = await new LocalCharacterRepository(this.userId).getCharacter(command.characterId);
       if (!character) throw new Error("O personagem proprietário não foi encontrado.");
       const assets = cleanCharacterAssets(character);
       const selected = assets.find((asset) => asset.id === command.assetId);
@@ -810,7 +1099,11 @@ export class LocalCampaignRepository implements CampaignRepository {
     }
 
     const nextState = [...state];
-    nextState[campaignIndex] = { campaign, vehicles };
+    nextState[campaignIndex] = {
+      campaign,
+      vehicles,
+      powerPointGrants: entry.powerPointGrants,
+    };
     this.commit(nextState, characterChanges);
     return this.getCampaign(campaignId);
   }
@@ -883,18 +1176,30 @@ export class LocalCampaignRepository implements CampaignRepository {
       vehicles.some(
         (record) =>
           record.owner.userId === userId ||
-          (record.custody.kind === "member" && record.custody.userId === userId) ||
+          (record.custody.kind === "member" &&
+            record.custody.userId === userId) ||
           record.transferOffer?.recipientUserId === userId ||
           record.costShares.some((share) => share.userId === userId),
       )
     ) {
-      throw new Error("Resolva propriedade, custódia, transferência ou contribuição de veículos antes de remover o membro.");
+      throw new Error(
+        "Resolva propriedade, custódia, transferência ou contribuição de veículos antes de remover o membro.",
+      );
     }
   }
 
   private commit(
     state: readonly LocalCampaignRecord[],
-    characterChanges: Array<{ userId: string; characterId: string; updates: Record<string, unknown> }>,
+    characterChanges: Array<{
+      userId: string;
+      characterId: string;
+      updates: Record<string, unknown>;
+      awardedPowerPointsDelta?: number;
+      awardedPowerPointsSnapshot?: {
+        balanceBefore: number;
+        balanceAfter: number;
+      };
+    }>,
   ) {
     commitLocalCampaignTransaction({
       storageKey: CAMPAIGNS_STORAGE_KEY,
@@ -903,6 +1208,11 @@ export class LocalCampaignRepository implements CampaignRepository {
         userId: string;
         characterId: string;
         updates: Partial<import("@/lib/types/character").CharacterData>;
+        awardedPowerPointsDelta?: number;
+        awardedPowerPointsSnapshot?: {
+          balanceBefore: number;
+          balanceAfter: number;
+        };
       }>,
     });
   }

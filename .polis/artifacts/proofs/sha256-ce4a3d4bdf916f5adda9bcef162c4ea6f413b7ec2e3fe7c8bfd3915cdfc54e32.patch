@@ -1,0 +1,861 @@
+diff --git a/src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts b/src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..49a1ca99093b815ffe153562bbd5c5eaba0c67b2
+--- /dev/null
++++ b/src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts
+@@ -0,0 +1,248 @@
++import { beforeEach, describe, expect, it, vi } from "vitest";
++
++const mocks = vi.hoisted(() => ({
++  getAdminDb: vi.fn(),
++  verifyIdToken: vi.fn(),
++}));
++vi.mock("@/lib/firebaseAdmin", () => mocks);
++import { POST } from "./route";
++
++function fixture(uid = "gm") {
++  const documents = new Map<string, Record<string, unknown>>([
++    [
++      "campaigns/c1",
++      {
++        name: "Campanha",
++        ownerUserId: "gm",
++        members: [
++          { userId: "gm", role: "administrator", characterIds: ["gm-char"] },
++          {
++            userId: "player",
++            role: "member",
++            characterIds: ["hero-1", "hero-2"],
++          },
++        ],
++        invitations: [],
++        vehicleAssetIds: [],
++        version: 1,
++        createdAt: new Date("2026-01-01"),
++        updatedAt: new Date("2026-01-01"),
++      },
++    ],
++    [
++      "users/player/characters/hero-1",
++      {
++        userId: "player",
++        version: 2,
++        awardedPowerPoints: 1,
++        status: { powerLevel: 10, extraPoints: 1 },
++      },
++    ],
++    [
++      "users/player/characters/hero-2",
++      {
++        userId: "player",
++        version: 1,
++        awardedPowerPoints: 0,
++        status: { powerLevel: 8, extraPoints: 0 },
++      },
++    ],
++  ]);
++  const writes: Array<() => void> = [];
++  const snapshot = (path: string, id: string) => ({
++    id,
++    exists: documents.has(path),
++    data: () => documents.get(path),
++  });
++  const collection = (path: string): any => ({
++    doc: (id: string) => {
++      const documentPath = `${path}/${id}`;
++      return {
++        id,
++        path: documentPath,
++        collection: (name: string) => collection(documentPath + "/" + name),
++        get: async () => snapshot(documentPath, id),
++      };
++    },
++  });
++  const transaction = {
++    get: vi.fn(async (ref: { path: string; id: string }) =>
++      snapshot(ref.path, ref.id),
++    ),
++    create: vi.fn((ref: { path: string }, value: Record<string, unknown>) => {
++      writes.push(() => {
++        documents.set(ref.path, structuredClone(value));
++      });
++    }),
++    set: vi.fn((ref: { path: string }, value: Record<string, unknown>) => {
++      writes.push(() => {
++        documents.set(ref.path, structuredClone(value));
++      });
++    }),
++    update: vi.fn((ref: { path: string }, value: Record<string, unknown>) => {
++      writes.push(() => {
++        documents.set(ref.path, {
++          ...documents.get(ref.path),
++          ...structuredClone(value),
++        });
++      });
++    }),
++  };
++  const runTransaction = vi.fn(
++    async (callback: (tx: typeof transaction) => Promise<unknown>) => {
++      writes.length = 0;
++      const result = await callback(transaction);
++      writes.forEach((write) => write());
++      return result;
++    },
++  );
++  mocks.getAdminDb.mockReturnValue({ collection, runTransaction });
++  mocks.verifyIdToken.mockResolvedValue({ uid, admin: false });
++  return { documents, runTransaction, transaction };
++}
++
++function request(body: unknown, token: string | null = "token") {
++  const headers = new Headers({ "Content-Type": "application/json" });
++  if (token) headers.set("Authorization", `Bearer ${token}`);
++  return new Request("http://localhost/api/campaigns/c1/power-point-grants", {
++    method: "POST",
++    headers,
++    body: JSON.stringify(body),
++  });
++}
++const context = { params: Promise.resolve({ campaignId: "c1" }) };
++const input = {
++  idempotencyKey: "grant-1",
++  amount: 3,
++  source: "Fim da aventura",
++  reason: "A equipe impediu a ameaça.",
++  recipients: [
++    { userId: "player", characterId: "hero-1" },
++    { userId: "player", characterId: "hero-2" },
++  ],
++};
++
++beforeEach(() => {
++  mocks.getAdminDb.mockReset();
++  mocks.verifyIdToken.mockReset();
++});
++
++describe("campaign Power Point grant API", () => {
++  it("credits every linked character once and atomically records the GM's provenance", async () => {
++    const f = fixture();
++    const first = await POST(request(input), context);
++    const body = await first.json();
++    const retry = await POST(request(input), context);
++    const retryBody = await retry.json();
++
++    expect(first.status).toBe(201);
++    expect(f.documents.get("users/player/characters/hero-1")?.status).toEqual({
++      powerLevel: 10,
++      extraPoints: 1,
++    });
++    expect(f.documents.get("users/player/characters/hero-2")?.status).toEqual({
++      powerLevel: 8,
++      extraPoints: 0,
++    });
++    expect(
++      f.documents.get("users/player/characters/hero-1")?.awardedPowerPoints,
++    ).toBe(4);
++    expect(
++      f.documents.get("users/player/characters/hero-2")?.awardedPowerPoints,
++    ).toBe(3);
++    expect(body.grant).toMatchObject({
++      id: "grant-1",
++      amount: 3,
++      source: input.source,
++      reason: input.reason,
++      createdBy: "gm",
++    });
++    expect(body.grant.recipients).toEqual([
++      expect.objectContaining({
++        characterId: "hero-1",
++        balanceBefore: 1,
++        balanceAfter: 4,
++      }),
++      expect.objectContaining({
++        characterId: "hero-2",
++        balanceBefore: 0,
++        balanceAfter: 3,
++      }),
++    ]);
++    expect(retry.status).toBe(200);
++    expect(retryBody.duplicate).toBe(true);
++    const conflictingRetry = await POST(
++      request({ ...input, amount: 5 }),
++      context,
++    );
++    expect(conflictingRetry.status).toBe(409);
++    expect(
++      f.documents.get("users/player/characters/hero-1")?.awardedPowerPoints,
++    ).toBe(4);
++    expect(f.runTransaction).toHaveBeenCalledTimes(3);
++    expect(
++      f.documents.get("campaigns/c1/powerPointGrants/grant-1"),
++    ).toBeTruthy();
++  });
++
++  it("rejects non-administrators and malformed or unlinked recipients without writes", async () => {
++    const denied = fixture("player");
++    const deniedResponse = await POST(request(input), context);
++    expect(deniedResponse.status).toBe(403);
++    expect(denied.transaction.update).not.toHaveBeenCalled();
++    expect(denied.transaction.create).not.toHaveBeenCalled();
++
++    const f = fixture();
++    for (const invalid of [
++      { ...input, amount: 0 },
++      { ...input, amount: -1 },
++      { ...input, amount: 1.5 },
++      { ...input, source: "" },
++      { ...input, reason: "" },
++      { ...input, recipients: [{ userId: "player", characterId: "unknown" }] },
++      { ...input, recipients: [input.recipients[0], input.recipients[0]] },
++    ]) {
++      const response = await POST(
++        request({ ...invalid, idempotencyKey: `bad-${Math.random()}` }),
++        context,
++      );
++      expect(response.status).toBe(400);
++    }
++    expect(f.transaction.update).not.toHaveBeenCalled();
++    expect(f.transaction.create).not.toHaveBeenCalled();
++  });
++
++  it("requires authentication before accessing the campaign", async () => {
++    const f = fixture();
++    const response = await POST(request(input, null), context);
++    expect(response.status).toBe(401);
++    expect(f.runTransaction).not.toHaveBeenCalled();
++  });
++
++  it("returns bad request for malformed JSON without accessing the database", async () => {
++    const f = fixture();
++    const malformed = new Request("http://localhost", {
++      method: "POST",
++      headers: new Headers({
++        Authorization: "Bearer token",
++        "Content-Type": "application/json",
++      }),
++      body: "{",
++    });
++    const response = await POST(malformed, context);
++    expect(response.status).toBe(400);
++    expect(f.runTransaction).not.toHaveBeenCalled();
++  });
++
++  it("returns a server error when the grant transaction fails", async () => {
++    const f = fixture();
++    f.runTransaction.mockRejectedValueOnce(new Error("database unavailable"));
++
++    const response = await POST(request(input), context);
++
++    expect(response.status).toBe(500);
++    expect(await response.json()).toEqual({
++      message: "Não foi possível conceder Power Points.",
++    });
++  });
++});
+diff --git a/src/app/api/campaigns/campaign-api.test.ts b/src/app/api/campaigns/campaign-api.test.ts
+index d1bcf7856aed508d3ec9a6b34b2865db2e98fdf3..ba7aee874ceb44a3483adaa86ca8719e46b88c21 100644
+--- a/src/app/api/campaigns/campaign-api.test.ts
++++ b/src/app/api/campaigns/campaign-api.test.ts
+@@ -1,4 +1,4 @@
+-import { readFileSync } from "node:fs";
++import { existsSync, readFileSync } from "node:fs";
+ import { describe, expect, it } from "vitest";
+ 
+ const collectionRoute = readFileSync(
+@@ -13,13 +13,53 @@ const vehicleRoute = readFileSync(
+   new URL("./[campaignId]/vehicles/route.ts", import.meta.url),
+   "utf8",
+ );
+-const helpers = readFileSync(new URL("./campaign-api.ts", import.meta.url), "utf8");
++const helpers = readFileSync(
++  new URL("./campaign-api.ts", import.meta.url),
++  "utf8",
++);
++const rules = readFileSync(
++  new URL("../../../../firebase/firestore.rules", import.meta.url),
++  "utf8",
++);
++const sheetContext = readFileSync(
++  new URL("../../../contexts/CharacterSheetContext.tsx", import.meta.url),
++  "utf8",
++);
++const characterRepository = readFileSync(
++  new URL("../../../services/repository/character-repo.ts", import.meta.url),
++  "utf8",
++);
++const localCampaignRepository = readFileSync(
++  new URL(
++    "../../../services/repository/local-campaign-repo.ts",
++    import.meta.url,
++  ),
++  "utf8",
++);
++const localCharacterRepository = readFileSync(
++  new URL(
++    "../../../services/repository/local-character-repo.ts",
++    import.meta.url,
++  ),
++  "utf8",
++);
++const grantRoutePath = new URL(
++  "./[campaignId]/power-point-grants/route.ts",
++  import.meta.url,
++);
++const grantRoute = existsSync(grantRoutePath)
++  ? readFileSync(grantRoutePath, "utf8")
++  : "";
+ 
+ describe("campaign API access and persistence contract", () => {
+   it("authenticates campaign creation and lists only campaigns containing the caller", () => {
+     expect(collectionRoute).toContain("verifyCampaignRequest(request)");
+-    expect(collectionRoute).toContain('where("memberUserIds", "array-contains", actor.uid)');
+-    expect(collectionRoute).toContain("await reference.create(campaignDocument(campaign))");
++    expect(collectionRoute).toContain(
++      'where("memberUserIds", "array-contains", actor.uid)',
++    );
++    expect(collectionRoute).toContain(
++      "await reference.create(campaignDocument(campaign))",
++    );
+   });
+ 
+   it("limits campaign detail reads to members while allowing a validated invitation preview", () => {
+@@ -33,21 +73,161 @@ describe("campaign API access and persistence contract", () => {
+     expect(detailRoute).toContain('case "create-invitation"');
+     expect(detailRoute).toContain('case "revoke-invitation"');
+     expect(detailRoute).toContain('case "remove-member"');
+-    expect(detailRoute.match(/requireCampaignAdministrator\(current, actor\.uid\)/g)).toHaveLength(2);
+-    expect(helpers).toContain("member.role === \"administrator\"");
++    expect(
++      detailRoute.match(/requireCampaignAdministrator\(current, actor\.uid\)/g),
++    ).toHaveLength(2);
++    expect(helpers).toContain('member.role === "administrator"');
+   });
+ 
+   it("applies vehicle custody and contribution operations inside versioned transactions", () => {
+-    expect(vehicleRoute).toContain("await db.runTransaction(async (transaction)");
+-    expect(vehicleRoute).toContain("requireCampaignMember(campaign, actor.uid)");
+-    expect(vehicleRoute).toContain("requiredVersion(body.expectedVersion) !== record.version");
++    expect(vehicleRoute).toContain(
++      "await db.runTransaction(async (transaction)",
++    );
++    expect(vehicleRoute).toContain(
++      "requireCampaignMember(campaign, actor.uid)",
++    );
++    expect(vehicleRoute).toContain(
++      "requiredVersion(body.expectedVersion) !== record.version",
++    );
+     expect(vehicleRoute).toContain("transaction.create(registryRef, record)");
+     expect(vehicleRoute).toContain("transaction.update(characterRef");
+   });
+ 
+   it("keeps invitation hashes private and verifies administrators from the campaign roster", () => {
+-    expect(helpers).toContain('invitations: campaign.invitations.map(({ tokenHash: _tokenHash, ...invitation }) => invitation)');
+-    expect(helpers).toContain("campaign.members.some((member) => member.userId === userId)");
+-    expect(helpers).toContain("member.userId === userId && member.role === \"administrator\"");
++    expect(helpers).toContain("tokenHash: _tokenHash");
++    expect(helpers).toContain("campaign.invitations.map");
++    expect(helpers).toContain(
++      "campaign.members.some((member) => member.userId === userId)",
++    );
++    expect(helpers).toContain(
++      'member.userId === userId && member.role === "administrator"',
++    );
++  });
++
++  it("protects GM award totals and ledger writes while feeding grants to live validation", () => {
++    expect(rules).toContain('!("awardedPowerPoints" in request.resource.data)');
++    expect(rules).toContain(
++      'hasAny(["campaignVehicleFunding", "awardedPowerPoints"])',
++    );
++    expect(rules).toContain("match /powerPointGrants/{grantId}");
++    expect(rules).toContain("allow write: if false");
++    expect(characterRepository).toContain('key === "awardedPowerPoints"');
++    expect(sheetContext).toContain(
++      "awardedPowerPoints: state.awardedPowerPoints",
++    );
++  });
++
++  it("grant history access is role-scoped with unambiguous recipient keys", async () => {
++    const repository = await import("@/services/repository/campaign-repo");
++    const recipientKey = (
++      repository as unknown as {
++        campaignPowerPointRecipientKey?: (
++          userId: string,
++          characterId: string,
++        ) => string;
++      }
++    ).campaignPowerPointRecipientKey;
++    expect(typeof recipientKey).toBe("function");
++    if (!recipientKey) return;
++    expect(recipientKey("a/b", "c")).not.toBe(recipientKey("a", "b/c"));
++    expect(localCampaignRepository).toContain(
++      "campaignPowerPointRecipientKey(",
++    );
++    expect(localCharacterRepository).toContain(
++      "campaignPowerPointRecipientKey(",
++    );
++    expect(grantRoute).toContain("campaignPowerPointRecipientKey(");
++    expect(vehicleRoute).not.toContain("powerPointGrants");
++
++    type Recipient = {
++      userId: string;
++      characterId: string;
++      balanceBefore: number;
++      balanceAfter: number;
++    };
++    type Grant = {
++      id: string;
++      campaignId: string;
++      amount: number;
++      source: string;
++      reason: string;
++      createdBy: string;
++      createdAt: Date;
++      recipients: Recipient[];
++    };
++    type Campaign = { members: Array<{ userId: string; role: string }> };
++    const visible = (
++      repository as unknown as {
++        visiblePowerPointGrants?: (
++          campaign: Campaign,
++          userId: string,
++          grants: Grant[],
++        ) => Grant[];
++      }
++    ).visiblePowerPointGrants;
++
++    expect(typeof visible).toBe("function");
++    if (!visible) return;
++
++    const now = new Date("2026-01-01T00:00:00.000Z");
++    const campaign: Campaign = {
++      members: [
++        { userId: "gm", role: "administrator" },
++        { userId: "player-1", role: "member" },
++        { userId: "player-2", role: "member" },
++      ],
++    };
++    const grants: Grant[] = [
++      {
++        id: "grant-1",
++        campaignId: "campaign-1",
++        amount: 2,
++        source: "Aventura",
++        reason: "Objetivo concluído.",
++        createdBy: "gm",
++        createdAt: now,
++        recipients: [
++          {
++            userId: "player-1",
++            characterId: "hero-1",
++            balanceBefore: 0,
++            balanceAfter: 2,
++          },
++          {
++            userId: "player-2",
++            characterId: "hero-2",
++            balanceBefore: 0,
++            balanceAfter: 2,
++          },
++        ],
++      },
++      {
++        id: "grant-2",
++        campaignId: "campaign-1",
++        amount: 1,
++        source: "Aventura",
++        reason: "Outra recompensa.",
++        createdBy: "gm",
++        createdAt: now,
++        recipients: [
++          {
++            userId: "player-2",
++            characterId: "hero-2",
++            balanceBefore: 2,
++            balanceAfter: 3,
++          },
++        ],
++      },
++    ];
++    const sharedGrant = grants[0]!;
++    const ownRecipient = sharedGrant.recipients[0]!;
++
++    expect(visible(campaign, "gm", grants)).toEqual(grants);
++    expect(visible(campaign, "player-1", grants)).toEqual([
++      { ...sharedGrant, recipients: [ownRecipient] },
++    ]);
++    expect(visible(campaign, "outsider", grants)).toEqual([]);
++    expect(detailRoute).toContain("visiblePowerPointGrants(");
++    expect(localCampaignRepository).toContain("visiblePowerPointGrants(");
+   });
+ });
+diff --git a/src/components/pages/campaign/campaign-management-page.test.tsx b/src/components/pages/campaign/campaign-management-page.test.tsx
+index deb861c0f9baaed04e0439731628593c693d16ed..cc96625c9a9854ed6776ecca346757c5fab29c88 100644
+--- a/src/components/pages/campaign/campaign-management-page.test.tsx
++++ b/src/components/pages/campaign/campaign-management-page.test.tsx
+@@ -37,4 +37,12 @@ describe("campaign management interface", () => {
+     expect(source).toContain('role="alert"');
+     expect(source).toContain('role="status"');
+   });
++
++  it("lets administrators award explicit per-character Power Points and members see provenance", () => {
++    expect(source).toContain("Conceder Power Points");
++    expect(source).toContain("Quantidade por personagem");
++    expect(source).toContain("runPowerPointGrant");
++    expect(source).toContain("powerPointGrants");
++    expect(source).toContain("Saldo após concessão");
++  });
+ });
+diff --git a/src/lib/mappers/character-mapper.test.ts b/src/lib/mappers/character-mapper.test.ts
+index ab3fc7009070711b188e2e43aeb4086bb141647d..cd867ef0d52f9a1b54ac794d010b910b488a8a6e 100644
+--- a/src/lib/mappers/character-mapper.test.ts
++++ b/src/lib/mappers/character-mapper.test.ts
+@@ -62,4 +62,16 @@ describe("mapFirestoreToCharacter advantages", () => {
+       mapFirestoreToCharacter("legacy-1", baseData).constructProfile,
+     ).toBeUndefined();
+   });
++
++  it("defaults legacy award totals to zero and preserves recorded totals", () => {
++    expect(
++      mapFirestoreToCharacter("legacy-2", baseData).awardedPowerPoints,
++    ).toBe(0);
++    expect(
++      mapFirestoreToCharacter("awarded-1", {
++        ...baseData,
++        awardedPowerPoints: 7,
++      }).awardedPowerPoints,
++    ).toBe(7);
++  });
+ });
+diff --git a/src/modules/character-build/domain/economy.test.ts b/src/modules/character-build/domain/economy.test.ts
+index d0ab2807df4bcea130dd2a43467b962a654cad87..15aa626380ba6a3cd78fb45332047b5fdda9a3d7 100644
+--- a/src/modules/character-build/domain/economy.test.ts
++++ b/src/modules/character-build/domain/economy.test.ts
+@@ -6,6 +6,7 @@ import {
+   calculatePowerPointBreakdown,
+   type CharacterBudgetInput,
+ } from "./economy";
++import { validateCharacterBuild } from "./validation";
+ 
+ const power = {
+   id: "power-1",
+@@ -97,6 +98,14 @@ describe("calculatePowerPointBreakdown", () => {
+     expect(result.initial).toBe(150);
+   });
+ 
++  it("adds GM-awarded points to the same budget and validation balance", () => {
++    const awarded = { ...input, awardedPowerPoints: 7 };
++    expect(calculatePowerPointBreakdown(awarded).initial).toBe(162);
++    const report = validateCharacterBuild(awarded);
++    expect(report.budget.initial).toBe(162);
++    expect(report.budget.remaining).toBe(131);
++  });
++
+   it.each([
+     [155, 155, 0],
+     [155, 156, -1],
+diff --git a/src/services/repository/local-campaign-repo.power-point-grants.test.ts b/src/services/repository/local-campaign-repo.power-point-grants.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..984f677b3b5c28c37fffb1f40be7b1f3ffc4d118
+--- /dev/null
++++ b/src/services/repository/local-campaign-repo.power-point-grants.test.ts
+@@ -0,0 +1,299 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import type { CharacterData } from "@/lib/types/character";
++import { LocalCharacterRepository } from "./local-character-repo";
++import { LocalCampaignRepository } from "./local-campaign-repo";
++
++type GrantCommand = {
++  idempotencyKey: string;
++  amount: number;
++  source: string;
++  reason: string;
++  recipients: Array<{ userId: string; characterId: string }>;
++};
++
++let localStorageValues = new Map<string, string>();
++
++beforeEach(() => {
++  localStorageValues = new Map<string, string>();
++  vi.stubGlobal("window", {});
++  vi.stubGlobal("localStorage", {
++    getItem: (key: string) => localStorageValues.get(key) ?? null,
++    setItem: (key: string, value: string) => localStorageValues.set(key, value),
++    removeItem: (key: string) => localStorageValues.delete(key),
++  });
++  let lockTail = Promise.resolve();
++  vi.stubGlobal("navigator", {
++    locks: {
++      request: (_name: string, operation: () => Promise<unknown>) => {
++        const result = lockTail.then(operation);
++        lockTail = result.then(
++          () => undefined,
++          () => undefined,
++        );
++        return result;
++      },
++    },
++  });
++});
++
++afterEach(() => vi.unstubAllGlobals());
++
++function characterData(userId: string): CharacterData {
++  return {
++    userId,
++    createdAt: new Date("2026-01-01T00:00:00.000Z"),
++    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
++    version: 1,
++    identity: {
++      name: "Herói",
++      heroName: "Herói",
++      alternateIdentity: "",
++      gender: "",
++      age: "",
++      height: "",
++      weight: "",
++      eyes: "",
++      hair: "",
++      groupAffiliation: "",
++      baseOfOperations: "",
++      powerOrigin: "",
++      motivation: "",
++      placeOfBirth: "",
++      occupation: "",
++      favoriteColor: "",
++      history: "",
++      complications: [],
++    },
++    attributes: [],
++    skills: [],
++    powers: [],
++    advantages: [],
++    status: { powerLevel: 10, extraPoints: 0 },
++    customDescriptors: [],
++  };
++}
++
++async function setup() {
++  const suffix = crypto.randomUUID();
++  const userId = `gm-${suffix}`;
++  const characters = new LocalCharacterRepository(userId);
++  const firstId = await characters.saveCharacter(characterData(userId));
++  const secondId = await characters.saveCharacter(characterData(userId));
++  const campaigns = new LocalCampaignRepository(userId);
++  const detail = await campaigns.createCampaign(`Test ${suffix}`);
++  let version = detail.campaign.version;
++  for (const characterId of [firstId, secondId]) {
++    const result = await campaigns.runCampaignCommand(detail.campaign.id, {
++      type: "link-character",
++      characterId,
++      expectedVersion: version,
++    });
++    version = result.detail!.campaign.version;
++  }
++  const grant = (campaignId: string, command: GrantCommand) =>
++    campaigns.runPowerPointGrant(campaignId, command);
++  return {
++    campaigns,
++    characters,
++    campaignId: detail.campaign.id,
++    firstId,
++    secondId,
++    grant,
++  };
++}
++
++const command = (firstId: string, secondId: string): GrantCommand => ({
++  idempotencyKey: "award-1",
++  amount: 4,
++  source: "Fim da aventura",
++  reason: "A equipe concluiu o objetivo.",
++  recipients: [
++    { userId: "", characterId: firstId },
++    { userId: "", characterId: secondId },
++  ],
++});
++
++describe("local campaign Power Point grants", () => {
++  it("credits linked characters and records one provenance entry idempotently", async () => {
++    const f = await setup();
++    const input = command(f.firstId, f.secondId);
++    input.recipients.forEach((recipient) => {
++      recipient.userId = f.characters.userId;
++    });
++    const first = await f.grant(f.campaignId, input);
++    const retry = await f.grant(f.campaignId, input);
++
++    expect(
++      (await f.characters.getCharacter(f.firstId))?.awardedPowerPoints,
++    ).toBe(4);
++    expect(
++      (await f.characters.getCharacter(f.secondId))?.awardedPowerPoints,
++    ).toBe(4);
++    expect(
++      (await f.characters.getCharacter(f.firstId))?.status.extraPoints,
++    ).toBe(0);
++    await f.characters.updateCharacter(f.firstId, { awardedPowerPoints: 99 });
++    expect(
++      (await f.characters.getCharacter(f.firstId))?.awardedPowerPoints,
++    ).toBe(4);
++    expect(first.powerPointGrants).toHaveLength(1);
++    expect(retry.powerPointGrants).toEqual(first.powerPointGrants);
++    expect(first.powerPointGrants?.[0]).toMatchObject({
++      id: input.idempotencyKey,
++      amount: 4,
++      source: input.source,
++      reason: input.reason,
++    });
++  });
++
++  it("rejects an unlinked recipient without partially crediting valid recipients", async () => {
++    const f = await setup();
++    const input = command(f.firstId, "not-linked");
++    input.recipients.forEach((recipient) => {
++      recipient.userId = f.characters.userId;
++    });
++    await expect(f.grant(f.campaignId, input)).rejects.toThrow();
++
++    expect(
++      (await f.characters.getCharacter(f.firstId))?.status.extraPoints,
++    ).toBe(0);
++    expect(
++      (await f.campaigns.getCampaign(f.campaignId))?.powerPointGrants,
++    ).toEqual([]);
++  });
++
++  it("records cumulative balances for concurrent grants to one character", async () => {
++    const f = await setup();
++    const input = (idempotencyKey: string, amount: number): GrantCommand => ({
++      idempotencyKey,
++      amount,
++      source: "Aventura",
++      reason: "Recompensa do GM.",
++      recipients: [{ userId: f.characters.userId, characterId: f.firstId }],
++    });
++
++    await Promise.all([
++      f.grant(f.campaignId, input("award-concurrent-a", 4)),
++      f.grant(f.campaignId, input("award-concurrent-b", 3)),
++    ]);
++
++    const detail = await f.campaigns.getCampaign(f.campaignId);
++    const balances = (detail?.powerPointGrants ?? [])
++      .map((grant) => ({
++        amount: grant.amount,
++        before: grant.recipients[0].balanceBefore,
++        after: grant.recipients[0].balanceAfter,
++      }))
++      .sort((left, right) => left.before - right.before);
++    expect(balances).toHaveLength(2);
++    const earlier = balances[0]!;
++    const later = balances[1]!;
++    expect(earlier.before).toBe(0);
++    expect(later.before).toBe(earlier.after);
++    expect(later.after).toBe(later.before + later.amount);
++    const finalBalance = (await f.characters.getCharacter(f.firstId))
++      ?.awardedPowerPoints;
++    expect(finalBalance).toBe(7);
++    expect(later.after).toBe(finalBalance);
++    expect(earlier.after).toBe(earlier.amount);
++  });
++
++  it("serializes concurrent browser grants and reloads the latest persisted balance", async () => {
++    let lockTail = Promise.resolve();
++    const request = vi.fn(
++      (_name: string, operation: () => Promise<unknown>) => {
++        const result = lockTail.then(operation);
++        lockTail = result.then(
++          () => undefined,
++          () => undefined,
++        );
++        return result;
++      },
++    );
++    vi.stubGlobal("navigator", { locks: { request } });
++    const f = await setup();
++    const storageKey = `midnight-local-characters:${encodeURIComponent(f.characters.userId)}`;
++    const storedCharacters = JSON.parse(
++      localStorageValues.get(storageKey) ?? "[]",
++    ) as Array<Record<string, unknown>>;
++    const storedCharacter = storedCharacters.find(
++      (character) => character.id === f.firstId,
++    );
++    expect(storedCharacter).toBeDefined();
++    storedCharacter!.awardedPowerPoints = 5;
++    localStorageValues.set(storageKey, JSON.stringify(storedCharacters));
++
++    const grant = (idempotencyKey: string, amount: number) =>
++      f.grant(f.campaignId, {
++        idempotencyKey,
++        amount,
++        source: "Aventura",
++        reason: "Recompensa do GM.",
++        recipients: [{ userId: f.characters.userId, characterId: f.firstId }],
++      });
++    await Promise.all([
++      grant("award-browser-a", 4),
++      grant("award-browser-b", 3),
++    ]);
++
++    expect(request).toHaveBeenCalledTimes(2);
++    expect(request).toHaveBeenCalledWith(
++      "midnight-local-power-point-grants",
++      expect.any(Function),
++    );
++    const detail = await f.campaigns.getCampaign(f.campaignId);
++    const balances = (detail.powerPointGrants ?? [])
++      .map((entry) => ({
++        amount: entry.amount,
++        before: entry.recipients[0]!.balanceBefore,
++        after: entry.recipients[0]!.balanceAfter,
++      }))
++      .sort((left, right) => left.before - right.before);
++    expect(balances).toEqual([
++      { amount: 4, before: 5, after: 9 },
++      { amount: 3, before: 9, after: 12 },
++    ]);
++    expect(
++      (await f.characters.getCharacter(f.firstId))?.awardedPowerPoints,
++    ).toBe(12);
++  });
++
++  it("refuses local grants when cross-tab locking is unavailable", async () => {
++    const f = await setup();
++    vi.stubGlobal("navigator", {});
++
++    await expect(
++      f.grant(f.campaignId, {
++        idempotencyKey: "award-without-lock",
++        amount: 1,
++        source: "Aventura",
++        reason: "Recompensa do GM.",
++        recipients: [{ userId: f.characters.userId, characterId: f.firstId }],
++      }),
++    ).rejects.toThrow(
++      "Este navegador não oferece suporte a concessões locais seguras.",
++    );
++    expect(
++      (await f.campaigns.getCampaign(f.campaignId))?.powerPointGrants,
++    ).toEqual([]);
++  });
++
++  it("rejects idempotency keys that contain whitespace", async () => {
++    const f = await setup();
++    const input = command(f.firstId, f.secondId);
++    input.recipients.forEach((recipient) => {
++      recipient.userId = f.characters.userId;
++    });
++    input.idempotencyKey = " award-1 ";
++
++    await expect(f.grant(f.campaignId, input)).rejects.toThrow(
++      "A chave da concessão é inválida.",
++    );
++    expect(
++      (await f.characters.getCharacter(f.firstId))?.awardedPowerPoints ?? 0,
++    ).toBe(0);
++    expect(
++      (await f.campaigns.getCampaign(f.campaignId))?.powerPointGrants,
++    ).toEqual([]);
++  });
++});

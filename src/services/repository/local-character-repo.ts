@@ -16,6 +16,7 @@ import {
 } from "@/lib/character-exchange";
 import { normalizeIdentity } from "@/lib/mappers/character-mapper";
 import {
+  campaignPowerPointRecipientKey,
   projectCampaignVehicleFunding,
   stripProjectedCampaignAssets,
 } from "./campaign-repo";
@@ -214,11 +215,14 @@ function mergeCharacter(
   const updateRecord = updates as Record<string, unknown>;
   const {
     campaignVehicleFunding: _clientFunding,
+    awardedPowerPoints: _clientAwardedPowerPoints,
     ...safeUpdates
   } = updates as Partial<CharacterData> & {
     campaignVehicleFunding?: unknown;
+    awardedPowerPoints?: unknown;
   };
   void _clientFunding;
+  void _clientAwardedPowerPoints;
   const identityUpdates = updateRecord.identity as
     | Partial<CharacterDocument["identity"]>
     | undefined;
@@ -284,6 +288,7 @@ export class LocalCharacterRepository implements CharacterRepository {
       adminHidden: data.adminHidden ?? false,
       assets: stripProjectedCampaignAssets(data.assets),
       campaignVehicleFunding: clone(current?.campaignVehicleFunding ?? []),
+      awardedPowerPoints: current?.awardedPowerPoints ?? 0,
     };
 
     const nextCharacters = characters.filter((item) => item.id !== id);
@@ -395,8 +400,26 @@ export class LocalCharacterRepository implements CharacterRepository {
     return character ? projectCharacter(character) : null;
   }
 
+  refreshFromStorage(): void {
+    if (!canUseStorage()) return;
+    const savedCharacters = readStorage<unknown[]>(
+      storageKey(CHARACTERS_STORAGE_PREFIX, this.userId),
+    );
+    if (!savedCharacters) return;
+    charactersByUser.set(
+      this.userId,
+      savedCharacters
+        .map(reviveCharacter)
+        .filter(
+          (character): character is CharacterDocument => character !== null,
+        ),
+    );
+  }
+
   async listCharacters(): Promise<CharacterDocument[]> {
-    return sortCharacters(charactersByUser.get(this.userId) ?? []).map(projectCharacter);
+    return sortCharacters(charactersByUser.get(this.userId) ?? []).map(
+      projectCharacter,
+    );
   }
 
   async updateCharacter(
@@ -638,6 +661,11 @@ export interface LocalCampaignCharacterChange {
   userId: string;
   characterId: string;
   updates: Partial<CharacterData>;
+  awardedPowerPointsDelta?: number;
+  awardedPowerPointsSnapshot?: {
+    balanceBefore: number;
+    balanceAfter: number;
+  };
 }
 
 /** Commits campaign state and all affected local character records in one storage transaction. */
@@ -648,7 +676,10 @@ export function commitLocalCampaignTransaction(input: {
 }): void {
   const mergedChanges = new Map<string, LocalCampaignCharacterChange>();
   for (const change of input.characterChanges) {
-    const key = `${change.userId}/${change.characterId}`;
+    const key = campaignPowerPointRecipientKey(
+      change.userId,
+      change.characterId,
+    );
     const existing = mergedChanges.get(key);
     mergedChanges.set(key, {
       ...change,
@@ -662,11 +693,37 @@ export function commitLocalCampaignTransaction(input: {
     const existing = nextByUser.get(change.userId) ?? [
       ...(charactersByUser.get(change.userId) ?? []),
     ];
-    const current = existing.find((character) => character.id === change.characterId);
+    const current = existing.find(
+      (character) => character.id === change.characterId,
+    );
     if (!current) {
       throw new Error("Um personagem ligado à campanha não foi encontrado.");
     }
     const updated = mergeCharacter(current, change.updates);
+    if (change.awardedPowerPointsDelta !== undefined) {
+      if (
+        !Number.isSafeInteger(change.awardedPowerPointsDelta) ||
+        change.awardedPowerPointsDelta <= 0
+      ) {
+        throw new Error("A concessão precisa ser um inteiro positivo.");
+      }
+      const balanceBefore = current.awardedPowerPoints ?? 0;
+      const balanceAfter = balanceBefore + change.awardedPowerPointsDelta;
+      if (
+        !Number.isSafeInteger(balanceBefore) ||
+        balanceBefore < 0 ||
+        !Number.isSafeInteger(balanceAfter)
+      ) {
+        throw new Error(
+          "O saldo do personagem não pode ser atualizado com segurança.",
+        );
+      }
+      updated.awardedPowerPoints = balanceAfter;
+      if (change.awardedPowerPointsSnapshot) {
+        change.awardedPowerPointsSnapshot.balanceBefore = balanceBefore;
+        change.awardedPowerPointsSnapshot.balanceAfter = balanceAfter;
+      }
+    }
     if (Object.hasOwn(change.updates, "campaignVehicleFunding")) {
       updated.campaignVehicleFunding = clone(
         change.updates.campaignVehicleFunding ?? [],
@@ -684,10 +741,13 @@ export function commitLocalCampaignTransaction(input: {
 
   const entries: Array<[string, unknown]> = [
     [input.storageKey, input.campaignState],
-    ...[...nextByUser].map(([userId, characters]) => [
-      storageKey(CHARACTERS_STORAGE_PREFIX, userId),
-      characters,
-    ] as [string, unknown]),
+    ...[...nextByUser].map(
+      ([userId, characters]) =>
+        [storageKey(CHARACTERS_STORAGE_PREFIX, userId), characters] as [
+          string,
+          unknown,
+        ],
+    ),
   ];
   writeStorageTransaction(entries);
   for (const [userId, characters] of nextByUser) {

@@ -44,11 +44,13 @@ service cloud.firestore {
           && request.auth.uid == userId
           && request.resource.data.userId == request.auth.uid
           && !("campaignVehicleFunding" in request.resource.data)
+          && !("awardedPowerPoints" in request.resource.data)
         ) || (
           isAdmin()
           && !("campaignVehicleFunding" in request.resource.data)
+          && !("awardedPowerPoints" in request.resource.data)
         );
-        allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding"])
+        allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints"])
           && (
             (request.auth != null && request.auth.uid == userId && resource.data.userId == request.auth.uid)
             || isAdmin()
@@ -79,6 +81,10 @@ service cloud.firestore {
       allow read: if request.auth != null
         && request.auth.uid in resource.data.memberUserIds;
       allow write: if false;
+
+      match /powerPointGrants/{grantId} {
+        allow read, write: if false;
+      }
     }
 
     match /vehicleRegistry/{assetId} {

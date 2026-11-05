@@ -2,7 +2,11 @@ import type { DocumentData, Firestore } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
-import type { Campaign, CampaignInvitation } from "@/modules/campaigns";
+import type {
+  Campaign,
+  CampaignInvitation,
+  CampaignPowerPointGrant,
+} from "@/modules/campaigns";
 import type { CampaignVehicleRecord } from "@/modules/vehicle-sharing";
 import type { CampaignDetail } from "@/services/repository/campaign-repo";
 
@@ -241,7 +245,58 @@ export async function loadCampaignDetail(
       };
     }),
   );
-  return { campaign, vehicles };
+  const grantSnapshots = await db
+    .collection("campaigns")
+    .doc(campaign.id)
+    .collection("powerPointGrants")
+    .orderBy("createdAt", "desc")
+    .get();
+  const powerPointGrants: CampaignPowerPointGrant[] =
+    grantSnapshots.docs.flatMap((document) => {
+      const value = document.data();
+      if (
+        !Number.isSafeInteger(value.amount) ||
+        Number(value.amount) <= 0 ||
+        typeof value.source !== "string" ||
+        typeof value.reason !== "string" ||
+        typeof value.createdBy !== "string" ||
+        !Array.isArray(value.recipients)
+      )
+        return [];
+      const recipients = value.recipients.flatMap((recipient: unknown) => {
+        if (typeof recipient !== "object" || recipient === null) return [];
+        const item = recipient as Record<string, unknown>;
+        if (
+          typeof item.userId !== "string" ||
+          typeof item.characterId !== "string" ||
+          !Number.isSafeInteger(item.balanceBefore) ||
+          !Number.isSafeInteger(item.balanceAfter)
+        )
+          return [];
+        return [
+          {
+            userId: item.userId,
+            characterId: item.characterId,
+            balanceBefore: Number(item.balanceBefore),
+            balanceAfter: Number(item.balanceAfter),
+          },
+        ];
+      });
+      if (!recipients.length) return [];
+      return [
+        {
+          id: document.id,
+          campaignId: campaign.id,
+          amount: Number(value.amount),
+          source: value.source,
+          reason: value.reason,
+          createdBy: value.createdBy,
+          createdAt: parseDate(value.createdAt),
+          recipients,
+        },
+      ];
+    });
+  return { campaign, vehicles, powerPointGrants };
 }
 
 export function invitationTokenHash(token: string): string {

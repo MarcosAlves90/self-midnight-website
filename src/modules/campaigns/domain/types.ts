@@ -37,6 +37,22 @@ export interface CampaignCharacterReference {
   characterId: string;
 }
 
+export interface CampaignPowerPointGrantRecipient extends CampaignCharacterReference {
+  balanceBefore: number;
+  balanceAfter: number;
+}
+
+export interface CampaignPowerPointGrant {
+  id: string;
+  campaignId: string;
+  amount: number;
+  source: string;
+  reason: string;
+  createdBy: string;
+  createdAt: Date;
+  recipients: CampaignPowerPointGrantRecipient[];
+}
+
 export interface CampaignVehicleFundingRecord {
   campaignId: string;
   vehicleAssetId: string;

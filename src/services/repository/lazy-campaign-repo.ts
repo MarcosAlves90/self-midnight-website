@@ -3,6 +3,7 @@ import type {
   CampaignCommand,
   CampaignDetail,
   CampaignRepository,
+  CampaignPowerPointGrantCommand,
   CampaignVehicleCommand,
 } from "./campaign-repo";
 import type { Campaign } from "@/modules/campaigns";
@@ -55,5 +56,12 @@ export class LazyCampaignRepository implements CampaignRepository {
     command: CampaignVehicleCommand,
   ): Promise<CampaignDetail> {
     return (await this.getRepository()).runVehicleCommand(campaignId, command);
+  }
+
+  async runPowerPointGrant(
+    campaignId: string,
+    command: CampaignPowerPointGrantCommand,
+  ): Promise<CampaignDetail> {
+    return (await this.getRepository()).runPowerPointGrant(campaignId, command);
   }
 }

@@ -97,6 +97,8 @@ export interface CharacterDocument {
   assets?: CharacterAsset[];
   /** Somente leitura: registros de custo de veículos gerenciados pela campanha. */
   campaignVehicleFunding?: CampaignVehicleFundingRecord[];
+  /** GM-awarded points protected from character-owner edits. */
+  awardedPowerPoints?: number;
   /** Exceções estruturais de uma ficha Construct. Ausente em fichas legadas. */
   constructProfile?: CharacterConstructProfile;
   status: {

@@ -5,6 +5,7 @@ import type { Power } from "@/modules/powers/domain/types";
 export interface CharacterBudgetInput {
   powerLevel: number;
   extraPoints: number;
+  awardedPowerPoints?: number;
   attributes: Array<{ id: string; value: number }>;
   defenses: {
     aparar: number;

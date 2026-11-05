@@ -10,7 +10,8 @@ export type { CharacterBudgetInput, PowerPointBreakdown } from "./types";
 export function calculatePowerPointBreakdown(
   input: CharacterBudgetInput,
 ): PowerPointBreakdown {
-  const initial = input.powerLevel * 15 + input.extraPoints;
+  const initial =
+    input.powerLevel * 15 + input.extraPoints + (input.awardedPowerPoints ?? 0);
   const attributes = input.attributes.reduce(
     (total, attribute) => total + attribute.value * 2,
     0,

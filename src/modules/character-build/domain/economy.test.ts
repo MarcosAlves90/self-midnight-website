@@ -6,6 +6,7 @@ import {
   calculatePowerPointBreakdown,
   type CharacterBudgetInput,
 } from "./economy";
+import { validateCharacterBuild } from "./validation";
 
 const power = {
   id: "power-1",
@@ -95,6 +96,14 @@ describe("calculatePowerPointBreakdown", () => {
     });
 
     expect(result.initial).toBe(150);
+  });
+
+  it("adds GM-awarded points to the same budget and validation balance", () => {
+    const awarded = { ...input, awardedPowerPoints: 7 };
+    expect(calculatePowerPointBreakdown(awarded).initial).toBe(162);
+    const report = validateCharacterBuild(awarded);
+    expect(report.budget.initial).toBe(162);
+    expect(report.budget.remaining).toBe(131);
   });
 
   it.each([
