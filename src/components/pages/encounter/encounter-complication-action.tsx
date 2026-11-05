@@ -347,8 +347,11 @@ export function EncounterHeroPointGrantAction({
     useState<EncounterHeroPointGrantSource>("act-of-heroism");
   const [reason, setReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
-  const [lastExecution, setLastExecution] =
-    useState<EncounterHeroPointGrantExecution | null>(null);
+  const [lastExecution, setLastExecution] = useState<{
+    execution: EncounterHeroPointGrantExecution;
+    participantLabel: string;
+    sourceLabel: string;
+  } | null>(null);
   const pendingOccurrenceId = useRef<string | null>(null);
 
   useEffect(() => {
@@ -364,6 +367,8 @@ export function EncounterHeroPointGrantAction({
   );
   const canExecute =
     selectedTarget !== undefined && reason.trim() !== "" && !isExecuting;
+  const sourceLabel =
+    source === "act-of-heroism" ? "Ato de heroísmo" : "Interpretação";
 
   const resetPendingGrant = () => {
     pendingOccurrenceId.current = null;
@@ -385,14 +390,15 @@ export function EncounterHeroPointGrantAction({
       });
       pendingOccurrenceId.current = null;
       setReason("");
-      setLastExecution(execution);
+      setLastExecution({
+        execution,
+        participantLabel: selectedTarget.label,
+        sourceLabel,
+      });
     } catch (cause) {
       setActionError(heroPointGrantErrorMessage(cause));
     }
   };
-
-  const sourceLabel =
-    source === "act-of-heroism" ? "Ato de heroísmo" : "Interpretação";
 
   return (
     <Card aria-labelledby="encounter-hero-point-grant-title">
@@ -493,13 +499,13 @@ export function EncounterHeroPointGrantAction({
             className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">
-              {lastExecution.duplicate
+              {lastExecution.execution.duplicate
                 ? "Concessão já registrada; nenhum Hero Point adicional foi concedido."
                 : "1 Hero Point concedido."}
             </p>
             <p className="text-muted-foreground">
-              {sourceLabel} para {selectedTarget?.label}:{" "}
-              {lastExecution.grant.reason}
+              {lastExecution.sourceLabel} para {lastExecution.participantLabel}:{" "}
+              {lastExecution.execution.grant.reason}
             </p>
           </div>
         )}

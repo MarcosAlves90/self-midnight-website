@@ -37,4 +37,12 @@ describe("EncounterComplicationAction", () => {
     expect(source).toContain("onExecute({");
     expect(source).toContain("duplicate");
   });
+
+  it("keeps grant confirmation bound to the submitted character and source", () => {
+    expect(source).toContain("participantLabel: selectedTarget.label");
+    expect(source).toContain("sourceLabel,");
+    expect(source).toContain("lastExecution.participantLabel");
+    expect(source).toContain("lastExecution.sourceLabel");
+    expect(source).toContain("lastExecution.execution.grant.reason");
+  });
 });
