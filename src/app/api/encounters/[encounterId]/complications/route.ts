@@ -12,12 +12,15 @@ import {
 import type { SessionState } from "@/modules/session-state";
 import {
   parseEncounterComplicationInput,
+  parseEncounterHeroPointGrantInput,
 } from "@/app/api/encounters/encounter-api";
 import type {
   EncounterComplicationOptions,
   EncounterDocument,
   EncounterComplicationExecution,
+  EncounterHeroPointGrantExecution,
   ExecuteEncounterComplicationInput,
+  ExecuteEncounterHeroPointGrantInput,
 } from "@/services/repository/encounter-repo";
 
 export const runtime = "nodejs";
@@ -80,11 +83,12 @@ function serializeEncounter(document: EncounterDocument) {
 function assertAdministrator(
   current: EncounterDocument,
   userId: string,
+  action = "registrar complicações",
 ): asserts current is EncounterDocument & { session: SessionState } {
   if (current.adminId !== userId) {
     throw new EncounterComplicationHttpError(
       403,
-      "Somente o administrador do encontro pode registrar complicações",
+      `Somente o administrador do encontro pode ${action}`,
     );
   }
   if (current.status !== "active") {
@@ -159,6 +163,89 @@ function findComplication(
   return (character.identity.complications ?? []).find(
     (complication) => complication.id.trim() === complicationId,
   );
+}
+
+async function executeNarrativeHeroPointGrant(
+  encounterId: string,
+  userId: string,
+  input: ExecuteEncounterHeroPointGrantInput,
+): Promise<EncounterHeroPointGrantExecution> {
+  const db = getAdminDb();
+  const encounterReference = db.collection("encounters").doc(encounterId);
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(encounterReference);
+    if (!snapshot.exists) {
+      throw new EncounterComplicationHttpError(404, "Encontro não encontrado");
+    }
+    const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+    assertAdministrator(current, userId, "conceder Hero Points");
+
+    const existingComplication = current.session.complicationOccurrences?.find(
+      (occurrence) => occurrence.id === input.occurrenceId,
+    );
+    if (existingComplication) {
+      throw new EncounterComplicationHttpError(
+        409,
+        "O id da ocorrência já foi usado por uma complicação",
+      );
+    }
+    const existingGrant = Object.values(current.session.participants)
+      .flatMap((participant) => participant.heroPointGrants ?? [])
+      .find((grant) => grant.id === input.occurrenceId);
+    if (existingGrant) {
+      if (
+        existingGrant.participantId !== input.participantId ||
+        existingGrant.source !== input.source ||
+        existingGrant.reason !== input.reason
+      ) {
+        throw new EncounterComplicationHttpError(
+          409,
+          "O id da ocorrência já foi usado por outra concessão de Hero Point",
+        );
+      }
+      return { encounter: current, grant: existingGrant, duplicate: true };
+    }
+
+    const participant = current.state.participants[input.participantId];
+    const sessionParticipant = current.session.participants[input.participantId];
+    if (!participant || participant.kind === "object") {
+      throw new EncounterComplicationHttpError(
+        400,
+        "O alvo da concessão deve ser um personagem",
+      );
+    }
+    if (!sessionParticipant || sessionParticipant.kind === "object") {
+      throw new EncounterComplicationHttpError(
+        409,
+        "O alvo da concessão não possui estado de personagem",
+      );
+    }
+
+    const award = grantEncounterHeroPoint(current.session, {
+      occurrenceId: input.occurrenceId,
+      participantId: input.participantId,
+      reason: input.reason,
+      source: input.source,
+    });
+    if (!award.changed) {
+      throw new EncounterComplicationHttpError(
+        409,
+        "A concessão já foi registrada com dados diferentes",
+      );
+    }
+    const updated: EncounterDocument = {
+      ...current,
+      session: award.session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    transaction.update(encounterReference, {
+      session: updated.session,
+      version: updated.version,
+      updatedAt: updated.updatedAt,
+    });
+    return { encounter: updated, grant: award.occurrence, duplicate: false };
+  });
 }
 
 export async function GET(
@@ -236,9 +323,56 @@ export async function POST(
     );
   }
 
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch (cause) {
+    return NextResponse.json(
+      { message: cause instanceof Error ? cause.message : "Entrada inválida" },
+      { status: 400 },
+    );
+  }
+
+  if (typeof body === "object" && body !== null && "source" in body) {
+    let grantInput: ExecuteEncounterHeroPointGrantInput;
+    try {
+      grantInput = parseEncounterHeroPointGrantInput(body);
+    } catch (cause) {
+      return NextResponse.json(
+        { message: cause instanceof Error ? cause.message : "Entrada inválida" },
+        { status: 400 },
+      );
+    }
+    try {
+      const { encounterId } = await params;
+      const execution = await executeNarrativeHeroPointGrant(
+        encounterId,
+        user.uid,
+        grantInput,
+      );
+      return NextResponse.json({
+        encounter: serializeEncounter(execution.encounter),
+        grant: execution.grant,
+        duplicate: execution.duplicate,
+      });
+    } catch (cause) {
+      if (cause instanceof EncounterComplicationHttpError) {
+        return NextResponse.json(
+          { message: cause.message },
+          { status: cause.status },
+        );
+      }
+      console.error("[EncounterAPI] Hero Point grant failed", cause);
+      return NextResponse.json(
+        { message: "Não foi possível conceder o Hero Point" },
+        { status: 500 },
+      );
+    }
+  }
+
   let input: ExecuteEncounterComplicationInput;
   try {
-    input = parseEncounterComplicationInput(await request.json());
+    input = parseEncounterComplicationInput(body);
   } catch (cause) {
     return NextResponse.json(
       { message: cause instanceof Error ? cause.message : "Entrada inválida" },

@@ -261,6 +261,70 @@ describe("encounter complication API", () => {
     expect(fixture.transaction.update).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["act-of-heroism", "roleplaying"] as const)(
+    "persists an explicit %s grant and makes retries idempotent",
+    async (source) => {
+      const fixture = createFixture();
+      const input = {
+        occurrenceId: `${source}-occurrence-1`,
+        participantId: fixture.participantId,
+        source,
+        reason: `O GM confirmou ${source}.`,
+      };
+      const firstResponse = await POST(makeRequest("POST", input), routeContext);
+      const first = await firstResponse.json();
+      const stored = fixture.storedEncounter();
+      const retryResponse = await POST(makeRequest("POST", input), routeContext);
+      const retry = await retryResponse.json();
+
+      expect(firstResponse.status).toBe(200);
+      expect(stored.version).toBe(2);
+      expect(stored.session.participants[fixture.participantId]?.heroPoints).toBe(
+        2,
+      );
+      expect(
+        stored.session.participants[fixture.participantId]?.heroPointGrants,
+      ).toEqual([
+        {
+          id: input.occurrenceId,
+          participantId: fixture.participantId,
+          source,
+          reason: input.reason,
+        },
+      ]);
+      expect(first.grant).toMatchObject({
+        id: input.occurrenceId,
+        participantId: fixture.participantId,
+        source,
+        reason: input.reason,
+      });
+      expect(retryResponse.status).toBe(200);
+      expect(retry.duplicate).toBe(true);
+      expect(retry.encounter.version).toBe(2);
+      expect(fixture.transaction.update).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("rejects conflicting narrative grant occurrence reuse without a second write", async () => {
+    const fixture = createFixture();
+    const input = {
+      occurrenceId: "roleplaying-occurrence-1",
+      participantId: fixture.participantId,
+      source: "roleplaying",
+      reason: "O jogador interpretou a motivação do personagem.",
+    };
+    const firstResponse = await POST(makeRequest("POST", input), routeContext);
+    const conflictResponse = await POST(
+      makeRequest("POST", { ...input, reason: "Outro motivo" }),
+      routeContext,
+    );
+
+    expect(firstResponse.status).toBe(200);
+    expect(conflictResponse.status).toBe(409);
+    expect(fixture.storedEncounter().version).toBe(2);
+    expect(fixture.transaction.update).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects an unauthenticated award request without a write", async () => {
     const fixture = createFixture();
     const response = await POST(
@@ -296,6 +360,44 @@ describe("encounter complication API", () => {
     );
 
     expect(response.status).toBe(403);
+    expect(fixture.transaction.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-administrator narrative grant without a write", async () => {
+    const fixture = createFixture();
+    mocks.verifyIdToken.mockResolvedValue({ uid: "player-1" });
+    const response = await POST(
+      makeRequest("POST", {
+        occurrenceId: "roleplaying-occurrence-1",
+        participantId: fixture.participantId,
+        source: "roleplaying",
+        reason: "O jogador interpretou a motivação do personagem.",
+      }),
+      routeContext,
+    );
+
+    expect(response.status).toBe(403);
+    expect(fixture.transaction.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unauthenticated narrative grant without a transaction", async () => {
+    const fixture = createFixture();
+    const response = await POST(
+      makeRequest(
+        "POST",
+        {
+          occurrenceId: "act-of-heroism-occurrence-1",
+          participantId: fixture.participantId,
+          source: "act-of-heroism",
+          reason: "O herói protegeu os demais.",
+        },
+        null,
+      ),
+      routeContext,
+    );
+
+    expect(response.status).toBe(401);
+    expect(fixture.runTransaction).not.toHaveBeenCalled();
     expect(fixture.transaction.update).not.toHaveBeenCalled();
   });
 });

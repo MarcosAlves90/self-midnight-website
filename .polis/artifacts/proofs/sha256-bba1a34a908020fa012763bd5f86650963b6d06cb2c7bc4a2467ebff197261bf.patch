@@ -1,0 +1,164 @@
+diff --git a/src/app/api/encounters/[encounterId]/complications/route.test.ts b/src/app/api/encounters/[encounterId]/complications/route.test.ts
+index 0497a6601ed75a29635bdf2e9c6dff1296135293..8640a828abd35199d2ab54966240a735e102f3ae 100644
+--- a/src/app/api/encounters/[encounterId]/complications/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/complications/route.test.ts
+@@ -261,6 +261,70 @@ describe("encounter complication API", () => {
+     expect(fixture.transaction.update).toHaveBeenCalledTimes(1);
+   });
+ 
++  it.each(["act-of-heroism", "roleplaying"] as const)(
++    "persists an explicit %s grant and makes retries idempotent",
++    async (source) => {
++      const fixture = createFixture();
++      const input = {
++        occurrenceId: `${source}-occurrence-1`,
++        participantId: fixture.participantId,
++        source,
++        reason: `O GM confirmou ${source}.`,
++      };
++      const firstResponse = await POST(makeRequest("POST", input), routeContext);
++      const first = await firstResponse.json();
++      const stored = fixture.storedEncounter();
++      const retryResponse = await POST(makeRequest("POST", input), routeContext);
++      const retry = await retryResponse.json();
++
++      expect(firstResponse.status).toBe(200);
++      expect(stored.version).toBe(2);
++      expect(stored.session.participants[fixture.participantId]?.heroPoints).toBe(
++        2,
++      );
++      expect(
++        stored.session.participants[fixture.participantId]?.heroPointGrants,
++      ).toEqual([
++        {
++          id: input.occurrenceId,
++          participantId: fixture.participantId,
++          source,
++          reason: input.reason,
++        },
++      ]);
++      expect(first.grant).toMatchObject({
++        id: input.occurrenceId,
++        participantId: fixture.participantId,
++        source,
++        reason: input.reason,
++      });
++      expect(retryResponse.status).toBe(200);
++      expect(retry.duplicate).toBe(true);
++      expect(retry.encounter.version).toBe(2);
++      expect(fixture.transaction.update).toHaveBeenCalledTimes(1);
++    },
++  );
++
++  it("rejects conflicting narrative grant occurrence reuse without a second write", async () => {
++    const fixture = createFixture();
++    const input = {
++      occurrenceId: "roleplaying-occurrence-1",
++      participantId: fixture.participantId,
++      source: "roleplaying",
++      reason: "O jogador interpretou a motivação do personagem.",
++    };
++    const firstResponse = await POST(makeRequest("POST", input), routeContext);
++    const conflictResponse = await POST(
++      makeRequest("POST", { ...input, reason: "Outro motivo" }),
++      routeContext,
++    );
++
++    expect(firstResponse.status).toBe(200);
++    expect(conflictResponse.status).toBe(409);
++    expect(fixture.storedEncounter().version).toBe(2);
++    expect(fixture.transaction.update).toHaveBeenCalledTimes(1);
++  });
++
+   it("rejects an unauthenticated award request without a write", async () => {
+     const fixture = createFixture();
+     const response = await POST(
+@@ -298,4 +362,22 @@ describe("encounter complication API", () => {
+     expect(response.status).toBe(403);
+     expect(fixture.transaction.update).not.toHaveBeenCalled();
+   });
++
++  it("rejects a non-administrator narrative grant without a write", async () => {
++    const fixture = createFixture();
++    mocks.verifyIdToken.mockResolvedValue({ uid: "player-1" });
++    const response = await POST(
++      makeRequest("POST", {
++        occurrenceId: "roleplaying-occurrence-1",
++        participantId: fixture.participantId,
++        source: "roleplaying",
++        reason: "O jogador interpretou a motivação do personagem.",
++      }),
++      routeContext,
++    );
++
++    expect(response.status).toBe(403);
++    expect(fixture.runTransaction).not.toHaveBeenCalled();
++    expect(fixture.transaction.update).not.toHaveBeenCalled();
++  });
+ });
+diff --git a/src/app/api/encounters/encounter-api.test.ts b/src/app/api/encounters/encounter-api.test.ts
+index a8796a590e8bdbe195e707f37ddb0c7c7287f05c..7702498ae35e1b0850660c772ce329b4fb78a4ff 100644
+--- a/src/app/api/encounters/encounter-api.test.ts
++++ b/src/app/api/encounters/encounter-api.test.ts
+@@ -3,6 +3,7 @@ import {
+   parseCreateEncounterInput,
+   parseDuplicateEncounterInput,
+   parseEncounterComplicationInput,
++  parseEncounterHeroPointGrantInput,
+   parseEncounterEvent,
+ } from "./encounter-api";
+ 
+@@ -353,6 +354,53 @@ describe("encounter API input", () => {
+     ).toThrow("descrição");
+   });
+ 
++  it.each(["act-of-heroism", "roleplaying"] as const)(
++    "accepts only server-authorized fields for a %s Hero Point grant",
++    (source) => {
++      expect(
++        parseEncounterHeroPointGrantInput({
++          occurrenceId: " occurrence-1 ",
++          participantId: " hero-1 ",
++          source,
++          reason: " O GM confirmou a concessão. ",
++        }),
++      ).toEqual({
++        occurrenceId: "occurrence-1",
++        participantId: "hero-1",
++        source,
++        reason: "O GM confirmou a concessão.",
++      });
++      expect(() =>
++        parseEncounterHeroPointGrantInput({
++          occurrenceId: "occurrence-1",
++          participantId: "hero-1",
++          source,
++          reason: "Concessão",
++          heroPoints: 99,
++        }),
++      ).toThrow("somente ids, fonte e motivo");
++    },
++  );
++
++  it("rejects unsupported or incomplete narrative Hero Point grants", () => {
++    expect(() =>
++      parseEncounterHeroPointGrantInput({
++        occurrenceId: "occurrence-1",
++        participantId: "hero-1",
++        source: "complication",
++        reason: "Concessão",
++      }),
++    ).toThrow("fonte");
++    expect(() =>
++      parseEncounterHeroPointGrantInput({
++        occurrenceId: "occurrence-1",
++        participantId: "hero-1",
++        source: "roleplaying",
++        reason: " ",
++      }),
++    ).toThrow("motivo");
++  });
++
+   it("keeps the event payload explicit", () => {
+     expect(
+       parseEncounterEvent({
