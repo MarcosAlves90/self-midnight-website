@@ -1,0 +1,243 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "commit": {
+    "message": "feat: adjudicate untrained Expertise checks with GM context"
+  },
+  "scope": {
+    "allowed_paths": [
+      "CHANGELOG.md",
+      "src/components/pages/status/skills/index.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx",
+      "src/modules/skill-resolution/domain/types.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill.test.ts",
+      "src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts",
+      "src/modules/skill-resolution/index.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx",
+      "src/modules/skill-resolution/domain/resolve-character-skill.test.ts",
+      "src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement the first vertical slice of contextual skill resolution: a specific Expertise specialization with no ranks may be attempted only for an easy/basic task when the GM explicitly approves it, the player records the task context, and the target is a normal difficulty from 10 to 15.",
+    "requirements": [
+      {
+        "id": "REQ-EXPERTISE-CONTEXT",
+        "statement": "The Deluxe Hero's Handbook (2013), printed page 120, permits the GM to allow some untrained Expertise checks, especially in unskilled areas for broad general knowledge or life experience; even then the check cannot be routine and is limited to easy or basic tasks/questions at DC 10-15. The application must model the exception as an explicit contextual GM decision, not a universal exception."
+      },
+      {
+        "id": "REQ-EXPERTISE-VALIDATION",
+        "statement": "The normal character skill resolver accepts the exception only for an identified Expertise specialization with zero ranks, non-empty task context, explicit GM approval, and a normal difficulty target of 10-15. The resolved request retains the specialization, task context, approval, and target mode. All other trained-only skills continue to require ranks."
+      },
+      {
+        "id": "REQ-NO-ROUTINE",
+        "statement": "The untrained Expertise exception cannot be resolved as a routine, choose-one, choose-twenty, or Skill Mastery check, and cannot use passive opposition."
+      },
+      {
+        "id": "REQ-UI-CHANGELOG",
+        "statement": "The skill dialog exposes an accessible task-context field and explicit GM-approval checkbox for eligible untrained Expertise specializations, requires a valid DC 10-15 before enabling a normal roll, and preserves the full selected Skill including parentId and specialization. Add the behavior to the root changelog using the repository's changelog format."
+      },
+      {
+        "id": "REQ-BOUNDARY",
+        "statement": "This slice changes no NPC attitude, acceptance, campaign/session state, or persistent narrative log; the structured context and adjudication remain attached to the skill-check request/outcome only. Other contextual skill uses remain out of scope."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-APPROVED-CHECK",
+        "statement": "Domain tests prove an approved untrained Expertise check for a named specialization and non-empty task context resolves at DC 10 and 15, preserves the original specialization and adjudication, and invokes the d20 roller once.",
+        "requirements": [
+          "REQ-EXPERTISE-CONTEXT",
+          "REQ-EXPERTISE-VALIDATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-REJECT-INVALID",
+        "statement": "Domain tests reject missing approval/context, blank context, DC below 10 or above 15, non-difficulty target mode, non-Expertise skills, and trained Expertise passed as an untrained adjudication; invalid requests do not roll.",
+        "requirements": [
+          "REQ-EXPERTISE-VALIDATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-NO-ROUTINE-MASTERY",
+        "statement": "Resolver/UI tests prove approved untrained Expertise is not eligible for routine or Skill Mastery resolution, while existing trained-skill fixed-check behavior remains intact.",
+        "requirements": [
+          "REQ-NO-ROUTINE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI-CONTEXT",
+        "statement": "Structural UI tests verify the specialization-specific context field, explicit GM approval, DC 10-15 guidance, and absence of routine/passive-opposition controls for untrained Expertise; the result presents the recorded task context.",
+        "requirements": [
+          "REQ-UI-CHANGELOG",
+          "REQ-EXPERTISE-VALIDATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHANGELOG-AND-SCOPE",
+        "statement": "CHANGELOG.md records the slice under Unreleased/Added. No NPC/campaign/session state is modified, no other contextual skill use is implemented, and the focused suite plus all enabled POLIS gates pass.",
+        "requirements": [
+          "REQ-UI-CHANGELOG",
+          "REQ-BOUNDARY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-EXPLICIT-ADJUDICATION",
+        "statement": "A trained-only Expertise specialization with zero ranks never becomes usable merely because it is Expertise; task context and explicit GM approval are required for every normal check."
+      },
+      {
+        "id": "INV-DC-RANGE",
+        "statement": "The exception is constrained to an integer DC from 10 through 15 inclusive and cannot be used with passive opposition."
+      },
+      {
+        "id": "INV-REQUEST-PROVENANCE",
+        "statement": "The resolved request retains the selected specialization and exact task-context/GM-approval data without mutating character data or campaign/session state."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-UNIVERSAL-EXCEPTION",
+        "statement": "No untrained Expertise check is permitted without a specific specialization, non-empty task context, explicit GM approval, and DC 10-15."
+      },
+      {
+        "id": "FORBID-ROUTINE-EXCEPTION",
+        "statement": "The exception cannot produce a routine result, including through Skill Mastery, choose-one, choose-twenty, or passive-opposition UI."
+      },
+      {
+        "id": "FORBID-NARRATIVE-AUTOMATION",
+        "statement": "The skill result does not alter NPC attitudes/acceptance or write campaign, session, or narrative history."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-EXPERTISE-ATTEMPT",
+        "statement": "A character has a specific Expertise specialization with zero ranks and a task for which the GM may decide that broad general knowledge or life experience is sufficient."
+      },
+      {
+        "id": "IN-GM-DECISION",
+        "statement": "The user records a non-empty task context, an explicit approval decision from the GM, and an integer difficulty from 10 to 15."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-EXPERTISE-RESULT",
+        "statement": "A normal skill-check outcome contains the original Expertise specialization, task context, explicit approval, target mode, and normal resolved check result."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-ADJUDICATION",
+        "statement": "Missing or invalid specialization, context, approval, target mode, or difficulty rejects before the d20 roller is called."
+      },
+      {
+        "id": "FAIL-FIXED-MODE",
+        "statement": "Fixed/routine and Skill Mastery resolvers reject an untrained Expertise request even when it carries a valid normal-check adjudication."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "e9a4ee148a1549eee0e664e6d3d7be6d46aa02db",
+    "base_tree": "e2b736e6e91ffae9be3f20b42c3d514ed66bd071",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "fe700fb0082ae65c3c62157ce210b8c1d505fc27bca14cab80e936cd880851b7"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/skill-resolution/domain/resolve-character-skill.test.ts",
+      "src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "test"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/skill-resolution/domain/resolve-character-skill.test.ts src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts src/components/pages/status/skills/skill-check-dialog.test.tsx --reporter=verbose"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "GM-approved untrained Expertise check preserves specialization and task context"
+    ]
+  }
+}

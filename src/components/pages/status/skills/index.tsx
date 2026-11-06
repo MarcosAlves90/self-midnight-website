@@ -330,7 +330,16 @@ function SkillsList({
         onOpenChange={(open) => {
           if (!open) setSkillToCheck(null);
         }}
-        skill={skillToCheck}
+        skill={
+          skillToCheck === null
+            ? null
+            : {
+                ...sortedSkills.find(
+                  (candidate) => candidate.id === skillToCheck.id,
+                ),
+                ...skillToCheck,
+              }
+        }
         attributes={attributes}
         masteredSkillIds={masteredSkillIds}
       />

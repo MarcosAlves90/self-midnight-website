@@ -1,0 +1,329 @@
+diff --git a/src/components/pages/status/skills/skill-check-dialog.test.tsx b/src/components/pages/status/skills/skill-check-dialog.test.tsx
+index 372e93fc7aefae962d206a5a90851a5142857df3..5f0e117755266642bcd65f422e6e96cef622d920 100644
+--- a/src/components/pages/status/skills/skill-check-dialog.test.tsx
++++ b/src/components/pages/status/skills/skill-check-dialog.test.tsx
+@@ -9,6 +9,7 @@ import {
+ } from "@/modules/skill-resolution";
+ import {
+   SkillCheckDialog,
++  canUseSkillRoutine,
+   parseSkillCheckDifficulty,
+   presentSkillCheckOutcome,
+ } from "./skill-check-dialog";
+@@ -205,7 +206,7 @@ describe("SkillCheckDialog", () => {
+     expect(markup).toContain("ainda pode fazer uma rolagem normal");
+   });
+ 
+-  it("explains Expertise's untrained exception without offering roll actions", () => {
++  it("requires context and GM approval for untrained Expertise", () => {
+     const expertise: Skill = {
+       ...skill,
+       id: "ESPECIALIDADE-1",
+@@ -223,13 +224,44 @@ describe("SkillCheckDialog", () => {
+       />,
+     );
+ 
++    expect(markup).toContain('name="skill-check-expertise-task-context"');
++    expect(markup).toContain(
++      "O mestre autoriza tentar esta tarefa sem treinamento",
++    );
++    expect(markup).toContain("CD 10–15");
++    expect(markup).toContain("Rolar perícia");
++    expect(markup).toContain('min="10"');
++    expect(markup).toContain('max="15"');
++    expect(markup).toContain('disabled=""');
+     expect(markup).not.toContain("Testar como rotina");
+-    expect(markup).not.toContain("Rolar perícia");
++    expect(markup).not.toContain("Usar Maestria em Perícia");
++    expect(markup).toMatch(
++      /<div class="grid gap-2" hidden="">[\s\S]*?name="skill-check-target-mode"[\s\S]*?Oposição passiva/,
++    );
++    expect(markup).toMatch(
++      /<div class="hidden" hidden="">[\s\S]*?Oponente passivo[\s\S]*?name="skill-check-opponent-label"/,
++    );
++    expect(markup).toMatch(
++      /<div class="rounded-md border border-border\/60 bg-muted\/20 p-3" hidden="">[\s\S]*?Teste sob pressão/,
++    );
+     expect(markup).toContain(
+       "Algumas tarefas básicas de Especialidade podem ser feitas sem treinamento",
+     );
+-    expect(markup).toContain(
+-      "Este diálogo não tem contexto de tarefa para aplicar essa exceção.",
++  });
++
++  it("never enables routine or Skill Mastery for untrained Expertise", () => {
++    const eligibility = {
++      skillId: "ESPECIALIDADE-1",
++      canAttemptCheck: true,
++      underPressure: false,
++      taskNormallyAllowsRoutine: true,
++      masteredSkillIds: ["ESPECIALIDADE-1"],
++      untrainedExpertise: true,
++    } as Parameters<typeof canUseSkillRoutine>[0];
++
++    expect(canUseSkillRoutine(eligibility)).toBe(false);
++    expect(canUseSkillRoutine({ ...eligibility, underPressure: true })).toBe(
++      false,
+     );
+   });
+ 
+@@ -353,6 +385,23 @@ describe("SkillCheckDialog", () => {
+     });
+   });
+ 
++  it("presents the task context from the adjudicated skill request", () => {
++    const outcome = resolvedOutcome("success");
++    if (outcome.kind !== "resolved")
++      throw new Error("expected a resolved check");
++    outcome.result.request = {
++      ...outcome.result.request,
++      expertiseUntrainedAdjudication: {
++        taskContext: "Identificar um fato científico comum",
++        gmApproved: true,
++      },
++    };
++
++    expect(presentSkillCheckOutcome(outcome)).toMatchObject({
++      taskContext: "Identificar um fato científico comum",
++    });
++  });
++
+   it("presents routine outcomes with the engine's fixed d20 result", () => {
+     const outcome = resolveCharacterRoutineSkillCheckOutcome({
+       skillId: skill.id,
+diff --git a/src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts b/src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts
+index bd4261ef5955773002ac0a035181ee98b6c82547..8cf1cf9a325dba810ade55957416db881c09f052 100644
+--- a/src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts
++++ b/src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts
+@@ -179,4 +179,31 @@ describe("character fixed skill checks", () => {
+       },
+     });
+   });
++
++  it("does not apply the untrained Expertise exception to routine checks", () => {
++    const expertiseRequest = {
++      ...request,
++      skillId: "ESPECIALIDADE-1",
++      skills: [
++        {
++          id: "ESPECIALIDADE-1",
++          parentId: "ESPECIALIDADE",
++          specialization: "Ciência",
++          name: "Especialidade: Ciência",
++          attribute: "INT",
++          value: 0,
++          onlyTrained: true,
++        },
++      ],
++      targetMode: "difficulty",
++      expertiseUntrainedAdjudication: {
++        taskContext: "Identificar um fato científico comum",
++        gmApproved: true,
++      },
++    } as CharacterSkillCheckRequest;
++
++    expect(() =>
++      resolveCharacterRoutineSkillCheckOutcome(expertiseRequest),
++    ).toThrow("only valid for normal skill checks");
++  });
+ });
+diff --git a/src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts b/src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts
+index d03105d732f49d47fa4b06f2c5f37d93a4072c43..525eb8226d1e6de582ca7e23f02c5537b6588f31 100644
+--- a/src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts
++++ b/src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts
+@@ -113,6 +113,37 @@ describe("resolveCharacterSkillMasteryCheck", () => {
+     );
+   });
+ 
++  it("does not apply the untrained Expertise exception through Skill Mastery", () => {
++    const expertiseRequest = {
++      ...request,
++      skill: {
++        ...request.skill,
++        skillId: "ESPECIALIDADE-1",
++        skills: [
++          {
++            id: "ESPECIALIDADE-1",
++            parentId: "ESPECIALIDADE",
++            specialization: "Ciência",
++            name: "Especialidade: Ciência",
++            attribute: "INT",
++            value: 0,
++            onlyTrained: true,
++          },
++        ],
++        targetMode: "difficulty",
++        expertiseUntrainedAdjudication: {
++          taskContext: "Identificar um fato científico comum",
++          gmApproved: true,
++        },
++      },
++      masteredSkillIds: ["ESPECIALIDADE-1"],
++    } as CharacterSkillMasteryCheckRequest;
++
++    expect(() =>
++      resolveCharacterSkillMasteryCheckOutcome(expertiseRequest),
++    ).toThrow("only valid for normal skill checks");
++  });
++
+   it("requires the skill attribute to be present", () => {
+     const invalidRequest: CharacterSkillMasteryCheckRequest = {
+       ...request,
+diff --git a/src/modules/skill-resolution/domain/resolve-character-skill.test.ts b/src/modules/skill-resolution/domain/resolve-character-skill.test.ts
+index 5eea71e1a4cf6d404cc60bebc881afae79c445c5..dfaaec4ecb96792cba07765e6b8de7fac623a5cd 100644
+--- a/src/modules/skill-resolution/domain/resolve-character-skill.test.ts
++++ b/src/modules/skill-resolution/domain/resolve-character-skill.test.ts
+@@ -34,6 +34,41 @@ const request: CharacterSkillCheckRequest = {
+   modifiers: [{ label: "Cobertura de arquivos", value: 2 }],
+ };
+ 
++type UntrainedExpertiseCheckRequest = CharacterSkillCheckRequest & {
++  targetMode: "difficulty" | "passive-opposition";
++  expertiseUntrainedAdjudication: {
++    taskContext: string;
++    gmApproved: boolean;
++  };
++};
++
++function untrainedExpertiseRequest(
++  overrides: Partial<UntrainedExpertiseCheckRequest> = {},
++): UntrainedExpertiseCheckRequest {
++  return {
++    ...request,
++    skillId: "ESPECIALIDADE-1",
++    skills: [
++      {
++        id: "ESPECIALIDADE-1",
++        parentId: "ESPECIALIDADE",
++        specialization: "Ciência",
++        name: "Especialidade: Ciência",
++        attribute: "INT",
++        value: 0,
++        onlyTrained: true,
++      },
++    ],
++    targetMode: "difficulty",
++    target: { label: "CD 12", value: 12, kind: "cd" },
++    expertiseUntrainedAdjudication: {
++      taskContext: "Identificar um fato científico comum",
++      gmApproved: true,
++    },
++    ...overrides,
++  };
++}
++
+ describe("resolveCharacterSkillCheck", () => {
+   it("projects named modifiers in a stable order", () => {
+     expect(
+@@ -101,6 +136,111 @@ describe("resolveCharacterSkillCheck", () => {
+     expect(roller).not.toHaveBeenCalled();
+   });
+ 
++  it.each([10, 15])(
++    "GM-approved untrained Expertise check preserves specialization and task context at DC %i",
++    (dc) => {
++      const expertiseRequest = untrainedExpertiseRequest({
++        target: { label: `CD ${dc}`, value: dc, kind: "cd" },
++      });
++      const roller = vi.fn(() => 10);
++      const outcome = resolveCharacterSkillCheckOutcome(
++        expertiseRequest,
++        roller,
++      );
++
++      expect(outcome.kind).toBe("resolved");
++      if (outcome.kind !== "resolved")
++        throw new Error("expected a resolved check");
++      expect(outcome.result.request.skills[0]).toMatchObject({
++        parentId: "ESPECIALIDADE",
++        specialization: "Ciência",
++      });
++      expect(outcome.result.request.expertiseUntrainedAdjudication).toEqual(
++        expertiseRequest.expertiseUntrainedAdjudication,
++      );
++      expect(outcome.result.request.targetMode).toBe("difficulty");
++      expect(roller).toHaveBeenCalledTimes(1);
++
++      expect(
++        resolveCharacterSkillCheck(expertiseRequest, () => 10).request
++          .expertiseUntrainedAdjudication,
++      ).toEqual(expertiseRequest.expertiseUntrainedAdjudication);
++    },
++  );
++
++  it("rejects untrained Expertise without approval or task context before rolling", () => {
++    const roller = vi.fn(() => 10);
++
++    expect(() =>
++      resolveCharacterSkillCheckOutcome(
++        untrainedExpertiseRequest({
++          expertiseUntrainedAdjudication: {
++            taskContext: " ",
++            gmApproved: true,
++          },
++        }),
++        roller,
++      ),
++    ).toThrow("task context");
++    expect(() =>
++      resolveCharacterSkillCheckOutcome(
++        untrainedExpertiseRequest({
++          expertiseUntrainedAdjudication: {
++            taskContext: "Identificar um fato científico comum",
++            gmApproved: false,
++          },
++        }),
++        roller,
++      ),
++    ).toThrow("GM approval");
++    expect(roller).not.toHaveBeenCalled();
++  });
++
++  it.each([9, 16])("rejects untrained Expertise at DC %i", (dc) => {
++    const roller = vi.fn(() => 10);
++
++    expect(() =>
++      resolveCharacterSkillCheckOutcome(
++        untrainedExpertiseRequest({
++          target: { label: `CD ${dc}`, value: dc, kind: "cd" },
++        }),
++        roller,
++      ),
++    ).toThrow("DC from 10 to 15");
++    expect(roller).not.toHaveBeenCalled();
++  });
++
++  it("rejects the untrained Expertise adjudication for unrelated skills or targets", () => {
++    const roller = vi.fn(() => 10);
++
++    expect(() =>
++      resolveCharacterSkillCheckOutcome(
++        untrainedExpertiseRequest({
++          skillId: request.skillId,
++          skills: request.skills,
++        }),
++        roller,
++      ),
++    ).toThrow("only valid for an untrained Expertise specialization");
++    expect(() =>
++      resolveCharacterSkillCheckOutcome(
++        untrainedExpertiseRequest({ targetMode: "passive-opposition" }),
++        roller,
++      ),
++    ).toThrow("difficulty target");
++    expect(() =>
++      resolveCharacterSkillCheckOutcome(
++        untrainedExpertiseRequest({
++          skills: [
++            { ...untrainedExpertiseRequest().skills[0], specialization: " " },
++          ],
++        }),
++        roller,
++      ),
++    ).toThrow("only valid for an untrained Expertise specialization");
++    expect(roller).not.toHaveBeenCalled();
++  });
++
+   it.each([
+     ["UNKNOWN", "skill not found: UNKNOWN"],
+     ["INVESTIGACAO", "attribute not found: INT"],

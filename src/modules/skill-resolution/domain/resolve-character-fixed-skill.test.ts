@@ -179,4 +179,31 @@ describe("character fixed skill checks", () => {
       },
     });
   });
+
+  it("does not apply the untrained Expertise exception to routine checks", () => {
+    const expertiseRequest = {
+      ...request,
+      skillId: "ESPECIALIDADE-1",
+      skills: [
+        {
+          id: "ESPECIALIDADE-1",
+          parentId: "ESPECIALIDADE",
+          specialization: "Ciência",
+          name: "Especialidade: Ciência",
+          attribute: "INT",
+          value: 0,
+          onlyTrained: true,
+        },
+      ],
+      targetMode: "difficulty",
+      expertiseUntrainedAdjudication: {
+        taskContext: "Identificar um fato científico comum",
+        gmApproved: true,
+      },
+    } as CharacterSkillCheckRequest;
+
+    expect(() =>
+      resolveCharacterRoutineSkillCheckOutcome(expertiseRequest),
+    ).toThrow("only valid for normal skill checks");
+  });
 });

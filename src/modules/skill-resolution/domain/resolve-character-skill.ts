@@ -134,6 +134,26 @@ function validateRequest(request: CharacterSkillCheckRequest): void {
     throw new Error("modifiers must be a list");
   }
   if (
+    request.targetMode !== undefined &&
+    request.targetMode !== "difficulty" &&
+    request.targetMode !== "passive-opposition"
+  ) {
+    throw new Error("skill check target mode is invalid");
+  }
+  const adjudication = request.expertiseUntrainedAdjudication as unknown;
+  if (adjudication !== undefined) {
+    if (typeof adjudication !== "object" || adjudication === null) {
+      throw new Error("untrained Expertise adjudication must be an object");
+    }
+    const decision = adjudication as Record<string, unknown>;
+    if (typeof decision.taskContext !== "string") {
+      throw new Error("untrained Expertise task context must be a string");
+    }
+    if (typeof decision.gmApproved !== "boolean") {
+      throw new Error("untrained Expertise GM approval must be a boolean");
+    }
+  }
+  if (
     (request.session === undefined) !==
     (request.participantId === undefined)
   ) {
@@ -147,14 +167,63 @@ function validateRequest(request: CharacterSkillCheckRequest): void {
   }
 }
 
+function isUntrainedExpertiseSpecialization(skill: Skill): boolean {
+  return (
+    skill.onlyTrained === true &&
+    (skill.value ?? 0) <= 0 &&
+    (skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE") &&
+    typeof skill.specialization === "string" &&
+    skill.specialization.trim() !== ""
+  );
+}
+
 export function buildCharacterSkillCheckRequest(
   request: CharacterSkillCheckRequest,
+  {
+    allowUntrainedExpertise = false,
+  }: { allowUntrainedExpertise?: boolean } = {},
 ): SkillCheckRequest {
   validateRequest(request);
 
   const skill = getSkill(request.skills, request.skillId);
+  const adjudication = request.expertiseUntrainedAdjudication;
+  if (adjudication !== undefined && !allowUntrainedExpertise) {
+    throw new Error(
+      "untrained Expertise exception is only valid for normal skill checks",
+    );
+  }
+  if (adjudication !== undefined) {
+    if (!isUntrainedExpertiseSpecialization(skill)) {
+      throw new Error(
+        "untrained Expertise adjudication is only valid for an untrained Expertise specialization",
+      );
+    }
+    assertNonEmpty(
+      adjudication.taskContext,
+      "untrained Expertise task context must not be empty",
+    );
+    if (!adjudication.gmApproved) {
+      throw new Error("untrained Expertise requires GM approval");
+    }
+    if (
+      request.target === null ||
+      typeof request.target !== "object" ||
+      request.targetMode !== "difficulty" ||
+      request.target.kind !== "cd"
+    ) {
+      throw new Error("untrained Expertise requires a difficulty target");
+    }
+    if (
+      !Number.isInteger(request.target.value) ||
+      request.target.value < 10 ||
+      request.target.value > 15
+    ) {
+      throw new Error("untrained Expertise requires DC from 10 to 15");
+    }
+  }
   const modifiers = getCharacterSkillCheckModifiers({
-    skill,
+    skill:
+      adjudication === undefined ? skill : { ...skill, onlyTrained: false },
     attributes: request.attributes,
     session: request.session,
     participantId: request.participantId,
@@ -176,7 +245,7 @@ export function resolveCharacterSkillCheck(
   rollD20?: D20Roller,
 ): CharacterSkillCheckResolution {
   const skillResolution = resolveSkillCheck(
-    buildCharacterSkillCheckRequest(request),
+    buildCharacterSkillCheckRequest(request, { allowUntrainedExpertise: true }),
     rollD20,
   );
 
@@ -187,7 +256,9 @@ export function resolveCharacterSkillCheckOutcome(
   request: CharacterSkillCheckRequest,
   rollD20?: D20Roller,
 ): CharacterSkillCheckOutcome {
-  const skillRequest = buildCharacterSkillCheckRequest(request);
+  const skillRequest = buildCharacterSkillCheckRequest(request, {
+    allowUntrainedExpertise: true,
+  });
   const automaticFailure =
     getCharacterSkillCheckAutomaticFailureDetails(request);
 
@@ -219,7 +290,11 @@ export function getCharacterSkillCheckModifiers({
   const attribute = getAttribute(attributes, skill.attribute);
   validateSkillValues(skill, attribute);
 
-  const attributePoints = getWeakenedPoints(session, participantId, attribute.id);
+  const attributePoints = getWeakenedPoints(
+    session,
+    participantId,
+    attribute.id,
+  );
   const attributeLoss =
     getAbilityIdFromTraitId(attribute.id) === undefined
       ? attributePoints
