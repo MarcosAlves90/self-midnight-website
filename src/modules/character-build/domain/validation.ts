@@ -43,6 +43,7 @@ const normalizeInput = (input: CharacterBudgetInput): CharacterBudgetInput => {
   return {
     powerLevel: toNumber(partial.powerLevel),
     extraPoints: toNumber(partial.extraPoints),
+    awardedPowerPoints: toNumber(partial.awardedPowerPoints),
     attributes: Array.isArray(partial.attributes) ? partial.attributes : [],
     defenses: {
       aparar: toNumber(partial.defenses?.aparar),

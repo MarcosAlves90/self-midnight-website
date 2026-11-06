@@ -1,0 +1,179 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { deleteApp, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+const projectId = "demo-midnight";
+const firestoreEmulatorAvailable = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+
+const firestoreRulesDescribe = firestoreEmulatorAvailable
+  ? describe
+  : describe.skip;
+
+firestoreRulesDescribe("Firestore security rules", () => {
+  let testEnvironment:
+    | Awaited<ReturnType<typeof initializeTestEnvironment>>
+    | undefined;
+  let serverApp: ReturnType<typeof initializeApp> | undefined;
+  let serverDb: ReturnType<typeof getFirestore> | undefined;
+
+  beforeAll(async () => {
+    if (!process.env.FIRESTORE_EMULATOR_HOST) {
+      throw new Error("FIRESTORE_EMULATOR_HOST is required for these tests.");
+    }
+
+    testEnvironment = await initializeTestEnvironment({
+      projectId,
+      firestore: {
+        rules: readFileSync(
+          fileURLToPath(new URL("./firestore.rules", import.meta.url)),
+          "utf8",
+        ),
+      },
+    });
+    serverApp = initializeApp(
+      { projectId },
+      `firestore-rules-admin-${Date.now()}`,
+    );
+    serverDb = getFirestore(serverApp);
+  });
+
+  afterAll(async () => {
+    await testEnvironment?.cleanup();
+    if (serverApp) await deleteApp(serverApp);
+  });
+
+  beforeEach(async () => {
+    if (!testEnvironment)
+      throw new Error("Rules test environment is not ready.");
+
+    await testEnvironment.clearFirestore();
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "users/player/characters/hero"), {
+        userId: "player",
+        name: "Hero",
+        awardedPowerPoints: 2,
+      });
+      await setDoc(
+        doc(context.firestore(), "campaigns/c1/powerPointGrants/existing"),
+        { amount: 1, createdBy: "gm" },
+      );
+    });
+  });
+
+  function adminClient() {
+    if (!testEnvironment)
+      throw new Error("Rules test environment is not ready.");
+    return testEnvironment
+      .authenticatedContext("gm", { admin: true })
+      .firestore();
+  }
+
+  function adminServer() {
+    if (!serverDb) throw new Error("Admin SDK Firestore is not ready.");
+    return serverDb;
+  }
+
+  it("admin client cannot create campaign power point grants", async () => {
+    await assertFails(
+      setDoc(doc(adminClient(), "campaigns/c1/powerPointGrants/new"), {
+        amount: 3,
+        createdBy: "gm",
+      }),
+    );
+  });
+
+  it("admin client cannot update campaign power point grants", async () => {
+    await assertFails(
+      updateDoc(doc(adminClient(), "campaigns/c1/powerPointGrants/existing"), {
+        amount: 2,
+      }),
+    );
+  });
+
+  it("admin client cannot delete campaign power point grants", async () => {
+    await assertFails(
+      deleteDoc(doc(adminClient(), "campaigns/c1/powerPointGrants/existing")),
+    );
+  });
+
+  it("admin client cannot create a character with awarded power points", async () => {
+    await assertFails(
+      setDoc(doc(adminClient(), "users/player/characters/new"), {
+        userId: "player",
+        awardedPowerPoints: 5,
+      }),
+    );
+  });
+
+  it("admin client cannot update awarded power points", async () => {
+    await assertFails(
+      updateDoc(doc(adminClient(), "users/player/characters/hero"), {
+        awardedPowerPoints: 5,
+      }),
+    );
+  });
+
+  it("admin client can read grants and update ordinary character fields", async () => {
+    const db = adminClient();
+
+    await assertSucceeds(
+      getDoc(doc(db, "campaigns/c1/powerPointGrants/existing")),
+    );
+    await assertSucceeds(
+      updateDoc(doc(db, "users/player/characters/hero"), { name: "Updated" }),
+    );
+  });
+
+  it("admin client retains writes to unrelated collections", async () => {
+    await assertSucceeds(
+      setDoc(doc(adminClient(), "system/config"), { mode: "test" }),
+    );
+  });
+
+  it("admin client retains writes to the user powers library", async () => {
+    await assertSucceeds(
+      setDoc(doc(adminClient(), "users/gm/powers/power-1"), {
+        name: "Flight",
+      }),
+    );
+  });
+
+  it("admin client can create its own user profile", async () => {
+    await assertSucceeds(
+      setDoc(doc(adminClient(), "users/gm"), {
+        displayName: "GM",
+        isAdmin: true,
+      }),
+    );
+  });
+
+  it("Admin SDK transaction can still create a grant and credit its recipient", async () => {
+    const db = adminServer();
+    const characterRef = db.doc("users/player/characters/hero");
+    const grantRef = db.doc("campaigns/c1/powerPointGrants/server-grant");
+
+    await db.runTransaction(async (transaction) => {
+      const character = await transaction.get(characterRef);
+      const previousBalance = character.get("awardedPowerPoints") as number;
+      transaction.create(grantRef, { amount: 3, createdBy: "gm" });
+      transaction.update(characterRef, {
+        awardedPowerPoints: previousBalance + 3,
+      });
+    });
+
+    const [grant, character] = await Promise.all([
+      grantRef.get(),
+      characterRef.get(),
+    ]);
+    expect(grant.exists).toBe(true);
+    expect(character.get("awardedPowerPoints")).toBe(5);
+  });
+});

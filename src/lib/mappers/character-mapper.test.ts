@@ -62,4 +62,16 @@ describe("mapFirestoreToCharacter advantages", () => {
       mapFirestoreToCharacter("legacy-1", baseData).constructProfile,
     ).toBeUndefined();
   });
+
+  it("defaults legacy award totals to zero and preserves recorded totals", () => {
+    expect(
+      mapFirestoreToCharacter("legacy-2", baseData).awardedPowerPoints,
+    ).toBe(0);
+    expect(
+      mapFirestoreToCharacter("awarded-1", {
+        ...baseData,
+        awardedPowerPoints: 7,
+      }).awardedPowerPoints,
+    ).toBe(7);
+  });
 });

@@ -1,0 +1,281 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/services/repository/local-power-point-state.ts",
+      "src/services/repository/local-campaign-repo.ts",
+      "src/services/repository/local-character-repo.ts",
+      "src/services/repository/local-campaign-repo.power-point-grants.test.ts",
+      "src/services/repository/local-character-repo.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/services/repository/local-campaign-repo.power-point-grants.test.ts",
+      "src/services/repository/local-character-repo.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Close the remaining reviewed local Power Point persistence defects, including order-independent legacy balance reconstruction and idempotent legacy-grant migration, without changing Firebase, authorization, reward rules, or unrelated campaign behavior.",
+    "requirements": [
+      {
+        "id": "REQ-LEGACY-MIGRATION",
+        "statement": "Legacy campaign grant records must be migrated into the authoritative local grant state under the shared lock before campaign and vehicle writes; a legacy ID collision must never replace the authoritative grant or balance."
+      },
+      {
+        "id": "REQ-LEGACY-BALANCE",
+        "statement": "Reconstruct legacy recipient balances from cumulative balanceAfter snapshots without summing awards already included in those snapshots; the result must be independent of legacy grant array order for both migration and new grants."
+      },
+      {
+        "id": "REQ-IDEMPOTENT-MIGRATION",
+        "statement": "A matching idempotent retry must migrate a legacy-only grant and its balance into authoritative local state before returning; grants present only in authoritative state must remain visible in the returned campaign history."
+      },
+      {
+        "id": "REQ-STATE-RESILIENCE",
+        "statement": "Invalid local grant-state data must not make persisted campaigns or characters inaccessible; grant mutations fail closed and preserve the invalid state rather than replacing it."
+      },
+      {
+        "id": "REQ-FOLDER-SERIAL",
+        "statement": "Local folder create, update, and admin-visibility writes share the cross-tab Power Point lock and refresh persisted folders after lock acquisition before mutation."
+      },
+      {
+        "id": "REQ-STORAGE-ERRORS",
+        "statement": "Local character and folder writes that promise persistence reject when localStorage writes fail instead of silently succeeding in memory."
+      },
+      {
+        "id": "REQ-LOCAL-BALANCE",
+        "statement": "Local character saves and updates preserve the latest awardedPowerPoints from authoritative grant state; client-supplied awardedPowerPoints is ignored."
+      },
+      {
+        "id": "REQ-LOCAL-SERIAL",
+        "statement": "Campaign mutations and character-array writes that can race with grants share the grant lock and read persisted state after acquiring it, including asynchronous operations before commit."
+      },
+      {
+        "id": "REQ-LOCAL-ATOMIC",
+        "statement": "The local grant ledger and recipient balances share one authoritative single-key commit point; reads derive history and balance from that state, preserving idempotency and role-scoped history."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-LEGACY-MIGRATION",
+        "statement": "Tests verify a non-conflicting legacy grant is migrated with its earned balance on a campaign write, and an ID collision preserves the authoritative grant and balance.",
+        "requirements": [
+          "REQ-LEGACY-MIGRATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LEGACY-BALANCE",
+        "statement": "Tests seed sequential legacy grants in non-chronological array order and verify migration and a subsequent award use the greatest cumulative balanceAfter snapshot without double-counting.",
+        "requirements": [
+          "REQ-LEGACY-BALANCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-IDEMPOTENT-MIGRATION",
+        "statement": "A matching retry of a legacy-only grant persists its history and balance in authoritative local state before returning; a grant stored only in authoritative state is still present in the returned campaign history.",
+        "requirements": [
+          "REQ-IDEMPOTENT-MIGRATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-STATE-RESILIENCE",
+        "statement": "With malformed grant-state JSON, campaign and character reads remain available, a grant mutation rejects, and the corrupted key is unchanged.",
+        "requirements": [
+          "REQ-STATE-RESILIENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FOLDER-SERIAL",
+        "statement": "Tests prove folder create, update, and admin-visibility mutations acquire the shared lock and retain persisted changes from a stale tab.",
+        "requirements": [
+          "REQ-FOLDER-SERIAL"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-STORAGE-ERRORS",
+        "statement": "A simulated localStorage write failure rejects the character/folder write and does not report it as successfully persisted.",
+        "requirements": [
+          "REQ-STORAGE-ERRORS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LOCAL-BALANCE",
+        "statement": "Stale-cache save/update tests preserve the latest awarded balance and reject client attempts to override it.",
+        "requirements": [
+          "REQ-LOCAL-BALANCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LOCAL-SERIAL",
+        "statement": "Deferred asynchronous campaign/vehicle writes racing with grants preserve both the campaign mutation and grant state.",
+        "requirements": [
+          "REQ-LOCAL-SERIAL"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LOCAL-ATOMIC",
+        "statement": "Tests prove a single local state record reloads both grant history and recipient balances, and a failed grant-state write leaves prior state intact.",
+        "requirements": [
+          "REQ-LOCAL-ATOMIC"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LOCAL-SUBSCRIBERS",
+        "statement": "Existing lazy character subscriptions continue to deliver the latest snapshot when writes are serialized.",
+        "requirements": [
+          "REQ-LOCAL-SERIAL"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ONE-COMMIT",
+        "statement": "A local grant is committed once to a single authoritative storage value; split campaign/character projection writes are not needed for ledger/balance correctness."
+      },
+      {
+        "id": "INV-LOCK",
+        "statement": "Grants and local writers able to overwrite their ledger or recipient/folder state share the cross-tab lock; writes fail closed when Web Locks are unavailable."
+      },
+      {
+        "id": "INV-MIGRATION",
+        "statement": "Authoritative-state records and balances win legacy ID collisions; non-conflicting legacy history remains recoverable."
+      },
+      {
+        "id": "INV-CUMULATIVE-SNAPSHOTS",
+        "statement": "Legacy balance reconstruction treats balanceAfter as cumulative and never depends on ledger iteration order."
+      },
+      {
+        "id": "INV-ACCESS",
+        "statement": "Administrator/member visibility, recipient ownership, idempotency, budget integration, Firebase persistence, and Firestore rules remain unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-SPLIT",
+        "statement": "No grant depends on sequential writes to separate campaign and character localStorage keys for ledger/balance correctness."
+      },
+      {
+        "id": "FORBID-SCOPE",
+        "statement": "Do not change Firebase persistence, authorization contracts, reward rules, UI, budget semantics, or unrelated campaign behavior."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-LOCAL-WRITES",
+        "statement": "Existing local grant, character, folder, campaign, and vehicle reads/writes."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-LOCAL-STATE",
+        "statement": "Valid local reads preserve campaign/character access and show recoverable grant history/balances; grant mutations remain atomic and idempotent."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CLOSED",
+        "statement": "Malformed authoritative grant state or failed storage writes reject grant/persistent mutations without replacing committed grant data or claiming success."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "e5c19ac9b15081eb2bb2cedb1506afc8324f3476",
+    "base_tree": "8b97c88c58571fa3a47f3db4a78d8497fbeb0c9e",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "94d2f6cbfc9c5b7062a4c20516fc3128d50ae80887f10a08e581879720d90fcb"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/services/repository/local-campaign-repo.power-point-grants.test.ts",
+      "src/services/repository/local-character-repo.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/services/repository/local-campaign-repo.power-point-grants.test.ts src/services/repository/local-character-repo.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "FAIL"
+    ]
+  }
+}

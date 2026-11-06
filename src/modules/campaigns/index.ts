@@ -14,6 +14,8 @@ export type {
   CampaignCharacterReference,
   CampaignInvitation,
   CampaignMember,
+  CampaignPowerPointGrant,
+  CampaignPowerPointGrantRecipient,
   CampaignRole,
   CampaignVehicleFundingRecord,
 } from "./domain/types";

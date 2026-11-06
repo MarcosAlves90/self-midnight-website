@@ -173,6 +173,12 @@ export function mapFirestoreToCharacter(
     advantages: (data.advantages as AdvantageInstance[]) || [],
     ...(assets === undefined ? {} : { assets }),
     ...(constructProfile === undefined ? {} : { constructProfile }),
+    awardedPowerPoints:
+      typeof data.awardedPowerPoints === "number" &&
+      Number.isSafeInteger(data.awardedPowerPoints) &&
+      data.awardedPowerPoints >= 0
+        ? data.awardedPowerPoints
+        : 0,
     status: {
       powerLevel: 10,
       extraPoints: 0,

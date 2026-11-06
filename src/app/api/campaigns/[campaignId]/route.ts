@@ -10,6 +10,7 @@ import {
   removeCampaignMember,
   revokeCampaignInvitation,
 } from "@/modules/campaigns";
+import { visiblePowerPointGrants } from "@/services/repository/campaign-repo";
 import {
   campaignDocument,
   campaignFromDocument,
@@ -87,6 +88,11 @@ export async function GET(request: Request, context: RouteContext) {
     return NextResponse.json({
       campaign: publicCampaign(detail.campaign),
       vehicles: detail.vehicles,
+      powerPointGrants: visiblePowerPointGrants(
+        detail.campaign,
+        actor.uid,
+        detail.powerPointGrants ?? [],
+      ),
     });
   } catch (cause) {
     console.error("[CampaignAPI] read failed", cause);
