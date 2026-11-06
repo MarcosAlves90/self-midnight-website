@@ -1,0 +1,212 @@
+{
+  "schema_version": 6,
+  "kind": "behavior_preserving",
+  "scope": {
+    "allowed_paths": [
+      ".github/PULL_REQUEST_TEMPLATE.md"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".github/PULL_REQUEST_TEMPLATE.md"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Create a GitHub-recognized pull request template at .github/PULL_REQUEST_TEMPLATE.md with exact user-provided headings, checklist items, and prose; no other source paths may change.",
+    "requirements": [
+      {
+        "id": "REQ-PR-TEMPLATE-CREATE",
+        "statement": ".github/PULL_REQUEST_TEMPLATE.md is created at the repository root with the exact user-provided Markdown structure, headings, checklist items, and prose content."
+      },
+      {
+        "id": "REQ-PR-TEMPLATE-GITHUB-RECOGNIZED",
+        "statement": "The file is placed at .github/PULL_REQUEST_TEMPLATE.md so GitHub automatically uses it as the default PR description template."
+      },
+      {
+        "id": "REQ-NO-OTHER-CHANGES",
+        "statement": "No file outside .github/PULL_REQUEST_TEMPLATE.md is added, modified, or removed; application code, dependencies, tests, policy, documentation, and development files are untouched."
+      },
+      {
+        "id": "REQ-GREEN-GREEN",
+        "statement": "The configured npm test characterization command passes on both the locked baseline and the target tree, confirming no application or test regression."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-PR-TEMPLATE-EXISTS",
+        "statement": ".github/PULL_REQUEST_TEMPLATE.md exists at the repository root and is valid Markdown.",
+        "requirements": [
+          "REQ-PR-TEMPLATE-CREATE",
+          "REQ-PR-TEMPLATE-GITHUB-RECOGNIZED"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PR-TEMPLATE-EXACT-CONTENT",
+        "statement": "The file contains the exact user-provided headings, checklist items, and prose with no additions, deletions, or modifications to the specified content.",
+        "requirements": [
+          "REQ-PR-TEMPLATE-CREATE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-NO-OUT-OF-SCOPE",
+        "statement": "No path outside .github/PULL_REQUEST_TEMPLATE.md is changed; git diff --check reports no stray whitespace modifications in unrelated files.",
+        "requirements": [
+          "REQ-NO-OTHER-CHANGES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-NPM-TEST-PASS",
+        "statement": "npm test passes on the target tree with the same exit code and no new failures as the locked baseline.",
+        "requirements": [
+          "REQ-GREEN-GREEN"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SCOPE-BOUNDARY",
+        "statement": "Only .github/PULL_REQUEST_TEMPLATE.md is created; all other repository files are invariant."
+      },
+      {
+        "id": "INV-CONTENT-FIDELITY",
+        "statement": "The exact user-provided headings, checklist, and prose are preserved verbatim; no automatic formatting, normalization, or content generation is applied."
+      },
+      {
+        "id": "INV-GREEN-GREEN",
+        "statement": "The npm test characterization command exits 0 on both baseline and target; no test regression is introduced."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-OUT-OF-SCOPE-MODIFY",
+        "statement": "No file outside .github/PULL_REQUEST_TEMPLATE.md is added, edited, or removed."
+      },
+      {
+        "id": "FORBID-CONTENT-ALTERATION",
+        "statement": "The user-provided headings, checklist items, and prose in .github/PULL_REQUEST_TEMPLATE.md must not be altered, reordered, or supplemented."
+      },
+      {
+        "id": "FORBID-CHANGE-TESTS",
+        "statement": "No application tests, integration tests, or test fixtures are modified."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-BASELINE",
+        "statement": "The clean committed repository baseline at HEAD ac71d9594d66d5ee94061d74005752903646345e on branch release/general."
+      },
+      {
+        "id": "IN-USER-PR-TEMPLATE-CONTENT",
+        "statement": "The exact user-provided Markdown text, headings, checklist items, and prose for the pull request template."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PR-TEMPLATE",
+        "statement": "A single file .github/PULL_REQUEST_TEMPLATE.md containing the exact user-provided content, recognized by GitHub as the default PR template, with no out-of-scope changes."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-SCOPE-LEAK",
+        "statement": "If any path outside .github/PULL_REQUEST_TEMPLATE.md is modified, the change is rejected and the contract is invalidated."
+      },
+      {
+        "id": "FAIL-TEST-REGRESSION",
+        "statement": "If npm test fails on the target tree while passing on baseline, the change is rejected and the contract is invalidated."
+      },
+      {
+        "id": "FAIL-CONTENT-MISMATCH",
+        "statement": "If the created .github/PULL_REQUEST_TEMPLATE.md does not match the exact user-provided content, the change is rejected and the contract is invalidated."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "ac71d9594d66d5ee94061d74005752903646345e",
+    "base_tree": "790717f1d2d3272a6a0cab7333724b961d7c75e5",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "be21ba17c256c6109333cdc09a982a15b45cef77689cdae30cced1a58d97b633"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "if [ ! -x node_modules/.bin/vitest ]; then npm ci --no-audit --no-fund --prefer-offline || exit; fi; npm test"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1800,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "git",
+      "diff",
+      "HEAD",
+      "--check"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "green_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "if [ ! -x node_modules/.bin/vitest ]; then npm ci --no-audit --no-fund --prefer-offline || exit; fi; npm test"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}
