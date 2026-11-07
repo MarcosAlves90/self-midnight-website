@@ -155,4 +155,14 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("isHeroPointRecoverableConditionId");
     expect(source).toContain("allowHeroPointRecovery,");
   });
+
+  it("asserts ENCOUNTER_ACTION_PANEL_LABELS['gm-adjudication'] exists and equals 'Adjudicação GM'", async () => {
+    const mod = await import("./encounter-spatial-position");
+    expect(mod.ENCOUNTER_ACTION_PANEL_LABELS).toBeDefined();
+    const labels = mod.ENCOUNTER_ACTION_PANEL_LABELS as unknown as Record<
+      string,
+      string
+    >;
+    expect(labels["gm-adjudication"]).toBe("Adjudicação GM");
+  });
 });

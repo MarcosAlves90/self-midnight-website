@@ -1,0 +1,212 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/modules/session-state/domain/types.ts",
+      "src/modules/session-state/index.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.ts",
+      "src/modules/encounter-state/domain/types.ts",
+      "src/app/api/encounters/[encounterId]/events/route.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/events/route.test.ts",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Allow GM decision and record a narrative skill-check occurrence without automating attitude/acceptance, providing a record-only admin adjudication form in the encounter UI and backend event routing.",
+    "requirements": [
+      {
+        "id": "REQ-GM-ADJUDICATION-FORM-UI",
+        "statement": "The live encounter spatial position and encounter live console provide an admin-only record-only adjudication form where the GM selects a participant and a skill from existing INITIAL_SKILLS, optional specialization, taskContext, gmApproved when applicable, enters a result summary and free-text gmDecision, and submits the event."
+      },
+      {
+        "id": "REQ-GM-ADJUDICATION-FORM-STATE",
+        "statement": "SessionState persists the recorded GM adjudication event as an append-only entry without altering participant state, stats, or attitude values automatically."
+      },
+      {
+        "id": "REQ-GM-ADJUDICATION-FORM-AUTH",
+        "statement": "The encounter events route and the encounter-event-policy authorize administrator privileges for the GM adjudication event, and the parser strictly validates the payload structure and fields; authorization is not performed by the parser."
+      },
+      {
+        "id": "REQ-GM-ADJUDICATION-FORM-REGRESSION",
+        "statement": "Behavioral tests prove append-only state, unchanged participant/attitude state, admin-only event authorization, strict parser validation, and UI submission via existing onApplyEvent."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-GM-ADJUDICATION-FORM-RECORD",
+        "statement": "GM selects participant and skill from existing INITIAL_SKILLS, optional specialization, taskContext, gmApproved, result summary, and free-text gmDecision, submitting an event that appends one record to SessionState without NPC state changes.",
+        "requirements": [
+          "REQ-GM-ADJUDICATION-FORM-UI",
+          "REQ-GM-ADJUDICATION-FORM-STATE",
+          "REQ-GM-ADJUDICATION-FORM-AUTH",
+          "REQ-GM-ADJUDICATION-FORM-REGRESSION"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-GM-ADJUDICATION-FORM-APPENDONLY",
+        "statement": "Submitting a GM adjudication event appends exactly one SessionEvent as an append-only record in SessionState; all other session fields remain unchanged."
+      },
+      {
+        "id": "INV-GM-ADJUDICATION-FORM-ADMINONLY",
+        "statement": "Only the encounter administrator may emit a gm-adjudicate-skill-check event; non-admin submissions are rejected after parsing with a 403 error and without state mutation."
+      },
+      {
+        "id": "INV-GM-ADJUDICATION-FORM-SKILL",
+        "statement": "The skillId field must be a member of the existing INITIAL_SKILLS collection; unknown skillIds are rejected at the parser level."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-GM-ADJUDICATION-FORM-MUTATION",
+        "statement": "The event must not modify participant HP, conditions, skills, attitudes, hero points, or any character sheet data."
+      },
+      {
+        "id": "FORBID-GM-ADJUDICATION-FORM-AUTO",
+        "statement": "The system must not automatically roll dice, determine success/failure, or set gmApproved on behalf of the GM."
+      },
+      {
+        "id": "FORBID-GM-ADJUDICATION-FORM-CLIENT-OVERRIDE",
+        "statement": "Client may submit the event type in the payload, but the parser only accepts event types and fields from the server allowlist; admin authorization is verified server-side after parsing, and the client cannot bypass that authorization or submit fields outside the accepted schema."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-GM-ADJUDICATION-FORM-SESSION",
+        "statement": "The encounter and session are active; the current actor is the administrator of the encounter."
+      },
+      {
+        "id": "IN-GM-ADJUDICATION-FORM-SELECTION",
+        "statement": "The form identifies one participant in the encounter, one skillId from INITIAL_SKILLS, optional specialization string, required taskContext string, optional gmApproved boolean, required resultSummary string, required gmDecision string; the encounter must be active with SessionState persisted and the submitting actor must be the encounter administrator."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-GM-ADJUDICATION-FORM-SUMMARY",
+        "statement": "The persisted SessionEvent carries type 'gm-adjudicate-skill-check' with participantId, skillId, specialization, taskContext, gmApproved, resultSummary, gmDecision; the encounter document is unchanged except for the session projection."
+      },
+      {
+        "id": "OUT-GM-ADJUDICATION-FORM-HTTP",
+        "statement": "The authenticated API returns 200 with the updated session state on success, or a controlled validation error on malformed input or unauthorized actor."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-GM-ADJUDICATION-FORM-VALIDATION",
+        "statement": "Missing required fields, unknown skillId not present in INITIAL_SKILLS, is rejected before any state mutation."
+      },
+      {
+        "id": "FAIL-GM-ADJUDICATION-FORM-AUTH",
+        "statement": "A non-administrator actor is rejected with a 403 error after successful parsing and without state mutation."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "6a0aff2046ee2dc349bdc56c78a7679a18cae158",
+    "base_tree": "79dee7329a717f25fcba24d224bcec67cbcc449d",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "de356aedede15e1e6454b98ab60f75572df830c366ac4d79dc69e2ede8cd7c69"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/modules/session-state/domain/session-state.test.ts src/modules/encounter-state/application/encounter-event-policy.test.ts src/app/api/encounters/encounter-api.test.ts \"src/app/api/encounters/[encounterId]/events/route.test.ts\" src/components/pages/encounter/encounter-spatial-position.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 300,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 120,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/modules/session-state/domain/session-state.test.ts src/modules/encounter-state/application/encounter-event-policy.test.ts src/app/api/encounters/encounter-api.test.ts \"src/app/api/encounters/[encounterId]/events/route.test.ts\" src/components/pages/encounter/encounter-spatial-position.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 300,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "appends a GM skill adjudication without modifying other session state"
+    ]
+  }
+}

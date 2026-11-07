@@ -1,0 +1,530 @@
+diff --git a/src/app/api/encounters/[encounterId]/events/route.test.ts b/src/app/api/encounters/[encounterId]/events/route.test.ts
+index 3fcc9dc0dc08f8ed4b83a2806ba834f2cf1ce9c9..2f92baa9813fddc473615527e9d3be64044df669 100644
+--- a/src/app/api/encounters/[encounterId]/events/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/events/route.test.ts
+@@ -554,3 +554,151 @@ describe("vehicle maneuver session resolution", () => {
+     }
+   });
+ });
++
++describe("GM skill adjudication route", () => {
++  it("persists the administrator's session append for a GM skill adjudication", async () => {
++    const participantId = createCharacterEncounterParticipantId(
++      "owner-1",
++      "hero-1",
++    );
++    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
++      type: "add-participant",
++      participant: {
++        id: participantId,
++        userId: "owner-1",
++        characterId: "hero-1",
++        label: "Hero",
++        initiative: 10,
++      },
++    }).state;
++    state = startEncounterStateWithInitiative(state, () => 10).state;
++    let session = applySessionEvent(createSessionState(), {
++      type: "register-participant",
++      participantId,
++      kind: "character",
++    }).state;
++    const initial = {
++      adminId: "admin-1",
++      title: "Adjudicação",
++      participantUserIds: ["owner-1"],
++      state,
++      session,
++      status: "active",
++      version: 1,
++      createdAt: new Date("2026-09-29T12:00:00.000Z"),
++      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
++    };
++    adminFirestore.setStoredDocument(initial);
++    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
++
++    const response = await POST(
++      new Request("http://localhost/api/encounters/encounter-1/events", {
++        method: "POST",
++        headers: {
++          Authorization: "Bearer admin-token",
++          "Content-Type": "application/json",
++        },
++        body: JSON.stringify({
++          event: {
++            type: "gm-adjudicate-skill-check",
++            participantId,
++            skillId: "ESPECIALIDADE",
++            specialization: "Direito",
++            taskContext: "Teste",
++            gmApproved: true,
++            resultSummary: "Sucesso marginal",
++            gmDecision: "Você escapa",
++          },
++        }),
++      }),
++      { params: Promise.resolve({ encounterId: "encounter-1" }) },
++    );
++    const body = await response.json();
++    const write = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
++
++    expect(response.status).toBe(200);
++    expect(adminFirestore.runTransaction).toHaveBeenCalledOnce();
++    expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
++    expect(write.state).toEqual(initial.state);
++    expect(write.session).toEqual({
++      ...initial.session,
++      gmSkillAdjudications: [
++        {
++          type: "gm-adjudicate-skill-check",
++          participantId,
++          skillId: "ESPECIALIDADE",
++          specialization: "Direito",
++          taskContext: "Teste",
++          gmApproved: true,
++          resultSummary: "Sucesso marginal",
++          gmDecision: "Você escapa",
++        },
++      ],
++    });
++    expect(body.encounter.session.gmSkillAdjudications).toHaveLength(1);
++    expect(body.encounter.state).toEqual(initial.state);
++    expect(body.encounter.participantUserIds).toEqual(
++      initial.participantUserIds,
++    );
++  });
++
++  it("rejects a non-administrator GM skill adjudication without mutating the encounter", async () => {
++    const participantId = createCharacterEncounterParticipantId(
++      "owner-1",
++      "hero-1",
++    );
++    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
++      type: "add-participant",
++      participant: {
++        id: participantId,
++        userId: "owner-1",
++        characterId: "hero-1",
++        label: "Hero",
++        initiative: 10,
++      },
++    }).state;
++    state = startEncounterStateWithInitiative(state, () => 10).state;
++    const session = applySessionEvent(createSessionState(), {
++      type: "register-participant",
++      participantId,
++      kind: "character",
++    }).state;
++    adminFirestore.setStoredDocument({
++      adminId: "admin-1",
++      title: "Adjudicação",
++      participantUserIds: ["owner-1"],
++      state,
++      session,
++      status: "active",
++      version: 1,
++      createdAt: new Date("2026-09-29T12:00:00.000Z"),
++      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
++    });
++
++    const response = await POST(
++      new Request("http://localhost/api/encounters/encounter-1/events", {
++        method: "POST",
++        headers: {
++          Authorization: "Bearer owner-token",
++          "Content-Type": "application/json",
++        },
++        body: JSON.stringify({
++          event: {
++            type: "gm-adjudicate-skill-check",
++            participantId,
++            skillId: "ESPECIALIDADE",
++            specialization: "Direito",
++            taskContext: "Teste",
++            gmApproved: true,
++            resultSummary: "summary",
++            gmDecision: "decision",
++          },
++        }),
++      }),
++      { params: Promise.resolve({ encounterId: "encounter-1" }) },
++    );
++
++    expect(response.status).toBe(403);
++    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/app/api/encounters/encounter-api.test.ts b/src/app/api/encounters/encounter-api.test.ts
+index a8796a590e8bdbe195e707f37ddb0c7c7287f05c..80f43559d39344d9ef43d00e58f81938c92739bc 100644
+--- a/src/app/api/encounters/encounter-api.test.ts
++++ b/src/app/api/encounters/encounter-api.test.ts
+@@ -1100,3 +1100,72 @@ describe("alternate vehicle event parsing", () => {
+     ).toThrow(/ativo/i);
+   });
+ });
++
++describe("GM skill adjudication parsing", () => {
++  it("accepts a full GM skill adjudication and preserves texts", () => {
++    const payload = {
++      type: "gm-adjudicate-skill-check",
++      participantId: "hero-1",
++      skillId: "ESPECIALIDADE",
++      specialization: "Direito",
++      taskContext: "Fugindo da cena",
++      gmApproved: true,
++      resultSummary: "Sucesso marginal",
++      gmDecision: "Você escapa",
++    };
++    const result = parseEncounterEvent({
++      event: payload,
++    });
++    expect(result).toEqual(payload);
++  });
++
++  it("rejects skill ids that are not members of INITIAL_SKILLS", () => {
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "gm-adjudicate-skill-check",
++          participantId: "hero-1",
++          skillId: "unknown-skill",
++          taskContext: "context",
++          resultSummary: "summary",
++          gmDecision: "decision",
++        },
++      }),
++    ).toThrow(/perícia/i);
++  });
++
++  it("rejects unknown and extra fields", () => {
++    const basePayload = {
++      type: "gm-adjudicate-skill-check",
++      participantId: "hero-1",
++      skillId: "ACRO",
++      taskContext: "context",
++      resultSummary: "summary",
++      gmDecision: "decision",
++    };
++    expect(() =>
++      parseEncounterEvent({
++        event: { ...basePayload, roll: 15 },
++      }),
++    ).toThrow(/campos inválidos/i);
++    expect(() =>
++      parseEncounterEvent({
++        event: { ...basePayload, attitude: "hostile" },
++      }),
++    ).toThrow(/campos inválidos/i);
++  });
++
++  it("rejects required fields ausentes", () => {
++    expect(() =>
++      parseEncounterEvent({
++        event: {
++          type: "gm-adjudicate-skill-check",
++          participantId: "hero-1",
++          skillId: "ACRO",
++          resultSummary: "summary",
++          gmDecision: "decision",
++        },
++      }),
++    ).toThrow(/taskContext/i);
++  });
++});
+diff --git a/src/components/pages/encounter/encounter-live-console.test.tsx b/src/components/pages/encounter/encounter-live-console.test.tsx
+index e12de548253edf4e11d5407dc95cebd67c02021f..fbe0f6fcec1689f2052516f71c12c49519fad332 100644
+--- a/src/components/pages/encounter/encounter-live-console.test.tsx
++++ b/src/components/pages/encounter/encounter-live-console.test.tsx
+@@ -1,11 +1,16 @@
+ import { readFileSync } from "node:fs";
+-import { describe, expect, it } from "vitest";
++import { renderToStaticMarkup } from "react-dom/server";
++import { describe, expect, it, vi } from "vitest";
+ 
+ const source = readFileSync(
+   new URL("./encounter-live-console.tsx", import.meta.url),
+   "utf8",
+ );
+ 
++// No-DOM / hook-free test seam: testing React static render output and component functions directly without a browser DOM.
++
++type FormComponent = (props: Record<string, unknown>) => unknown;
++
+ describe("EncounterLiveConsole", () => {
+   it("keeps persisted encounters available as independently selectable maps", () => {
+     expect(source).toContain("availableMaps");
+@@ -125,6 +130,146 @@ describe("EncounterLiveConsole", () => {
+     expect(source).toContain("participant.standUpProfile");
+     expect(source).toContain("participant.canStandUpInstantly === true");
+     expect(source).toContain("updated?.standUpCheck");
+-    expect(source).toContain("aria-live=\"polite\"");
++    expect(source).toContain('aria-live="polite"');
++  });
++
++  it("exports EncounterGmAdjudicationAction from the module", async () => {
++    const mod = (await import("./encounter-live-console")) as unknown as Record<
++      string,
++      unknown
++    >;
++    const Form = mod.EncounterGmAdjudicationAction as unknown as FormComponent;
++    expect(Form).toBeDefined();
++    expect(typeof Form).toBe("function");
++  });
++
++  it("renders the GM adjudication form with labeled fields", async () => {
++    const mod = (await import("./encounter-live-console")) as unknown as Record<
++      string,
++      unknown
++    >;
++    const Form = mod.EncounterGmAdjudicationAction as unknown as FormComponent;
++    expect(Form).toBeDefined();
++    expect(typeof Form).toBe("function");
++    if (typeof Form !== "function") {
++      return;
++    }
++    const markup = renderToStaticMarkup(
++      Form({
++        encounter: {
++          state: {
++            participants: { p1: { id: "p1", label: "Test" } },
++            initiativeOrder: ["p1"],
++          },
++        },
++        selectedParticipantId: "p1",
++        onApplyEvent: vi.fn(),
++      }) as unknown as React.ReactNode,
++    );
++    expect(markup).toContain("gm-adjudication-participant");
++    expect(markup).toContain("gm-adjudication-skill");
++    expect(markup).toContain("gm-adjudication-specialization");
++    expect(markup).toContain("gm-adjudication-task-context");
++    expect(markup).toContain("gm-adjudication-gm-approved");
++    expect(markup).toContain("gm-adjudication-result-summary");
++    expect(markup).toContain("gm-adjudication-gm-decision");
++    expect(markup).toContain('for="gm-adjudication-participant"');
++    expect(markup).toContain('for="gm-adjudication-skill"');
++    expect(markup).toContain('for="gm-adjudication-specialization"');
++    expect(markup).toContain('for="gm-adjudication-task-context"');
++    expect(markup).toContain('for="gm-adjudication-gm-approved"');
++    expect(markup).toContain('for="gm-adjudication-result-summary"');
++    expect(markup).toContain('for="gm-adjudication-gm-decision"');
++  });
++
++  it("submits a gm-adjudicate-skill-check event through onApplyEvent", async () => {
++    const mod = (await import("./encounter-live-console")) as unknown as Record<
++      string,
++      unknown
++    >;
++    const Form = mod.EncounterGmAdjudicationAction as unknown as FormComponent;
++    expect(Form).toBeDefined();
++    expect(typeof Form).toBe("function");
++    if (typeof Form !== "function") {
++      return;
++    }
++    const onApplyEvent = vi.fn();
++    const element = Form({
++      encounter: {
++        state: {
++          participants: { p1: { id: "p1", label: "Test" } },
++          initiativeOrder: ["p1"],
++        },
++      },
++      selectedParticipantId: "p1",
++      onApplyEvent,
++    }) as unknown as {
++      type: string;
++      props?: {
++        children?: unknown;
++        onSubmit?: (e: unknown) => Promise<unknown> | void;
++        [key: string]: unknown;
++      };
++    };
++    const form =
++      element.type === "form"
++        ? element
++        : (
++            element.props?.children as unknown as
++              | Array<{ type: unknown; props?: Record<string, unknown> }>
++              | undefined
++          )?.find(
++            (c) =>
++              c && typeof c === "object" && "type" in c && c.type === "form",
++          );
++    if (!form || !form.props || !("onSubmit" in form.props)) {
++      throw new Error("No form or onSubmit handler found");
++    }
++    const handler = form.props.onSubmit as unknown as (
++      e: unknown,
++    ) => Promise<unknown> | void;
++
++    const fakeEvent = {
++      preventDefault: vi.fn(),
++      currentTarget: {
++        elements: {
++          namedItem: (name: string) => {
++            if (name === "gm-adjudication-gm-approved")
++              return { checked: true, value: "true" };
++            if (name === "gm-adjudication-participant") return { value: "p1" };
++            if (name === "gm-adjudication-skill")
++              return { value: "ESPECIALIDADE" };
++            if (name === "gm-adjudication-specialization")
++              return { value: "Direito" };
++            if (name === "gm-adjudication-task-context")
++              return { value: "taskContext" };
++            if (name === "gm-adjudication-result-summary")
++              return { value: "resultSummary" };
++            if (name === "gm-adjudication-gm-decision")
++              return { value: "gmDecision" };
++            return { value: "" };
++          },
++        },
++      },
++    } as unknown as Event;
++
++    const handlerResult = handler(fakeEvent);
++    if (
++      handlerResult &&
++      typeof (handlerResult as Promise<unknown>).then === "function"
++    ) {
++      await handlerResult;
++    }
++
++    expect(onApplyEvent).toHaveBeenCalledWith({
++      type: "gm-adjudicate-skill-check",
++      participantId: "p1",
++      skillId: "ESPECIALIDADE",
++      specialization: "Direito",
++      taskContext: "taskContext",
++      gmApproved: true,
++      resultSummary: "resultSummary",
++      gmDecision: "gmDecision",
++    });
+   });
+ });
+diff --git a/src/components/pages/encounter/encounter-spatial-position.test.tsx b/src/components/pages/encounter/encounter-spatial-position.test.tsx
+index 5972588d624cf9e4ee9755c1b513ddb9966398d4..4367bca020ddeb8d1c14cef57a28db60d1bbda03 100644
+--- a/src/components/pages/encounter/encounter-spatial-position.test.tsx
++++ b/src/components/pages/encounter/encounter-spatial-position.test.tsx
+@@ -155,4 +155,14 @@ describe("EncounterSpatialPosition", () => {
+     expect(source).toContain("isHeroPointRecoverableConditionId");
+     expect(source).toContain("allowHeroPointRecovery,");
+   });
++
++  it("asserts ENCOUNTER_ACTION_PANEL_LABELS['gm-adjudication'] exists and equals 'Adjudicação GM'", async () => {
++    const mod = await import("./encounter-spatial-position");
++    expect(mod.ENCOUNTER_ACTION_PANEL_LABELS).toBeDefined();
++    const labels = mod.ENCOUNTER_ACTION_PANEL_LABELS as unknown as Record<
++      string,
++      string
++    >;
++    expect(labels["gm-adjudication"]).toBe("Adjudicação GM");
++  });
+ });
+diff --git a/src/modules/encounter-state/application/encounter-event-policy.test.ts b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+index 2cae3271da98520a82909bb8d9275736d906ad8e..b965c90082ca77f08727f41d8b6a878add8346ca 100644
+--- a/src/modules/encounter-state/application/encounter-event-policy.test.ts
++++ b/src/modules/encounter-state/application/encounter-event-policy.test.ts
+@@ -779,3 +779,53 @@ describe("alternate vehicle deployment authorization", () => {
+     ).toThrow(/própria ficha/i);
+   });
+ });
++
++describe("GM skill adjudication authorization", () => {
++  it("allows the encounter administrator to adjudicate a skill check", () => {
++    const event = {
++      type: "gm-adjudicate-skill-check",
++      participantId: "user-1",
++      skillId: "ESPECIALIDADE",
++      specialization: "Direito",
++      taskContext: "jumping over a gap",
++      gmApproved: true,
++      resultSummary: "success",
++      gmDecision: "it worked",
++    } as unknown as EncounterEventCommand;
++
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "admin-1",
++        isAdministrator: true,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).not.toThrow();
++  });
++
++  it("rejects a non-administrator from adjudicating a skill check", () => {
++    const event = {
++      type: "gm-adjudicate-skill-check",
++      participantId: "user-1",
++      skillId: "ESPECIALIDADE",
++      specialization: "Direito",
++      taskContext: "jumping over a gap",
++      gmApproved: true,
++      resultSummary: "success",
++      gmDecision: "it worked",
++    } as unknown as EncounterEventCommand;
++
++    expect(() =>
++      assertEncounterEventAuthorized({
++        actorId: "user-1",
++        isAdministrator: false,
++        adminId: "admin-1",
++        participantUserIds: ["user-1", "user-2"],
++        state: activeState(),
++        event,
++      }),
++    ).toThrow(/administrador/i);
++  });
++});
+diff --git a/src/modules/session-state/domain/session-state.test.ts b/src/modules/session-state/domain/session-state.test.ts
+index 80bdfa37a421c08a49de794f7d4e3b19ea5eb957..2b16db029db677d71a2837aea8602c0a8249673a 100644
+--- a/src/modules/session-state/domain/session-state.test.ts
++++ b/src/modules/session-state/domain/session-state.test.ts
+@@ -2122,3 +2122,45 @@ describe("session state", () => {
+     expect(advanced).toEqual(initial);
+   });
+ });
++
++describe("GM skill adjudication", () => {
++  it("appends a GM skill adjudication without modifying other session state", () => {
++    const initial = createSessionState();
++    const event = {
++      type: "gm-adjudicate-skill-check",
++      participantId: "hero-1",
++      skillId: "ACRO",
++      specialization: "parkour",
++      taskContext: "jumping over a gap",
++      gmApproved: true,
++      resultSummary: "success",
++      gmDecision: "it worked",
++    } as unknown as SessionEvent;
++
++    const applied = applySessionEvent(initial, event);
++
++    expect(applied.changed).toBe(true);
++    expect(
++      (applied.state as unknown as { gmSkillAdjudications: unknown[] })
++        .gmSkillAdjudications,
++    ).toEqual([
++      {
++        type: "gm-adjudicate-skill-check",
++        participantId: "hero-1",
++        skillId: "ACRO",
++        specialization: "parkour",
++        taskContext: "jumping over a gap",
++        gmApproved: true,
++        resultSummary: "success",
++        gmDecision: "it worked",
++      },
++    ]);
++    expect(applied.state.participants).toEqual(initial.participants);
++    expect(applied.state.equipmentLifecycle).toEqual(
++      initial.equipmentLifecycle,
++    );
++    expect(applied.state.complicationOccurrences).toEqual(
++      initial.complicationOccurrences,
++    );
++  });
++});

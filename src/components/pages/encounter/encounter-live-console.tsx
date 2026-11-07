@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { type Skill } from "@/lib/types/character";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
 import {
   getEncounterParticipantUserId,
   type EncounterEventCommand,
@@ -55,6 +57,7 @@ import type {
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetContent,
@@ -292,13 +295,199 @@ function EncounterStandUpAction({
           role="status"
           aria-live="polite"
         >
-          Acrobacia: {checkResult.check.outcome === "success" ? "sucesso" : "falha"}. {checkResult.check.explanation}
+          Acrobacia:{" "}
+          {checkResult.check.outcome === "success" ? "sucesso" : "falha"}.{" "}
+          {checkResult.check.explanation}
           {checkResult.check.total === undefined
             ? ""
             : ` Resultado ${checkResult.check.d20} + ${checkResult.check.modifierTotal} = ${checkResult.check.total} contra CD ${checkResult.check.difficultyClass}.`}
         </p>
       )}
     </section>
+  );
+}
+
+export interface EncounterGmAdjudicationActionProps {
+  encounter: EncounterDocument;
+  selectedParticipantId?: string | null;
+  onApplyEvent: (event: EncounterEventCommand) => Promise<void> | void;
+}
+
+export function EncounterGmAdjudicationAction({
+  encounter,
+  selectedParticipantId,
+  onApplyEvent,
+}: EncounterGmAdjudicationActionProps) {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const participantId =
+      (
+        form.elements.namedItem(
+          "gm-adjudication-participant",
+        ) as HTMLInputElement | null
+      )?.value ?? null;
+    const skillId =
+      (
+        form.elements.namedItem(
+          "gm-adjudication-skill",
+        ) as HTMLInputElement | null
+      )?.value ?? null;
+    const specializationRaw = (
+      form.elements.namedItem(
+        "gm-adjudication-specialization",
+      ) as HTMLInputElement | null
+    )?.value;
+    // Omit key when empty so parser's requiredString branch is never hit on a blank value.
+    const specialization =
+      specializationRaw !== undefined && specializationRaw.trim() !== ""
+        ? specializationRaw.trim()
+        : undefined;
+    const taskContext =
+      (
+        form.elements.namedItem(
+          "gm-adjudication-task-context",
+        ) as HTMLInputElement | null
+      )?.value ?? "";
+    const gmApproved =
+      (
+        form.elements.namedItem(
+          "gm-adjudication-gm-approved",
+        ) as HTMLInputElement | null
+      )?.checked ?? false;
+    const resultSummary =
+      (
+        form.elements.namedItem(
+          "gm-adjudication-result-summary",
+        ) as HTMLInputElement | null
+      )?.value ?? "";
+    const gmDecision =
+      (
+        form.elements.namedItem(
+          "gm-adjudication-gm-decision",
+        ) as HTMLInputElement | null
+      )?.value ?? "";
+
+    void onApplyEvent({
+      type: "gm-adjudicate-skill-check",
+      participantId: participantId ?? "",
+      skillId: skillId ?? "",
+      specialization,
+      taskContext,
+      gmApproved,
+      resultSummary,
+      gmDecision,
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="space-y-2">
+        <Label
+          htmlFor="gm-adjudication-participant"
+          className="text-sm font-medium text-slate-100"
+        >
+          Participante
+        </Label>
+        <select
+          id="gm-adjudication-participant"
+          required
+          className="w-full"
+          defaultValue={selectedParticipantId ?? ""}
+        >
+          <option value="">Escolha um participante</option>
+          {Object.values(encounter.state.participants).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="space-y-2">
+        <Label
+          htmlFor="gm-adjudication-skill"
+          className="text-sm font-medium text-slate-100"
+        >
+          Perícia
+        </Label>
+        <select id="gm-adjudication-skill" required className="w-full">
+          <option value="">Escolha uma perícia</option>
+          {INITIAL_SKILLS.map((skill) => (
+            <option key={skill.id} value={skill.id}>
+              {skill.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="space-y-2">
+        <Label
+          htmlFor="gm-adjudication-specialization"
+          className="text-sm font-medium text-slate-100"
+        >
+          Especialização
+        </Label>
+        <Input id="gm-adjudication-specialization" className="w-full" />
+      </div>
+
+      <div className="space-y-2">
+        <Label
+          htmlFor="gm-adjudication-task-context"
+          className="text-sm font-medium text-slate-100"
+        >
+          Contexto da tarefa
+        </Label>
+        <Input id="gm-adjudication-task-context" required className="w-full" />
+      </div>
+
+      <div className="space-y-2">
+        <Label
+          htmlFor="gm-adjudication-gm-approved"
+          className="text-sm font-medium text-slate-100"
+        >
+          Aprovado pelo GM
+        </Label>
+        <div className="flex items-center space-x-2">
+          <input
+            id="gm-adjudication-gm-approved"
+            type="checkbox"
+            className="h-4 w-4"
+          />
+          <span className="text-xs text-slate-300">Sim</span>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label
+          htmlFor="gm-adjudication-result-summary"
+          className="text-sm font-medium text-slate-100"
+        >
+          Resumo do resultado
+        </Label>
+        <Input
+          id="gm-adjudication-result-summary"
+          required
+          className="w-full"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label
+          htmlFor="gm-adjudication-gm-decision"
+          className="text-sm font-medium text-slate-100"
+        >
+          Decisão do GM
+        </Label>
+        <Input id="gm-adjudication-gm-decision" required className="w-full" />
+      </div>
+
+      <div className="flex items-center gap-3">
+        <Button type="submit" variant="default">
+          Aplicar
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -444,7 +633,8 @@ export function EncounterLiveConsole({
           />
         );
       case "hero-point-recovery": {
-        const targetParticipantId = selectedParticipantId ?? activeParticipantId;
+        const targetParticipantId =
+          selectedParticipantId ?? activeParticipantId;
         if (!targetParticipantId) return null;
         return (
           <EncounterHeroPointRecoveryAction
@@ -547,6 +737,14 @@ export function EncounterLiveConsole({
             onExecute={onExecuteWeakenAttack}
           />
         );
+      case "gm-adjudication":
+        return (
+          <EncounterGmAdjudicationAction
+            encounter={encounter}
+            selectedParticipantId={selectedParticipantId}
+            onApplyEvent={onApplyEvent}
+          />
+        );
       case "vehicle-move":
         return (
           <div className="space-y-5">
@@ -561,7 +759,9 @@ export function EncounterLiveConsole({
               encounter={encounter}
               currentUserId={currentUserId}
               isAdministrator={isAdministrator}
-              preferredParticipantId={selectedParticipantId ?? activeParticipantId}
+              preferredParticipantId={
+                selectedParticipantId ?? activeParticipantId
+              }
               isExecuting={isApplying}
               onApplyEvent={onApplyEvent}
             />

@@ -19,6 +19,7 @@ import {
   validateInanimateObjectProfile,
   type InanimateObjectProfile,
 } from "@/modules/session-state";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
 
 const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "add-participant",
@@ -55,6 +56,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "expire-jury-rigged-equipment",
   "set-equipment-condition",
   "restore-equipment",
+  "gm-adjudicate-skill-check",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -160,7 +162,9 @@ function assertFieldsWithOptional(
   const allowed = new Set([...required, ...optional]);
   const actual = Object.keys(value);
   if (
-    required.some((field) => !Object.prototype.hasOwnProperty.call(value, field)) ||
+    required.some(
+      (field) => !Object.prototype.hasOwnProperty.call(value, field),
+    ) ||
     actual.some((field) => !allowed.has(field))
   ) {
     throw new Error(message);
@@ -965,6 +969,65 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante do bloqueador de percepção",
       ),
       sense: requiredString(event.sense, "sentido do bloqueador de percepção"),
+    };
+  }
+
+  if (eventType === "gm-adjudicate-skill-check") {
+    const event = body.event;
+    const participantId = requiredString(event.participantId, "participante");
+    const skillId = requiredString(event.skillId, "perícia");
+    const taskContext = requiredString(event.taskContext, "taskContext");
+    const resultSummary = requiredString(event.resultSummary, "resultSummary");
+    const gmDecision = requiredString(event.gmDecision, "gmDecision");
+    if (!INITIAL_SKILLS.some((skill) => skill.id === skillId)) {
+      throw new Error("perícia não pertence à coleção inicial");
+    }
+    if (
+      event.specialization !== undefined &&
+      typeof event.specialization !== "string"
+    ) {
+      throw new Error("especialização deve ser uma string");
+    }
+    if (
+      event.gmApproved !== undefined &&
+      typeof event.gmApproved !== "boolean"
+    ) {
+      throw new Error("gmApproved deve ser um booleano");
+    }
+    const allowedFields = new Set([
+      "type",
+      "participantId",
+      "skillId",
+      "specialization",
+      "taskContext",
+      "gmApproved",
+      "resultSummary",
+      "gmDecision",
+    ]);
+    const fields = Object.keys(event);
+    if (fields.some((field) => !allowedFields.has(field))) {
+      throw new Error(
+        "evento de adjudicação de perícia contém campos inválidos",
+      );
+    }
+    return {
+      type: "gm-adjudicate-skill-check",
+      participantId,
+      skillId,
+      taskContext,
+      resultSummary,
+      gmDecision,
+      ...(event.specialization !== undefined
+        ? {
+            specialization: requiredString(
+              event.specialization,
+              "especialização",
+            ),
+          }
+        : {}),
+      ...(event.gmApproved !== undefined
+        ? { gmApproved: event.gmApproved }
+        : {}),
     };
   }
 

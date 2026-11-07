@@ -183,11 +183,23 @@ export interface ComplicationOccurrence {
   heroPointAwarded: true;
 }
 
+export interface GmSkillAdjudication {
+  type: "gm-adjudicate-skill-check";
+  participantId: string;
+  skillId: string;
+  specialization?: string;
+  taskContext: string;
+  gmApproved?: boolean;
+  resultSummary: string;
+  gmDecision: string;
+}
+
 export interface SessionState {
   participants: Readonly<Record<string, ParticipantSessionState>>;
   /** Equipment lifecycle is keyed by participant because asset ids are ficha-local. */
   equipmentLifecycle?: Readonly<Record<string, EquipmentLifecycleState>>;
   complicationOccurrences?: readonly ComplicationOccurrence[];
+  gmSkillAdjudications?: readonly GmSkillAdjudication[];
 }
 
 export interface SessionRestRecoveryRequest {
@@ -292,5 +304,15 @@ export type SessionEvent =
       type: "remove-temporary-modifier";
       participantId: string;
       modifierId: string;
+    }
+  | {
+      type: "gm-adjudicate-skill-check";
+      participantId: string;
+      skillId: string;
+      specialization?: string;
+      taskContext: string;
+      gmApproved?: boolean;
+      resultSummary: string;
+      gmDecision: string;
     }
   | EquipmentLifecycleEvent;

@@ -2122,3 +2122,45 @@ describe("session state", () => {
     expect(advanced).toEqual(initial);
   });
 });
+
+describe("GM skill adjudication", () => {
+  it("appends a GM skill adjudication without modifying other session state", () => {
+    const initial = createSessionState();
+    const event = {
+      type: "gm-adjudicate-skill-check",
+      participantId: "hero-1",
+      skillId: "ACRO",
+      specialization: "parkour",
+      taskContext: "jumping over a gap",
+      gmApproved: true,
+      resultSummary: "success",
+      gmDecision: "it worked",
+    } as unknown as SessionEvent;
+
+    const applied = applySessionEvent(initial, event);
+
+    expect(applied.changed).toBe(true);
+    expect(
+      (applied.state as unknown as { gmSkillAdjudications: unknown[] })
+        .gmSkillAdjudications,
+    ).toEqual([
+      {
+        type: "gm-adjudicate-skill-check",
+        participantId: "hero-1",
+        skillId: "ACRO",
+        specialization: "parkour",
+        taskContext: "jumping over a gap",
+        gmApproved: true,
+        resultSummary: "success",
+        gmDecision: "it worked",
+      },
+    ]);
+    expect(applied.state.participants).toEqual(initial.participants);
+    expect(applied.state.equipmentLifecycle).toEqual(
+      initial.equipmentLifecycle,
+    );
+    expect(applied.state.complicationOccurrences).toEqual(
+      initial.complicationOccurrences,
+    );
+  });
+});

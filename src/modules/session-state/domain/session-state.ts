@@ -4,6 +4,7 @@ import type {
   ConditionInstance,
   ExtraEffortBenefit,
   ExtraEffortState,
+  GmSkillAdjudication,
   HeroPointPurpose,
   ParticipantSessionState,
   RegenerationProfile,
@@ -464,9 +465,7 @@ function validateRegenerationState(regeneration: RegenerationState): void {
       throw new Error("regeneration source availability must be boolean");
     }
     if (regeneration.source === undefined) {
-      throw new Error(
-        "regeneration source availability requires a source",
-      );
+      throw new Error("regeneration source availability requires a source");
     }
   }
 }
@@ -567,9 +566,7 @@ function cloneEquipmentLifecycleMap(
       "equipment lifecycle participant id must not be empty",
     );
     const cloned = cloneEquipmentLifecycleState(lifecycleState);
-    if (
-      cloned.entries.some((entry) => entry.participantId !== participantId)
-    ) {
+    if (cloned.entries.some((entry) => entry.participantId !== participantId)) {
       throw new Error("equipment lifecycle entry participant does not match");
     }
     next[participantId] = cloned;
@@ -602,11 +599,13 @@ function withParticipantsAndEquipmentLifecycle(
   participants: Readonly<Record<string, ParticipantSessionState>>,
   lifecycle: Readonly<Record<string, EquipmentLifecycleState>> | undefined,
   complicationOccurrences: readonly ComplicationOccurrence[] | undefined,
+  gmSkillAdjudications: readonly GmSkillAdjudication[] | undefined,
 ): SessionState {
   const clonedLifecycle = cloneEquipmentLifecycleMap(lifecycle);
   const clonedComplicationOccurrences = cloneComplicationOccurrences(
     complicationOccurrences,
   );
+  const clonedAdjudications = cloneGmSkillAdjudications(gmSkillAdjudications);
   return {
     participants,
     ...(clonedLifecycle === undefined
@@ -615,6 +614,9 @@ function withParticipantsAndEquipmentLifecycle(
     ...(clonedComplicationOccurrences === undefined
       ? {}
       : { complicationOccurrences: clonedComplicationOccurrences }),
+    ...(clonedAdjudications === undefined
+      ? {}
+      : { gmSkillAdjudications: clonedAdjudications }),
   };
 }
 
@@ -992,7 +994,10 @@ function validateComplicationOccurrence(
     throw new Error("complication occurrence fields must be own properties");
   }
   assertNonEmpty(occurrence.id, "complication occurrence id must not be empty");
-  assertNonEmpty(occurrence.sceneId, "complication occurrence scene must not be empty");
+  assertNonEmpty(
+    occurrence.sceneId,
+    "complication occurrence scene must not be empty",
+  );
   assertNonEmpty(
     occurrence.participantId,
     "complication occurrence participant id must not be empty",
@@ -1023,6 +1028,16 @@ function cloneComplicationOccurrence(
 ): ComplicationOccurrence {
   validateComplicationOccurrence(occurrence);
   return { ...occurrence, heroPointAwarded: true };
+}
+
+function cloneGmSkillAdjudications(
+  adjudications: readonly GmSkillAdjudication[] | undefined,
+): GmSkillAdjudication[] | undefined {
+  if (adjudications === undefined) return undefined;
+  if (!Array.isArray(adjudications)) {
+    throw new Error("gm skill adjudications must be a list");
+  }
+  return adjudications.map((adj) => ({ ...adj }));
 }
 
 function cloneComplicationOccurrences(
@@ -1297,7 +1312,9 @@ function cloneParticipant(
   );
   const absentAbilities = cloneAbsentAbilityIds(participant.absentAbilities);
   const equipmentAssets = cloneEquipmentAssets(getEquipmentAssets(participant));
-  const objectProfile = cloneInanimateObjectProfile(getObjectProfile(participant));
+  const objectProfile = cloneInanimateObjectProfile(
+    getObjectProfile(participant),
+  );
   const objectDamageState = cloneInanimateObjectDamageState(
     getObjectDamageState(participant),
   );
@@ -1317,7 +1334,9 @@ function cloneParticipant(
     throw new Error("object profile is valid only for object participants");
   }
   if (objectDamageState !== undefined && participant.kind !== "object") {
-    throw new Error("object damage state is valid only for object participants");
+    throw new Error(
+      "object damage state is valid only for object participants",
+    );
   }
 
   return {
@@ -1352,6 +1371,7 @@ function withParticipant(
     }.participants,
     state.equipmentLifecycle,
     state.complicationOccurrences,
+    state.gmSkillAdjudications,
   );
 }
 
@@ -1472,6 +1492,7 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     participants,
     state.equipmentLifecycle,
     state.complicationOccurrences,
+    state.gmSkillAdjudications,
   );
 }
 
@@ -1495,6 +1516,7 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     participants,
     state.equipmentLifecycle,
     state.complicationOccurrences,
+    state.gmSkillAdjudications,
   );
 }
 
@@ -1527,6 +1549,7 @@ export function advanceSessionTurnDurations(
     participants,
     state.equipmentLifecycle,
     state.complicationOccurrences,
+    state.gmSkillAdjudications,
   );
 }
 
@@ -1555,6 +1578,7 @@ export function endSessionScene(state: SessionState): SessionState {
     participants,
     expireEquipmentLifecycleJuryRigs(state),
     state.complicationOccurrences,
+    state.gmSkillAdjudications,
   );
 }
 
@@ -1580,6 +1604,7 @@ export function recoverSessionState(state: SessionState): SessionState {
     participants,
     state.equipmentLifecycle,
     state.complicationOccurrences,
+    state.gmSkillAdjudications,
   );
 }
 
@@ -1736,7 +1761,8 @@ export function applySessionEvent(
         participant.regeneration !== undefined &&
         requestedRegeneration !== undefined &&
         (participant.regeneration.powerId !== requestedRegeneration.powerId ||
-          participant.regeneration.effectId !== requestedRegeneration.effectId ||
+          participant.regeneration.effectId !==
+            requestedRegeneration.effectId ||
           participant.regeneration.rank !== requestedRegeneration.rank ||
           participant.regeneration.persistent !==
             requestedRegeneration.persistent ||
@@ -1814,7 +1840,11 @@ export function applySessionEvent(
                 ? { absentAbilities: requestedAbsentAbilities }
                 : {}),
               ...(shouldBackfillRegeneration
-                ? { regeneration: createRegenerationState(requestedRegeneration) }
+                ? {
+                    regeneration: createRegenerationState(
+                      requestedRegeneration,
+                    ),
+                  }
                 : {}),
               ...(shouldBackfillEquipmentAssets
                 ? { equipmentAssets: requestedEquipmentAssets }
@@ -2058,9 +2088,8 @@ export function applySessionEvent(
         throw new Error("complication occurrence source is invalid");
       }
 
-      const occurrences = cloneComplicationOccurrences(
-        state.complicationOccurrences,
-      ) ?? [];
+      const occurrences =
+        cloneComplicationOccurrences(state.complicationOccurrences) ?? [];
       const occurrence: ComplicationOccurrence = {
         id: event.occurrenceId,
         sceneId: event.sceneId,
@@ -2101,6 +2130,66 @@ export function applySessionEvent(
         state: {
           ...nextState,
           complicationOccurrences: [...occurrences, occurrence],
+        },
+        changed: true,
+      };
+    }
+
+    case "gm-adjudicate-skill-check": {
+      assertNonEmpty(
+        event.participantId,
+        "gm skill adjudication participant id must not be empty",
+      );
+      assertNonEmpty(
+        event.skillId,
+        "gm skill adjudication skill id must not be empty",
+      );
+      assertNonEmpty(
+        event.taskContext,
+        "gm skill adjudication task context must not be empty",
+      );
+      assertNonEmpty(
+        event.resultSummary,
+        "gm skill adjudication result summary must not be empty",
+      );
+      assertNonEmpty(
+        event.gmDecision,
+        "gm skill adjudication decision must not be empty",
+      );
+      if (
+        event.specialization !== undefined &&
+        event.specialization.trim() === ""
+      ) {
+        throw new Error(
+          "gm skill adjudication specialization must not be empty",
+        );
+      }
+      if (
+        event.gmApproved !== undefined &&
+        typeof event.gmApproved !== "boolean"
+      ) {
+        throw new Error("gm skill adjudication gmApproved must be a boolean");
+      }
+      const adjudications =
+        cloneGmSkillAdjudications(state.gmSkillAdjudications) ?? [];
+      const adjudication: GmSkillAdjudication = {
+        type: "gm-adjudicate-skill-check",
+        participantId: event.participantId,
+        skillId: event.skillId,
+        ...(event.specialization === undefined
+          ? {}
+          : { specialization: event.specialization }),
+        taskContext: event.taskContext,
+        ...(event.gmApproved === undefined
+          ? {}
+          : { gmApproved: event.gmApproved }),
+        resultSummary: event.resultSummary,
+        gmDecision: event.gmDecision,
+      };
+      return {
+        state: {
+          ...state,
+          gmSkillAdjudications: [...adjudications, adjudication],
         },
         changed: true,
       };
