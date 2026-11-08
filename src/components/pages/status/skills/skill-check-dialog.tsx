@@ -38,6 +38,7 @@ export interface SkillCheckResultViewModel {
   status: "success" | "failure" | "automatic-failure";
   title: string;
   methodLabel?: string;
+  taskContext?: string;
   d20?: number;
   modifierTotal?: number;
   total?: number;
@@ -87,10 +88,18 @@ export function presentSkillCheckOutcome(
     | CharacterFixedSkillCheckOutcome
     | CharacterSkillMasteryCheckOutcome,
 ): SkillCheckResultViewModel {
+  const request =
+    outcome.kind === "automatic-failure"
+      ? outcome.request
+      : outcome.result.request;
+  const skillRequest = "skill" in request ? request.skill : request;
+  const taskContext = skillRequest.expertiseUntrainedAdjudication?.taskContext;
+
   if (outcome.kind === "automatic-failure") {
     return {
       status: "automatic-failure",
       title: "Falha automática",
+      ...(taskContext === undefined ? {} : { taskContext }),
       ...("mode" in outcome && outcome.mode === "skill-mastery"
         ? {
             methodLabel: "Falha automática (Maestria em Perícia sob pressão)",
@@ -112,6 +121,7 @@ export function presentSkillCheckOutcome(
   return {
     status: check.outcome,
     title: check.outcome === "success" ? "Sucesso" : "Falha",
+    ...(taskContext === undefined ? {} : { taskContext }),
     ...(isSkillMastery
       ? {
           methodLabel:
@@ -136,6 +146,7 @@ type SkillRoutineRequest = Parameters<
 interface SkillRoutineEligibilityInput {
   skillId: string;
   canAttemptCheck: boolean;
+  untrainedExpertise?: boolean;
   underPressure: boolean;
   taskNormallyAllowsRoutine: boolean;
   masteredSkillIds: readonly string[];
@@ -144,11 +155,13 @@ interface SkillRoutineEligibilityInput {
 export function canUseSkillRoutine({
   skillId,
   canAttemptCheck,
+  untrainedExpertise = false,
   underPressure,
   taskNormallyAllowsRoutine,
   masteredSkillIds,
 }: SkillRoutineEligibilityInput): boolean {
   return (
+    !untrainedExpertise &&
     canAttemptCheck &&
     (!underPressure ||
       (taskNormallyAllowsRoutine && masteredSkillIds.includes(skillId)))
@@ -185,6 +198,8 @@ export function SkillCheckDialog({
   initialUnderPressure = false,
 }: SkillCheckDialogProps) {
   const targetModeId = useId();
+  const expertiseTaskContextId = useId();
+  const expertiseGmApprovalId = useId();
   const opponentLabelId = useId();
   const oppositionModifierId = useId();
   const underPressureId = useId();
@@ -199,6 +214,8 @@ export function SkillCheckDialog({
   const [underPressure, setUnderPressure] = useState(initialUnderPressure);
   const [taskNormallyAllowsRoutine, setTaskNormallyAllowsRoutine] =
     useState(false);
+  const [expertiseTaskContext, setExpertiseTaskContext] = useState("");
+  const [expertiseGmApproved, setExpertiseGmApproved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<
     | CharacterSkillCheckOutcome
@@ -209,29 +226,49 @@ export function SkillCheckDialog({
 
   if (!skill) return null;
 
+  const isExpertise =
+    skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE";
+  const isUntrainedExpertise =
+    isExpertise &&
+    skill.onlyTrained === true &&
+    (skill.value ?? 0) <= 0 &&
+    typeof skill.specialization === "string" &&
+    skill.specialization.trim() !== "";
   const result = outcome ? presentSkillCheckOutcome(outcome) : undefined;
   const projectedBonus = (() => {
     try {
-      return getCharacterSkillCheckModifiers({ skill, attributes }).reduce(
-        (total, modifier) => total + modifier.value,
-        0,
-      );
+      const projectedSkill = isUntrainedExpertise
+        ? { ...skill, onlyTrained: false }
+        : skill;
+      return getCharacterSkillCheckModifiers({
+        skill: projectedSkill,
+        attributes,
+      }).reduce((total, modifier) => total + modifier.value, 0);
     } catch {
       return null;
     }
   })();
 
-  const canAttemptCheck = !skill.onlyTrained || (skill.value ?? 0) > 0;
+  const canAttemptCheck =
+    !skill.onlyTrained || (skill.value ?? 0) > 0 || isUntrainedExpertise;
+  const expertiseDifficulty = parseSkillCheckDifficulty(difficulty);
+  const canRollCheck =
+    canAttemptCheck &&
+    (!isUntrainedExpertise ||
+      (expertiseTaskContext.trim() !== "" &&
+        expertiseGmApproved &&
+        expertiseDifficulty !== null &&
+        expertiseDifficulty >= 10 &&
+        expertiseDifficulty <= 15));
   const canUseRoutine = canUseSkillRoutine({
     skillId: skill.id,
     canAttemptCheck,
+    untrainedExpertise: isUntrainedExpertise,
     underPressure,
     taskNormallyAllowsRoutine,
     masteredSkillIds,
   });
   const isMastered = masteredSkillIds.includes(skill.id);
-  const isExpertise =
-    skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE";
   const parsedOppositionModifier =
     parseSkillCheckOppositionModifier(oppositionModifier);
   const passiveTarget =
@@ -242,10 +279,28 @@ export function SkillCheckDialog({
   const buildRequest = () => {
     let targetValue: number;
     let targetLabel: string;
-    if (targetMode === "difficulty") {
+    const activeTargetMode = isUntrainedExpertise ? "difficulty" : targetMode;
+    if (isUntrainedExpertise && expertiseTaskContext.trim() === "") {
+      setError("Informe o contexto da tarefa de Especialidade.");
+      setOutcome(undefined);
+      return null;
+    }
+    if (isUntrainedExpertise && !expertiseGmApproved) {
+      setError("A tentativa sem treinamento exige aprovação do mestre.");
+      setOutcome(undefined);
+      return null;
+    }
+    if (activeTargetMode === "difficulty") {
       const difficultyValue = parseSkillCheckDifficulty(difficulty);
-      if (difficultyValue === null) {
-        setError("Informe uma CD inteira maior ou igual a 0.");
+      if (
+        difficultyValue === null ||
+        (isUntrainedExpertise && (difficultyValue < 10 || difficultyValue > 15))
+      ) {
+        setError(
+          isUntrainedExpertise
+            ? "Informe uma CD inteira entre 10 e 15 para Expertise sem treinamento."
+            : "Informe uma CD inteira maior ou igual a 0.",
+        );
         setOutcome(undefined);
         return null;
       }
@@ -272,11 +327,20 @@ export function SkillCheckDialog({
         value: targetValue,
         kind: "cd" as const,
       },
+      targetMode: activeTargetMode,
+      ...(isUntrainedExpertise
+        ? {
+            expertiseUntrainedAdjudication: {
+              taskContext: expertiseTaskContext.trim(),
+              gmApproved: expertiseGmApproved,
+            },
+          }
+        : {}),
     };
   };
 
   const handleRoll = () => {
-    if (!canAttemptCheck) return;
+    if (!canRollCheck) return;
 
     const request = buildRequest();
     if (request === null) return;
@@ -334,23 +398,27 @@ export function SkillCheckDialog({
       setTargetMode("difficulty");
       setOpponentLabel("");
       setOppositionModifier("0");
+      setExpertiseTaskContext("");
+      setExpertiseGmApproved(false);
     }
     onOpenChange(nextOpen);
   };
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent
+        className={
+          isUntrainedExpertise
+            ? "max-h-[90vh] max-w-md overflow-y-auto"
+            : "max-w-md"
+        }
+      >
         <DialogHeader>
           <DialogTitle>Teste de {skill.name}</DialogTitle>
           <DialogDescription>
-            A CD é definida pelo mestre. Em oposição passiva, quando o oponente
-            não rolar, use 10 + o modificador passivo dele. Quando permitidos e
-            sem pressão, testes de rotina usam 10 no d20; se o resultado for
-            insuficiente, você ainda pode fazer uma rolagem normal. O bônus e o
-            resultado vêm do motor de regras da ficha. Sob pressão, Maestria em
-            Perícia só permite rotina quando a tarefa normalmente admite essa
-            opção, conforme o mestre.
+            {isUntrainedExpertise
+              ? "Descreva a tarefa básica e obtenha aprovação explícita do mestre para uma tentativa normal com CD 10–15."
+              : "A CD é definida pelo mestre. Em oposição passiva, quando o oponente não rolar, use 10 + o modificador passivo dele. Quando permitidos e sem pressão, testes de rotina usam 10 no d20; se o resultado for insuficiente, você ainda pode fazer uma rolagem normal. O bônus e o resultado vêm do motor de regras da ficha. Sob pressão, Maestria em Perícia só permite rotina quando a tarefa normalmente admite essa opção, conforme o mestre."}
           </DialogDescription>
         </DialogHeader>
 
@@ -368,6 +436,56 @@ export function SkillCheckDialog({
             </p>
           </div>
 
+          {isUntrainedExpertise && (
+            <div className="grid gap-3 rounded-md border border-border/60 bg-muted/20 p-3 text-sm">
+              <p>
+                Algumas tarefas básicas de Especialidade podem ser feitas sem
+                treinamento, conforme decisão do mestre.
+              </p>
+              <div className="grid gap-2">
+                <Label htmlFor={expertiseTaskContextId}>
+                  Contexto da tarefa
+                </Label>
+                <Input
+                  id={expertiseTaskContextId}
+                  name="skill-check-expertise-task-context"
+                  type="text"
+                  value={expertiseTaskContext}
+                  aria-describedby="skill-check-expertise-help"
+                  onChange={(event) => {
+                    setExpertiseTaskContext(event.target.value);
+                    setError(null);
+                    setOutcome(undefined);
+                  }}
+                />
+              </div>
+              <label
+                htmlFor={expertiseGmApprovalId}
+                className="flex cursor-pointer items-center gap-2"
+              >
+                <input
+                  id={expertiseGmApprovalId}
+                  name="skill-check-expertise-gm-approved"
+                  type="checkbox"
+                  checked={expertiseGmApproved}
+                  onChange={(event) => {
+                    setExpertiseGmApproved(event.target.checked);
+                    setError(null);
+                    setOutcome(undefined);
+                  }}
+                />
+                O mestre autoriza tentar esta tarefa sem treinamento
+              </label>
+              <p
+                id="skill-check-expertise-help"
+                className="text-xs text-muted-foreground"
+              >
+                Exige uma CD 10–15 para uma tentativa normal. Rotina e Maestria
+                em Perícia não se aplicam.
+              </p>
+            </div>
+          )}
+
           {!canAttemptCheck && (
             <div
               role="status"
@@ -375,17 +493,10 @@ export function SkillCheckDialog({
               className="rounded-md border border-border/60 bg-muted/20 p-3 text-sm"
             >
               <p>Esta perícia exige pelo menos uma graduação.</p>
-              {isExpertise && (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Algumas tarefas básicas de Especialidade podem ser feitas sem
-                  treinamento (CD 10–15), conforme decisão do mestre. Este
-                  diálogo não tem contexto de tarefa para aplicar essa exceção.
-                </p>
-              )}
             </div>
           )}
 
-          <div className="grid gap-2">
+          <div className="grid gap-2" hidden={isUntrainedExpertise}>
             <Label htmlFor={targetModeId}>Tipo de alvo</Label>
             <select
               id={targetModeId}
@@ -408,8 +519,12 @@ export function SkillCheckDialog({
           </div>
 
           <div
-            className={targetMode === "difficulty" ? "grid gap-2" : "hidden"}
-            hidden={targetMode !== "difficulty"}
+            className={
+              isUntrainedExpertise || targetMode === "difficulty"
+                ? "grid gap-2"
+                : "hidden"
+            }
+            hidden={!isUntrainedExpertise && targetMode !== "difficulty"}
           >
             <Label htmlFor="skill-check-difficulty">
               Classe de Dificuldade
@@ -418,7 +533,8 @@ export function SkillCheckDialog({
               id="skill-check-difficulty"
               name="skill-check-difficulty"
               type="number"
-              min={0}
+              min={isUntrainedExpertise ? 10 : 0}
+              max={isUntrainedExpertise ? 15 : undefined}
               step={1}
               inputMode="numeric"
               value={difficulty}
@@ -433,7 +549,9 @@ export function SkillCheckDialog({
               id="skill-check-difficulty-help"
               className="text-xs text-muted-foreground"
             >
-              Use a CD da tarefa, conforme a decisão do mestre.
+              {isUntrainedExpertise
+                ? "Use uma CD 10–15, conforme a decisão do mestre."
+                : "Use a CD da tarefa, conforme a decisão do mestre."}
             </p>
           </div>
 
@@ -441,7 +559,7 @@ export function SkillCheckDialog({
             className={
               targetMode === "passive-opposition" ? "grid gap-2" : "hidden"
             }
-            hidden={targetMode !== "passive-opposition"}
+            hidden={isUntrainedExpertise || targetMode !== "passive-opposition"}
           >
             <Label htmlFor={opponentLabelId}>Oponente passivo (opcional)</Label>
             <Input
@@ -485,7 +603,10 @@ export function SkillCheckDialog({
             </p>
           </div>
 
-          <div className="rounded-md border border-border/60 bg-muted/20 p-3">
+          <div
+            className="rounded-md border border-border/60 bg-muted/20 p-3"
+            hidden={isUntrainedExpertise}
+          >
             <label
               htmlFor={underPressureId}
               className="flex cursor-pointer items-center gap-2 text-sm"
@@ -574,6 +695,11 @@ export function SkillCheckDialog({
                   {result.methodLabel}
                 </p>
               )}
+              {result.taskContext && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Contexto aprovado pelo mestre: {result.taskContext}
+                </p>
+              )}
               {result.d20 !== undefined ? (
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-muted-foreground">
                   <div>
@@ -616,7 +742,7 @@ export function SkillCheckDialog({
             </Button>
           )}
           {canAttemptCheck && (
-            <Button type="button" onClick={handleRoll}>
+            <Button type="button" onClick={handleRoll} disabled={!canRollCheck}>
               Rolar perícia
             </Button>
           )}

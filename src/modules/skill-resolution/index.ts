@@ -44,6 +44,7 @@ export type {
   CharacterOpposedSkillSideRequest,
   CharacterOpposedSkillSideResolution,
   CharacterSkillCheckRequest,
+  ExpertiseUntrainedAdjudication,
   CharacterSkillCheckResolution,
   CharacterSkillCheckOutcome,
   CharacterSkillParticipantRequest,

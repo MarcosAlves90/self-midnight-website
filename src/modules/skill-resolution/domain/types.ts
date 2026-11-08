@@ -45,11 +45,18 @@ export interface SkillMasteryCheckResolution {
   mode: "skill-mastery";
 }
 
+export interface ExpertiseUntrainedAdjudication {
+  taskContext: string;
+  gmApproved: boolean;
+}
+
 export interface CharacterSkillCheckRequest {
   skillId: string;
   skills: readonly Skill[];
   attributes: readonly Attribute[];
   target: CheckTarget;
+  targetMode?: "difficulty" | "passive-opposition";
+  expertiseUntrainedAdjudication?: ExpertiseUntrainedAdjudication;
   modifiers?: readonly CheckModifier[];
   session?: SessionState;
   participantId?: string;

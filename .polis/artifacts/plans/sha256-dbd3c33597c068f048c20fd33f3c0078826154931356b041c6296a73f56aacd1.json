@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "change_contract_sha256": "c2983efa5314a423ac2760bf3877b11b348031f8cbee4976aa9e0b6bcf4302b9",
+  "git_object_format": "sha1",
+  "base_commit": "6a0aff2046ee2dc349bdc56c78a7679a18cae158",
+  "base_tree": "79dee7329a717f25fcba24d224bcec67cbcc449d",
+  "strategy": "red_green",
+  "steps": [
+    {
+      "id": "PLAN-001",
+      "kind": "test",
+      "objective": "Add or update tests for AC-GM-ADJUDICATION-FORM-RECORD",
+      "requirements": [
+        "REQ-GM-ADJUDICATION-FORM-UI",
+        "REQ-GM-ADJUDICATION-FORM-STATE",
+        "REQ-GM-ADJUDICATION-FORM-AUTH",
+        "REQ-GM-ADJUDICATION-FORM-REGRESSION"
+      ],
+      "acceptance_criteria": [
+        "AC-GM-ADJUDICATION-FORM-RECORD"
+      ],
+      "allowed_paths": [
+        "src/modules/session-state/domain/session-state.test.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ]
+    },
+    {
+      "id": "PLAN-002",
+      "kind": "proof",
+      "objective": "Capture the contract's Red regression proof",
+      "depends_on": [
+        "PLAN-001"
+      ],
+      "contract_proofs": [
+        "regression"
+      ]
+    },
+    {
+      "id": "PLAN-003",
+      "kind": "implementation",
+      "objective": "Implement REQ-GM-ADJUDICATION-FORM-UI",
+      "requirements": [
+        "REQ-GM-ADJUDICATION-FORM-UI"
+      ],
+      "acceptance_criteria": [
+        "AC-GM-ADJUDICATION-FORM-RECORD"
+      ],
+      "allowed_paths": [
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/modules/session-state/domain/types.ts",
+        "src/modules/session-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/modules/session-state/domain/session-state.test.ts",
+        "src/modules/session-state/domain/session-state.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-002"
+      ]
+    },
+    {
+      "id": "PLAN-004",
+      "kind": "implementation",
+      "objective": "Implement REQ-GM-ADJUDICATION-FORM-STATE",
+      "requirements": [
+        "REQ-GM-ADJUDICATION-FORM-STATE"
+      ],
+      "acceptance_criteria": [
+        "AC-GM-ADJUDICATION-FORM-RECORD"
+      ],
+      "allowed_paths": [
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/modules/session-state/domain/types.ts",
+        "src/modules/session-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/modules/session-state/domain/session-state.test.ts",
+        "src/modules/session-state/domain/session-state.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-003"
+      ]
+    },
+    {
+      "id": "PLAN-005",
+      "kind": "implementation",
+      "objective": "Implement REQ-GM-ADJUDICATION-FORM-AUTH",
+      "requirements": [
+        "REQ-GM-ADJUDICATION-FORM-AUTH"
+      ],
+      "acceptance_criteria": [
+        "AC-GM-ADJUDICATION-FORM-RECORD"
+      ],
+      "allowed_paths": [
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/modules/session-state/domain/types.ts",
+        "src/modules/session-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/modules/session-state/domain/session-state.test.ts",
+        "src/modules/session-state/domain/session-state.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-004"
+      ]
+    },
+    {
+      "id": "PLAN-006",
+      "kind": "implementation",
+      "objective": "Implement REQ-GM-ADJUDICATION-FORM-REGRESSION",
+      "requirements": [
+        "REQ-GM-ADJUDICATION-FORM-REGRESSION"
+      ],
+      "acceptance_criteria": [
+        "AC-GM-ADJUDICATION-FORM-RECORD"
+      ],
+      "allowed_paths": [
+        "src/components/pages/encounter/encounter-spatial-position.tsx",
+        "src/components/pages/encounter/encounter-live-console.tsx",
+        "src/modules/session-state/domain/types.ts",
+        "src/modules/session-state/index.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.ts",
+        "src/modules/encounter-state/domain/types.ts",
+        "src/app/api/encounters/[encounterId]/events/route.ts",
+        "src/app/api/encounters/[encounterId]/events/route.test.ts",
+        "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+        "src/modules/session-state/domain/session-state.test.ts",
+        "src/modules/session-state/domain/session-state.ts",
+        "src/app/api/encounters/encounter-api.test.ts",
+        "src/app/api/encounters/encounter-api.ts",
+        "src/modules/encounter-state/application/encounter-event-policy.test.ts",
+        "src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "depends_on": [
+        "PLAN-005"
+      ]
+    },
+    {
+      "id": "PLAN-007",
+      "kind": "validation",
+      "objective": "Run the locked proof commands and enabled Project Policy gates",
+      "depends_on": [
+        "PLAN-006"
+      ],
+      "contract_proofs": [
+        "regression",
+        "behavior",
+        "affected"
+      ],
+      "project_gates": [
+        "test.complete",
+        "lint",
+        "typecheck",
+        "build"
+      ]
+    }
+  ]
+}

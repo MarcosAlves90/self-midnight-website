@@ -9,6 +9,7 @@ import {
 } from "@/modules/skill-resolution";
 import {
   SkillCheckDialog,
+  canUseSkillRoutine,
   parseSkillCheckDifficulty,
   presentSkillCheckOutcome,
 } from "./skill-check-dialog";
@@ -205,7 +206,7 @@ describe("SkillCheckDialog", () => {
     expect(markup).toContain("ainda pode fazer uma rolagem normal");
   });
 
-  it("explains Expertise's untrained exception without offering roll actions", () => {
+  it("requires context and GM approval for untrained Expertise", () => {
     const expertise: Skill = {
       ...skill,
       id: "ESPECIALIDADE-1",
@@ -223,13 +224,44 @@ describe("SkillCheckDialog", () => {
       />,
     );
 
+    expect(markup).toContain('name="skill-check-expertise-task-context"');
+    expect(markup).toContain(
+      "O mestre autoriza tentar esta tarefa sem treinamento",
+    );
+    expect(markup).toContain("CD 10–15");
+    expect(markup).toContain("Rolar perícia");
+    expect(markup).toContain('min="10"');
+    expect(markup).toContain('max="15"');
+    expect(markup).toContain('disabled=""');
     expect(markup).not.toContain("Testar como rotina");
-    expect(markup).not.toContain("Rolar perícia");
+    expect(markup).not.toContain("Usar Maestria em Perícia");
+    expect(markup).toMatch(
+      /<div class="grid gap-2" hidden="">[\s\S]*?name="skill-check-target-mode"[\s\S]*?Oposição passiva/,
+    );
+    expect(markup).toMatch(
+      /<div class="hidden" hidden="">[\s\S]*?Oponente passivo[\s\S]*?name="skill-check-opponent-label"/,
+    );
+    expect(markup).toMatch(
+      /<div class="rounded-md border border-border\/60 bg-muted\/20 p-3" hidden="">[\s\S]*?Teste sob pressão/,
+    );
     expect(markup).toContain(
       "Algumas tarefas básicas de Especialidade podem ser feitas sem treinamento",
     );
-    expect(markup).toContain(
-      "Este diálogo não tem contexto de tarefa para aplicar essa exceção.",
+  });
+
+  it("never enables routine or Skill Mastery for untrained Expertise", () => {
+    const eligibility = {
+      skillId: "ESPECIALIDADE-1",
+      canAttemptCheck: true,
+      underPressure: false,
+      taskNormallyAllowsRoutine: true,
+      masteredSkillIds: ["ESPECIALIDADE-1"],
+      untrainedExpertise: true,
+    } as Parameters<typeof canUseSkillRoutine>[0];
+
+    expect(canUseSkillRoutine(eligibility)).toBe(false);
+    expect(canUseSkillRoutine({ ...eligibility, underPressure: true })).toBe(
+      false,
     );
   });
 
@@ -350,6 +382,23 @@ describe("SkillCheckDialog", () => {
       margin: 6,
       degree: 2,
       explanation: "sucesso",
+    });
+  });
+
+  it("presents the task context from the adjudicated skill request", () => {
+    const outcome = resolvedOutcome("success");
+    if (outcome.kind !== "resolved")
+      throw new Error("expected a resolved check");
+    outcome.result.request = {
+      ...outcome.result.request,
+      expertiseUntrainedAdjudication: {
+        taskContext: "Identificar um fato científico comum",
+        gmApproved: true,
+      },
+    };
+
+    expect(presentSkillCheckOutcome(outcome)).toMatchObject({
+      taskContext: "Identificar um fato científico comum",
     });
   });
 

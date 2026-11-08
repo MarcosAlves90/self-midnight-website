@@ -1,0 +1,40 @@
+{"event":"gate_started","gate":"regression"}
+{"event":"command_finished","gate":"regression","status":"FAIL","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/skill-resolution/domain/resolve-character-skill.test.ts src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts src/components/pages/status/skills/skill-check-dialog.test.tsx --reporter=verbose"],"cwd":".","exit_code":1,"duration_ms":6134,"stdout_bytes":10584,"stderr_bytes":13849,"stdout_sha256":"f41d282c7aac6453fdfe69c56aaa29ba425e68a147932730bb43e594ec9aed83","stderr_sha256":"42ff6ac1e4ac39563a10172057e746c1c637649fc72457d3cae9b74d8eb07277","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"oracle_checked","gate":"regression","status":"PASS","oracle":"baseline_output_contains","oracle_index":0}
+{"event":"gate_finished","gate":"regression","status":"PASS"}
+{"event":"gate_started","gate":"regression"}
+{"event":"command_finished","gate":"regression","status":"PASS","argv":["sh","-c","npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/modules/skill-resolution/domain/resolve-character-skill.test.ts src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts src/components/pages/status/skills/skill-check-dialog.test.tsx --reporter=verbose"],"cwd":".","exit_code":0,"duration_ms":5379,"stdout_bytes":9617,"stderr_bytes":621,"stdout_sha256":"a40a605c4df5a2c44ab44d16b6b1902709237e9ff8055eb1d609ea1a0c023758","stderr_sha256":"e7fc210096a046a1a32ae19da4567e341f856d5b6d2b39d71103609ec9489796","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"regression","status":"PASS"}
+{"event":"gate_started","gate":"behavior"}
+{"event":"command_finished","gate":"behavior","status":"PASS","argv":["npm","test","--","src/modules/skill-resolution/domain/resolve-character-skill.test.ts","src/modules/skill-resolution/domain/resolve-character-fixed-skill.test.ts","src/modules/skill-resolution/domain/resolve-character-skill-mastery.test.ts","src/components/pages/status/skills/skill-check-dialog.test.tsx"],"cwd":".","exit_code":0,"duration_ms":909,"stdout_bytes":978,"stderr_bytes":344,"stdout_sha256":"fdfb146e39b92abbbc3c127f14ce0b1bb22434a51067ee54d4369a2b7d609e33","stderr_sha256":"4306a364f0da67b8eae3b026075d8b4f22cdaabbbcb10102f8db681d35b51d6e","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"behavior","status":"PASS"}
+{"event":"gate_started","gate":"affected"}
+{"event":"command_finished","gate":"affected","status":"PASS","argv":["npm","test"],"cwd":".","exit_code":0,"duration_ms":15735,"stdout_bytes":37149,"stderr_bytes":526,"stdout_sha256":"ad09f829409ccae16da07bd1ffad87cc06187710ca4d755be15e2e8f3c4c84c6","stderr_sha256":"093104b01590beb4275d07b4f5635ee1ce5a015181c2f26ca209832e238d0dcc","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"affected","status":"PASS"}
+{"event":"validation_configured","gate":"policy","validation_level":"standard","enabled_gates":["test.complete","lint","typecheck","build"],"disabled_gates":["coverage","smoke","compatibility","dependency","migration","security","platform"],"deferred_gates":[]}
+{"event":"gate_started","gate":"test.complete"}
+{"event":"command_finished","gate":"test.complete","status":"PASS","argv":["npm","test"],"cwd":".","exit_code":0,"duration_ms":15581,"stdout_bytes":37146,"stderr_bytes":526,"stdout_sha256":"4915a3eb44b36124bb40f515eb0d0bcae72e89bf1108262553553d2707de9358","stderr_sha256":"d17c8d6ef001ce5578da78a06d30c8046c3a925dcb65319e128f7d35744c2520","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"test.complete","status":"PASS"}
+{"event":"gate_started","gate":"coverage"}
+{"event":"gate_finished","gate":"coverage","status":"NOT_APPLICABLE","reason":"explicitly waived by the project owner for this development cycle"}
+{"event":"gate_started","gate":"lint"}
+{"event":"command_finished","gate":"lint","status":"PASS","argv":["npm","run","lint"],"cwd":".","exit_code":0,"duration_ms":10189,"stdout_bytes":79,"stderr_bytes":0,"stdout_sha256":"1eb4f5c7ac2f3994bf53a0462fbce3e1df87c1f4d43ae88550538b0e45136b61","stderr_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"lint","status":"PASS"}
+{"event":"gate_started","gate":"typecheck"}
+{"event":"command_finished","gate":"typecheck","status":"PASS","argv":["npm","run","type"],"cwd":".","exit_code":0,"duration_ms":5380,"stdout_bytes":49,"stderr_bytes":0,"stdout_sha256":"dc3b48708e5868ae4c88059196369f62632afd4aef6470d5203ef60c817f64d1","stderr_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"typecheck","status":"PASS"}
+{"event":"gate_started","gate":"build"}
+{"event":"command_finished","gate":"build","status":"PASS","argv":["npm","run","build"],"cwd":".","exit_code":0,"duration_ms":11394,"stdout_bytes":2205,"stderr_bytes":466,"stdout_sha256":"166b169cfeeaedfeb740a2b3d980b82e68ebe9a992c525b4fb533ee647e9962f","stderr_sha256":"3cd1e70b5653bbc5c88c8cf10fce08e1bbf8b3c01287803789617ffa9d27d465","stdout_truncated":false,"stderr_truncated":false,"environment_mode":"clean","environment_pass":["PATH","HOME","TMPDIR","TMP","TEMP","SystemRoot","COMSPEC","PATHEXT","USERPROFILE","LOCALAPPDATA"]}
+{"event":"gate_finished","gate":"build","status":"PASS"}
+{"event":"gate_started","gate":"smoke"}
+{"event":"gate_finished","gate":"smoke","status":"NOT_APPLICABLE","reason":"project has no explicit smoke-test command"}
+{"event":"gate_started","gate":"compatibility"}
+{"event":"gate_finished","gate":"compatibility","status":"NOT_APPLICABLE","reason":"project has no explicit compatibility validation command"}
+{"event":"gate_started","gate":"dependency"}
+{"event":"gate_finished","gate":"dependency","status":"NOT_APPLICABLE","reason":"explicitly waived by the project owner for this development cycle"}
+{"event":"gate_started","gate":"migration"}
+{"event":"gate_finished","gate":"migration","status":"NOT_APPLICABLE","reason":"project has no migration validation command"}
+{"event":"gate_started","gate":"security"}
+{"event":"gate_finished","gate":"security","status":"NOT_APPLICABLE","reason":"project has no explicit security validation command"}
+{"event":"gate_started","gate":"platform"}
+{"event":"gate_finished","gate":"platform","status":"NOT_APPLICABLE","reason":"project has no explicit platform validation command"}

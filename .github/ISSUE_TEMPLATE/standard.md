@@ -1,35 +1,35 @@
 ---
-name: Issue padrão
-about: Relate um bug ou proponha uma melhoria
+name: Standard issue
+about: Report a bug or propose an improvement
 ---
 
-<!-- Preencha os campos aplicáveis e remova as instruções entre comentários. -->
+<!-- Fill in the applicable fields and remove instructions between comments. -->
 
-## Tipo
+## Type
 - [ ] Bug
-- [ ] Funcionalidade ou melhoria
-- [ ] Documentação
-- [ ] Outro
+- [ ] Feature or improvement
+- [ ] Documentation
+- [ ] Other
 
-## Resumo
-<!-- Descreva em poucas frases o problema ou a proposta. -->
+## Summary
+<!-- Describe the problem or proposal in a few sentences. -->
 
-## Contexto
-<!-- Por que isso é necessário? -->
+## Context
+<!-- Why is this needed? -->
 
-## Resultado esperado
-<!-- O que deve acontecer quando a issue estiver resolvida? -->
+## Expected result
+<!-- What should happen when the issue is resolved? -->
 
-## Detalhes e reprodução
-<!-- Para bugs: passos para reproduzir e resultado atual. Para propostas: requisitos ou limitações relevantes. -->
+## Details and reproduction
+<!-- For bugs: steps to reproduce and current result. For proposals: relevant requirements or limitations. -->
 1.
 
-## Ambiente
-<!-- Navegador, dispositivo ou versão, quando aplicável. -->
+## Environment
+<!-- Browser, device, or version, when applicable. -->
 
-## Evidências
-<!-- Inclua mensagens de erro, logs ou capturas de tela, se houver. -->
+## Evidence
+<!-- Include error messages, logs, or screenshots, if available. -->
 
-## Critérios de aceitação
-<!-- Como confirmar que a solicitação foi atendida? -->
+## Acceptance criteria
+<!-- How to confirm the request has been fulfilled? -->
 - [ ]

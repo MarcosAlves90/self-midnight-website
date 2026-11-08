@@ -779,3 +779,53 @@ describe("alternate vehicle deployment authorization", () => {
     ).toThrow(/própria ficha/i);
   });
 });
+
+describe("GM skill adjudication authorization", () => {
+  it("allows the encounter administrator to adjudicate a skill check", () => {
+    const event = {
+      type: "gm-adjudicate-skill-check",
+      participantId: "user-1",
+      skillId: "ESPECIALIDADE",
+      specialization: "Direito",
+      taskContext: "jumping over a gap",
+      gmApproved: true,
+      resultSummary: "success",
+      gmDecision: "it worked",
+    } as unknown as EncounterEventCommand;
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "admin-1",
+        isAdministrator: true,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).not.toThrow();
+  });
+
+  it("rejects a non-administrator from adjudicating a skill check", () => {
+    const event = {
+      type: "gm-adjudicate-skill-check",
+      participantId: "user-1",
+      skillId: "ESPECIALIDADE",
+      specialization: "Direito",
+      taskContext: "jumping over a gap",
+      gmApproved: true,
+      resultSummary: "success",
+      gmDecision: "it worked",
+    } as unknown as EncounterEventCommand;
+
+    expect(() =>
+      assertEncounterEventAuthorized({
+        actorId: "user-1",
+        isAdministrator: false,
+        adminId: "admin-1",
+        participantUserIds: ["user-1", "user-2"],
+        state: activeState(),
+        event,
+      }),
+    ).toThrow(/administrador/i);
+  });
+});

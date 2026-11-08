@@ -554,3 +554,345 @@ describe("vehicle maneuver session resolution", () => {
     }
   });
 });
+
+describe("GM skill adjudication route", () => {
+  it("persists the administrator's session append for a GM skill adjudication", async () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+      },
+    }).state;
+    state = startEncounterStateWithInitiative(state, () => 10).state;
+    let session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+    const initial = {
+      adminId: "admin-1",
+      title: "Adjudicação",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 1,
+      createdAt: new Date("2026-09-29T12:00:00.000Z"),
+      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
+    };
+    adminFirestore.setStoredDocument(initial);
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+
+    const response = await POST(
+      new Request("http://localhost/api/encounters/encounter-1/events", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          event: {
+            type: "gm-adjudicate-skill-check",
+            participantId,
+            skillId: "ESPECIALIDADE",
+            specialization: "Direito",
+            taskContext: "Teste",
+            gmApproved: true,
+            resultSummary: "Sucesso marginal",
+            gmDecision: "Você escapa",
+          },
+        }),
+      }),
+      { params: Promise.resolve({ encounterId: "encounter-1" }) },
+    );
+    const body = await response.json();
+    const write = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+
+    expect(response.status).toBe(200);
+    expect(adminFirestore.runTransaction).toHaveBeenCalledOnce();
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+    expect(write.state).toEqual(initial.state);
+    expect(write.session).toEqual({
+      ...initial.session,
+      gmSkillAdjudications: [
+        {
+          type: "gm-adjudicate-skill-check",
+          participantId,
+          skillId: "ESPECIALIDADE",
+          specialization: "Direito",
+          taskContext: "Teste",
+          gmApproved: true,
+          resultSummary: "Sucesso marginal",
+          gmDecision: "Você escapa",
+        },
+      ],
+    });
+    expect(body.encounter.session.gmSkillAdjudications).toHaveLength(1);
+    expect(body.encounter.state).toEqual(initial.state);
+    expect(body.encounter.participantUserIds).toEqual(
+      initial.participantUserIds,
+    );
+  });
+
+  it("rejects a GM skill adjudication for a participant not in the encounter", async () => {
+    const participantId = "nonexistent";
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: "hero-1",
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+      },
+    }).state;
+    state = startEncounterStateWithInitiative(state, () => 10).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+    }).state;
+    adminFirestore.setStoredDocument({
+      adminId: "admin-1",
+      title: "Adjudicação",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 1,
+      createdAt: new Date("2026-09-29T12:00:00.000Z"),
+      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
+    });
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+
+    const response = await POST(
+      new Request("http://localhost/api/encounters/encounter-1/events", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          event: {
+            type: "gm-adjudicate-skill-check",
+            participantId,
+            skillId: "ESPECIALIDADE",
+            taskContext: "Teste",
+            resultSummary: "summary",
+            gmDecision: "decision",
+          },
+        }),
+      }),
+      { params: Promise.resolve({ encounterId: "encounter-1" }) },
+    );
+
+    expect(response.status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejects a GM skill adjudication for a participant removed from the encounter but still in session", async () => {
+    const removedParticipantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    const otherParticipantId = createCharacterEncounterParticipantId(
+      "owner-2",
+      "hero-2",
+    );
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: removedParticipantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+      },
+    }).state;
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: {
+        id: otherParticipantId,
+        userId: "owner-2",
+        characterId: "hero-2",
+        label: "Other",
+        initiative: 5,
+      },
+    }).state;
+    // Remove the participant from the encounter (but not from session)
+    state = applyEncounterEvent(state, {
+      type: "remove-participant",
+      participantId: removedParticipantId,
+    }).state;
+    state = startEncounterStateWithInitiative(state, () => 10).state;
+    // Session still has the participant registered
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: removedParticipantId,
+      kind: "character",
+    }).state;
+    adminFirestore.setStoredDocument({
+      adminId: "admin-1",
+      title: "Adjudicação",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 1,
+      createdAt: new Date("2026-09-29T12:00:00.000Z"),
+      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
+    });
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+
+    const response = await POST(
+      new Request("http://localhost/api/encounters/encounter-1/events", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          event: {
+            type: "gm-adjudicate-skill-check",
+            participantId: removedParticipantId,
+            skillId: "ESPECIALIDADE",
+            taskContext: "Teste",
+            resultSummary: "summary",
+            gmDecision: "decision",
+          },
+        }),
+      }),
+      { params: Promise.resolve({ encounterId: "encounter-1" }) },
+    );
+
+    expect(response.status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-administrator GM skill adjudication without mutating the encounter", async () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+      },
+    }).state;
+    state = startEncounterStateWithInitiative(state, () => 10).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+    adminFirestore.setStoredDocument({
+      adminId: "admin-1",
+      title: "Adjudicação",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 1,
+      createdAt: new Date("2026-09-29T12:00:00.000Z"),
+      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/encounters/encounter-1/events", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer owner-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          event: {
+            type: "gm-adjudicate-skill-check",
+            participantId,
+            skillId: "ESPECIALIDADE",
+            specialization: "Direito",
+            taskContext: "Teste",
+            gmApproved: true,
+            resultSummary: "summary",
+            gmDecision: "decision",
+          },
+        }),
+      }),
+      { params: Promise.resolve({ encounterId: "encounter-1" }) },
+    );
+
+    expect(response.status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejects GM skill adjudication with prototype-pollution participantId", async () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+      },
+    }).state;
+    state = startEncounterStateWithInitiative(state, () => 10).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+    adminFirestore.setStoredDocument({
+      adminId: "admin-1",
+      title: "Adjudicação",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 1,
+      createdAt: new Date("2026-09-29T12:00:00.000Z"),
+      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
+    });
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+
+    const response = await POST(
+      new Request("http://localhost/api/encounters/encounter-1/events", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          event: {
+            type: "gm-adjudicate-skill-check",
+            participantId: "constructor",
+            skillId: "ESPECIALIDADE",
+            taskContext: "Teste",
+            resultSummary: "summary",
+            gmDecision: "decision",
+          },
+        }),
+      }),
+      { params: Promise.resolve({ encounterId: "encounter-1" }) },
+    );
+
+    expect(response.status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+  });
+});

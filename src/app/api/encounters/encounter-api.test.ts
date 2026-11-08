@@ -1148,3 +1148,72 @@ describe("alternate vehicle event parsing", () => {
     ).toThrow(/ativo/i);
   });
 });
+
+describe("GM skill adjudication parsing", () => {
+  it("accepts a full GM skill adjudication and preserves texts", () => {
+    const payload = {
+      type: "gm-adjudicate-skill-check",
+      participantId: "hero-1",
+      skillId: "ESPECIALIDADE",
+      specialization: "Direito",
+      taskContext: "Fugindo da cena",
+      gmApproved: true,
+      resultSummary: "Sucesso marginal",
+      gmDecision: "Você escapa",
+    };
+    const result = parseEncounterEvent({
+      event: payload,
+    });
+    expect(result).toEqual(payload);
+  });
+
+  it("rejects skill ids that are not members of INITIAL_SKILLS", () => {
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "gm-adjudicate-skill-check",
+          participantId: "hero-1",
+          skillId: "unknown-skill",
+          taskContext: "context",
+          resultSummary: "summary",
+          gmDecision: "decision",
+        },
+      }),
+    ).toThrow(/perícia/i);
+  });
+
+  it("rejects unknown and extra fields", () => {
+    const basePayload = {
+      type: "gm-adjudicate-skill-check",
+      participantId: "hero-1",
+      skillId: "ACRO",
+      taskContext: "context",
+      resultSummary: "summary",
+      gmDecision: "decision",
+    };
+    expect(() =>
+      parseEncounterEvent({
+        event: { ...basePayload, roll: 15 },
+      }),
+    ).toThrow(/campos inválidos/i);
+    expect(() =>
+      parseEncounterEvent({
+        event: { ...basePayload, attitude: "hostile" },
+      }),
+    ).toThrow(/campos inválidos/i);
+  });
+
+  it("rejects required fields ausentes", () => {
+    expect(() =>
+      parseEncounterEvent({
+        event: {
+          type: "gm-adjudicate-skill-check",
+          participantId: "hero-1",
+          skillId: "ACRO",
+          resultSummary: "summary",
+          gmDecision: "decision",
+        },
+      }),
+    ).toThrow(/taskContext/i);
+  });
+});

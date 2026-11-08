@@ -34,6 +34,41 @@ const request: CharacterSkillCheckRequest = {
   modifiers: [{ label: "Cobertura de arquivos", value: 2 }],
 };
 
+type UntrainedExpertiseCheckRequest = CharacterSkillCheckRequest & {
+  targetMode: "difficulty" | "passive-opposition";
+  expertiseUntrainedAdjudication: {
+    taskContext: string;
+    gmApproved: boolean;
+  };
+};
+
+function untrainedExpertiseRequest(
+  overrides: Partial<UntrainedExpertiseCheckRequest> = {},
+): UntrainedExpertiseCheckRequest {
+  return {
+    ...request,
+    skillId: "ESPECIALIDADE-1",
+    skills: [
+      {
+        id: "ESPECIALIDADE-1",
+        parentId: "ESPECIALIDADE",
+        specialization: "Ciência",
+        name: "Especialidade: Ciência",
+        attribute: "INT",
+        value: 0,
+        onlyTrained: true,
+      },
+    ],
+    targetMode: "difficulty",
+    target: { label: "CD 12", value: 12, kind: "cd" },
+    expertiseUntrainedAdjudication: {
+      taskContext: "Identificar um fato científico comum",
+      gmApproved: true,
+    },
+    ...overrides,
+  };
+}
+
 describe("resolveCharacterSkillCheck", () => {
   it("projects named modifiers in a stable order", () => {
     expect(
@@ -98,6 +133,111 @@ describe("resolveCharacterSkillCheck", () => {
         roller,
       ),
     ).toThrow("skill requires training");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it.each([10, 15])(
+    "GM-approved untrained Expertise check preserves specialization and task context at DC %i",
+    (dc) => {
+      const expertiseRequest = untrainedExpertiseRequest({
+        target: { label: `CD ${dc}`, value: dc, kind: "cd" },
+      });
+      const roller = vi.fn(() => 10);
+      const outcome = resolveCharacterSkillCheckOutcome(
+        expertiseRequest,
+        roller,
+      );
+
+      expect(outcome.kind).toBe("resolved");
+      if (outcome.kind !== "resolved")
+        throw new Error("expected a resolved check");
+      expect(outcome.result.request.skills[0]).toMatchObject({
+        parentId: "ESPECIALIDADE",
+        specialization: "Ciência",
+      });
+      expect(outcome.result.request.expertiseUntrainedAdjudication).toEqual(
+        expertiseRequest.expertiseUntrainedAdjudication,
+      );
+      expect(outcome.result.request.targetMode).toBe("difficulty");
+      expect(roller).toHaveBeenCalledTimes(1);
+
+      expect(
+        resolveCharacterSkillCheck(expertiseRequest, () => 10).request
+          .expertiseUntrainedAdjudication,
+      ).toEqual(expertiseRequest.expertiseUntrainedAdjudication);
+    },
+  );
+
+  it("rejects untrained Expertise without approval or task context before rolling", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveCharacterSkillCheckOutcome(
+        untrainedExpertiseRequest({
+          expertiseUntrainedAdjudication: {
+            taskContext: " ",
+            gmApproved: true,
+          },
+        }),
+        roller,
+      ),
+    ).toThrow("task context");
+    expect(() =>
+      resolveCharacterSkillCheckOutcome(
+        untrainedExpertiseRequest({
+          expertiseUntrainedAdjudication: {
+            taskContext: "Identificar um fato científico comum",
+            gmApproved: false,
+          },
+        }),
+        roller,
+      ),
+    ).toThrow("GM approval");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it.each([9, 16])("rejects untrained Expertise at DC %i", (dc) => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveCharacterSkillCheckOutcome(
+        untrainedExpertiseRequest({
+          target: { label: `CD ${dc}`, value: dc, kind: "cd" },
+        }),
+        roller,
+      ),
+    ).toThrow("DC from 10 to 15");
+    expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("rejects the untrained Expertise adjudication for unrelated skills or targets", () => {
+    const roller = vi.fn(() => 10);
+
+    expect(() =>
+      resolveCharacterSkillCheckOutcome(
+        untrainedExpertiseRequest({
+          skillId: request.skillId,
+          skills: request.skills,
+        }),
+        roller,
+      ),
+    ).toThrow("only valid for an untrained Expertise specialization");
+    expect(() =>
+      resolveCharacterSkillCheckOutcome(
+        untrainedExpertiseRequest({ targetMode: "passive-opposition" }),
+        roller,
+      ),
+    ).toThrow("difficulty target");
+    expect(() =>
+      resolveCharacterSkillCheckOutcome(
+        untrainedExpertiseRequest({
+          skills: [
+            { ...untrainedExpertiseRequest().skills[0], specialization: " " },
+          ],
+        }),
+        roller,
+      ),
+    ).toThrow("only valid for an untrained Expertise specialization");
     expect(roller).not.toHaveBeenCalled();
   });
 

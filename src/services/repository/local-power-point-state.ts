@@ -139,6 +139,7 @@ export async function withLocalPowerPointGrantLock<T>(
     return navigator.locks.request(LOCAL_POWER_POINT_GRANT_LOCK, operation);
   }
 
+  // Fallback em memória: suficiente para SSR e ambientes sem Web Locks
   const previous = localPowerPointGrantLock;
   let release!: () => void;
   localPowerPointGrantLock = new Promise<void>((resolve) => {

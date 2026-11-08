@@ -56,6 +56,7 @@ export type EncounterActionPanel =
   | "hero-point-recovery"
   | "complication"
   | "hero-point-grant"
+  | "gm-adjudication"
   | "nullify"
   | "nullify-area"
   | "nullify-simultaneous"
@@ -75,6 +76,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   "hero-point-recovery": "Recuperação com Hero Point",
   complication: "Complicação / lesão duradoura",
   "hero-point-grant": "Concessão de Hero Point",
+  "gm-adjudication": "Adjudicação GM",
   nullify: "Nulificar",
   "nullify-area": "Nulificar em Área",
   "nullify-simultaneous": "Nulificar Simultâneo",
@@ -310,6 +312,7 @@ function createTokenActions(
   allowComplication = false,
   allowVehicleMove = false,
   allowHeroPointRecovery = false,
+  allowGmAdjudication = false,
 ): CardAction[] {
   const nullifyActions: CardAction[] = [
     {
@@ -414,6 +417,17 @@ function createTokenActions(
           } satisfies CardAction,
         ]
       : []),
+    ...(allowGmAdjudication
+      ? [
+          {
+            id: "gm-adjudication",
+            label: ENCOUNTER_ACTION_PANEL_LABELS["gm-adjudication"],
+            icon: AlertTriangle,
+            onSelect: () => onOpenAction("gm-adjudication"),
+            separatorBefore: true,
+          } satisfies CardAction,
+        ]
+      : []),
     {
       id: "affliction",
       label: ENCOUNTER_ACTION_PANEL_LABELS.affliction,
@@ -458,6 +472,7 @@ function EncounterToken({
   allowComplication,
   allowVehicleMove,
   allowHeroPointRecovery,
+  allowGmAdjudication,
   passengerCarrierLabel,
 }: {
   participant: EncounterParticipant;
@@ -473,6 +488,7 @@ function EncounterToken({
   allowComplication: boolean;
   allowVehicleMove: boolean;
   allowHeroPointRecovery: boolean;
+  allowGmAdjudication: boolean;
   passengerCarrierLabel?: string;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
@@ -491,6 +507,7 @@ function EncounterToken({
         allowComplication,
         allowVehicleMove,
         allowHeroPointRecovery,
+        allowGmAdjudication,
       )}
       modal={false}
     >
@@ -571,6 +588,7 @@ function EncounterToken({
               allowComplication,
               allowVehicleMove,
               allowHeroPointRecovery,
+              allowGmAdjudication,
             )}
             isBusy={isApplying}
           />
@@ -1169,6 +1187,7 @@ export function EncounterSpatialPosition({
       canDrag: isAdministrator,
       allowNaturalDamageRecovery: isAdministrator,
       allowComplication: isAdministrator,
+      allowGmAdjudication: isAdministrator,
       allowHeroPointRecovery,
       allowVehicleMove: canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,

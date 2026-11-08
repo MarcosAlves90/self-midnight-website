@@ -1,0 +1,17 @@
+# Changelog
+
+All relevant changes to this project are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- Allows normal untrained Expertise checks without training, using only task context and explicit GM approval, limited to DC 10–15.
+- Records the approved context alongside the skill check result.
+
+### Changed
+
+- Blocks routine tests, Skill Mastery, and passive opposition for this exception.
+- Prevents Expertise dialog content from being cut off on short screens.
+- Translated the README, CHANGELOG, and issue template into English and added the English-only documentation rule in CONTRIBUTING.md.

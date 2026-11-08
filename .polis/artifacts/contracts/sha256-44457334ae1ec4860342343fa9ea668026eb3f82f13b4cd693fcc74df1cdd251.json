@@ -1,0 +1,317 @@
+{
+  "schema_version": 6,
+  "kind": "behavior_preserving",
+  "scope": {
+    "allowed_paths": [
+      ".polis/artifacts/contracts/sha256-00840f4c83e0a4e5c8a152ddc934de5a6f7d47615b6f7e43471ea8be366561c3.json",
+      ".polis/artifacts/contracts/sha256-0aef5451b143c1eb795bd3323742ded9a4aacf9d68225a911ca0225188120141.json",
+      ".polis/artifacts/contracts/sha256-1b9f193208124ae3fe889c00b7012e81763f25a7a9510a452c46e243cb58e2a1.json",
+      ".polis/artifacts/contracts/sha256-1d2fe882da91f7e7857500446b3c768322c35450ca3dc134e22fec5767b1118b.json",
+      ".polis/artifacts/contracts/sha256-2474e16cac5066b53ef270e6f00aeb98718d137008ca2e8795a887c422355b9d.json",
+      ".polis/artifacts/contracts/sha256-2a6a0d6b0eeaaf4713d3479208d40fa4a828ff3600bb78a2909579d3ebe7b029.json",
+      ".polis/artifacts/contracts/sha256-312c4b41096bb059a445b7a8539debc1ae3630c41203da28038870f5e3f6bbb1.json",
+      ".polis/artifacts/contracts/sha256-5d6c7ed25d75c64f34f58a017c73ca4ab96d149512deb38c55b78498285993bc.json",
+      ".polis/artifacts/contracts/sha256-688dfb780f841275b1afbe2652a13eeafd2b0085f91e6b74f86879cbd17bb383.json",
+      ".polis/artifacts/contracts/sha256-74d49e99606c587dfd8114a7ff865a9d1890494838072cbc46ffba0dc12f3ad4.json",
+      ".polis/artifacts/contracts/sha256-811c2586b101fe6d1b1e4646e413d453611c1ef6bb2c95d3a8a5d30149668418.json",
+      ".polis/artifacts/contracts/sha256-8df1ff17a6eecd0021263358ed0e863212cb22558255c07ef3a17c51ab00f362.json",
+      ".polis/artifacts/contracts/sha256-8ecdf3d3bb83b9f38064128e07784df02c8bdd52beb0ae011a5072b86c214c85.json",
+      ".polis/artifacts/contracts/sha256-9285251400f3303f79521147b982861e83c0e0c1af05e448ec4f58b9dc1cfb72.json",
+      ".polis/artifacts/contracts/sha256-b723d922959100bf333bcb081973a9d8d8e073fe08dba089cf5e6ec71acf9123.json",
+      ".polis/artifacts/contracts/sha256-d80bee69f5f710b05e928e1991191df2530d9408a3dc6ce471a7fe7260d26164.json",
+      ".polis/artifacts/contracts/sha256-ed2c39172202669af8f624445908376801e92abc8594ac9007a67c0a66d4e5c7.json",
+      ".polis/artifacts/contracts/sha256-f482b56de90a2625f788e7ba2d688b9e93cd5eb913d5213ae917e52900b1216f.json",
+      ".polis/artifacts/contracts/sha256-ff9cc908d04a486a95287ee14b1916e97b9cb016dc157d029c1f22086aa60b6d.json",
+      ".polis/artifacts/proofs/sha256-01af3ee2e42f64152057be3f807a43a4163aee85c596ff827118da97025e4b30.patch",
+      ".polis/artifacts/proofs/sha256-0436c8f0ebcee5f063e9196fef8052a107e3368642b8a3fc2395a3eebf39b873.patch",
+      ".polis/artifacts/proofs/sha256-0889ad065f8de8dcc46746d186ccbb8f88f86e3c4d5f3f1ac7a9d908ffadc53a.patch",
+      ".polis/artifacts/proofs/sha256-0f397a04f9fdd06ea9bd2ce0a50bb48cd197dbde6cddc9620ee140e6ed2766a7.patch",
+      ".polis/artifacts/proofs/sha256-1911288d50371a00909497525fa4925aaa0abf32a2b3709faad36667acfa5dc5.patch",
+      ".polis/artifacts/proofs/sha256-28dd998e6d2ce2e9a31cc5c67a033c170f7c74afb8d7492435a8ed5ddf3fb6b1.patch",
+      ".polis/artifacts/proofs/sha256-2a07f22ab4b8b514f6411ebe717af4510a5b31a9c83a0d8f6dbd9cd1e4f509c0.patch",
+      ".polis/artifacts/proofs/sha256-2edc9a116aa56693392f0b1e5fc36f94fc50d6fd6c77b8b5e2d6ed8da1655530.patch",
+      ".polis/artifacts/proofs/sha256-3c39002f8c60f79fab812bb25daf2613ccefe117d2766729d5f6949d51b19843.patch",
+      ".polis/artifacts/proofs/sha256-413e8b1802a18776f5b8fefa0472a21534a5b2397b9cc07aa9cfe8ea75989c1d.patch",
+      ".polis/artifacts/proofs/sha256-4186285871252cb87fe4325ae1a70220ab6911b965db7feaa9eba7dfd800ad65.patch",
+      ".polis/artifacts/proofs/sha256-4e64f46f5216cd7bb7663bc0c171fd8d40f77d41ad181703e61b25b85717dfa9.patch",
+      ".polis/artifacts/proofs/sha256-64d10d45ee9cc69349a9c1ba524d2c86feabb8cf4e57a9723a258d5ba0e453d5.patch",
+      ".polis/artifacts/proofs/sha256-9fe3bc2b93e30fba4ff0e10a694a3acd24843379fe25ef1f11a9dd5279ab265a.patch",
+      ".polis/artifacts/proofs/sha256-bba1a34a908020fa012763bd5f86650963b6d06cb2c7bc4a2467ebff197261bf.patch",
+      ".polis/artifacts/proofs/sha256-c6f562d430b9d5822330f5e7f49a55598c5f68575a18aaa647e6c3087563bdbf.patch",
+      ".polis/artifacts/proofs/sha256-ce4a3d4bdf916f5adda9bcef162c4ea6f413b7ec2e3fe7c8bfd3915cdfc54e32.patch",
+      ".polis/artifacts/proofs/sha256-d4f0048ccd43d655a638cf6b2e5632bcd95847d6215ca229cefb0aef0e86441e.patch",
+      ".polis/artifacts/proofs/sha256-d580b1174ac701dc6a28da97d3579a5814ddd1425412acc61eb5c46e9a009b2f.patch",
+      ".polis/artifacts/proofs/sha256-e44239152951b36efffbffaf753f9f76b3a045f9159b9822a9e3ba7e9d9f0ed8.patch",
+      "firebase/firebase.json",
+      "firebase/firestore.rules",
+      "firebase/firestore.rules.test.ts",
+      "firebase/run-firestore-rules-tests.mjs",
+      "package-lock.json",
+      "package.json",
+      "src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts",
+      "src/app/api/campaigns/[campaignId]/power-point-grants/route.ts",
+      "src/app/api/campaigns/[campaignId]/route.ts",
+      "src/app/api/campaigns/campaign-api.test.ts",
+      "src/app/api/campaigns/campaign-api.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.ts",
+      "src/app/api/encounters/[encounterId]/encounter-route-support.ts",
+      "src/app/api/encounters/[encounterId]/hero-point-grants/route.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/encounter-api.ts",
+      "src/components/pages/campaign/campaign-management-page.test.tsx",
+      "src/components/pages/campaign/campaign-management-page.tsx",
+      "src/components/pages/encounter/encounter-complication-action.test.tsx",
+      "src/components/pages/encounter/encounter-complication-action.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-page.test.tsx",
+      "src/components/pages/encounter/encounter-page.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/contexts/CharacterSheetContext.tsx",
+      "src/lib/mappers/character-mapper.test.ts",
+      "src/lib/mappers/character-mapper.ts",
+      "src/lib/types/character.ts",
+      "src/modules/campaigns/domain/types.ts",
+      "src/modules/campaigns/index.ts",
+      "src/modules/character-build/domain/economy.test.ts",
+      "src/modules/character-build/domain/economy.ts",
+      "src/modules/character-build/domain/types.ts",
+      "src/modules/character-build/domain/validation.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.ts",
+      "src/modules/encounter-session-state/index.ts",
+      "src/modules/hero-point-uses/index.test.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/modules/session-state/domain/session-state.ts",
+      "src/modules/session-state/domain/types.ts",
+      "src/services/repository/campaign-repo.ts",
+      "src/services/repository/character-repo.test.ts",
+      "src/services/repository/character-repo.ts",
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/firebase-campaign-repo.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/lazy-campaign-repo.ts",
+      "src/services/repository/lazy-encounter-repo.ts",
+      "src/services/repository/local-campaign-repo.power-point-grants.test.ts",
+      "src/services/repository/local-campaign-repo.ts",
+      "src/services/repository/local-character-repo.test.ts",
+      "src/services/repository/local-character-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-power-point-state.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "firebase/firestore.rules.test.ts",
+      "src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts",
+      "src/app/api/campaigns/campaign-api.test.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/components/pages/campaign/campaign-management-page.test.tsx",
+      "src/components/pages/encounter/encounter-complication-action.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-page.test.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/lib/mappers/character-mapper.test.ts",
+      "src/modules/character-build/domain/economy.test.ts",
+      "src/modules/encounter-session-state/application/record-encounter-complication.test.ts",
+      "src/modules/hero-point-uses/index.test.ts",
+      "src/modules/session-state/domain/session-state.test.ts",
+      "src/services/repository/character-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/services/repository/local-campaign-repo.power-point-grants.test.ts",
+      "src/services/repository/local-character-repo.test.ts",
+      "src/services/repository/local-encounter-repo.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Merge origin/main at 660abbc34f367e5150896e8c2b012e2201be0a25 into release/general at e0bc8d63e6d01ef65ede6dc13c66d8d0330f0dc2 using a normal merge, preserving both histories and already-implemented behavior, with only minimum conflict reconciliation.",
+    "requirements": [
+      {
+        "id": "REQ-001",
+        "statement": "The merge target must have the locked release/general baseline e0bc8d63e6d01ef65ede6dc13c66d8d0330f0dc2 and origin/main commit 660abbc34f367e5150896e8c2b012e2201be0a25 as parents; do not rebase, squash, force-push, or modify main."
+      },
+      {
+        "id": "REQ-002",
+        "statement": "Resolve the three content conflicts by retaining the current GM skill-adjudication record/event behavior and all upstream campaign Power Point, Hero Point, and encounter-complication behavior; do not drop either side’s event/state/UI or tests."
+      },
+      {
+        "id": "REQ-003",
+        "statement": "The merged tree must include the complete incoming main diff only within the enumerated scope, with no conflict markers and no unrelated product behavior changes."
+      },
+      {
+        "id": "REQ-004",
+        "statement": "Run all 20 incoming changed test files and the enabled full test, lint, typecheck, and build gates on the merged target."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-001",
+        "statement": "The final merge commit has the original release/general HEAD and specified origin/main commit as its two parents; branch history was not rewritten.",
+        "requirements": [
+          "REQ-001"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-002",
+        "statement": "The tests for session state, encounter API, and both conflicted UI paths pass, preserving behavior from both source branches.",
+        "requirements": [
+          "REQ-002",
+          "REQ-004"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-003",
+        "statement": "All incoming main paths are included in the in-scope merge tree; no conflict markers or out-of-scope changes remain, and enabled policy gates pass.",
+        "requirements": [
+          "REQ-003",
+          "REQ-004"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-001",
+        "statement": "Both source branch tips and all their existing commits remain reachable after integration."
+      },
+      {
+        "id": "INV-002",
+        "statement": "No force push, rebase, squash, or main-branch mutation occurs."
+      },
+      {
+        "id": "INV-003",
+        "statement": "The release/general GM adjudication remains append-only and admin-authorized; upstream event/state semantics are preserved."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-001",
+        "statement": "Any loss of GM adjudication or upstream Power Point/Hero Point/complication behavior, tests, UI, or persisted state."
+      },
+      {
+        "id": "FORBID-002",
+        "statement": "Unresolved conflict markers, unrelated source edits, rewritten branch history, or a push before validation passes."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-001",
+        "statement": "Clean release/general baseline e0bc8d63e6d01ef65ede6dc13c66d8d0330f0dc2 and fetched origin/main commit 660abbc34f367e5150896e8c2b012e2201be0a25."
+      },
+      {
+        "id": "IN-002",
+        "statement": "The 99 incoming file paths and 20 incoming test paths enumerated in the locked scope."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-001",
+        "statement": "A validated normal merge commit on release/general containing both branch tips."
+      },
+      {
+        "id": "OUT-002",
+        "statement": "Remote release/general updated to the validated merge commit after local verification."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-001",
+        "statement": "If conflict reconciliation is ambiguous or any characterization/test/lint/typecheck/build gate fails, do not push; preserve local evidence and report the exact blocker."
+      },
+      {
+        "id": "FAIL-002",
+        "statement": "Do not broaden the merge resolution to unrelated code or close issues as part of synchronization."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "e0bc8d63e6d01ef65ede6dc13c66d8d0330f0dc2",
+    "base_tree": "023aaaf08694b9a421ca562324c353e84a7d8c99",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "ef53ab5a349bbee34224bed25fbcce459999032dbbdbb62ffbc5b042ff097cd3"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/modules/session-state/domain/session-state.test.ts src/app/api/encounters/encounter-api.test.ts src/components/pages/encounter/encounter-spatial-position.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1800,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- firebase/firestore.rules.test.ts 'src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts' src/app/api/campaigns/campaign-api.test.ts 'src/app/api/encounters/[encounterId]/complications/route.test.ts' src/app/api/encounters/encounter-api.test.ts src/components/pages/campaign/campaign-management-page.test.tsx src/components/pages/encounter/encounter-complication-action.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx src/components/pages/encounter/encounter-page.test.tsx src/components/pages/encounter/encounter-spatial-position.test.tsx src/lib/mappers/character-mapper.test.ts src/modules/character-build/domain/economy.test.ts src/modules/encounter-session-state/application/record-encounter-complication.test.ts src/modules/hero-point-uses/index.test.ts src/modules/session-state/domain/session-state.test.ts src/services/repository/character-repo.test.ts src/services/repository/firebase-encounter-repo.test.ts src/services/repository/local-campaign-repo.power-point-grants.test.ts src/services/repository/local-character-repo.test.ts src/services/repository/local-encounter-repo.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1800,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "green_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/modules/session-state/domain/session-state.test.ts src/app/api/encounters/encounter-api.test.ts src/components/pages/encounter/encounter-spatial-position.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}

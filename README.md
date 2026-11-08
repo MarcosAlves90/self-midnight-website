@@ -1,48 +1,48 @@
-# MidNight Blue — The Mental World (Ano 1)
+# MidNight Blue — The Mental World (Year 1)
 
-Sistema web de RPG para campanhas de **The Mental World**, com foco em gestão de personagens, dados persistidos na nuvem e experiência imersiva. O app combina **Next.js App Router**, **Firebase** e **Cloudinary** para oferecer fluxos modernos de autenticação, armazenamento e mídia.
+Web RPG system for **The Mental World** campaigns, focused on character management, cloud-persisted data, and an immersive experience. The app combines **Next.js App Router**, **Firebase**, and **Cloudinary** to offer modern flows for authentication, storage, and media.
 
-## Visão geral
+## Overview
 
-O projeto oferece um hub digital para campanhas do universo *MidNight Blue*, incluindo páginas de acesso (login/cadastro), dashboard e módulos de jogo (fichas, status, galeria, loja e notas). A persistência dos dados é feita via Firestore, com uploads de imagens no Cloudinary.
+The project offers a digital hub for campaigns in the *MidNight Blue* universe, including access pages (login/signup), dashboard, and game modules (character sheets, status, gallery, shop, and notes). Data persistence is handled via Firestore, with image uploads stored in Cloudinary.
 
-## Principais recursos
+## Key Features
 
-- Autenticação com Firebase (client-side)
-- Persistência de dados com Firestore
-- Upload e gerenciamento de imagens via Cloudinary
-- Dashboard com módulos de campanha e status
-- UI moderna com Radix UI + Tailwind CSS
+- Firebase authentication (client-side)
+- Data persistence with Firestore
+- Image upload and management via Cloudinary
+- Dashboard with campaign and status modules
+- Modern UI with Radix UI + Tailwind CSS
 
 ## Stack
 
 - **Next.js 16** (App Router) + **React 19**
 - **TypeScript**
 - **Tailwind CSS 4** + **Radix UI**
-- **Firebase** (Auth/Firestore) + **Firebase Admin** (opcional)
-- **Cloudinary** (uploads e URLs de mídia)
-- **ESLint**, **Prettier** e **Knip**
+- **Firebase** (Auth/Firestore) + **Firebase Admin** (optional)
+- **Cloudinary** (uploads and media URLs)
+- **ESLint**, **Prettier**, and **Knip**
 
-## Estrutura de pastas (resumo)
+## Folder Structure (summary)
 
-- `src/app`: rotas e páginas (App Router)
-- `src/components`: UI e páginas reutilizáveis
-- `src/contexts`: providers e estado global
-- `src/hooks`: hooks customizados de domínio
-- `src/services`: serviços e repositórios
-- `src/lib`: integrações (Firebase, Cloudinary, utils)
-- `src/scripts`: scripts utilitários (Admin)
-- `firebase`: configurações do Firebase (rules, indexes, hosting)
+- `src/app`: routes and pages (App Router)
+- `src/components`: reusable UI and pages
+- `src/contexts`: providers and global state
+- `src/hooks`: custom domain hooks
+- `src/services`: services and repositories
+- `src/lib`: integrations (Firebase, Cloudinary, utils)
+- `src/scripts`: utility scripts (Admin)
+- `firebase`: Firebase configuration (rules, indexes, hosting)
 
-## Requisitos
+## Requirements
 
 - Node.js LTS
-- Conta no Firebase (projeto configurado)
-- Conta no Cloudinary (para uploads de imagem)
+- Firebase account (configured project)
+- Cloudinary account (for image uploads)
 
-## Configuração de ambiente
+## Environment Setup
 
-Crie um arquivo `.env.local` (veja o modelo em `.env.local.example`) e preencha as variáveis:
+Create a `.env.local` file (see the template in `.env.local.example`) and fill in the variables:
 
 ```env
 # Firebase (Client SDK)
@@ -67,38 +67,38 @@ CLOUDINARY_API_SECRET=
 CLOUDINARY_UPLOAD_PRESET=
 ```
 
-> Dica: use `NEXT_PUBLIC_` apenas para variáveis que podem ficar públicas no navegador.
+> Tip: only use `NEXT_PUBLIC_` for variables that can be exposed publicly in the browser.
 
-## Como rodar
+## How to Run
 
 ```bash
 npm install
 npm run dev
 ```
 
-Abra `http://localhost:3000` no navegador.
+Open `http://localhost:3000` in your browser.
 
-## Scripts úteis
+## Useful Scripts
 
-- `npm run dev` — servidor de desenvolvimento (Turbopack)
-- `npm run build` — build de produção
-- `npm run start` — executar build de produção
-- `npm run lint` — lint (TypeScript/ESLint)
-- `npm run format` — formatação com Prettier
-- `npm run knip` — análise de dependências/arquivos não usados
+- `npm run dev` — development server (Turbopack)
+- `npm run build` — production build
+- `npm run start` — run production build
+- `npm run lint` — linting (TypeScript/ESLint)
+- `npm run format` — formatting with Prettier
+- `npm run knip` — unused dependency/file analysis
 
-## Script de administração (Firebase Admin)
+## Administration Script (Firebase Admin)
 
-Para promover um usuário a administrador, use o script:
+To promote a user to administrator, use the script:
 
 ```bash
 npx tsx src/scripts/set-admin.ts <UID_DO_USUARIO>
 ```
 
-O script exige as variáveis `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL` e `FIREBASE_PROJECT_ID` configuradas.
+The script requires the variables `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PROJECT_ID` to be configured.
 
-## Observações
+## Notes
 
-- O Firebase Admin é opcional e só é inicializado quando as variáveis estiverem presentes.
-- O Cloudinary é necessário para uploads de avatar e imagens de personagens.
-- As configurações do Firebase CLI ficam em `firebase/` (execute o `firebase` a partir dessa pasta).
+- Firebase Admin is optional and is only initialized when the variables are present.
+- Cloudinary is required for avatar and character image uploads.
+- Firebase CLI settings are located in `firebase/` (run `firebase` from that folder).

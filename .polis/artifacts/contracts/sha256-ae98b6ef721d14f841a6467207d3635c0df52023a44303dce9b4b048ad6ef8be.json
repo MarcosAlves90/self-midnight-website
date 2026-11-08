@@ -1,0 +1,257 @@
+{
+  "schema_version": 6,
+  "kind": "behavior_preserving",
+  "scope": {
+    "allowed_paths": [
+      "README.md",
+      "CHANGELOG.md",
+      ".github/ISSUE_TEMPLATE/standard.md",
+      "CONTRIBUTING.md"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "README.md",
+      "CHANGELOG.md",
+      ".github/ISSUE_TEMPLATE/standard.md",
+      "CONTRIBUTING.md"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Translate Portuguese natural-language prose to English in the four main public-facing documentation files, add a CONTRIBUTING.md declaring an English-only rule scoped to those docs (explicitly excluding .polis/, docs/superpowers/, and internal development docs), and preserve all identifiers, citations, links/link targets, code blocks, Markdown structure, and YAML frontmatter keys; no other source paths may change.",
+    "requirements": [
+      {
+        "id": "REQ-README-TRANSLATE",
+        "statement": "README.md Portuguese prose is translated to English; all code blocks, configuration examples, link targets, citations, identifiers, Markdown structure, and non-prose content remain unchanged."
+      },
+      {
+        "id": "REQ-CHANGELOG-TRANSLATE",
+        "statement": "CHANGELOG.md Portuguese prose is translated to English; the Keep a Changelog format, citation link to the spec, section headings structure, and all version markers remain intact."
+      },
+      {
+        "id": "REQ-ISSUE-TEMPLATE-TRANSLATE",
+        "statement": ".github/ISSUE_TEMPLATE/standard.md YAML front matter keys remain unchanged; Portuguese natural-language prose values in the front matter (e.g., name, about) and body are translated to English; Markdown checklist syntax, field labels structure, and comment instructions remain preserved."
+      },
+      {
+        "id": "REQ-CONTRIBUTING-CREATE",
+        "statement": "CONTRIBUTING.md is created with an English-only contribution rule scoped to the main public-facing documentation paths in this contract's scope (README.md, CHANGELOG.md, .github/ISSUE_TEMPLATE/standard.md, CONTRIBUTING.md itself); it explicitly excludes .polis/, docs/superpowers/, and internal development docs from that English-only rule."
+      },
+      {
+        "id": "REQ-NO-OTHER-CHANGES",
+        "statement": "No file outside the four scope paths is added, modified, or removed; application code, dependencies, tests, policy, and development documentation are untouched."
+      },
+      {
+        "id": "REQ-PRESERVE-SYNTAX",
+        "statement": "All Markdown formatting, YAML frontmatter keys, code fences, link syntax, citation URLs, identifiers, and anchor references are preserved; only natural-language prose text (including prose scalar values in YAML frontmatter) is altered."
+      },
+      {
+        "id": "REQ-GREEN-GREEN",
+        "statement": "The configured npm test characterization command passes on both the locked baseline and the target tree, confirming no application or test regression."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-README-EN",
+        "statement": "README.md prose is in English; code blocks, env var names, config examples, links, and citations are preserved; the file is valid Markdown.",
+        "requirements": [
+          "REQ-README-TRANSLATE",
+          "REQ-PRESERVE-SYNTAX"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHANGELOG-EN",
+        "statement": "CHANGELOG.md prose is in English; the Keep a Changelog format and citation link are preserved; version markers and section structure remain valid.",
+        "requirements": [
+          "REQ-CHANGELOG-TRANSLATE",
+          "REQ-PRESERVE-SYNTAX"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ISSUE-TEMPLATE-EN",
+        "statement": ".github/ISSUE_TEMPLATE/standard.md YAML front matter keys are unchanged; Portuguese prose scalar values in the front matter and body are translated to English; checklist syntax and field structure are preserved.",
+        "requirements": [
+          "REQ-ISSUE-TEMPLATE-TRANSLATE",
+          "REQ-PRESERVE-SYNTAX"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CONTRIBUTING-EXISTS",
+        "statement": "CONTRIBUTING.md exists at the repository root, contains an English-only rule scoped to the four documentation paths with explicit exclusion of .polis/, docs/superpowers/, and internal development docs, and is valid Markdown.",
+        "requirements": [
+          "REQ-CONTRIBUTING-CREATE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-NO-OUT-OF-SCOPE",
+        "statement": "No path outside the four allowed scope paths is changed; git diff --check reports no stray whitespace modifications in unrelated files.",
+        "requirements": [
+          "REQ-NO-OTHER-CHANGES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-NPM-TEST-PASS",
+        "statement": "npm test passes on the target tree with the same exit code and no new failures as the locked baseline.",
+        "requirements": [
+          "REQ-GREEN-GREEN"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SCOPE-BOUNDARY",
+        "statement": "Only the four declared documentation paths are modified; all other repository files are invariant."
+      },
+      {
+        "id": "INV-PROSE-ONLY",
+        "statement": "Only natural-language prose is translated; code, identifiers, links, citations, YAML frontmatter keys, Markdown syntax, and structure are never altered. Prose scalar values in YAML frontmatter (e.g., name, about) may be translated."
+      },
+      {
+        "id": "INV-CONTRIBUTING-EN-ONLY",
+        "statement": "CONTRIBUTING.md enforces English-only prose for the four scoped documentation paths, explicitly excluding .polis/, docs/superpowers/, and internal development docs from that rule."
+      },
+      {
+        "id": "INV-GREEN-GREEN",
+        "statement": "The npm test characterization command exits 0 on both baseline and target; no test regression is introduced."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-TRANSLATE-CODE",
+        "statement": "Code blocks, variable names, configuration keys, environment variable names, and command examples must not be translated."
+      },
+      {
+        "id": "FORBID-ALTER-LINKS",
+        "statement": "URLs, anchor links, citation references, and link targets must not be modified or reordered."
+      },
+      {
+        "id": "FORBID-OUT-OF-SCOPE-MODIFY",
+        "statement": "No file outside README.md, CHANGELOG.md, .github/ISSUE_TEMPLATE/standard.md, and CONTRIBUTING.md is added, edited, or removed."
+      },
+      {
+        "id": "FORBID-CHANGE-TESTS",
+        "statement": "No application tests, integration tests, or test fixtures are modified."
+      },
+      {
+        "id": "FORBID-ALTER-YAML-KEYS",
+        "statement": "YAML front matter keys in .github/ISSUE_TEMPLATE/standard.md are not changed; Portuguese prose values (both in front matter scalars and in the body) are translated to English."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-BASELINE",
+        "statement": "The clean committed repository baseline at HEAD 1bf82030eae608da5d0a939448da7d2157c7885e on branch release/general."
+      },
+      {
+        "id": "IN-PORTUGUESE-DOCS",
+        "statement": "README.md, CHANGELOG.md, and .github/ISSUE_TEMPLATE/standard.md contain Portuguese natural-language prose (including YAML frontmatter prose values) that requires translation."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-TRANSLATED-DOCS",
+        "statement": "Four documentation files with English prose, preserved syntax and YAML structure, and no out-of-scope changes; CONTRIBUTING.md introduces the English-only rule for scoped public docs with explicit exclusions for .polis/, docs/superpowers/, and internal development docs."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-SCOPE-LEAK",
+        "statement": "If any path outside the four allowed scope paths is modified, the change is rejected and the contract is invalidated."
+      },
+      {
+        "id": "FAIL-TEST-REGRESSION",
+        "statement": "If npm test fails on the target tree while passing on baseline, the change is rejected and the contract is invalidated."
+      },
+      {
+        "id": "FAIL-CODE-ALTERED",
+        "statement": "If any code block, identifier, link, or YAML key is altered during translation, the change is rejected and the contract is invalidated."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "1bf82030eae608da5d0a939448da7d2157c7885e",
+    "base_tree": "1b9c2627a594c653ade066f4e42e133bd129d4ce",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "96835262ab52844119cb5cdacc097b45114427acca16d31e90e3184207c8038e"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1800,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "git",
+      "diff",
+      "--check"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "green_green",
+    "command": {
+      "argv": [
+        "npm",
+        "test"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    }
+  }
+}

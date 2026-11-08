@@ -113,6 +113,37 @@ describe("resolveCharacterSkillMasteryCheck", () => {
     );
   });
 
+  it("does not apply the untrained Expertise exception through Skill Mastery", () => {
+    const expertiseRequest = {
+      ...request,
+      skill: {
+        ...request.skill,
+        skillId: "ESPECIALIDADE-1",
+        skills: [
+          {
+            id: "ESPECIALIDADE-1",
+            parentId: "ESPECIALIDADE",
+            specialization: "Ciência",
+            name: "Especialidade: Ciência",
+            attribute: "INT",
+            value: 0,
+            onlyTrained: true,
+          },
+        ],
+        targetMode: "difficulty",
+        expertiseUntrainedAdjudication: {
+          taskContext: "Identificar um fato científico comum",
+          gmApproved: true,
+        },
+      },
+      masteredSkillIds: ["ESPECIALIDADE-1"],
+    } as CharacterSkillMasteryCheckRequest;
+
+    expect(() =>
+      resolveCharacterSkillMasteryCheckOutcome(expertiseRequest),
+    ).toThrow("only valid for normal skill checks");
+  });
+
   it("requires the skill attribute to be present", () => {
     const invalidRequest: CharacterSkillMasteryCheckRequest = {
       ...request,

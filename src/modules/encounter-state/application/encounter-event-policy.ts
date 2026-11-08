@@ -11,6 +11,7 @@ export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "repair-construct" }>
   | Extract<SessionEvent, { type: "adjudicate-object-damage" }>
   | Extract<SessionEvent, { type: "repair-object" }>
+  | Extract<SessionEvent, { type: "gm-adjudicate-skill-check" }>
   | EquipmentLifecycleEvent;
 export interface DeployAlternateVehicleCommand {
   type: "deploy-alternate-vehicle";
@@ -48,6 +49,7 @@ export function isEncounterSessionEvent(
     event.type === "repair-construct" ||
     event.type === "adjudicate-object-damage" ||
     event.type === "repair-object" ||
+    event.type === "gm-adjudicate-skill-check" ||
     event.type === "damage-equipment" ||
     event.type === "repair-equipment" ||
     event.type === "jury-rig-equipment" ||
@@ -160,10 +162,7 @@ export function assertEncounterEventAuthorized({
 
   if (event.type === "stand-up") {
     const participant = state.participants[event.participantId];
-    if (
-      !participant ||
-      participant.kind === "object"
-    ) {
+    if (!participant || participant.kind === "object") {
       throw new Error("somente um participante personagem pode ficar de pé");
     }
     if (
@@ -190,8 +189,20 @@ export function assertEncounterEventAuthorized({
               ? "somente o administrador do encontro pode adjudicar o dano do objeto"
               : event.type === "repair-object"
                 ? "somente o administrador do encontro pode adjudicar o reparo do objeto"
-                : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
+                : event.type === "gm-adjudicate-skill-check"
+                  ? "somente o administrador do encontro pode adjudicar um teste de perícia"
+                  : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
       );
+    }
+    if (event.type === "gm-adjudicate-skill-check") {
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          state.participants,
+          event.participantId,
+        )
+      ) {
+        throw new Error("participante não pertence a este encontro");
+      }
     }
     return;
   }
