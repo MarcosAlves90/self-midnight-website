@@ -1,0 +1,46 @@
+name: POLIS CI
+
+on:
+  push:
+    branches: [ release/general ]
+  pull_request:
+    branches: [ release/general ]
+
+jobs:
+  polis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODE_VERSION: 20
+      PATH: /usr/local/bin:${{ env.PATH }}
+      # Pass through env vars needed by POLIS
+      mode: clean
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (POLIS gate)
+        run: npm run type
+
+      - name: Lint (POLIS gate)
+        run: npm run lint
+
+      - name: Build (POLIS gate)
+        run: npm run build
+
+      - name: Test (POLIS gate)
+        run: npm test
+
+      # Note: POLIS policy does not require coverage, dependency, security, platform, migration, compatibility, or smoke gates

@@ -31,6 +31,7 @@
 !/.github/ISSUE_TEMPLATE/
 .github/ISSUE_TEMPLATE/*
 !/.github/ISSUE_TEMPLATE/standard.md
+!/.github/workflows/
 AGENTS.md
 set-admin.ts
 
