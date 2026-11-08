@@ -2222,9 +2222,6 @@ export function applySessionEvent(
       ) {
         throw new Error("gm skill adjudication gmApproved must be a boolean");
       }
-      if (!hasOwnParticipant(state, event.participantId)) {
-        throw new Error("participant must exist");
-      }
       const adjudications =
         cloneGmSkillAdjudications(state.gmSkillAdjudications) ?? [];
       const adjudication: GmSkillAdjudication = {

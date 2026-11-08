@@ -194,6 +194,11 @@ export function assertEncounterEventAuthorized({
                   : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
       );
     }
+    if (event.type === "gm-adjudicate-skill-check") {
+      if (!state.participants[event.participantId]) {
+        throw new Error("participante não pertence a este encontro");
+      }
+    }
     return;
   }
 
