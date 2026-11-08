@@ -16,9 +16,15 @@ import {
 } from "@/lib/character-exchange";
 import { normalizeIdentity } from "@/lib/mappers/character-mapper";
 import {
+  campaignPowerPointRecipientKey,
   projectCampaignVehicleFunding,
   stripProjectedCampaignAssets,
 } from "./campaign-repo";
+import {
+  getLocalPowerPointBalance,
+  tryReadLocalPowerPointGrantState,
+  withLocalPowerPointGrantLock,
+} from "./local-power-point-state";
 
 type Unsubscribe = () => void;
 type CharacterListener = (characters: CharacterDocument[]) => void;
@@ -77,13 +83,7 @@ function readStorage<T>(key: string): T | null {
 
 function writeStorage<T>(key: string, value: T) {
   if (!canUseStorage()) return;
-
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Persistência em memória continua disponível quando o storage está cheio
-    // ou bloqueado pelo navegador.
-  }
+  localStorage.setItem(key, JSON.stringify(value));
 }
 
 function writeStorageTransaction(entries: Array<[string, unknown]>) {
@@ -214,11 +214,14 @@ function mergeCharacter(
   const updateRecord = updates as Record<string, unknown>;
   const {
     campaignVehicleFunding: _clientFunding,
+    awardedPowerPoints: _clientAwardedPowerPoints,
     ...safeUpdates
   } = updates as Partial<CharacterData> & {
     campaignVehicleFunding?: unknown;
+    awardedPowerPoints?: unknown;
   };
   void _clientFunding;
+  void _clientAwardedPowerPoints;
   const identityUpdates = updateRecord.identity as
     | Partial<CharacterDocument["identity"]>
     | undefined;
@@ -266,10 +269,26 @@ export class LocalCharacterRepository implements CharacterRepository {
     ensureLoaded(userId);
   }
 
+  private runCharacterWrite<T>(operation: () => T | Promise<T>): Promise<T> {
+    return withLocalPowerPointGrantLock(async () => {
+      this.refreshFromStorage();
+      return operation();
+    });
+  }
+
   async saveCharacter(
     data: CharacterData,
     characterId?: string,
   ): Promise<string> {
+    return this.runCharacterWrite(() =>
+      this.saveCharacterUnlocked(data, characterId),
+    );
+  }
+
+  private saveCharacterUnlocked(
+    data: CharacterData,
+    characterId?: string,
+  ): string {
     const characters = charactersByUser.get(this.userId) ?? [];
     const id = characterId ?? createId("character");
     const current = characters.find((character) => character.id === id);
@@ -284,20 +303,27 @@ export class LocalCharacterRepository implements CharacterRepository {
       adminHidden: data.adminHidden ?? false,
       assets: stripProjectedCampaignAssets(data.assets),
       campaignVehicleFunding: clone(current?.campaignVehicleFunding ?? []),
+      awardedPowerPoints: current?.awardedPowerPoints ?? 0,
     };
 
     const nextCharacters = characters.filter((item) => item.id !== id);
     nextCharacters.push(character);
-    charactersByUser.set(this.userId, nextCharacters);
     writeStorage(
       storageKey(CHARACTERS_STORAGE_PREFIX, this.userId),
       nextCharacters,
     );
+    charactersByUser.set(this.userId, nextCharacters);
     emitCharacters(this.userId);
     return id;
   }
 
   async importCharacterPack(
+    plan: CharacterImportPlan,
+  ): Promise<CharacterImportResult> {
+    return this.runCharacterWrite(() => this.importCharacterPackUnlocked(plan));
+  }
+
+  private async importCharacterPackUnlocked(
     plan: CharacterImportPlan,
   ): Promise<CharacterImportResult> {
     const now = new Date();
@@ -361,6 +387,7 @@ export class LocalCharacterRepository implements CharacterRepository {
           ? {}
           : { assets: stripProjectedCampaignAssets(assets) }),
         campaignVehicleFunding: [],
+        awardedPowerPoints: 0,
         folderId,
       } as CharacterDocument;
     });
@@ -389,14 +416,66 @@ export class LocalCharacterRepository implements CharacterRepository {
   }
 
   async getCharacter(characterId: string): Promise<CharacterDocument | null> {
+    this.applyLocalPowerPointBalances();
     const character = charactersByUser
       .get(this.userId)
       ?.find((item) => item.id === characterId);
     return character ? projectCharacter(character) : null;
   }
 
+  refreshFromStorage(): void {
+    if (canUseStorage()) {
+      const savedCharacters = readStorage<unknown[]>(
+        storageKey(CHARACTERS_STORAGE_PREFIX, this.userId),
+      );
+      if (savedCharacters) {
+        charactersByUser.set(
+          this.userId,
+          savedCharacters
+            .map(reviveCharacter)
+            .filter(
+              (character): character is CharacterDocument => character !== null,
+            ),
+        );
+      }
+      const savedFolders = readStorage<unknown[]>(
+        storageKey(FOLDERS_STORAGE_PREFIX, this.userId),
+      );
+      if (savedFolders) {
+        foldersByUser.set(
+          this.userId,
+          savedFolders
+            .map(reviveFolder)
+            .filter((folder): folder is Folder => folder !== null),
+        );
+      }
+    }
+    this.applyLocalPowerPointBalances();
+  }
+
+  private applyLocalPowerPointBalances(): void {
+    const grantState = tryReadLocalPowerPointGrantState();
+    if (!grantState) return;
+    charactersByUser.set(
+      this.userId,
+      (charactersByUser.get(this.userId) ?? []).map((character) => {
+        const balance = getLocalPowerPointBalance(
+          grantState,
+          this.userId,
+          character.id,
+        );
+        return balance === undefined
+          ? character
+          : { ...character, awardedPowerPoints: balance };
+      }),
+    );
+  }
+
   async listCharacters(): Promise<CharacterDocument[]> {
-    return sortCharacters(charactersByUser.get(this.userId) ?? []).map(projectCharacter);
+    this.applyLocalPowerPointBalances();
+    return sortCharacters(charactersByUser.get(this.userId) ?? []).map(
+      projectCharacter,
+    );
   }
 
   async updateCharacter(
@@ -404,6 +483,16 @@ export class LocalCharacterRepository implements CharacterRepository {
     updates: Partial<CharacterData>,
     options?: { baseVersion?: number },
   ): Promise<UpdateResult> {
+    return this.runCharacterWrite(() =>
+      this.updateCharacterUnlocked(characterId, updates, options),
+    );
+  }
+
+  private updateCharacterUnlocked(
+    characterId: string,
+    updates: Partial<CharacterData>,
+    options?: { baseVersion?: number },
+  ): UpdateResult {
     const characters = charactersByUser.get(this.userId) ?? [];
     const current = characters.find(
       (character) => character.id === characterId,
@@ -422,16 +511,14 @@ export class LocalCharacterRepository implements CharacterRepository {
       updatedAt: new Date(),
       version: current.version + 1,
     };
-    charactersByUser.set(
-      this.userId,
-      characters.map((character) =>
-        character.id === characterId ? updated : character,
-      ),
+    const nextCharacters = characters.map((character) =>
+      character.id === characterId ? updated : character,
     );
     writeStorage(
       storageKey(CHARACTERS_STORAGE_PREFIX, this.userId),
-      charactersByUser.get(this.userId),
+      nextCharacters,
     );
+    charactersByUser.set(this.userId, nextCharacters);
     emitCharacters(this.userId);
     return { success: true, newVersion: updated.version };
   }
@@ -444,15 +531,21 @@ export class LocalCharacterRepository implements CharacterRepository {
   }
 
   async deleteCharacter(characterId: string): Promise<void> {
+    return this.runCharacterWrite(() =>
+      this.deleteCharacterUnlocked(characterId),
+    );
+  }
+
+  private async deleteCharacterUnlocked(characterId: string): Promise<void> {
     const characters = charactersByUser.get(this.userId) ?? [];
-    charactersByUser.set(
-      this.userId,
-      characters.filter((character) => character.id !== characterId),
+    const nextCharacters = characters.filter(
+      (character) => character.id !== characterId,
     );
     writeStorage(
       storageKey(CHARACTERS_STORAGE_PREFIX, this.userId),
-      charactersByUser.get(this.userId),
+      nextCharacters,
     );
+    charactersByUser.set(this.userId, nextCharacters);
     if (lastSelectedByUser.get(this.userId) === characterId) {
       await this.setLastSelectedCharacter("");
     }
@@ -535,57 +628,60 @@ export class LocalCharacterRepository implements CharacterRepository {
     name: string,
     parentId: string | null = null,
   ): Promise<string> {
-    const folders = foldersByUser.get(this.userId) ?? [];
-    const id = createId("folder");
-    const now = new Date();
-    folders.push({ id, name, parentId, createdAt: now, updatedAt: now });
-    foldersByUser.set(this.userId, folders);
-    writeStorage(storageKey(FOLDERS_STORAGE_PREFIX, this.userId), folders);
-    emitFolders(this.userId);
-    return id;
+    return this.runCharacterWrite(() => {
+      const folders = foldersByUser.get(this.userId) ?? [];
+      const id = createId("folder");
+      const now = new Date();
+      const nextFolders = [
+        ...folders,
+        { id, name, parentId, createdAt: now, updatedAt: now },
+      ];
+      writeStorage(
+        storageKey(FOLDERS_STORAGE_PREFIX, this.userId),
+        nextFolders,
+      );
+      foldersByUser.set(this.userId, nextFolders);
+      emitFolders(this.userId);
+      return id;
+    });
   }
 
   async updateFolder(folderId: string, name: string): Promise<void> {
-    const folders = foldersByUser.get(this.userId) ?? [];
-    foldersByUser.set(
-      this.userId,
-      folders.map((folder) =>
+    return this.runCharacterWrite(() => {
+      const folders = foldersByUser.get(this.userId) ?? [];
+      const nextFolders = folders.map((folder) =>
         folder.id === folderId
           ? { ...folder, name, updatedAt: new Date() }
           : folder,
-      ),
-    );
-    writeStorage(
-      storageKey(FOLDERS_STORAGE_PREFIX, this.userId),
-      foldersByUser.get(this.userId),
-    );
-    emitFolders(this.userId);
+      );
+      writeStorage(
+        storageKey(FOLDERS_STORAGE_PREFIX, this.userId),
+        nextFolders,
+      );
+      foldersByUser.set(this.userId, nextFolders);
+      emitFolders(this.userId);
+    });
   }
 
   async deleteFolder(folderId: string): Promise<void> {
-    const folders = foldersByUser.get(this.userId) ?? [];
-    foldersByUser.set(
-      this.userId,
-      folders.filter((folder) => folder.id !== folderId),
-    );
-    writeStorage(
-      storageKey(FOLDERS_STORAGE_PREFIX, this.userId),
-      foldersByUser.get(this.userId),
-    );
+    return this.runCharacterWrite(() => this.deleteFolderUnlocked(folderId));
+  }
 
+  private deleteFolderUnlocked(folderId: string): void {
+    const folders = foldersByUser.get(this.userId) ?? [];
     const characters = charactersByUser.get(this.userId) ?? [];
-    charactersByUser.set(
-      this.userId,
-      characters.map((character) =>
-        character.folderId === folderId
-          ? { ...character, folderId: undefined }
-          : character,
-      ),
+    const nextFolders = folders.filter((folder) => folder.id !== folderId);
+    const nextCharacters = characters.map((character) =>
+      character.folderId === folderId
+        ? { ...character, folderId: undefined }
+        : character,
     );
-    writeStorage(
-      storageKey(CHARACTERS_STORAGE_PREFIX, this.userId),
-      charactersByUser.get(this.userId),
-    );
+    writeStorageTransaction([
+      [storageKey(FOLDERS_STORAGE_PREFIX, this.userId), nextFolders],
+      [storageKey(CHARACTERS_STORAGE_PREFIX, this.userId), nextCharacters],
+    ]);
+    foldersByUser.set(this.userId, nextFolders);
+    charactersByUser.set(this.userId, nextCharacters);
     emitFolders(this.userId);
     emitCharacters(this.userId);
   }
@@ -617,20 +713,20 @@ export class LocalCharacterRepository implements CharacterRepository {
   }
 
   async setFolderAdminHidden(folderId: string, hidden: boolean): Promise<void> {
-    const folders = foldersByUser.get(this.userId) ?? [];
-    foldersByUser.set(
-      this.userId,
-      folders.map((folder) =>
+    return this.runCharacterWrite(() => {
+      const folders = foldersByUser.get(this.userId) ?? [];
+      const nextFolders = folders.map((folder) =>
         folder.id === folderId
           ? { ...folder, adminHidden: hidden, updatedAt: new Date() }
           : folder,
-      ),
-    );
-    writeStorage(
-      storageKey(FOLDERS_STORAGE_PREFIX, this.userId),
-      foldersByUser.get(this.userId),
-    );
-    emitFolders(this.userId);
+      );
+      writeStorage(
+        storageKey(FOLDERS_STORAGE_PREFIX, this.userId),
+        nextFolders,
+      );
+      foldersByUser.set(this.userId, nextFolders);
+      emitFolders(this.userId);
+    });
   }
 }
 
@@ -648,7 +744,10 @@ export function commitLocalCampaignTransaction(input: {
 }): void {
   const mergedChanges = new Map<string, LocalCampaignCharacterChange>();
   for (const change of input.characterChanges) {
-    const key = `${change.userId}/${change.characterId}`;
+    const key = campaignPowerPointRecipientKey(
+      change.userId,
+      change.characterId,
+    );
     const existing = mergedChanges.get(key);
     mergedChanges.set(key, {
       ...change,
@@ -662,7 +761,9 @@ export function commitLocalCampaignTransaction(input: {
     const existing = nextByUser.get(change.userId) ?? [
       ...(charactersByUser.get(change.userId) ?? []),
     ];
-    const current = existing.find((character) => character.id === change.characterId);
+    const current = existing.find(
+      (character) => character.id === change.characterId,
+    );
     if (!current) {
       throw new Error("Um personagem ligado à campanha não foi encontrado.");
     }
@@ -684,14 +785,27 @@ export function commitLocalCampaignTransaction(input: {
 
   const entries: Array<[string, unknown]> = [
     [input.storageKey, input.campaignState],
-    ...[...nextByUser].map(([userId, characters]) => [
-      storageKey(CHARACTERS_STORAGE_PREFIX, userId),
-      characters,
-    ] as [string, unknown]),
+    ...[...nextByUser].map(
+      ([userId, characters]) =>
+        [storageKey(CHARACTERS_STORAGE_PREFIX, userId), characters] as [
+          string,
+          unknown,
+        ],
+    ),
   ];
   writeStorageTransaction(entries);
   for (const [userId, characters] of nextByUser) {
     charactersByUser.set(userId, characters);
   }
   nextByUser.forEach((_characters, userId) => emitCharacters(userId));
+}
+
+export function notifyLocalPowerPointGrantStateChanged(
+  userIds: readonly string[],
+): void {
+  for (const userId of new Set(userIds)) {
+    const repository = new LocalCharacterRepository(userId);
+    repository.refreshFromStorage();
+    emitCharacters(userId);
+  }
 }

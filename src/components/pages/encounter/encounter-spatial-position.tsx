@@ -55,6 +55,7 @@ export type EncounterActionPanel =
   | "natural-damage-recovery"
   | "hero-point-recovery"
   | "complication"
+  | "hero-point-grant"
   | "gm-adjudication"
   | "nullify"
   | "nullify-area"
@@ -74,6 +75,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   "natural-damage-recovery": "Recuperação natural de Dano",
   "hero-point-recovery": "Recuperação com Hero Point",
   complication: "Complicação / lesão duradoura",
+  "hero-point-grant": "Concessão de Hero Point",
   "gm-adjudication": "Adjudicação GM",
   nullify: "Nulificar",
   "nullify-area": "Nulificar em Área",
@@ -406,6 +408,12 @@ function createTokenActions(
             icon: AlertTriangle,
             onSelect: () => onOpenAction("complication"),
             separatorBefore: true,
+          } satisfies CardAction,
+          {
+            id: "hero-point-grant",
+            label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-grant"],
+            icon: HeartPulse,
+            onSelect: () => onOpenAction("hero-point-grant"),
           } satisfies CardAction,
         ]
       : []),

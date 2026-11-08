@@ -1,0 +1,164 @@
+diff --git a/src/app/api/encounters/[encounterId]/complications/route.test.ts b/src/app/api/encounters/[encounterId]/complications/route.test.ts
+index 373740ecab088f6c64b39c7e00f1e102fe78ea6b..35befc4a021379c31cc52815a31cbd0ebbbfd86b 100644
+--- a/src/app/api/encounters/[encounterId]/complications/route.test.ts
++++ b/src/app/api/encounters/[encounterId]/complications/route.test.ts
+@@ -25,6 +25,7 @@ vi.mock("@/lib/firebaseAdmin", () => ({
+ vi.mock("@/lib/mappers/character-mapper", () => ({
+   mapFirestoreToCharacter: mocks.mapFirestoreToCharacter,
+ }));
++import { POST as grantPOST } from "../hero-point-grants/route";
+ import { GET, POST } from "./route";
+ 
+ interface Snapshot {
+@@ -151,12 +152,13 @@ function makeRequest(
+   method: "GET" | "POST",
+   body?: object,
+   token: string | null = "admin-token",
++  endpoint: "complications" | "hero-point-grants" = "complications",
+ ) {
+   const headers = new Headers();
+   if (token !== null) headers.set("Authorization", `Bearer ${token}`);
+   if (body !== undefined) headers.set("Content-Type", "application/json");
+   return new Request(
+-    "http://localhost/api/encounters/encounter-1/complications",
++    `http://localhost/api/encounters/encounter-1/${endpoint}`,
+     {
+       method,
+       headers,
+@@ -271,17 +273,23 @@ describe("encounter complication API", () => {
+         source,
+         reason: `O GM confirmou ${source}.`,
+       };
+-      const firstResponse = await POST(makeRequest("POST", input), routeContext);
++      const firstResponse = await grantPOST(
++        makeRequest("POST", input, "admin-token", "hero-point-grants"),
++        routeContext,
++      );
+       const first = await firstResponse.json();
+       const stored = fixture.storedEncounter();
+-      const retryResponse = await POST(makeRequest("POST", input), routeContext);
++      const retryResponse = await grantPOST(
++        makeRequest("POST", input, "admin-token", "hero-point-grants"),
++        routeContext,
++      );
+       const retry = await retryResponse.json();
+ 
+       expect(firstResponse.status).toBe(200);
+       expect(stored.version).toBe(2);
+-      expect(stored.session.participants[fixture.participantId]?.heroPoints).toBe(
+-        2,
+-      );
++      expect(
++        stored.session.participants[fixture.participantId]?.heroPoints,
++      ).toBe(2);
+       expect(
+         stored.session.participants[fixture.participantId]?.heroPointGrants,
+       ).toEqual([
+@@ -313,9 +321,17 @@ describe("encounter complication API", () => {
+       source: "roleplaying",
+       reason: "O jogador interpretou a motivação do personagem.",
+     };
+-    const firstResponse = await POST(makeRequest("POST", input), routeContext);
+-    const conflictResponse = await POST(
+-      makeRequest("POST", { ...input, reason: "Outro motivo" }),
++    const firstResponse = await grantPOST(
++      makeRequest("POST", input, "admin-token", "hero-point-grants"),
++      routeContext,
++    );
++    const conflictResponse = await grantPOST(
++      makeRequest(
++        "POST",
++        { ...input, reason: "Outro motivo" },
++        "admin-token",
++        "hero-point-grants",
++      ),
+       routeContext,
+     );
+ 
+@@ -366,13 +382,18 @@ describe("encounter complication API", () => {
+   it("rejects a non-administrator narrative grant without a write", async () => {
+     const fixture = createFixture();
+     mocks.verifyIdToken.mockResolvedValue({ uid: "player-1" });
+-    const response = await POST(
+-      makeRequest("POST", {
+-        occurrenceId: "roleplaying-occurrence-1",
+-        participantId: fixture.participantId,
+-        source: "roleplaying",
+-        reason: "O jogador interpretou a motivação do personagem.",
+-      }),
++    const response = await grantPOST(
++      makeRequest(
++        "POST",
++        {
++          occurrenceId: "roleplaying-occurrence-1",
++          participantId: fixture.participantId,
++          source: "roleplaying",
++          reason: "O jogador interpretou a motivação do personagem.",
++        },
++        "admin-token",
++        "hero-point-grants",
++      ),
+       routeContext,
+     );
+ 
+@@ -382,7 +403,7 @@ describe("encounter complication API", () => {
+ 
+   it("rejects an unauthenticated narrative grant without a transaction", async () => {
+     const fixture = createFixture();
+-    const response = await POST(
++    const response = await grantPOST(
+       makeRequest(
+         "POST",
+         {
+@@ -392,6 +413,7 @@ describe("encounter complication API", () => {
+           reason: "O herói protegeu os demais.",
+         },
+         null,
++        "hero-point-grants",
+       ),
+       routeContext,
+     );
+@@ -400,4 +422,43 @@ describe("encounter complication API", () => {
+     expect(fixture.runTransaction).not.toHaveBeenCalled();
+     expect(fixture.transaction.update).not.toHaveBeenCalled();
+   });
++
++  it("rejects narrative grant payloads on the complications endpoint before a transaction", async () => {
++    const fixture = createFixture();
++    const response = await POST(
++      makeRequest("POST", {
++        occurrenceId: "roleplaying-occurrence-1",
++        participantId: fixture.participantId,
++        source: "roleplaying",
++        reason: "O jogador interpretou a motivação do personagem.",
++      }),
++      routeContext,
++    );
++
++    expect(response.status).toBe(400);
++    expect(fixture.runTransaction).not.toHaveBeenCalled();
++    expect(fixture.transaction.update).not.toHaveBeenCalled();
++  });
++
++  it("rejects Complication payloads on the narrative grant endpoint before a transaction", async () => {
++    const fixture = createFixture();
++    const response = await grantPOST(
++      makeRequest(
++        "POST",
++        {
++          occurrenceId: "occurrence-1",
++          participantId: fixture.participantId,
++          complicationId: "complication-1",
++          description: "Uma criança ficou presa durante a fuga.",
++        },
++        "admin-token",
++        "hero-point-grants",
++      ),
++      routeContext,
++    );
++
++    expect(response.status).toBe(400);
++    expect(fixture.runTransaction).not.toHaveBeenCalled();
++    expect(fixture.transaction.update).not.toHaveBeenCalled();
++  });
+ });

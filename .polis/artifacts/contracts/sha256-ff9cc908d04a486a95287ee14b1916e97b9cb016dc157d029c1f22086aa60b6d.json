@@ -1,0 +1,203 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/app/api/encounters/[encounterId]/encounter-route-support.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.ts",
+      "src/app/api/encounters/[encounterId]/hero-point-grants/route.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Enforce endpoint-specific contracts for encounter Complication submissions and narrative Hero Point grants.",
+    "requirements": [
+      {
+        "id": "REQ-COMPLICATION-ONLY",
+        "statement": "The complications endpoint accepts only the strict Complication payload and never dispatches a narrative grant based on request-body fields."
+      },
+      {
+        "id": "REQ-NARRATIVE-ONLY",
+        "statement": "The hero-point-grants endpoint has an independent handler that accepts only the strict narrative-grant payload."
+      },
+      {
+        "id": "REQ-REJECT-CROSS-PAYLOADS",
+        "statement": "Each endpoint rejects the other endpoint's valid payload with HTTP 400 before opening a database transaction or writing state."
+      },
+      {
+        "id": "REQ-PRESERVE-VALID-FLOWS",
+        "statement": "Valid Complication and narrative-grant requests preserve their existing administrator authorization, transactional persistence, retry idempotency, and response behavior."
+      },
+      {
+        "id": "REQ-SCOPE",
+        "statement": "Only the two route handlers, a narrowly shared route-support module, and the existing route test file are changed."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-CROSS-ROUTE-REJECTION",
+        "statement": "Regression tests call the actual POST handlers for both endpoints, submit each cross-endpoint payload, and assert HTTP 400 with no transaction and no write.",
+        "requirements": [
+          "REQ-COMPLICATION-ONLY",
+          "REQ-NARRATIVE-ONLY",
+          "REQ-REJECT-CROSS-PAYLOADS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-VALID-FLOWS",
+        "statement": "Existing successful Complication and narrative grant tests continue to exercise their respective endpoint handlers, including retry idempotency.",
+        "requirements": [
+          "REQ-PRESERVE-VALID-FLOWS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "Configured tests, lint, typecheck, and build gates pass.",
+        "requirements": [
+          "REQ-SCOPE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ROUTE-CONTRACT",
+        "statement": "A request sent to one route can execute only that route's operation; malformed or cross-endpoint payloads cause no database transaction or persisted state change."
+      },
+      {
+        "id": "INV-ADMIN-TRANSACTION",
+        "statement": "Valid award and Complication writes remain administrator-authorized, transactional, and idempotent."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-CROSS-EXECUTION",
+        "statement": "The complications endpoint grants a narrative Hero Point or the narrative-grant endpoint records a Complication."
+      },
+      {
+        "id": "FORBID-OUT-OF-SCOPE",
+        "statement": "Any file outside the declared route/support/test paths is modified."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-REVIEW",
+        "statement": "PR #177 review comment 4476226472 confirmed that the two endpoints can execute each other's payloads because one route re-exports the other handler and that handler dispatches on body.source."
+      },
+      {
+        "id": "IN-BASELINE",
+        "statement": "The committed PR head is 206925cd7b762769dae89957e93a0c188e2ddbca; both routes currently share the same POST handler."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-ROUTE-ISOLATION",
+        "statement": "Endpoint-specific POST behavior with regression coverage for rejected cross-route requests and preserved valid operations."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CROSS-PAYLOAD",
+        "statement": "Cross-endpoint payloads return HTTP 400 before database transactions or writes."
+      },
+      {
+        "id": "FAIL-RED",
+        "statement": "The new cross-route regression fails on the committed baseline because both requests currently reach the shared dispatcher and return success."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "206925cd7b762769dae89957e93a0c188e2ddbca",
+    "base_tree": "21004d797deed1c97f40a639671ace25ae1984c5",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "a695004b310c1f4e11b35f446d46badfae5710786fcc79a801a22ec741095cfa"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.test!=='vitest run')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const p=JSON.parse(require('node:fs').readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||p.scripts?.build!=='next build')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- 'src/app/api/encounters/[encounterId]/complications/route.test.ts'"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "expected 200 to be 400"
+    ]
+  }
+}

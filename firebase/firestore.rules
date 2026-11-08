@@ -31,8 +31,8 @@ service cloud.firestore {
     // Permitir leitura e escrita apenas para usuários autenticados em seus próprios documentos ou admins
     match /users/{userId} {
       allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
-      allow create: if request.auth != null && request.auth.uid == userId
-        && !("isAdmin" in request.resource.data) && !("disabled" in request.resource.data);
+      allow create: if isAdmin() || (request.auth != null && request.auth.uid == userId
+        && !("isAdmin" in request.resource.data) && !("disabled" in request.resource.data));
       allow update: if isAllowedUserUpdate(userId) || isAdmin();
       allow delete: if isAdmin();
 
@@ -44,16 +44,22 @@ service cloud.firestore {
           && request.auth.uid == userId
           && request.resource.data.userId == request.auth.uid
           && !("campaignVehicleFunding" in request.resource.data)
+          && !("awardedPowerPoints" in request.resource.data)
         ) || (
           isAdmin()
           && !("campaignVehicleFunding" in request.resource.data)
+          && !("awardedPowerPoints" in request.resource.data)
         );
-        allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding"])
+        allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints"])
           && (
             (request.auth != null && request.auth.uid == userId && resource.data.userId == request.auth.uid)
             || isAdmin()
           );
         allow delete: if (request.auth != null && request.auth.uid == userId && resource.data.userId == request.auth.uid) || isAdmin();
+      }
+
+      match /powers/{powerId} {
+        allow read, write: if isAdmin();
       }
 
       // Subcoleção de pastas do usuário
@@ -79,6 +85,10 @@ service cloud.firestore {
       allow read: if request.auth != null
         && request.auth.uid in resource.data.memberUserIds;
       allow write: if false;
+
+      match /powerPointGrants/{grantId} {
+        allow read, write: if false;
+      }
     }
 
     match /vehicleRegistry/{assetId} {
@@ -96,9 +106,12 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
-    // Bloquear tudo mais por padrão
-    match /{document=**} {
-      allow read, write: if isAdmin();
+    // Admin fallback preserves reads, but explicit user/campaign rules own their writes.
+    match /{collectionName}/{document=**} {
+      allow read: if isAdmin();
+      allow write: if isAdmin()
+        && collectionName != "users"
+        && collectionName != "campaigns";
     }
   }
 }

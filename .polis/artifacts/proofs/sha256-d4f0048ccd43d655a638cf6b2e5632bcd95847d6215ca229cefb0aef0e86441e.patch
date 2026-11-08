@@ -1,0 +1,175 @@
+diff --git a/src/services/repository/firebase-encounter-repo.test.ts b/src/services/repository/firebase-encounter-repo.test.ts
+index b2c7c9ec7d6c00513519929e82e30e71f0c8d5f1..f83722a85f3c22f137472373f670d18ac81883a7 100644
+--- a/src/services/repository/firebase-encounter-repo.test.ts
++++ b/src/services/repository/firebase-encounter-repo.test.ts
+@@ -190,6 +190,73 @@ describe("FirebaseEncounterRepository stand-up response", () => {
+     expect(sessionOccurrence).not.toHaveProperty("heroPointAwardReason");
+   });
+ 
++  it.each(["act-of-heroism", "roleplaying"] as const)(
++    "posts an explicit %s grant through the Firebase repository",
++    async (source) => {
++      const grant = {
++        id: `${source}-occurrence-1`,
++        participantId: "hero-1",
++        source,
++        reason: `O GM confirmou ${source}.`,
++      };
++      const input = {
++        occurrenceId: grant.id,
++        participantId: grant.participantId,
++        source,
++        reason: grant.reason,
++      };
++      const encounter = {
++        id: "encounter-1",
++        adminId: "owner:1",
++        title: "Teste",
++        participantUserIds: ["owner:1"],
++        state: { participants: {}, initiativeOrder: [], actionsByParticipant: {} },
++        session: {
++          participants: {
++            "hero-1": {
++              conditions: [],
++              damage: 0,
++              fatigue: 0,
++              heroPoints: 2,
++              extraEffort: { usedTurnKey: null, pendingFatigue: 0 },
++              temporaryModifiers: [],
++              heroPointGrants: [grant],
++            },
++          },
++        },
++        status: "active",
++        version: 2,
++        createdAt: "2026-09-29T12:00:00.000Z",
++        updatedAt: "2026-09-29T12:01:00.000Z",
++      };
++      const fetchMock = vi.fn(async () =>
++        new Response(JSON.stringify({ encounter, grant, duplicate: false }), {
++          status: 200,
++        }),
++      );
++      vi.stubGlobal("fetch", fetchMock);
++
++      const repository = new FirebaseEncounterRepository("owner:1", true);
++      const result = await repository.executeHeroPointGrant("encounter-1", input);
++
++      expect(result.grant).toEqual(grant);
++      expect(result.duplicate).toBe(false);
++      expect(
++        result.encounter.session?.participants["hero-1"]?.heroPointGrants,
++      ).toEqual([grant]);
++      expect(fetchMock).toHaveBeenCalledWith(
++        "/api/encounters/encounter-1/hero-point-grants",
++        expect.objectContaining({
++          method: "POST",
++          body: JSON.stringify(input),
++          headers: expect.objectContaining({
++            Authorization: "Bearer test-token",
++          }),
++        }),
++      );
++    },
++  );
++
+   it("rejects an internally inconsistent server roll summary", async () => {
+     const fetchMock = vi.fn(async () =>
+       new Response(
+diff --git a/src/services/repository/local-encounter-repo.test.ts b/src/services/repository/local-encounter-repo.test.ts
+index 8ac3d505b990091eb5646faa7d0167e6c3dbf9be..66018288f0ba46d349278f4a4e75056f0fdcd3f0 100644
+--- a/src/services/repository/local-encounter-repo.test.ts
++++ b/src/services/repository/local-encounter-repo.test.ts
+@@ -356,6 +356,92 @@ describe("local encounter Cloud persistence", () => {
+     ]);
+   });
+ 
++  it.each(["act-of-heroism", "roleplaying"] as const)(
++    "persists an explicit %s Hero Point grant once",
++    async (source) => {
++      const admin = new LocalEncounterRepository("admin-1", true);
++      const created = await admin.createEncounter({
++        title: "Concessão narrativa",
++        participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
++      });
++      const participantId = created.state.initiativeOrder[0]!;
++      const input = {
++        occurrenceId: `${source}-occurrence-1`,
++        participantId,
++        source,
++        reason: `O GM confirmou ${source}.`,
++      };
++
++      const first = await admin.executeHeroPointGrant(created.id, input);
++      const second = await admin.executeHeroPointGrant(created.id, input);
++
++      expect(first.duplicate).toBe(false);
++      expect(second.duplicate).toBe(true);
++      expect(first.encounter.version).toBe(created.version + 1);
++      expect(second.encounter.version).toBe(first.encounter.version);
++      expect(first.encounter.session?.participants[participantId]?.heroPoints).toBe(2);
++      expect(first.grant).toEqual({
++        id: input.occurrenceId,
++        participantId,
++        source,
++        reason: input.reason,
++      });
++      expect(first.encounter.session?.participants[participantId]?.heroPointGrants).toEqual([
++        first.grant,
++      ]);
++    },
++  );
++
++  it("rejects non-admin narrative grants without consuming the occurrence", async () => {
++    const admin = new LocalEncounterRepository("admin-1", true);
++    const created = await admin.createEncounter({
++      title: "Concessão protegida",
++      participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
++    });
++    const participantId = created.state.initiativeOrder[0]!;
++    const input = {
++      occurrenceId: "roleplaying-occurrence-1",
++      participantId,
++      source: "roleplaying" as const,
++      reason: "O jogador interpretou a motivação do personagem.",
++    };
++    const participant = new LocalEncounterRepository("user-1", false);
++
++    await expect(
++      participant.executeHeroPointGrant(created.id, input),
++    ).rejects.toThrow("somente o administrador");
++
++    const awarded = await admin.executeHeroPointGrant(created.id, input);
++    expect(awarded.duplicate).toBe(false);
++    expect(awarded.encounter.version).toBe(created.version + 1);
++    expect(awarded.encounter.session?.participants[participantId]?.heroPoints).toBe(2);
++  });
++
++  it("exposes narrative grants through the lazy local repository", async () => {
++    vi.doMock("@/lib/runtime-mode", () => ({ isLocalMode: true }));
++    try {
++      const { LazyEncounterRepository } = await import("./lazy-encounter-repo");
++      const repository = new LazyEncounterRepository("admin-1", true);
++      const created = await repository.createEncounter({
++        title: "Concessão pelo repositório lazy",
++        participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
++      });
++      const participantId = created.state.initiativeOrder[0]!;
++      const result = await repository.executeHeroPointGrant(created.id, {
++        occurrenceId: "heroism-occurrence-1",
++        participantId,
++        source: "act-of-heroism",
++        reason: "O herói protegeu os demais.",
++      });
++
++      expect(result.grant.source).toBe("act-of-heroism");
++      expect(result.encounter.session?.participants[participantId]?.heroPoints).toBe(2);
++    } finally {
++      vi.doUnmock("@/lib/runtime-mode");
++      vi.resetModules();
++    }
++  });
++
+   it("does not expose or execute the administrator complication surface to participants", async () => {
+     const admin = new LocalEncounterRepository("admin-1", true);
+     const created = await admin.createEncounter({

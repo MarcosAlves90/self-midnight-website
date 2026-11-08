@@ -13,6 +13,7 @@ import {
 import type {
   DuplicateEncounterInput,
   ExecuteEncounterComplicationInput,
+  ExecuteEncounterHeroPointGrantInput,
   EncounterParticipantDraft,
 } from "@/services/repository/encounter-repo";
 import {
@@ -514,6 +515,31 @@ export function parseEncounterComplicationInput(
       "complicação selecionada",
     ),
     description: requiredString(body.description, "descrição da ocorrência"),
+  };
+}
+
+export function parseEncounterHeroPointGrantInput(
+  body: unknown,
+): ExecuteEncounterHeroPointGrantInput {
+  if (!isRecord(body)) {
+    throw new Error("corpo de concessão de Hero Point inválido");
+  }
+  assertExactFields(
+    body,
+    ["occurrenceId", "participantId", "source", "reason"],
+    "a concessão aceita somente ids, fonte e motivo",
+  );
+  if (body.source !== "act-of-heroism" && body.source !== "roleplaying") {
+    throw new Error("fonte de concessão de Hero Point inválida");
+  }
+  return {
+    occurrenceId: requiredString(body.occurrenceId, "id da ocorrência"),
+    participantId: requiredString(
+      body.participantId,
+      "participante da concessão",
+    ),
+    source: body.source,
+    reason: requiredString(body.reason, "motivo da concessão"),
   };
 }
 

@@ -37,4 +37,12 @@ describe("campaign management interface", () => {
     expect(source).toContain('role="alert"');
     expect(source).toContain('role="status"');
   });
+
+  it("lets administrators award explicit per-character Power Points and members see provenance", () => {
+    expect(source).toContain("Conceder Power Points");
+    expect(source).toContain("Quantidade por personagem");
+    expect(source).toContain("runPowerPointGrant");
+    expect(source).toContain("powerPointGrants");
+    expect(source).toContain("Saldo após concessão");
+  });
 });

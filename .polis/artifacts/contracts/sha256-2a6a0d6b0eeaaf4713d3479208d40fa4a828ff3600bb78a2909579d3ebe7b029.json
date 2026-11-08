@@ -1,0 +1,180 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/components/pages/encounter/encounter-complication-action.tsx",
+      "src/components/pages/encounter/encounter-complication-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/components/pages/encounter/encounter-complication-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Keep the successful Hero Point grant confirmation bound to the character and source used by that grant, even if the current form selection changes later.",
+    "requirements": [
+      {
+        "id": "REQ-SNAPSHOT",
+        "statement": "A successful grant confirmation displays the submitted character and source from the same execution result, not the current form controls."
+      },
+      {
+        "id": "REQ-REASON",
+        "statement": "The confirmation's reason and duplicate/new-award status remain associated with that same execution."
+      },
+      {
+        "id": "REQ-SCOPE",
+        "statement": "Only the grant form and its existing test file are changed."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-SNAPSHOT",
+        "statement": "The grant success state stores the selected participant label and source label alongside the execution, and the confirmation renders those stored values.",
+        "requirements": [
+          "REQ-SNAPSHOT",
+          "REQ-REASON"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "Configured tests, lint, typecheck, and build gates pass.",
+        "requirements": [
+          "REQ-SCOPE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-CONTEXT",
+        "statement": "A confirmation never attributes an already-committed Hero Point to a different character or source."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-MISATTRIBUTION",
+        "statement": "Changing or removing the current form selection changes the identity shown for a completed grant."
+      },
+      {
+        "id": "FORBID-OUT-OF-SCOPE",
+        "statement": "Any file outside the grant form and its test file is modified."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-REVIEW",
+        "statement": "Independent review identified that a success confirmation must retain the participant and source associated with the completed grant."
+      },
+      {
+        "id": "IN-BASELINE",
+        "statement": "The current branch already supports explicit narrative grants; only confirmation attribution is being corrected."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-CONFIRMATION",
+        "statement": "A success confirmation containing immutable grant-context labels from the completed execution."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-CONTEXT",
+        "statement": "The confirmation state is cleared when the user starts changing grant inputs, and while shown its participant and source come from the successful submission snapshot."
+      },
+      {
+        "id": "FAIL-RED",
+        "statement": "The regression fails on the current committed baseline because grant success state does not retain a participant/source snapshot."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "0fa98302c21792fd17a0c1d61047c55e8f9c971c",
+    "base_tree": "8a9650b0d2bd8d756ffbf46be9b937b7f47988e6",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "c887fd3d5cbb25e5174daa1015c077ec20ff7cdd2bf0391cb1d8c70f1cbb98f4"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.test!=='vitest run')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const p=JSON.parse(require('node:fs').readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||p.scripts?.build!=='next build')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/components/pages/encounter/encounter-complication-action.test.tsx"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "lastExecution.participantLabel"
+    ]
+  }
+}

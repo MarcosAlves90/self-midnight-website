@@ -2,6 +2,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type {
   Campaign,
+  CampaignPowerPointGrant,
   CampaignVehicleFundingRecord,
 } from "@/modules/campaigns";
 import type { CampaignVehicleRecord } from "@/modules/vehicle-sharing";
@@ -14,6 +15,41 @@ export interface CampaignVehicleView {
 export interface CampaignDetail {
   campaign: Campaign;
   vehicles: readonly CampaignVehicleView[];
+  powerPointGrants?: readonly CampaignPowerPointGrant[];
+}
+
+export function campaignPowerPointRecipientKey(
+  userId: string,
+  characterId: string,
+): string {
+  return JSON.stringify([userId, characterId]);
+}
+
+export function visiblePowerPointGrants(
+  campaign: Campaign,
+  userId: string,
+  grants: readonly CampaignPowerPointGrant[],
+): CampaignPowerPointGrant[] {
+  const member = campaign.members.find(
+    (candidate) => candidate.userId === userId,
+  );
+  if (!member) return [];
+  if (member.role === "administrator") return [...grants];
+
+  return grants.flatMap((grant) => {
+    const recipients = grant.recipients.filter(
+      (recipient) => recipient.userId === userId,
+    );
+    return recipients.length > 0 ? [{ ...grant, recipients }] : [];
+  });
+}
+
+export interface CampaignPowerPointGrantCommand {
+  idempotencyKey: string;
+  amount: number;
+  source: string;
+  reason: string;
+  recipients: Array<{ userId: string; characterId: string }>;
 }
 
 export type CampaignCommand =
@@ -71,6 +107,10 @@ export interface CampaignRepository {
     campaignId: string,
     command: CampaignVehicleCommand,
   ): Promise<CampaignDetail>;
+  runPowerPointGrant(
+    campaignId: string,
+    command: CampaignPowerPointGrantCommand,
+  ): Promise<CampaignDetail>;
 }
 
 export function projectCampaignVehicleFunding(
@@ -82,7 +122,10 @@ export function projectCampaignVehicleFunding(
   );
 
   for (const entry of funding) {
-    if (!Number.isInteger(entry.contributionPoints) || entry.contributionPoints < 0) {
+    if (
+      !Number.isInteger(entry.contributionPoints) ||
+      entry.contributionPoints < 0
+    ) {
       continue;
     }
     if (entry.role === "owner") {

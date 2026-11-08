@@ -5,6 +5,39 @@ import type { Power } from "@/modules/powers/domain/types";
 const firestore = vi.hoisted(() => {
   let nextId = 0;
   let rejectUndefined = false;
+  let existingCharacterData: Record<string, unknown> | null = null;
+  const characterWrites: Array<{
+    ref: { id: string };
+    payload: Record<string, unknown>;
+  }> = [];
+  const writeCharacter = vi.fn(
+    (ref: { id: string }, payload: Record<string, unknown>) => {
+      characterWrites.push({ ref, payload });
+    },
+  );
+  const setDoc = vi.fn(
+    (ref: { id: string }, payload: Record<string, unknown>) => {
+      writeCharacter(ref, payload);
+    },
+  );
+  const getTransactionSnapshot = vi.fn(async () => ({
+    exists: () => existingCharacterData !== null,
+    data: () => existingCharacterData ?? undefined,
+    id: "existing-character",
+  }));
+  const runTransaction = vi.fn(
+    async (
+      _db: unknown,
+      callback: (transaction: {
+        get: typeof getTransactionSnapshot;
+        set: typeof writeCharacter;
+      }) => Promise<unknown>,
+    ) =>
+      callback({
+        get: getTransactionSnapshot,
+        set: writeCharacter,
+      }),
+  );
   const writes: Array<{
     ref: { id: string };
     payload: Record<string, unknown>;
@@ -29,6 +62,9 @@ const firestore = vi.hoisted(() => {
       id: path.at(-1) ?? `generated-${++nextId}`,
     })),
     writeBatch: vi.fn(() => ({ set, commit })),
+    characterWrites,
+    runTransaction,
+    setDoc,
     set,
     commit,
     get writesAtCommit() {
@@ -37,12 +73,17 @@ const firestore = vi.hoisted(() => {
     reset() {
       nextId = 0;
       rejectUndefined = false;
+      existingCharacterData = null;
+      characterWrites.length = 0;
       writes.length = 0;
       writesAtCommit = [];
       vi.clearAllMocks();
     },
     setRejectUndefined(value: boolean) {
       rejectUndefined = value;
+    },
+    setExistingCharacter(data: Record<string, unknown>) {
+      existingCharacterData = data;
     },
   };
 
@@ -65,7 +106,8 @@ vi.mock("firebase/firestore", () => ({
   onSnapshot: vi.fn(),
   orderBy: vi.fn(),
   query: vi.fn(),
-  setDoc: vi.fn(),
+  runTransaction: firestore.runTransaction,
+  setDoc: firestore.setDoc,
   updateDoc: vi.fn(),
   writeBatch: firestore.writeBatch,
 }));
@@ -203,6 +245,27 @@ function importedPower(): Power {
 
 describe("FirebaseCharacterRepository character-pack imports", () => {
   beforeEach(() => firestore.reset());
+
+  it("preserves server-awarded Power Points when saving an existing character", async () => {
+    const character = importPlan().characters[0];
+    const data = {
+      ...character.data,
+      userId: "target-user",
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+      version: 1,
+    };
+    Object.assign(data, { awardedPowerPoints: 999 });
+    firestore.setExistingCharacter({ awardedPowerPoints: 7 });
+
+    await new FirebaseCharacterRepository("target-user").saveCharacter(
+      data,
+      "existing-character",
+    );
+
+    expect(firestore.characterWrites).toHaveLength(1);
+    expect(firestore.characterWrites[0]?.payload.awardedPowerPoints).toBe(7);
+  });
 
   it("imports powers without alternatives without writing nested undefined values", async () => {
     const plan = importPlan();

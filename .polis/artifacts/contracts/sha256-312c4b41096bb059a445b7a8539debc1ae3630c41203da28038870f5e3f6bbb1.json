@@ -1,0 +1,199 @@
+{
+  "schema_version": 6,
+  "kind": "defect",
+  "commit": {
+    "message": "fix: protect campaign power point grants from client writes"
+  },
+  "scope": {
+    "allowed_paths": [
+      "firebase/firestore.rules",
+      "firebase/firestore.rules.test.ts",
+      "firebase/run-firestore-rules-tests.mjs",
+      "firebase/firebase.json",
+      "package.json",
+      "package-lock.json",
+      "src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "firebase/firestore.rules.test.ts",
+      "firebase/run-firestore-rules-tests.mjs",
+      "firebase/firebase.json",
+      "package.json",
+      "package-lock.json",
+      "src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Close the Firestore client-rule bypass for server-owned campaign Power Point grants and character award balances while preserving intended admin reads, explicit per-user admin operations, unrelated admin writes, and Admin SDK grant transactions.",
+    "requirements": [
+      {
+        "id": "REQ-PP-RULES",
+        "statement": "Authenticated Firestore clients carrying admin: true cannot directly create, update, or delete campaign Power Point grant documents, and cannot create or update users/{userId}/characters/{characterId}.awardedPowerPoints. Admin clients retain read access to grant history and write access to unrelated collections; the server Admin SDK grant transaction continues to work."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-PP-GRANT-WRITES",
+        "statement": "Firestore Emulator tests with an authenticated admin claim prove client create, update, and delete requests on campaigns/{campaignId}/powerPointGrants/{grantId} are denied while admin reads of grant history remain allowed.",
+        "requirements": [
+          "REQ-PP-RULES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PP-AWARD-BALANCE",
+        "statement": "Firestore Emulator tests prove admin clients cannot create a character with awardedPowerPoints or change that field on an existing character, while ordinary admin character updates and writes to an unrelated collection remain allowed.",
+        "requirements": [
+          "REQ-PP-RULES"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PP-SERVER-TRANSACTION",
+        "statement": "An Admin SDK Firestore transaction can still create a campaign grant and update the recipient balance; the existing grant API transaction test also passes.",
+        "requirements": [
+          "REQ-PP-RULES"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-PP-SERVER-OWNED",
+        "statement": "The campaign grant ledger and awardedPowerPoints remain server-owned; a client admin claim never bypasses their explicit Firestore write restrictions."
+      },
+      {
+        "id": "INV-PP-READ-AND-SCOPE",
+        "statement": "Admin reads, explicit admin operations on user documents, and admin writes to unrelated collections retain their existing behavior."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-PP-CLIENT-WRITES",
+        "statement": "No client carrying admin: true can directly create, update, or delete grant documents or create/update awardedPowerPoints."
+      },
+      {
+        "id": "FORBID-PP-SERVER-REGRESSION",
+        "statement": "Do not prevent the existing Admin SDK grant transaction, admin reads of grant history, or unrelated admin writes."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-PP-ADMIN-CLIENT",
+        "statement": "A Firebase client authenticated with the boolean custom claim admin: true attempts the listed grant and character writes."
+      },
+      {
+        "id": "IN-PP-SERVER-TRANSACTION",
+        "statement": "A server-side Firebase Admin SDK transaction creates a grant document and updates the stored awardedPowerPoints balance."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PP-CLIENT-DENIAL",
+        "statement": "Protected client writes fail with Firestore permission-denied and leave stored grant/balance data unchanged."
+      },
+      {
+        "id": "OUT-PP-SERVER-SUCCESS",
+        "statement": "The Admin SDK transaction persists both the grant and the matching awardedPowerPoints balance; unrelated allowed admin operations still succeed."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-PP-RULES",
+        "statement": "Any protected client write accepted by the emulator fails the regression suite."
+      },
+      {
+        "id": "FAIL-PP-EMULATOR",
+        "statement": "The explicit Firestore rules test command fails rather than silently skipping when the Firestore Emulator host is unavailable."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "23e62869afffbde9fda2dfc62c742c0442d3f3ea",
+    "base_tree": "3859db172bd7d1a24bbd3e043bd05d147c6ac72d",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "84b8503c56834b49027f6b9c4d89b6eb1a15cb02918570bf8a989cb5caa28950"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "run",
+      "test:firestore-rules"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "test"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --no-audit --no-fund \u0026\u0026 npm run test:firestore-rules"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "admin client cannot create campaign power point grants"
+    ]
+  }
+}

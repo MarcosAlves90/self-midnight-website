@@ -66,6 +66,7 @@ const IMPORT_RESERVED_KEYS = new Set([
   "defenses",
   "customDescriptors",
   "campaignVehicleFunding",
+  "awardedPowerPoints",
 ]);
 
 function createImportId(prefix: string): string {
@@ -179,7 +180,20 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     const docRef = this.getDocRef(id);
     const payload = this.prepareCharacterPayload(data, id);
 
-    await setDoc(docRef, payload);
+    const { runTransaction } = await import("firebase/firestore");
+    const savePayload = Object.fromEntries(
+      Object.entries(payload).filter(([key]) => key !== "awardedPowerPoints"),
+    );
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(docRef);
+      const awardedPowerPoints = snapshot.exists()
+        ? snapshot.data()?.awardedPowerPoints
+        : undefined;
+      transaction.set(docRef, {
+        ...savePayload,
+        ...(awardedPowerPoints === undefined ? {} : { awardedPowerPoints }),
+      });
+    });
     return id;
   }
 
@@ -360,9 +374,7 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         limit(Math.max(0, count)),
       ),
       (snapshot) => {
-        callback(
-          snapshot.docs.map((d) => this.mapCharacter(d.id, d.data())),
-        );
+        callback(snapshot.docs.map((d) => this.mapCharacter(d.id, d.data())));
       },
       (error) => {
         console.error(
@@ -639,7 +651,8 @@ export class FirebaseCharacterRepository implements CharacterRepository {
         key === "attributes" ||
         key === "skills" ||
         key === "defenses" ||
-        key === "campaignVehicleFunding"
+        key === "campaignVehicleFunding" ||
+        key === "awardedPowerPoints"
       ) {
         return;
       }

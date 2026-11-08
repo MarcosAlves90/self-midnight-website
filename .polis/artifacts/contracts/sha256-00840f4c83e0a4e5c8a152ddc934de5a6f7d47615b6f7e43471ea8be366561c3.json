@@ -1,0 +1,242 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/components/pages/encounter/encounter-spatial-position.tsx",
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-page.tsx",
+      "src/components/pages/encounter/encounter-page.test.tsx",
+      "src/components/pages/encounter/encounter-complication-action.tsx",
+      "src/components/pages/encounter/encounter-complication-action.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/components/pages/encounter/encounter-spatial-position.test.tsx",
+      "src/components/pages/encounter/encounter-live-console.test.tsx",
+      "src/components/pages/encounter/encounter-page.test.tsx",
+      "src/components/pages/encounter/encounter-complication-action.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Provide an explicit administrator-facing Hero Point grant flow for acts of heroism and roleplaying in the encounter map UI.",
+    "requirements": [
+      {
+        "id": "REQ-GM-ONLY",
+        "statement": "Only the encounter administrator is shown the narrative Hero Point grant action."
+      },
+      {
+        "id": "REQ-EXPLICIT",
+        "statement": "The GM explicitly selects a character, chooses act of heroism or roleplaying, records a reason and confirms a one-point award; no automatic award trigger is added."
+      },
+      {
+        "id": "REQ-RETRY",
+        "statement": "A failed submission retains the same occurrence id for retry; changing source, target or reason starts a new occurrence."
+      },
+      {
+        "id": "REQ-RESULT",
+        "statement": "The live encounter reflects the repository response and clearly distinguishes a new award from an idempotent retry."
+      },
+      {
+        "id": "REQ-ACCESS",
+        "statement": "The flow is reachable from an administrator-only map token action and uses the existing encounter UI conventions."
+      },
+      {
+        "id": "REQ-SCOPE",
+        "statement": "Only the eight listed encounter UI files are modified."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-ACTION",
+        "statement": "The map menu exposes a narrative Hero Point grant action only for administrators and the live console mounts the action panel only for administrators.",
+        "requirements": [
+          "REQ-GM-ONLY",
+          "REQ-ACCESS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FORM",
+        "statement": "The form targets a character, accepts only act-of-heroism or roleplaying, requires a non-empty reason and submits explicitly through the repository callback.",
+        "requirements": [
+          "REQ-EXPLICIT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-IDEMPOTENT",
+        "statement": "The form keeps one occurrence id across a failed retry, invalidates it when grant data changes, and communicates duplicate results without implying an extra point.",
+        "requirements": [
+          "REQ-RETRY",
+          "REQ-RESULT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "Configured POLIS test, lint, typecheck and build gates pass.",
+        "requirements": [
+          "REQ-SCOPE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-MANUAL",
+        "statement": "A Hero Point is granted only after explicit GM confirmation; scene end and other automatic events never award it."
+      },
+      {
+        "id": "INV-REASON",
+        "statement": "Every narrative award includes the GM-authored reason sent to the server."
+      },
+      {
+        "id": "INV-RETRY",
+        "statement": "A retry after a network failure reuses its occurrence id."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-PLAYER",
+        "statement": "A non-administrator sees or can invoke the narrative grant action."
+      },
+      {
+        "id": "FORBID-AUTO",
+        "statement": "Hero Points are awarded automatically on scene end or without GM confirmation."
+      },
+      {
+        "id": "FORBID-EMPTY",
+        "statement": "A grant can be submitted without a character, source or reason."
+      },
+      {
+        "id": "FORBID-OUT-OF-SCOPE",
+        "statement": "Any path outside the eight listed UI files is changed."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-BASELINE",
+        "statement": "Repository and authenticated API support explicit grants for acts of heroism and roleplaying at af7157736d8805df65d2128adaa3c8681aa7ff25."
+      },
+      {
+        "id": "IN-RULE",
+        "statement": "Deluxe Hero’s Handbook chapter 1 p. 21 lists acts of heroism and roleplaying as Hero Point sources."
+      },
+      {
+        "id": "IN-USER",
+        "statement": "The user approved explicit grants for both acts of heroism and roleplaying."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-UI",
+        "statement": "An administrator-only, explicit, retry-safe narrative Hero Point grant panel in the live encounter UI."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-FORM",
+        "statement": "The submit action remains disabled until a character and non-empty reason are selected."
+      },
+      {
+        "id": "FAIL-RETRY",
+        "statement": "Network failure displays an error and retains the pending occurrence id."
+      },
+      {
+        "id": "FAIL-RED",
+        "statement": "The UI regression fails on the committed baseline because no narrative grant action/panel is exposed."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "af7157736d8805df65d2128adaa3c8681aa7ff25",
+    "base_tree": "45788d4956f3e5903075e3fd1eaf5ba18bffb7c8",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "927e27375cde85203163a1730413eb6d6c6f9e803a39ab6649d34ee2e4902b1d"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.test!=='vitest run'||!fs.existsSync('src/components/pages/encounter/encounter-live-console.tsx'))process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const p=JSON.parse(require('node:fs').readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||p.scripts?.build!=='next build')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/components/pages/encounter/encounter-spatial-position.test.tsx src/components/pages/encounter/encounter-live-console.test.tsx src/components/pages/encounter/encounter-page.test.tsx src/components/pages/encounter/encounter-complication-action.test.tsx"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "id: \"hero-point-grant\""
+    ]
+  }
+}

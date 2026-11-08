@@ -1,0 +1,237 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/services/repository/encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.ts",
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts",
+      "src/services/repository/lazy-encounter-repo.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/services/repository/local-encounter-repo.test.ts",
+      "src/services/repository/firebase-encounter-repo.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose explicit acts-of-heroism and roleplaying Hero Point grants consistently through the local and Firebase encounter repositories, preserving authorization, idempotency, and the already implemented domain ledger.",
+    "requirements": [
+      {
+        "id": "REQ-CONTRACT",
+        "statement": "The repository contract accepts only non-Complication grant sources (act-of-heroism and roleplaying), with stable occurrenceId, participantId and non-empty reason."
+      },
+      {
+        "id": "REQ-LOCAL",
+        "statement": "The local repository allows only the encounter administrator to grant to a character, persists the record and one point, and returns an identical retry as duplicate without a second version increment."
+      },
+      {
+        "id": "REQ-FIREBASE",
+        "statement": "The Firebase repository posts to the encounter hero-point-grants endpoint with authenticated request data and validates the returned grant, encounter and duplicate flag."
+      },
+      {
+        "id": "REQ-LAZY",
+        "statement": "The lazy repository delegates the new operation to the selected runtime repository."
+      },
+      {
+        "id": "REQ-SCOPE",
+        "statement": "No UI, automatic trigger classification, campaign/session/scene organization, or server route is added in this repository slice."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-LOCAL",
+        "statement": "Both non-Complication sources grant exactly one point to a character, persist source/occurrence/reason, and retry without changing encounter version.",
+        "requirements": [
+          "REQ-CONTRACT",
+          "REQ-LOCAL"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-AUTH",
+        "statement": "A local non-administrator cannot issue a grant and no session balance or grant ledger is changed.",
+        "requirements": [
+          "REQ-LOCAL"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-FIREBASE",
+        "statement": "Firebase sends the authenticated request to the dedicated grant endpoint and parses the persisted result.",
+        "requirements": [
+          "REQ-FIREBASE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LAZY",
+        "statement": "The repository abstraction exposes the operation to both local and Firebase modes.",
+        "requirements": [
+          "REQ-LAZY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "Configured POLIS test, lint, typecheck and build gates pass.",
+        "requirements": [
+          "REQ-SCOPE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ADMIN",
+        "statement": "Only the encounter administrator may execute a local grant."
+      },
+      {
+        "id": "INV-ONE-CREDIT",
+        "statement": "An occurrence identifier credits at most one Hero Point and one encounter version."
+      },
+      {
+        "id": "INV-DATA",
+        "statement": "Source, stable occurrence identifier, recipient and GM reason remain attached to the stored award."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-UNAUTH",
+        "statement": "An unauthorized local repository call mutates the grant ledger or Hero Point balance."
+      },
+      {
+        "id": "FORBID-RETRY",
+        "statement": "A duplicate retry increments Hero Points or encounter version again."
+      },
+      {
+        "id": "FORBID-OUT-OF-SCOPE",
+        "statement": "Any path outside the six repository/interface/test files is changed."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-DOMAIN",
+        "statement": "Committed domain support for act-of-heroism and roleplaying grants is at HEAD ae17e0b1eafa7e57f352b71bdcfa55a8c476378f."
+      },
+      {
+        "id": "IN-RULE",
+        "statement": "Deluxe Hero’s Handbook chapter 1 p. 21 lists acts of heroism and roleplaying as Hero Point sources; adjudication remains explicit GM decision."
+      },
+      {
+        "id": "IN-AUTH",
+        "statement": "User authorized extending the #146 grant flow to both non-Complication sources; application remains a system engine, not campaign/session organizer."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-REPOSITORY",
+        "statement": "A typed repository operation for local and Firebase modes that returns the persisted explicit grant and duplicate status."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-RETRY",
+        "statement": "An identical retry returns the original award and current version without persisting a second update."
+      },
+      {
+        "id": "FAIL-AUTH",
+        "statement": "Non-admin local calls fail before persistence."
+      },
+      {
+        "id": "FAIL-RED",
+        "statement": "Both new repository tests must fail on the committed baseline because executeHeroPointGrant is absent."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "ae17e0b1eafa7e57f352b71bdcfa55a8c476378f",
+    "base_tree": "663d5a41f6daed052eb24cf98b75e84b4bd037d4",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "878850686117568610bb40c68143d901565488a46de3a827ee1cc744017d8110"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.test!=='vitest run'||!fs.existsSync('src/services/repository/encounter-repo.ts'))process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const p=JSON.parse(require('node:fs').readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||p.scripts?.build!=='next build')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/services/repository/local-encounter-repo.test.ts src/services/repository/firebase-encounter-repo.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "executeHeroPointGrant is not a function"
+    ]
+  }
+}

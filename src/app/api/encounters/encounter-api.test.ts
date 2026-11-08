@@ -3,6 +3,7 @@ import {
   parseCreateEncounterInput,
   parseDuplicateEncounterInput,
   parseEncounterComplicationInput,
+  parseEncounterHeroPointGrantInput,
   parseEncounterEvent,
 } from "./encounter-api";
 
@@ -351,6 +352,53 @@ describe("encounter API input", () => {
         description: " ",
       }),
     ).toThrow("descrição");
+  });
+
+  it.each(["act-of-heroism", "roleplaying"] as const)(
+    "accepts only server-authorized fields for a %s Hero Point grant",
+    (source) => {
+      expect(
+        parseEncounterHeroPointGrantInput({
+          occurrenceId: " occurrence-1 ",
+          participantId: " hero-1 ",
+          source,
+          reason: " O GM confirmou a concessão. ",
+        }),
+      ).toEqual({
+        occurrenceId: "occurrence-1",
+        participantId: "hero-1",
+        source,
+        reason: "O GM confirmou a concessão.",
+      });
+      expect(() =>
+        parseEncounterHeroPointGrantInput({
+          occurrenceId: "occurrence-1",
+          participantId: "hero-1",
+          source,
+          reason: "Concessão",
+          heroPoints: 99,
+        }),
+      ).toThrow("somente ids, fonte e motivo");
+    },
+  );
+
+  it("rejects unsupported or incomplete narrative Hero Point grants", () => {
+    expect(() =>
+      parseEncounterHeroPointGrantInput({
+        occurrenceId: "occurrence-1",
+        participantId: "hero-1",
+        source: "complication",
+        reason: "Concessão",
+      }),
+    ).toThrow("fonte");
+    expect(() =>
+      parseEncounterHeroPointGrantInput({
+        occurrenceId: "occurrence-1",
+        participantId: "hero-1",
+        source: "roleplaying",
+        reason: " ",
+      }),
+    ).toThrow("motivo");
   });
 
   it("keeps the event payload explicit", () => {

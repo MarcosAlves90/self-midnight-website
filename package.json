@@ -10,7 +10,8 @@
     "format": "prettier --write .",
     "knip": "knip",
     "type": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && npm run test:firestore-rules",
+    "test:firestore-rules": "firebase --config firebase/firebase.json --project demo-midnight emulators:exec --only firestore \"node firebase/run-firestore-rules-tests.mjs\"",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage --coverage.reporter=lcov"
   },
@@ -42,6 +43,7 @@
     "tailwind-merge": "^3.3.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^24.10.4",
     "@types/react": "^19",
@@ -49,6 +51,7 @@
     "@vitest/coverage-v8": "^2.1.9",
     "eslint": "^9",
     "eslint-config-next": "^16.1.6",
+    "firebase-tools": "^15.35.0",
     "knip": "^5.79.0",
     "prettier": "3.7.4",
     "tailwindcss": "^4",

@@ -1,11 +1,12 @@
 "use client";
 
 import { getClientAuth } from "@/lib/firebase-auth";
-import type { Campaign } from "@/modules/campaigns";
+import type { Campaign, CampaignPowerPointGrant } from "@/modules/campaigns";
 import type {
   CampaignCommand,
   CampaignDetail,
   CampaignRepository,
+  CampaignPowerPointGrantCommand,
   CampaignVehicleCommand,
 } from "./campaign-repo";
 
@@ -116,6 +117,31 @@ function detailFrom(value: unknown): CampaignDetail {
           : [],
       };
     }),
+    powerPointGrants: Array.isArray(raw.powerPointGrants)
+      ? raw.powerPointGrants.map((value) => {
+          const grant = asRecord(value);
+          return {
+            id: String(grant.id ?? ""),
+            campaignId: String(grant.campaignId ?? ""),
+            amount: Number(grant.amount),
+            source: String(grant.source ?? ""),
+            reason: String(grant.reason ?? ""),
+            createdBy: String(grant.createdBy ?? ""),
+            createdAt: date(grant.createdAt),
+            recipients: Array.isArray(grant.recipients)
+              ? grant.recipients.map((recipient) => {
+                  const item = asRecord(recipient);
+                  return {
+                    userId: String(item.userId ?? ""),
+                    characterId: String(item.characterId ?? ""),
+                    balanceBefore: Number(item.balanceBefore),
+                    balanceAfter: Number(item.balanceAfter),
+                  };
+                })
+              : [],
+          } satisfies CampaignPowerPointGrant;
+        })
+      : [],
   };
 }
 
@@ -218,10 +244,24 @@ export class FirebaseCampaignRepository implements CampaignRepository {
     command: CampaignVehicleCommand,
   ): Promise<CampaignDetail> {
     return detailFrom(
-      await this.request(`/api/campaigns/${encodeURIComponent(campaignId)}/vehicles`, {
-        method: "POST",
-        body: JSON.stringify(command),
-      }),
+      await this.request(
+        `/api/campaigns/${encodeURIComponent(campaignId)}/vehicles`,
+        {
+          method: "POST",
+          body: JSON.stringify(command),
+        },
+      ),
     );
+  }
+
+  async runPowerPointGrant(
+    campaignId: string,
+    command: CampaignPowerPointGrantCommand,
+  ): Promise<CampaignDetail> {
+    await this.request(
+      `/api/campaigns/${encodeURIComponent(campaignId)}/power-point-grants`,
+      { method: "POST", body: JSON.stringify(command) },
+    );
+    return this.getCampaign(campaignId);
   }
 }

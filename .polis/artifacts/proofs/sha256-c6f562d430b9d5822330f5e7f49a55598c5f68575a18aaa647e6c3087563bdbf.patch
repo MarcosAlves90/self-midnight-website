@@ -1,0 +1,87 @@
+diff --git a/src/components/pages/encounter/encounter-complication-action.test.tsx b/src/components/pages/encounter/encounter-complication-action.test.tsx
+index bb2c02006c2240b2cd3b491738dd03ad8c4a2f22..977096e7471887801c1081a4ccc4e8f44a939c82 100644
+--- a/src/components/pages/encounter/encounter-complication-action.test.tsx
++++ b/src/components/pages/encounter/encounter-complication-action.test.tsx
+@@ -26,4 +26,15 @@ describe("EncounterComplicationAction", () => {
+     expect(source).not.toContain("failureDegrees");
+     expect(source).not.toContain("resistance");
+   });
++
++  it("exposes explicit acts-of-heroism and roleplaying grants with a retry-safe id", () => {
++    expect(source).toContain("EncounterHeroPointGrantAction");
++    expect(source).toContain("Ato de heroísmo");
++    expect(source).toContain("Interpretação");
++    expect(source).toContain("Motivo da concessão");
++    expect(source).toContain("pendingOccurrenceId.current");
++    expect(source).toContain("reason: reason.trim()");
++    expect(source).toContain("onExecute({");
++    expect(source).toContain("duplicate");
++  });
+ });
+diff --git a/src/components/pages/encounter/encounter-live-console.test.tsx b/src/components/pages/encounter/encounter-live-console.test.tsx
+index e12de548253edf4e11d5407dc95cebd67c02021f..a75d2805e667b22f62d786c4ddd7beeee5810233 100644
+--- a/src/components/pages/encounter/encounter-live-console.test.tsx
++++ b/src/components/pages/encounter/encounter-live-console.test.tsx
+@@ -100,6 +100,13 @@ describe("EncounterLiveConsole", () => {
+     expect(source).toContain("isAdministrator");
+   });
+ 
++  it("mounts narrative Hero Point adjudication only for the administrator", () => {
++    expect(source).toContain("EncounterHeroPointGrantAction");
++    expect(source).toContain('case "hero-point-grant"');
++    expect(source).toContain("onExecuteHeroPointGrant");
++    expect(source).toContain("if (!isAdministrator) return null");
++  });
++
+   it("mounts Hero Point recovery for the selected encounter participant", () => {
+     expect(source).toContain("EncounterHeroPointRecoveryAction");
+     expect(source).toContain('case "hero-point-recovery"');
+@@ -125,6 +132,6 @@ describe("EncounterLiveConsole", () => {
+     expect(source).toContain("participant.standUpProfile");
+     expect(source).toContain("participant.canStandUpInstantly === true");
+     expect(source).toContain("updated?.standUpCheck");
+-    expect(source).toContain("aria-live=\"polite\"");
++    expect(source).toContain('aria-live="polite"');
+   });
+ });
+diff --git a/src/components/pages/encounter/encounter-page.test.tsx b/src/components/pages/encounter/encounter-page.test.tsx
+index 57dba0c26a40dd92ab8b905c80e10bd1088d1aac..5251a98712a8899638a7f235c503f2fb47873065 100644
+--- a/src/components/pages/encounter/encounter-page.test.tsx
++++ b/src/components/pages/encounter/encounter-page.test.tsx
+@@ -30,9 +30,13 @@ describe("EncounterPage map-first composition", () => {
+     expect(source).toContain(
+       "onLoadComplicationOptions={loadComplicationOptions}",
+     );
+-    expect(source).toContain(
+-      "onExecuteComplication={executeComplication}",
+-    );
++    expect(source).toContain("onExecuteComplication={executeComplication}");
++  });
++
++  it("connects explicit narrative Hero Point grants to the repository", () => {
++    expect(source).toContain("executeHeroPointGrant");
++    expect(source).toContain("repository.executeHeroPointGrant");
++    expect(source).toContain("onExecuteHeroPointGrant={executeHeroPointGrant}");
+   });
+ 
+   it("returns server action results to the live console without widening legacy action callbacks", () => {
+diff --git a/src/components/pages/encounter/encounter-spatial-position.test.tsx b/src/components/pages/encounter/encounter-spatial-position.test.tsx
+index 5972588d624cf9e4ee9755c1b513ddb9966398d4..9d29d8b5cb4cb8c3f796c0bf200900aa7f3ff106 100644
+--- a/src/components/pages/encounter/encounter-spatial-position.test.tsx
++++ b/src/components/pages/encounter/encounter-spatial-position.test.tsx
+@@ -149,6 +149,15 @@ describe("EncounterSpatialPosition", () => {
+     expect(source).toContain("allowComplication: isAdministrator");
+   });
+ 
++  it("exposes narrative Hero Point grants only in administrator token menus", () => {
++    expect(source).toContain('id: "hero-point-grant"');
++    expect(source).toContain('onOpenAction("hero-point-grant")');
++    expect(source).toContain(
++      'label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-grant"]',
++    );
++    expect(source).toContain("allowComplication: isAdministrator");
++  });
++
+   it("offers Hero Point recovery only for the owning character with an eligible condition", () => {
+     expect(source).toContain('"hero-point-recovery"');
+     expect(source).toContain("getEncounterParticipantUserId(participant)");

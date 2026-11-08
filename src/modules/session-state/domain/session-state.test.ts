@@ -1084,17 +1084,29 @@ describe("session state", () => {
     });
   });
 
-  it("grants and spends hero points for a valid purpose", () => {
+  it("records an adjudicated Hero Point and spends it for a valid purpose", () => {
     const initial = applySessionEvent(createSessionState(), {
-      type: "record-damage",
+      type: "register-participant",
       participantId: "hero-1",
-      amount: 1,
+      kind: "character",
     }).state;
-
-    const granted = applySessionEvent(initial, {
+    const recorded = applySessionEvent(initial, {
+      type: "record-complication",
+      occurrenceId: "occurrence-1",
+      sceneId: "scene-1",
+      participantId: "hero-1",
+      complicationId: "complication-1",
+      complicationName: "Proteção",
+      complicationDescription: "Protege alguém vulnerável.",
+      description: "A pessoa ficou em perigo.",
+      source: "gm-complication",
+    }).state;
+    const granted = applySessionEvent(recorded, {
       type: "grant-hero-point",
       participantId: "hero-1",
       source: "complication",
+      occurrenceId: "occurrence-1",
+      reason: "O GM confirmou a adjudicação da complicação.",
     });
     const spent = applySessionEvent(granted.state, {
       type: "spend-hero-point",
@@ -1459,6 +1471,8 @@ describe("session state", () => {
       applySessionEvent(initial, {
         type: "grant-hero-point",
         participantId: "hero-1",
+        occurrenceId: "occurrence-1",
+        reason: "GM adjudication",
         source: "attack" as "complication",
       }),
     ).toThrow("hero point source is invalid");
@@ -1526,10 +1540,28 @@ describe("session state", () => {
       type: "apply-extra-effort-fatigue",
       participantId: "__proto__",
     });
-    const granted = applySessionEvent(recorded.state, {
+    const registered = applySessionEvent(recorded.state, {
+      type: "register-participant",
+      participantId: "constructor",
+      kind: "character",
+    }).state;
+    const complication = applySessionEvent(registered, {
+      type: "record-complication",
+      occurrenceId: "occurrence-constructor",
+      sceneId: "scene-1",
+      participantId: "constructor",
+      complicationId: "complication-1",
+      complicationName: "Complicação",
+      complicationDescription: "Descrição da complicação.",
+      description: "Ocorrência registrada.",
+      source: "gm-complication",
+    }).state;
+    const granted = applySessionEvent(complication, {
       type: "grant-hero-point",
       participantId: "constructor",
       source: "complication",
+      occurrenceId: "occurrence-constructor",
+      reason: "Adjudicação do GM.",
     });
 
     expect(recorded.state.participants["__proto__"].damage).toBe(1);

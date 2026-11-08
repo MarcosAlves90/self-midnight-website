@@ -1,0 +1,257 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/app/api/encounters/encounter-api.ts",
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts",
+      "src/app/api/encounters/[encounterId]/hero-point-grants/route.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/app/api/encounters/encounter-api.test.ts",
+      "src/app/api/encounters/[encounterId]/complications/route.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Expose non-Complication Hero Point awards through a dedicated authenticated API, preserving strict input validation, GM authorization, transactional persistence and retry idempotency.",
+    "requirements": [
+      {
+        "id": "REQ-PARSER",
+        "statement": "The server accepts only occurrenceId, participantId, source and reason; source is exactly act-of-heroism or roleplaying and required strings are trimmed and non-empty."
+      },
+      {
+        "id": "REQ-AUTH",
+        "statement": "Only the authenticated encounter administrator can adjudicate a grant; unauthenticated and non-admin requests write nothing."
+      },
+      {
+        "id": "REQ-TARGET",
+        "statement": "The server loads the encounter in a Firestore transaction and grants only to an existing character participant with session state in an active encounter."
+      },
+      {
+        "id": "REQ-TRANSACTION",
+        "statement": "A new grant adds exactly one Hero Point and persists the source, stable occurrence id, recipient and reason atomically with one encounter version increment."
+      },
+      {
+        "id": "REQ-IDEMPOTENCY",
+        "statement": "An identical retry returns the original grant as duplicate without another write/version increment; reuse of an occurrence id with different grant data conflicts without writing."
+      },
+      {
+        "id": "REQ-ENDPOINT",
+        "statement": "A dedicated /hero-point-grants route exposes the tested handler without adding unsupported Next.js route exports."
+      },
+      {
+        "id": "REQ-SCOPE",
+        "statement": "This slice adds the server contract only; client UI and automatic award triggers remain outside this contract."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-INPUT",
+        "statement": "Valid narrative grants are normalized; invalid sources, blank values and extra client-authored balance/ledger fields are rejected.",
+        "requirements": [
+          "REQ-PARSER"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SECURITY",
+        "statement": "Unauthenticated and non-admin requests return 401/403 and do not write; grants use server-loaded participant/session state.",
+        "requirements": [
+          "REQ-AUTH",
+          "REQ-TARGET"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ATOMIC",
+        "statement": "The first accepted grant atomically persists one point, ledger occurrence and one version increment; identical retry is read-only and conflicting reuse returns 409 without writing.",
+        "requirements": [
+          "REQ-TRANSACTION",
+          "REQ-IDEMPOTENCY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ENDPOINT",
+        "statement": "The dedicated grant endpoint delegates to the validated handler and the configured build/type gates accept the route export surface.",
+        "requirements": [
+          "REQ-ENDPOINT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "Configured POLIS test, lint, typecheck and build gates pass.",
+        "requirements": [
+          "REQ-SCOPE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ADMIN",
+        "statement": "Only the current encounter administrator can change a Hero Point balance."
+      },
+      {
+        "id": "INV-ONE-POINT",
+        "statement": "Each new narrative occurrence credits exactly one Hero Point."
+      },
+      {
+        "id": "INV-IDEMPOTENT",
+        "statement": "An occurrence id cannot credit twice or be reused for different grant data."
+      },
+      {
+        "id": "INV-TRUST",
+        "statement": "The browser never supplies authoritative balance, ledger or participant/session state."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-UNAUTH",
+        "statement": "An unauthenticated or non-admin request mutates Firestore."
+      },
+      {
+        "id": "FORBID-CLIENT",
+        "statement": "Client-authored heroPoints, grant ledger, or Complication source is accepted by the narrative-grant endpoint."
+      },
+      {
+        "id": "FORBID-RETRY",
+        "statement": "A retried request increments the balance or encounter version more than once."
+      },
+      {
+        "id": "FORBID-OUT-OF-SCOPE",
+        "statement": "Any path outside the five listed server/API files is changed."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-BASELINE",
+        "statement": "Repository/domain support for acts-of-heroism and roleplaying grants is committed at df934b1d on feature/146-complete-hero-point-grants."
+      },
+      {
+        "id": "IN-RULE",
+        "statement": "Deluxe Hero’s Handbook chapter 1 p. 21 lists acts of heroism and roleplaying as Hero Point sources; the GM explicitly adjudicates each award."
+      },
+      {
+        "id": "IN-USER",
+        "statement": "The user explicitly approved grants for both acts of heroism and roleplaying."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-API",
+        "statement": "An authenticated transactional endpoint returning the persisted encounter, grant occurrence and duplicate status."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID",
+        "statement": "Malformed, unsupported or client-authored fields return 400 before any transaction write."
+      },
+      {
+        "id": "FAIL-AUTH",
+        "statement": "Missing/invalid auth returns 401 and non-admin returns 403 with no Firestore update."
+      },
+      {
+        "id": "FAIL-CONFLICT",
+        "statement": "Conflicting occurrence reuse returns 409 and leaves balance, ledger and version unchanged."
+      },
+      {
+        "id": "FAIL-RED",
+        "statement": "Parser and transactional route regressions fail on the committed baseline because narrative-grant parsing/dispatch is absent."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "df934b1d84dce608ebab58fd541fc6be5823859a",
+    "base_tree": "fceca109e31d18e213ffd0a12c264d4e25a49719",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "a2b41c451bb4a31f55b356f59a4d03f5ccc6207195c2c6d0ca25b9f8512431e6"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts?.test!=='vitest run'||!fs.existsSync('src/app/api/encounters/[encounterId]/complications/route.ts'))process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const p=JSON.parse(require('node:fs').readFileSync('package.json','utf8'));if(p.scripts?.type!=='tsc --noEmit'||p.scripts?.lint!=='eslint --ext .ts,.tsx --max-warnings=0 src'||p.scripts?.build!=='next build')process.exit(1)"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npm test -- src/app/api/encounters/encounter-api.test.ts 'src/app/api/encounters/[encounterId]/complications/route.test.ts'"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1800,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "parseEncounterHeroPointGrantInput is not a function"
+    ]
+  }
+}

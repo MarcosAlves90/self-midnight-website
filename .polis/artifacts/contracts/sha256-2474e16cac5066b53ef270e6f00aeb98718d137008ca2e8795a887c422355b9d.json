@@ -1,0 +1,275 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/power-points-142/",
+      "firebase/firestore.rules",
+      "src/lib/types/character.ts",
+      "src/lib/mappers/character-mapper.ts",
+      "src/lib/mappers/character-mapper.test.ts",
+      "src/modules/character-build/domain/types.ts",
+      "src/modules/character-build/domain/economy.ts",
+      "src/modules/character-build/domain/economy.test.ts",
+      "src/modules/character-build/domain/validation.ts",
+      "src/contexts/CharacterSheetContext.tsx",
+      "src/modules/campaigns/domain/types.ts",
+      "src/modules/campaigns/index.ts",
+      "src/services/repository/character-repo.ts",
+      "src/services/repository/character-repo.test.ts",
+      "src/services/repository/local-character-repo.ts",
+      "src/services/repository/local-campaign-repo.ts",
+      "src/services/repository/local-campaign-repo.power-point-grants.test.ts",
+      "src/services/repository/campaign-repo.ts",
+      "src/services/repository/firebase-campaign-repo.ts",
+      "src/services/repository/lazy-campaign-repo.ts",
+      "src/app/api/campaigns/campaign-api.ts",
+      "src/app/api/campaigns/campaign-api.test.ts",
+      "src/app/api/campaigns/[campaignId]/route.ts",
+      "src/app/api/campaigns/[campaignId]/power-point-grants/route.ts",
+      "src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts",
+      "src/components/pages/campaign/campaign-management-page.tsx",
+      "src/components/pages/campaign/campaign-management-page.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/power-points-142/",
+      "src/modules/character-build/domain/economy.test.ts",
+      "src/lib/mappers/character-mapper.test.ts",
+      "src/services/repository/character-repo.test.ts",
+      "src/services/repository/local-campaign-repo.power-point-grants.test.ts",
+      "src/app/api/campaigns/campaign-api.test.ts",
+      "src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts",
+      "src/components/pages/campaign/campaign-management-page.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement explicit, GM-authorized campaign Power Point credits with an immutable audit history, role-scoped history visibility, and existing-budget integration; keep credited totals server-protected and ensure concurrent local grants preserve exact cumulative balances.",
+    "requirements": [
+      {
+        "id": "REQ-PP-GM",
+        "statement": "Only an authenticated campaign administrator may explicitly award a positive integer amount per selected linked character; each grant requires a source/session label, rationale and stable idempotency key. Validate campaign membership, character linkage, ownership and existence from server state."
+      },
+      {
+        "id": "REQ-PP-ATOMIC",
+        "statement": "One grant command can target one or more characters and atomically persists a durable campaign ledger entry and increments each recipient's server-protected awardedPowerPoints. Identical retries return the original entry without another credit; conflicting reuse is rejected. Concurrent local grants must use the latest persisted balance and record matching before/after totals."
+      },
+      {
+        "id": "REQ-PP-VISIBLE",
+        "statement": "Campaign administrators can read the complete grant ledger. Non-administrator members can read only grant records and recipient entries for their own userId, including source, rationale, amount, timestamp and cumulative credited balance; no other member's grant details are exposed. Character sheets display current remaining budget through existing validation."
+      },
+      {
+        "id": "REQ-PP-ADVANCE",
+        "statement": "The existing build calculation includes awardedPowerPoints in the Power Point pool and CharacterSheetContext recalculates validation when it changes. Do not merge awards into editable status.extraPoints, alter powerLevel automatically, implement spending, add a spend ledger, award automatically at session/encounter end, or define a fixed reward table."
+      },
+      {
+        "id": "REQ-PP-PRIVACY",
+        "statement": "Apply the same role-scoped grant-history visibility in local and Firebase-backed campaign detail reads: campaign administrators see all recipients; ordinary members see only their own recipient entries; non-members receive no history."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-PP-AUTH",
+        "statement": "API behavior tests reject unauthenticated/non-administrator requests, malformed amounts/provenance, duplicate or unlinked recipients and conflicting idempotency-key reuse before writes. Firebase rules deny clients creating/updating awardedPowerPoints or writing campaign grant records; server grants use the authenticated campaign administrator and transaction.",
+        "requirements": [
+          "REQ-PP-GM",
+          "REQ-PP-ATOMIC"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PP-LEDGER",
+        "statement": "Tests prove all recipients and ledger commit atomically, identical retries do not duplicate credits, and concurrent local grants retain every increment with each recorded before/after balance matching the resulting character total. Administrators can audit the full history; members see only their own recipient records.",
+        "requirements": [
+          "REQ-PP-ATOMIC",
+          "REQ-PP-VISIBLE",
+          "REQ-PP-PRIVACY"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PP-BUDGET",
+        "statement": "Budget tests prove awardedPowerPoints adds to the existing build budget and validator; CharacterSheetContext passes the server-protected field to validation. UI exposes explicit per-character grants, full history to administrators, and only each member's own source/history; no session-end award or automatic PL change occurs.",
+        "requirements": [
+          "REQ-PP-VISIBLE",
+          "REQ-PP-PRIVACY",
+          "REQ-PP-ADVANCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PP-PRIVACY",
+        "statement": "A focused regression proves a campaign administrator receives the full ledger while an ordinary member receives only their own recipient details; local repository and API detail paths both apply this rule.",
+        "requirements": [
+          "REQ-PP-PRIVACY"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-PP-AUTH",
+        "statement": "Authorization, recipient linkage, owner and current character balances derive from server state inside the same transaction; client-supplied balances or role claims are ignored."
+      },
+      {
+        "id": "INV-PP-ATOMIC",
+        "statement": "A grant receipt/history record and every recipient balance update share one transaction; failure cannot partially credit or record a grant. Local commits calculate ledger before/after totals from the latest character state while serializing concurrent grants."
+      },
+      {
+        "id": "INV-PP-PROTECTED",
+        "statement": "awardedPowerPoints is read-only to character owners and imports/autosaves cannot create, overwrite or erase the server-owned value; legacy characters default to zero."
+      },
+      {
+        "id": "INV-PP-LEGACY",
+        "statement": "Existing powerLevel/status.extraPoints editing and validation remain compatible; campaigns without history load with an empty ledger."
+      },
+      {
+        "id": "INV-PP-VISIBILITY",
+        "statement": "Campaign administrators can audit the full grant ledger; non-administrator members can access only their own recipient entries and balance/provenance; non-members cannot read grant history."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-PP-AUTO",
+        "statement": "No reward is triggered by ending a scene, encounter, session or adventure; every grant requires an explicit GM action."
+      },
+      {
+        "id": "FORBID-PP-SPEND",
+        "statement": "Do not implement PP purchases/spending, a separate spend ledger, automatic power-level advancement, fixed award amounts, or campaign session/narrative organization."
+      },
+      {
+        "id": "FORBID-PP-CLIENT",
+        "statement": "Clients cannot change awardedPowerPoints, create/edit the ledger, forge recipients/provenance, bypass authorization, or cause duplicate credits."
+      },
+      {
+        "id": "FORBID-PP-OTHER-MEMBER",
+        "statement": "A non-administrator campaign member cannot receive another member's grant rationale, recipient identifiers or awarded balance through API or local campaign-detail responses."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-PP-GRANT",
+        "statement": "Authenticated campaign administrator submits a stable idempotency key, positive integer amount per selected character, non-empty source/session label and rationale, and one or more {userId, characterId} recipients."
+      },
+      {
+        "id": "IN-PP-CAMPAIGN",
+        "statement": "Campaign administrator/member roles and linked character IDs come from the campaign document; each character is read from users/{userId}/characters/{characterId}."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-PP-BUDGET",
+        "statement": "Each recipient's top-level awardedPowerPoints increases exactly by the grant amount, while status.extraPoints and powerLevel remain unchanged; calculation uses powerLevel*15 + status.extraPoints + awardedPowerPoints and existing validation exposes remaining budget."
+      },
+      {
+        "id": "OUT-PP-LEDGER",
+        "statement": "One durable campaign-scoped entry stores grant ID, amount, source, rationale, authenticated creator, timestamp, target identities and each pre/post cumulative awardedPowerPoints total. Administrators can read the full entry; non-administrator members receive only their own recipient entries."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-PP-NO-WRITES",
+        "statement": "Malformed, unauthorized, unlinked, missing-character or conflicting-replay requests return an error without character or ledger writes."
+      },
+      {
+        "id": "FAIL-PP-ALL-OR-NOTHING",
+        "statement": "Any transaction failure leaves every recipient total and the grant ledger unchanged."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "6bc268e493085857fed55c83309cd6baf77366be",
+    "base_tree": "913e3abd6ae0465951ca7df5285f5c4910b68e82",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "04fe5457c1fc373009ba0779fe511c587404595887c68409c8ef7ffb0faca888"
+  },
+  "behavior": {
+    "argv": [
+      "npm",
+      "test",
+      "--",
+      "src/modules/character-build/domain/economy.test.ts",
+      "src/lib/mappers/character-mapper.test.ts",
+      "src/services/repository/character-repo.test.ts",
+      "src/services/repository/local-campaign-repo.power-point-grants.test.ts",
+      "src/app/api/campaigns/campaign-api.test.ts",
+      "src/app/api/campaigns/[campaignId]/power-point-grants/route.test.ts",
+      "src/components/pages/campaign/campaign-management-page.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm test -- src/app/api/campaigns/campaign-api.test.ts -t 'grant history access is role-scoped'"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "FAIL"
+    ]
+  }
+}

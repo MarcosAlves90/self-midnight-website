@@ -38,6 +38,7 @@ const createSheetStateFromDocument = (
   powers: document.powers,
   advantages: document.advantages,
   assets: document.assets ?? [],
+  awardedPowerPoints: document.awardedPowerPoints ?? 0,
   status: document.status,
   defenses: document.defenses,
   customDescriptors: document.customDescriptors,
@@ -51,6 +52,7 @@ export const buildCharacterFingerprint = (data: CharacterDocument): string =>
     getCheapFingerprint(data.powers),
     getCheapFingerprint(data.advantages),
     getCheapFingerprint(data.assets ?? []),
+    getCheapFingerprint(data.awardedPowerPoints ?? 0),
     getCheapFingerprint(data.status),
     getCheapFingerprint(data.defenses),
     getCheapFingerprint(data.customDescriptors),
@@ -174,6 +176,7 @@ export interface CharacterSheetState {
   powers: Power[];
   advantages: AdvantageInstance[];
   assets: CharacterAsset[];
+  awardedPowerPoints?: number;
   status: CharacterDocument["status"];
   defenses?: CharacterDocument["defenses"];
   customDescriptors: string[];
@@ -393,6 +396,7 @@ export function CharacterSheetProvider({
             dirtyFields,
             "assets",
           ),
+          awardedPowerPoints: selectedCharacter.awardedPowerPoints ?? 0,
           customDescriptors: mergeSection(
             prev.customDescriptors,
             selectedCharacter.customDescriptors,
@@ -727,6 +731,7 @@ export function CharacterSheetProvider({
     return validateCharacterBuild({
       powerLevel: state.status.powerLevel,
       extraPoints: state.status.extraPoints,
+      awardedPowerPoints: state.awardedPowerPoints,
       attributes: state.attributes,
       defenses: {
         aparar: state.defenses?.aparar ?? 0,

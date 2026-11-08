@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type {
   EncounterComplicationExecution,
   EncounterComplicationOptions,
+  EncounterDocument,
+  EncounterHeroPointGrantExecution,
+  EncounterHeroPointGrantSource,
+  ExecuteEncounterHeroPointGrantInput,
   ExecuteEncounterComplicationInput,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
@@ -47,8 +51,9 @@ export function EncounterComplicationAction({
   onExecute,
 }: EncounterComplicationActionProps) {
   const [loadState, setLoadState] = useState<LoadState>("idle");
-  const [options, setOptions] =
-    useState<EncounterComplicationOptions | null>(null);
+  const [options, setOptions] = useState<EncounterComplicationOptions | null>(
+    null,
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedParticipantId, setSelectedParticipantId] = useState("");
@@ -186,7 +191,10 @@ export function EncounterComplicationAction({
                 }}
               >
                 {options.targets.map((target) => (
-                  <option key={target.participantId} value={target.participantId}>
+                  <option
+                    key={target.participantId}
+                    value={target.participantId}
+                  >
                     {target.label}
                   </option>
                 ))}
@@ -245,8 +253,14 @@ export function EncounterComplicationAction({
               />
             </div>
 
-            <Button type="button" disabled={!canExecute} onClick={() => void submit()}>
-              {isExecuting ? "Registrando…" : "Registrar complicação e conceder 1 Hero Point"}
+            <Button
+              type="button"
+              disabled={!canExecute}
+              onClick={() => void submit()}
+            >
+              {isExecuting
+                ? "Registrando…"
+                : "Registrar complicação e conceder 1 Hero Point"}
             </Button>
           </div>
         )}
@@ -258,14 +272,240 @@ export function EncounterComplicationAction({
         )}
 
         {lastExecution && (
-          <div role="status" className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm">
+          <div
+            role="status"
+            className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
             <p className="font-medium">
               {lastExecution.duplicate
                 ? "Ocorrência já registrada; nenhum Hero Point adicional foi concedido."
                 : "Complicação registrada; 1 Hero Point concedido."}
             </p>
             <p className="text-muted-foreground">
-              {lastExecution.occurrence.complicationName}: {lastExecution.occurrence.description}
+              {lastExecution.occurrence.complicationName}:{" "}
+              {lastExecution.occurrence.description}
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export interface EncounterHeroPointGrantActionProps {
+  encounter: EncounterDocument;
+  isExecuting?: boolean;
+  onExecute: (
+    input: ExecuteEncounterHeroPointGrantInput,
+  ) => Promise<EncounterHeroPointGrantExecution>;
+}
+
+let fallbackHeroPointGrantSequence = 0;
+
+function createHeroPointGrantOccurrenceId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `hero-point-grant:${crypto.randomUUID()}`;
+  }
+  fallbackHeroPointGrantSequence += 1;
+  return `hero-point-grant:${Date.now()}:${fallbackHeroPointGrantSequence}`;
+}
+
+function heroPointGrantErrorMessage(cause: unknown): string {
+  return cause instanceof Error && cause.message
+    ? cause.message
+    : "Não foi possível conceder o Hero Point.";
+}
+
+export function EncounterHeroPointGrantAction({
+  encounter,
+  isExecuting = false,
+  onExecute,
+}: EncounterHeroPointGrantActionProps) {
+  const targets = useMemo(
+    () =>
+      Object.values(encounter.state.participants).flatMap((participant) => {
+        const sessionParticipant =
+          encounter.session?.participants[participant.id];
+        if (
+          participant.kind === "object" ||
+          !sessionParticipant ||
+          sessionParticipant.kind === "object"
+        ) {
+          return [];
+        }
+        return [
+          {
+            participantId: participant.id,
+            label: participant.label,
+          },
+        ];
+      }),
+    [encounter],
+  );
+  const [selectedParticipantId, setSelectedParticipantId] = useState("");
+  const [source, setSource] =
+    useState<EncounterHeroPointGrantSource>("act-of-heroism");
+  const [reason, setReason] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [lastExecution, setLastExecution] = useState<{
+    execution: EncounterHeroPointGrantExecution;
+    participantLabel: string;
+    sourceLabel: string;
+  } | null>(null);
+  const pendingOccurrenceId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (
+      !targets.some((target) => target.participantId === selectedParticipantId)
+    ) {
+      setSelectedParticipantId(targets[0]?.participantId ?? "");
+    }
+  }, [encounter.id, encounter.version, selectedParticipantId, targets]);
+
+  const selectedTarget = targets.find(
+    (target) => target.participantId === selectedParticipantId,
+  );
+  const canExecute =
+    selectedTarget !== undefined && reason.trim() !== "" && !isExecuting;
+  const sourceLabel =
+    source === "act-of-heroism" ? "Ato de heroísmo" : "Interpretação";
+
+  const resetPendingGrant = () => {
+    pendingOccurrenceId.current = null;
+    setActionError(null);
+    setLastExecution(null);
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedTarget || !canExecute) return;
+    setActionError(null);
+    pendingOccurrenceId.current ??= createHeroPointGrantOccurrenceId();
+    try {
+      const execution = await onExecute({
+        occurrenceId: pendingOccurrenceId.current,
+        participantId: selectedTarget.participantId,
+        source,
+        reason: reason.trim(),
+      });
+      pendingOccurrenceId.current = null;
+      setReason("");
+      setLastExecution({
+        execution,
+        participantLabel: selectedTarget.label,
+        sourceLabel,
+      });
+    } catch (cause) {
+      setActionError(heroPointGrantErrorMessage(cause));
+    }
+  };
+
+  return (
+    <Card aria-labelledby="encounter-hero-point-grant-title">
+      <CardHeader className="space-y-1">
+        <CardTitle id="encounter-hero-point-grant-title" className="text-base">
+          Concessão de Hero Point
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          O GM decide quando um ato de heroísmo ou uma interpretação merece 1
+          Hero Point. A concessão é sempre manual; não ocorre automaticamente ao
+          fim da cena.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {targets.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nenhum personagem com estado de Hero Point está disponível neste
+            encontro.
+          </p>
+        ) : (
+          <form className="space-y-4" onSubmit={submit}>
+            <div className="space-y-2">
+              <Label htmlFor="encounter-hero-point-grant-target">
+                Personagem
+              </Label>
+              <select
+                id="encounter-hero-point-grant-target"
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                value={selectedParticipantId}
+                disabled={isExecuting}
+                onChange={(event) => {
+                  setSelectedParticipantId(event.target.value);
+                  resetPendingGrant();
+                }}
+              >
+                {targets.map((target) => (
+                  <option
+                    key={target.participantId}
+                    value={target.participantId}
+                  >
+                    {target.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="encounter-hero-point-grant-source">Fonte</Label>
+              <select
+                id="encounter-hero-point-grant-source"
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                value={source}
+                disabled={isExecuting}
+                onChange={(event) => {
+                  setSource(
+                    event.target.value as EncounterHeroPointGrantSource,
+                  );
+                  resetPendingGrant();
+                }}
+              >
+                <option value="act-of-heroism">Ato de heroísmo</option>
+                <option value="roleplaying">Interpretação</option>
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="encounter-hero-point-grant-reason">
+                Motivo da concessão
+              </Label>
+              <textarea
+                id="encounter-hero-point-grant-reason"
+                className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                value={reason}
+                disabled={isExecuting}
+                placeholder="Descreva o feito ou a interpretação que justificou o ponto."
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  resetPendingGrant();
+                }}
+              />
+            </div>
+
+            <Button type="submit" disabled={!canExecute}>
+              {isExecuting ? "Concedendo…" : "Conceder 1 Hero Point"}
+            </Button>
+          </form>
+        )}
+
+        {actionError && (
+          <p role="alert" className="text-sm text-destructive">
+            {actionError}
+          </p>
+        )}
+
+        {lastExecution && (
+          <div
+            role="status"
+            className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
+            <p className="font-medium">
+              {lastExecution.execution.duplicate
+                ? "Concessão já registrada; nenhum Hero Point adicional foi concedido."
+                : "1 Hero Point concedido."}
+            </p>
+            <p className="text-muted-foreground">
+              {lastExecution.sourceLabel} para {lastExecution.participantLabel}:{" "}
+              {lastExecution.execution.grant.reason}
             </p>
           </div>
         )}

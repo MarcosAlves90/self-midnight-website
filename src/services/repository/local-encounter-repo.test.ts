@@ -305,7 +305,7 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
-  it("resolves trusted complications and persists one idempotent Hero Point grant", async () => {
+  it("records a trusted complication and grants its explicit Hero Point once", async () => {
     const userId = `complication-user-${Date.now()}`;
     const characterRepository = new LocalCharacterRepository(userId);
     const characterId = await characterRepository.saveCharacter(
@@ -347,7 +347,99 @@ describe("local encounter Cloud persistence", () => {
     expect(second.encounter.version).toBe(first.encounter.version);
     expect(first.encounter.session?.participants[input.participantId]?.heroPoints).toBe(2);
     expect(second.encounter.session?.participants[input.participantId]?.heroPoints).toBe(2);
-    expect(first.encounter.session?.complicationOccurrences).toHaveLength(1);
+    expect(first.encounter.session?.complicationOccurrences).toMatchObject([
+      {
+        id: input.occurrenceId,
+        heroPointAwarded: true,
+        heroPointAwardReason: input.description,
+      },
+    ]);
+  });
+
+  it.each(["act-of-heroism", "roleplaying"] as const)(
+    "persists an explicit %s Hero Point grant once",
+    async (source) => {
+      const admin = new LocalEncounterRepository("admin-1", true);
+      const created = await admin.createEncounter({
+        title: "Concessão narrativa",
+        participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
+      });
+      const participantId = created.state.initiativeOrder[0]!;
+      const input = {
+        occurrenceId: `${source}-occurrence-1`,
+        participantId,
+        source,
+        reason: `O GM confirmou ${source}.`,
+      };
+
+      const first = await admin.executeHeroPointGrant(created.id, input);
+      const second = await admin.executeHeroPointGrant(created.id, input);
+
+      expect(first.duplicate).toBe(false);
+      expect(second.duplicate).toBe(true);
+      expect(first.encounter.version).toBe(created.version + 1);
+      expect(second.encounter.version).toBe(first.encounter.version);
+      expect(first.encounter.session?.participants[participantId]?.heroPoints).toBe(2);
+      expect(first.grant).toEqual({
+        id: input.occurrenceId,
+        participantId,
+        source,
+        reason: input.reason,
+      });
+      expect(first.encounter.session?.participants[participantId]?.heroPointGrants).toEqual([
+        first.grant,
+      ]);
+    },
+  );
+
+  it("rejects non-admin narrative grants without consuming the occurrence", async () => {
+    const admin = new LocalEncounterRepository("admin-1", true);
+    const created = await admin.createEncounter({
+      title: "Concessão protegida",
+      participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
+    });
+    const participantId = created.state.initiativeOrder[0]!;
+    const input = {
+      occurrenceId: "roleplaying-occurrence-1",
+      participantId,
+      source: "roleplaying" as const,
+      reason: "O jogador interpretou a motivação do personagem.",
+    };
+    const participant = new LocalEncounterRepository("user-1", false);
+
+    await expect(
+      participant.executeHeroPointGrant(created.id, input),
+    ).rejects.toThrow("somente o administrador");
+
+    const awarded = await admin.executeHeroPointGrant(created.id, input);
+    expect(awarded.duplicate).toBe(false);
+    expect(awarded.encounter.version).toBe(created.version + 1);
+    expect(awarded.encounter.session?.participants[participantId]?.heroPoints).toBe(2);
+  });
+
+  it("exposes narrative grants through the lazy local repository", async () => {
+    vi.doMock("@/lib/runtime-mode", () => ({ isLocalMode: true }));
+    try {
+      const { LazyEncounterRepository } = await import("./lazy-encounter-repo");
+      const repository = new LazyEncounterRepository("admin-1", true);
+      const created = await repository.createEncounter({
+        title: "Concessão pelo repositório lazy",
+        participants: [{ userId: "user-1", label: "Herói", initiative: 10 }],
+      });
+      const participantId = created.state.initiativeOrder[0]!;
+      const result = await repository.executeHeroPointGrant(created.id, {
+        occurrenceId: "heroism-occurrence-1",
+        participantId,
+        source: "act-of-heroism",
+        reason: "O herói protegeu os demais.",
+      });
+
+      expect(result.grant.source).toBe("act-of-heroism");
+      expect(result.encounter.session?.participants[participantId]?.heroPoints).toBe(2);
+    } finally {
+      vi.doUnmock("@/lib/runtime-mode");
+      vi.resetModules();
+    }
   });
 
   it("does not expose or execute the administrator complication surface to participants", async () => {

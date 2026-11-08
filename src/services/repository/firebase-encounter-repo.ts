@@ -26,6 +26,7 @@ import {
   type EncounterVehicleOption,
   type EncounterComplicationExecution,
   type EncounterComplicationOptions,
+  type EncounterHeroPointGrantExecution,
   type EncounterDamageAttackOptions,
   type EncounterDamageExecution,
   type EncounterDocument,
@@ -45,6 +46,7 @@ import {
   type ExecuteEncounterDamageInput,
   type ExecuteEncounterNaturalDamageRecoveryInput,
   type ExecuteEncounterComplicationInput,
+  type ExecuteEncounterHeroPointGrantInput,
   type ExecuteEncounterNullifyInput,
   type ExecuteEncounterNullifyAreaInput,
   type ExecuteEncounterNullifySimultaneousInput,
@@ -62,6 +64,7 @@ import {
   type ExecuteEncounterWeakenInput,
 } from "./encounter-repo";
 import type { ComplicationOccurrence } from "@/modules/session-state";
+import type { HeroPointGrantOccurrence } from "@/modules/session-state/domain/types";
 
 const ENCOUNTERS_COLLECTION = "encounters";
 
@@ -219,7 +222,11 @@ function parseComplicationOccurrence(value: unknown): ComplicationOccurrence {
         typeof occurrence[field] !== "string" ||
         (occurrence[field] as string).trim() === "",
     ) ||
-    occurrence.heroPointAwarded !== true
+    typeof occurrence.heroPointAwarded !== "boolean" ||
+    (occurrence.heroPointAwardReason !== undefined &&
+      (typeof occurrence.heroPointAwardReason !== "string" ||
+        occurrence.heroPointAwardReason.trim() === "" ||
+        occurrence.heroPointAwarded !== true))
   ) {
     throw new Error("Ocorrência de complicação inválida");
   }
@@ -231,7 +238,34 @@ function parseComplicationOccurrence(value: unknown): ComplicationOccurrence {
     complicationName: occurrence.complicationName as string,
     complicationDescription: occurrence.complicationDescription as string,
     description: occurrence.description as string,
-    heroPointAwarded: true,
+    heroPointAwarded: occurrence.heroPointAwarded as boolean,
+    ...(occurrence.heroPointAwardReason === undefined
+      ? {}
+      : { heroPointAwardReason: occurrence.heroPointAwardReason as string }),
+  };
+}
+
+function parseHeroPointGrantOccurrence(value: unknown): HeroPointGrantOccurrence {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Concessão de Hero Point inválida");
+  }
+  const grant = value as Record<string, unknown>;
+  if (
+    typeof grant.id !== "string" ||
+    grant.id.trim() === "" ||
+    typeof grant.participantId !== "string" ||
+    grant.participantId.trim() === "" ||
+    (grant.source !== "act-of-heroism" && grant.source !== "roleplaying") ||
+    typeof grant.reason !== "string" ||
+    grant.reason.trim() === ""
+  ) {
+    throw new Error("Concessão de Hero Point inválida");
+  }
+  return {
+    id: grant.id,
+    participantId: grant.participantId,
+    source: grant.source,
+    reason: grant.reason,
   };
 }
 
@@ -510,6 +544,31 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return {
       encounter: mapResponse(body.encounter),
       occurrence: parseComplicationOccurrence(body.occurrence),
+      duplicate: body.duplicate,
+    };
+  }
+
+  async executeHeroPointGrant(
+    encounterId: string,
+    input: ExecuteEncounterHeroPointGrantInput,
+  ): Promise<EncounterHeroPointGrantExecution> {
+    const body = await this.request<{
+      encounter: unknown;
+      grant: unknown;
+      duplicate: unknown;
+    }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/hero-point-grants`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    if (typeof body.duplicate !== "boolean") {
+      throw new Error("Resultado da concessão de Hero Point inválido");
+    }
+    return {
+      encounter: mapResponse(body.encounter),
+      grant: parseHeroPointGrantOccurrence(body.grant),
       duplicate: body.duplicate,
     };
   }
