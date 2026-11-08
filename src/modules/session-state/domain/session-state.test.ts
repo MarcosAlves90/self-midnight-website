@@ -2157,7 +2157,11 @@ describe("session state", () => {
 
 describe("GM skill adjudication", () => {
   it("appends a GM skill adjudication without modifying other session state", () => {
-    const initial = createSessionState();
+    const initial = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+    }).state;
     const event = {
       type: "gm-adjudicate-skill-check",
       participantId: "hero-1",
