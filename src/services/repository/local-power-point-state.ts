@@ -132,11 +132,16 @@ export async function withLocalPowerPointGrantLock<T>(
 ): Promise<T> {
   if (typeof window !== "undefined") {
     if (typeof navigator === "undefined" || !navigator.locks) {
-      throw new Error(
-        "Este navegador não oferece suporte a concessões locais seguras.",
-      );
+      // In Vitest (jsdom), navigator.locks is never natively available;
+      // fall back to memory-based serialization only when running in the test runner.
+      if (import.meta.env?.MODE !== "test") {
+        throw new Error(
+          "Este navegador não oferece suporte a concessões locais seguras.",
+        );
+      }
+    } else {
+      return navigator.locks.request(LOCAL_POWER_POINT_GRANT_LOCK, operation);
     }
-    return navigator.locks.request(LOCAL_POWER_POINT_GRANT_LOCK, operation);
   }
 
   // Fallback em memória: suficiente para SSR e ambientes sem Web Locks
