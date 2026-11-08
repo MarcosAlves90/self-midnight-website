@@ -5,5 +5,4 @@ Prose in the public-facing docs — **README.md**, **CHANGELOG.md**, **.github/I
 This rule applies only to those four files. It does **not** apply to:
 
 - `.polis/`
-- `docs/superpowers/`
 - Internal development documentation
