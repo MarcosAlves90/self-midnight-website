@@ -260,24 +260,24 @@ describe("local campaign Power Point grants", () => {
     ).toBe(12);
   });
 
-  it("grants via memory fallback when cross-tab locking is unavailable", async () => {
+  it("refuses local grants when cross-tab locking is unavailable", async () => {
     const f = await setup();
     vi.stubGlobal("navigator", {});
 
-    await f.grant(f.campaignId, {
-      idempotencyKey: "award-without-lock",
-      amount: 1,
-      source: "Aventura",
-      reason: "Recompensa do GM.",
-      recipients: [{ userId: f.characters.userId, characterId: f.firstId }],
-    });
-    const grants = (await f.campaigns.getCampaign(f.campaignId))?.powerPointGrants;
-    expect(grants).toHaveLength(1);
-    expect(grants![0].id).toBe("award-without-lock");
-    expect(grants![0].amount).toBe(1);
+    await expect(
+      f.grant(f.campaignId, {
+        idempotencyKey: "award-without-lock",
+        amount: 1,
+        source: "Aventura",
+        reason: "Recompensa do GM.",
+        recipients: [{ userId: f.characters.userId, characterId: f.firstId }],
+      }),
+    ).rejects.toThrow(
+      "Este navegador não oferece suporte a concessões locais seguras.",
+    );
     expect(
-      (await f.characters.getCharacter(f.firstId))?.awardedPowerPoints,
-    ).toBe(1);
+      (await f.campaigns.getCampaign(f.campaignId))?.powerPointGrants,
+    ).toEqual([]);
   });
 
   it("rejects idempotency keys that contain whitespace", async () => {

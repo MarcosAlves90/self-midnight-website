@@ -130,11 +130,16 @@ function reviveState(value: unknown): LocalPowerPointGrantState {
 export async function withLocalPowerPointGrantLock<T>(
   operation: () => Promise<T>,
 ): Promise<T> {
-  if (typeof window !== "undefined" && typeof navigator !== "undefined" && navigator.locks) {
+  if (typeof window !== "undefined") {
+    if (typeof navigator === "undefined" || !navigator.locks) {
+      throw new Error(
+        "Este navegador não oferece suporte a concessões locais seguras.",
+      );
+    }
     return navigator.locks.request(LOCAL_POWER_POINT_GRANT_LOCK, operation);
   }
 
-  // Fallback em memória: suficiente para SSR, testes (jsdom sem navigator.locks) e ambientes sem Web Locks
+  // Fallback em memória: suficiente para SSR e ambientes sem Web Locks
   const previous = localPowerPointGrantLock;
   let release!: () => void;
   localPowerPointGrantLock = new Promise<void>((resolve) => {
