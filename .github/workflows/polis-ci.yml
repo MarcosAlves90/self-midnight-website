@@ -4,7 +4,7 @@ on:
   push:
     branches: [ release/general ]
   pull_request:
-    branches: [ release/general ]
+    branches: [ main, release/general ]
 
 jobs:
   polis:
@@ -12,8 +12,7 @@ jobs:
     timeout-minutes: 30
     env:
       NODE_VERSION: 20
-      PATH: /usr/local/bin:${{ env.PATH }}
-      # Pass through env vars needed by POLIS
+      # PATH default do runner já inclui /usr/local/bin; não usar ${{ env.PATH }} aqui (contexto inválido)
       mode: clean
     
     steps:
