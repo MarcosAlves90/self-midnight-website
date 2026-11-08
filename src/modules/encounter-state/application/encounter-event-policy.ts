@@ -195,7 +195,12 @@ export function assertEncounterEventAuthorized({
       );
     }
     if (event.type === "gm-adjudicate-skill-check") {
-      if (!state.participants[event.participantId]) {
+      if (
+        !Object.prototype.hasOwnProperty.call(
+          state.participants,
+          event.participantId,
+        )
+      ) {
         throw new Error("participante não pertence a este encontro");
       }
     }

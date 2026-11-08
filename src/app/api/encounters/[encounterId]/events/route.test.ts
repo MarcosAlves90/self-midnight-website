@@ -836,4 +836,63 @@ describe("GM skill adjudication route", () => {
     expect(response.status).toBe(403);
     expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
   });
+
+  it("rejects GM skill adjudication with prototype-pollution participantId", async () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+      },
+    }).state;
+    state = startEncounterStateWithInitiative(state, () => 10).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+    adminFirestore.setStoredDocument({
+      adminId: "admin-1",
+      title: "Adjudicação",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 1,
+      createdAt: new Date("2026-09-29T12:00:00.000Z"),
+      updatedAt: new Date("2026-09-29T12:00:00.000Z"),
+    });
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+
+    const response = await POST(
+      new Request("http://localhost/api/encounters/encounter-1/events", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          event: {
+            type: "gm-adjudicate-skill-check",
+            participantId: "constructor",
+            skillId: "ESPECIALIDADE",
+            taskContext: "Teste",
+            resultSummary: "summary",
+            gmDecision: "decision",
+          },
+        }),
+      }),
+      { params: Promise.resolve({ encounterId: "encounter-1" }) },
+    );
+
+    expect(response.status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+  });
 });
