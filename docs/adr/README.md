@@ -30,4 +30,6 @@ Use [`template.md`](template.md) as the starting point. Keep entries concise —
 
 ## Existing ADRs
 
-None yet. The first ADR will be created when a qualifying decision arises.
+| ID | Title | Status |
+|----|-------|--------|
+| [0001](0001-negative-skill-ranks.md) | Negative Skill Ranks as House Rule | Proposed |

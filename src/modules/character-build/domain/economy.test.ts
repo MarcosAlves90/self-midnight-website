@@ -106,6 +106,23 @@ describe("calculatePowerPointBreakdown", () => {
     expect(report.budget.remaining).toBe(131);
   });
 
+  it("NEGATIVE_SKILL_HOUSE_RULE: negative skills do not offset positives nor grant PP credit", () => {
+    // -4 and +4 together must cost 2 PP (only positive ranks count: ceil(4/2) = 2),
+    // not 0, because negative ranks must not compensate positive ranks.
+    const withBoth = calculatePowerPointBreakdown({
+      ...input,
+      skills: [{ value: -4 }, { value: 4 }],
+    });
+    expect(withBoth.spentByCategory.skills).toBe(2);
+
+    // Only -4 must cost 0 PP: no credit for negative ranks.
+    const onlyNegative = calculatePowerPointBreakdown({
+      ...input,
+      skills: [{ value: -4 }],
+    });
+    expect(onlyNegative.spentByCategory.skills).toBe(0);
+  });
+
   it.each([
     [155, 155, 0],
     [155, 156, -1],

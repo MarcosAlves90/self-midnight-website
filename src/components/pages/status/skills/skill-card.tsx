@@ -10,7 +10,7 @@ import { useSkillsContext } from "@/contexts/SkillsContext";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import SkillWarning from "@/components/ui/custom/warning-icon";
-import { Trash2 } from "lucide-react";
+import { Trash2, AlertTriangle } from "lucide-react";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import type { Skill } from "./types";
 
@@ -43,7 +43,7 @@ function SkillCard({
     value,
     (v) => onChange?.(id, "value", v),
     disabled,
-    { MIN_VALUE: 0, MAX_VALUE: 9999 },
+    { MIN_VALUE: -9999, MAX_VALUE: 9999 },
     () => markFieldDirty("skills"),
   );
   const othersState = useEditableValue(
@@ -192,17 +192,43 @@ function SkillCard({
       </td>
 
       <td className="px-1 py-1 align-middle text-center">
-        <FormInput
-          id={`${id}-value`}
-          name={`${id}-value`}
-          value={valueState.inputValue}
-          onChange={(e) => valueState.handleChange(e.target.value)}
-          onBlur={valueState.handleBlur}
-          onKeyDown={valueState.handleKeyDown}
-          aria-label={`${name} valor`}
-          disabled={disabled}
-          className="w-8 h-5 mx-auto text-center text-[10px] font-medium px-0 bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none p-0"
-        />
+        <div className="flex items-center justify-center gap-1">
+          {valueState.value < 0 && (
+            <Tip
+              content={
+                <div className="max-w-xs text-xs space-y-1">
+                  <div className="font-medium text-yellow-300">
+                    regra da casa
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Valor negativo de perícia está fora das regras oficiais e
+                    não concede crédito de PP.
+                  </div>
+                </div>
+              }
+              side="top"
+            >
+              <span
+                role="img"
+                aria-label="regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+                className="inline-flex items-center cursor-help text-yellow-500"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+              </span>
+            </Tip>
+          )}
+          <FormInput
+            id={`${id}-value`}
+            name={`${id}-value`}
+            value={valueState.inputValue}
+            onChange={(e) => valueState.handleChange(e.target.value)}
+            onBlur={valueState.handleBlur}
+            onKeyDown={valueState.handleKeyDown}
+            aria-label={`${name} valor`}
+            disabled={disabled}
+            className="w-8 h-5 mx-auto text-center text-[10px] font-medium px-0 bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none p-0"
+          />
+        </div>
       </td>
 
       <td className="px-1 py-1 align-middle text-center">

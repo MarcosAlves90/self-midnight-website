@@ -638,22 +638,13 @@ export function validateCharacterPack(
         if (!known && !specialization)
           add(errors, `${skillPath}.id`, "referencia uma perícia desconhecida");
         for (const key of ["value", "others"] as const) {
-          if (key === "value") {
-            if (!isBoundedNumber(skill[key]))
-              add(
-                errors,
-                `${skillPath}.${key}`,
-                "deve ser um número entre 0 e 9999",
-              );
-          } else {
-            // others can be negative (penalties)
-            if (typeof skill[key] !== "number" || !Number.isFinite(skill[key]) || skill[key] < -9999 || skill[key] > 9999)
-              add(
-                errors,
-                `${skillPath}.${key}`,
-                "deve ser um número entre -9999 e 9999",
-              );
-          }
+          // both value and others can be negative (penalties), same bounds and finite check
+          if (typeof skill[key] !== "number" || !Number.isFinite(skill[key]) || skill[key] < -9999 || skill[key] > 9999)
+            add(
+              errors,
+              `${skillPath}.${key}`,
+              "deve ser um número entre -9999 e 9999",
+            );
         }
       });
     const powerIds = new Set<string>();

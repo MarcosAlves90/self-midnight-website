@@ -1,0 +1,174 @@
+diff --git a/src/components/pages/status/skills/skill-card.negative.test.tsx b/src/components/pages/status/skills/skill-card.negative.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f6e42b3bab85d386eb9a0d98deeefe44d7b5be7
+--- /dev/null
++++ b/src/components/pages/status/skills/skill-card.negative.test.tsx
+@@ -0,0 +1,72 @@
++import { renderToStaticMarkup } from "react-dom/server";
++import type { ReactNode } from "react";
++import { describe, expect, it, vi } from "vitest";
++
++import type { Skill } from "@/lib/types/character";
++import SkillCard from "./skill-card";
++
++vi.mock("@/contexts/AttributesContext", () => ({
++  useAttributesContext: () => ({
++    attributes: [
++      { id: "INT", name: "Intelecto", abbreviation: "INT", color: "blue", value: 4, type: "attribute" },
++    ],
++  }),
++}));
++
++vi.mock("@/contexts/StatusContext", () => ({
++  useStatusContext: () => ({ powerLevel: 10 }),
++}));
++
++vi.mock("@/contexts/SkillsContext", () => ({
++  useSkillsContext: () => ({ markFieldDirty: vi.fn() }),
++}));
++
++const baseSkill: Skill = {
++  id: "INVESTIGACAO",
++  name: "Investigação",
++  attribute: "INT",
++  value: -2,
++  others: 0,
++  onlyTrained: false,
++};
++
++function renderCard(skill: Skill = baseSkill): string {
++  return renderToStaticMarkup(
++    <SkillCard
++      id={skill.id}
++      name={skill.name}
++      attribute={skill.attribute}
++      value={skill.value}
++      others={skill.others ?? 0}
++      description={skill.description}
++      onlyTrained={skill.onlyTrained}
++      action={skill.action}
++      onChange={vi.fn()}
++      onRoll={vi.fn()}
++    />,
++  );
++}
++
++describe("NEGATIVE_SKILL_HOUSE_RULE", () => {
++  it("exibe valor negativo na célula de valor", () => {
++    const markup = renderCard();
++    expect(markup).toContain("-2");
++  });
++
++  it("exibe aviso acessível com texto 'regra da casa' para valor negativo", () => {
++    const markup = renderCard();
++    expect(markup).toContain("regra da casa");
++  });
++
++  it("não bloqueia entrada de valores negativos no campo de valor", () => {
++    const markup = renderCard();
++    // O input deve estar presente e habilitado para aceitar valor negativo
++    expect(markup).toContain('id="INVESTIGACAO-value"');
++    expect(markup).not.toContain('disabled=""');
++  });
++
++  it("valor zero não dispara aviso de regra da casa", () => {
++    const markup = renderCard({ ...baseSkill, value: 0 });
++    expect(markup).not.toContain("regra da casa");
++  });
++});
+\ No newline at end of file
+diff --git a/src/lib/character-exchange/parse.test.ts b/src/lib/character-exchange/parse.test.ts
+index 1b65ebb8d83da80ab44c16204dc8c56123d7429b..ccde18309d9db116f6b8a60f96431b7a3e683346 100644
+--- a/src/lib/character-exchange/parse.test.ts
++++ b/src/lib/character-exchange/parse.test.ts
+@@ -170,21 +170,56 @@ describe("character pack parsing", () => {
+     expect(resultHigh.ok).toBe(false);
+   });
+ 
+-  it("rejects negative skill value (ranks cannot be negative)", () => {
++  it("accepts negative skill ranks as a house rule (NEGATIVE_SKILL_HOUSE_RULE)", () => {
+     const packNegRank = {
+       ...validPack,
+-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: -1, others: 0 }] }],
++      characters: [{
++        ...validPack.characters[0],
++        skills: [
++          { id: "ATLETISMO", value: -1, others: 0 },
++          { id: "PERCEPCAO", value: -5, others: -2 },
++          { id: "FURTIVIDADE", value: -9999, others: 0 },
++          { id: "INTIMIDACAO", value: 0, others: 0 },
++          { id: "ENGANACAO", value: 3, others: 1 },
++        ],
++      }],
+     };
+     const result = parseCharacterPack(serializeCharacterPack(packNegRank));
+-    expect(result.ok).toBe(false);
+-    if (!result.ok) {
+-      expect(result.errors).toContainEqual(
++    expect(result).toMatchObject({ ok: true });
++    if (result.ok) {
++      expect(result.plan.characters[0].data.skills).toEqual(
++        expect.arrayContaining([
++          expect.objectContaining({ id: "ATLETISMO", value: -1 }),
++          expect.objectContaining({ id: "PERCEPCAO", value: -5, others: -2 }),
++          expect.objectContaining({ id: "FURTIVIDADE", value: -9999 }),
++          expect.objectContaining({ id: "INTIMIDACAO", value: 0 }),
++          expect.objectContaining({ id: "ENGANACAO", value: 3, others: 1 }),
++        ]),
++      );
++    }
++  });
++
++  it("rejects skill value outside -9999..9999", () => {
++    const packTooLow = {
++      ...validPack,
++      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: -10000, others: 0 }] }],
++    };
++    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
++    expect(resultLow.ok).toBe(false);
++    if (!resultLow.ok) {
++      expect(resultLow.errors).toContainEqual(
+         expect.objectContaining({
+           path: "characters[0].skills[0].value",
+-          message: expect.stringContaining("0 e 9999"),
+         }),
+       );
+     }
++
++    const packTooHigh = {
++      ...validPack,
++      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 10000, others: 0 }] }],
++    };
++    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
++    expect(resultHigh.ok).toBe(false);
+   });
+ 
+   it("normalizes a UTF-8 BOM and rejects text surrounding a fenced block", () => {
+diff --git a/src/modules/character-build/domain/economy.test.ts b/src/modules/character-build/domain/economy.test.ts
+index 15aa626380ba6a3cd78fb45332047b5fdda9a3d7..37ec1c0d074684f49e6a33c0c16d215e6cced920 100644
+--- a/src/modules/character-build/domain/economy.test.ts
++++ b/src/modules/character-build/domain/economy.test.ts
+@@ -106,6 +106,23 @@ describe("calculatePowerPointBreakdown", () => {
+     expect(report.budget.remaining).toBe(131);
+   });
+ 
++  it("NEGATIVE_SKILL_HOUSE_RULE: negative skills do not offset positives nor grant PP credit", () => {
++    // -4 and +4 together must cost 2 PP (only positive ranks count: ceil(4/2) = 2),
++    // not 0, because negative ranks must not compensate positive ranks.
++    const withBoth = calculatePowerPointBreakdown({
++      ...input,
++      skills: [{ value: -4 }, { value: 4 }],
++    });
++    expect(withBoth.spentByCategory.skills).toBe(2);
++
++    // Only -4 must cost 0 PP: no credit for negative ranks.
++    const onlyNegative = calculatePowerPointBreakdown({
++      ...input,
++      skills: [{ value: -4 }],
++    });
++    expect(onlyNegative.spentByCategory.skills).toBe(0);
++  });
++
+   it.each([
+     [155, 155, 0],
+     [155, 156, -1],

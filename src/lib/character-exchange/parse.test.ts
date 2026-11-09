@@ -170,21 +170,56 @@ describe("character pack parsing", () => {
     expect(resultHigh.ok).toBe(false);
   });
 
-  it("rejects negative skill value (ranks cannot be negative)", () => {
+  it("accepts negative skill ranks as a house rule (NEGATIVE_SKILL_HOUSE_RULE)", () => {
     const packNegRank = {
       ...validPack,
-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: -1, others: 0 }] }],
+      characters: [{
+        ...validPack.characters[0],
+        skills: [
+          { id: "ATLETISMO", value: -1, others: 0 },
+          { id: "PERCEPCAO", value: -5, others: -2 },
+          { id: "FURTIVIDADE", value: -9999, others: 0 },
+          { id: "INTIMIDACAO", value: 0, others: 0 },
+          { id: "ENGANACAO", value: 3, others: 1 },
+        ],
+      }],
     };
     const result = parseCharacterPack(serializeCharacterPack(packNegRank));
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.errors).toContainEqual(
+    expect(result).toMatchObject({ ok: true });
+    if (result.ok) {
+      expect(result.plan.characters[0].data.skills).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "ATLETISMO", value: -1 }),
+          expect.objectContaining({ id: "PERCEPCAO", value: -5, others: -2 }),
+          expect.objectContaining({ id: "FURTIVIDADE", value: -9999 }),
+          expect.objectContaining({ id: "INTIMIDACAO", value: 0 }),
+          expect.objectContaining({ id: "ENGANACAO", value: 3, others: 1 }),
+        ]),
+      );
+    }
+  });
+
+  it("rejects skill value outside -9999..9999", () => {
+    const packTooLow = {
+      ...validPack,
+      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: -10000, others: 0 }] }],
+    };
+    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
+    expect(resultLow.ok).toBe(false);
+    if (!resultLow.ok) {
+      expect(resultLow.errors).toContainEqual(
         expect.objectContaining({
           path: "characters[0].skills[0].value",
-          message: expect.stringContaining("0 e 9999"),
         }),
       );
     }
+
+    const packTooHigh = {
+      ...validPack,
+      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 10000, others: 0 }] }],
+    };
+    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
+    expect(resultHigh.ok).toBe(false);
   });
 
   it("normalizes a UTF-8 BOM and rejects text surrounding a fenced block", () => {

@@ -23,7 +23,7 @@ export function calculatePowerPointBreakdown(
   const skills = Math.ceil(
     input.skills
       .filter((skill) => !skill.isTemplate)
-      .reduce((total, skill) => total + (skill.value ?? 0), 0) / 2,
+      .reduce((total, skill) => total + Math.max(0, skill.value ?? 0), 0) / 2,
   );
   const advantages = input.advantages.reduce((total, advantage) => {
     const definition = getAdvantageDefinition(advantage.advantageId);

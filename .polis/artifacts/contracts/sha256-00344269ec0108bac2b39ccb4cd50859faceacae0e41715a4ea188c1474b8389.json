@@ -1,0 +1,260 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "commit": {
+    "message": "feat: enable negative skill ranks as house rule with UI signal and no PP credit"
+  },
+  "scope": {
+    "allowed_paths": [
+      "src/components/pages/status/skills/skill-card.tsx",
+      "src/lib/character-exchange/validate.ts",
+      "src/modules/character-build/domain/economy.ts",
+      "docs/adr/0001-negative-skill-ranks.md",
+      "docs/adr/README.md",
+      "src/lib/character-exchange/parse.test.ts",
+      "src/modules/character-build/domain/economy.test.ts",
+      "src/components/pages/status/skills/skill-card.negative.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/lib/character-exchange/parse.test.ts",
+      "src/modules/character-build/domain/economy.test.ts",
+      "src/components/pages/status/skills/skill-card.negative.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Enable negative skill ranks in the UI and exchange layer as a house rule, with visible signaling, without granting PP credit for negative ranks, while keeping attributes at -5..20 and preserving existing PL warnings.",
+    "requirements": [
+      {
+        "id": "REQ-SKILL-VALUE-RANGE",
+        "statement": "skill.value must accept -9999..9999 in both UI (skill-card) and exchange (validate.ts), allowing any quantity of negative skills."
+      },
+      {
+        "id": "REQ-SKILL-VALUE-VISUAL-SIGNAL",
+        "statement": "Negative skill.value must be visibly signaled in the UI as a house rule indicator, non-blocking to user interaction."
+      },
+      {
+        "id": "REQ-NO-PP-CREDIT-NEGATIVE",
+        "statement": "Negative skill ranks must not grant PP credit; economy.ts must not count negative skill.value toward spent points (ceiling division applies only to positive totals)."
+      },
+      {
+        "id": "REQ-TRAINING-THRESHOLD",
+        "statement": "Training check (onlyTrained) must treat skill.value \u003c= 0 as untrained; negative ranks do not satisfy training requirements."
+      },
+      {
+        "id": "REQ-NEGATIVE-CALCULATIONS",
+        "statement": "Negative skill values must be applied to skill check modifiers and total bonus calculations correctly."
+      },
+      {
+        "id": "REQ-ATTR-RANGE-PRESERVED",
+        "statement": "Attribute ranks remain constrained to -5..20; no change to attribute limits."
+      },
+      {
+        "id": "REQ-PL-WARNINGS-PRESERVED",
+        "statement": "Existing power level limit warnings (skill-limit and combat-limit) must continue to function, comparing totalBonus against limits regardless of negative contributions."
+      },
+      {
+        "id": "REQ-ADR-ENGLISH",
+        "statement": "ADR 0001-negative-skill-ranks.md must be written in English, documenting the house rule decision, trade-offs, and implementation scope."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-PARSE-NEGATIVE-SKILL-VALUE",
+        "statement": "parse.test.ts accepts skill.value in range -9999..9999 and rejects values outside this range with precise error paths.",
+        "requirements": [
+          "REQ-SKILL-VALUE-RANGE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ECONOMY-NO-PP-CREDIT",
+        "statement": "economy.test.ts verifies negative skill values do not increase PP budget; spentByCategory.skills uses ceiling(sum of positive ranks / 2) or zero if all negative.",
+        "requirements": [
+          "REQ-NO-PP-CREDIT-NEGATIVE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SKILL-CARD-NEGATIVE-UI",
+        "statement": "skill-card.negative.test.tsx renders negative skill.value with visible house rule indicator, allows typing negative values via useEditableValue with limits -9999..9999, and does not block user input.",
+        "requirements": [
+          "REQ-SKILL-VALUE-RANGE",
+          "REQ-SKILL-VALUE-VISUAL-SIGNAL"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SKILL-CARD-TRAINING-THRESHOLD",
+        "statement": "skill-card.negative.test.tsx verifies skill.value \u003c= 0 does not satisfy onlyTrained requirement in modifier calculation.",
+        "requirements": [
+          "REQ-TRAINING-THRESHOLD"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-VALIDATE-NEGATIVE-SKILL-VALUE",
+        "statement": "validate.ts accepts skill.value in -9999..9999 range and rejects out-of-bounds with precise error messages.",
+        "requirements": [
+          "REQ-SKILL-VALUE-RANGE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PL-WARNINGS-UNCHANGED",
+        "statement": "Existing PL warning tests continue to pass; totalBonus calculation includes negative contributions but warnings trigger when totalBonus exceeds limits.",
+        "requirements": [
+          "REQ-PL-WARNINGS-PRESERVED"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-NEGATIVE-CALCULATIONS",
+        "statement": "Negative skill values are correctly applied to skill check modifiers and total bonus calculations; tests verify modifier = skill.value and totalBonus sums all skill values including negatives.",
+        "requirements": [
+          "REQ-NEGATIVE-CALCULATIONS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ATTR-RANGE-PRESERVED",
+        "statement": "Attribute validation remains constrained to -5..20; tests confirm attribute values outside this range are rejected and no code path permits bypass.",
+        "requirements": [
+          "REQ-ATTR-RANGE-PRESERVED"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ADR-ENGLISH",
+        "statement": "ADR 0001-negative-skill-ranks.md is written in English, documenting the house rule decision, trade-offs, and implementation scope.",
+        "requirements": [
+          "REQ-ADR-ENGLISH"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ATTR-RANGE",
+        "statement": "Attribute validation remains -5..20; no code path permits attribute values outside this range."
+      },
+      {
+        "id": "INV-NO-MECHANICAL-AUTOMATION",
+        "statement": "GM adjudication for negative skill ranks remains narrative; no automated dice rolls, attitude changes, or mechanical effects are created by this feature."
+      },
+      {
+        "id": "INV-HOUSE-RULE-SIGNAL",
+        "statement": "Negative skill.value UI indicator clearly marks this as a house rule, not core rules."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBIDDEN-PP-CREDIT",
+        "statement": "Implementation must not grant PP credit for negative skill ranks; economy calculation must not subtract negative values from spent total."
+      },
+      {
+        "id": "FORBIDDEN-ATTR-RANGE-CHANGE",
+        "statement": "Implementation must not change attribute rank limits from -5..20."
+      },
+      {
+        "id": "FORBIDDEN-BLOCKING-UI",
+        "statement": "UI must not block or prevent entry of negative skill values; validation is permissive within -9999..9999."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "INPUT-NEGATIVE-SKILL-RANK",
+        "statement": "skill.value = -2 (negative rank)"
+      },
+      {
+        "id": "INPUT-ZERO-SKILL-RANK",
+        "statement": "skill.value = 0 (edge case for training threshold)"
+      },
+      {
+        "id": "INPUT-MIXED-SKILLS",
+        "statement": "Multiple skills with positive, zero, and negative values on same character"
+      },
+      {
+        "id": "INPUT-NEGATIVE-OVERFLOW",
+        "statement": "skill.value = -10000 (below minimum, should be rejected)"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUTPUT-NEGATIVE-ACCEPTED",
+        "statement": "skill.value = -2 accepted in parse, validate, and UI"
+      },
+      {
+        "id": "OUTPUT-NEGATIVE-REJECTED",
+        "statement": "skill.value = -10000 rejected with precise error path"
+      },
+      {
+        "id": "OUTPUT-NO-PP-CREDIT",
+        "statement": "Negative skill values do not reduce spentByCategory.skills or increase remaining PP"
+      },
+      {
+        "id": "OUTPUT-VISUAL-INDICATOR",
+        "statement": "UI displays house rule indicator for negative skill.value"
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-EXIT-CODE",
+        "statement": "vitest exits with code 1 when any acceptance criterion fails; exits 0 only when all criteria pass."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "aaa29b0e08512a9e9d119ae0f2c340d6575f5518",
+    "base_tree": "f536d39bb6f269f329d51f20bcf6e56469f99686",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "f18d8e24935b86c8c393ced599c556dc04e8969958b33698093b9c5d779e55ef"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/lib/character-exchange/parse.test.ts src/modules/character-build/domain/economy.test.ts src/components/pages/status/skills/skill-card.negative.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/lib/character-exchange/parse.test.ts src/modules/character-build/domain/economy.test.ts src/components/pages/status/skills/skill-card.negative.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/lib/character-exchange/parse.test.ts src/modules/character-build/domain/economy.test.ts src/components/pages/status/skills/skill-card.negative.test.tsx"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "inherit"
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "FAIL",
+      "NEGATIVE_SKILL_HOUSE_RULE"
+    ]
+  }
+}
