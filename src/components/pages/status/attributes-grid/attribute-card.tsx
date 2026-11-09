@@ -55,14 +55,14 @@ export const AttributeCard = memo(function AttributeCard({
     value,
     onValueChange,
     disabled || !editable,
-    inputLimits,
+    inputLimits ?? { MIN_VALUE: -5, MAX_VALUE: 20 },
     () => markFieldDirty("attributes"),
   );
   const bonusValueState = useEditableValue(
     bonus ?? 0,
     onBonusChange,
     disabled || !editable,
-    inputLimits,
+    inputLimits ?? { MIN_VALUE: -5, MAX_VALUE: 20 },
     () => markFieldDirty("attributes"),
   );
 

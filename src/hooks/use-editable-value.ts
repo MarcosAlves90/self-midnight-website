@@ -72,8 +72,8 @@ export function useEditableValue(
     (inputVal: string) => {
       if (disabled) return;
 
-      // Permitir apenas números ou vazio
-      if (inputVal === "" || /^\d+$/.test(inputVal)) {
+      // Permitir números negativos, positivos ou vazio
+      if (inputVal === "" || /^-?\d+$/.test(inputVal)) {
         setInputValue(inputVal);
         isDirtyRef.current = true;
         onDirty?.();
