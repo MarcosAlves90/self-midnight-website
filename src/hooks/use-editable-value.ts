@@ -54,6 +54,19 @@ export function useEditableValue(
         return;
       }
 
+      // Para limites extremos de atributos/perícias: rejeita inteiros inseguros
+      if (
+        limits.MIN_VALUE === Number.MIN_SAFE_INTEGER &&
+        limits.MAX_VALUE === Number.MAX_SAFE_INTEGER &&
+        !Number.isSafeInteger(newValue)
+      ) {
+        if (isForce) {
+          setInputValue(value.toString());
+          isDirtyRef.current = false;
+        }
+        return;
+      }
+
       const clampedValue = Math.max(
         limits.MIN_VALUE,
         Math.min(limits.MAX_VALUE, newValue),
