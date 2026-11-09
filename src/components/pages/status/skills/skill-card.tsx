@@ -217,6 +217,14 @@ function SkillCard({
               </span>
             </Tip>
           )}
+          {valueState.value < 0 && (
+            <span
+              id={`${id}-value-negative-warning`}
+              className="sr-only"
+            >
+              regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP
+            </span>
+          )}
           <FormInput
             id={`${id}-value`}
             name={`${id}-value`}
@@ -225,6 +233,7 @@ function SkillCard({
             onBlur={valueState.handleBlur}
             onKeyDown={valueState.handleKeyDown}
             aria-label={`${name} valor`}
+            aria-describedby={valueState.value < 0 ? `${id}-value-negative-warning` : undefined}
             disabled={disabled}
             className="w-8 h-5 mx-auto text-center text-[10px] font-medium px-0 bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none p-0"
           />

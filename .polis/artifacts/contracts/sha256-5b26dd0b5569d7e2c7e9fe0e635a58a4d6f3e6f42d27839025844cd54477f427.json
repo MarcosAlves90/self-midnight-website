@@ -1,0 +1,174 @@
+{
+  "schema_version": 6,
+  "kind": "defect",
+  "commit": {
+    "message": "fix(a11y): add aria-describedby to negative skill value input for house rule warning"
+  },
+  "scope": {
+    "allowed_paths": [
+      "src/components/pages/status/skills/skill-card.tsx",
+      "src/components/pages/status/skills/skill-card.a11y.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/components/pages/status/skills/skill-card.a11y.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Fix the SkillCard accessibility defect where negative skill value warning is only in a non-focusable icon tooltip and the input lacks aria-describedby; keyboard/screen reader users must receive the house rule warning without hover.",
+    "requirements": [
+      {
+        "id": "REQ-ARIA-DESCRIBEDBY-NEGATIVE",
+        "statement": "When valueState.value \u003c 0, the FormInput for the skill value must have aria-describedby pointing to a DOM element containing the house rule warning text ('regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP')."
+      },
+      {
+        "id": "REQ-ARIA-DESCRIBEDBY-POSITIVE-ABSENT",
+        "statement": "When valueState.value \u003e= 0, the FormInput for the skill value must NOT have aria-describedby pointing to a house rule warning element (no such warning exists for positive values)."
+      },
+      {
+        "id": "REQ-WARNING-TEXT-CONTENT",
+        "statement": "The referenced description element must contain the exact house rule text: 'regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP' (or equivalent Portuguese wording matching the existing tooltip)."
+      },
+      {
+        "id": "REQ-TEST-REAL-RENDER",
+        "statement": "The accessibility test must use renderToStaticMarkup to render the actual SkillCard component with mocked contexts, not a mocked or simplified version."
+      },
+      {
+        "id": "REQ-NO-OTHER-FIELD-CHANGES",
+        "statement": "The 'others' field and all other SkillCard behavior (limits, combat limits, roll button, remove button, tooltips) must remain unchanged."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-NEGATIVE-HAS-ARIA-DESCRIBEDBY",
+        "statement": "renderToStaticMarkup SkillCard with value=-2, mocked contexts: the value input has aria-describedby=\"\u003cid\u003e\" and the element with that id exists in the DOM containing the house rule warning text.",
+        "requirements": [
+          "REQ-ARIA-DESCRIBEDBY-NEGATIVE",
+          "REQ-WARNING-TEXT-CONTENT",
+          "REQ-TEST-REAL-RENDER"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-POSITIVE-NO-ARIA-DESCRIBEDBY-WARNING",
+        "statement": "renderToStaticMarkup SkillCard with value=2, mocked contexts: the value input does NOT have aria-describedby pointing to a house rule warning element (no such element exists in DOM).",
+        "requirements": [
+          "REQ-ARIA-DESCRIBEDBY-POSITIVE-ABSENT",
+          "REQ-TEST-REAL-RENDER"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-OTHERS-FIELD-UNCHANGED",
+        "statement": "renderToStaticMarkup SkillCard with negative value: the 'others' input has no aria-describedby for house rule warning and behaves identically to pre-fix.",
+        "requirements": [
+          "REQ-NO-OTHER-FIELD-CHANGES"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SCOPED-CHANGE",
+        "statement": "Only src/components/pages/status/skills/skill-card.tsx and the new src/components/pages/status/skills/skill-card.a11y.test.tsx may be added or modified."
+      },
+      {
+        "id": "INV-JSDOM",
+        "statement": "The accessibility test file carries the @vitest-environment jsdom directive because it mounts React elements."
+      },
+      {
+        "id": "INV-REAL-COMPONENT",
+        "statement": "Tests must render the actual SkillCard component with mocked context providers, not a reimplementation."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBIDDEN-WIDE-TEST",
+        "statement": "The new test does not import or exercise logic from unrelated components, hooks, or services outside SkillCard and its direct context dependencies."
+      },
+      {
+        "id": "FORBIDDEN-HOVER-ONLY",
+        "statement": "The warning must not be accessible only via hover/focus on a non-focusable icon; aria-describedby on the input is required."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "INPUT-NEGATIVE-SKILL",
+        "statement": "SkillCard props: value=-2, others=0, mocked AttributesContext, StatusContext, SkillsContext"
+      },
+      {
+        "id": "INPUT-POSITIVE-SKILL",
+        "statement": "SkillCard props: value=2, others=0, mocked AttributesContext, StatusContext, SkillsContext"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUTPUT-NEGATIVE-ARIA-DESCRIBEDBY",
+        "statement": "Value input has aria-describedby pointing to existing DOM element with house rule text"
+      },
+      {
+        "id": "OUTPUT-POSITIVE-NO-WARNING-REF",
+        "statement": "Value input has no aria-describedby for house rule warning"
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-EXIT-CODE",
+        "statement": "vitest exits with code 1 when the accessibility regression fails; exits 0 only when all acceptance criteria pass."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "2f6e3688d13c96130b0d0f873b90901320a10024",
+    "base_tree": "75010dfc20713168c84f3567ab6365688799cb68",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "dee86155c08b9c4cda7d8d2a117d49781bfc43979bc25740a767a99308d9c1d8"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/components/pages/status/skills/skill-card.a11y.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/components/pages/status/skills/skill-card.a11y.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/components/pages/status/skills/skill-card.a11y.test.tsx"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "inherit"
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "FAIL",
+      "ACCESSIBLE_NEGATIVE_WARNING"
+    ]
+  }
+}
