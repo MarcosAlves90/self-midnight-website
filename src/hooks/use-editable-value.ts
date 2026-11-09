@@ -45,24 +45,31 @@ export function useEditableValue(
       }
 
       const newValue = parseInt(inputVal, 10);
-      if (!isNaN(newValue)) {
-        const clampedValue = Math.max(
-          limits.MIN_VALUE,
-          Math.min(limits.MAX_VALUE, newValue),
-        );
-
-        setValue(clampedValue);
-        setInputValue(inputVal); // Mantém o que o usuário digitou (ex: "05") até o blur
-
-        if (clampedValue !== lastEmittedValueRef.current || isForce) {
-          lastEmittedValueRef.current = clampedValue;
-          onChange?.(clampedValue);
-        }
-
+      if (isNaN(newValue)) {
+        // Sinal isolado ou entrada inválida: restaura valor anterior sem emitir
         if (isForce) {
-          setInputValue(clampedValue.toString());
+          setInputValue(value.toString());
           isDirtyRef.current = false;
         }
+        return;
+      }
+
+      const clampedValue = Math.max(
+        limits.MIN_VALUE,
+        Math.min(limits.MAX_VALUE, newValue),
+      );
+
+      setValue(clampedValue);
+      setInputValue(inputVal); // Mantém o que o usuário digitou (ex: "05") até o blur
+
+      if (clampedValue !== lastEmittedValueRef.current || isForce) {
+        lastEmittedValueRef.current = clampedValue;
+        onChange?.(clampedValue);
+      }
+
+      if (isForce) {
+        setInputValue(clampedValue.toString());
+        isDirtyRef.current = false;
       }
     },
     [value, onChange, limits],
@@ -72,8 +79,8 @@ export function useEditableValue(
     (inputVal: string) => {
       if (disabled) return;
 
-      // Permitir números negativos, positivos ou vazio
-      if (inputVal === "" || /^-?\d+$/.test(inputVal)) {
+      // Permitir números negativos, positivos, vazio ou sinal isolado
+      if (inputVal === "" || inputVal === "-" || /^-?\d+$/.test(inputVal)) {
         setInputValue(inputVal);
         isDirtyRef.current = true;
         onDirty?.();
