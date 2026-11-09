@@ -43,14 +43,14 @@ function SkillCard({
     value,
     (v) => onChange?.(id, "value", v),
     disabled,
-    { MIN_VALUE: -9999, MAX_VALUE: 9999 },
+    { MIN_VALUE: Number.MIN_SAFE_INTEGER, MAX_VALUE: Number.MAX_SAFE_INTEGER },
     () => markFieldDirty("skills"),
   );
   const othersState = useEditableValue(
     others ?? 0,
     (v) => onChange?.(id, "others", v),
     disabled,
-    { MIN_VALUE: -9999, MAX_VALUE: 9999 },
+    { MIN_VALUE: Number.MIN_SAFE_INTEGER, MAX_VALUE: Number.MAX_SAFE_INTEGER },
     () => markFieldDirty("skills"),
   );
 

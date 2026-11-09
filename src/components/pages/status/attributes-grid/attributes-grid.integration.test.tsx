@@ -160,67 +160,113 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
     expect(vigAttr.value).toBe(-3);
   });
 
-  it("CLAMP_NEGATIVE_SIX: digitar '-6' deve limitar a -5 após blur", async () => {
+  it("OUTSIDE_OFFICIAL_LIMITS: digitar '-50' e '21' persiste exatamente com aviso acessível não bloqueante da faixa -5..20 e debilitado para -50", async () => {
     const { container } = render(<AttributesGrid />);
 
     const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
     await act(async () => {
       fireEvent.click(toggleBtn!);
     });
-    // Aguarda o efeito inicial do useEditableValue (setTimeout 0) para o
-    // timer não sobrescrever o valor digitado no mesmo tick.
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
 
+    // -50 em FOR
+    const forInput = getInputByAbbrev("FOR");
+    expect(forInput).toBeTruthy();
+    await act(async () => {
+      fireEvent.change(forInput!, { target: { value: "-50" } });
+    });
+    await act(async () => {
+      fireEvent.blur(forInput!);
+    });
+    const callsForCount = updateAttrFn.mock.calls.length;
+    expect(callsForCount).toBeGreaterThan(0);
+    const lastFnFor = updateAttrFn.mock.calls[callsForCount - 1][0] as Function;
+    const resultFor = lastFnFor(attrsRef.current);
+    const forAttr = resultFor.find((a: { id: string }) => a.id === "FOR");
+    expect(forAttr.value).toBe(-50);
+
+    // 21 em AGI
     const agiInput = getInputByAbbrev("AGI");
     expect(agiInput).toBeTruthy();
-
     await act(async () => {
-      fireEvent.change(agiInput!, { target: { value: "-6" } });
+      fireEvent.change(agiInput!, { target: { value: "21" } });
     });
-
     await act(async () => {
       fireEvent.blur(agiInput!);
     });
+    const callsAgi = updateAttrFn.mock.calls;
+    expect(callsAgi.length).toBeGreaterThan(callsForCount);
+    const lastFnAgi = callsAgi[callsAgi.length - 1][0] as Function;
+    const resultAgi = lastFnAgi(attrsRef.current);
+    const agiAttr = resultAgi.find((a: { id: string }) => a.id === "AGI");
+    expect(agiAttr.value).toBe(21);
 
-    const calls = updateAttrFn.mock.calls;
-    expect(calls.length).toBeGreaterThan(0);
-    const lastFn = calls[calls.length - 1][0] as Function;
-    const result = lastFn(attrsRef.current);
-    const agiAttr = result.find((a: { id: string }) => a.id === "AGI");
-    expect(agiAttr.value).toBe(-5);
+    // Aviso acessível não bloqueante: role="status" ou aria-live, com texto
+    // mencionando a faixa de referência -5..20 e o termo "debilitado" para -50.
+    const warnings = container.querySelectorAll('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
+    const warningText = Array.from(warnings)
+      .map((el) => (el as HTMLElement).textContent || "")
+      .join(" ");
+    expect(warningText).toMatch(/-5\s*(\.\.|a|–|até|-)\s*20/);
+    expect(warningText.toLowerCase()).toContain("debilitado");
   });
 
-  it("CLAMP_POSITIVE_TWENTY_ONE: digitar '21' deve limitar a 20 após blur", async () => {
+  it("BASE_OUT_OF_RANGE_WITH_BONUS_MASQUERADES_TOTAL: base -50 com bonus +50 produz total 0 mas ainda exibe aviso de debilitação pela base fora da faixa", async () => {
     const { container } = render(<AttributesGrid />);
 
     const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
     await act(async () => {
       fireEvent.click(toggleBtn!);
     });
-    // Aguarda o efeito inicial do useEditableValue (setTimeout 0) para o
-    // timer não sobrescrever o valor digitado no mesmo tick.
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
 
+    // Set base -50 on FOR
     const forInput = getInputByAbbrev("FOR");
     expect(forInput).toBeTruthy();
-
     await act(async () => {
-      fireEvent.change(forInput!, { target: { value: "21" } });
+      fireEvent.change(forInput!, { target: { value: "-50" } });
     });
-
     await act(async () => {
       fireEvent.blur(forInput!);
     });
 
-    const calls = updateAttrFn.mock.calls;
-    expect(calls.length).toBeGreaterThan(0);
-    const lastFn = calls[calls.length - 1][0] as Function;
+    // Verify base persisted as -50
+    const callsCount = updateAttrFn.mock.calls.length;
+    expect(callsCount).toBeGreaterThan(0);
+    const lastFn = updateAttrFn.mock.calls[callsCount - 1][0] as Function;
     const result = lastFn(attrsRef.current);
     const forAttr = result.find((a: { id: string }) => a.id === "FOR");
-    expect(forAttr.value).toBe(20);
+    expect(forAttr.value).toBe(-50);
+
+    // Set bonus 50 on FOR (+rejected by /^-?\d+$/, type without sign)
+    const bonusInput = document.querySelector('input#FOR-bonus') as HTMLInputElement;
+    expect(bonusInput).toBeTruthy();
+    await act(async () => {
+      fireEvent.change(bonusInput!, { target: { value: "50" } });
+    });
+    await act(async () => {
+      fireEvent.blur(bonusInput!);
+    });
+
+    // Bonus accepted by regex — confirm input reflects typed value
+    expect(bonusInput.value).toBe('50');
+
+    // Total must be 0 in DOM (base -50 + bonus 50)
+    const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
+    expect(totals[0]?.textContent?.trim()).toBe('0');
+
+    // Total is now 0 (in range), but warning must still show because base is out of range
+    const warnings = container.querySelectorAll('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
+    const warningText = Array.from(warnings)
+      .map((el) => (el as HTMLElement).textContent || "")
+      .join(" ");
+    expect(warningText).toMatch(/-5\s*(\.|a|–|até|-)\s*20/);
+    expect(warningText.toLowerCase()).toContain("debilitado");
+    // Warning should reference "base" since base is the out-of-range component
+    expect(warningText.toLowerCase()).toContain("base");
   });
 });

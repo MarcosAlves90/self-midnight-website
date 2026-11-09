@@ -102,28 +102,95 @@ describe("character pack parsing", () => {
     }
   });
 
-  it("rejects attribute values below -5 or above 20", () => {
-    const packTooLow = {
-      ...validPack,
-      characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: -6 } }],
-    };
-    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
-    expect(resultLow.ok).toBe(false);
-    if (!resultLow.ok) {
-      expect(resultLow.errors).toContainEqual(
-        expect.objectContaining({
-          path: "characters[0].attributes.FOR",
-          message: expect.stringContaining("-5"),
-        }),
-      );
-    }
+  describe("OUTSIDE_OFFICIAL_LIMITS", () => {
+    it("accepts attribute values outside the official -5..20 range and round-trips them", () => {
+      const pack = {
+        ...validPack,
+        characters: [{
+          ...validPack.characters[0],
+          attributes: { FOR: -50, VIG: 21, AGI: 0, DES: 1, LUT: 2, INT: -1, PRO: 3, PRE: -3 },
+        }],
+      };
+      const result = parseCharacterPack(serializeCharacterPack(pack));
+      expect(result).toMatchObject({ ok: true });
+      if (result.ok) {
+        expect(result.plan.characters[0].data.attributes).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: "FOR", value: -50 }),
+            expect.objectContaining({ id: "VIG", value: 21 }),
+          ]),
+        );
+        const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
+        expect(reparsed).toMatchObject({ ok: true });
+      }
+    });
 
-    const packTooHigh = {
-      ...validPack,
-      characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: 21 } }],
-    };
-    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
-    expect(resultHigh.ok).toBe(false);
+    it("accepts skill values outside -9999..9999 and round-trips them", () => {
+      const pack = {
+        ...validPack,
+        characters: [{
+          ...validPack.characters[0],
+          skills: [
+            { id: "ATLETISMO", value: -10000, others: 0 },
+            { id: "PERCEPCAO", value: 10000, others: -10000 },
+            { id: "FURTIVIDADE", value: 0, others: -10000 },
+          ],
+        }],
+      };
+      const result = parseCharacterPack(serializeCharacterPack(pack));
+      expect(result).toMatchObject({ ok: true });
+      if (result.ok) {
+        expect(result.plan.characters[0].data.skills).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: "ATLETISMO", value: -10000 }),
+            expect.objectContaining({ id: "PERCEPCAO", value: 10000, others: -10000 }),
+            expect.objectContaining({ id: "FURTIVIDADE", value: 0, others: -10000 }),
+          ]),
+        );
+        const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
+        expect(reparsed).toMatchObject({ ok: true });
+      }
+    });
+
+    it("rejects non-numeric and non-finite attribute and skill values", () => {
+      const nonNumericAttr = JSON.stringify({
+        ...validPack,
+        characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: "abc" } }],
+      });
+      expect(parseCharacterPack(nonNumericAttr).ok).toBe(false);
+
+      const nonFiniteAttr = JSON.stringify({
+        ...validPack,
+        characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: NaN } }],
+      });
+      expect(parseCharacterPack(nonFiniteAttr).ok).toBe(false);
+
+      const nonNumericSkill = JSON.stringify({
+        ...validPack,
+        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: "x", others: 0 }] }],
+      });
+      expect(parseCharacterPack(nonNumericSkill).ok).toBe(false);
+
+      const nonFiniteSkill = JSON.stringify({
+        ...validPack,
+        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: Infinity }] }],
+      });
+      expect(parseCharacterPack(nonFiniteSkill).ok).toBe(false);
+    });
+
+    it("rejects attribute rank and skill value above Number.MAX_SAFE_INTEGER", () => {
+      const tooBigAttr = JSON.stringify({
+        ...validPack,
+        characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: Number.MAX_SAFE_INTEGER + 1 } }],
+      });
+      expect(parseCharacterPack(tooBigAttr).ok).toBe(false);
+
+      const tooBigSkill = JSON.stringify({
+        ...validPack,
+        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: Number.MAX_SAFE_INTEGER + 1, others: 0 }] }],
+      });
+      expect(parseCharacterPack(tooBigSkill).ok).toBe(false);
+    });
   });
 
   it("accepts negative skill others (penalties)", () => {
@@ -146,28 +213,27 @@ describe("character pack parsing", () => {
     }
   });
 
-  it("rejects skill others outside -9999..9999", () => {
-    const packTooLow = {
+  it("accepts skill others at -10000 and 10000 boundaries", () => {
+    const pack = {
       ...validPack,
-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: -10000 }] }],
+      characters: [{
+        ...validPack.characters[0],
+        skills: [
+          { id: "ATLETISMO", value: 2, others: -10000 },
+          { id: "PERCEPCAO", value: 0, others: 10000 },
+        ],
+      }],
     };
-    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
-    expect(resultLow.ok).toBe(false);
-    if (!resultLow.ok) {
-      expect(resultLow.errors).toContainEqual(
-        expect.objectContaining({
-          path: "characters[0].skills[0].others",
-          message: expect.stringContaining("-9999"),
-        }),
+    const result = parseCharacterPack(serializeCharacterPack(pack));
+    expect(result).toMatchObject({ ok: true });
+    if (result.ok) {
+      expect(result.plan.characters[0].data.skills).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "ATLETISMO", value: 2, others: -10000 }),
+          expect.objectContaining({ id: "PERCEPCAO", value: 0, others: 10000 }),
+        ]),
       );
     }
-
-    const packTooHigh = {
-      ...validPack,
-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: 10000 }] }],
-    };
-    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
-    expect(resultHigh.ok).toBe(false);
   });
 
   it("accepts negative skill ranks as a house rule (NEGATIVE_SKILL_HOUSE_RULE)", () => {
@@ -199,28 +265,46 @@ describe("character pack parsing", () => {
     }
   });
 
-  it("rejects skill value outside -9999..9999", () => {
-    const packTooLow = {
-      ...validPack,
-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: -10000, others: 0 }] }],
-    };
-    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
-    expect(resultLow.ok).toBe(false);
-    if (!resultLow.ok) {
-      expect(resultLow.errors).toContainEqual(
-        expect.objectContaining({
-          path: "characters[0].skills[0].value",
-        }),
-      );
-    }
+  it("accepts skill values outside -9999..9999 and round-trips them", () => {
+      const pack = {
+        ...validPack,
+        characters: [{
+          ...validPack.characters[0],
+          skills: [
+            { id: "ATLETISMO", value: -10000, others: 0 },
+            { id: "PERCEPCAO", value: 10000, others: -10000 },
+            { id: "FURTIVIDADE", value: 0, others: -10000 },
+          ],
+        }],
+      };
+      const result = parseCharacterPack(serializeCharacterPack(pack));
+      expect(result).toMatchObject({ ok: true });
+      if (result.ok) {
+        expect(result.plan.characters[0].data.skills).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: "ATLETISMO", value: -10000 }),
+            expect.objectContaining({ id: "PERCEPCAO", value: 10000, others: -10000 }),
+            expect.objectContaining({ id: "FURTIVIDADE", value: 0, others: -10000 }),
+          ]),
+        );
+        const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
+        expect(reparsed).toMatchObject({ ok: true });
+      }
+    });
 
-    const packTooHigh = {
-      ...validPack,
-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 10000, others: 0 }] }],
-    };
-    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
-    expect(resultHigh.ok).toBe(false);
-  });
+    it("rejects non-numeric and non-finite skill values", () => {
+      const nonNumeric = {
+        ...validPack,
+        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: "x", others: 0 }] }],
+      };
+      expect(parseCharacterPack(JSON.stringify(nonNumeric)).ok).toBe(false);
+
+      const nonFinite = {
+        ...validPack,
+        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: Infinity }] }],
+      };
+      expect(parseCharacterPack(JSON.stringify(nonFinite)).ok).toBe(false);
+    });
 
   it("normalizes a UTF-8 BOM and rejects text surrounding a fenced block", () => {
     const source = serializeCharacterPack(validPack);

@@ -23,8 +23,6 @@ export type CharacterPackValidationResult =
 
 type JsonObject = Record<string, unknown>;
 const MAX_VALUE = 9999;
-const MIN_ABILITY_RANK = -5;
-const MAX_ABILITY_RANK = 20;
 const DEFENSE_KEYS = [
   "aparar",
   "esquiva",
@@ -288,12 +286,7 @@ function isBoundedNumber(value: unknown): value is number {
 }
 
 function isValidAbilityRank(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= MIN_ABILITY_RANK &&
-    value <= MAX_ABILITY_RANK
-  );
+  return typeof value === "number" && Number.isSafeInteger(value);
 }
 
 function validateUrl(
@@ -619,7 +612,7 @@ export function validateCharacterPack(
           add(
             errors,
             `${path}.attributes.${attributeId}`,
-            `deve ser um número inteiro entre ${MIN_ABILITY_RANK} e ${MAX_ABILITY_RANK}`,
+            "deve ser um número inteiro seguro",
           );
       }
     if (!Array.isArray(character.skills))
@@ -638,12 +631,16 @@ export function validateCharacterPack(
         if (!known && !specialization)
           add(errors, `${skillPath}.id`, "referencia uma perícia desconhecida");
         for (const key of ["value", "others"] as const) {
-          // both value and others can be negative (penalties), same bounds and finite check
-          if (typeof skill[key] !== "number" || !Number.isFinite(skill[key]) || skill[key] < -9999 || skill[key] > 9999)
+          // both value and others can be negative (penalties); accept any finite number
+          if (
+            typeof skill[key] !== "number" ||
+            !Number.isFinite(skill[key]) ||
+            Math.abs(skill[key]) > Number.MAX_SAFE_INTEGER
+          )
             add(
               errors,
               `${skillPath}.${key}`,
-              "deve ser um número entre -9999 e 9999",
+              "deve ser um número finito seguro",
             );
         }
       });
