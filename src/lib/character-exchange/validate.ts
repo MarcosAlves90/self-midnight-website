@@ -23,6 +23,8 @@ export type CharacterPackValidationResult =
 
 type JsonObject = Record<string, unknown>;
 const MAX_VALUE = 9999;
+const MIN_ABILITY_RANK = -5;
+const MAX_ABILITY_RANK = 20;
 const DEFENSE_KEYS = [
   "aparar",
   "esquiva",
@@ -282,6 +284,15 @@ function isBoundedNumber(value: unknown): value is number {
     Number.isFinite(value) &&
     value >= 0 &&
     value <= MAX_VALUE
+  );
+}
+
+function isValidAbilityRank(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= MIN_ABILITY_RANK &&
+    value <= MAX_ABILITY_RANK
   );
 }
 
@@ -604,11 +615,11 @@ export function validateCharacterPack(
             `${path}.attributes.${attributeId}`,
             "referencia um atributo desconhecido",
           );
-        else if (!isBoundedNumber(score))
+        else if (!isValidAbilityRank(score))
           add(
             errors,
             `${path}.attributes.${attributeId}`,
-            "deve ser um número entre 0 e 9999",
+            `deve ser um número inteiro entre ${MIN_ABILITY_RANK} e ${MAX_ABILITY_RANK}`,
           );
       }
     if (!Array.isArray(character.skills))
@@ -626,13 +637,24 @@ export function validateCharacterPack(
           skill.specialization.trim() !== "";
         if (!known && !specialization)
           add(errors, `${skillPath}.id`, "referencia uma perícia desconhecida");
-        for (const key of ["value", "others"] as const)
-          if (!isBoundedNumber(skill[key]))
-            add(
-              errors,
-              `${skillPath}.${key}`,
-              "deve ser um número entre 0 e 9999",
-            );
+        for (const key of ["value", "others"] as const) {
+          if (key === "value") {
+            if (!isBoundedNumber(skill[key]))
+              add(
+                errors,
+                `${skillPath}.${key}`,
+                "deve ser um número entre 0 e 9999",
+              );
+          } else {
+            // others can be negative (penalties)
+            if (typeof skill[key] !== "number" || !Number.isFinite(skill[key]) || skill[key] < -9999 || skill[key] > 9999)
+              add(
+                errors,
+                `${skillPath}.${key}`,
+                "deve ser um número entre -9999 e 9999",
+              );
+          }
+        }
       });
     const powerIds = new Set<string>();
     if (!Array.isArray(character.powers))

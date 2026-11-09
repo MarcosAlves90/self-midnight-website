@@ -81,6 +81,112 @@ describe("character pack parsing", () => {
     });
   });
 
+  it("accepts negative attribute values (down to -5)", () => {
+    const packWithNegativeAttr = {
+      ...validPack,
+      characters: [{
+        ...validPack.characters[0],
+        attributes: { FOR: -2, VIG: -5, AGI: 0, DES: 1, LUT: 2, INT: -1, PRO: 3, PRE: -3 },
+      }],
+    };
+    const result = parseCharacterPack(serializeCharacterPack(packWithNegativeAttr));
+    expect(result).toMatchObject({ ok: true });
+    if (result.ok) {
+      expect(result.plan.characters[0].data.attributes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "FOR", value: -2 }),
+          expect.objectContaining({ id: "VIG", value: -5 }),
+          expect.objectContaining({ id: "PRE", value: -3 }),
+        ]),
+      );
+    }
+  });
+
+  it("rejects attribute values below -5 or above 20", () => {
+    const packTooLow = {
+      ...validPack,
+      characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: -6 } }],
+    };
+    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
+    expect(resultLow.ok).toBe(false);
+    if (!resultLow.ok) {
+      expect(resultLow.errors).toContainEqual(
+        expect.objectContaining({
+          path: "characters[0].attributes.FOR",
+          message: expect.stringContaining("-5"),
+        }),
+      );
+    }
+
+    const packTooHigh = {
+      ...validPack,
+      characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: 21 } }],
+    };
+    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
+    expect(resultHigh.ok).toBe(false);
+  });
+
+  it("accepts negative skill others (penalties)", () => {
+    const packWithPenalty = {
+      ...validPack,
+      characters: [{
+        ...validPack.characters[0],
+        skills: [{ id: "FURTIVIDADE", value: 1, others: -5 }, { id: "PERCEPCAO", value: 0, others: -2 }],
+      }],
+    };
+    const result = parseCharacterPack(serializeCharacterPack(packWithPenalty));
+    expect(result).toMatchObject({ ok: true });
+    if (result.ok) {
+      expect(result.plan.characters[0].data.skills).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "FURTIVIDADE", value: 1, others: -5 }),
+          expect.objectContaining({ id: "PERCEPCAO", value: 0, others: -2 }),
+        ]),
+      );
+    }
+  });
+
+  it("rejects skill others outside -9999..9999", () => {
+    const packTooLow = {
+      ...validPack,
+      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: -10000 }] }],
+    };
+    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
+    expect(resultLow.ok).toBe(false);
+    if (!resultLow.ok) {
+      expect(resultLow.errors).toContainEqual(
+        expect.objectContaining({
+          path: "characters[0].skills[0].others",
+          message: expect.stringContaining("-9999"),
+        }),
+      );
+    }
+
+    const packTooHigh = {
+      ...validPack,
+      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: 10000 }] }],
+    };
+    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
+    expect(resultHigh.ok).toBe(false);
+  });
+
+  it("rejects negative skill value (ranks cannot be negative)", () => {
+    const packNegRank = {
+      ...validPack,
+      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: -1, others: 0 }] }],
+    };
+    const result = parseCharacterPack(serializeCharacterPack(packNegRank));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({
+          path: "characters[0].skills[0].value",
+          message: expect.stringContaining("0 e 9999"),
+        }),
+      );
+    }
+  });
+
   it("normalizes a UTF-8 BOM and rejects text surrounding a fenced block", () => {
     const source = serializeCharacterPack(validPack);
 

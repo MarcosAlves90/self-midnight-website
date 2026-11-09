@@ -1,0 +1,205 @@
+diff --git a/src/lib/character-exchange/parse.test.ts b/src/lib/character-exchange/parse.test.ts
+index 3ad881a6164e46a8348126dd3859aaa058960b30..1b65ebb8d83da80ab44c16204dc8c56123d7429b 100644
+--- a/src/lib/character-exchange/parse.test.ts
++++ b/src/lib/character-exchange/parse.test.ts
+@@ -81,6 +81,112 @@ describe("character pack parsing", () => {
+     });
+   });
+ 
++  it("accepts negative attribute values (down to -5)", () => {
++    const packWithNegativeAttr = {
++      ...validPack,
++      characters: [{
++        ...validPack.characters[0],
++        attributes: { FOR: -2, VIG: -5, AGI: 0, DES: 1, LUT: 2, INT: -1, PRO: 3, PRE: -3 },
++      }],
++    };
++    const result = parseCharacterPack(serializeCharacterPack(packWithNegativeAttr));
++    expect(result).toMatchObject({ ok: true });
++    if (result.ok) {
++      expect(result.plan.characters[0].data.attributes).toEqual(
++        expect.arrayContaining([
++          expect.objectContaining({ id: "FOR", value: -2 }),
++          expect.objectContaining({ id: "VIG", value: -5 }),
++          expect.objectContaining({ id: "PRE", value: -3 }),
++        ]),
++      );
++    }
++  });
++
++  it("rejects attribute values below -5 or above 20", () => {
++    const packTooLow = {
++      ...validPack,
++      characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: -6 } }],
++    };
++    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
++    expect(resultLow.ok).toBe(false);
++    if (!resultLow.ok) {
++      expect(resultLow.errors).toContainEqual(
++        expect.objectContaining({
++          path: "characters[0].attributes.FOR",
++          message: expect.stringContaining("-5"),
++        }),
++      );
++    }
++
++    const packTooHigh = {
++      ...validPack,
++      characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: 21 } }],
++    };
++    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
++    expect(resultHigh.ok).toBe(false);
++  });
++
++  it("accepts negative skill others (penalties)", () => {
++    const packWithPenalty = {
++      ...validPack,
++      characters: [{
++        ...validPack.characters[0],
++        skills: [{ id: "FURTIVIDADE", value: 1, others: -5 }, { id: "PERCEPCAO", value: 0, others: -2 }],
++      }],
++    };
++    const result = parseCharacterPack(serializeCharacterPack(packWithPenalty));
++    expect(result).toMatchObject({ ok: true });
++    if (result.ok) {
++      expect(result.plan.characters[0].data.skills).toEqual(
++        expect.arrayContaining([
++          expect.objectContaining({ id: "FURTIVIDADE", value: 1, others: -5 }),
++          expect.objectContaining({ id: "PERCEPCAO", value: 0, others: -2 }),
++        ]),
++      );
++    }
++  });
++
++  it("rejects skill others outside -9999..9999", () => {
++    const packTooLow = {
++      ...validPack,
++      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: -10000 }] }],
++    };
++    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
++    expect(resultLow.ok).toBe(false);
++    if (!resultLow.ok) {
++      expect(resultLow.errors).toContainEqual(
++        expect.objectContaining({
++          path: "characters[0].skills[0].others",
++          message: expect.stringContaining("-9999"),
++        }),
++      );
++    }
++
++    const packTooHigh = {
++      ...validPack,
++      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: 10000 }] }],
++    };
++    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
++    expect(resultHigh.ok).toBe(false);
++  });
++
++  it("rejects negative skill value (ranks cannot be negative)", () => {
++    const packNegRank = {
++      ...validPack,
++      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: -1, others: 0 }] }],
++    };
++    const result = parseCharacterPack(serializeCharacterPack(packNegRank));
++    expect(result.ok).toBe(false);
++    if (!result.ok) {
++      expect(result.errors).toContainEqual(
++        expect.objectContaining({
++          path: "characters[0].skills[0].value",
++          message: expect.stringContaining("0 e 9999"),
++        }),
++      );
++    }
++  });
++
+   it("normalizes a UTF-8 BOM and rejects text surrounding a fenced block", () => {
+     const source = serializeCharacterPack(validPack);
+ 
+diff --git a/src/modules/session-state/domain/ability-rank-snapshot.test.ts b/src/modules/session-state/domain/ability-rank-snapshot.test.ts
+index e02bcacef903d9e9a03389a32d68169c8bd256ec..2602d7f7d5e9a0377fbba6f5e34fff1546029f45 100644
+--- a/src/modules/session-state/domain/ability-rank-snapshot.test.ts
++++ b/src/modules/session-state/domain/ability-rank-snapshot.test.ts
+@@ -101,6 +101,36 @@ describe("base ability rank snapshot", () => {
+     ).toThrow();
+   });
+ 
++  it("rejects ability ranks below -5 and above 20", () => {
++    expect(() =>
++      createBaseAbilityRankSnapshot([
++        ...abilityEntries.slice(0, -1),
++        { id: "PRE", value: -6 },
++      ]),
++    ).toThrow("base ability rank must be between -5 and 20");
++    expect(() =>
++      createBaseAbilityRankSnapshot([
++        ...abilityEntries.slice(0, -1),
++        { id: "PRE", value: 21 },
++      ]),
++    ).toThrow("base ability rank must be between -5 and 20");
++  });
++
++  it("accepts boundary ranks -5 and 20", () => {
++    expect(() =>
++      createBaseAbilityRankSnapshot([
++        ...abilityEntries.slice(0, -1),
++        { id: "PRE", value: -5 },
++      ]),
++    ).not.toThrow();
++    expect(() =>
++      createBaseAbilityRankSnapshot([
++        ...abilityEntries.slice(0, -1),
++        { id: "PRE", value: 20 },
++      ]),
++    ).not.toThrow();
++  });
++
+   it("clones snapshots so caller mutation does not change the contract", () => {
+     const source = createSnapshot();
+     const clone = cloneBaseAbilityRankSnapshot(source);
+diff --git a/src/modules/skill-resolution/domain/resolve-character-skill.test.ts b/src/modules/skill-resolution/domain/resolve-character-skill.test.ts
+index dfaaec4ecb96792cba07765e6b8de7fac623a5cd..c167af9c166065b7a3d86d48cc9ec22a25952429 100644
+--- a/src/modules/skill-resolution/domain/resolve-character-skill.test.ts
++++ b/src/modules/skill-resolution/domain/resolve-character-skill.test.ts
+@@ -430,4 +430,42 @@ describe("resolveCharacterSkillCheck", () => {
+     }
+     expect(roller).toHaveBeenCalledTimes(1);
+   });
++
++  it("includes negative ability modifier in skill check total", () => {
++    const negativeRequest: CharacterSkillCheckRequest = {
++      skillId: "ATLETISMO",
++      skills: [
++        {
++          id: "ATLETISMO",
++          name: "Atletismo",
++          attribute: "FOR",
++          value: 0,
++          onlyTrained: false,
++        },
++      ],
++      attributes: [
++        {
++          id: "FOR",
++          name: "Força",
++          abbreviation: "FOR",
++          color: "red",
++          value: -2,
++          type: "attribute",
++        },
++      ],
++      target: { label: "CD", value: 15, kind: "cd" },
++      modifiers: [],
++    };
++
++    const roller = vi.fn(() => 10);
++    const result = resolveCharacterSkillCheck(negativeRequest, roller);
++
++    // Skill rank (0) + Attribute modifier (-2) + Roll (10) = 8
++    expect(result.skill.check.total).toBe(8);
++    expect(result.skill.check.modifierTotal).toBe(-2);
++    expect(result.skill.check.request.modifiers).toContainEqual({
++      label: "Força",
++      value: -2,
++    });
++  });
+ });

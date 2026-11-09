@@ -430,4 +430,42 @@ describe("resolveCharacterSkillCheck", () => {
     }
     expect(roller).toHaveBeenCalledTimes(1);
   });
+
+  it("includes negative ability modifier in skill check total", () => {
+    const negativeRequest: CharacterSkillCheckRequest = {
+      skillId: "ATLETISMO",
+      skills: [
+        {
+          id: "ATLETISMO",
+          name: "Atletismo",
+          attribute: "FOR",
+          value: 0,
+          onlyTrained: false,
+        },
+      ],
+      attributes: [
+        {
+          id: "FOR",
+          name: "Força",
+          abbreviation: "FOR",
+          color: "red",
+          value: -2,
+          type: "attribute",
+        },
+      ],
+      target: { label: "CD", value: 15, kind: "cd" },
+      modifiers: [],
+    };
+
+    const roller = vi.fn(() => 10);
+    const result = resolveCharacterSkillCheck(negativeRequest, roller);
+
+    // Skill rank (0) + Attribute modifier (-2) + Roll (10) = 8
+    expect(result.skill.check.total).toBe(8);
+    expect(result.skill.check.modifierTotal).toBe(-2);
+    expect(result.skill.check.request.modifiers).toContainEqual({
+      label: "Força",
+      value: -2,
+    });
+  });
 });

@@ -101,6 +101,36 @@ describe("base ability rank snapshot", () => {
     ).toThrow();
   });
 
+  it("rejects ability ranks below -5 and above 20", () => {
+    expect(() =>
+      createBaseAbilityRankSnapshot([
+        ...abilityEntries.slice(0, -1),
+        { id: "PRE", value: -6 },
+      ]),
+    ).toThrow("base ability rank must be between -5 and 20");
+    expect(() =>
+      createBaseAbilityRankSnapshot([
+        ...abilityEntries.slice(0, -1),
+        { id: "PRE", value: 21 },
+      ]),
+    ).toThrow("base ability rank must be between -5 and 20");
+  });
+
+  it("accepts boundary ranks -5 and 20", () => {
+    expect(() =>
+      createBaseAbilityRankSnapshot([
+        ...abilityEntries.slice(0, -1),
+        { id: "PRE", value: -5 },
+      ]),
+    ).not.toThrow();
+    expect(() =>
+      createBaseAbilityRankSnapshot([
+        ...abilityEntries.slice(0, -1),
+        { id: "PRE", value: 20 },
+      ]),
+    ).not.toThrow();
+  });
+
   it("clones snapshots so caller mutation does not change the contract", () => {
     const source = createSnapshot();
     const clone = cloneBaseAbilityRankSnapshot(source);
