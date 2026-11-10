@@ -19,7 +19,13 @@ vi.hoisted(() => {
 });
 
 import React from "react";
-import { render, act, cleanup, fireEvent } from "@testing-library/react";
+import {
+  render,
+  act,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { Skill } from "@/lib/types/character";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
@@ -60,6 +66,7 @@ vi.mock("@/hooks/use-character-persistence", () => ({
 type ProbeSnapshot = {
   state: CharacterSheetContextType["state"];
   buildReport: CharacterSheetContextType["buildReport"];
+  isReady: boolean;
   dirtyFields: string[];
   actions: Pick<CharacterSheetContextType, "updateAttributes" | "updateSkills">;
 };
@@ -69,6 +76,7 @@ function Probe({ onProbe }: { onProbe: (snapshot: ProbeSnapshot) => void }) {
   onProbe({
     state: context.state,
     buildReport: context.buildReport,
+    isReady: context.isReady,
     dirtyFields: Array.from(context.dirtyFields),
     actions: {
       updateAttributes: context.updateAttributes,
@@ -931,6 +939,185 @@ describe("CharacterSheetProvider gradual repair guard gaps", () => {
     expect(
       latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value,
     ).toBe(unsafeValue);
+  });
+});
+
+describe("CharacterSheetProvider cancelled edit drafts", () => {
+  let latestProbe: ProbeSnapshot | undefined;
+
+  function Inputs() {
+    const { skills, updateSkill } = useSkillsContext();
+    const targetSkill = skills.find((item) => item.id === "SKILL-1");
+    return (
+      <>
+        <Probe onProbe={(snapshot) => (latestProbe = snapshot)} />
+        <AttributesGrid />
+        {targetSkill && (
+          <table>
+            <tbody>
+              <SkillCard
+                {...targetSkill}
+                onChange={(id, field, value) => updateSkill(id, field, value)}
+                onRoll={vi.fn()}
+              />
+            </tbody>
+          </table>
+        )}
+      </>
+    );
+  }
+
+  function sheet() {
+    return (
+      <CharacterSheetProvider>
+        <StatusProvider>
+          <AttributesProvider>
+            <SkillsProvider>
+              <Inputs />
+            </SkillsProvider>
+          </AttributesProvider>
+        </StatusProvider>
+      </CharacterSheetProvider>
+    );
+  }
+
+  function Harness() {
+    const [, setRevision] = React.useState(0);
+    return (
+      <>
+        <button
+          aria-label="Refresh server snapshot"
+          onClick={() => setRevision((revision) => revision + 1)}
+        />
+        {sheet()}
+      </>
+    );
+  }
+
+  beforeEach(async () => {
+    const character = baseCharacter();
+    character.skills = [skill("SKILL-1", "Percepção", 0)];
+    selectedCharacterRef.current = character;
+    latestProbe = undefined;
+    await act(async () => {
+      render(<Harness />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    await waitFor(() => expect(latestProbe?.isReady).toBe(true));
+  });
+
+  it("cancelled edit drafts do not prevent newer attribute snapshots from syncing", async () => {
+    const toggle = document.querySelector(
+      'button[title="Ativar modo de edição"]',
+    );
+    expect(toggle).toBeTruthy();
+    act(() => {
+      fireEvent.click(toggle!);
+    });
+
+    const input = document.querySelector("input#FOR-base") as HTMLInputElement;
+    act(() => {
+      fireEvent.change(input, { target: { value: "-" } });
+    });
+    act(() => {
+      fireEvent.blur(input);
+    });
+
+    expect(input.value).toBe("0");
+    expect(latestProbe!.dirtyFields).not.toContain("attributes");
+
+    const current = selectedCharacterRef.current!;
+    selectedCharacterRef.current = {
+      ...current,
+      attributes: current.attributes.map((attribute) =>
+        attribute.id === "FOR" ? { ...attribute, value: 7 } : attribute,
+      ),
+      updatedAt: new Date(current.updatedAt.getTime() + 1000),
+      version: current.version + 1,
+    };
+    await act(async () => {
+      fireEvent.click(
+        document.querySelector('button[aria-label="Refresh server snapshot"]')!,
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        latestProbe!.state!.attributes.find(
+          (attribute) => attribute.id === "FOR",
+        )?.value,
+      ).toBe(7);
+    });
+  });
+
+  it("cancelled edit drafts do not prevent newer skill snapshots from syncing", async () => {
+    const input = document.querySelector(
+      "input#SKILL-1-value",
+    ) as HTMLInputElement;
+    act(() => {
+      fireEvent.change(input, { target: { value: "-" } });
+    });
+    act(() => {
+      fireEvent.blur(input);
+    });
+
+    expect(latestProbe!.dirtyFields).not.toContain("skills");
+    expect(input.value).toBe("0");
+
+    const current = selectedCharacterRef.current!;
+    selectedCharacterRef.current = {
+      ...current,
+      skills: current.skills.map((item) =>
+        item.id === "SKILL-1" ? { ...item, value: 3 } : item,
+      ),
+      updatedAt: new Date(current.updatedAt.getTime() + 1000),
+      version: current.version + 1,
+    };
+    await act(async () => {
+      fireEvent.click(
+        document.querySelector('button[aria-label="Refresh server snapshot"]')!,
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        latestProbe!.state!.skills.find((item) => item.id === "SKILL-1")?.value,
+      ).toBe(3);
+    });
+  });
+
+  it("cancelled edit drafts preserve a separate accepted unsaved attribute edit", async () => {
+    await act(async () => {
+      latestProbe!.actions.updateAttributes((attributes) =>
+        attributes.map((attribute) =>
+          attribute.id === "VIG" ? { ...attribute, value: 4 } : attribute,
+        ),
+      );
+    });
+    await waitFor(() =>
+      expect(latestProbe!.dirtyFields).toContain("attributes"),
+    );
+
+    const toggle = document.querySelector(
+      'button[title="Ativar modo de edição"]',
+    );
+    act(() => {
+      fireEvent.click(toggle!);
+    });
+    const input = document.querySelector("input#FOR-base") as HTMLInputElement;
+    act(() => {
+      fireEvent.change(input, { target: { value: "-" } });
+    });
+    act(() => {
+      fireEvent.blur(input);
+    });
+
+    expect(latestProbe!.dirtyFields).toContain("attributes");
+    expect(
+      latestProbe!.state!.attributes.find((attribute) => attribute.id === "VIG")
+        ?.value,
+    ).toBe(4);
+    expect(persistenceMock.scheduleAutoSave).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -6,7 +6,8 @@ export function useEditableValue(
   onChange?: (value: number) => void,
   disabled = false,
   customLimits?: { MIN_VALUE?: number; MAX_VALUE?: number },
-  onDirty?: () => void,
+  // Retained for positional compatibility; model updates own persistent dirty state.
+  _onDirty?: () => void,
   debounceMs = 500,
   validateCandidate?: (
     candidate: number,
@@ -18,6 +19,7 @@ export function useEditableValue(
   const limits = getInputLimits(customLimits);
 
   const isDirtyRef = useRef(false);
+  const rejectedCandidateRef = useRef(false);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastEmittedValueRef = useRef(initialValue);
 
@@ -40,6 +42,8 @@ export function useEditableValue(
   const resetToAccepted = useCallback(() => {
     setValue(initialValue);
     setInputValue(initialValue.toString());
+    isDirtyRef.current = false;
+    rejectedCandidateRef.current = false;
     lastEmittedValueRef.current = initialValue;
   }, [initialValue]);
 
@@ -92,6 +96,7 @@ export function useEditableValue(
         if (!result.valid) {
           // Rejeita: restaura input ao último valor válido em qualquer caminho
           setInputValue(value.toString());
+          rejectedCandidateRef.current = !isForce;
           if (isForce) {
             isDirtyRef.current = false;
           }
@@ -123,7 +128,7 @@ export function useEditableValue(
       if (inputVal === "" || inputVal === "-" || /^-?\d+$/.test(inputVal)) {
         setInputValue(inputVal);
         isDirtyRef.current = true;
-        onDirty?.();
+        rejectedCandidateRef.current = false;
 
         // Debounce para salvar automaticamente enquanto digita
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -132,23 +137,32 @@ export function useEditableValue(
         }, debounceMs);
       }
     },
-    [disabled, onDirty, validateAndEmit, debounceMs],
+    [disabled, validateAndEmit, debounceMs],
   );
 
   const handleBlur = useCallback(() => {
     if (disabled) return;
+    if (rejectedCandidateRef.current) {
+      rejectedCandidateRef.current = false;
+      setInputValue(value.toString());
+      isDirtyRef.current = false;
+      return;
+    }
     validateAndEmit(inputValue, true);
-  }, [inputValue, disabled, validateAndEmit]);
+  }, [inputValue, value, disabled, validateAndEmit]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (disabled) return;
       if (e.key === "Enter") {
-        validateAndEmit(inputValue, true);
+        if (!rejectedCandidateRef.current) {
+          validateAndEmit(inputValue, true);
+        }
         (e.target as HTMLInputElement).blur();
       } else if (e.key === "Escape") {
         setInputValue(value.toString());
         isDirtyRef.current = false;
+        rejectedCandidateRef.current = false;
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
         (e.target as HTMLInputElement).blur();
       }
