@@ -113,12 +113,12 @@ describe("executeExtraEffortPowerStuntSavingThrow", () => {
       value: 20,
       kind: "cd",
     });
-    expect(result.use.execution.encounter.actionsByParticipant["hero-1"].standard).toBe(
-      0,
-    );
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.use.execution.encounter.actionsByParticipant["hero-1"].standard,
+    ).toBe(0);
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(power).toEqual(beforePower);
     expect(request).toEqual(beforeRequest);
   });
@@ -135,7 +135,9 @@ describe("executeExtraEffortPowerStuntSavingThrow", () => {
         { ...request, participantId: "hero-2" },
         roller,
       ),
-    ).toThrow("extra-effort power stunt saving throw participant must match actor");
+    ).toThrow(
+      "extra-effort power stunt saving throw participant must match actor",
+    );
     expect(roller).not.toHaveBeenCalled();
     expect(session).toEqual(before);
   });
@@ -145,17 +147,13 @@ describe("executeExtraEffortPowerStuntSavingThrow", () => {
     const before = structuredClone(session);
 
     expect(() =>
-      executeExtraEffortPowerStuntSavingThrow(
-        startedEncounter(),
-        session,
-        {
-          ...request,
-          use: {
-            ...request.use,
-            rule: { ...request.use.rule, effectId: "damage-1" },
-          },
+      executeExtraEffortPowerStuntSavingThrow(startedEncounter(), session, {
+        ...request,
+        use: {
+          ...request.use,
+          rule: { ...request.use.rule, effectId: "damage-1" },
         },
-      ),
+      }),
     ).toThrow("extra-effort power stunt effect must match saving throw effect");
     expect(session).toEqual(before);
   });

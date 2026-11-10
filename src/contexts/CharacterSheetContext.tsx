@@ -25,6 +25,7 @@ import type { CharacterAsset } from "@/modules/character-assets";
 import {
   validateCharacterBuild,
   type CharacterBuildReport,
+  type RuleViolation,
 } from "@/modules/character-build";
 import { SheetManager } from "@/services/sheet-manager";
 import { getCheapFingerprint } from "@/lib/utils";
@@ -188,6 +189,7 @@ export interface CharacterSheetContextType {
   isSyncing: boolean;
   isReady: boolean;
   dirtyFields: Set<string>;
+  lastPrecisionViolation: RuleViolation | null;
 
   // Conflict resolution
   conflict: null | {
@@ -246,6 +248,8 @@ export function CharacterSheetProvider({
   );
   const [isSyncing, setIsSyncing] = useState(false);
   const [dirtyFields, setDirtyFields] = useState<Set<string>>(new Set());
+  const [lastPrecisionViolation, setLastPrecisionViolation] =
+    useState<RuleViolation | null>(null);
   const [conflict, setConflict] = useState<null | {
     server: CharacterDocument;
     attempted: Partial<CharacterData>;
@@ -512,6 +516,103 @@ export function CharacterSheetProvider({
         const nextAttributes =
           typeof updater === "function" ? updater(prev.attributes) : updater;
 
+        // Reject precision overflow before touching state, dirty, or autosave.
+        const report = validateCharacterBuild({
+          powerLevel: prev.status.powerLevel,
+          extraPoints: prev.status.extraPoints,
+          awardedPowerPoints: prev.awardedPowerPoints,
+          attributes: nextAttributes,
+          defenses: {
+            aparar: prev.defenses?.aparar ?? 0,
+            esquiva: prev.defenses?.esquiva ?? 0,
+            fortitude: prev.defenses?.fortitude ?? 0,
+            resistencia: prev.defenses?.resistencia ?? 0,
+            vontade: prev.defenses?.vontade ?? 0,
+          },
+          skills: prev.skills,
+          advantages: prev.advantages,
+          powers: prev.powers,
+          assets: prev.assets,
+        });
+        const precisionViolation = report.violations.find(
+          (v) => v.code === "budget.precision-overflow",
+        );
+        if (precisionViolation) {
+          // Allow gradual repair: prev already has precision-overflow and every
+          // changed value is non-increasing (repairing toward safety without
+          // aggravating any other field).
+          const prevReport = validateCharacterBuild({
+            powerLevel: prev.status.powerLevel,
+            extraPoints: prev.status.extraPoints,
+            awardedPowerPoints: prev.awardedPowerPoints,
+            attributes: prev.attributes,
+            defenses: {
+              aparar: prev.defenses?.aparar ?? 0,
+              esquiva: prev.defenses?.esquiva ?? 0,
+              fortitude: prev.defenses?.fortitude ?? 0,
+              resistencia: prev.defenses?.resistencia ?? 0,
+              vontade: prev.defenses?.vontade ?? 0,
+            },
+            skills: prev.skills,
+            advantages: prev.advantages,
+            powers: prev.powers,
+            assets: prev.assets,
+          });
+          const prevOverflow = prevReport.violations.some(
+            (v) => v.code === "budget.precision-overflow",
+          );
+          const isRepair = (() => {
+            if (!prevOverflow) return false;
+            if (nextAttributes.length !== prev.attributes.length) return false;
+            let valueChangedCount = 0;
+            for (let i = 0; i < nextAttributes.length; i++) {
+              const a = nextAttributes[i];
+              const prevAttr = prev.attributes[i] as Attribute;
+              if (a.id !== prevAttr.id) return false;
+              const allKeys = [
+                ...new Set([...Object.keys(a), ...Object.keys(prevAttr)]),
+              ].filter((k) => k !== "value");
+              for (const k of allKeys) {
+                if (
+                  !Object.is(
+                    (a as unknown as Record<string, unknown>)[k],
+                    (prevAttr as unknown as Record<string, unknown>)[k],
+                  )
+                )
+                  return false;
+              }
+              const nv = a.value;
+              const pv = prevAttr.value;
+              if (Object.is(nv, pv)) continue;
+              valueChangedCount++;
+              if (valueChangedCount > 1) return false;
+              if (
+                !Number.isFinite(nv) ||
+                !Number.isFinite(pv) ||
+                Math.abs(nv) >= Math.abs(pv)
+              )
+                return false;
+            }
+            return valueChangedCount === 1;
+          })();
+          if (isRepair) {
+            setLastPrecisionViolation(null);
+            return applyListSectionUpdate(
+              prev.attributes,
+              nextAttributes,
+              "attributes",
+              scheduleAutoSave,
+              setDirtyFields,
+              setIsSyncing,
+              stateRef,
+              (nextSection) => ({ ...prev, attributes: nextSection }),
+            );
+          }
+          setLastPrecisionViolation(precisionViolation);
+          return prev;
+        }
+        setLastPrecisionViolation(null);
+
         return applyListSectionUpdate(
           prev.attributes,
           nextAttributes,
@@ -533,6 +634,97 @@ export function CharacterSheetProvider({
         if (!prev) return prev;
         const nextSkills =
           typeof updater === "function" ? updater(prev.skills) : updater;
+
+        // Reject precision overflow before touching state, dirty, or autosave.
+        const report = validateCharacterBuild({
+          powerLevel: prev.status.powerLevel,
+          extraPoints: prev.status.extraPoints,
+          awardedPowerPoints: prev.awardedPowerPoints,
+          attributes: prev.attributes,
+          defenses: {
+            aparar: prev.defenses?.aparar ?? 0,
+            esquiva: prev.defenses?.esquiva ?? 0,
+            fortitude: prev.defenses?.fortitude ?? 0,
+            resistencia: prev.defenses?.resistencia ?? 0,
+            vontade: prev.defenses?.vontade ?? 0,
+          },
+          skills: nextSkills,
+          advantages: prev.advantages,
+          powers: prev.powers,
+          assets: prev.assets,
+        });
+        const precisionViolation = report.violations.find(
+          (v) => v.code === "budget.precision-overflow",
+        );
+        if (precisionViolation) {
+          const prevReport = validateCharacterBuild({
+            powerLevel: prev.status.powerLevel,
+            extraPoints: prev.status.extraPoints,
+            awardedPowerPoints: prev.awardedPowerPoints,
+            attributes: prev.attributes,
+            defenses: {
+              aparar: prev.defenses?.aparar ?? 0,
+              esquiva: prev.defenses?.esquiva ?? 0,
+              fortitude: prev.defenses?.fortitude ?? 0,
+              resistencia: prev.defenses?.resistencia ?? 0,
+              vontade: prev.defenses?.vontade ?? 0,
+            },
+            skills: prev.skills,
+            advantages: prev.advantages,
+            powers: prev.powers,
+            assets: prev.assets,
+          });
+          const prevOverflow = prevReport.violations.some(
+            (v) => v.code === "budget.precision-overflow",
+          );
+          const isRepair = (() => {
+            if (!prevOverflow) return false;
+            if (nextSkills.length !== prev.skills.length) return false;
+            let valueChangedCount = 0;
+            for (let i = 0; i < nextSkills.length; i++) {
+              const s = nextSkills[i];
+              const prevSkill = prev.skills[i];
+              if (s.id !== prevSkill?.id) return false;
+              const allKeys = [
+                ...new Set([...Object.keys(s), ...Object.keys(prevSkill)]),
+              ].filter((k) => k !== "value");
+              for (const k of allKeys) {
+                if (
+                  !Object.is(
+                    (s as unknown as Record<string, unknown>)[k],
+                    (prevSkill as unknown as Record<string, unknown>)[k],
+                  )
+                )
+                  return false;
+              }
+              const nv = s.value;
+              const pv = prevSkill.value;
+              if (Object.is(nv, pv)) continue;
+              valueChangedCount++;
+              if (valueChangedCount > 1) return false;
+              if (!Number.isFinite(nv) || !Number.isFinite(pv)) return false;
+              if (Math.abs(nv as number) >= Math.abs(pv as number))
+                return false;
+            }
+            return valueChangedCount === 1;
+          })();
+          if (isRepair) {
+            setLastPrecisionViolation(null);
+            return applyListSectionUpdate(
+              prev.skills,
+              nextSkills,
+              "skills",
+              scheduleAutoSave,
+              setDirtyFields,
+              setIsSyncing,
+              stateRef,
+              (nextSection) => ({ ...prev, skills: nextSection }),
+            );
+          }
+          setLastPrecisionViolation(precisionViolation);
+          return prev;
+        }
+        setLastPrecisionViolation(null);
 
         return applyListSectionUpdate(
           prev.skills,
@@ -725,7 +917,7 @@ export function CharacterSheetProvider({
     ],
   );
 
-  const buildReport = useMemo(() => {
+  const rawBuildReport = useMemo(() => {
     if (!state) return null;
 
     return validateCharacterBuild({
@@ -747,6 +939,24 @@ export function CharacterSheetProvider({
     });
   }, [state]);
 
+  // When a precision overflow was rejected, merge it into the report so
+  // consumers can see the violation even though state reverted.
+  const buildReport: CharacterBuildReport | null = useMemo(() => {
+    if (!rawBuildReport) return null;
+    if (!lastPrecisionViolation) return rawBuildReport;
+    if (
+      rawBuildReport.violations.some(
+        (v) => v.code === "budget.precision-overflow",
+      )
+    ) {
+      return rawBuildReport;
+    }
+    return {
+      ...rawBuildReport,
+      violations: [...rawBuildReport.violations, lastPrecisionViolation],
+    };
+  }, [rawBuildReport, lastPrecisionViolation]);
+
   const value = useMemo(
     () => ({
       state,
@@ -754,10 +964,20 @@ export function CharacterSheetProvider({
       isSyncing,
       isReady,
       dirtyFields,
+      lastPrecisionViolation,
       conflict,
       ...actions,
     }),
-    [state, buildReport, isSyncing, isReady, dirtyFields, conflict, actions],
+    [
+      state,
+      buildReport,
+      isSyncing,
+      isReady,
+      dirtyFields,
+      lastPrecisionViolation,
+      conflict,
+      actions,
+    ],
   );
 
   return (

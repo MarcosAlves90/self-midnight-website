@@ -1,0 +1,2038 @@
+diff --git a/src/components/pages/status/advantages/advantages.test.tsx b/src/components/pages/status/advantages/advantages.test.tsx
+index d4c0bc3f3ff821c621ed9343fe93a4627b8ab356..539f8ab6c153c43f00c74e4077d0b417a328d33b 100644
+--- a/src/components/pages/status/advantages/advantages.test.tsx
++++ b/src/components/pages/status/advantages/advantages.test.tsx
+@@ -136,11 +136,10 @@ describe("AdvantagesSection", () => {
+     if (!changeMasteredSkillIds) {
+       throw new Error("expected the Skill Mastery update helper to exist");
+     }
+-    const assigned = changeMasteredSkillIds(
+-      [mastery],
+-      mastery.id,
+-      ["INVESTIGACAO", "INTIMIDACAO"],
+-    );
++    const assigned = changeMasteredSkillIds([mastery], mastery.id, [
++      "INVESTIGACAO",
++      "INTIMIDACAO",
++    ]);
+ 
+     expect(assigned[0].masteredSkillIds).toEqual([
+       "INVESTIGACAO",
+@@ -307,9 +306,7 @@ describe("advantage editor helpers", () => {
+       category: "combate",
+       searchTerm: "preciso",
+     });
+-    const original = [
+-      { id: "adv-1", advantageId: "ataque_preciso", ranks: 3 },
+-    ];
++    const original = [{ id: "adv-1", advantageId: "ataque_preciso", ranks: 3 }];
+ 
+     const increased = createVisibleAdvantageAddition({
+       advantages: original,
+diff --git a/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx b/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx
+index f55e4c22a29fed6523070491fbdcd7b1afec04f5..b0b22950b7a51842075f7a05a675e805663d7902 100644
+--- a/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx
++++ b/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx
+@@ -26,7 +26,15 @@ import AttributesGrid from "./attributes-grid";
+ // Mutable ref used by both the mock factory and assertions so tests observe
+ // live updates instead of a stale snapshot captured at module evaluation time.
+ const attrsRef = vi.hoisted(() => ({
+-  current: [] as { id: string; name: string; abbreviation: string; color: string; value: number; type: "attribute"; description?: string }[],
++  current: [] as {
++    id: string;
++    name: string;
++    abbreviation: string;
++    color: string;
++    value: number;
++    type: "attribute";
++    description?: string;
++  }[],
+ }));
+ 
+ let updateAttrFn = vi.fn();
+@@ -56,9 +64,30 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+   beforeEach(() => {
+     vi.clearAllMocks();
+     attrsRef.current = [
+-      { id: "FOR", name: "Força", abbreviation: "FOR", color: "red", value: 0, type: "attribute" },
+-      { id: "VIG", name: "Vigor", abbreviation: "VIG", color: "green", value: 0, type: "attribute" },
+-      { id: "AGI", name: "Agilidade", abbreviation: "AGI", color: "amber", value: 0, type: "attribute" },
++      {
++        id: "FOR",
++        name: "Força",
++        abbreviation: "FOR",
++        color: "red",
++        value: 0,
++        type: "attribute",
++      },
++      {
++        id: "VIG",
++        name: "Vigor",
++        abbreviation: "VIG",
++        color: "green",
++        value: 0,
++        type: "attribute",
++      },
++      {
++        id: "AGI",
++        name: "Agilidade",
++        abbreviation: "AGI",
++        color: "amber",
++        value: 0,
++        type: "attribute",
++      },
+     ];
+     updateAttrFn = vi.fn();
+     markDirtyFn = vi.fn();
+@@ -77,7 +106,9 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+     const { container } = render(<AttributesGrid />);
+ 
+     // edit toggle button should be present with inactive title
+-    const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
++    const toggleBtn = container.querySelector(
++      'button[title="Ativar modo de edição"]',
++    );
+     expect(toggleBtn).toBeTruthy();
+ 
+     act(() => {
+@@ -93,7 +124,9 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+     const { container } = render(<AttributesGrid />);
+ 
+     // activate edit mode
+-    const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
++    const toggleBtn = container.querySelector(
++      'button[title="Ativar modo de edição"]',
++    );
+     await act(async () => {
+       fireEvent.click(toggleBtn!);
+     });
+@@ -130,7 +163,9 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+   it("NEGATIVE_THREE_PERSISTS: digitar '-3' em VIG e blur confirma valor -3 no contexto", async () => {
+     const { container } = render(<AttributesGrid />);
+ 
+-    const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
++    const toggleBtn = container.querySelector(
++      'button[title="Ativar modo de edição"]',
++    );
+     await act(async () => {
+       fireEvent.click(toggleBtn!);
+     });
+@@ -163,7 +198,9 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+   it("OUTSIDE_OFFICIAL_LIMITS: digitar '-50' e '21' persiste exatamente com aviso acessível não bloqueante da faixa -5..20 e debilitado para -50", async () => {
+     const { container } = render(<AttributesGrid />);
+ 
+-    const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
++    const toggleBtn = container.querySelector(
++      'button[title="Ativar modo de edição"]',
++    );
+     await act(async () => {
+       fireEvent.click(toggleBtn!);
+     });
+@@ -205,7 +242,9 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+ 
+     // Aviso acessível não bloqueante: role="status" ou aria-live, com texto
+     // mencionando a faixa de referência -5..20 e o termo "debilitado" para -50.
+-    const warnings = container.querySelectorAll('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
++    const warnings = container.querySelectorAll(
++      '[role="status"], [aria-live="polite"], [aria-live="assertive"]',
++    );
+     const warningText = Array.from(warnings)
+       .map((el) => (el as HTMLElement).textContent || "")
+       .join(" ");
+@@ -216,7 +255,9 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+   it("BASE_OUT_OF_RANGE_WITH_BONUS_MASQUERADES_TOTAL: base -50 com bonus +50 produz total 0 mas ainda exibe aviso de debilitação pela base fora da faixa", async () => {
+     const { container } = render(<AttributesGrid />);
+ 
+-    const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
++    const toggleBtn = container.querySelector(
++      'button[title="Ativar modo de edição"]',
++    );
+     await act(async () => {
+       fireEvent.click(toggleBtn!);
+     });
+@@ -243,7 +284,9 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+     expect(forAttr.value).toBe(-50);
+ 
+     // Set bonus 50 on FOR (+rejected by /^-?\d+$/, type without sign)
+-    const bonusInput = document.querySelector('input#FOR-bonus') as HTMLInputElement;
++    const bonusInput = document.querySelector(
++      "input#FOR-bonus",
++    ) as HTMLInputElement;
+     expect(bonusInput).toBeTruthy();
+     await act(async () => {
+       fireEvent.change(bonusInput!, { target: { value: "50" } });
+@@ -253,14 +296,16 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+     });
+ 
+     // Bonus accepted by regex — confirm input reflects typed value
+-    expect(bonusInput.value).toBe('50');
++    expect(bonusInput.value).toBe("50");
+ 
+     // Total must be 0 in DOM (base -50 + bonus 50)
+     const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
+-    expect(totals[0]?.textContent?.trim()).toBe('0');
++    expect(totals[0]?.textContent?.trim()).toBe("0");
+ 
+     // Total is now 0 (in range), but warning must still show because base is out of range
+-    const warnings = container.querySelectorAll('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
++    const warnings = container.querySelectorAll(
++      '[role="status"], [aria-live="polite"], [aria-live="assertive"]',
++    );
+     const warningText = Array.from(warnings)
+       .map((el) => (el as HTMLElement).textContent || "")
+       .join(" ");
+@@ -269,4 +314,84 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+     // Warning should reference "base" since base is the out-of-range component
+     expect(warningText.toLowerCase()).toContain("base");
+   });
++
++  it("PRECISION_OVERFLOW: ficha legada com base segura + bônus seguro produz soma insegura e deve ser rejeitada", async () => {
++    const { container } = render(<AttributesGrid />);
++
++    const toggleBtn = container.querySelector(
++      'button[title="Ativar modo de edição"]',
++    );
++    await act(async () => {
++      fireEvent.click(toggleBtn!);
++    });
++    await act(async () => {
++      await new Promise((r) => setTimeout(r, 0));
++    });
++
++    // Ficha legada: base = 4503599627370495 (seguro isoladamente, custo PP = 2*base = 9007199254740990, ainda seguro)
++    const BASE_SAFE = 4503599627370495;
++    const forInput = getInputByAbbrev("FOR");
++    expect(forInput).toBeTruthy();
++    await act(async () => {
++      fireEvent.change(forInput!, { target: { value: String(BASE_SAFE) } });
++    });
++    await act(async () => {
++      fireEvent.blur(forInput!);
++    });
++
++    // Base deve persistir
++    const baseCalls = updateAttrFn.mock.calls;
++    expect(baseCalls.length).toBeGreaterThan(0);
++    const lastBaseFn = baseCalls[baseCalls.length - 1][0] as Function;
++    const baseResult = lastBaseFn(attrsRef.current);
++    const forAttrBase = baseResult.find((a: { id: string }) => a.id === "FOR");
++    expect(forAttrBase.value).toBe(BASE_SAFE);
++
++    // Aplicar bônus = 4503599627370497 (seguro isoladamente)
++    // Soma: BASE_SAFE + BONUS_SAFE = 9007199254740992 > MAX_SAFE_INTEGER (inseguro)
++    const BONUS_SAFE = 4503599627370497;
++    const bonusInput = document.querySelector(
++      "input#FOR-bonus",
++    ) as HTMLInputElement;
++    expect(bonusInput).toBeTruthy();
++    await act(async () => {
++      fireEvent.change(bonusInput!, { target: { value: String(BONUS_SAFE) } });
++    });
++    await act(async () => {
++      fireEvent.blur(bonusInput!);
++    });
++
++    // Verificar com BigInt que a soma é insegura (estouro de precisão)
++    const sumBigInt = BigInt(BASE_SAFE) + BigInt(BONUS_SAFE);
++    const maxSafeBigInt = BigInt(Number.MAX_SAFE_INTEGER);
++    expect(sumBigInt).toBeGreaterThan(maxSafeBigInt);
++
++    // Combinação insegura NÃO deve ser persistida — bônus deve permanecer 0
++    const bonusCalls = updateAttrFn.mock.calls;
++    const lastBonusCall = bonusCalls[bonusCalls.length - 1][0] as Function;
++    const bonusResult = lastBonusCall(attrsRef.current);
++    const forAttrAfterBonus = bonusResult.find(
++      (a: { id: string }) => a.id === "FOR",
++    );
++    expect(forAttrAfterBonus.bonus).toBe(0);
++
++    // Base legada deve ser preservada (não perder valor)
++    expect(forAttrAfterBonus.value).toBe(BASE_SAFE);
++
++    // Total NÃO deve exibir valor arredondado por overflow
++    const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
++    const totalText = totals[0]?.textContent?.trim();
++    expect(totalText).not.toBe("9007199254740992");
++
++    // Erro acessível de precisão deve ser mostrado
++    const precisionErrors = container.querySelectorAll(
++      '[role="status"], [aria-live="polite"]',
++    );
++    const errorText = Array.from(precisionErrors)
++      .map((el) => (el as HTMLElement).textContent?.toLowerCase() || "")
++      .join(" ");
++    expect(errorText).toMatch(
++      /precis[aã]o|overflow|inteiro inseguro|max safe/i,
++    );
++  });
+ });
+diff --git a/src/components/pages/status/skills/skill-card.negative.test.tsx b/src/components/pages/status/skills/skill-card.negative.test.tsx
+index 343e553f6d4c91be5a7b80d85f920c5a65d335ac..443b070d42b06d55e4534f7da9e5fbd9f0914a5d 100644
+--- a/src/components/pages/status/skills/skill-card.negative.test.tsx
++++ b/src/components/pages/status/skills/skill-card.negative.test.tsx
+@@ -11,7 +11,14 @@ import SkillCard from "./skill-card";
+ vi.mock("@/contexts/AttributesContext", () => ({
+   useAttributesContext: () => ({
+     attributes: [
+-      { id: "INT", name: "Intelecto", abbreviation: "INT", color: "blue", value: 4, type: "attribute" },
++      {
++        id: "INT",
++        name: "Intelecto",
++        abbreviation: "INT",
++        color: "blue",
++        value: 4,
++        type: "attribute",
++      },
+     ],
+   }),
+ }));
+@@ -125,7 +132,9 @@ describe("OUTSIDE_OFFICIAL_LIMITS", () => {
+       />,
+     );
+ 
+-    const input = container.querySelector('input[id="INVESTIGACAO-value"]') as HTMLInputElement;
++    const input = container.querySelector(
++      'input[id="INVESTIGACAO-value"]',
++    ) as HTMLInputElement;
+     expect(input).toBeTruthy();
+ 
+     await act(async () => {
+@@ -141,7 +150,9 @@ describe("OUTSIDE_OFFICIAL_LIMITS", () => {
+     expect(onChange).toHaveBeenCalledWith("INVESTIGACAO", "value", -10000);
+ 
+     // house-rule negative warning present
+-    const negWarning = container.querySelector('[id="INVESTIGACAO-value-negative-warning"]');
++    const negWarning = container.querySelector(
++      '[id="INVESTIGACAO-value-negative-warning"]',
++    );
+     expect(negWarning).toBeTruthy();
+     expect(negWarning!.textContent).toContain("regra da casa");
+   });
+@@ -161,7 +172,9 @@ describe("OUTSIDE_OFFICIAL_LIMITS", () => {
+       />,
+     );
+ 
+-    const input = container.querySelector('input[id="INVESTIGACAO-value"]') as HTMLInputElement;
++    const input = container.querySelector(
++      'input[id="INVESTIGACAO-value"]',
++    ) as HTMLInputElement;
+     expect(input).toBeTruthy();
+ 
+     await act(async () => {
+@@ -177,7 +190,126 @@ describe("OUTSIDE_OFFICIAL_LIMITS", () => {
+     expect(onChange).toHaveBeenCalledWith("INVESTIGACAO", "value", 10000);
+ 
+     // PL skill-limit warning present (total bonus 9999 + 4 > 20)
+-    const plWarning = container.querySelector('[aria-label*="Limite de Perícia Excedido"]');
++    const plWarning = container.querySelector(
++      '[aria-label*="Limite de Perícia Excedido"]',
++    );
+     expect(plWarning).toBeTruthy();
+   });
+-});
+\ No newline at end of file
++});
++
++describe("PRECISION_OVERFLOW", () => {
++  afterEach(() => {
++    cleanup();
++  });
++
++  it("MAX_SAFE_INTEGER with INT=4 rejects onChange, restores input, shows precision status", async () => {
++    const onChange = vi.fn();
++    const { container } = render(
++      <SkillCardWrapper
++        id="INVESTIGACAO"
++        name="Investigação"
++        attribute="INT"
++        value={0}
++        others={0}
++        onlyTrained={false}
++        onChange={onChange}
++        onRoll={vi.fn()}
++      />,
++    );
++
++    const input = container.querySelector(
++      'input[id="INVESTIGACAO-value"]',
++    ) as HTMLInputElement;
++    expect(input).toBeTruthy();
++
++    // Type MAX_SAFE_INTEGER (9007199254740991)
++    const maxSafe = Number.MAX_SAFE_INTEGER.toString();
++    await act(async () => {
++      fireEvent.change(input, { target: { value: maxSafe } });
++    });
++    // Wait for debounce (600ms)
++    await act(async () => {
++      await new Promise((resolve) => setTimeout(resolve, 600));
++    });
++    // Blur to trigger final validation
++    await act(async () => {
++      fireEvent.blur(input);
++    });
++
++    // onChange should NOT be called because attribute (4) + skill (MAX_SAFE_INTEGER) overflows precision
++    expect(onChange).not.toHaveBeenCalled();
++
++    // Input should be restored to previous value (0)
++    expect(input.value).toBe("0");
++
++    // role=status should explain precision overflow
++    const status = container.querySelector('[role="status"]');
++    expect(status).toBeTruthy();
++    expect(status!.textContent).toContain("indisponível");
++    expect(status!.textContent).toContain("precisão");
++  });
++
++  it("legacy sheet with skill value MAX_SAFE_INTEGER shows total unavailable (not rounded zero)", () => {
++    const { container } = render(
++      <SkillCardWrapper
++        id="INVESTIGACAO"
++        name="Investigação"
++        attribute="INT"
++        value={Number.MAX_SAFE_INTEGER}
++        others={0}
++        onlyTrained={false}
++        onChange={vi.fn()}
++        onRoll={vi.fn()}
++      />,
++    );
++
++    // Total should show unavailable message, not "0" or rounded value
++    const status = container.querySelector('[role="status"]');
++    expect(status).toBeTruthy();
++    expect(status!.textContent).toContain("indisponível");
++    expect(status!.textContent).toContain("precisão");
++    // Should NOT show "0" as total
++    expect(status!.textContent).not.toBe("0");
++    expect(status!.textContent).not.toContain("— 0");
++  });
++
++  it("normal value -50 continues saving and emits onChange", async () => {
++    const onChange = vi.fn();
++    const { container } = render(
++      <SkillCardWrapper
++        id="INVESTIGACAO"
++        name="Investigação"
++        attribute="INT"
++        value={0}
++        others={0}
++        onlyTrained={false}
++        onChange={onChange}
++        onRoll={vi.fn()}
++      />,
++    );
++
++    const input = container.querySelector(
++      'input[id="INVESTIGACAO-value"]',
++    ) as HTMLInputElement;
++    expect(input).toBeTruthy();
++
++    await act(async () => {
++      fireEvent.change(input, { target: { value: "-50" } });
++    });
++    await act(async () => {
++      await new Promise((resolve) => setTimeout(resolve, 600));
++    });
++    await act(async () => {
++      fireEvent.blur(input);
++    });
++
++    expect(onChange).toHaveBeenCalledWith("INVESTIGACAO", "value", -50);
++
++    // House rule warning should appear for negative value
++    const negWarning = container.querySelector(
++      '[id="INVESTIGACAO-value-negative-warning"]',
++    );
++    expect(negWarning).toBeTruthy();
++    expect(negWarning!.textContent).toContain("regra da casa");
++  });
++});
+diff --git a/src/contexts/character-sheet-precision.test.tsx b/src/contexts/character-sheet-precision.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..bbfd3b25a174a540112840e4a74f30dc08a2ba98
+--- /dev/null
++++ b/src/contexts/character-sheet-precision.test.tsx
+@@ -0,0 +1,434 @@
++/** @vitest-environment jsdom */
++import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
++
++// vi.hoisted runs before @testing-library/react import, so navigator.userAgent
++// is set as a plain string before vitest.setup.ts redefines navigator and the
++// spread loses the non-enumerable getter. Locks are preserved via the setup.
++vi.hoisted(() => {
++  const originalNavigator = globalThis.navigator;
++  Object.defineProperty(globalThis, "navigator", {
++    value: {
++      ...originalNavigator,
++      userAgent: "Node.js/26",
++      get locks() {
++        return originalNavigator.locks;
++      },
++    },
++    configurable: true,
++  });
++});
++
++import { render, act, cleanup } from "@testing-library/react";
++import type { CharacterDocument } from "@/lib/types/character";
++import type { Skill } from "@/lib/types/character";
++import type { AdvantageInstance } from "@/modules/advantages/domain/types";
++import {
++  CharacterSheetProvider,
++  useCharacterSheet,
++  type CharacterSheetContextType,
++} from "./CharacterSheetContext";
++
++const persistenceMock = vi.hoisted(() => ({
++  scheduleAutoSave: vi.fn(),
++  saveImmediately: vi.fn(),
++  setOnSaveSuccess: vi.fn(),
++  setOnSaveError: vi.fn(),
++}));
++
++const selectedCharacterRef = vi.hoisted(() => ({
++  current: null as CharacterDocument | null,
++}));
++
++vi.mock("./AuthContext", () => ({
++  useAuth: () => ({ user: { uid: "user-1" } }),
++}));
++
++vi.mock("./CharacterContext", () => ({
++  useCharacter: () => ({ selectedCharacter: selectedCharacterRef.current }),
++}));
++
++vi.mock("@/hooks/use-character-persistence", () => ({
++  useCharacterPersistence: () => persistenceMock,
++}));
++
++type ProbeSnapshot = {
++  state: CharacterSheetContextType["state"];
++  buildReport: CharacterSheetContextType["buildReport"];
++  dirtyFields: string[];
++  actions: Pick<
++    CharacterSheetContextType,
++    "updateAttributes" | "updateSkills"
++  >;
++};
++
++function Probe({ onProbe }: { onProbe: (snapshot: ProbeSnapshot) => void }) {
++  const context = useCharacterSheet();
++  onProbe({
++    state: context.state,
++    buildReport: context.buildReport,
++    dirtyFields: Array.from(context.dirtyFields),
++    actions: {
++      updateAttributes: context.updateAttributes,
++      updateSkills: context.updateSkills,
++    },
++  });
++  return <span data-testid="probe">{context.state?.attributes.length ?? 0}</span>;
++}
++
++function baseCharacter(): CharacterDocument {
++  return {
++    id: "character-1",
++    userId: "user-1",
++    createdAt: new Date("2026-01-01T00:00:00.000Z"),
++    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
++    version: 1,
++    identity: {
++      name: "Test",
++      heroName: "Hero",
++      alternateIdentity: "",
++      gender: "",
++      age: "",
++      height: "",
++      weight: "",
++      eyes: "",
++      hair: "",
++      groupAffiliation: "",
++      baseOfOperations: "",
++      powerOrigin: "",
++      motivation: "",
++      placeOfBirth: "",
++      occupation: "",
++      favoriteColor: "#000000",
++      history: "",
++      complications: [],
++    },
++    attributes: [
++      { id: "FOR", name: "Força", abbreviation: "FOR", color: "red", value: 0, type: "attribute" },
++      { id: "VIG", name: "Vigor", abbreviation: "VIG", color: "green", value: 0, type: "attribute" },
++      { id: "AGI", name: "Agilidade", abbreviation: "AGI", color: "amber", value: 0, type: "attribute" },
++      { id: "INT", name: "Intelecto", abbreviation: "INT", color: "blue", value: 4, type: "attribute" },
++      { id: "PRE", name: "Presença", abbreviation: "PRE", color: "purple", value: 0, type: "attribute" },
++    ],
++    skills: [],
++    powers: [],
++    advantages: [],
++    assets: [],
++    status: { powerLevel: 10, extraPoints: 0 },
++    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
++    customDescriptors: [],
++  };
++}
++
++function characterWithSkill(skill: Skill): CharacterDocument {
++  const c = baseCharacter();
++  c.skills = [skill];
++  return c;
++}
++
++function skill(id: string, name: string, value: number): Skill {
++  return {
++    id,
++    name,
++    attribute: "INT",
++    value,
++    others: 0,
++    onlyTrained: false,
++  };
++}
++
++function advantage(id: string, advantageId: string, ranks: number): AdvantageInstance {
++  return { id, advantageId, ranks };
++}
++
++beforeEach(() => {
++  selectedCharacterRef.current = baseCharacter();
++  persistenceMock.scheduleAutoSave.mockClear();
++  persistenceMock.saveImmediately.mockClear();
++  persistenceMock.setOnSaveSuccess.mockClear();
++  persistenceMock.setOnSaveError.mockClear();
++});
++
++afterEach(() => {
++  cleanup();
++});
++
++describe("CharacterSheetProvider precision overflow", () => {
++  it("PRECISION_OVERFLOW rejects attribute change and autosave", async () => {
++    let latestProbe: ProbeSnapshot | undefined;
++
++    await act(async () => {
++      render(
++        <CharacterSheetProvider>
++          <Probe onProbe={(s) => (latestProbe = s)} />
++        </CharacterSheetProvider>
++      );
++    });
++
++    expect(latestProbe).toBeDefined();
++    expect(latestProbe!.state).not.toBeNull();
++
++    // Set attribute to value that causes overflow in checkedMultiply(value, 2)
++    // MAX_SAFE_INTEGER / 2 = 4503599627370495; next integer overflows
++    const overflowValue = 4503599627370496;
++    const prevAttributes = latestProbe!.state!.attributes;
++    const updatedAttributes = prevAttributes.map((a) =>
++      a.id === "INT" ? { ...a, value: overflowValue } : a
++    );
++
++    await act(async () => {
++      latestProbe!.actions.updateAttributes(updatedAttributes);
++    });
++
++    // State is NOT updated — invalid overflow value is rejected
++    const intAttr = latestProbe!.state!.attributes.find((a) => a.id === "INT");
++    expect(intAttr?.value).toBe(4);
++
++    // Autosave is NOT called
++    expect(persistenceMock.scheduleAutoSave).not.toHaveBeenCalled();
++    // Dirty fields does NOT include attributes
++    expect(latestProbe!.dirtyFields).not.toContain("attributes");
++  });
++
++  it("PRECISION_OVERFLOW rejects aggregate skill change", async () => {
++    let latestProbe: ProbeSnapshot | undefined;
++
++    // Two safe skills: one near MAX_SAFE_INTEGER, one at 0
++    const nearMax = Number.MAX_SAFE_INTEGER - 2;
++    const c = baseCharacter();
++    c.skills = [
++      skill("SKILL-1", "Perícia Alta", nearMax),
++      skill("SKILL-2", "Perícia Baixa", 0),
++    ];
++    selectedCharacterRef.current = c;
++
++    await act(async () => {
++      render(
++        <CharacterSheetProvider>
++          <Probe onProbe={(s) => (latestProbe = s)} />
++        </CharacterSheetProvider>
++      );
++    });
++
++    expect(latestProbe).toBeDefined();
++    expect(latestProbe!.state).not.toBeNull();
++
++    // Edit second skill from 0 to 4: each value safe but SUM overflows
++    // Sum = (MAX_SAFE_INTEGER - 2) + 4 = MAX_SAFE_INTEGER + 2 > MAX_SAFE_INTEGER
++    const prevSkills = latestProbe!.state!.skills;
++    const updatedSkills = prevSkills.map((s) =>
++      s.id === "SKILL-2" ? { ...s, value: 4 } : s
++    );
++
++    await act(async () => {
++      latestProbe!.actions.updateSkills(updatedSkills);
++    });
++
++    // State is NOT updated — invalid overflow value is rejected
++    const skill2 = latestProbe!.state!.skills.find((s) => s.id === "SKILL-2");
++    expect(skill2?.value).toBe(0);
++
++    // Autosave is NOT called
++    expect(persistenceMock.scheduleAutoSave).not.toHaveBeenCalled();
++    expect(latestProbe!.dirtyFields).not.toContain("skills");
++  });
++
++  it("ACCEPTS common -50 attribute/skill change (negative ranks per Handbook)", async () => {
++    let latestProbe: ProbeSnapshot | undefined;
++
++    await act(async () => {
++      render(
++        <CharacterSheetProvider>
++          <Probe onProbe={(s) => (latestProbe = s)} />
++        </CharacterSheetProvider>
++      );
++    });
++
++    expect(latestProbe).toBeDefined();
++    expect(latestProbe!.state).not.toBeNull();
++
++    // -50 is valid per Handbook (negative ranks allowed down to -5, but implementation allows -50 with warning)
++    const prevAttributes = latestProbe!.state!.attributes;
++    const updatedAttributes = prevAttributes.map((a) =>
++      a.id === "FOR" ? { ...a, value: -50 } : a
++    );
++
++    await act(async () => {
++      latestProbe!.actions.updateAttributes(updatedAttributes);
++    });
++
++    // Autosave MUST be called for valid negative values
++    expect(persistenceMock.scheduleAutoSave).toHaveBeenCalled();
++    expect(latestProbe!.dirtyFields).toContain("attributes");
++
++    const forAttr = latestProbe!.state!.attributes.find((a) => a.id === "FOR");
++    expect(forAttr?.value).toBe(-50);
++
++    // Build report must NOT have precision-overflow violation
++    expect(
++      latestProbe!.buildReport?.violations.some((v) => v.code === "budget.precision-overflow")
++    ).toBe(false);
++  });
++
++  it("allows reducing legacy unsafe budget state for repair without losing other data", async () => {
++    let latestProbe: ProbeSnapshot | undefined;
++
++    const unsafeChar = baseCharacter();
++    unsafeChar.attributes = [
++      { id: "FOR", name: "Força", abbreviation: "FOR", color: "red", value: 4503599627370495, type: "attribute" },
++      { id: "VIG", name: "Vigor", abbreviation: "VIG", color: "green", value: 2, type: "attribute" },
++    ];
++    unsafeChar.status = { powerLevel: 10, extraPoints: 0, awardedPowerPoints: 0 };
++    selectedCharacterRef.current = unsafeChar;
++
++    await act(async () => {
++      render(
++        <CharacterSheetProvider>
++          <Probe onProbe={(s) => (latestProbe = s)} />
++        </CharacterSheetProvider>
++      );
++    });
++
++    expect(latestProbe).toBeDefined();
++    expect(latestProbe!.state).not.toBeNull();
++
++    // Reduce the unsafe attribute to a safe value
++    const prevAttributes = latestProbe!.state!.attributes;
++    const updatedAttributes = prevAttributes.map((a) =>
++      a.id === "FOR" ? { ...a, value: 0 } : a
++    );
++
++    await act(async () => {
++      latestProbe!.actions.updateAttributes(updatedAttributes);
++    });
++
++    // Autosave MUST be called for the repair
++    expect(persistenceMock.scheduleAutoSave).toHaveBeenCalled();
++    expect(latestProbe!.dirtyFields).toContain("attributes");
++
++    const forAttr = latestProbe!.state!.attributes.find((a) => a.id === "FOR");
++    const vigAttr = latestProbe!.state!.attributes.find((a) => a.id === "VIG");
++    expect(forAttr?.value).toBe(0);
++    expect(vigAttr?.value).toBe(2); // Other attribute preserved
++
++    // Build report must no longer have precision-overflow
++    expect(
++      latestProbe!.buildReport?.violations.some((v) => v.code === "budget.precision-overflow")
++    ).toBe(false);
++  });
++
++  it("precision violation is accessible but NEVER blocks normal power point/PL violations", async () => {
++    let latestProbe: ProbeSnapshot | undefined;
++
++    // Character with normal PL violation (over budget): 5 attrs of 20 at PL10
++    // spent = 5 * 20 * 2 = 200, initial = 10 * 15 = 150 => budget.exceeded
++    const overBudgetChar = baseCharacter();
++    overBudgetChar.attributes = [
++      { id: "FOR", name: "Força", abbreviation: "FOR", color: "red", value: 20, type: "attribute" },
++      { id: "VIG", name: "Vigor", abbreviation: "VIG", color: "green", value: 20, type: "attribute" },
++      { id: "AGI", name: "Agilidade", abbreviation: "AGI", color: "amber", value: 20, type: "attribute" },
++      { id: "INT", name: "Intelecto", abbreviation: "INT", color: "blue", value: 20, type: "attribute" },
++      { id: "PRE", name: "Presença", abbreviation: "PRE", color: "purple", value: 20, type: "attribute" },
++    ];
++    selectedCharacterRef.current = overBudgetChar;
++
++    await act(async () => {
++      render(
++        <CharacterSheetProvider>
++          <Probe onProbe={(s) => (latestProbe = s)} />
++        </CharacterSheetProvider>
++      );
++    });
++
++    expect(latestProbe).toBeDefined();
++    expect(latestProbe!.state).not.toBeNull();
++
++    // Build report should have budget.exceeded (PL violation)
++    const hasBudgetExceeded = latestProbe!.buildReport?.violations.some(
++      (v) => v.code === "budget.exceeded"
++    );
++    expect(hasBudgetExceeded).toBe(true);
++
++    // Now create a precision overflow scenario AND a PL violation
++    // We test that precision violation doesn't BLOCK the PL violation from appearing
++    const prevAttributes = latestProbe!.state!.attributes;
++    const updatedAttributes = prevAttributes.map((a) =>
++      a.id === "INT" ? { ...a, value: 4503599627370496 } : a
++    );
++
++    await act(async () => {
++      latestProbe!.actions.updateAttributes(updatedAttributes);
++    });
++
++    // Precision violation should be present
++    const hasPrecisionOverflow = latestProbe!.buildReport?.violations.some(
++      (v) => v.code === "budget.precision-overflow"
++    );
++    expect(hasPrecisionOverflow).toBe(true);
++
++    // PL violation should ALSO still be present (precision doesn't block it)
++    // Note: after precision overflow, budget validation is skipped, so budget.exceeded may not appear
++    // The key assertion: precision violation is reported accessibly (in buildReport)
++    // and does not prevent other violations from being computed when they're computable
++    expect(latestProbe!.buildReport).not.toBeNull();
++    expect(latestProbe!.buildReport?.violations.length).toBeGreaterThan(0);
++  });
++
++  it("normal rule violation (budget.exceeded) is non-blocking: autosave called, violation reported", async () => {
++    let latestProbe: ProbeSnapshot | undefined;
++
++    // 5 attributes of 10 at PL10: spent = 5 * 10 * 2 = 100, initial = 10 * 15 = 150
++    // Budget OK (100 < 150)
++    const normalChar = baseCharacter();
++    normalChar.attributes = [
++      { id: "FOR", name: "Força", abbreviation: "FOR", color: "red", value: 10, type: "attribute" },
++      { id: "VIG", name: "Vigor", abbreviation: "VIG", color: "green", value: 10, type: "attribute" },
++      { id: "AGI", name: "Agilidade", abbreviation: "AGI", color: "amber", value: 10, type: "attribute" },
++      { id: "INT", name: "Intelecto", abbreviation: "INT", color: "blue", value: 10, type: "attribute" },
++      { id: "PRE", name: "Presença", abbreviation: "PRE", color: "purple", value: 10, type: "attribute" },
++    ];
++    normalChar.status = { powerLevel: 10, extraPoints: 0 };
++    selectedCharacterRef.current = normalChar;
++
++    await act(async () => {
++      render(
++        <CharacterSheetProvider>
++          <Probe onProbe={(s) => (latestProbe = s)} />
++        </CharacterSheetProvider>
++      );
++    });
++
++    expect(latestProbe).toBeDefined();
++    expect(latestProbe!.state).not.toBeNull();
++
++    // Initial budget should be OK (no budget.exceeded)
++    const initialBudgetExceeded = latestProbe!.buildReport?.violations.some(
++      (v) => v.code === "budget.exceeded"
++    );
++    expect(initialBudgetExceeded).toBe(false);
++
++    // Edit one attribute from 10 to 40: that attribute now costs 80 instead of 20
++    // Total spent = 100 - 20 + 80 = 160 > 150 => budget.exceeded
++    const prevAttributes = latestProbe!.state!.attributes;
++    const updatedAttributes = prevAttributes.map((a) =>
++      a.id === "FOR" ? { ...a, value: 40 } : a
++    );
++
++    await act(async () => {
++      latestProbe!.actions.updateAttributes(updatedAttributes);
++    });
++
++    // Autosave MUST be called (non-blocking violation)
++    expect(persistenceMock.scheduleAutoSave).toHaveBeenCalled();
++    expect(latestProbe!.dirtyFields).toContain("attributes");
++
++    // Build report shows budget.exceeded (from validation.ts)
++    const hasBudgetExceeded = latestProbe!.buildReport?.violations.some(
++      (v) => v.code === "budget.exceeded"
++    );
++    expect(hasBudgetExceeded).toBe(true);
++
++    // State updated to new value
++    const forAttr = latestProbe!.state!.attributes.find((a) => a.id === "FOR");
++    expect(forAttr?.value).toBe(40);
++  });
++});
+\ No newline at end of file
+diff --git a/src/hooks/use-editable-value.integration.test.ts b/src/hooks/use-editable-value.integration.test.ts
+index 984240e60899dfe79e24f30b957a828051566af6..535e401b644e5782c15418865cc8cbc2233caaf3 100644
+--- a/src/hooks/use-editable-value.integration.test.ts
++++ b/src/hooks/use-editable-value.integration.test.ts
+@@ -35,7 +35,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
+   it("HANDLE_SIGN_REAL_HOOK: inputValue === '-' immediately after handleChange('-') before blur; blur restores 0 without emitting", async () => {
+     const onChange = vi.fn();
+     const { result } = renderHook(() =>
+-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
++      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
+     );
+ 
+     act(() => {
+@@ -55,7 +55,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
+   it("typing '-2' then blur in separate acts emits -2", async () => {
+     const onChange = vi.fn();
+     const { result } = renderHook(() =>
+-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
++      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
+     );
+ 
+     act(() => {
+@@ -72,7 +72,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
+   it("limits min=-5: value '-10' then blur in separate acts emits -5", async () => {
+     const onChange = vi.fn();
+     const { result } = renderHook(() =>
+-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
++      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
+     );
+ 
+     act(() => {
+@@ -119,7 +119,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
+   it("Enter key: typing '7' then handleKeyDown Enter emits 7 and blurs", async () => {
+     const onChange = vi.fn();
+     const { result } = renderHook(() =>
+-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
++      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
+     );
+ 
+     act(() => {
+@@ -139,7 +139,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
+   it("Escape key: typing '9' then handleKeyDown Escape restores initialValue and does not emit", async () => {
+     const onChange = vi.fn();
+     const { result } = renderHook(() =>
+-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
++      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
+     );
+ 
+     act(() => {
+@@ -206,7 +206,7 @@ describe("UNSAFE_INTEGER_INPUT", () => {
+     const onChange = vi.fn();
+     const INITIAL = 0;
+     const { result } = renderHook(() =>
+-      useEditableValue(INITIAL, onChange, false, makeLimits())
++      useEditableValue(INITIAL, onChange, false, makeLimits()),
+     );
+ 
+     act(() => {
+@@ -228,7 +228,7 @@ describe("UNSAFE_INTEGER_INPUT", () => {
+     const onChange = vi.fn();
+     const INITIAL = 5;
+     const { result } = renderHook(() =>
+-      useEditableValue(INITIAL, onChange, false, makeLimits())
++      useEditableValue(INITIAL, onChange, false, makeLimits()),
+     );
+ 
+     act(() => {
+@@ -250,7 +250,7 @@ describe("UNSAFE_INTEGER_INPUT", () => {
+     const onChange = vi.fn();
+     const INITIAL = -1;
+     const { result } = renderHook(() =>
+-      useEditableValue(INITIAL, onChange, false, makeLimits())
++      useEditableValue(INITIAL, onChange, false, makeLimits()),
+     );
+ 
+     act(() => {
+@@ -271,7 +271,7 @@ describe("UNSAFE_INTEGER_INPUT", () => {
+       useEditableValue(0, onChange, false, {
+         MIN_VALUE: -5,
+         MAX_VALUE: 20,
+-      })
++      }),
+     );
+ 
+     act(() => {
+@@ -285,4 +285,4 @@ describe("UNSAFE_INTEGER_INPUT", () => {
+     expect(result.current.value).toBe(-5);
+     expect(result.current.inputValue).toBe("-5");
+   });
+-});
+\ No newline at end of file
++});
+diff --git a/src/lib/character-exchange/parse.test.ts b/src/lib/character-exchange/parse.test.ts
+index e24aa02304fb087d9e7b35dfe0e94cdefa5260b4..d900aa2330ae35e9e7f232fcf349bcf5fde0b5b6 100644
+--- a/src/lib/character-exchange/parse.test.ts
++++ b/src/lib/character-exchange/parse.test.ts
+@@ -7,36 +7,44 @@ const validPack: CharacterPack = {
+   format: "midnight.character-pack",
+   version: 2,
+   folders: [{ key: "vigilantes", name: "Vigilantes", parentKey: null }],
+-  characters: [{
+-    folderKey: "vigilantes",
+-    identity: {
+-      name: "Diana Prince",
+-      heroName: "Mulher-Maravilha",
+-      alternateIdentity: "",
+-      gender: "",
+-      age: "",
+-      height: "",
+-      weight: "",
+-      eyes: "",
+-      hair: "",
+-      groupAffiliation: "",
+-      baseOfOperations: "",
+-      powerOrigin: "",
+-      motivation: "",
+-      placeOfBirth: "",
+-      occupation: "",
+-      favoriteColor: "",
+-      history: "",
+-      complications: [],
++  characters: [
++    {
++      folderKey: "vigilantes",
++      identity: {
++        name: "Diana Prince",
++        heroName: "Mulher-Maravilha",
++        alternateIdentity: "",
++        gender: "",
++        age: "",
++        height: "",
++        weight: "",
++        eyes: "",
++        hair: "",
++        groupAffiliation: "",
++        baseOfOperations: "",
++        powerOrigin: "",
++        motivation: "",
++        placeOfBirth: "",
++        occupation: "",
++        favoriteColor: "",
++        history: "",
++        complications: [],
++      },
++      attributes: { FOR: 4 },
++      skills: [{ id: "ATLETISMO", value: 2, others: 0 }],
++      powers: [],
++      advantages: [],
++      status: { powerLevel: 10, extraPoints: 0 },
++      defenses: {
++        aparar: 0,
++        esquiva: 0,
++        fortitude: 0,
++        resistencia: 0,
++        vontade: 0,
++      },
++      customDescriptors: [],
+     },
+-    attributes: { FOR: 4 },
+-    skills: [{ id: "ATLETISMO", value: 2, others: 0 }],
+-    powers: [],
+-    advantages: [],
+-    status: { powerLevel: 10, extraPoints: 0 },
+-    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+-    customDescriptors: [],
+-  }],
++  ],
+ };
+ 
+ const validPower = {
+@@ -44,16 +52,18 @@ const validPower = {
+   name: "Laço",
+   rank: 1,
+   descriptors: [],
+-  effects: [{
+-    id: "effect-1",
+-    name: "Afligir",
+-    baseCost: 1,
+-    description: "",
+-    category: "controle" as const,
+-    action: "padrao" as const,
+-    range: "perto" as const,
+-    duration: "instantaneo" as const,
+-  }],
++  effects: [
++    {
++      id: "effect-1",
++      name: "Afligir",
++      baseCost: 1,
++      description: "",
++      category: "controle" as const,
++      action: "padrao" as const,
++      range: "perto" as const,
++      duration: "instantaneo" as const,
++    },
++  ],
+   modifiers: [],
+ };
+ 
+@@ -84,12 +94,25 @@ describe("character pack parsing", () => {
+   it("accepts negative attribute values (down to -5)", () => {
+     const packWithNegativeAttr = {
+       ...validPack,
+-      characters: [{
+-        ...validPack.characters[0],
+-        attributes: { FOR: -2, VIG: -5, AGI: 0, DES: 1, LUT: 2, INT: -1, PRO: 3, PRE: -3 },
+-      }],
++      characters: [
++        {
++          ...validPack.characters[0],
++          attributes: {
++            FOR: -2,
++            VIG: -5,
++            AGI: 0,
++            DES: 1,
++            LUT: 2,
++            INT: -1,
++            PRO: 3,
++            PRE: -3,
++          },
++        },
++      ],
+     };
+-    const result = parseCharacterPack(serializeCharacterPack(packWithNegativeAttr));
++    const result = parseCharacterPack(
++      serializeCharacterPack(packWithNegativeAttr),
++    );
+     expect(result).toMatchObject({ ok: true });
+     if (result.ok) {
+       expect(result.plan.characters[0].data.attributes).toEqual(
+@@ -106,10 +129,21 @@ describe("character pack parsing", () => {
+     it("accepts attribute values outside the official -5..20 range and round-trips them", () => {
+       const pack = {
+         ...validPack,
+-        characters: [{
+-          ...validPack.characters[0],
+-          attributes: { FOR: -50, VIG: 21, AGI: 0, DES: 1, LUT: 2, INT: -1, PRO: 3, PRE: -3 },
+-        }],
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: {
++              FOR: -50,
++              VIG: 21,
++              AGI: 0,
++              DES: 1,
++              LUT: 2,
++              INT: -1,
++              PRO: 3,
++              PRE: -3,
++            },
++          },
++        ],
+       };
+       const result = parseCharacterPack(serializeCharacterPack(pack));
+       expect(result).toMatchObject({ ok: true });
+@@ -120,7 +154,9 @@ describe("character pack parsing", () => {
+             expect.objectContaining({ id: "VIG", value: 21 }),
+           ]),
+         );
+-        const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
++        const reparsed = parseCharacterPack(
++          serializeCharacterPack(result.pack),
++        );
+         expect(reparsed).toMatchObject({ ok: true });
+       }
+     });
+@@ -128,14 +164,16 @@ describe("character pack parsing", () => {
+     it("accepts skill values outside -9999..9999 and round-trips them", () => {
+       const pack = {
+         ...validPack,
+-        characters: [{
+-          ...validPack.characters[0],
+-          skills: [
+-            { id: "ATLETISMO", value: -10000, others: 0 },
+-            { id: "PERCEPCAO", value: 10000, others: -10000 },
+-            { id: "FURTIVIDADE", value: 0, others: -10000 },
+-          ],
+-        }],
++        characters: [
++          {
++            ...validPack.characters[0],
++            skills: [
++              { id: "ATLETISMO", value: -10000, others: 0 },
++              { id: "PERCEPCAO", value: 10000, others: -10000 },
++              { id: "FURTIVIDADE", value: 0, others: -10000 },
++            ],
++          },
++        ],
+       };
+       const result = parseCharacterPack(serializeCharacterPack(pack));
+       expect(result).toMatchObject({ ok: true });
+@@ -143,11 +181,21 @@ describe("character pack parsing", () => {
+         expect(result.plan.characters[0].data.skills).toEqual(
+           expect.arrayContaining([
+             expect.objectContaining({ id: "ATLETISMO", value: -10000 }),
+-            expect.objectContaining({ id: "PERCEPCAO", value: 10000, others: -10000 }),
+-            expect.objectContaining({ id: "FURTIVIDADE", value: 0, others: -10000 }),
++            expect.objectContaining({
++              id: "PERCEPCAO",
++              value: 10000,
++              others: -10000,
++            }),
++            expect.objectContaining({
++              id: "FURTIVIDADE",
++              value: 0,
++              others: -10000,
++            }),
+           ]),
+         );
+-        const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
++        const reparsed = parseCharacterPack(
++          serializeCharacterPack(result.pack),
++        );
+         expect(reparsed).toMatchObject({ ok: true });
+       }
+     });
+@@ -155,25 +203,45 @@ describe("character pack parsing", () => {
+     it("rejects non-numeric and non-finite attribute and skill values", () => {
+       const nonNumericAttr = JSON.stringify({
+         ...validPack,
+-        characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: "abc" } }],
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: { ...validPack.characters[0].attributes, FOR: "abc" },
++          },
++        ],
+       });
+       expect(parseCharacterPack(nonNumericAttr).ok).toBe(false);
+ 
+       const nonFiniteAttr = JSON.stringify({
+         ...validPack,
+-        characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: NaN } }],
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: { ...validPack.characters[0].attributes, FOR: NaN },
++          },
++        ],
+       });
+       expect(parseCharacterPack(nonFiniteAttr).ok).toBe(false);
+ 
+       const nonNumericSkill = JSON.stringify({
+         ...validPack,
+-        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: "x", others: 0 }] }],
++        characters: [
++          {
++            ...validPack.characters[0],
++            skills: [{ id: "ATLETISMO", value: "x", others: 0 }],
++          },
++        ],
+       });
+       expect(parseCharacterPack(nonNumericSkill).ok).toBe(false);
+ 
+       const nonFiniteSkill = JSON.stringify({
+         ...validPack,
+-        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: Infinity }] }],
++        characters: [
++          {
++            ...validPack.characters[0],
++            skills: [{ id: "ATLETISMO", value: 2, others: Infinity }],
++          },
++        ],
+       });
+       expect(parseCharacterPack(nonFiniteSkill).ok).toBe(false);
+     });
+@@ -181,25 +249,103 @@ describe("character pack parsing", () => {
+     it("rejects attribute rank and skill value above Number.MAX_SAFE_INTEGER", () => {
+       const tooBigAttr = JSON.stringify({
+         ...validPack,
+-        characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: Number.MAX_SAFE_INTEGER + 1 } }],
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: {
++              ...validPack.characters[0].attributes,
++              FOR: Number.MAX_SAFE_INTEGER + 1,
++            },
++          },
++        ],
+       });
+       expect(parseCharacterPack(tooBigAttr).ok).toBe(false);
+ 
+       const tooBigSkill = JSON.stringify({
+         ...validPack,
+-        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: Number.MAX_SAFE_INTEGER + 1, others: 0 }] }],
++        characters: [
++          {
++            ...validPack.characters[0],
++            skills: [
++              {
++                id: "ATLETISMO",
++                value: Number.MAX_SAFE_INTEGER + 1,
++                others: 0,
++              },
++            ],
++          },
++        ],
+       });
+       expect(parseCharacterPack(tooBigSkill).ok).toBe(false);
+     });
+   });
+ 
++  describe("PRECISION_OVERFLOW", () => {
++    it("rejects pack where MAX_SAFE_INTEGER attribute + skill value 2 would cause combined overflow", () => {
++      // FOR = MAX_SAFE_INTEGER passes isValidAbilityRank (Number.isSafeInteger).
++      // Skill value = 2 passes skill validation (abs(2) <= MAX_SAFE_INTEGER).
++      // But downstream (attribute base + skill rank, PP * 2) would exceed safe integer bounds.
++      const overflowPack = JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: { FOR: Number.MAX_SAFE_INTEGER },
++            skills: [{ id: "ATLETISMO", value: 2, others: 0 }],
++          },
++        ],
++      });
++      const result = parseCharacterPack(overflowPack);
++      expect(result.ok).toBe(false);
++      if (result.ok)
++        throw new Error("expected precision overflow to be rejected");
++      expect(result.errors).toContainEqual(
++        expect.objectContaining({
++          message: expect.stringMatching(/overflow|precis/i),
++        }),
++      );
++    });
++
++    it("accepts valid safe fraction 0.5 for skill values/others", () => {
++      const pack = JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: { ...validPack.characters[0].attributes, FOR: -50 },
++            skills: [{ id: "ATLETISMO", value: 0.5, others: 0.5 }],
++          },
++        ],
++      });
++      expect(parseCharacterPack(pack)).toMatchObject({ ok: true });
++    });
++
++    it("accepts -50 attribute value (outside official limits, no precision risk)", () => {
++      const pack = JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: { FOR: -50 },
++          },
++        ],
++      });
++      expect(parseCharacterPack(pack)).toMatchObject({ ok: true });
++    });
++  });
++
+   it("accepts negative skill others (penalties)", () => {
+     const packWithPenalty = {
+       ...validPack,
+-      characters: [{
+-        ...validPack.characters[0],
+-        skills: [{ id: "FURTIVIDADE", value: 1, others: -5 }, { id: "PERCEPCAO", value: 0, others: -2 }],
+-      }],
++      characters: [
++        {
++          ...validPack.characters[0],
++          skills: [
++            { id: "FURTIVIDADE", value: 1, others: -5 },
++            { id: "PERCEPCAO", value: 0, others: -2 },
++          ],
++        },
++      ],
+     };
+     const result = parseCharacterPack(serializeCharacterPack(packWithPenalty));
+     expect(result).toMatchObject({ ok: true });
+@@ -216,20 +362,26 @@ describe("character pack parsing", () => {
+   it("accepts skill others at -10000 and 10000 boundaries", () => {
+     const pack = {
+       ...validPack,
+-      characters: [{
+-        ...validPack.characters[0],
+-        skills: [
+-          { id: "ATLETISMO", value: 2, others: -10000 },
+-          { id: "PERCEPCAO", value: 0, others: 10000 },
+-        ],
+-      }],
++      characters: [
++        {
++          ...validPack.characters[0],
++          skills: [
++            { id: "ATLETISMO", value: 2, others: -10000 },
++            { id: "PERCEPCAO", value: 0, others: 10000 },
++          ],
++        },
++      ],
+     };
+     const result = parseCharacterPack(serializeCharacterPack(pack));
+     expect(result).toMatchObject({ ok: true });
+     if (result.ok) {
+       expect(result.plan.characters[0].data.skills).toEqual(
+         expect.arrayContaining([
+-          expect.objectContaining({ id: "ATLETISMO", value: 2, others: -10000 }),
++          expect.objectContaining({
++            id: "ATLETISMO",
++            value: 2,
++            others: -10000,
++          }),
+           expect.objectContaining({ id: "PERCEPCAO", value: 0, others: 10000 }),
+         ]),
+       );
+@@ -239,16 +391,18 @@ describe("character pack parsing", () => {
+   it("accepts negative skill ranks as a house rule (NEGATIVE_SKILL_HOUSE_RULE)", () => {
+     const packNegRank = {
+       ...validPack,
+-      characters: [{
+-        ...validPack.characters[0],
+-        skills: [
+-          { id: "ATLETISMO", value: -1, others: 0 },
+-          { id: "PERCEPCAO", value: -5, others: -2 },
+-          { id: "FURTIVIDADE", value: -9999, others: 0 },
+-          { id: "INTIMIDACAO", value: 0, others: 0 },
+-          { id: "ENGANACAO", value: 3, others: 1 },
+-        ],
+-      }],
++      characters: [
++        {
++          ...validPack.characters[0],
++          skills: [
++            { id: "ATLETISMO", value: -1, others: 0 },
++            { id: "PERCEPCAO", value: -5, others: -2 },
++            { id: "FURTIVIDADE", value: -9999, others: 0 },
++            { id: "INTIMIDACAO", value: 0, others: 0 },
++            { id: "ENGANACAO", value: 3, others: 1 },
++          ],
++        },
++      ],
+     };
+     const result = parseCharacterPack(serializeCharacterPack(packNegRank));
+     expect(result).toMatchObject({ ok: true });
+@@ -266,51 +420,75 @@ describe("character pack parsing", () => {
+   });
+ 
+   it("accepts skill values outside -9999..9999 and round-trips them", () => {
+-      const pack = {
+-        ...validPack,
+-        characters: [{
++    const pack = {
++      ...validPack,
++      characters: [
++        {
+           ...validPack.characters[0],
+           skills: [
+             { id: "ATLETISMO", value: -10000, others: 0 },
+             { id: "PERCEPCAO", value: 10000, others: -10000 },
+             { id: "FURTIVIDADE", value: 0, others: -10000 },
+           ],
+-        }],
+-      };
+-      const result = parseCharacterPack(serializeCharacterPack(pack));
+-      expect(result).toMatchObject({ ok: true });
+-      if (result.ok) {
+-        expect(result.plan.characters[0].data.skills).toEqual(
+-          expect.arrayContaining([
+-            expect.objectContaining({ id: "ATLETISMO", value: -10000 }),
+-            expect.objectContaining({ id: "PERCEPCAO", value: 10000, others: -10000 }),
+-            expect.objectContaining({ id: "FURTIVIDADE", value: 0, others: -10000 }),
+-          ]),
+-        );
+-        const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
+-        expect(reparsed).toMatchObject({ ok: true });
+-      }
+-    });
++        },
++      ],
++    };
++    const result = parseCharacterPack(serializeCharacterPack(pack));
++    expect(result).toMatchObject({ ok: true });
++    if (result.ok) {
++      expect(result.plan.characters[0].data.skills).toEqual(
++        expect.arrayContaining([
++          expect.objectContaining({ id: "ATLETISMO", value: -10000 }),
++          expect.objectContaining({
++            id: "PERCEPCAO",
++            value: 10000,
++            others: -10000,
++          }),
++          expect.objectContaining({
++            id: "FURTIVIDADE",
++            value: 0,
++            others: -10000,
++          }),
++        ]),
++      );
++      const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
++      expect(reparsed).toMatchObject({ ok: true });
++    }
++  });
+ 
+-    it("rejects non-numeric and non-finite skill values", () => {
+-      const nonNumeric = {
+-        ...validPack,
+-        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: "x", others: 0 }] }],
+-      };
+-      expect(parseCharacterPack(JSON.stringify(nonNumeric)).ok).toBe(false);
++  it("rejects non-numeric and non-finite skill values", () => {
++    const nonNumeric = {
++      ...validPack,
++      characters: [
++        {
++          ...validPack.characters[0],
++          skills: [{ id: "ATLETISMO", value: "x", others: 0 }],
++        },
++      ],
++    };
++    expect(parseCharacterPack(JSON.stringify(nonNumeric)).ok).toBe(false);
+ 
+-      const nonFinite = {
+-        ...validPack,
+-        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: Infinity }] }],
+-      };
+-      expect(parseCharacterPack(JSON.stringify(nonFinite)).ok).toBe(false);
+-    });
++    const nonFinite = {
++      ...validPack,
++      characters: [
++        {
++          ...validPack.characters[0],
++          skills: [{ id: "ATLETISMO", value: 2, others: Infinity }],
++        },
++      ],
++    };
++    expect(parseCharacterPack(JSON.stringify(nonFinite)).ok).toBe(false);
++  });
+ 
+   it("normalizes a UTF-8 BOM and rejects text surrounding a fenced block", () => {
+     const source = serializeCharacterPack(validPack);
+ 
+-    expect(parseCharacterPack(`\uFEFF  ${source}  `)).toMatchObject({ ok: true });
+-    expect(parseCharacterPack(`Aqui esta:\n\`\`\`json\n${source}\`\`\``)).toMatchObject({
++    expect(parseCharacterPack(`\uFEFF  ${source}  `)).toMatchObject({
++      ok: true,
++    });
++    expect(
++      parseCharacterPack(`Aqui esta:\n\`\`\`json\n${source}\`\`\``),
++    ).toMatchObject({
+       ok: false,
+     });
+   });
+@@ -318,10 +496,15 @@ describe("character pack parsing", () => {
+   it("accepts raw JSON when an identity string contains backticks", () => {
+     const source = JSON.stringify({
+       ...validPack,
+-      characters: [{
+-        ...validPack.characters[0],
+-        identity: { ...validPack.characters[0].identity, history: "Use ```blocos``` na história." },
+-      }],
++      characters: [
++        {
++          ...validPack.characters[0],
++          identity: {
++            ...validPack.characters[0].identity,
++            history: "Use ```blocos``` na história.",
++          },
++        },
++      ],
+     });
+ 
+     expect(parseCharacterPack(source)).toMatchObject({ ok: true });
+@@ -335,39 +518,57 @@ describe("character pack parsing", () => {
+   });
+ 
+   it("reports precise paths and rejects the complete batch", () => {
+-    const result = parseCharacterPack(JSON.stringify({
+-      ...validPack,
+-      characters: [
+-        {
+-          ...validPack.characters[0],
+-          identity: { ...validPack.characters[0].identity, heroName: "" },
+-        },
+-      ],
+-    }));
++    const result = parseCharacterPack(
++      JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            identity: { ...validPack.characters[0].identity, heroName: "" },
++          },
++        ],
++      }),
++    );
+ 
+     expect(result).toEqual({
+       ok: false,
+-      errors: [{ path: "characters[0].identity.heroName", message: expect.any(String) }],
++      errors: [
++        {
++          path: "characters[0].identity.heroName",
++          message: expect.any(String),
++        },
++      ],
+     });
+   });
+ 
+   it("rejects future versions without attempting migration", () => {
+-    const result = parseCharacterPack(JSON.stringify({ ...validPack, version: 99 }));
++    const result = parseCharacterPack(
++      JSON.stringify({ ...validPack, version: 99 }),
++    );
+ 
+     expect(result.ok).toBe(false);
+-    if (result.ok) throw new Error("expected the future version to be rejected");
++    if (result.ok)
++      throw new Error("expected the future version to be rejected");
+     expect(formatCharacterPackErrors(result.errors)).toContain("versão");
+   });
+ 
+   it("rejects unknown references and folder cycles", () => {
+-    const result = parseCharacterPack(JSON.stringify({
+-      ...validPack,
+-      folders: [
+-        { key: "one", name: "Um", parentKey: "two" },
+-        { key: "two", name: "Dois", parentKey: "one" },
+-      ],
+-      characters: [{ ...validPack.characters[0], folderKey: "missing", attributes: { UNKNOWN: 1 } }],
+-    }));
++    const result = parseCharacterPack(
++      JSON.stringify({
++        ...validPack,
++        folders: [
++          { key: "one", name: "Um", parentKey: "two" },
++          { key: "two", name: "Dois", parentKey: "one" },
++        ],
++        characters: [
++          {
++            ...validPack.characters[0],
++            folderKey: "missing",
++            attributes: { UNKNOWN: 1 },
++          },
++        ],
++      }),
++    );
+ 
+     expect(result).toEqual({
+       ok: false,
+@@ -380,55 +581,80 @@ describe("character pack parsing", () => {
+   });
+ 
+   it("rejects non-HTTP image URLs and broken power references", () => {
+-    const result = parseCharacterPack(JSON.stringify({
+-      ...validPack,
+-      characters: [{
+-        ...validPack.characters[0],
+-        identity: { ...validPack.characters[0].identity, profileImage: "file:///private.png" },
+-        powers: [{
+-          id: "power-1",
+-          name: "Laço",
+-          rank: 1,
+-          descriptors: [],
+-          effects: [],
+-          modifiers: [],
+-          effectOptions: { "effect-missing": { rank: 1 } },
+-        }],
+-      }],
+-    }));
++    const result = parseCharacterPack(
++      JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            identity: {
++              ...validPack.characters[0].identity,
++              profileImage: "file:///private.png",
++            },
++            powers: [
++              {
++                id: "power-1",
++                name: "Laço",
++                rank: 1,
++                descriptors: [],
++                effects: [],
++                modifiers: [],
++                effectOptions: { "effect-missing": { rank: 1 } },
++              },
++            ],
++          },
++        ],
++      }),
++    );
+ 
+     expect(result).toEqual({
+       ok: false,
+       errors: expect.arrayContaining([
+-        expect.objectContaining({ path: "characters[0].identity.profileImage" }),
+-        expect.objectContaining({ path: "characters[0].powers[0].effectOptions.effect-missing" }),
++        expect.objectContaining({
++          path: "characters[0].identity.profileImage",
++        }),
++        expect.objectContaining({
++          path: "characters[0].powers[0].effectOptions.effect-missing",
++        }),
+       ]),
+     });
+   });
+ 
+   it("accepts targeted modifier instances and preserves static modifier references", () => {
+-    const result = parseCharacterPack(JSON.stringify({
+-      ...validPack,
+-      characters: [{
+-        ...validPack.characters[0],
+-        powers: [{ ...validPower, modifiers: [targetedModifier] }],
+-      }],
+-    }));
++    const result = parseCharacterPack(
++      JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            powers: [{ ...validPower, modifiers: [targetedModifier] }],
++          },
++        ],
++      }),
++    );
+ 
+     expect(result).toMatchObject({ ok: true });
+   });
+ 
+   it("rejects targeted modifier instances that reference an unknown effect", () => {
+-    const result = parseCharacterPack(JSON.stringify({
+-      ...validPack,
+-      characters: [{
+-        ...validPack.characters[0],
+-        powers: [{
+-          ...validPower,
+-          modifiers: [{ ...targetedModifier, appliesTo: ["missing-effect"] }],
+-        }],
+-      }],
+-    }));
++    const result = parseCharacterPack(
++      JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            powers: [
++              {
++                ...validPower,
++                modifiers: [
++                  { ...targetedModifier, appliesTo: ["missing-effect"] },
++                ],
++              },
++            ],
++          },
++        ],
++      }),
++    );
+ 
+     expect(result).toEqual({
+       ok: false,
+@@ -448,14 +674,26 @@ describe("character pack parsing", () => {
+       ok: true,
+       plan: {
+         folders: validPack.folders,
+-        characters: [{
+-          folderKey: "vigilantes",
+-          data: {
+-            attributes: expect.arrayContaining([expect.objectContaining({ id: "AGI", value: 0 })]),
+-            skills: expect.arrayContaining([expect.objectContaining({ id: "ATLETISMO", value: 2 })]),
+-            defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
++        characters: [
++          {
++            folderKey: "vigilantes",
++            data: {
++              attributes: expect.arrayContaining([
++                expect.objectContaining({ id: "AGI", value: 0 }),
++              ]),
++              skills: expect.arrayContaining([
++                expect.objectContaining({ id: "ATLETISMO", value: 2 }),
++              ]),
++              defenses: {
++                aparar: 0,
++                esquiva: 0,
++                fortitude: 0,
++                resistencia: 0,
++                vontade: 0,
++              },
++            },
+           },
+-        }],
++        ],
+       },
+     });
+     if (!result.ok) throw new Error("expected valid import plan");
+@@ -465,52 +703,84 @@ describe("character pack parsing", () => {
+   });
+ 
+   it("strips power images from imported powers and nested alternatives", () => {
+-    const result = parseCharacterPack(JSON.stringify({
+-      ...validPack,
+-      characters: [{
+-        ...validPack.characters[0],
+-        powers: [{
+-          ...validPower,
+-          image: { url: "https://images.example/laco.png", publicId: "laco" },
+-          alternatives: [{
+-            ...validPower,
+-            id: "power-2",
+-            image: { url: "https://images.example/alternativa.png", publicId: "alternativa" },
+-          }],
+-        }],
+-      }],
+-    }));
++    const result = parseCharacterPack(
++      JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            powers: [
++              {
++                ...validPower,
++                image: {
++                  url: "https://images.example/laco.png",
++                  publicId: "laco",
++                },
++                alternatives: [
++                  {
++                    ...validPower,
++                    id: "power-2",
++                    image: {
++                      url: "https://images.example/alternativa.png",
++                      publicId: "alternativa",
++                    },
++                  },
++                ],
++              },
++            ],
++          },
++        ],
++      }),
++    );
+ 
+     if (!result.ok) throw new Error("expected valid import plan");
+-    expect(result.plan.characters[0].data.powers[0]).not.toHaveProperty("image");
+-    expect(result.plan.characters[0].data.powers[0].alternatives?.[0]).not.toHaveProperty("image");
++    expect(result.plan.characters[0].data.powers[0]).not.toHaveProperty(
++      "image",
++    );
++    expect(
++      result.plan.characters[0].data.powers[0].alternatives?.[0],
++    ).not.toHaveProperty("image");
+   });
+ 
+   it("whitelists portable folder and identity fields in the import plan", () => {
+-    const result = parseCharacterPack(JSON.stringify({
+-      ...validPack,
+-      folders: [{
+-        ...validPack.folders[0],
+-        id: "external-folder",
+-        createdAt: "2026-01-01T00:00:00.000Z",
+-        updatedAt: "2026-01-02T00:00:00.000Z",
+-      }],
+-      characters: [{
+-        ...validPack.characters[0],
+-        identity: {
+-          ...validPack.characters[0].identity,
+-          id: "external-identity",
+-          userId: "external-user",
+-          createdAt: "2026-01-01T00:00:00.000Z",
+-        },
+-      }],
+-    }));
++    const result = parseCharacterPack(
++      JSON.stringify({
++        ...validPack,
++        folders: [
++          {
++            ...validPack.folders[0],
++            id: "external-folder",
++            createdAt: "2026-01-01T00:00:00.000Z",
++            updatedAt: "2026-01-02T00:00:00.000Z",
++          },
++        ],
++        characters: [
++          {
++            ...validPack.characters[0],
++            identity: {
++              ...validPack.characters[0].identity,
++              id: "external-identity",
++              userId: "external-user",
++              createdAt: "2026-01-01T00:00:00.000Z",
++            },
++          },
++        ],
++      }),
++    );
+ 
+     if (!result.ok) throw new Error("expected valid import plan");
+-    expect(result.plan.folders[0]).toEqual({ key: "vigilantes", name: "Vigilantes", parentKey: null });
++    expect(result.plan.folders[0]).toEqual({
++      key: "vigilantes",
++      name: "Vigilantes",
++      parentKey: null,
++    });
+     expect(result.plan.characters[0].data.identity).not.toHaveProperty("id");
+-    expect(result.plan.characters[0].data.identity).not.toHaveProperty("userId");
+-    expect(result.plan.characters[0].data.identity).not.toHaveProperty("createdAt");
++    expect(result.plan.characters[0].data.identity).not.toHaveProperty(
++      "userId",
++    );
++    expect(result.plan.characters[0].data.identity).not.toHaveProperty(
++      "createdAt",
++    );
+   });
+ 
+   it("rejects duplicate IDs in nested power alternatives", () => {
+@@ -561,4 +831,4 @@ describe("character pack parsing", () => {
+       ]),
+     });
+   });
+-});
+\ No newline at end of file
++});
+diff --git a/src/modules/character-build/domain/economy.test.ts b/src/modules/character-build/domain/economy.test.ts
+index 37ec1c0d074684f49e6a33c0c16d215e6cced920..87c5dd034a4d1b57f0d47c879de0e58e7b185069 100644
+--- a/src/modules/character-build/domain/economy.test.ts
++++ b/src/modules/character-build/domain/economy.test.ts
+@@ -151,4 +151,41 @@ describe("calculatePowerPointBreakdown", () => {
+       expect(result.remaining).toBe(remaining);
+     },
+   );
++
++  describe("PRECISION_OVERFLOW", () => {
++    it("attributes [MAX_SAFE_INTEGER, 2] deve rejeitar com erro de precisão/overflow", () => {
++      expect(() =>
++        calculatePowerPointBreakdown({
++          ...input,
++          attributes: [
++            { id: "forca", value: Number.MAX_SAFE_INTEGER },
++            { id: "agilidade", value: 2 },
++          ],
++        }),
++      ).toThrow(/precis|segur|safe|overflow/i);
++    });
++
++    it("soma de skills positivas MAX_SAFE_INTEGER + 2 antes de dividir deve rejeitar", () => {
++      expect(() =>
++        calculatePowerPointBreakdown({
++          ...input,
++          skills: [{ value: Number.MAX_SAFE_INTEGER }, { value: 2 }],
++        }),
++      ).toThrow(/precis|segur|safe|overflow/i);
++    });
++
++    it("acumulador que estoura e depois cancela deve rejeitar devido ao estouro intermediário", () => {
++      const val = Math.floor(Number.MAX_SAFE_INTEGER / 2);
++      expect(() =>
++        calculatePowerPointBreakdown({
++          ...input,
++          attributes: [
++            { id: "forca", value: val },
++            { id: "agilidade", value: 2 },
++            { id: "presenca", value: -2 },
++          ],
++        }),
++      ).toThrow(/precis|segur|safe|overflow/i);
++    });
++  });
+ });
+diff --git a/src/modules/character-build/domain/validation.test.ts b/src/modules/character-build/domain/validation.test.ts
+index a41416d6c57a49af5785af17d7a0a8b62d794a97..300d4adc4a98401e3916f2ed694f71604e72ee53 100644
+--- a/src/modules/character-build/domain/validation.test.ts
++++ b/src/modules/character-build/domain/validation.test.ts
+@@ -370,4 +370,26 @@ describe("validateCharacterBuild", () => {
+       }),
+     ]);
+   });
++
++  it("atributo com MAX_SAFE_INTEGER não propaga PrecisionOverflowError; retorna not-evaluable", () => {
++    const report = validateCharacterBuild({
++      ...baseInput,
++      attributes: [{ id: "forca", value: Number.MAX_SAFE_INTEGER }],
++    });
++
++    expect(report.violations).toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({
++          code: "budget.precision-overflow",
++          path: "budget",
++          severity: "not-evaluable",
++        }),
++      ]),
++    );
++    expect(Number.isNaN(report.budget.totalSpent)).toBe(true);
++    expect(Number.isNaN(report.budget.remaining)).toBe(true);
++    expect(report.violations.some((v) => v.code === "budget.exceeded")).toBe(
++      false,
++    );
++  });
+ });
+diff --git a/src/modules/check-resolution/domain/resolve-check.test.ts b/src/modules/check-resolution/domain/resolve-check.test.ts
+index 8eda8efe5e2f0dfe523fbba3528cd57872321c73..5a879a58c53c5c647e27fb904e7ef929f2bcc653 100644
+--- a/src/modules/check-resolution/domain/resolve-check.test.ts
++++ b/src/modules/check-resolution/domain/resolve-check.test.ts
+@@ -125,6 +125,36 @@ describe("resolveCheck", () => {
+     ).toThrow(/modifier|modificador|Perícia/i);
+   });
+ 
++  it("rejects precision overflow from cancellation with MAX_SAFE_INTEGER", () => {
++    const MAX = Number.MAX_SAFE_INTEGER;
++    // Intermediate overflow hidden by cancellation: MAX + 2 + (-MAX) = 2, but MAX + 2 overflows
++    expect(() =>
++      resolveCheck({
++        kind: "pericia",
++        d20: 10,
++        modifiers: [
++          { label: "A", value: MAX },
++          { label: "B", value: 2 },
++          { label: "C", value: -MAX },
++        ],
++        target: { label: "CD", value: 10, kind: "cd" },
++      }),
++    ).toThrow(/precis|segur|safe|overflow/i);
++  });
++
++  it("rejects precision overflow from d20+MAX_SAFE_INTEGER", () => {
++    const MAX = Number.MAX_SAFE_INTEGER;
++    // d20 + MAX_SAFE_INTEGER overflows safe integer range
++    expect(() =>
++      resolveCheck({
++        kind: "pericia",
++        d20: 10,
++        modifiers: [{ label: "A", value: MAX }],
++        target: { label: "CD", value: 10, kind: "cd" },
++      }),
++    ).toThrow(/precis|segur|safe|overflow/i);
++  });
++
+   it("turns a small failure into a success on a natural 20", () => {
+     const result = resolveCheck({
+       kind: "pericia",

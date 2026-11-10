@@ -97,8 +97,9 @@ export function EncounterEquipmentLifecycle({
                         : ""}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-400">
-                    Feature perdida: {damage?.lostFeatureCount ?? 0} · penalidade
-                    circunstancial: {damage?.circumstancePenalty ?? 0}
+                    Feature perdida: {damage?.lostFeatureCount ?? 0} ·
+                    penalidade circunstancial:{" "}
+                    {damage?.circumstancePenalty ?? 0}
                   </p>
                 </div>
                 <span className="shrink-0 font-mono text-[10px] text-slate-500">

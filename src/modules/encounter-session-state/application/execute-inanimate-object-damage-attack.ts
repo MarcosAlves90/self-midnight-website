@@ -263,8 +263,13 @@ export function executeInanimateObjectDamageAttack(
   if (!session.participants[actorId] || !session.participants[targetId]) {
     throw new Error("Damage attack participants must belong to the session");
   }
-  if (actorParticipant.characterId !== undefined && actorParticipant.characterId !== request.actorCharacter.id) {
-    throw new Error("Damage attack actor sheet does not match encounter identity");
+  if (
+    actorParticipant.characterId !== undefined &&
+    actorParticipant.characterId !== request.actorCharacter.id
+  ) {
+    throw new Error(
+      "Damage attack actor sheet does not match encounter identity",
+    );
   }
 
   const power = request.actorCharacter.powers.find(
@@ -329,7 +334,12 @@ export function executeInanimateObjectDamageAttack(
       participantId: holderId,
     });
     holderDefenseClass = targetDefense.value;
-    if (!hasPositiveAdvantage(request.actorCharacter.advantages, IMPROVED_SMASH_ADVANTAGE_ID)) {
+    if (
+      !hasPositiveAdvantage(
+        request.actorCharacter.advantages,
+        IMPROVED_SMASH_ADVANTAGE_ID,
+      )
+    ) {
       attackPenalty = -5;
     }
   }

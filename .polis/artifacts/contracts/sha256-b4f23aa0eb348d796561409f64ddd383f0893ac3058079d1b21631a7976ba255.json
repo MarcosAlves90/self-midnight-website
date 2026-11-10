@@ -1,0 +1,165 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      "src/components/pages/status/attributes-grid/attribute-card.tsx",
+      "src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx",
+      "src/components/pages/status/skills/skill-card.tsx",
+      "src/components/pages/status/skills/skill-card.negative.test.tsx",
+      "src/lib/character-exchange/validate.ts",
+      "src/lib/character-exchange/parse.test.ts",
+      "src/modules/session-state/domain/ability-rank-snapshot.ts",
+      "src/modules/session-state/domain/ability-rank-snapshot.test.ts",
+      "docs/adr/0001-negative-skill-ranks.md"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx",
+      "src/components/pages/status/skills/skill-card.negative.test.tsx",
+      "src/lib/character-exchange/parse.test.ts",
+      "src/modules/session-state/domain/ability-rank-snapshot.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Let users edit, persist, import and use ability and skill values beyond official rule thresholds while communicating rule deviations without blocking valid edits.",
+    "requirements": [
+      {
+        "id": "REQ-ATTRIBUTE-EDIT",
+        "statement": "Ability base values outside -5..20 including -50 and 21 are accepted in the actual attribute editor without silent clamping; an accessible non-blocking warning explains the reference interval and warns below -5 that the ability is debilitated under the official rules."
+      },
+      {
+        "id": "REQ-SKILL-EDIT",
+        "statement": "Skill ranks and other modifiers can be edited beyond the existing -9999..9999 technical bound, including -10000 and 10000, without silent clamping; retain house-rule warnings for negative ranks and the existing PL+10 total modifier warning."
+      },
+      {
+        "id": "REQ-ROUNDTRIP",
+        "statement": "Character pack import preserves ability and skill values beyond former rule-based ranges while rejecting non-finite or unsafe numeric values and retaining unrelated field validation."
+      },
+      {
+        "id": "REQ-SESSION",
+        "statement": "Character ability snapshots and encounter session registration accept ability base values outside -5..20 while rejecting non-integer or unsafe ranks; existing debilitation projection below -5 remains active."
+      },
+      {
+        "id": "REQ-ADR",
+        "statement": "Update ADR 0001 to distinguish permissive house-rule editing from official ability limits and skill training and accurately cite printed handbook pages 107, 109, 113 and 25."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-ATTRIBUTE",
+        "statement": "Integration tests drive real AttributesGrid and AttributeCard to edit and retain -50 and 21 and check accessible reference-limit warning without blocking; original ordinary negative values remain editable.",
+        "requirements": ["REQ-ATTRIBUTE-EDIT"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SKILL",
+        "statement": "SkillCard tests exercise real component for negative and positive ranks beyond prior limits and verify correct existing house-rule and PL warnings.",
+        "requirements": ["REQ-SKILL-EDIT"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ROUNDTRIP",
+        "statement": "Character pack tests round-trip -50 and 21 ability ranks and -10000 and 10000 skill values and reject unsafe inputs without changing unrelated validation.",
+        "requirements": ["REQ-ROUNDTRIP"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SESSION",
+        "statement": "Snapshot tests exercise real snapshot and session projection for -50 and 21, reject unsafe values and verify debilitation for rank -50.",
+        "requirements": ["REQ-SESSION"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-ADR",
+        "statement": "ADR 0001 records out-of-range attributes and skills as house rule, non-blocking warnings, official debilitated implications and correct printed-page citations.",
+        "requirements": ["REQ-ADR"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SCOPE",
+        "statement": "Do not change global input defaults or fields unrelated to attributes and skills."
+      },
+      {
+        "id": "INV-TRAINING",
+        "statement": "Keep only-trained skill eligibility, skill cost behavior and existing power-level warnings unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBIDDEN-TRUNCATION",
+        "statement": "Never silently replace an entered valid out-of-rule ability or skill value with a rule threshold."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "INPUT-EXAMPLE",
+        "statement": "User enters ability rank -50 or 21, or skill rank -10000 or 10000."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUTPUT-EXAMPLE",
+        "statement": "The exact supported number remains persisted and warning information is accessible without preventing the edit."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-TECHNICAL",
+        "statement": "Reject values not representable as safe numbers rather than storing infinity, NaN or silently rounded unsafe integers."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "33448968e3ac70d9251703ee4900ba9b68d10949",
+    "base_tree": "2d252f57165c2f4d0c44e839ce2365ff0e5fc677",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "a85d6a41efa54c14f4b55f1ca51e73f7d10527e677abff36f04d4166691e8e56"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx src/components/pages/status/skills/skill-card.negative.test.tsx src/lib/character-exchange/parse.test.ts src/modules/session-state/domain/ability-rank-snapshot.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx src/components/pages/status/skills/skill-card.negative.test.tsx src/lib/character-exchange/parse.test.ts src/modules/session-state/domain/ability-rank-snapshot.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx src/components/pages/status/skills/skill-card.negative.test.tsx src/lib/character-exchange/parse.test.ts src/modules/session-state/domain/ability-rank-snapshot.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "inherit"
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["FAIL", "OUTSIDE_OFFICIAL_LIMITS"]
+  }
+}

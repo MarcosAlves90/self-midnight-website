@@ -33,22 +33,25 @@ describe("executeExtraEffortSave", () => {
   it.each([
     [20, "resisted"],
     [1, "failed"],
-  ] as const)("resolves a %s additional save without an action", (d20, outcome) => {
-    const session = sessionWithHero();
-    const before = structuredClone(session);
+  ] as const)(
+    "resolves a %s additional save without an action",
+    (d20, outcome) => {
+      const session = sessionWithHero();
+      const before = structuredClone(session);
 
-    const result = executeExtraEffortSave(session, request, () => d20);
+      const result = executeExtraEffortSave(session, request, () => d20);
 
-    expect(result.request).toBe(request);
-    expect(result.resolution.outcome).toBe(outcome);
-    expect(result.resolution.check.request.d20).toBe(d20);
-    expect(result.session.participants["hero-1"].extraEffort).toEqual({
-      usedTurnKey: "round-1:hero-1",
-      pendingFatigue: 1,
-    });
-    expect("encounter" in result).toBe(false);
-    expect(session).toEqual(before);
-  });
+      expect(result.request).toBe(request);
+      expect(result.resolution.outcome).toBe(outcome);
+      expect(result.resolution.check.request.d20).toBe(d20);
+      expect(result.session.participants["hero-1"].extraEffort).toEqual({
+        usedTurnKey: "round-1:hero-1",
+        pendingFatigue: 1,
+      });
+      expect("encounter" in result).toBe(false);
+      expect(session).toEqual(before);
+    },
+  );
 
   it("rejects a second save benefit in the same turn before rolling", () => {
     const first = executeExtraEffortSave(sessionWithHero(), request, () => 12);
@@ -93,11 +96,15 @@ describe("executeExtraEffortSave", () => {
     const before = structuredClone(session);
 
     expect(() =>
-      executeExtraEffortSave(session, {
-        ...request,
-        participantId: "missing",
-        savingThrow: { ...savingThrow, targetId: "missing" },
-      }, roller),
+      executeExtraEffortSave(
+        session,
+        {
+          ...request,
+          participantId: "missing",
+          savingThrow: { ...savingThrow, targetId: "missing" },
+        },
+        roller,
+      ),
     ).toThrow("participant must exist");
     expect(roller).not.toHaveBeenCalled();
     expect(session).toEqual(before);

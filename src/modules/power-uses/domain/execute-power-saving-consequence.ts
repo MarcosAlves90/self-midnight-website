@@ -6,9 +6,7 @@ import {
   type SavingThrowConsequenceResult,
   type SavingThrowConsequencesResult,
 } from "../../combat-consequences";
-import {
-  type PowerSavingThrowUseRequest,
-} from "./execute-power-saving-throw";
+import { type PowerSavingThrowUseRequest } from "./execute-power-saving-throw";
 import {
   executePowerSavingThrowWithSession,
   type PowerSavingThrowWithSessionResult,
@@ -42,7 +40,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -74,7 +74,10 @@ function validateConsequencesRequest(
     ["use", "consequences"],
     "power saving consequences request fields must be own properties",
   );
-  if (!Array.isArray(request.consequences) || request.consequences.length === 0) {
+  if (
+    !Array.isArray(request.consequences) ||
+    request.consequences.length === 0
+  ) {
     throw new Error("saving throw consequences must not be empty");
   }
 }

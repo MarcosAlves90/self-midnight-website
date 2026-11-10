@@ -519,10 +519,7 @@ describe("executePowerSplitWithAffliction", () => {
           modifiers: [splitModifier, concentrationAfflictionModifier],
         },
       }),
-      vi
-        .fn()
-        .mockReturnValueOnce(10)
-        .mockReturnValueOnce(20),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20),
     );
 
     expect(result.concentrationAfflictions).toEqual([]);
@@ -543,10 +540,7 @@ describe("executePowerSplitWithAffliction", () => {
           modifiers: [splitModifier, progressiveModifier],
         },
       }),
-      vi
-        .fn()
-        .mockReturnValueOnce(10)
-        .mockReturnValueOnce(20),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20),
     );
 
     expect(result.progressiveAfflictionSchedules).toEqual([]);

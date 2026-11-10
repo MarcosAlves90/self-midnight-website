@@ -1,0 +1,149 @@
+{
+  "schema_version": 6,
+  "kind": "defect",
+  "scope": {
+    "allowed_paths": [
+      "src/hooks/use-editable-value.ts",
+      "src/hooks/use-editable-value.integration.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": ["src/hooks/use-editable-value.integration.test.ts"]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Prevent silent truncation of unsafe JavaScript integers (beyond Number.MAX_SAFE_INTEGER) in useEditableValue; reject unsafe inputs on blur, keeping the previous valid value, while preserving acceptance of safe max/min and all legitimate limits.",
+    "requirements": [
+      {
+        "id": "REQ-UNSAFE-REJECT",
+        "statement": "When the user types a value whose integer representation exceeds Number.MAX_SAFE_INTEGER (9007199254740991) or falls below Number.MIN_SAFE_INTEGER (-9007199254740991), the hook must not emit a truncated or rounded value on blur; instead it must retain the previously valid value and restore inputValue to that value."
+      },
+      {
+        "id": "REQ-SAFE-PASS",
+        "statement": "Values that fit within safe integer range and fall within the configured MIN/MAX limits are still accepted, clamped (when outside custom limits), and emitted normally on blur."
+      },
+      {
+        "id": "REQ-LEGIT-LIMITS",
+        "statement": "Existing limit clamping behavior for values inside the safe integer range (e.g., -10 clamped to -5, or negative clamped to 0 with default limits) must remain unchanged."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-UNSAFE-HIGH",
+        "statement": "Typing 9007199254740992 (2^53, just above MAX_SAFE_INTEGER) then blur does NOT emit a truncated value; onChange is not called, value remains at the previous valid value, and inputValue is restored.",
+        "requirements": ["REQ-UNSAFE-REJECT"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UNSAFE-HIGH-PLUS1",
+        "statement": "Typing 9007199254740993 (MAX_SAFE_INTEGER + 2) then blur does NOT emit a truncated value; onChange is not called, value remains at the previous valid value, and inputValue is restored.",
+        "requirements": ["REQ-UNSAFE-REJECT"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SAFE-MAX",
+        "statement": "Typing Number.MAX_SAFE_INTEGER (9007199254740991) with no custom max limit still emits the value correctly on blur; safe boundary is accepted.",
+        "requirements": ["REQ-SAFE-PASS"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SAFE-MIN",
+        "statement": "Typing a negative value within safe integer range and within custom limits (e.g., -2 with MIN_VALUE -5) emits correctly; no regression in normal safe-path behavior.",
+        "requirements": ["REQ-SAFE-PASS", "REQ-LEGIT-LIMITS"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LEGIT-CLAMP",
+        "statement": "Typing -10 with MIN_VALUE -5 still clamps to -5 on blur; existing clamp behavior for in-range-but-outside-limit values is preserved.",
+        "requirements": ["REQ-LEGIT-LIMITS"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SCOPE",
+        "statement": "Do not change any file outside src/hooks/use-editable-value.ts and its integration test."
+      },
+      {
+        "id": "INV-CLAMP",
+        "statement": "Clamping logic for values within safe integer range remains identical."
+      },
+      {
+        "id": "INV-BEHAVIOR",
+        "statement": "Empty input, lone dash, and NaN handling remain unchanged."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBIDDEN-SILENT-TRUNCATE",
+        "statement": "Never silently emit a truncated or rounded value for an input that exceeds safe integer precision."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "INPUT-UNSAFE-HIGH",
+        "statement": "User types 9007199254740992 or 9007199254740993 into the editable field."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUTPUT-KEPT",
+        "statement": "Previous valid value is retained; onChange is not called; inputValue reverts to the previous value."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-UNSAFE",
+        "statement": "Unsafe integer inputs are treated the same as NaN: restore previous value, do not emit."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "62e723e1fb81cdc590725994472ac928abcb7021",
+    "base_tree": "6156f424288e3838e9402560c3b0d4e9f5713fe0",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "4189fa1cc85a17516bb962ecb7b2cee81c7a1ae408ec4c24676696990a586024"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/hooks/use-editable-value.integration.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 600,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/hooks/use-editable-value.integration.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 600,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/hooks/use-editable-value.integration.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 600,
+      "environment": {
+        "mode": "inherit"
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": ["UNSAFE_INTEGER_INPUT", "FAIL"]
+  }
+}

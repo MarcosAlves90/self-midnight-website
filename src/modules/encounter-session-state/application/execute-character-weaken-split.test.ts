@@ -233,10 +233,7 @@ describe("character Split Weaken encounter integration", () => {
     const actorBefore = structuredClone(actor);
     const targetOneBefore = structuredClone(targetOne);
     const targetTwoBefore = structuredClone(targetTwo);
-    const roll = vi
-      .fn()
-      .mockReturnValueOnce(10)
-      .mockReturnValueOnce(1);
+    const roll = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(1);
 
     const result = executeCharacterWeakenSplit(
       startedEncounter(),
@@ -288,7 +285,11 @@ describe("character Split Weaken encounter integration", () => {
 
   it("applies one Power Attack budget before splitting Weaken rank", () => {
     const state = withAid(withWeakenedAttackAbility(session()), "target-1");
-    const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1).mockReturnValueOnce(1);
+    const roll = vi
+      .fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1);
     const result = executeCharacterWeakenSplit(
       startedEncounter(),
       state,
@@ -301,12 +302,24 @@ describe("character Split Weaken encounter integration", () => {
       effectiveWeakenRank: 7,
       targetRanks: [3, 4],
       attacks: [
-        { targetId: "target-1", rank: 3, attackTotal: 23, resistance: { difficultyClass: 13 } },
-        { targetId: "target-2", rank: 4, attackTotal: 23, resistance: { difficultyClass: 14 } },
+        {
+          targetId: "target-1",
+          rank: 3,
+          attackTotal: 23,
+          resistance: { difficultyClass: 13 },
+        },
+        {
+          targetId: "target-2",
+          rank: 4,
+          attackTotal: 23,
+          resistance: { difficultyClass: 14 },
+        },
       ],
     });
     expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
-    expect(result.encounter.participants.actor?.powerAttackManeuver).toEqual({ penalty: 2 });
+    expect(result.encounter.participants.actor?.powerAttackManeuver).toEqual({
+      penalty: 2,
+    });
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(roll).toHaveBeenCalledTimes(3);
   });
@@ -325,7 +338,11 @@ describe("character Split Weaken encounter integration", () => {
     const targetTwo = character("target-2");
     targetOne.defenses!.esquiva = 1;
     targetTwo.defenses!.esquiva = 3;
-    const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1).mockReturnValueOnce(1);
+    const roll = vi
+      .fn()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1);
 
     const result = executeCharacterWeakenSplit(
       startedEncounter(),
@@ -339,8 +356,20 @@ describe("character Split Weaken encounter integration", () => {
     );
 
     expect(result.summary.attacks).toMatchObject([
-      { targetId: "target-1", rank: 2, outcome: "hit", lostPoints: 1, target: { traitId: "esquiva", weakenedPoints: 1 } },
-      { targetId: "target-2", rank: 3, outcome: "hit", lostPoints: 3, target: { traitId: "esquiva", weakenedPoints: 3 } },
+      {
+        targetId: "target-1",
+        rank: 2,
+        outcome: "hit",
+        lostPoints: 1,
+        target: { traitId: "esquiva", weakenedPoints: 1 },
+      },
+      {
+        targetId: "target-2",
+        rank: 3,
+        outcome: "hit",
+        lostPoints: 3,
+        target: { traitId: "esquiva", weakenedPoints: 3 },
+      },
     ]);
     expect(result.session.participants["target-1"]?.weakenedTraits).toEqual([
       expect.objectContaining({ traitId: "esquiva", points: 1, maximum: 2 }),
@@ -353,38 +382,45 @@ describe("character Split Weaken encounter integration", () => {
 
   it("rejects an unavailable Split Power Attack bonus before rolling or mutating", () => {
     const actor = character("actor", [splitWeakenPower()]);
-    actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];
+    actor.advantages = [
+      { id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
     const encounter = startedEncounter();
     const state = withWeakenedAttackAbility(session());
     const before = structuredClone({ encounter, state });
     const roll = vi.fn();
 
-    expect(() => executeCharacterWeakenSplit(
-      encounter,
-      state,
-      request({ actorCharacter: actor, powerAttackPenalty: 4, targetRanks: [2, 3] }),
-      roll,
-    )).toThrow(/Power Attack tradeoff exceeds the available limit/i);
+    expect(() =>
+      executeCharacterWeakenSplit(
+        encounter,
+        state,
+        request({
+          actorCharacter: actor,
+          powerAttackPenalty: 4,
+          targetRanks: [2, 3],
+        }),
+        roll,
+      ),
+    ).toThrow(/Power Attack tradeoff exceeds the available limit/i);
     expect(roll).not.toHaveBeenCalled();
     expect({ encounter, state }).toEqual(before);
   });
 
   it("rejects a Split allocation that does not total R+N before rolling", () => {
     const roll = vi.fn();
-    expect(() => executeCharacterWeakenSplit(
-      startedEncounter(),
-      session(),
-      request({ powerAttackPenalty: 2, targetRanks: [3, 3] }),
-      roll,
-    )).toThrow(/after Power Attack/i);
+    expect(() =>
+      executeCharacterWeakenSplit(
+        startedEncounter(),
+        session(),
+        request({ powerAttackPenalty: 2, targetRanks: [3, 3] }),
+        roll,
+      ),
+    ).toThrow(/after Power Attack/i);
     expect(roll).not.toHaveBeenCalled();
   });
 
   it("preserves automatic failure and continues with the next allocated parcel", () => {
-    const roll = vi
-      .fn()
-      .mockReturnValueOnce(20)
-      .mockReturnValueOnce(1);
+    const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1);
 
     const result = executeCharacterWeakenSplit(
       startedEncounter(),

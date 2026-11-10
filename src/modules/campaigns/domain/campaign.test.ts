@@ -88,12 +88,9 @@ describe("campaign membership", () => {
       ),
     ).toThrow(/administrador/i);
     expect(() =>
-      registerCampaignCharacter(
-        joined,
-        "member-user",
-        "owner-character",
-        ["member-character"],
-      ),
+      registerCampaignCharacter(joined, "member-user", "owner-character", [
+        "member-character",
+      ]),
     ).toThrow(/personagem|membro/i);
   });
 

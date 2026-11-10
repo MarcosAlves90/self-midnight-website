@@ -12,6 +12,7 @@ import {
   type CharacterSkillMasteryCheckOutcome,
   type CharacterSkillCheckOutcome,
 } from "@/modules/skill-resolution";
+import { checkedAdd, PrecisionOverflowError } from "@/lib/checked-arithmetic";
 import { rollDice } from "@/lib/dice-system";
 import {
   Dialog,
@@ -235,17 +236,23 @@ export function SkillCheckDialog({
     typeof skill.specialization === "string" &&
     skill.specialization.trim() !== "";
   const result = outcome ? presentSkillCheckOutcome(outcome) : undefined;
-  const projectedBonus = (() => {
+  const [projectedBonus, hasPrecisionOverflow] = (() => {
     try {
       const projectedSkill = isUntrainedExpertise
         ? { ...skill, onlyTrained: false }
         : skill;
-      return getCharacterSkillCheckModifiers({
+      const modifiers = getCharacterSkillCheckModifiers({
         skill: projectedSkill,
         attributes,
-      }).reduce((total, modifier) => total + modifier.value, 0);
-    } catch {
-      return null;
+      });
+      const total = modifiers.reduce((acc, m) => checkedAdd(acc, m.value), 0);
+      return [total, false] as const;
+    } catch (e) {
+      if (e instanceof PrecisionOverflowError) {
+        return [null, true] as const;
+      }
+      // Skill requires training or other validation error -> bonus not available
+      return [null, false] as const;
     }
   })();
 
@@ -254,6 +261,7 @@ export function SkillCheckDialog({
   const expertiseDifficulty = parseSkillCheckDifficulty(difficulty);
   const canRollCheck =
     canAttemptCheck &&
+    !hasPrecisionOverflow &&
     (!isUntrainedExpertise ||
       (expertiseTaskContext.trim() !== "" &&
         expertiseGmApproved &&
@@ -423,6 +431,15 @@ export function SkillCheckDialog({
         </DialogHeader>
 
         <div className="grid gap-4">
+          {hasPrecisionOverflow && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-md border border-destructive/60 bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              Valor indisponível: soma de modificadores excede precisão segura.
+            </div>
+          )}
           <div className="rounded-md border border-border/60 bg-muted/20 p-3 text-sm">
             <div className="flex items-center justify-between gap-3">
               <span className="text-muted-foreground">Bônus projetado</span>

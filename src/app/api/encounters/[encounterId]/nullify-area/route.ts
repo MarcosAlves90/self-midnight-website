@@ -346,10 +346,7 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  const actorId = getActiveEncounterParticipantIdForUser(
-    current.state,
-    userId,
-  );
+  const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterNullifyAreaHttpError(
       403,

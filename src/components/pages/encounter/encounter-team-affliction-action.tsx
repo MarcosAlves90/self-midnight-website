@@ -81,7 +81,8 @@ export function EncounterTeamAfflictionAction({
   const standardActions =
     actorParticipantId === null
       ? 0
-      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
+      : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
+        0);
   const canAttack =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 
@@ -93,7 +94,8 @@ export function EncounterTeamAfflictionAction({
       const next = await onLoadOptions();
       setOptions(next);
       setSelectedTargetId((current) =>
-        current && next.targets.some((target) => target.participantId === current)
+        current &&
+        next.targets.some((target) => target.participantId === current)
           ? current
           : next.targets.length === 1
             ? next.targets[0].participantId
@@ -228,9 +230,9 @@ export function EncounterTeamAfflictionAction({
           Team Attack · Aflição
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Escolha participantes que Adiaram, um ataque de Aflição por ficha e
-          um único membro principal. O motor calcula o bônus, a resistência e
-          o grau aplicado.
+          Escolha participantes que Adiaram, um ataque de Aflição por ficha e um
+          único membro principal. O motor calcula o bônus, a resistência e o
+          grau aplicado.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -286,7 +288,10 @@ export function EncounterTeamAfflictionAction({
               >
                 <option value="">Selecione um alvo</option>
                 {options.targets.map((target) => (
-                  <option key={target.participantId} value={target.participantId}>
+                  <option
+                    key={target.participantId}
+                    value={target.participantId}
+                  >
                     {target.label}
                   </option>
                 ))}
@@ -377,9 +382,8 @@ export function EncounterTeamAfflictionAction({
               {isExecuting ? "Resolvendo Team Attack…" : "Executar Team Attack"}
             </Button>
             <p className="text-xs text-muted-foreground">
-              Esta fatia aceita apenas Aflição instantânea padrão, corpo a
-              corpo ou à distância. Variantes avançadas permanecem
-              indisponíveis.
+              Esta fatia aceita apenas Aflição instantânea padrão, corpo a corpo
+              ou à distância. Variantes avançadas permanecem indisponíveis.
             </p>
           </div>
         )}

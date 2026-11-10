@@ -258,10 +258,9 @@ describe("character Simultaneous Nullify encounter integration", () => {
         precise: true,
       }),
     ]);
-    expect(options.targets[0]?.effects.map((effect) => effect.targetEffectId)).toEqual([
-      "barrier::protecao",
-      "speed::velocidade",
-    ]);
+    expect(
+      options.targets[0]?.effects.map((effect) => effect.targetEffectId),
+    ).toEqual(["barrier::protecao", "speed::velocidade"]);
   });
 
   it("performs one attack and independent oppositions for the complete server-derived effect set", () => {

@@ -9,7 +9,9 @@ describe("character Multiattack Weaken route", () => {
     expect(source).toContain("Number.isInteger(input.powerAttackPenalty)");
     expect(source).toContain("powerAttackPenalty: input.powerAttackPenalty");
     expect(source).toContain("hasPowerAttackAdvantage(character.advantages)");
-    expect(source).toContain("current.state.participants[actorId]?.powerAttackManeuver?.penalty");
+    expect(source).toContain(
+      "current.state.participants[actorId]?.powerAttackManeuver?.penalty",
+    );
     expect(source).toContain("cachedDirectRoller(checkRolls)");
     expect(source).not.toMatch(/effectRank\s*:/);
     expect(source).not.toMatch(/attackBonus\s*:/);
@@ -17,7 +19,9 @@ describe("character Multiattack Weaken route", () => {
   it("keeps authentication, explicit mode parsing, and transactional writes", () => {
     expect(source).toContain('request.headers.get("Authorization")');
     expect(source).toContain('header?.startsWith("Bearer ")');
-    expect(source).toContain('const requiredFields = ["mode", "powerId", "effectId", "targetIds"]');
+    expect(source).toContain(
+      'const requiredFields = ["mode", "powerId", "effectId", "targetIds"]',
+    );
     expect(source).toContain("requiredFields.some");
     expect(source).toContain("powerAttackPenalty");
     expect(source).toContain('mode: "multiattack"');
@@ -29,7 +33,9 @@ describe("character Multiattack Weaken route", () => {
     expect(source).toContain("executeCharacterWeakenMultiattack(");
     expect(source).toContain("targetCharacterSnapshots");
     expect(source).toContain("Object.fromEntries(");
-    expect(source).toContain("cachedSequenceRoller(checkRolls, targetIds.length * 2)");
+    expect(source).toContain(
+      "cachedSequenceRoller(checkRolls, targetIds.length * 2)",
+    );
     expect(source).toContain("listCharacterWeakenMultiattackOptions");
     expect(source).not.toMatch(/attackBonus\s*:/);
     expect(source).not.toMatch(/lostPoints\s*:/);

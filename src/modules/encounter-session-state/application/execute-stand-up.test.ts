@@ -4,10 +4,7 @@ import {
   createEncounterState,
   startEncounterStateWithInitiative,
 } from "@/modules/encounter-state";
-import {
-  applySessionEvent,
-  createSessionState,
-} from "@/modules/session-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { executeStandUp } from "./execute-stand-up";
 
 const participantId = "user-1:character-1";
@@ -28,7 +25,9 @@ function createEncounter({
     participant: {
       id: participantId,
       userId: "user-1",
-      ...(object ? { kind: "object" as const } : { characterId: "character-1" }),
+      ...(object
+        ? { kind: "object" as const }
+        : { characterId: "character-1" }),
       label: "Hero",
       initiative: 10,
       ...(profile ? { standUpProfile } : {}),
@@ -40,7 +39,9 @@ function createEncounter({
     : encounter;
 }
 
-function createSession(conditionIds: readonly string[] = ["caido", "prone", "fatigado"]) {
+function createSession(
+  conditionIds: readonly string[] = ["caido", "prone", "fatigado"],
+) {
   let session = applySessionEvent(createSessionState(), {
     type: "register-participant",
     participantId,

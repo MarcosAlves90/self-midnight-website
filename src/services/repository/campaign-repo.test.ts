@@ -65,9 +65,9 @@ describe("campaign vehicle funding projection", () => {
       contributionPoints: 4,
       groupAssetIds: ["vehicle-base", "vehicle-alternate"],
     });
-    expect(
-      calculateEquipmentPointBreakdown([], projected.assets).spent,
-    ).toBe(4);
+    expect(calculateEquipmentPointBreakdown([], projected.assets).spent).toBe(
+      4,
+    );
     expect(stripProjectedCampaignAssets(projected.assets)).toEqual([
       baseAsset,
       alternateAsset,
@@ -90,9 +90,9 @@ describe("campaign vehicle funding projection", () => {
         }),
       }),
     ]);
-    expect(
-      calculateEquipmentPointBreakdown([], projected.assets).spent,
-    ).toBe(7);
+    expect(calculateEquipmentPointBreakdown([], projected.assets).spent).toBe(
+      7,
+    );
     expect(stripProjectedCampaignAssets(projected.assets)).toEqual([]);
   });
 });

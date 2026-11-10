@@ -49,7 +49,12 @@ describe("saving throw consequences", () => {
   it.each([
     [
       { kind: "damage", amount: 3, source: "stun-1" },
-      { type: "record-damage", participantId: "hero-1", amount: 3, source: "stun-1" },
+      {
+        type: "record-damage",
+        participantId: "hero-1",
+        amount: 3,
+        source: "stun-1",
+      },
       "damage",
     ],
     [
@@ -57,19 +62,22 @@ describe("saving throw consequences", () => {
       { type: "record-fatigue", participantId: "hero-1", amount: 1 },
       "fatigue",
     ],
-  ] as const)("applies failed saving throw %s through session events", (consequence, event, track) => {
-    const state = createSessionState();
-    const result = applySavingThrowConsequence(
-      state,
-      resolveSavingThrowFor(10),
-      consequence,
-    );
+  ] as const)(
+    "applies failed saving throw %s through session events",
+    (consequence, event, track) => {
+      const state = createSessionState();
+      const result = applySavingThrowConsequence(
+        state,
+        resolveSavingThrowFor(10),
+        consequence,
+      );
 
-    expect(result).toMatchObject({ consequence, event, changed: true });
-    expect(result.state.participants["hero-1"][track]).toBe(
-      consequence.amount,
-    );
-  });
+      expect(result).toMatchObject({ consequence, event, changed: true });
+      expect(result.state.participants["hero-1"][track]).toBe(
+        consequence.amount,
+      );
+    },
+  );
 
   it("applies a failed saving throw condition to the requested target", () => {
     const result = applySavingThrowConsequence(
@@ -90,11 +98,10 @@ describe("saving throw consequences", () => {
     const otherTarget = { ...condition, participantId: "other-hero" };
 
     expect(() =>
-      applySavingThrowConsequence(
-        state,
-        resolveSavingThrowFor(10),
-        { kind: "condition", condition: otherTarget },
-      ),
+      applySavingThrowConsequence(state, resolveSavingThrowFor(10), {
+        kind: "condition",
+        condition: otherTarget,
+      }),
     ).toThrow("condition participant must match saving throw target");
     expect(state).toEqual(createSessionState());
   });
@@ -141,6 +148,8 @@ describe("saving throw consequences", () => {
 
     expect(state).toEqual(before);
     expect(result.state).not.toBe(state);
-    expect(result.state.participants["hero-1"].conditions[0]).not.toBe(condition);
+    expect(result.state.participants["hero-1"].conditions[0]).not.toBe(
+      condition,
+    );
   });
 });

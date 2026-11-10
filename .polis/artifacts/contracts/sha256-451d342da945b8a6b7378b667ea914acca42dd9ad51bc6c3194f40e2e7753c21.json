@@ -1,0 +1,271 @@
+{
+  "schema_version": 6,
+  "kind": "defect",
+  "scope": {
+    "allowed_paths": [
+      "src/hooks/use-editable-value.ts",
+      "src/hooks/use-editable-value.integration.test.ts",
+      "src/components/pages/status/attributes-grid/attribute-card.tsx",
+      "src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx",
+      "src/components/pages/status/skills/skill-card.tsx",
+      "src/components/pages/status/skills/skill-card.negative.test.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx",
+      "src/components/pages/status/advanced-status/advanced-status.tsx",
+      "src/components/pages/status/advantages/index.tsx",
+      "src/components/pages/status/advantages/advantage-list.tsx",
+      "src/components/pages/status/advantages/advantages.test.tsx",
+      "src/contexts/CharacterSheetContext.tsx",
+      "src/contexts/AttributesContext.tsx",
+      "src/contexts/SkillsContext.tsx",
+      "src/components/pages/status/attributes-grid/attributes-grid.tsx",
+      "src/components/pages/status/skills/index.tsx",
+      "src/lib/checked-arithmetic.ts",
+      "src/lib/checked-arithmetic.test.ts",
+      "src/contexts/character-sheet-precision.test.tsx",
+      "src/modules/character-build/domain/types.ts",
+      "src/modules/check-resolution/domain/resolve-check.ts",
+      "src/modules/check-resolution/domain/resolve-check.test.ts",
+      "src/modules/check-resolution/domain/types.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill.test.ts",
+      "src/modules/skill-resolution/domain/types.ts",
+      "src/modules/character-build/domain/economy.ts",
+      "src/modules/character-build/domain/economy.test.ts",
+      "src/modules/character-build/domain/validation.ts",
+      "src/modules/character-build/domain/validation.test.ts",
+      "src/lib/character-exchange/validate.ts",
+      "src/lib/character-exchange/parse.test.ts",
+      "src/lib/character-exchange/types.ts",
+      "src/lib/character/attributes.ts",
+      "src/services/repository/local-power-point-state.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/components/pages/status/advantages/advantages.test.tsx",
+      "src/lib/checked-arithmetic.test.ts",
+      "src/contexts/character-sheet-precision.test.tsx",
+      "src/hooks/use-editable-value.integration.test.ts",
+      "src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx",
+      "src/components/pages/status/skills/skill-card.negative.test.tsx",
+      "src/components/pages/status/skills/skill-check-dialog.test.tsx",
+      "src/modules/check-resolution/domain/resolve-check.test.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill.test.ts",
+      "src/modules/character-build/domain/economy.test.ts",
+      "src/modules/character-build/domain/validation.test.ts",
+      "src/lib/character-exchange/parse.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Ensure all trait/skill/base+bonus/modifiers summations are safe-integer-aware: reject or warn on overflow beyond Number.MAX_SAFE_INTEGER instead of silently losing precision; import must reject unsafe combinations without state mutation; legacy data remains readable and repairable.",
+    "requirements": [
+      {
+        "id": "REQ-SAFE-SUM-ATTRIBUTE-TOTAL",
+        "statement": "Attribute base plus bonus must not silently produce a numerically unsafe result, even if each operand is safe: reject a new unsafe edit without clamping or persisting, display an accessible precision error, and retain the previous valid value. Existing unsafe sheets remain readable and repairable."
+      },
+      {
+        "id": "REQ-SAFE-SUM-SKILL-TOTAL",
+        "statement": "Skill total bonus (attribute + ranks + others + condition modifiers) must not silently exceed Number.MAX_SAFE_INTEGER. The reducer in SkillCard and the projection in resolve-character-skill must validate the running sum and surface a warning when the accumulated total would overflow safe integer range."
+      },
+      {
+        "id": "REQ-SAFE-SUM-CHECK-RESOLUTION",
+        "statement": "Check resolution modifierTotal and total (d20 + modifierTotal) in resolve-check.ts must validate intermediate sums and final result against Number.MAX_SAFE_INTEGER. A modifierTotal or total that would exceed safe integer bounds must throw a validation error with a precise message, not return a rounded/lossy value."
+      },
+      {
+        "id": "REQ-SAFE-SUM-PP-ECONOMY",
+        "statement": "Power point calculations in economy.ts (attributes * 2, skills ceil(sum/2), advantages, powers) must each validate intermediate and final sums against Number.MAX_SAFE_INTEGER. Silent overflow in totalSpent, remaining, or category subtotals is forbidden."
+      },
+      {
+        "id": "REQ-IMPORT-REJECT-UNSAFE",
+        "statement": "Character pack import must reject any character whose attribute values, skill values (value + others), or computed totals (PP, skill bonus) would exceed Number.MAX_SAFE_INTEGER. Rejection must produce a validation error without mutating application state or persisting partial data. No clamp or silent truncation. Legacy sheets with such values remain loadable and editable with a visible warning."
+      },
+      {
+        "id": "REQ-LEGACY-READABLE",
+        "statement": "Existing character sheets with values that would now be considered precision-unsafe must remain loadable and editable. The application must not render zero, crash, or throw unhandled exceptions when displaying such legacy data. A non-blocking warning must indicate the precision concern. Legacy sheet correction (bringing values back into safe range) must be possible without data loss."
+      },
+      {
+        "id": "REQ-PRESERVE-HOUSE-RULE-RANGES",
+        "statement": "Preserve previously accepted house-rule ranges: attribute values down to -50 (debilitated) and skill ranks/modifiers from -10000 to 10000. Game-limit warnings (e.g., official -5..20 attribute range, PL+10 skill total) remain non-blocking. Fractional skill values previously accepted on import are preserved; no new integer-only constraint is imposed."
+      },
+      {
+        "id": "REQ-NO-UNHANDLED-API-BUDGET",
+        "statement": "API budget/exception paths must not throw unhandled exceptions. All precision validation errors must be caught and surfaced as structured validation results or accessible UI warnings."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-ATTRIBUTE-TOTAL-OVERFLOW",
+        "statement": "Integration test: AttributeCard with base=9007199254740991 and bonus=2 must not silently display 9007199254740992 as the exact total, and the unsafe new combination must not persist; user sees an accessible precision error.",
+        "requirements": ["REQ-SAFE-SUM-ATTRIBUTE-TOTAL"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SKILL-TOTAL-OVERFLOW",
+        "statement": "Integration test: SkillCard with attribute=9007199254740990, ranks=2, others=0 shows precision warning on total bonus. Reducer validates each accumulation step.",
+        "requirements": ["REQ-SAFE-SUM-SKILL-TOTAL"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHECK-RESOLUTION-OVERFLOW",
+        "statement": "Unit test: resolveCheck with modifiers summing to \u003e MAX_SAFE_INTEGER throws validation error with message indicating precision overflow, not a lossy result.",
+        "requirements": ["REQ-SAFE-SUM-CHECK-RESOLUTION"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-PP-ECONOMY-OVERFLOW",
+        "statement": "Unit test: calculatePowerPointBreakdown with attribute values that would make attributes*2 exceed MAX_SAFE_INTEGER throws or returns structured error; remaining never silently wraps.",
+        "requirements": [
+          "REQ-SAFE-SUM-PP-ECONOMY",
+          "REQ-NO-UNHANDLED-API-BUDGET"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-IMPORT-REJECTS-UNSAFE",
+        "statement": "Import test: character pack with attribute value 9007199254740991 (MAX_SAFE_INTEGER) and skill value + others combination that would exceed safe integer in PP or bonus calculation is rejected with validation error; no partial state change.",
+        "requirements": ["REQ-IMPORT-REJECT-UNSAFE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LEGACY-LOADS",
+        "statement": "Integration test: loading a persisted character with attribute value \u003e MAX_SAFE_INTEGER renders the sheet with a visible warning banner, does not crash, and allows editing to bring values back into safe range.",
+        "requirements": ["REQ-LEGACY-READABLE"],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-HOUSE-RULES-PRESERVED",
+        "statement": "Existing tests for attribute -50 and skill -10000/10000 continue to pass without new warnings beyond existing game-limit warnings.",
+        "requirements": ["REQ-PRESERVE-HOUSE-RULE-RANGES"],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-NO-SILENT-LOSS",
+        "statement": "No summation of two or more safe integers may produce a result that is not a safe integer without an explicit validation error or user-visible warning."
+      },
+      {
+        "id": "INV-NO-CRASH-ON-LEGACY",
+        "statement": "Application must not crash, render zero, or throw unhandled exceptions when displaying legacy data that exceeds safe integer bounds."
+      },
+      {
+        "id": "INV-GAME-WARNINGS-NONBLOCKING",
+        "statement": "Official rule limit warnings (attribute -5..20, PL+10 skill total, debilitated below -5) remain non-blocking and distinct from precision warnings. The -5..20 range is an application reference, not a book maximum."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBIDDEN-SILENT-ROUNDED-TOTAL",
+        "statement": "UI must never display a rounded/lossy total as exact: 9007199254740991 + 2 is 9007199254740993, not the rounded Number 9007199254740992."
+      },
+      {
+        "id": "FORBIDDEN-PARTIAL-IMPORT",
+        "statement": "Import validation must never mutate state or persist partial character data when rejecting an unsafe combination."
+      },
+      {
+        "id": "FORBIDDEN-UNHANDLED-THROW",
+        "statement": "No precision validation may throw an unhandled exception that reaches the API boundary or crashes the React tree."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "INPUT-EDGE-ATTRIBUTE-VALUE",
+        "statement": "User edits attribute value=9007199254740990 via AttributeCard."
+      },
+      {
+        "id": "INPUT-EDGE-SKILL-MODIFIERS",
+        "statement": "Character has attribute=9007199254740990, skill ranks=2, others=0, triggering skill total projection."
+      },
+      {
+        "id": "INPUT-EDGE-CHECK-MODIFIERS",
+        "statement": "Check request with many modifiers whose sum exceeds MAX_SAFE_INTEGER."
+      },
+      {
+        "id": "INPUT-EDGE-PP-ATTRIBUTES",
+        "statement": "Character with 8 attributes each at 562949953421312 (such that sum(attr*2) \u003e MAX_SAFE_INTEGER)."
+      },
+      {
+        "id": "INPUT-LEGACY-PACK",
+        "statement": "Imported character pack with attribute value previously saved as 9007199254740992."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUTPUT-PRECISION-WARNING",
+        "statement": "Accessible, non-blocking warning: 'Valor total excede precisão segura de inteiro (9.007.199.254.740.991). Resultado pode ser impreciso.' with aria-live region."
+      },
+      {
+        "id": "OUTPUT-IMPORT-ERROR",
+        "statement": "Validation error object: { path: 'characters[0].attributes.FOR', message: 'valor excede Number.MAX_SAFE_INTEGER; combinação insegura para precisão' }"
+      },
+      {
+        "id": "OUTPUT-SAFE-TOTAL",
+        "statement": "When all inputs and intermediate sums are within safe integer range, totals compute and display exactly with no warnings."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-PRECISION-LOSS",
+        "statement": "If a total would exceed MAX_SAFE_INTEGER, the operation must fail validation (throw in domain, warning in UI) rather than returning a lossy number."
+      },
+      {
+        "id": "FAIL-API-BUDGET",
+        "statement": "Any code path that could throw on precision validation must catch and convert to a structured error result; unhandled throws are test failures."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "2e0ed2389182b165fdb622b5b9ac4d688f9e2a0d",
+    "base_tree": "a5fbd40980fbaf67a356f38899a1bc33934e0793",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "64d9a96b62a62631157c347052a9cdaef18a95111eb36cef36384873a4321362"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/hooks/use-editable-value.integration.test.ts src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx src/components/pages/status/skills/skill-card.negative.test.tsx src/components/pages/status/skills/skill-check-dialog.test.tsx src/modules/check-resolution/domain/resolve-check.test.ts src/modules/skill-resolution/domain/resolve-character-skill.test.ts src/modules/character-build/domain/economy.test.ts src/modules/character-build/domain/validation.test.ts src/lib/character-exchange/parse.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/hooks/use-editable-value.integration.test.ts src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx src/components/pages/status/skills/skill-card.negative.test.tsx src/components/pages/status/skills/skill-check-dialog.test.tsx src/modules/check-resolution/domain/resolve-check.test.ts src/modules/skill-resolution/domain/resolve-character-skill.test.ts src/modules/character-build/domain/economy.test.ts src/modules/character-build/domain/validation.test.ts src/lib/character-exchange/parse.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/hooks/use-editable-value.integration.test.ts src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx src/components/pages/status/skills/skill-card.negative.test.tsx src/components/pages/status/skills/skill-check-dialog.test.tsx src/modules/check-resolution/domain/resolve-check.test.ts src/modules/skill-resolution/domain/resolve-character-skill.test.ts src/modules/character-build/domain/economy.test.ts src/modules/character-build/domain/validation.test.ts src/lib/character-exchange/parse.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "inherit"
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "FAIL",
+      "PRECISION_OVERFLOW",
+      "MAX_SAFE_INTEGER"
+    ]
+  }
+}

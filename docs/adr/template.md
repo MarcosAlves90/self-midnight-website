@@ -10,6 +10,7 @@ Use this template for Architecture Decision Records. ADRs are for **important ar
 - Decisions where alternatives were seriously evaluated and the rationale must be preserved
 
 Do **not** create ADRs for:
+
 - Implementation details covered by `.polis/contracts/`
 - Temporary spikes or experiments
 - Single-module internal refactors
@@ -21,28 +22,36 @@ Do **not** create ADRs for:
 # NNNN: Short Title
 
 ## Status
+
 Proposed | Accepted | Superseded by NNNN
 
 ## Context
+
 Brief problem statement. What forces are at play? What constraints exist?
 
 ## Decision
+
 What we decided. Be specific enough that a future reader can evaluate whether the decision still holds.
 
 ## Consequences
+
 ### Positive
+
 - Benefit 1
 - Benefit 2
 
 ### Negative / Trade-offs
+
 - Cost or limitation 1
 - Cost or limitation 2
 
 ## Alternatives Considered
+
 - **Alternative A** — rejected because...
 - **Alternative B** — rejected because...
 
 ## Related
+
 - ADR NNNN (if supersedes or relates)
 - `.polis/contracts/<contract-name>/` (if implementation follows a contract)
 ```

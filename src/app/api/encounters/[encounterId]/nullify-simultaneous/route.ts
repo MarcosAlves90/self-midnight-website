@@ -156,10 +156,7 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  const actorId = getActiveEncounterParticipantIdForUser(
-    current.state,
-    userId,
-  );
+  const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterNullifySimultaneousHttpError(
       403,
@@ -336,10 +333,7 @@ export async function GET(
         { status: cause.status },
       );
     }
-    console.error(
-      "[EncounterAPI] Simultaneous Nullify options failed",
-      cause,
-    );
+    console.error("[EncounterAPI] Simultaneous Nullify options failed", cause);
     return NextResponse.json(
       {
         message:

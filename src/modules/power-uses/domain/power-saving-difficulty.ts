@@ -11,9 +11,7 @@ export function getPowerSavingThrowDifficulty(
   label = "CD",
 ): CheckTarget & PowerSavingThrowDifficulty {
   if (!Number.isInteger(rank) || rank < 0) {
-    throw new Error(
-      "power saving throw rank must be a non-negative integer",
-    );
+    throw new Error("power saving throw rank must be a non-negative integer");
   }
   if (typeof label !== "string" || label.trim() === "") {
     throw new Error("power saving throw label must not be empty");

@@ -42,15 +42,12 @@ describe("reaction dispatch audit history", () => {
     ];
     const before = structuredClone(records);
 
-    const result = queryReactionDispatchAuditRecords(
-      [...records].reverse(),
-      {
-        eventId: "event-1",
-        fromRecordedAt: 1_000,
-        toRecordedAt: 2_000,
-        limit: 2,
-      },
-    );
+    const result = queryReactionDispatchAuditRecords([...records].reverse(), {
+      eventId: "event-1",
+      fromRecordedAt: 1_000,
+      toRecordedAt: 2_000,
+      limit: 2,
+    });
 
     expect(result.map(({ recordId }) => recordId)).toEqual([
       "record-a",
@@ -103,12 +100,16 @@ describe("reaction dispatch audit history", () => {
     ).toThrow("reaction dispatch audit query range is invalid");
     expect(() =>
       queryReactionDispatchAuditRecords([first], { limit: -1 }),
-    ).toThrow("reaction dispatch audit query limit must be a non-negative integer");
+    ).toThrow(
+      "reaction dispatch audit query limit must be a non-negative integer",
+    );
     expect(() =>
       planReactionDispatchAuditRetention([first], {
         now: 2_000,
         maxAgeMs: -1,
       }),
-    ).toThrow("reaction dispatch audit retention max age must be a non-negative finite number");
+    ).toThrow(
+      "reaction dispatch audit retention max age must be a non-negative finite number",
+    );
   });
 });

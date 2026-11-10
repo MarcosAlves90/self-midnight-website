@@ -49,7 +49,8 @@ interface CharacterState {
 
 function statusFor(cause: unknown): number {
   const message = cause instanceof Error ? cause.message : "";
-  if (message.includes("Somente") || message.includes("Apenas membros")) return 403;
+  if (message.includes("Somente") || message.includes("Apenas membros"))
+    return 403;
   if (message.includes("mudou") || message.includes("Atualize")) return 409;
   return 400;
 }
@@ -59,18 +60,24 @@ function vehicleAssetFromBody(value: unknown): string {
 }
 
 function parseShares(value: unknown) {
-  if (!Array.isArray(value)) throw new Error("Informe a divisão dos pontos de Equipment.");
+  if (!Array.isArray(value))
+    throw new Error("Informe a divisão dos pontos de Equipment.");
   return value.map((entry) => {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
       throw new Error("Uma contribuição de Equipment está inválida.");
     }
     const share = entry as Record<string, unknown>;
     if (typeof share.equipmentPoints !== "number") {
-      throw new Error("Cada contribuição deve informar pontos inteiros de Equipment.");
+      throw new Error(
+        "Cada contribuição deve informar pontos inteiros de Equipment.",
+      );
     }
     return {
       userId: requiredString(share.userId, "O membro contribuinte"),
-      characterId: requiredString(share.characterId, "O personagem contribuinte"),
+      characterId: requiredString(
+        share.characterId,
+        "O personagem contribuinte",
+      ),
       equipmentPoints: share.equipmentPoints,
     };
   });
@@ -131,7 +138,12 @@ function fundingForRecord(
       continue;
     }
     if (share.equipmentPoints > 0) {
-      add(share.userId, share.characterId, "contributor", share.equipmentPoints);
+      add(
+        share.userId,
+        share.characterId,
+        "contributor",
+        share.equipmentPoints,
+      );
     }
   }
   return byCharacter;
@@ -205,27 +217,37 @@ function baseAndGroupAssets(
   selectedAssetId: string,
 ) {
   const selected = assets.find((asset) => asset.id === selectedAssetId);
-  if (!selected || selected.kind !== "equipment" || selected.profile?.kind !== "vehicle") {
+  if (
+    !selected ||
+    selected.kind !== "equipment" ||
+    selected.profile?.kind !== "vehicle"
+  ) {
     throw new Error("O veículo precisa existir na ficha do proprietário.");
   }
   const group = getAlternateVehicleGroup(assets, selectedAssetId);
   if (
     !group &&
     (selected.alternateVehicle ||
-      assets.some((asset) => asset.alternateVehicle?.baseVehicleAssetId === selected.id))
+      assets.some(
+        (asset) => asset.alternateVehicle?.baseVehicleAssetId === selected.id,
+      ))
   ) {
     throw new Error("O grupo de veículos alternativos está inválido.");
   }
   const base = group?.baseVehicle ?? selected;
   const vehicles = group?.vehicles ?? [selected];
   if (base.alternateVehicle) {
-    throw new Error("Um grupo de veículos alternativos precisa começar pelo veículo-base.");
+    throw new Error(
+      "Um grupo de veículos alternativos precisa começar pelo veículo-base.",
+    );
   }
   const alternateCosts = vehicles
     .filter((asset) => asset.id !== base.id)
     .map((asset) => {
       if (!asset.alternateVehicle) {
-        throw new Error("O grupo contém um veículo alternativo sem custo normal registrado.");
+        throw new Error(
+          "O grupo contém um veículo alternativo sem custo normal registrado.",
+        );
       }
       return asset.alternateVehicle.fullPointCost;
     });
@@ -242,7 +264,10 @@ function baseAndGroupAssets(
 export async function POST(request: Request, context: RouteContext) {
   const actor = await verifyCampaignRequest(request);
   if (!actor) {
-    return NextResponse.json({ message: "Autenticação necessária." }, { status: 401 });
+    return NextResponse.json(
+      { message: "Autenticação necessária." },
+      { status: 401 },
+    );
   }
   const { campaignId } = await context.params;
   try {
@@ -252,7 +277,10 @@ export async function POST(request: Request, context: RouteContext) {
     const campaignRef = db.collection("campaigns").doc(campaignId);
 
     if (type === "register") {
-      const characterId = requiredString(body.characterId, "O personagem proprietário");
+      const characterId = requiredString(
+        body.characterId,
+        "O personagem proprietário",
+      );
       const assetId = vehicleAssetFromBody(body.assetId);
       const characterRef = db
         .collection("users")
@@ -264,18 +292,28 @@ export async function POST(request: Request, context: RouteContext) {
           transaction.get(campaignRef),
           transaction.get(characterRef),
         ]);
-        if (!currentCampaignSnapshot.exists) throw new Error("Campanha não encontrada.");
-        if (!characterSnapshot.exists || characterSnapshot.data()?.userId !== actor.uid) {
-          throw new Error("O personagem proprietário não pertence ao usuário autenticado.");
+        if (!currentCampaignSnapshot.exists)
+          throw new Error("Campanha não encontrada.");
+        if (
+          !characterSnapshot.exists ||
+          characterSnapshot.data()?.userId !== actor.uid
+        ) {
+          throw new Error(
+            "O personagem proprietário não pertence ao usuário autenticado.",
+          );
         }
         const currentCampaign = campaignFromDocument(
           currentCampaignSnapshot.id,
           currentCampaignSnapshot.data()!,
         );
         requireCampaignMember(currentCampaign, actor.uid);
-        const member = currentCampaign.members.find((entry) => entry.userId === actor.uid);
+        const member = currentCampaign.members.find(
+          (entry) => entry.userId === actor.uid,
+        );
         if (!member?.characterIds.includes(characterId)) {
-          throw new Error("Vincule o personagem à campanha antes de registrar seus veículos.");
+          throw new Error(
+            "Vincule o personagem à campanha antes de registrar seus veículos.",
+          );
         }
         const character = mapFirestoreToCharacter(
           characterSnapshot.id,
@@ -297,20 +335,27 @@ export async function POST(request: Request, context: RouteContext) {
         });
         const nextCampaign = {
           ...currentCampaign,
-          vehicleAssetIds: [...new Set([...currentCampaign.vehicleAssetIds, record.assetId])],
+          vehicleAssetIds: [
+            ...new Set([...currentCampaign.vehicleAssetIds, record.assetId]),
+          ],
           version: currentCampaign.version + 1,
           updatedAt: new Date(),
         };
         transaction.create(registryRef, record);
         transaction.set(campaignRef, campaignDocument(nextCampaign));
         const currentFunding = fundingEntries(characterSnapshot.data()!);
-        const nextFunding = fundingForRecord(record, record.costShares, group.base.name).get(
-          `${actor.uid}/${characterId}`,
-        ) ?? [];
+        const nextFunding =
+          fundingForRecord(record, record.costShares, group.base.name).get(
+            `${actor.uid}/${characterId}`,
+          ) ?? [];
         transaction.update(characterRef, {
           campaignVehicleFunding: [
             ...currentFunding.filter(
-              (entry) => !(entry.campaignId === campaignId && entry.vehicleAssetId === record.assetId),
+              (entry) =>
+                !(
+                  entry.campaignId === campaignId &&
+                  entry.vehicleAssetId === record.assetId
+                ),
             ),
             ...nextFunding,
           ],
@@ -322,8 +367,12 @@ export async function POST(request: Request, context: RouteContext) {
       const assetId = vehicleAssetFromBody(body.assetId);
       const recordRef = db.collection("vehicleRegistry").doc(assetId);
       const preliminaryCampaign = await campaignRef.get();
-      if (!preliminaryCampaign.exists) throw new Error("Campanha não encontrada.");
-      const preliminary = campaignFromDocument(preliminaryCampaign.id, preliminaryCampaign.data()!);
+      if (!preliminaryCampaign.exists)
+        throw new Error("Campanha não encontrada.");
+      const preliminary = campaignFromDocument(
+        preliminaryCampaign.id,
+        preliminaryCampaign.data()!,
+      );
       requireCampaignMember(preliminary, actor.uid);
 
       await db.runTransaction(async (transaction) => {
@@ -331,9 +380,14 @@ export async function POST(request: Request, context: RouteContext) {
           transaction.get(campaignRef),
           transaction.get(recordRef),
         ]);
-        if (!campaignSnapshot.exists) throw new Error("Campanha não encontrada.");
-        if (!recordSnapshot.exists) throw new Error("O veículo não está registrado nesta campanha.");
-        const campaign = campaignFromDocument(campaignSnapshot.id, campaignSnapshot.data()!);
+        if (!campaignSnapshot.exists)
+          throw new Error("Campanha não encontrada.");
+        if (!recordSnapshot.exists)
+          throw new Error("O veículo não está registrado nesta campanha.");
+        const campaign = campaignFromDocument(
+          campaignSnapshot.id,
+          campaignSnapshot.data()!,
+        );
         const record = vehicleFromDocument(recordSnapshot.data()!);
         requireCampaignMember(campaign, actor.uid);
         if (record.campaignId !== campaignId) {
@@ -350,15 +404,23 @@ export async function POST(request: Request, context: RouteContext) {
         switch (type) {
           case "lend": {
             if (requiredVersion(body.expectedVersion) !== record.version) {
-              throw new Error("O veículo mudou; atualize antes de emprestá-lo.");
+              throw new Error(
+                "O veículo mudou; atualize antes de emprestá-lo.",
+              );
             }
             nextRecord = lendCampaignVehicle(
               record,
               campaign,
               actor.uid,
               {
-                userId: requiredString(body.custodianUserId, "O membro custodiante"),
-                characterId: requiredString(body.custodianCharacterId, "O personagem custodiante"),
+                userId: requiredString(
+                  body.custodianUserId,
+                  "O membro custodiante",
+                ),
+                characterId: requiredString(
+                  body.custodianCharacterId,
+                  "O personagem custodiante",
+                ),
               },
               now,
             );
@@ -368,32 +430,50 @@ export async function POST(request: Request, context: RouteContext) {
             if (requiredVersion(body.expectedVersion) !== record.version) {
               throw new Error("O veículo mudou; atualize antes de devolvê-lo.");
             }
-            nextRecord = returnCampaignVehicle(record, campaign, actor.uid, now);
+            nextRecord = returnCampaignVehicle(
+              record,
+              campaign,
+              actor.uid,
+              now,
+            );
             break;
           case "cost-shares": {
             const expectedVersion = requiredVersion(body.expectedVersion);
             const shares = parseShares(body.shares);
             if (expectedVersion !== record.version) {
-              throw new Error("O veículo mudou; atualize antes de salvar a divisão.");
+              throw new Error(
+                "O veículo mudou; atualize antes de salvar a divisão.",
+              );
             }
             const valid = validateVehicleCostShares(
               shares,
               record.equipmentCost,
               campaign.members.map((member) => member.userId),
             );
-            if (!valid.valid) throw new Error(valid.reason ?? "Divisão de Equipment inválida.");
+            if (!valid.valid)
+              throw new Error(valid.reason ?? "Divisão de Equipment inválida.");
             const keys = [
-              { userId: record.owner.userId, characterId: record.owner.characterId },
+              {
+                userId: record.owner.userId,
+                characterId: record.owner.characterId,
+              },
               ...record.costShares,
               ...shares,
             ];
             const refs = characterReferences(db, keys);
             const states = await loadCharacterStates(transaction, refs);
-            const ownerState = states.get(`${record.owner.userId}/${record.owner.characterId}`);
-            const ownerAsset = (Array.isArray(ownerState?.data.assets)
-              ? ownerState.data.assets as CharacterAsset[]
-              : []).find((asset) => asset.id === record.assetId);
-            if (!ownerAsset) throw new Error("O veículo não existe mais na ficha proprietária.");
+            const ownerState = states.get(
+              `${record.owner.userId}/${record.owner.characterId}`,
+            );
+            const ownerAsset = (
+              Array.isArray(ownerState?.data.assets)
+                ? (ownerState.data.assets as CharacterAsset[])
+                : []
+            ).find((asset) => asset.id === record.assetId);
+            if (!ownerAsset)
+              throw new Error(
+                "O veículo não existe mais na ficha proprietária.",
+              );
             nextRecord = setCampaignVehicleCostShares(
               record,
               campaign,
@@ -402,20 +482,34 @@ export async function POST(request: Request, context: RouteContext) {
               expectedVersion,
               now,
             );
-            writeFundingUpdates(transaction, states, nextRecord, shares, ownerAsset.name);
+            writeFundingUpdates(
+              transaction,
+              states,
+              nextRecord,
+              shares,
+              ownerAsset.name,
+            );
             break;
           }
           case "offer-transfer": {
             if (requiredVersion(body.expectedVersion) !== record.version) {
-              throw new Error("O veículo mudou; atualize antes de transferi-lo.");
+              throw new Error(
+                "O veículo mudou; atualize antes de transferi-lo.",
+              );
             }
             nextRecord = createVehicleTransferOffer(
               record,
               campaign,
               actor.uid,
               {
-                userId: requiredString(body.recipientUserId, "O novo proprietário"),
-                characterId: requiredString(body.recipientCharacterId, "A ficha destinatária"),
+                userId: requiredString(
+                  body.recipientUserId,
+                  "O novo proprietário",
+                ),
+                characterId: requiredString(
+                  body.recipientCharacterId,
+                  "A ficha destinatária",
+                ),
               },
               randomUUID(),
               new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
@@ -426,37 +520,70 @@ export async function POST(request: Request, context: RouteContext) {
           case "accept-transfer": {
             const expectedVersion = requiredVersion(body.expectedVersion);
             if (expectedVersion !== record.version) {
-              throw new Error("O veículo mudou; atualize antes de aceitar a transferência.");
+              throw new Error(
+                "O veículo mudou; atualize antes de aceitar a transferência.",
+              );
             }
             const offer = record.transferOffer;
-            if (!offer) throw new Error("Não existe transferência aguardando aceite.");
+            if (!offer)
+              throw new Error("Não existe transferência aguardando aceite.");
             const refs = characterReferences(db, [
-              { userId: record.owner.userId, characterId: record.owner.characterId },
-              { userId: offer.recipientUserId, characterId: offer.recipientCharacterId },
+              {
+                userId: record.owner.userId,
+                characterId: record.owner.characterId,
+              },
+              {
+                userId: offer.recipientUserId,
+                characterId: offer.recipientCharacterId,
+              },
               ...record.costShares,
             ]);
             const states = await loadCharacterStates(transaction, refs);
-            const source = states.get(`${record.owner.userId}/${record.owner.characterId}`);
-            const destination = states.get(`${offer.recipientUserId}/${offer.recipientCharacterId}`);
+            const source = states.get(
+              `${record.owner.userId}/${record.owner.characterId}`,
+            );
+            const destination = states.get(
+              `${offer.recipientUserId}/${offer.recipientCharacterId}`,
+            );
             if (!source || !destination) {
-              throw new Error("As fichas da transferência não puderam ser resolvidas.");
+              throw new Error(
+                "As fichas da transferência não puderam ser resolvidas.",
+              );
             }
             const sourceAssets = Array.isArray(source.data.assets)
-              ? source.data.assets as CharacterAsset[]
+              ? (source.data.assets as CharacterAsset[])
               : [];
             const destinationAssets = Array.isArray(destination.data.assets)
-              ? destination.data.assets as CharacterAsset[]
+              ? (destination.data.assets as CharacterAsset[])
               : [];
-            const movingAssets = sourceAssets.filter((asset) => record.groupAssetIds.includes(asset.id));
+            const movingAssets = sourceAssets.filter((asset) =>
+              record.groupAssetIds.includes(asset.id),
+            );
             if (movingAssets.length !== record.groupAssetIds.length) {
-              throw new Error("O grupo do veículo mudou; atualize a campanha antes de transferi-lo.");
+              throw new Error(
+                "O grupo do veículo mudou; atualize a campanha antes de transferi-lo.",
+              );
             }
-            if (destinationAssets.some((asset) => record.groupAssetIds.includes(asset.id))) {
-              throw new Error("A ficha destinatária já contém um veículo com o mesmo identificador.");
+            if (
+              destinationAssets.some((asset) =>
+                record.groupAssetIds.includes(asset.id),
+              )
+            ) {
+              throw new Error(
+                "A ficha destinatária já contém um veículo com o mesmo identificador.",
+              );
             }
-            nextRecord = acceptVehicleTransfer(record, campaign, actor.uid, expectedVersion, now);
+            nextRecord = acceptVehicleTransfer(
+              record,
+              campaign,
+              actor.uid,
+              expectedVersion,
+              now,
+            );
             transaction.update(source.reference, {
-              assets: sourceAssets.filter((asset) => !record.groupAssetIds.includes(asset.id)),
+              assets: sourceAssets.filter(
+                (asset) => !record.groupAssetIds.includes(asset.id),
+              ),
               version: Number(source.data.version ?? 0) + 1,
               updatedAt: now,
             });
@@ -470,34 +597,60 @@ export async function POST(request: Request, context: RouteContext) {
               states,
               nextRecord,
               nextRecord.costShares,
-              movingAssets.find((asset) => asset.id === record.assetId)?.name ?? record.assetId,
+              movingAssets.find((asset) => asset.id === record.assetId)?.name ??
+                record.assetId,
             );
             break;
           }
           case "unregister": {
             if (requiredVersion(body.expectedVersion) !== record.version) {
-              throw new Error("O veículo mudou; atualize antes de removê-lo da campanha.");
+              throw new Error(
+                "O veículo mudou; atualize antes de removê-lo da campanha.",
+              );
             }
             if (record.owner.userId !== actor.uid) {
-              throw new Error("Somente o proprietário pode remover este veículo do registro.");
+              throw new Error(
+                "Somente o proprietário pode remover este veículo do registro.",
+              );
             }
             if (record.custody.kind === "member") {
-              throw new Error("Devolva o veículo antes de removê-lo da campanha.");
+              throw new Error(
+                "Devolva o veículo antes de removê-lo da campanha.",
+              );
             }
             const refs = characterReferences(db, [
-              { userId: record.owner.userId, characterId: record.owner.characterId },
+              {
+                userId: record.owner.userId,
+                characterId: record.owner.characterId,
+              },
               ...record.costShares,
             ]);
             const states = await loadCharacterStates(transaction, refs);
-            const ownerState = states.get(`${record.owner.userId}/${record.owner.characterId}`);
-            const ownerAsset = (Array.isArray(ownerState?.data.assets)
-              ? ownerState.data.assets as CharacterAsset[]
-              : []).find((asset) => asset.id === record.assetId);
-            if (!ownerAsset) throw new Error("O veículo não existe mais na ficha proprietária.");
-            writeFundingUpdates(transaction, states, record, [], ownerAsset.name, true);
+            const ownerState = states.get(
+              `${record.owner.userId}/${record.owner.characterId}`,
+            );
+            const ownerAsset = (
+              Array.isArray(ownerState?.data.assets)
+                ? (ownerState.data.assets as CharacterAsset[])
+                : []
+            ).find((asset) => asset.id === record.assetId);
+            if (!ownerAsset)
+              throw new Error(
+                "O veículo não existe mais na ficha proprietária.",
+              );
+            writeFundingUpdates(
+              transaction,
+              states,
+              record,
+              [],
+              ownerAsset.name,
+              true,
+            );
             nextCampaign = {
               ...nextCampaign,
-              vehicleAssetIds: campaign.vehicleAssetIds.filter((id) => id !== record.assetId),
+              vehicleAssetIds: campaign.vehicleAssetIds.filter(
+                (id) => id !== record.assetId,
+              ),
             };
             transaction.delete(recordRef);
             break;
@@ -513,7 +666,10 @@ export async function POST(request: Request, context: RouteContext) {
 
     const campaignSnapshot = await campaignRef.get();
     if (!campaignSnapshot.exists) throw new Error("Campanha não encontrada.");
-    const campaign = campaignFromDocument(campaignSnapshot.id, campaignSnapshot.data()!);
+    const campaign = campaignFromDocument(
+      campaignSnapshot.id,
+      campaignSnapshot.data()!,
+    );
     const detail = await loadCampaignDetail(db, campaign);
     return NextResponse.json({
       campaign: publicCampaign(detail.campaign),
@@ -522,7 +678,10 @@ export async function POST(request: Request, context: RouteContext) {
   } catch (cause) {
     const status = statusFor(cause);
     return NextResponse.json(
-      { message: cause instanceof Error ? cause.message : "Solicitação inválida." },
+      {
+        message:
+          cause instanceof Error ? cause.message : "Solicitação inválida.",
+      },
       { status },
     );
   }

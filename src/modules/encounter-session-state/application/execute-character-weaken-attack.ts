@@ -1,10 +1,16 @@
 import type { CharacterDocument } from "@/lib/types/character";
-import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "@/modules/advantages";
+import {
+  hasPowerAttackAdvantage,
+  resolvePowerAttackTradeoff,
+} from "@/modules/advantages";
 import {
   createCharacterDefenseTarget,
   type SavingThrowKind,
 } from "@/modules/combat-resolution";
-import { declarePowerAttackManeuver, type EncounterState } from "@/modules/encounter-state";
+import {
+  declarePowerAttackManeuver,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import {
   countModifierApplications,
   getPowerEffectProfile,
@@ -18,7 +24,12 @@ import {
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
 import { getWeakenDefenseTargetInvestment } from "@/modules/character-defense/domain/project-character-defenses";
 import type { D20Roller } from "@/modules/check-resolution";
-import { applySessionEvent, collectSessionAttackModifiers, collectTemporaryModifiers, type SessionState } from "@/modules/session-state";
+import {
+  applySessionEvent,
+  collectSessionAttackModifiers,
+  collectTemporaryModifiers,
+  type SessionState,
+} from "@/modules/session-state";
 
 const ACCURATE_MODIFIER_ID = "acurado";
 const UNSUPPORTED_WEAKEN_MODIFIER_IDS = [
@@ -266,42 +277,72 @@ export function executeCharacterWeakenAttack(
     participantId: targetId,
   });
 
-  const activePowerAttackPenalty = encounter.participants[actorId]?.powerAttackManeuver?.penalty;
-  if (activePowerAttackPenalty !== undefined &&
-      (!Number.isInteger(activePowerAttackPenalty) || activePowerAttackPenalty < 1 || activePowerAttackPenalty > 5)) {
+  const activePowerAttackPenalty =
+    encounter.participants[actorId]?.powerAttackManeuver?.penalty;
+  if (
+    activePowerAttackPenalty !== undefined &&
+    (!Number.isInteger(activePowerAttackPenalty) ||
+      activePowerAttackPenalty < 1 ||
+      activePowerAttackPenalty > 5)
+  ) {
     throw new Error("Power Attack maneuver penalty is invalid");
   }
-  if (activePowerAttackPenalty !== undefined && request.powerAttackPenalty !== undefined &&
-      request.powerAttackPenalty !== activePowerAttackPenalty) {
+  if (
+    activePowerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== undefined &&
+    request.powerAttackPenalty !== activePowerAttackPenalty
+  ) {
     throw new Error("Power Attack cannot be changed before the next turn");
   }
   // Eligibility uses the same modifiers the engine adds to the roll. Do not
   // consume or inject them here: the engine owns their actual application.
   const sessionAttackModifiers = collectSessionAttackModifiers(session, {
-    attackerId: actorId, targetId, range: isClose ? "close" : "ranged",
+    attackerId: actorId,
+    targetId,
+    range: isClose ? "close" : "ranged",
     ...(isClose ? { checkTrait: "fighting" as const } : {}),
   });
-  const aidAttackModifiers = collectTemporaryModifiers(session, actorId, "ataque", "aid", [targetId]);
+  const aidAttackModifiers = collectTemporaryModifiers(
+    session,
+    actorId,
+    "ataque",
+    "aid",
+    [targetId],
+  );
   const tradeoff = resolvePowerAttackTradeoff({
-    attackBonus: [...attackModifiers, ...sessionAttackModifiers, ...aidAttackModifiers]
-      .reduce((total, modifier) => total + modifier.value, 0),
+    attackBonus: [
+      ...attackModifiers,
+      ...sessionAttackModifiers,
+      ...aidAttackModifiers,
+    ].reduce((total, modifier) => total + modifier.value, 0),
     effectRank: profile.rank,
     hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
-    selectedPenalty: activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+    selectedPenalty:
+      activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
   });
-  const attackEncounter = activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
-    ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
-    : encounter;
-  const effectivePower: Power = tradeoff.attackPenalty === 0 ? power : {
-    ...power,
-    rank: Math.max(power.rank, tradeoff.effectRank),
-    effectOptions: {
-      ...(power.effectOptions ?? {}),
-      [effectId]: { ...(power.effectOptions?.[effectId] ?? {}), rank: tradeoff.effectRank },
-    },
-  };
+  const attackEncounter =
+    activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      : encounter;
+  const effectivePower: Power =
+    tradeoff.attackPenalty === 0
+      ? power
+      : {
+          ...power,
+          rank: Math.max(power.rank, tradeoff.effectRank),
+          effectOptions: {
+            ...(power.effectOptions ?? {}),
+            [effectId]: {
+              ...(power.effectOptions?.[effectId] ?? {}),
+              rank: tradeoff.effectRank,
+            },
+          },
+        };
   if (tradeoff.attackPenalty > 0) {
-    attackModifiers.push({ label: "Ataque Poderoso", value: -tradeoff.attackPenalty });
+    attackModifiers.push({
+      label: "Ataque Poderoso",
+      value: -tradeoff.attackPenalty,
+    });
   }
 
   const engine = executePowerAttackWithWeakenOutcome(
@@ -320,7 +361,9 @@ export function executeCharacterWeakenAttack(
       traitId: targetTrait,
       resistanceModifiers: [],
       targetCharacter: request.targetCharacter,
-      ...(tradeoff.attackPenalty > 0 ? { effectRank: tradeoff.effectRank } : {}),
+      ...(tradeoff.attackPenalty > 0
+        ? { effectRank: tradeoff.effectRank }
+        : {}),
     },
     rollD20,
   );

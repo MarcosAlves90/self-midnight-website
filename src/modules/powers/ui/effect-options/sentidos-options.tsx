@@ -39,4 +39,3 @@ export const SentidosOptions: FC<SentidosOptionsProps> = ({
     />
   );
 };
-

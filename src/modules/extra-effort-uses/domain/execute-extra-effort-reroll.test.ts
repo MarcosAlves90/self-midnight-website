@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { resolveCheck } from "../../check-resolution";
-import {
-  applySessionEvent,
-  createSessionState,
-} from "../../session-state";
+import { applySessionEvent, createSessionState } from "../../session-state";
 import { executeExtraEffortReroll } from "./execute-extra-effort-reroll";
 import type { SessionState } from "../../session-state";
 import type { ExtraEffortRerollRequest } from "./types";
@@ -69,10 +66,14 @@ describe("executeExtraEffortReroll", () => {
     const before = structuredClone(first.session);
 
     expect(() =>
-      executeExtraEffortReroll(first.session, {
-        ...request,
-        previous: first.reroll.result,
-      }, roller),
+      executeExtraEffortReroll(
+        first.session,
+        {
+          ...request,
+          previous: first.reroll.result,
+        },
+        roller,
+      ),
     ).toThrow("extra effort already used this turn");
     expect(roller).not.toHaveBeenCalled();
     expect(first.session).toEqual(before);

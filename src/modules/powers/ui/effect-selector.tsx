@@ -3,19 +3,19 @@
 import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { Effect, EffectCategory } from "./types";
 import { EFFECTS } from "@/lib/powers";
-import { 
-  Search, 
-  X, 
-  Plus, 
-  Shield, 
-  Zap, 
-  Eye, 
-  Move, 
-  Crosshair, 
-  Layers, 
+import {
+  Search,
+  X,
+  Plus,
+  Shield,
+  Zap,
+  Eye,
+  Move,
+  Crosshair,
+  Layers,
   Sparkles,
   Info,
-  SlidersHorizontal
+  SlidersHorizontal,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -42,14 +42,42 @@ const CATEGORY_ICONS: Record<SelectorCategory, LucideIcon> = {
   geral: Sparkles,
 };
 
-const EFFECT_CATEGORIES: { id: SelectorCategory; label: string; description: string }[] = [
+const EFFECT_CATEGORIES: {
+  id: SelectorCategory;
+  label: string;
+  description: string;
+}[] = [
   { id: "todos", label: "Todos", description: "Todos os efeitos disponíveis" },
-  { id: "ataque", label: "Ataque", description: "Efeitos focados em causar dano ou prejudicar" },
-  { id: "controle", label: "Controle", description: "Efeitos que manipulam o ambiente ou inimigos" },
-  { id: "defesa", label: "Defesa", description: "Efeitos para proteção e resistência" },
-  { id: "movimento", label: "Movimento", description: "Efeitos de deslocamento e mobilidade" },
-  { id: "sensorial", label: "Sensorial", description: "Efeitos relacionados a percepção e sentidos" },
-  { id: "geral", label: "Geral", description: "Efeitos utilitários e diversos" },
+  {
+    id: "ataque",
+    label: "Ataque",
+    description: "Efeitos focados em causar dano ou prejudicar",
+  },
+  {
+    id: "controle",
+    label: "Controle",
+    description: "Efeitos que manipulam o ambiente ou inimigos",
+  },
+  {
+    id: "defesa",
+    label: "Defesa",
+    description: "Efeitos para proteção e resistência",
+  },
+  {
+    id: "movimento",
+    label: "Movimento",
+    description: "Efeitos de deslocamento e mobilidade",
+  },
+  {
+    id: "sensorial",
+    label: "Sensorial",
+    description: "Efeitos relacionados a percepção e sentidos",
+  },
+  {
+    id: "geral",
+    label: "Geral",
+    description: "Efeitos utilitários e diversos",
+  },
 ];
 
 const INDEXED_EFFECTS: IndexedEffect[] = EFFECTS.map((effect) => ({
@@ -177,7 +205,8 @@ const EffectListCard = memo(function EffectListCard({
 export const EffectSelector = memo(
   ({ onSelect, onClose, excludeIds = [] }: EffectSelectorProps) => {
     const [search, setSearch] = useState("");
-    const [selectedCategory, setSelectedCategory] = useState<SelectorCategory>("todos");
+    const [selectedCategory, setSelectedCategory] =
+      useState<SelectorCategory>("todos");
     const deferredSearch = useDeferredValue(search);
 
     const normalizedQuery = useMemo(
@@ -224,8 +253,9 @@ export const EffectSelector = memo(
 
     const activeCategoryMeta = useMemo(
       () =>
-        EFFECT_CATEGORIES.find((category) => category.id === selectedCategory) ??
-        EFFECT_CATEGORIES[0],
+        EFFECT_CATEGORIES.find(
+          (category) => category.id === selectedCategory,
+        ) ?? EFFECT_CATEGORIES[0],
       [selectedCategory],
     );
 

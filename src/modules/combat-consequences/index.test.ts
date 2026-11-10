@@ -86,14 +86,10 @@ describe("combat-consequences public API", () => {
       () => 15,
     );
 
-    const result = applyAttackConsequences(
-      createSessionState(),
-      resolution,
-      [
-        { kind: "damage", amount: 1 },
-        { kind: "fatigue", amount: 1 },
-      ],
-    );
+    const result = applyAttackConsequences(createSessionState(), resolution, [
+      { kind: "damage", amount: 1 },
+      { kind: "fatigue", amount: 1 },
+    ]);
 
     expect(result.events).toHaveLength(2);
   });

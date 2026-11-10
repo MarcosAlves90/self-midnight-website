@@ -10,10 +10,7 @@ import { recoverNaturalDamage } from "./damage-recovery";
 
 const damageSource = "damage-resistance";
 
-function condition(
-  conditionId: string,
-  id: string,
-): ConditionInstance {
+function condition(conditionId: string, id: string): ConditionInstance {
   return {
     id,
     participantId: "hero-1",
@@ -24,10 +21,7 @@ function condition(
   };
 }
 
-function withEntry(
-  state: SessionState,
-  event: SessionEvent,
-): SessionState {
+function withEntry(state: SessionState, event: SessionEvent): SessionState {
   return applySessionEvent(state, event).state;
 }
 

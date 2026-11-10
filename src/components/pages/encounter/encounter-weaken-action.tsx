@@ -124,7 +124,8 @@ export function EncounterWeakenAction({
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [selectedTargetRanks, setSelectedTargetRanks] = useState<number[]>([]);
-  const [selectedPowerAttackPenalty, setSelectedPowerAttackPenalty] = useState(0);
+  const [selectedPowerAttackPenalty, setSelectedPowerAttackPenalty] =
+    useState(0);
   const [lastSummary, setLastSummary] = useState<EncounterWeakenSummary | null>(
     null,
   );
@@ -138,7 +139,8 @@ export function EncounterWeakenAction({
   const standardActions =
     actorParticipantId === null
       ? 0
-      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
+      : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
+        0);
   const canAttack =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 
@@ -226,7 +228,9 @@ export function EncounterWeakenAction({
     ? selectedTargetIds.map(
         (_, index) =>
           selectedTargetRanks[index] ??
-          splitRanksFor(selectedSplitEffectiveRank, selectedTargetIds.length)[index],
+          splitRanksFor(selectedSplitEffectiveRank, selectedTargetIds.length)[
+            index
+          ],
       )
     : [];
   const selectedSplitRanksValid =
@@ -237,15 +241,25 @@ export function EncounterWeakenAction({
       selectedSplitEffectiveRank;
   const activePowerAttackPenalty = options?.activePowerAttackPenalty;
   const selectedPowerRank =
-    selectedAttack?.rank ?? selectedMultiattack?.rank ?? selectedSplit?.rank ?? 0;
-  const maxPowerAttackPenalty = Math.max(0,
-    Math.min(options?.maxPowerAttackPenalty ?? 2, selectedPowerRank));
+    selectedAttack?.rank ??
+    selectedMultiattack?.rank ??
+    selectedSplit?.rank ??
+    0;
+  const maxPowerAttackPenalty = Math.max(
+    0,
+    Math.min(options?.maxPowerAttackPenalty ?? 2, selectedPowerRank),
+  );
   useEffect(() => {
-    setSelectedPowerAttackPenalty((current) =>
-      activePowerAttackPenalty ?? Math.min(Math.max(current, 0), maxPowerAttackPenalty));
+    setSelectedPowerAttackPenalty(
+      (current) =>
+        activePowerAttackPenalty ??
+        Math.min(Math.max(current, 0), maxPowerAttackPenalty),
+    );
   }, [activePowerAttackPenalty, maxPowerAttackPenalty, selectedAttackKey]);
-  const powerAttackSelectionValid = Number.isInteger(selectedPowerAttackPenalty) &&
-    selectedPowerAttackPenalty >= 0 && selectedPowerAttackPenalty <= maxPowerAttackPenalty;
+  const powerAttackSelectionValid =
+    Number.isInteger(selectedPowerAttackPenalty) &&
+    selectedPowerAttackPenalty >= 0 &&
+    selectedPowerAttackPenalty <= maxPowerAttackPenalty;
   const canSubmit =
     canAttack &&
     loadState === "ready" &&
@@ -383,10 +397,17 @@ export function EncounterWeakenAction({
                           activePowerAttackPenalty ??
                           Math.min(
                             selectedPowerAttackPenalty,
-                            Math.min(options.maxPowerAttackPenalty ?? 2, nextSplit.rank),
+                            Math.min(
+                              options.maxPowerAttackPenalty ?? 2,
+                              nextSplit.rank,
+                            ),
                           );
-                        const nextEffectiveRank = nextSplit.rank + nextPowerAttackPenalty;
-                        const maxTargets = Math.min(nextSplit.maxTargets, nextEffectiveRank);
+                        const nextEffectiveRank =
+                          nextSplit.rank + nextPowerAttackPenalty;
+                        const maxTargets = Math.min(
+                          nextSplit.maxTargets,
+                          nextEffectiveRank,
+                        );
                         setSelectedPowerAttackPenalty(nextPowerAttackPenalty);
                         const nextTargetIds =
                           selectedTargetIds.length >= 2
@@ -500,8 +521,9 @@ export function EncounterWeakenAction({
                     {selectedSplit && (
                       <div className="space-y-2 rounded-md border border-dashed p-3">
                         <p className="text-xs text-muted-foreground">
-                          Distribua as {selectedSplitEffectiveRank} graduações entre os
-                          alvos. Cada alvo precisa receber pelo menos 1.
+                          Distribua as {selectedSplitEffectiveRank} graduações
+                          entre os alvos. Cada alvo precisa receber pelo menos
+                          1.
                         </p>
                         <div className="grid gap-2 sm:grid-cols-2">
                           {selectedTargetIds.map((targetId, index) => (
@@ -571,12 +593,16 @@ export function EncounterWeakenAction({
               </div>
               {(selectedAttack || selectedMultiattack || selectedSplit) && (
                 <div className="space-y-2">
-                  <Label htmlFor="encounter-weaken-power-attack">Ataque Poderoso</Label>
+                  <Label htmlFor="encounter-weaken-power-attack">
+                    Ataque Poderoso
+                  </Label>
                   <select
                     id="encounter-weaken-power-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPowerAttackPenalty}
-                    disabled={isExecuting || activePowerAttackPenalty !== undefined}
+                    disabled={
+                      isExecuting || activePowerAttackPenalty !== undefined
+                    }
                     onChange={(event) => {
                       const nextPenalty = Number(event.target.value);
                       setSelectedPowerAttackPenalty(nextPenalty);
@@ -592,22 +618,28 @@ export function EncounterWeakenAction({
                         );
                         setSelectedTargetIds(nextTargetIds);
                         setSelectedTargetRanks(
-                          splitRanksFor(
-                            effectiveRank,
-                            nextTargetIds.length,
-                          ),
+                          splitRanksFor(effectiveRank, nextTargetIds.length),
                         );
                       }
                     }}
                   >
-                    {Array.from({ length: maxPowerAttackPenalty + 1 }, (_, penalty) => (
-                      <option key={penalty} value={penalty}>
-                        {penalty === 0 ? "Sem Ataque Poderoso" : `−${penalty} no ataque / +${penalty} na graduação`}
-                      </option>
-                    ))}
-                    {activePowerAttackPenalty !== undefined && activePowerAttackPenalty > maxPowerAttackPenalty && (
-                      <option value={activePowerAttackPenalty}>Postura ativa: −{activePowerAttackPenalty} / +{activePowerAttackPenalty}</option>
+                    {Array.from(
+                      { length: maxPowerAttackPenalty + 1 },
+                      (_, penalty) => (
+                        <option key={penalty} value={penalty}>
+                          {penalty === 0
+                            ? "Sem Ataque Poderoso"
+                            : `−${penalty} no ataque / +${penalty} na graduação`}
+                        </option>
+                      ),
                     )}
+                    {activePowerAttackPenalty !== undefined &&
+                      activePowerAttackPenalty > maxPowerAttackPenalty && (
+                        <option value={activePowerAttackPenalty}>
+                          Postura ativa: −{activePowerAttackPenalty} / +
+                          {activePowerAttackPenalty}
+                        </option>
+                      )}
                   </select>
                   <p className="text-xs text-muted-foreground">
                     {activePowerAttackPenalty !== undefined
@@ -616,7 +648,8 @@ export function EncounterWeakenAction({
                   </p>
                   {!powerAttackSelectionValid && (
                     <p role="alert" className="text-sm text-destructive">
-                      A seleção ou postura ativa excede o limite deste ataque. Escolha outro poder compatível ou aguarde o próximo turno.
+                      A seleção ou postura ativa excede o limite deste ataque.
+                      Escolha outro poder compatível ou aguarde o próximo turno.
                     </p>
                   )}
                 </div>
@@ -672,8 +705,9 @@ export function EncounterWeakenAction({
               <div className="space-y-2">
                 {lastSummary.powerAttackPenalty !== undefined && (
                   <p>
-                    Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque / +{lastSummary.powerAttackPenalty} na graduação;
-                    graduação efetiva de Enfraquecer: {lastSummary.effectiveWeakenRank}.
+                    Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque
+                    / +{lastSummary.powerAttackPenalty} na graduação; graduação
+                    efetiva de Enfraquecer: {lastSummary.effectiveWeakenRank}.
                   </p>
                 )}
                 {lastSummary.attacks.map((attack) => (
@@ -712,12 +746,15 @@ export function EncounterWeakenAction({
                   Perda aplicada: {lastSummary.lostPoints} ponto(s) em{" "}
                   {lastSummary.target.traitId}.
                 </p>
-                {lastSummary.powerAttackPenalty !== undefined && lastSummary.powerAttackPenalty > 0 && (
-                  <p>
-                    Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque / +{lastSummary.powerAttackPenalty} na graduação;
-                    graduação efetiva de Enfraquecer: {lastSummary.effectiveWeakenRank}.
-                  </p>
-                )}
+                {lastSummary.powerAttackPenalty !== undefined &&
+                  lastSummary.powerAttackPenalty > 0 && (
+                    <p>
+                      Ataque Poderoso: −{lastSummary.powerAttackPenalty} no
+                      ataque / +{lastSummary.powerAttackPenalty} na graduação;
+                      graduação efetiva de Enfraquecer:{" "}
+                      {lastSummary.effectiveWeakenRank}.
+                    </p>
+                  )}
                 {lastSummary.resistance && (
                   <p>
                     Resistência: {lastSummary.resistance.total} contra CD{" "}

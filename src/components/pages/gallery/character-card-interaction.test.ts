@@ -23,11 +23,15 @@ describe("character card primary interaction", () => {
   it("keeps the accessible link above visuals without bubbling a duplicate selection", () => {
     expect(characterCardSource).toContain('className="absolute inset-0 z-10"');
     expect(characterCardSource).toContain("e.stopPropagation();");
-    expect(characterCardSource).toContain('aria-label={`Acessar ficha de ${heroName}`}');
+    expect(characterCardSource).toContain(
+      "aria-label={`Acessar ficha de ${heroName}`}",
+    );
   });
 
   it("keeps the card-actions control in its independent layer", () => {
-    expect(characterCardSource).toContain('className="absolute top-2 left-2 right-2 z-20');
+    expect(characterCardSource).toContain(
+      'className="absolute top-2 left-2 right-2 z-20',
+    );
     expect(characterCardSource).toContain("<CardActionsButton");
     expect(characterCardSource).toContain("actions={actions}");
     expect(characterCardSource).toContain("isBusy={isDeleting}");

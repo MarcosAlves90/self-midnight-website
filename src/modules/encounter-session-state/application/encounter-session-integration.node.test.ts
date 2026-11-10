@@ -20,9 +20,15 @@ test("encounter session hydration uses canonical session and construct registrat
 });
 
 test("encounter documents persist optional session state and turn advancement keeps it synchronized", async () => {
-  const encounterRepository = await source("services/repository/encounter-repo.ts");
-  const localRepository = await source("services/repository/local-encounter-repo.ts");
-  const eventRoute = await source("app/api/encounters/[encounterId]/events/route.ts");
+  const encounterRepository = await source(
+    "services/repository/encounter-repo.ts",
+  );
+  const localRepository = await source(
+    "services/repository/local-encounter-repo.ts",
+  );
+  const eventRoute = await source(
+    "app/api/encounters/[encounterId]/events/route.ts",
+  );
 
   assert.match(encounterRepository, /session\?:\s*SessionState/);
   assert.match(encounterRepository, /createEncounterSession/);

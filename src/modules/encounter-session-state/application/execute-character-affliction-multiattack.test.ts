@@ -389,7 +389,9 @@ describe("character Multiattack Affliction encounter integration", () => {
         },
       ],
     });
-    expect(result.encounter.afflictionRecoverySchedule?.pending).toHaveLength(1);
+    expect(result.encounter.afflictionRecoverySchedule?.pending).toHaveLength(
+      1,
+    );
     expect(
       result.encounter.afflictionRecoverySchedule?.pending[0]?.request
         .difficulty?.value,

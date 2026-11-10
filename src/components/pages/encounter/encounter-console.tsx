@@ -76,7 +76,9 @@ function vehicleSelectionKey(userId: string, characterId: string): string {
   return `${userId}:${characterId}`;
 }
 
-function vehicleSelectionValue(vehicle: EncounterCharacterOption["vehicles"][number]): string {
+function vehicleSelectionValue(
+  vehicle: EncounterCharacterOption["vehicles"][number],
+): string {
   return vehicle.campaignId
     ? `campaign/${encodeURIComponent(vehicle.campaignId)}/${encodeURIComponent(vehicle.id)}`
     : `personal/${encodeURIComponent(vehicle.id)}`;
@@ -93,10 +95,12 @@ function vehicleContextSummary(
 ): string {
   const context = participant.vehicleCampaignContext;
   const owner = context?.owner.label ?? participant.label;
-  if (!context) return `Operador: ${participant.label} · Proprietário: ${owner}`;
-  const custody = context.custody.kind === "member"
-    ? context.custody.label
-    : "armazenado pela campanha";
+  if (!context)
+    return `Operador: ${participant.label} · Proprietário: ${owner}`;
+  const custody =
+    context.custody.kind === "member"
+      ? context.custody.label
+      : "armazenado pela campanha";
   return `Operador: ${participant.label} · Proprietário: ${owner} · Campanha: ${context.campaignName} · Custódia: ${custody}`;
 }
 
@@ -270,9 +274,10 @@ export function EncounterConsole({
                 );
               }
               return characterIds.map((characterId) => {
-                const selectedVehicleValue = selectedVehicleAssetIds[
-                  vehicleSelectionKey(userId, characterId)
-                ];
+                const selectedVehicleValue =
+                  selectedVehicleAssetIds[
+                    vehicleSelectionKey(userId, characterId)
+                  ];
                 const characterOption = (
                   characterOptionsByUser[userId] ?? []
                 ).find((option) => option.id === characterId);
@@ -600,13 +605,22 @@ export function EncounterConsole({
                               >
                                 <option value="">Sem veículo</option>
                                 {option.vehicles.map((vehicle) => (
-                                  <option key={vehicleSelectionValue(vehicle)} value={vehicleSelectionValue(vehicle)}>
-                                    {vehicle.campaignId ? "Campanha · " : "Pessoal · "}{vehicle.label} · {vehicle.profile.size}
+                                  <option
+                                    key={vehicleSelectionValue(vehicle)}
+                                    value={vehicleSelectionValue(vehicle)}
+                                  >
+                                    {vehicle.campaignId
+                                      ? "Campanha · "
+                                      : "Pessoal · "}
+                                    {vehicle.label} · {vehicle.profile.size}
                                   </option>
                                 ))}
                               </select>
                               <p className="text-xs text-muted-foreground">
-                                Este personagem será o operador. O perfil ficará congelado no encontro e as manobras consumirão a ação dele. Selecione novamente em cada encontro para alternar veículos.
+                                Este personagem será o operador. O perfil ficará
+                                congelado no encontro e as manobras consumirão a
+                                ação dele. Selecione novamente em cada encontro
+                                para alternar veículos.
                               </p>
                             </div>
                           );
@@ -932,7 +946,7 @@ export function EncounterTurnView({
                       </span>
                       {participant?.vehicleProfile &&
                         participant.vehicleLabel && (
-                        <span className="block text-[11px] text-muted-foreground">
+                          <span className="block text-[11px] text-muted-foreground">
                             Veículo: {participant.vehicleLabel} ·{" "}
                             {vehicleSummary(participant.vehicleProfile)}
                           </span>

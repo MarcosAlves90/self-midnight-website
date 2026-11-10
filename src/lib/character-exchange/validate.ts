@@ -5,6 +5,8 @@ import type { Power } from "@/modules/powers/domain/types";
 import { getAdvantageDefinition } from "@/modules/advantages";
 import { getCharacterAssetOperationalProfileViolations } from "@/modules/character-assets";
 import { getConstructProfileViolations } from "@/modules/constructs";
+import { checkedAdd, PrecisionOverflowError } from "@/lib/checked-arithmetic";
+import { calculatePowerPointBreakdown } from "@/modules/character-build/domain/economy";
 import type {
   CharacterImportFields,
   CharacterImportPlan,
@@ -707,6 +709,145 @@ export function validateCharacterPack(
     )
       add(errors, `${path}.customDescriptors`, "deve ser uma lista de textos");
   });
+  // Validate for potential overflow in downstream calculations
+  if (errors.length === 0 && value.characters) {
+    const characters = value.characters as PortableCharacter[];
+    for (const [charIndex, character] of characters.entries()) {
+      const charPath = `characters[${charIndex}]`;
+
+      // Check skill total rank: attr + value + others step-by-step (fraction-safe)
+      for (const [skillIndex, skill] of character.skills.entries()) {
+        if (
+          typeof skill.value !== "number" ||
+          !Number.isFinite(skill.value) ||
+          typeof skill.others !== "number" ||
+          !Number.isFinite(skill.others)
+        )
+          continue;
+        const baseSkill =
+          INITIAL_SKILLS.find((c) => c.id === skill.id) ??
+          INITIAL_SKILLS.find((c) => c.id === skill.parentId);
+        const attrValue = baseSkill
+          ? (character.attributes[baseSkill.attribute] ?? 0)
+          : 0;
+        try {
+          checkedAdd(attrValue, skill.value, skill.others);
+        } catch (error) {
+          if (error instanceof PrecisionOverflowError) {
+            add(
+              errors,
+              `${charPath}.skills[${skillIndex}].value`,
+              "estouro de precisão no total de perícia",
+            );
+            add(
+              errors,
+              `${charPath}.skills[${skillIndex}].others`,
+              "estouro de precisão no total de perícia",
+            );
+            break;
+          }
+        }
+      }
+
+      // Reconstruct effective data (mirrors toCharacterImportPlan) for full PP budget check
+      const effectiveAttrs = INITIAL_ATTRIBUTES.map((base) => ({
+        id: base.id,
+        value: character.attributes[base.id] ?? 0,
+      }));
+      const effectiveSkills: Array<{
+        id: string;
+        value: number;
+        isTemplate: boolean;
+        attribute: string;
+      }> = INITIAL_SKILLS.filter((skill) => !skill.isTemplate).map((base) => {
+        const imported = character.skills.find((s) => s.id === base.id);
+        return {
+          id: base.id,
+          value: imported?.value ?? 0,
+          isTemplate: false,
+          attribute: base.attribute,
+        };
+      });
+      for (const skill of character.skills) {
+        if (skill.parentId && skill.specialization) {
+          const template = INITIAL_SKILLS.find((c) => c.id === skill.parentId);
+          if (template) {
+            effectiveSkills.push({
+              id: skill.id,
+              value: skill.value,
+              isTemplate: false,
+              attribute: template.attribute,
+            });
+          }
+        }
+      }
+
+      // Check attribute + skill combinations via INITIAL_SKILLS linkage (step-by-step including others)
+      for (const skill of effectiveSkills) {
+        const attrValue =
+          effectiveAttrs.find((a) => a.id === skill.attribute)?.value ?? 0;
+        const imported = character.skills.find((s) => s.id === skill.id);
+        const others =
+          typeof imported?.others === "number" ? imported.others : 0;
+        try {
+          checkedAdd(attrValue, skill.value, others);
+        } catch (error) {
+          if (error instanceof PrecisionOverflowError) {
+            add(
+              errors,
+              `${charPath}.skills`,
+              "estouro de precisão na combinação atributo-perícia",
+            );
+            break;
+          }
+        }
+      }
+
+      // Full PP budget check catches cross-category sum overflow
+      const powerLevel =
+        typeof character.status?.powerLevel === "number"
+          ? character.status.powerLevel
+          : 0;
+      const extraPoints =
+        typeof character.status?.extraPoints === "number"
+          ? character.status.extraPoints
+          : 0;
+      try {
+        calculatePowerPointBreakdown({
+          powerLevel,
+          extraPoints,
+          awardedPowerPoints:
+            typeof character.status?.awardedPowerPoints === "number"
+              ? character.status.awardedPowerPoints
+              : undefined,
+          attributes: effectiveAttrs,
+          defenses: {
+            aparar: character.defenses?.aparar ?? 0,
+            esquiva: character.defenses?.esquiva ?? 0,
+            fortitude: character.defenses?.fortitude ?? 0,
+            resistencia: character.defenses?.resistencia ?? 0,
+            vontade: character.defenses?.vontade ?? 0,
+          },
+          skills: effectiveSkills.map((s) => ({
+            value: s.value,
+            isTemplate: s.isTemplate,
+          })),
+          advantages: character.advantages,
+          powers: character.powers,
+          assets: character.assets ?? [],
+        });
+      } catch (error) {
+        if (error instanceof PrecisionOverflowError) {
+          add(
+            errors,
+            `${charPath}`,
+            "estouro de precisão no orçamento de pontos de poder",
+          );
+        }
+      }
+    }
+  }
+
   return errors.length > 0
     ? { ok: false, errors }
     : { ok: true, pack: structuredClone(value) as unknown as CharacterPack };

@@ -1,5 +1,8 @@
 import type { CharacterDocument } from "@/lib/types/character";
-import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
 import { advanceEncounterTurn } from "@/modules/encounter-session-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
@@ -241,9 +244,7 @@ describe("character Secondary Affliction encounter integration", () => {
 
     expect(result.summary.outcome).toBe("miss");
     expect(result.summary.secondaryEffect).toBeUndefined();
-    expect(result.encounter.secondaryEffectSchedule?.pending ?? []).toEqual(
-      [],
-    );
+    expect(result.encounter.secondaryEffectSchedule?.pending ?? []).toEqual([]);
     expect(result.session.participants.target?.conditions).toEqual([]);
   });
 });

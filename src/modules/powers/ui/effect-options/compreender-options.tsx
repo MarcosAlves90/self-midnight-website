@@ -39,4 +39,3 @@ export const CompreenderOptions: FC<CompreenderOptionsProps> = ({
     />
   );
 };
-

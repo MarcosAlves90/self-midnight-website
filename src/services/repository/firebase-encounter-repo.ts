@@ -186,10 +186,7 @@ function parseStandUpCheck(value: unknown): StandUpCheckSummary | undefined {
   const modifierTotal = result.modifierTotal as number;
   const total = result.total as number;
   const expectedOutcome = total >= 20 ? "success" : "failure";
-  if (
-    d20 + modifierTotal !== total ||
-    result.outcome !== expectedOutcome
-  ) {
+  if (d20 + modifierTotal !== total || result.outcome !== expectedOutcome) {
     throw new Error("resultado do teste para ficar de pé é inválido");
   }
   return {
@@ -245,7 +242,9 @@ function parseComplicationOccurrence(value: unknown): ComplicationOccurrence {
   };
 }
 
-function parseHeroPointGrantOccurrence(value: unknown): HeroPointGrantOccurrence {
+function parseHeroPointGrantOccurrence(
+  value: unknown,
+): HeroPointGrantOccurrence {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Concessão de Hero Point inválida");
   }
@@ -412,13 +411,10 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     const body = await this.request<{
       encounter: unknown;
       standUpCheck?: unknown;
-    }>(
-      `/api/encounters/${encodeURIComponent(encounterId)}/events`,
-      {
-        method: "POST",
-        body: JSON.stringify({ event }),
-      },
-    );
+    }>(`/api/encounters/${encodeURIComponent(encounterId)}/events`, {
+      method: "POST",
+      body: JSON.stringify({ event }),
+    });
     const response: EncounterStandUpExecution = {
       encounter: mapResponse(body.encounter),
     };
@@ -556,13 +552,10 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       encounter: unknown;
       grant: unknown;
       duplicate: unknown;
-    }>(
-      `/api/encounters/${encodeURIComponent(encounterId)}/hero-point-grants`,
-      {
-        method: "POST",
-        body: JSON.stringify(input),
-      },
-    );
+    }>(`/api/encounters/${encodeURIComponent(encounterId)}/hero-point-grants`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
     if (typeof body.duplicate !== "boolean") {
       throw new Error("Resultado da concessão de Hero Point inválido");
     }

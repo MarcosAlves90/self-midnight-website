@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyEncounterEvent, createEncounterState } from "../../encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "../../encounter-state";
 import { createSessionState, applySessionEvent } from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import { executePowerSavingThrowWithAfflictionArea } from "./execute-power-saving-affliction-area";

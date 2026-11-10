@@ -383,9 +383,7 @@ export function executeCharacterDamageMultiattack(
   const tradeoff = resolvePowerAttackTradeoff({
     attackBonus: Math.min(...targetAttackBonuses),
     effectRank: profile.rank,
-    hasPowerAttack: hasPowerAttackAdvantage(
-      request.actorCharacter.advantages,
-    ),
+    hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
     selectedPenalty:
       activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
   });

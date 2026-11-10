@@ -155,7 +155,9 @@ function getSupportedAfflictionProfile(
     throw new Error("selected power effect is not Affliction");
   }
   if (profile.action !== "padrao") {
-    throw new Error("Team Attack Affliction action is not supported by this flow");
+    throw new Error(
+      "Team Attack Affliction action is not supported by this flow",
+    );
   }
   if (profile.duration !== "instantaneo") {
     throw new Error(
@@ -163,7 +165,9 @@ function getSupportedAfflictionProfile(
     );
   }
   if (profile.range !== "perto" && profile.range !== "distancia") {
-    throw new Error("Team Attack Affliction range is not supported by this flow");
+    throw new Error(
+      "Team Attack Affliction range is not supported by this flow",
+    );
   }
   const unsupportedModifier = UNSUPPORTED_AFFLICTION_MODIFIER_IDS.find(
     (modifierId) => modifierAppliesToEffect(power, effectId, modifierId),
@@ -275,7 +279,9 @@ function assertLinkedCharacter(
 ): void {
   const participant = encounter.participants[participantId];
   if (!participant || !participant.characterId) {
-    throw new Error("Team Attack Affliction participant has no linked character");
+    throw new Error(
+      "Team Attack Affliction participant has no linked character",
+    );
   }
   if (
     character.id !== participant.characterId ||
@@ -414,7 +420,9 @@ export function executeCharacterTeamAfflictionAttack(
     "Team Attack Affliction condition prefix is required",
   );
   if (!encounter.participants[targetId]) {
-    throw new Error("Team Attack Affliction target must belong to the encounter");
+    throw new Error(
+      "Team Attack Affliction target must belong to the encounter",
+    );
   }
   if (!session.participants[targetId]) {
     throw new Error("Team Attack Affliction target must belong to the session");
@@ -443,7 +451,9 @@ export function executeCharacterTeamAfflictionAttack(
       );
     }
     if (!session.participants[participantId]) {
-      throw new Error("Team Attack Affliction member must belong to the session");
+      throw new Error(
+        "Team Attack Affliction member must belong to the session",
+      );
     }
     assertLinkedCharacter(encounter, participantId, member.character);
     return buildAttackMember(targetId, request.targetCharacter, session, {
@@ -472,7 +482,8 @@ export function executeCharacterTeamAfflictionAttack(
     (member) => member.attack.attackerId === engine.resolution.mainMemberId,
   );
   const mainResolution = engine.resolution.members.find(
-    (member) => member.request.attack.attackerId === engine.resolution.mainMemberId,
+    (member) =>
+      member.request.attack.attackerId === engine.resolution.mainMemberId,
   );
   const recovery = applyRecoverySchedule(
     engine.encounter,
@@ -484,9 +495,7 @@ export function executeCharacterTeamAfflictionAttack(
       ? engine.affliction.resolution
       : null;
   const automaticFailure =
-    engine.affliction?.kind === "automatic-failure"
-      ? engine.affliction
-      : null;
+    engine.affliction?.kind === "automatic-failure" ? engine.affliction : null;
 
   return {
     encounter: recovery.encounter,
@@ -495,7 +504,8 @@ export function executeCharacterTeamAfflictionAttack(
       targetId,
       outcome: engine.resolution.outcome,
       bonus: engine.resolution.bonus,
-      criticalHit: mainResolution?.attack?.check.naturalResult === "attack-threat",
+      criticalHit:
+        mainResolution?.attack?.check.naturalResult === "attack-threat",
       members: engine.resolution.members.map((member) => ({
         participantId: member.request.attack.attackerId,
         powerId:

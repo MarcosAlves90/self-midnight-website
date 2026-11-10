@@ -1,8 +1,4 @@
-import type {
-  Campaign,
-  CampaignInvitation,
-  CampaignMember,
-} from "./types";
+import type { Campaign, CampaignInvitation, CampaignMember } from "./types";
 
 function requiredText(value: string, field: string): string {
   const normalized = value.trim();
@@ -63,7 +59,10 @@ export function createCampaign(input: {
 
 export function createCampaignInvitation(
   campaign: Campaign,
-  invitation: Pick<CampaignInvitation, "id" | "createdBy" | "tokenHash" | "expiresAt">,
+  invitation: Pick<
+    CampaignInvitation,
+    "id" | "createdBy" | "tokenHash" | "expiresAt"
+  >,
   actorUserId: string,
   now = new Date(),
 ): Campaign {
@@ -73,12 +72,16 @@ export function createCampaignInvitation(
   const id = requiredText(invitation.id, "O identificador do convite");
   const tokenHash = requiredText(invitation.tokenHash, "O token do convite");
   if (invitation.createdBy !== actorUserId) {
-    throw new Error("O criador do convite não corresponde ao usuário autenticado.");
+    throw new Error(
+      "O criador do convite não corresponde ao usuário autenticado.",
+    );
   }
   if (campaign.invitations.some((existing) => existing.id === id)) {
     throw new Error("Já existe um convite com esse identificador.");
   }
-  if (campaign.invitations.some((existing) => existing.tokenHash === tokenHash)) {
+  if (
+    campaign.invitations.some((existing) => existing.tokenHash === tokenHash)
+  ) {
     throw new Error("O token do convite já está em uso.");
   }
   if (!(invitation.expiresAt instanceof Date) || invitation.expiresAt <= now) {
@@ -174,7 +177,9 @@ export function revokeCampaignInvitation(
   return {
     ...campaign,
     invitations: campaign.invitations.map((candidate) =>
-      candidate.id === invitationId ? { ...candidate, revokedAt: now } : candidate,
+      candidate.id === invitationId
+        ? { ...candidate, revokedAt: now }
+        : candidate,
     ),
     version: campaign.version + 1,
     updatedAt: now,
@@ -188,7 +193,9 @@ export function registerCampaignCharacter(
   ownedCharacterIds: readonly string[],
   now = new Date(),
 ): Campaign {
-  const member = campaign.members.find((candidate) => candidate.userId === userId);
+  const member = campaign.members.find(
+    (candidate) => candidate.userId === userId,
+  );
   if (!member) throw new Error("Somente membros podem vincular personagens.");
   if (!ownedCharacterIds.includes(characterId)) {
     throw new Error("O personagem precisa pertencer ao próprio membro.");
@@ -198,7 +205,10 @@ export function registerCampaignCharacter(
     ...campaign,
     members: campaign.members.map((candidate) =>
       candidate.userId === userId
-        ? { ...candidate, characterIds: [...candidate.characterIds, characterId] }
+        ? {
+            ...candidate,
+            characterIds: [...candidate.characterIds, characterId],
+          }
         : candidate,
     ),
     version: campaign.version + 1,
@@ -216,7 +226,9 @@ export function removeCampaignMember(
     throw new Error("Somente um administrador pode remover membros.");
   }
   if (userId === campaign.ownerUserId) {
-    throw new Error("O administrador responsável não pode sair sem transferir a campanha.");
+    throw new Error(
+      "O administrador responsável não pode sair sem transferir a campanha.",
+    );
   }
   if (!campaign.members.some((member) => member.userId === userId)) {
     throw new Error("O membro não pertence à campanha.");
@@ -235,7 +247,9 @@ export function leaveCampaign(
   now = new Date(),
 ): Campaign {
   if (userId === campaign.ownerUserId) {
-    throw new Error("O administrador responsável deve transferir a campanha antes de sair.");
+    throw new Error(
+      "O administrador responsável deve transferir a campanha antes de sair.",
+    );
   }
   if (!campaign.members.some((member) => member.userId === userId)) {
     throw new Error("O usuário não pertence à campanha.");

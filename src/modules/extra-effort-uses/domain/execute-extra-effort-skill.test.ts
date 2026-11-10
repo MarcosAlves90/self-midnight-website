@@ -75,13 +75,11 @@ describe("executeExtraEffortSkill", () => {
       { label: "Esforço extra", value: 2 },
     ]);
     expect(result.resolution.result.skill.check.total).toBe(19);
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
-    expect(request.skill.modifiers).toEqual([
-      { label: "Cobertura", value: 2 },
-    ]);
+    expect(request.skill.modifiers).toEqual([{ label: "Cobertura", value: 2 }]);
   });
 
   it("rejects a participant mismatch before consuming effort", () => {
@@ -136,9 +134,9 @@ describe("executeExtraEffortSkill", () => {
       expect(result.resolution.requiredAbilityId).toBe("INT");
     }
     expect(roller).not.toHaveBeenCalled();
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
   });
 });

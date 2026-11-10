@@ -191,7 +191,8 @@ export function EncounterCureAction({
   const standardActions =
     actorParticipantId === null
       ? 0
-      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
+      : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
+        0);
   const canCure =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 

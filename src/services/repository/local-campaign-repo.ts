@@ -6,9 +6,7 @@ import {
   type EncounterVehicleOption,
 } from "./encounter-repo";
 import type { CharacterAsset } from "@/modules/character-assets";
-import {
-  getAlternateVehicleGroup,
-} from "@/modules/character-assets";
+import { getAlternateVehicleGroup } from "@/modules/character-assets";
 import {
   acceptCampaignInvitation,
   createCampaign,
@@ -75,12 +73,18 @@ function randomId(prefix: string): string {
 
 function hashToken(token: string): Promise<string> {
   if (!globalThis.crypto?.subtle) {
-    throw new Error("O navegador precisa oferecer SHA-256 para processar convites.");
+    throw new Error(
+      "O navegador precisa oferecer SHA-256 para processar convites.",
+    );
   }
   const bytes = new TextEncoder().encode(token);
-  return globalThis.crypto.subtle.digest("SHA-256", bytes).then((digest) =>
-    [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join(""),
-  );
+  return globalThis.crypto.subtle
+    .digest("SHA-256", bytes)
+    .then((digest) =>
+      [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join(""),
+    );
 }
 
 function asDate(value: unknown): Date {
@@ -116,9 +120,15 @@ function reviveCampaign(value: unknown): Campaign | null {
             tokenHash: String(invitation.tokenHash ?? ""),
             createdAt: asDate(invitation.createdAt),
             expiresAt: asDate(invitation.expiresAt),
-            ...(invitation.revokedAt ? { revokedAt: asDate(invitation.revokedAt) } : {}),
-            ...(invitation.acceptedAt ? { acceptedAt: asDate(invitation.acceptedAt) } : {}),
-            ...(invitation.declinedAt ? { declinedAt: asDate(invitation.declinedAt) } : {}),
+            ...(invitation.revokedAt
+              ? { revokedAt: asDate(invitation.revokedAt) }
+              : {}),
+            ...(invitation.acceptedAt
+              ? { acceptedAt: asDate(invitation.acceptedAt) }
+              : {}),
+            ...(invitation.declinedAt
+              ? { declinedAt: asDate(invitation.declinedAt) }
+              : {}),
           };
         })
       : [],
@@ -141,7 +151,9 @@ function reviveVehicle(value: unknown): CampaignVehicleRecord | null {
     ...(raw as unknown as CampaignVehicleRecord),
     campaignId: String(raw.campaignId ?? ""),
     assetId: String(raw.assetId ?? ""),
-    groupAssetIds: Array.isArray(raw.groupAssetIds) ? raw.groupAssetIds.map(String) : [],
+    groupAssetIds: Array.isArray(raw.groupAssetIds)
+      ? raw.groupAssetIds.map(String)
+      : [],
     owner: {
       userId: String(owner?.userId ?? ""),
       characterId: String(owner?.characterId ?? ""),
@@ -359,7 +371,10 @@ function requireCampaignMember(campaign: Campaign, userId: string): void {
 }
 
 function requireVersion(actual: number, expected: number): void {
-  if (actual !== expected) throw new Error("A campanha ou veículo mudou; atualize antes de continuar.");
+  if (actual !== expected)
+    throw new Error(
+      "A campanha ou veículo mudou; atualize antes de continuar.",
+    );
 }
 
 function fundingForRecord(
@@ -418,8 +433,14 @@ function updateFunding(
   label: string,
   characters: readonly CharacterDocument[],
   remove = false,
-): Array<{ userId: string; characterId: string; updates: Record<string, unknown> }> {
-  const replacement = remove ? new Map() : fundingForRecord(record, shares, label);
+): Array<{
+  userId: string;
+  characterId: string;
+  updates: Record<string, unknown>;
+}> {
+  const replacement = remove
+    ? new Map()
+    : fundingForRecord(record, shares, label);
   const marker = `${record.campaignId}/${record.assetId}`;
   return characters.map((character) => ({
     userId: character.userId,
@@ -445,8 +466,12 @@ export class LocalCampaignRepository implements CampaignRepository {
   async listCampaigns(): Promise<Campaign[]> {
     return readStore()
       .map((entry) => entry.campaign)
-      .filter((campaign) => campaign.members.some((member) => member.userId === this.userId))
-      .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime());
+      .filter((campaign) =>
+        campaign.members.some((member) => member.userId === this.userId),
+      )
+      .sort(
+        (left, right) => right.updatedAt.getTime() - left.updatedAt.getTime(),
+      );
   }
 
   async getCampaign(campaignId: string): Promise<CampaignDetail> {
@@ -454,9 +479,9 @@ export class LocalCampaignRepository implements CampaignRepository {
     requireCampaignMember(entry.campaign, this.userId);
     const vehicles = await Promise.all(
       entry.vehicles.map(async (record) => {
-        const character = await new LocalCharacterRepository(record.owner.userId).getCharacter(
-          record.owner.characterId,
-        );
+        const character = await new LocalCharacterRepository(
+          record.owner.userId,
+        ).getCharacter(record.owner.characterId);
         return {
           record,
           assets: (character?.assets ?? []).filter((asset) =>
@@ -518,17 +543,18 @@ export class LocalCampaignRepository implements CampaignRepository {
           record.assetId,
         );
         const ownerLabel = getEncounterCharacterLabel(owner);
-        const custodyLabel = record.custody.kind === "member"
-          ? `${operatorUserId} · ${operatorCharacterId}`
-          : "armazenado pela campanha";
+        const custodyLabel =
+          record.custody.kind === "member"
+            ? `${operatorUserId} · ${operatorCharacterId}`
+            : "armazenado pela campanha";
         options.push(
-          ...getEncounterVehicleOptions(owner).filter((vehicle) =>
-            grouped.ids.includes(vehicle.id),
-          ).map((vehicle) => ({
-            ...vehicle,
-            campaignId: campaign.id,
-            label: `${vehicle.label} · ${campaign.name} · proprietário ${ownerLabel} · custódia ${custodyLabel}`,
-          })),
+          ...getEncounterVehicleOptions(owner)
+            .filter((vehicle) => grouped.ids.includes(vehicle.id))
+            .map((vehicle) => ({
+              ...vehicle,
+              campaignId: campaign.id,
+              label: `${vehicle.label} · ${campaign.name} · proprietário ${ownerLabel} · custódia ${custodyLabel}`,
+            })),
         );
       }
     }
@@ -549,17 +575,21 @@ export class LocalCampaignRepository implements CampaignRepository {
         member.characterIds.includes(operator.characterId),
     );
     if (!operatorIsLinked) {
-      throw new Error("O operador precisa ser um personagem vinculado à campanha.");
+      throw new Error(
+        "O operador precisa ser um personagem vinculado à campanha.",
+      );
     }
-    const record = entry.vehicles.find(
-      (candidate) => candidate.groupAssetIds.includes(vehicleAssetId),
+    const record = entry.vehicles.find((candidate) =>
+      candidate.groupAssetIds.includes(vehicleAssetId),
     );
     if (!record) return null;
     if (
       record.campaignId !== campaign.id ||
       !campaign.vehicleAssetIds.includes(record.assetId)
     ) {
-      throw new Error("O registro do veículo não pertence à campanha selecionada.");
+      throw new Error(
+        "O registro do veículo não pertence à campanha selecionada.",
+      );
     }
     if (
       record.custody.kind === "member" &&
@@ -568,13 +598,27 @@ export class LocalCampaignRepository implements CampaignRepository {
     ) {
       throw new Error("O veículo está emprestado a outro personagem.");
     }
-    const owner = await this.getCharacter(record.owner.userId, record.owner.characterId);
-    if (!owner) throw new Error("A ficha proprietária do veículo não foi encontrada.");
-    const grouped = this.resolveRegisteredVehicleGroup(record, owner, vehicleAssetId);
+    const owner = await this.getCharacter(
+      record.owner.userId,
+      record.owner.characterId,
+    );
+    if (!owner)
+      throw new Error("A ficha proprietária do veículo não foi encontrada.");
+    const grouped = this.resolveRegisteredVehicleGroup(
+      record,
+      owner,
+      vehicleAssetId,
+    );
     if (!grouped.assets.some((asset) => asset.id === vehicleAssetId)) {
-      throw new Error("O veículo selecionado não pertence ao grupo registrado.");
+      throw new Error(
+        "O veículo selecionado não pertence ao grupo registrado.",
+      );
     }
-    if (!getEncounterVehicleOptions(owner).some((vehicle) => vehicle.id === vehicleAssetId)) {
+    if (
+      !getEncounterVehicleOptions(owner).some(
+        (vehicle) => vehicle.id === vehicleAssetId,
+      )
+    ) {
       throw new Error("O perfil congelado do veículo é inválido.");
     }
     const ownerMember = campaign.members.some(
@@ -583,16 +627,19 @@ export class LocalCampaignRepository implements CampaignRepository {
         member.characterIds.includes(record.owner.characterId),
     );
     if (!ownerMember) {
-      throw new Error("O proprietário não possui uma ficha vinculada à campanha.");
+      throw new Error(
+        "O proprietário não possui uma ficha vinculada à campanha.",
+      );
     }
-    const custody = record.custody.kind === "member"
-      ? {
-          kind: "member" as const,
-          userId: record.custody.userId,
-          characterId: record.custody.characterId,
-          label: `${record.custody.userId} · ${record.custody.characterId}`,
-        }
-      : { kind: "campaign-storage" as const };
+    const custody =
+      record.custody.kind === "member"
+        ? {
+            kind: "member" as const,
+            userId: record.custody.userId,
+            characterId: record.custody.characterId,
+            label: `${record.custody.userId} · ${record.custody.characterId}`,
+          }
+        : { kind: "campaign-storage" as const };
     return {
       ownerCharacter: owner,
       context: {
@@ -615,16 +662,24 @@ export class LocalCampaignRepository implements CampaignRepository {
   ) {
     const assets = cleanCharacterAssets(owner);
     const selected = assets.find((asset) => asset.id === selectedAssetId);
-    if (!selected || selected.kind !== "equipment" || selected.profile?.kind !== "vehicle") {
+    if (
+      !selected ||
+      selected.kind !== "equipment" ||
+      selected.profile?.kind !== "vehicle"
+    ) {
       throw new Error("O veículo registrado não existe na ficha proprietária.");
     }
     const group = getAlternateVehicleGroup(assets, selectedAssetId);
     if (
       !group &&
       (selected.alternateVehicle ||
-        assets.some((asset) => asset.alternateVehicle?.baseVehicleAssetId === selected.id))
+        assets.some(
+          (asset) => asset.alternateVehicle?.baseVehicleAssetId === selected.id,
+        ))
     ) {
-      throw new Error("O grupo de veículos alternativos registrado está inválido.");
+      throw new Error(
+        "O grupo de veículos alternativos registrado está inválido.",
+      );
     }
     const groupedAssets = group?.vehicles ?? [selected];
     const actualIds = groupedAssets.map((asset) => asset.id).sort();
@@ -633,7 +688,9 @@ export class LocalCampaignRepository implements CampaignRepository {
       actualIds.length !== expectedIds.length ||
       actualIds.some((id, index) => id !== expectedIds[index])
     ) {
-      throw new Error("O grupo do veículo mudou; atualize a campanha antes de operar.");
+      throw new Error(
+        "O grupo do veículo mudou; atualize a campanha antes de operar.",
+      );
     }
     return { assets: groupedAssets, ids: actualIds };
   }
@@ -654,7 +711,9 @@ export class LocalCampaignRepository implements CampaignRepository {
       invitation.declinedAt ||
       invitation.expiresAt <= new Date()
     ) {
-      throw new Error("Este convite expirou, foi revogado ou já foi respondido.");
+      throw new Error(
+        "Este convite expirou, foi revogado ou já foi respondido.",
+      );
     }
     return {
       campaignId,
@@ -895,7 +954,10 @@ export class LocalCampaignRepository implements CampaignRepository {
     let invitationToken: string | undefined;
     const now = new Date();
 
-    if (command.type === "accept-invitation" || command.type === "decline-invitation") {
+    if (
+      command.type === "accept-invitation" ||
+      command.type === "decline-invitation"
+    ) {
       const tokenHash = await hashToken(command.token);
       campaign =
         command.type === "accept-invitation"
@@ -943,8 +1005,12 @@ export class LocalCampaignRepository implements CampaignRepository {
         }
         case "remove-member":
         case "leave": {
-          const targetUserId = command.type === "leave" ? this.userId : command.userId;
-          this.assertMemberHasNoVehicleResponsibilities(entry.vehicles, targetUserId);
+          const targetUserId =
+            command.type === "leave" ? this.userId : command.userId;
+          this.assertMemberHasNoVehicleResponsibilities(
+            entry.vehicles,
+            targetUserId,
+          );
           campaign =
             command.type === "leave"
               ? leaveCampaign(campaign, this.userId, now)
@@ -962,7 +1028,7 @@ export class LocalCampaignRepository implements CampaignRepository {
       detail: await this.getCampaign(campaignId),
       ...(invitationToken
         ? {
-          invitationUrl: `${window.location.origin}/campaigns?campaignId=${encodeURIComponent(campaignId)}&invite=${encodeURIComponent(invitationToken)}`,
+            invitationUrl: `${window.location.origin}/campaigns?campaignId=${encodeURIComponent(campaignId)}&invite=${encodeURIComponent(invitationToken)}`,
           }
         : {}),
     };
@@ -982,7 +1048,9 @@ export class LocalCampaignRepository implements CampaignRepository {
     command: CampaignVehicleCommand,
   ): Promise<CampaignDetail> {
     const state = readStore();
-    const campaignIndex = state.findIndex((entry) => entry.campaign.id === campaignId);
+    const campaignIndex = state.findIndex(
+      (entry) => entry.campaign.id === campaignId,
+    );
     if (campaignIndex < 0) throw new Error("Campanha não encontrada.");
     const entry = state[campaignIndex];
     requireCampaignMember(entry.campaign, this.userId);
@@ -996,24 +1064,38 @@ export class LocalCampaignRepository implements CampaignRepository {
     }> = [];
 
     if (command.type === "register") {
-      const member = campaign.members.find((candidate) => candidate.userId === this.userId);
+      const member = campaign.members.find(
+        (candidate) => candidate.userId === this.userId,
+      );
       if (!member?.characterIds.includes(command.characterId)) {
-        throw new Error("Vincule o personagem à campanha antes de registrar seus veículos.");
+        throw new Error(
+          "Vincule o personagem à campanha antes de registrar seus veículos.",
+        );
       }
       const characterRepository = new LocalCharacterRepository(this.userId);
       characterRepository.refreshFromStorage();
-      const character = await characterRepository.getCharacter(command.characterId);
-      if (!character) throw new Error("O personagem proprietário não foi encontrado.");
+      const character = await characterRepository.getCharacter(
+        command.characterId,
+      );
+      if (!character)
+        throw new Error("O personagem proprietário não foi encontrado.");
       const assets = cleanCharacterAssets(character);
       const selected = assets.find((asset) => asset.id === command.assetId);
-      if (!selected || selected.kind !== "equipment" || selected.profile?.kind !== "vehicle") {
+      if (
+        !selected ||
+        selected.kind !== "equipment" ||
+        selected.profile?.kind !== "vehicle"
+      ) {
         throw new Error("O veículo precisa existir na ficha do proprietário.");
       }
       const group = getAlternateVehicleGroup(assets, command.assetId);
       if (
         !group &&
         (selected.alternateVehicle ||
-          assets.some((asset) => asset.alternateVehicle?.baseVehicleAssetId === selected.id))
+          assets.some(
+            (asset) =>
+              asset.alternateVehicle?.baseVehicleAssetId === selected.id,
+          ))
       ) {
         throw new Error("O grupo de veículos alternativos está inválido.");
       }
@@ -1033,7 +1115,9 @@ export class LocalCampaignRepository implements CampaignRepository {
       );
       if (
         state.some((candidate) =>
-          candidate.vehicles.some((vehicle) => vehicle.groupAssetIds.includes(base.id)),
+          candidate.vehicles.some((vehicle) =>
+            vehicle.groupAssetIds.includes(base.id),
+          ),
         )
       ) {
         throw new Error("Este veículo já está registrado em uma campanha.");
@@ -1050,14 +1134,24 @@ export class LocalCampaignRepository implements CampaignRepository {
       vehicles.push(record);
       campaign = {
         ...campaign,
-        vehicleAssetIds: [...new Set([...campaign.vehicleAssetIds, record.assetId])],
+        vehicleAssetIds: [
+          ...new Set([...campaign.vehicleAssetIds, record.assetId]),
+        ],
         version: campaign.version + 1,
         updatedAt: now,
       };
-      characterChanges = this.fundingChanges(record, record.costShares, base.name, [character]);
+      characterChanges = this.fundingChanges(
+        record,
+        record.costShares,
+        base.name,
+        [character],
+      );
     } else {
-      const recordIndex = vehicles.findIndex((vehicle) => vehicle.assetId === command.assetId);
-      if (recordIndex < 0) throw new Error("O veículo não está registrado nesta campanha.");
+      const recordIndex = vehicles.findIndex(
+        (vehicle) => vehicle.assetId === command.assetId,
+      );
+      if (recordIndex < 0)
+        throw new Error("O veículo não está registrado nesta campanha.");
       const record = vehicles[recordIndex];
       requireVersion(record.version, command.expectedVersion);
       let nextRecord = record;
@@ -1069,12 +1163,20 @@ export class LocalCampaignRepository implements CampaignRepository {
             record,
             campaign,
             this.userId,
-            { userId: command.custodianUserId, characterId: command.custodianCharacterId },
+            {
+              userId: command.custodianUserId,
+              characterId: command.custodianCharacterId,
+            },
             now,
           );
           break;
         case "return":
-          nextRecord = returnCampaignVehicle(record, campaign, this.userId, now);
+          nextRecord = returnCampaignVehicle(
+            record,
+            campaign,
+            this.userId,
+            now,
+          );
           break;
         case "cost-shares": {
           const valid = validateVehicleCostShares(
@@ -1082,10 +1184,17 @@ export class LocalCampaignRepository implements CampaignRepository {
             record.equipmentCost,
             campaign.members.map((member) => member.userId),
           );
-          if (!valid.valid) throw new Error(valid.reason ?? "Divisão de Equipment inválida.");
-          const owner = await this.getCharacter(record.owner.userId, record.owner.characterId);
-          const name = owner?.assets?.find((asset) => asset.id === record.assetId)?.name;
-          if (!owner || !name) throw new Error("O veículo não existe mais na ficha proprietária.");
+          if (!valid.valid)
+            throw new Error(valid.reason ?? "Divisão de Equipment inválida.");
+          const owner = await this.getCharacter(
+            record.owner.userId,
+            record.owner.characterId,
+          );
+          const name = owner?.assets?.find(
+            (asset) => asset.id === record.assetId,
+          )?.name;
+          if (!owner || !name)
+            throw new Error("O veículo não existe mais na ficha proprietária.");
           nextRecord = setCampaignVehicleCostShares(
             record,
             campaign,
@@ -1094,8 +1203,16 @@ export class LocalCampaignRepository implements CampaignRepository {
             command.expectedVersion,
             now,
           );
-          const participants = await this.loadFundingCharacters(record, command.shares);
-          characterChanges = this.fundingChanges(nextRecord, command.shares, name, participants);
+          const participants = await this.loadFundingCharacters(
+            record,
+            command.shares,
+          );
+          characterChanges = this.fundingChanges(
+            nextRecord,
+            command.shares,
+            name,
+            participants,
+          );
           break;
         }
         case "offer-transfer":
@@ -1103,7 +1220,10 @@ export class LocalCampaignRepository implements CampaignRepository {
             record,
             campaign,
             this.userId,
-            { userId: command.recipientUserId, characterId: command.recipientCharacterId },
+            {
+              userId: command.recipientUserId,
+              characterId: command.recipientCharacterId,
+            },
             randomId("transfer"),
             new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
             now,
@@ -1111,39 +1231,72 @@ export class LocalCampaignRepository implements CampaignRepository {
           break;
         case "accept-transfer": {
           const offer = record.transferOffer;
-          if (!offer) throw new Error("Não existe transferência aguardando aceite.");
+          if (!offer)
+            throw new Error("Não existe transferência aguardando aceite.");
           const participants = await this.loadFundingCharacters(record, [
             ...record.costShares,
-            { userId: offer.recipientUserId, characterId: offer.recipientCharacterId, equipmentPoints: 0 },
+            {
+              userId: offer.recipientUserId,
+              characterId: offer.recipientCharacterId,
+              equipmentPoints: 0,
+            },
           ]);
           const source = participants.find(
-            (character) => character.userId === record.owner.userId && character.id === record.owner.characterId,
+            (character) =>
+              character.userId === record.owner.userId &&
+              character.id === record.owner.characterId,
           );
           const destination = participants.find(
-            (character) => character.userId === offer.recipientUserId && character.id === offer.recipientCharacterId,
+            (character) =>
+              character.userId === offer.recipientUserId &&
+              character.id === offer.recipientCharacterId,
           );
-          if (!source || !destination) throw new Error("As fichas da transferência não foram encontradas.");
+          if (!source || !destination)
+            throw new Error(
+              "As fichas da transferência não foram encontradas.",
+            );
           const sourceAssets = cleanCharacterAssets(source);
           const destinationAssets = cleanCharacterAssets(destination);
-          const movedAssets = sourceAssets.filter((asset) => record.groupAssetIds.includes(asset.id));
+          const movedAssets = sourceAssets.filter((asset) =>
+            record.groupAssetIds.includes(asset.id),
+          );
           if (movedAssets.length !== record.groupAssetIds.length) {
-            throw new Error("O grupo do veículo mudou; atualize antes de transferi-lo.");
+            throw new Error(
+              "O grupo do veículo mudou; atualize antes de transferi-lo.",
+            );
           }
-          if (destinationAssets.some((asset) => record.groupAssetIds.includes(asset.id))) {
-            throw new Error("A ficha destinatária já contém o identificador deste veículo.");
+          if (
+            destinationAssets.some((asset) =>
+              record.groupAssetIds.includes(asset.id),
+            )
+          ) {
+            throw new Error(
+              "A ficha destinatária já contém o identificador deste veículo.",
+            );
           }
-          nextRecord = acceptVehicleTransfer(record, campaign, this.userId, command.expectedVersion, now);
+          nextRecord = acceptVehicleTransfer(
+            record,
+            campaign,
+            this.userId,
+            command.expectedVersion,
+            now,
+          );
           characterChanges = this.fundingChanges(
             nextRecord,
             nextRecord.costShares,
-            movedAssets.find((asset) => asset.id === record.assetId)?.name ?? record.assetId,
+            movedAssets.find((asset) => asset.id === record.assetId)?.name ??
+              record.assetId,
             participants,
           );
           characterChanges = this.mergeCharacterUpdates(characterChanges, [
             {
               userId: source.userId,
               characterId: source.id,
-              updates: { assets: sourceAssets.filter((asset) => !record.groupAssetIds.includes(asset.id)) },
+              updates: {
+                assets: sourceAssets.filter(
+                  (asset) => !record.groupAssetIds.includes(asset.id),
+                ),
+              },
             },
             {
               userId: destination.userId,
@@ -1155,22 +1308,44 @@ export class LocalCampaignRepository implements CampaignRepository {
         }
         case "unregister": {
           if (record.owner.userId !== this.userId) {
-            throw new Error("Somente o proprietário pode remover este veículo do registro.");
+            throw new Error(
+              "Somente o proprietário pode remover este veículo do registro.",
+            );
           }
           if (record.custody.kind === "member") {
-            throw new Error("Devolva o veículo antes de removê-lo da campanha.");
+            throw new Error(
+              "Devolva o veículo antes de removê-lo da campanha.",
+            );
           }
-          const participants = await this.loadFundingCharacters(record, record.costShares);
-          const owner = participants.find(
-            (character) => character.userId === record.owner.userId && character.id === record.owner.characterId,
+          const participants = await this.loadFundingCharacters(
+            record,
+            record.costShares,
           );
-          const label = owner?.assets?.find((asset) => asset.id === record.assetId)?.name;
-          if (!owner || !label) throw new Error("O veículo não existe mais na ficha proprietária.");
-          characterChanges = this.fundingChanges(record, [], label, participants, true);
-          vehicles = vehicles.filter((vehicle) => vehicle.assetId !== record.assetId);
+          const owner = participants.find(
+            (character) =>
+              character.userId === record.owner.userId &&
+              character.id === record.owner.characterId,
+          );
+          const label = owner?.assets?.find(
+            (asset) => asset.id === record.assetId,
+          )?.name;
+          if (!owner || !label)
+            throw new Error("O veículo não existe mais na ficha proprietária.");
+          characterChanges = this.fundingChanges(
+            record,
+            [],
+            label,
+            participants,
+            true,
+          );
+          vehicles = vehicles.filter(
+            (vehicle) => vehicle.assetId !== record.assetId,
+          );
           campaign = {
             ...campaign,
-            vehicleAssetIds: campaign.vehicleAssetIds.filter((id) => id !== record.assetId),
+            vehicleAssetIds: campaign.vehicleAssetIds.filter(
+              (id) => id !== record.assetId,
+            ),
           };
           break;
         }
@@ -1189,7 +1364,9 @@ export class LocalCampaignRepository implements CampaignRepository {
   }
 
   private getEntry(campaignId: string): LocalCampaignRecord {
-    const entry = readStore().find((candidate) => candidate.campaign.id === campaignId);
+    const entry = readStore().find(
+      (candidate) => candidate.campaign.id === campaignId,
+    );
     if (!entry) throw new Error("Campanha não encontrada.");
     return entry;
   }
@@ -1216,10 +1393,14 @@ export class LocalCampaignRepository implements CampaignRepository {
       });
     }
     const characters = await Promise.all(
-      [...keys.values()].map((key) => this.getCharacter(key.userId, key.characterId)),
+      [...keys.values()].map((key) =>
+        this.getCharacter(key.userId, key.characterId),
+      ),
     );
     if (characters.some((character) => !character)) {
-      throw new Error("Um personagem ligado à divisão de custos não foi encontrado.");
+      throw new Error(
+        "Um personagem ligado à divisão de custos não foi encontrado.",
+      );
     }
     return characters as CharacterDocument[];
   }
@@ -1235,10 +1416,21 @@ export class LocalCampaignRepository implements CampaignRepository {
   }
 
   private mergeCharacterUpdates(
-    first: Array<{ userId: string; characterId: string; updates: Record<string, unknown> }>,
-    second: Array<{ userId: string; characterId: string; updates: Record<string, unknown> }>,
+    first: Array<{
+      userId: string;
+      characterId: string;
+      updates: Record<string, unknown>;
+    }>,
+    second: Array<{
+      userId: string;
+      characterId: string;
+      updates: Record<string, unknown>;
+    }>,
   ) {
-    const changes = new Map<string, { userId: string; characterId: string; updates: Record<string, unknown> }>();
+    const changes = new Map<
+      string,
+      { userId: string; characterId: string; updates: Record<string, unknown> }
+    >();
     for (const change of [...first, ...second]) {
       const key = `${change.userId}/${change.characterId}`;
       const prior = changes.get(key);

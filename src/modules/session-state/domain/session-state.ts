@@ -1027,7 +1027,9 @@ function validateComplicationOccurrence(
     "complication occurrence description must not be empty",
   );
   if (typeof occurrence.heroPointAwarded !== "boolean") {
-    throw new Error("complication occurrence hero point award status is invalid");
+    throw new Error(
+      "complication occurrence hero point award status is invalid",
+    );
   }
   if (occurrence.heroPointAwardReason !== undefined) {
     assertNonEmpty(
@@ -1090,10 +1092,17 @@ function validateHeroPointGrantOccurrence(
     occurrence.participantId,
     "hero point grant occurrence participant id must not be empty",
   );
-  if (!HERO_POINT_GRANT_SOURCES.includes(occurrence.source as HeroPointGrantSource)) {
+  if (
+    !HERO_POINT_GRANT_SOURCES.includes(
+      occurrence.source as HeroPointGrantSource,
+    )
+  ) {
     throw new Error("hero point source is invalid");
   }
-  assertNonEmpty(occurrence.reason, "hero point award reason must not be empty");
+  assertNonEmpty(
+    occurrence.reason,
+    "hero point award reason must not be empty",
+  );
 }
 
 function cloneHeroPointGrantOccurrences(
@@ -2249,7 +2258,10 @@ export function applySessionEvent(
 
     case "grant-hero-point": {
       assertNonEmpty(event.participantId, "participant id must not be empty");
-      assertNonEmpty(event.occurrenceId, "hero point grant occurrence id must not be empty");
+      assertNonEmpty(
+        event.occurrenceId,
+        "hero point grant occurrence id must not be empty",
+      );
       assertNonEmpty(event.reason, "hero point award reason must not be empty");
       if (!HERO_POINT_GRANT_SOURCES.includes(event.source)) {
         throw new Error("hero point source is invalid");
@@ -2270,7 +2282,9 @@ export function applySessionEvent(
         ) {
           return { state, changed: false };
         }
-        throw new Error("hero point award conflicts with an existing adjudication");
+        throw new Error(
+          "hero point award conflicts with an existing adjudication",
+        );
       }
       if (event.source !== "complication") {
         if (
@@ -2278,7 +2292,9 @@ export function applySessionEvent(
             (occurrence) => occurrence.id === event.occurrenceId,
           )
         ) {
-          throw new Error("hero point award conflicts with an existing adjudication");
+          throw new Error(
+            "hero point award conflicts with an existing adjudication",
+          );
         }
         const participant = hasOwnParticipant(state, event.participantId)
           ? state.participants[event.participantId]
@@ -2307,9 +2323,8 @@ export function applySessionEvent(
           changed: true,
         };
       }
-      const occurrences = cloneComplicationOccurrences(
-        state.complicationOccurrences,
-      ) ?? [];
+      const occurrences =
+        cloneComplicationOccurrences(state.complicationOccurrences) ?? [];
       const occurrenceIndex = occurrences.findIndex(
         (occurrence) => occurrence.id === event.occurrenceId,
       );
@@ -2318,7 +2333,9 @@ export function applySessionEvent(
       }
       const occurrence = occurrences[occurrenceIndex];
       if (occurrence.participantId !== event.participantId) {
-        throw new Error("hero point award participant does not match complication occurrence");
+        throw new Error(
+          "hero point award participant does not match complication occurrence",
+        );
       }
       if (occurrence.heroPointAwarded) {
         if (
@@ -2327,7 +2344,9 @@ export function applySessionEvent(
         ) {
           return { state, changed: false };
         }
-        throw new Error("hero point award conflicts with an existing adjudication");
+        throw new Error(
+          "hero point award conflicts with an existing adjudication",
+        );
       }
       const participant = hasOwnParticipant(state, event.participantId)
         ? state.participants[event.participantId]

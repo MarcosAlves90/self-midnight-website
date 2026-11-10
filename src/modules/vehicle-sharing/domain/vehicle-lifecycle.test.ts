@@ -34,8 +34,18 @@ function campaign() {
       now,
     }),
     members: [
-      { userId: "owner-user", role: "administrator" as const, characterIds: ["owner-character"], joinedAt: now },
-      { userId: "member-user", role: "member" as const, characterIds: ["member-character"], joinedAt: now },
+      {
+        userId: "owner-user",
+        role: "administrator" as const,
+        characterIds: ["owner-character"],
+        joinedAt: now,
+      },
+      {
+        userId: "member-user",
+        role: "member" as const,
+        characterIds: ["member-character"],
+        joinedAt: now,
+      },
     ],
   };
 }
@@ -57,12 +67,7 @@ describe("campaign vehicle lifecycle", () => {
       { userId: "member-user", characterId: "member-character" },
       now,
     );
-    const returned = returnCampaignVehicle(
-      loaned,
-      group,
-      "member-user",
-      now,
-    );
+    const returned = returnCampaignVehicle(loaned, group, "member-user", now);
 
     expect(loaned.assetId).toBe("vehicle-1");
     expect(loaned.owner).toEqual({

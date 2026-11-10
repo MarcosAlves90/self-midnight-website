@@ -129,8 +129,8 @@ export function usePowerBuilder(editingPower?: Power) {
           modifier.id === "fonte"
             ? { source: "" }
             : pricing.isFlat || pricing.rankBasis === "effect"
-            ? undefined
-            : { rank: 1 },
+              ? undefined
+              : { rank: 1 },
         appliesTo: effectId ? [effectId] : undefined,
       };
       setSelectedModifierInstances((prev) => [...prev, newInstance]);

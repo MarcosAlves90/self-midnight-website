@@ -50,11 +50,14 @@ export function getEncounterAlternateVehicleDeploymentCandidates(
       ) {
         continue;
       }
-      for (const vehicle of group.vehicles) vehiclesById.set(vehicle.id, vehicle);
+      for (const vehicle of group.vehicles)
+        vehiclesById.set(vehicle.id, vehicle);
     }
 
     const vehicles = [...vehiclesById.values()];
-    if (vehicles.every((vehicle) => vehicle.id === participant.vehicleAssetId)) {
+    if (
+      vehicles.every((vehicle) => vehicle.id === participant.vehicleAssetId)
+    ) {
       return [];
     }
 
@@ -108,7 +111,9 @@ export function EncounterVehicleDeployment({
 
   const candidate =
     candidates.find((entry) => entry.participantId === participantId) ??
-    candidates.find((entry) => entry.participantId === preferredParticipantId) ??
+    candidates.find(
+      (entry) => entry.participantId === preferredParticipantId,
+    ) ??
     candidates[0];
   const choices = candidate
     ? candidate.vehicles.filter(
@@ -145,7 +150,10 @@ export function EncounterVehicleDeployment({
   if (candidates.length === 0 || !candidate || !selectedVehicle) return null;
 
   return (
-    <form className="space-y-4 rounded-lg border border-slate-700 bg-slate-900/50 p-3" onSubmit={submit}>
+    <form
+      className="space-y-4 rounded-lg border border-slate-700 bg-slate-900/50 p-3"
+      onSubmit={submit}
+    >
       <div>
         <h3 className="font-medium">Chamar veículo alternativo</h3>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -211,10 +219,7 @@ export function EncounterVehicleDeployment({
         </p>
       )}
 
-      <Button
-        type="submit"
-        disabled={isExecuting || !canDeploy}
-      >
+      <Button type="submit" disabled={isExecuting || !canDeploy}>
         {isExecuting
           ? "Chamando…"
           : isOnHand

@@ -3,6 +3,10 @@ import React, { createContext, useContext, useCallback, useMemo } from "react";
 import type { Attribute } from "@/lib/types/character";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { useCharacterSheet } from "./CharacterSheetContext";
+import type {
+  RuleViolation,
+  CharacterBuildReport,
+} from "@/modules/character-build";
 
 interface AttributesContextType {
   attributes: Attribute[];
@@ -11,6 +15,8 @@ interface AttributesContextType {
   isSyncing: boolean;
   dirtyFields: Set<string>;
   markFieldDirty: (field: string) => void;
+  lastPrecisionViolation: RuleViolation | null;
+  buildReport: CharacterBuildReport | null;
 }
 
 const AttributesContext = createContext<AttributesContextType | undefined>(
@@ -26,6 +32,8 @@ export const AttributesProvider: React.FC<{ children: React.ReactNode }> = ({
     isSyncing,
     dirtyFields,
     markFieldDirty,
+    lastPrecisionViolation,
+    buildReport,
   } = useCharacterSheet();
 
   const attributes = state?.attributes ?? INITIAL_ATTRIBUTES;
@@ -49,6 +57,8 @@ export const AttributesProvider: React.FC<{ children: React.ReactNode }> = ({
       isSyncing,
       dirtyFields,
       markFieldDirty,
+      lastPrecisionViolation,
+      buildReport,
     }),
     [
       attributes,
@@ -57,6 +67,8 @@ export const AttributesProvider: React.FC<{ children: React.ReactNode }> = ({
       isSyncing,
       dirtyFields,
       markFieldDirty,
+      lastPrecisionViolation,
+      buildReport,
     ],
   );
 

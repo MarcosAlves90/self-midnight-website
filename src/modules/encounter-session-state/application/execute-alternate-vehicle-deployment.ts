@@ -63,15 +63,23 @@ export function executeAlternateVehicleDeployment(
     throw new Error("encounter has no frozen Equipment asset snapshot");
   }
   if (assets.filter((asset) => asset.id === event.assetId).length !== 1) {
-    throw new Error("vehicle asset is missing or duplicated in the session snapshot");
+    throw new Error(
+      "vehicle asset is missing or duplicated in the session snapshot",
+    );
   }
 
   const group = getAlternateVehicleGroup(assets, event.assetId);
   if (!group) {
-    throw new Error("vehicle does not belong to a valid Alternate Vehicles group");
+    throw new Error(
+      "vehicle does not belong to a valid Alternate Vehicles group",
+    );
   }
   const vehicle = group.vehicles.find((asset) => asset.id === event.assetId);
-  if (!vehicle || vehicle.kind !== "equipment" || vehicle.profile?.kind !== "vehicle") {
+  if (
+    !vehicle ||
+    vehicle.kind !== "equipment" ||
+    vehicle.profile?.kind !== "vehicle"
+  ) {
     throw new Error("selected asset is not a valid Equipment vehicle");
   }
   for (const groupVehicle of group.vehicles) {
@@ -80,7 +88,9 @@ export function executeAlternateVehicleDeployment(
       "asset",
     );
     if (violations.some((violation) => violation.severity === "error")) {
-      throw new Error("Alternate Vehicles group contains an invalid vehicle profile");
+      throw new Error(
+        "Alternate Vehicles group contains an invalid vehicle profile",
+      );
     }
   }
 

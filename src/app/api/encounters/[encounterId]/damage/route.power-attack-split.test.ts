@@ -1,41 +1,120 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
-import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
 
 const mocks = vi.hoisted(() => ({
-  verifyIdToken: vi.fn(), getAdminDb: vi.fn(), mapFirestoreToCharacter: vi.fn(),
+  verifyIdToken: vi.fn(),
+  getAdminDb: vi.fn(),
+  mapFirestoreToCharacter: vi.fn(),
 }));
-vi.mock("@/lib/firebaseAdmin", () => ({ verifyIdToken: mocks.verifyIdToken, getAdminDb: mocks.getAdminDb }));
-vi.mock("@/lib/mappers/character-mapper", () => ({ mapFirestoreToCharacter: mocks.mapFirestoreToCharacter }));
+vi.mock("@/lib/firebaseAdmin", () => ({
+  verifyIdToken: mocks.verifyIdToken,
+  getAdminDb: mocks.getAdminDb,
+}));
+vi.mock("@/lib/mappers/character-mapper", () => ({
+  mapFirestoreToCharacter: mocks.mapFirestoreToCharacter,
+}));
 import { POST } from "./route";
 
-function sheet(id: string, userId: string, powers: Power[] = []): CharacterDocument {
+function sheet(
+  id: string,
+  userId: string,
+  powers: Power[] = [],
+): CharacterDocument {
   return {
-    id, userId, powers, advantages: [], skills: [],
-    createdAt: new Date(0), updatedAt: new Date(0), version: 1,
-    identity: { name: userId, heroName: userId } as CharacterDocument["identity"],
-    attributes: [["FOR", 1], ["VIG", 2], ["AGI", 3], ["DES", 4], ["LUT", 5], ["INT", 0], ["PRO", 1], ["PRE", 0]].map(([key, value]) => ({
-      id: String(key), name: String(key), abbreviation: String(key), color: "", value: Number(value), type: "attribute" as const,
+    id,
+    userId,
+    powers,
+    advantages: [],
+    skills: [],
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    version: 1,
+    identity: {
+      name: userId,
+      heroName: userId,
+    } as CharacterDocument["identity"],
+    attributes: [
+      ["FOR", 1],
+      ["VIG", 2],
+      ["AGI", 3],
+      ["DES", 4],
+      ["LUT", 5],
+      ["INT", 0],
+      ["PRO", 1],
+      ["PRE", 0],
+    ].map(([key, value]) => ({
+      id: String(key),
+      name: String(key),
+      abbreviation: String(key),
+      color: "",
+      value: Number(value),
+      type: "attribute" as const,
     })),
-    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
-    status: { powerLevel: 10, extraPoints: 0 }, customDescriptors: [],
+    defenses: {
+      aparar: 0,
+      esquiva: 0,
+      fortitude: 0,
+      resistencia: 0,
+      vontade: 0,
+    },
+    status: { powerLevel: 10, extraPoints: 0 },
+    customDescriptors: [],
   };
 }
 
-interface Reference { path: string; id: string; collection: (name: string) => { doc: (id: string) => Reference } }
+interface Reference {
+  path: string;
+  id: string;
+  collection: (name: string) => { doc: (id: string) => Reference };
+}
 function collection(path: string): { doc: (id: string) => Reference } {
-  return { doc: (id) => ({ path: `${path}/${id}`, id, collection: (name) => collection(`${path}/${id}/${name}`) }) };
+  return {
+    doc: (id) => ({
+      path: `${path}/${id}`,
+      id,
+      collection: (name) => collection(`${path}/${id}/${name}`),
+    }),
+  };
 }
 
 function fixture(activePenalty?: number) {
   const power: Power = {
-    id: "split-blast", name: "Rajada dividida", rank: 5, descriptors: [],
-    modifiers: [{ id: "split-1", modifierId: "dividido", modifier: {
-      id: "dividido", name: "Dividido", type: "extra", costPerRank: 1, isFlat: true, description: "",
-    } }],
-    effects: [{ id: "dano", name: "Dano", baseCost: 1, description: "", category: "ataque", action: "padrao", range: "distancia", duration: "instantaneo" }],
+    id: "split-blast",
+    name: "Rajada dividida",
+    rank: 5,
+    descriptors: [],
+    modifiers: [
+      {
+        id: "split-1",
+        modifierId: "dividido",
+        modifier: {
+          id: "dividido",
+          name: "Dividido",
+          type: "extra",
+          costPerRank: 1,
+          isFlat: true,
+          description: "",
+        },
+      },
+    ],
+    effects: [
+      {
+        id: "dano",
+        name: "Dano",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "distancia",
+        duration: "instantaneo",
+      },
+    ],
   };
   const actor = sheet("actor-sheet", "actor-owner", [power]);
   const first = sheet("first-sheet", "first-owner");
@@ -43,42 +122,108 @@ function fixture(activePenalty?: number) {
   let state = createEncounterState("split-api");
   let session = createSessionState();
   for (const [id, character, initiative] of [
-    ["actor-participant", actor, 30], ["first-participant", first, 20], ["second-participant", second, 10],
+    ["actor-participant", actor, 30],
+    ["first-participant", first, 20],
+    ["second-participant", second, 10],
   ] as const) {
-    state = applyEncounterEvent(state, { type: "add-participant", participant: {
-      id, userId: character.userId, characterId: character.id, label: id, initiative,
-    } }).state;
-    session = applySessionEvent(session, { type: "register-participant", participantId: id, kind: "character" }).state;
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: {
+        id,
+        userId: character.userId,
+        characterId: character.id,
+        label: id,
+        initiative,
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId: id,
+      kind: "character",
+    }).state;
   }
   state = applyEncounterEvent(state, { type: "start-encounter" }).state;
-  if (activePenalty !== undefined) state.participants["actor-participant"].powerAttackManeuver = { penalty: activePenalty };
-  const data = { adminId: "admin", title: "Split", participantUserIds: [actor.userId, first.userId, second.userId],
-    state, session, status: "active", version: 1 };
-  const snapshots = new Map<string, { id: string; exists: boolean; data: () => object }>();
-  snapshots.set("encounters/split-api", { id: "split-api", exists: true, data: () => data });
-  for (const character of [actor, first, second]) snapshots.set(`users/${character.userId}/characters/${character.id}`, {
-    id: character.id, exists: true, data: () => character,
+  if (activePenalty !== undefined)
+    state.participants["actor-participant"].powerAttackManeuver = {
+      penalty: activePenalty,
+    };
+  const data = {
+    adminId: "admin",
+    title: "Split",
+    participantUserIds: [actor.userId, first.userId, second.userId],
+    state,
+    session,
+    status: "active",
+    version: 1,
+  };
+  const snapshots = new Map<
+    string,
+    { id: string; exists: boolean; data: () => object }
+  >();
+  snapshots.set("encounters/split-api", {
+    id: "split-api",
+    exists: true,
+    data: () => data,
   });
+  for (const character of [actor, first, second])
+    snapshots.set(`users/${character.userId}/characters/${character.id}`, {
+      id: character.id,
+      exists: true,
+      data: () => character,
+    });
   const transaction = {
-    get: vi.fn(async (ref: Reference) => snapshots.get(ref.path) ?? { id: ref.id, exists: false, data: () => ({}) }),
+    get: vi.fn(
+      async (ref: Reference) =>
+        snapshots.get(ref.path) ?? {
+          id: ref.id,
+          exists: false,
+          data: () => ({}),
+        },
+    ),
     update: vi.fn(),
   };
-  const database = { collection, runTransaction: vi.fn(async (callback: (tx: typeof transaction) => Promise<unknown>) => callback(transaction)) };
+  const database = {
+    collection,
+    runTransaction: vi.fn(
+      async (callback: (tx: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+    ),
+  };
   mocks.verifyIdToken.mockResolvedValue({ uid: actor.userId });
   mocks.getAdminDb.mockReturnValue(database);
-  mocks.mapFirestoreToCharacter.mockImplementation((_id: string, stored: CharacterDocument) => stored);
+  mocks.mapFirestoreToCharacter.mockImplementation(
+    (_id: string, stored: CharacterDocument) => stored,
+  );
   return { data, transaction, database };
 }
 
-const payload = { powerId: "split-blast", effectId: "dano", mode: "split",
-  targetIds: ["first-participant", "second-participant"], targetRanks: [3, 4], powerAttackPenalty: 2 };
+const payload = {
+  powerId: "split-blast",
+  effectId: "dano",
+  mode: "split",
+  targetIds: ["first-participant", "second-participant"],
+  targetRanks: [3, 4],
+  powerAttackPenalty: 2,
+};
 function execute(input: object = payload, authenticated = true) {
-  return POST(new Request("http://localhost/api/encounters/split-api/damage", {
-    method: "POST", headers: { "Content-Type": "application/json", ...(authenticated ? { Authorization: "Bearer test-token" } : {}) }, body: JSON.stringify(input),
-  }), { params: Promise.resolve({ encounterId: "split-api" }) });
+  return POST(
+    new Request("http://localhost/api/encounters/split-api/damage", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(authenticated ? { Authorization: "Bearer test-token" } : {}),
+      },
+      body: JSON.stringify(input),
+    }),
+    { params: Promise.resolve({ encounterId: "split-api" }) },
+  );
 }
 
-beforeEach(() => { mocks.verifyIdToken.mockReset(); mocks.getAdminDb.mockReset(); mocks.mapFirestoreToCharacter.mockReset(); });
+beforeEach(() => {
+  mocks.verifyIdToken.mockReset();
+  mocks.getAdminDb.mockReset();
+  mocks.mapFirestoreToCharacter.mockReset();
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe("authenticated Split Power Attack POST runtime", () => {
@@ -88,12 +233,24 @@ describe("authenticated Split Power Attack POST runtime", () => {
     const response = await execute();
     expect(response.status).toBe(200);
     expect((await response.json()).summary).toMatchObject({
-      mode: "split", powerAttackPenalty: 2, effectiveDamageRank: 7, targetRanks: [3, 4],
-      attacks: [{ attackTotal: 21, rank: 3 }, { attackTotal: 21, rank: 4 }],
+      mode: "split",
+      powerAttackPenalty: 2,
+      effectiveDamageRank: 7,
+      targetRanks: [3, 4],
+      attacks: [
+        { attackTotal: 21, rank: 3 },
+        { attackTotal: 21, rank: 4 },
+      ],
     });
     expect(transaction.update).toHaveBeenCalledTimes(1);
     expect(transaction.update.mock.calls[0][1]).toMatchObject({
-      version: 2, state: { participants: { "actor-participant": { powerAttackManeuver: { penalty: 2 } } }, actionsByParticipant: { "actor-participant": { standard: 0 } } },
+      version: 2,
+      state: {
+        participants: {
+          "actor-participant": { powerAttackManeuver: { penalty: 2 } },
+        },
+        actionsByParticipant: { "actor-participant": { standard: 0 } },
+      },
     });
     expect(random).toHaveBeenCalledTimes(3);
   });
@@ -102,7 +259,11 @@ describe("authenticated Split Power Attack POST runtime", () => {
     const { transaction, data } = fixture();
     const before = structuredClone(data);
     const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
-    const response = await execute({ ...payload, powerAttackPenalty: 3, targetRanks: [4, 4] });
+    const response = await execute({
+      ...payload,
+      powerAttackPenalty: 3,
+      targetRanks: [4, 4],
+    });
     expect(response.status).toBe(400);
     expect((await response.json()).message).toMatch(/Power Attack/);
     expect(transaction.update).not.toHaveBeenCalled();
@@ -113,11 +274,21 @@ describe("authenticated Split Power Attack POST runtime", () => {
   it("reuses omitted active posture and rejects an attempted reset", async () => {
     const { transaction } = fixture(2);
     const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
-    const input = { powerId: payload.powerId, effectId: payload.effectId, mode: "split", targetIds: payload.targetIds, targetRanks: payload.targetRanks };
+    const input = {
+      powerId: payload.powerId,
+      effectId: payload.effectId,
+      mode: "split",
+      targetIds: payload.targetIds,
+      targetRanks: payload.targetRanks,
+    };
     const response = await execute(input);
     expect(response.status).toBe(200);
-    expect((await response.json()).summary).toMatchObject({ powerAttackPenalty: 2, effectiveDamageRank: 7 });
-    transaction.update.mockClear(); random.mockClear();
+    expect((await response.json()).summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveDamageRank: 7,
+    });
+    transaction.update.mockClear();
+    random.mockClear();
     const conflicting = await execute({ ...input, powerAttackPenalty: 0 });
     expect(conflicting.status).toBe(400);
     expect(transaction.update).not.toHaveBeenCalled();
@@ -137,7 +308,8 @@ describe("authenticated Split Power Attack POST runtime", () => {
     const response = await execute();
     expect(response.status).toBe(200);
     const body = await response.json();
-    for (const attempt of attempts) expect(attempt).toMatchObject({ summary: body.summary });
+    for (const attempt of attempts)
+      expect(attempt).toMatchObject({ summary: body.summary });
     expect(transaction.update).toHaveBeenCalledTimes(2);
     expect(random).toHaveBeenCalledTimes(3);
   });
@@ -145,26 +317,44 @@ describe("authenticated Split Power Attack POST runtime", () => {
   it("preserves omitted and zero penalty requests without a posture", async () => {
     fixture();
     vi.spyOn(Math, "random").mockReturnValue(0.9);
-    const input = { powerId: payload.powerId, effectId: payload.effectId, mode: "split", targetIds: payload.targetIds, targetRanks: [2, 3] };
+    const input = {
+      powerId: payload.powerId,
+      effectId: payload.effectId,
+      mode: "split",
+      targetIds: payload.targetIds,
+      targetRanks: [2, 3],
+    };
     for (const request of [input, { ...input, powerAttackPenalty: 0 }]) {
       const response = await execute(request);
       expect(response.status).toBe(200);
-      expect((await response.json()).summary).toMatchObject({ powerAttackPenalty: 0, effectiveDamageRank: 5, targetRanks: [2, 3] });
+      expect((await response.json()).summary).toMatchObject({
+        powerAttackPenalty: 0,
+        effectiveDamageRank: 5,
+        targetRanks: [2, 3],
+      });
     }
   });
 
-  it.each([-1, 6, 1.5, "2", null])("rejects malformed penalty %s before database access", async (penalty) => {
-    fixture();
-    const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
-    const response = await execute({ ...payload, powerAttackPenalty: penalty });
-    expect(response.status).toBe(400);
-    expect(mocks.getAdminDb).not.toHaveBeenCalled();
-    expect(random).not.toHaveBeenCalled();
-  });
+  it.each([-1, 6, 1.5, "2", null])(
+    "rejects malformed penalty %s before database access",
+    async (penalty) => {
+      fixture();
+      const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+      const response = await execute({
+        ...payload,
+        powerAttackPenalty: penalty,
+      });
+      expect(response.status).toBe(400);
+      expect(mocks.getAdminDb).not.toHaveBeenCalled();
+      expect(random).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects client claims of effective rank and unauthenticated requests", async () => {
     const { transaction } = fixture();
-    expect((await execute({ ...payload, effectiveDamageRank: 99 })).status).toBe(400);
+    expect(
+      (await execute({ ...payload, effectiveDamageRank: 99 })).status,
+    ).toBe(400);
     expect((await execute(payload, false)).status).toBe(401);
     expect(mocks.getAdminDb).not.toHaveBeenCalled();
     expect(transaction.update).not.toHaveBeenCalled();

@@ -72,7 +72,9 @@ function validateRequest(request: ExtraEffortTeamworkRequest): void {
     request.extraEffort.participantId !== request.participantId ||
     selected?.actorId !== request.participantId
   ) {
-    throw new Error("extra-effort teamwork participant must match selected actor");
+    throw new Error(
+      "extra-effort teamwork participant must match selected actor",
+    );
   }
 }
 

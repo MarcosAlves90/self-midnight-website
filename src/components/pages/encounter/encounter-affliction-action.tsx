@@ -155,7 +155,8 @@ export function EncounterAfflictionAction({
   const standardActions =
     actorParticipantId === null
       ? 0
-      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
+      : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
+        0);
   const canAfflict =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 
@@ -279,7 +280,9 @@ export function EncounterAfflictionAction({
     ? selectedTargetIds.map(
         (_, index) =>
           selectedTargetRanks[index] ??
-          splitRanksFor(effectiveAfflictionRank, selectedTargetIds.length)[index],
+          splitRanksFor(effectiveAfflictionRank, selectedTargetIds.length)[
+            index
+          ],
       )
     : [];
   const selectedSplitRanksValid =
@@ -641,7 +644,9 @@ export function EncounterAfflictionAction({
                       multiple
                       size={Math.min(
                         Math.max(
-                          selectedSplit ? maxSplitTargets : options.targets.length,
+                          selectedSplit
+                            ? maxSplitTargets
+                            : options.targets.length,
                           2,
                         ),
                         6,
@@ -687,8 +692,9 @@ export function EncounterAfflictionAction({
                     {selectedSplit && (
                       <div className="space-y-2 rounded-md border border-dashed p-3">
                         <p className="text-xs text-muted-foreground">
-                          Distribua as {effectiveAfflictionRank} graduações entre os
-                          alvos. Cada alvo precisa receber pelo menos 1.
+                          Distribua as {effectiveAfflictionRank} graduações
+                          entre os alvos. Cada alvo precisa receber pelo menos
+                          1.
                         </p>
                         <div className="grid gap-2 sm:grid-cols-2">
                           {selectedTargetIds.map((targetId, index) => (
@@ -763,7 +769,9 @@ export function EncounterAfflictionAction({
                     <select
                       id="encounter-affliction-power-attack"
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                      value={activePowerAttackPenalty ?? selectedPowerAttackPenalty}
+                      value={
+                        activePowerAttackPenalty ?? selectedPowerAttackPenalty
+                      }
                       disabled={isExecuting || hasActivePowerAttack}
                       onChange={(event) => {
                         const nextPenalty = Number(event.target.value);

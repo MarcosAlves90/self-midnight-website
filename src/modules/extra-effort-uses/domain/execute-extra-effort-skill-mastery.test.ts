@@ -78,9 +78,9 @@ describe("executeExtraEffortSkillMastery", () => {
     ]);
     expect(result.resolution.result.skill.check.request.d20).toBe(10);
     expect(result.resolution.result.skill.check.total).toBe(20);
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
     expect(request).toEqual(beforeRequest);
   });
@@ -132,9 +132,9 @@ describe("executeExtraEffortSkillMastery", () => {
       expect(result.resolution.requiredAbilityId).toBe("INT");
     }
     expect(result.resolution).not.toHaveProperty("result.skill.check");
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
   });
 });

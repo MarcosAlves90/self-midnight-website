@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  hasPowerAttackAdvantage,
-  resolvePowerAttackTradeoff,
-} from "../index";
+import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "../index";
 
 const powerAttack = {
   id: "advantage-power-attack",
@@ -79,9 +76,7 @@ describe("Power Attack tradeoff", () => {
   it("treats an absent advantage as unavailable and rejects malformed ranks", () => {
     expect(hasPowerAttackAdvantage(undefined)).toBe(false);
     expect(() =>
-      hasPowerAttackAdvantage([
-        { ...powerAttack, ranks: 2 },
-      ]),
+      hasPowerAttackAdvantage([{ ...powerAttack, ranks: 2 }]),
     ).toThrow(/Power Attack advantage/i);
   });
 });

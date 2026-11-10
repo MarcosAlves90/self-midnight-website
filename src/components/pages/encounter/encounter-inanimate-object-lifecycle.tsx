@@ -41,7 +41,9 @@ function getObjectRows(
           baseToughness: profile?.baseToughness ?? null,
           thicknessRankAdjustment: profile?.thicknessRankAdjustment ?? null,
           structuralState: getInanimateObjectDamageStatus(participant),
-          conditions: participant.conditions.map((condition) => condition.label),
+          conditions: participant.conditions.map(
+            (condition) => condition.label,
+          ),
           temporaryModifiers: participant.temporaryModifiers.length,
         },
       ];
@@ -88,10 +90,14 @@ export function EncounterInanimateObjectLifecycle({
                   {row.participantLabel}
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Material: {row.material} · Toughness-base: {row.baseToughness ?? "—"} · ajuste de espessura: {row.thicknessRankAdjustment ?? "—"}
+                  Material: {row.material} · Toughness-base:{" "}
+                  {row.baseToughness ?? "—"} · ajuste de espessura:{" "}
+                  {row.thicknessRankAdjustment ?? "—"}
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Estado: {row.structuralState} · condições: {row.conditions.length} · modificadores: {row.temporaryModifiers}
+                  Estado: {row.structuralState} · condições:{" "}
+                  {row.conditions.length} · modificadores:{" "}
+                  {row.temporaryModifiers}
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
                   {row.conditions.join(", ") || "Nenhuma condição persistida"}

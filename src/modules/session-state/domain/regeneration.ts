@@ -69,10 +69,7 @@ function getParticipant(
   state: SessionState,
   participantId: string,
 ): ParticipantSessionState | undefined {
-  return Object.prototype.hasOwnProperty.call(
-    state.participants,
-    participantId,
-  )
+  return Object.prototype.hasOwnProperty.call(state.participants, participantId)
     ? state.participants[participantId]
     : undefined;
 }
@@ -207,7 +204,9 @@ export function advanceRegeneration(
       phase: "penalty",
       removedPenaltyIds,
       removedConditionIds: [],
-      changed: recoverableCount > 0 || penaltyProgress !== regeneration.penaltyProgress,
+      changed:
+        recoverableCount > 0 ||
+        penaltyProgress !== regeneration.penaltyProgress,
     };
   }
 
@@ -269,6 +268,8 @@ export function advanceRegeneration(
     phase: "condition",
     removedPenaltyIds: [],
     removedConditionIds,
-    changed: recoverableCount > 0 || conditionProgress !== regeneration.conditionProgress,
+    changed:
+      recoverableCount > 0 ||
+      conditionProgress !== regeneration.conditionProgress,
   };
 }

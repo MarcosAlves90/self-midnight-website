@@ -2,12 +2,14 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { useEditableValue } from "./use-editable-value";
 
 // Test the hook logic directly without renderHook
-function setupHook(options: {
-  initialValue?: number;
-  customLimits?: { MIN_VALUE?: number; MAX_VALUE?: number };
-  onChange?: (value: number) => void;
-  disabled?: boolean;
-} = {}) {
+function setupHook(
+  options: {
+    initialValue?: number;
+    customLimits?: { MIN_VALUE?: number; MAX_VALUE?: number };
+    onChange?: (value: number) => void;
+    disabled?: boolean;
+  } = {},
+) {
   const onChange = options.onChange ?? vi.fn();
   const initialValue = options.initialValue ?? 0;
   const disabled = options.disabled ?? false;
@@ -20,7 +22,10 @@ function setupHook(options: {
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   let lastEmittedValue = initialValue;
 
-  const getLimits = (customLimits?: { MIN_VALUE?: number; MAX_VALUE?: number }) => {
+  const getLimits = (customLimits?: {
+    MIN_VALUE?: number;
+    MAX_VALUE?: number;
+  }) => {
     return {
       MIN_VALUE: customLimits?.MIN_VALUE ?? 0,
       MAX_VALUE: customLimits?.MAX_VALUE ?? 9999,
@@ -40,7 +45,10 @@ function setupHook(options: {
 
     const newValue = parseInt(inputVal, 10);
     if (!isNaN(newValue)) {
-      const clampedValue = Math.max(limits.MIN_VALUE, Math.min(limits.MAX_VALUE, newValue));
+      const clampedValue = Math.max(
+        limits.MIN_VALUE,
+        Math.min(limits.MAX_VALUE, newValue),
+      );
       value = clampedValue;
       inputValue = inputVal; // Keep what user typed until blur
 
@@ -75,9 +83,13 @@ function setupHook(options: {
   };
 
   return {
-    get value() { return value; },
-    get inputValue() { return inputValue; },
-    set inputValue(val: string) { },
+    get value() {
+      return value;
+    },
+    get inputValue() {
+      return inputValue;
+    },
+    set inputValue(val: string) {},
     handleChange,
     handleBlur,
     handleKeyDown,
@@ -178,22 +190,34 @@ describe("useEditableValue hook logic", () => {
     });
 
     it("clamps value below -5 to -5", () => {
-      const clamped = Math.max(ATTR_LIMITS.MIN_VALUE, Math.min(ATTR_LIMITS.MAX_VALUE, -10));
+      const clamped = Math.max(
+        ATTR_LIMITS.MIN_VALUE,
+        Math.min(ATTR_LIMITS.MAX_VALUE, -10),
+      );
       expect(clamped).toBe(-5);
     });
 
     it("clamps value above 20 to 20", () => {
-      const clamped = Math.max(ATTR_LIMITS.MIN_VALUE, Math.min(ATTR_LIMITS.MAX_VALUE, 25));
+      const clamped = Math.max(
+        ATTR_LIMITS.MIN_VALUE,
+        Math.min(ATTR_LIMITS.MAX_VALUE, 25),
+      );
       expect(clamped).toBe(20);
     });
 
     it("accepts -5 as valid", () => {
-      const clamped = Math.max(ATTR_LIMITS.MIN_VALUE, Math.min(ATTR_LIMITS.MAX_VALUE, -5));
+      const clamped = Math.max(
+        ATTR_LIMITS.MIN_VALUE,
+        Math.min(ATTR_LIMITS.MAX_VALUE, -5),
+      );
       expect(clamped).toBe(-5);
     });
 
     it("accepts 20 as valid", () => {
-      const clamped = Math.max(ATTR_LIMITS.MIN_VALUE, Math.min(ATTR_LIMITS.MAX_VALUE, 20));
+      const clamped = Math.max(
+        ATTR_LIMITS.MIN_VALUE,
+        Math.min(ATTR_LIMITS.MAX_VALUE, 20),
+      );
       expect(clamped).toBe(20);
     });
   });
@@ -202,22 +226,34 @@ describe("useEditableValue hook logic", () => {
     const SKILL_VALUE_LIMITS = { MIN_VALUE: 0, MAX_VALUE: 9999 };
 
     it("clamps negative to 0 for skill value", () => {
-      const clamped = Math.max(SKILL_VALUE_LIMITS.MIN_VALUE, Math.min(SKILL_VALUE_LIMITS.MAX_VALUE, -1));
+      const clamped = Math.max(
+        SKILL_VALUE_LIMITS.MIN_VALUE,
+        Math.min(SKILL_VALUE_LIMITS.MAX_VALUE, -1),
+      );
       expect(clamped).toBe(0);
     });
 
     it("clamps above 9999 for skill value", () => {
-      const clamped = Math.max(SKILL_VALUE_LIMITS.MIN_VALUE, Math.min(SKILL_VALUE_LIMITS.MAX_VALUE, 15000));
+      const clamped = Math.max(
+        SKILL_VALUE_LIMITS.MIN_VALUE,
+        Math.min(SKILL_VALUE_LIMITS.MAX_VALUE, 15000),
+      );
       expect(clamped).toBe(9999);
     });
 
     it("accepts 0 as minimum", () => {
-      const clamped = Math.max(SKILL_VALUE_LIMITS.MIN_VALUE, Math.min(SKILL_VALUE_LIMITS.MAX_VALUE, 0));
+      const clamped = Math.max(
+        SKILL_VALUE_LIMITS.MIN_VALUE,
+        Math.min(SKILL_VALUE_LIMITS.MAX_VALUE, 0),
+      );
       expect(clamped).toBe(0);
     });
 
     it("accepts 9999 as maximum", () => {
-      const clamped = Math.max(SKILL_VALUE_LIMITS.MIN_VALUE, Math.min(SKILL_VALUE_LIMITS.MAX_VALUE, 9999));
+      const clamped = Math.max(
+        SKILL_VALUE_LIMITS.MIN_VALUE,
+        Math.min(SKILL_VALUE_LIMITS.MAX_VALUE, 9999),
+      );
       expect(clamped).toBe(9999);
     });
   });
@@ -226,27 +262,42 @@ describe("useEditableValue hook logic", () => {
     const SKILL_OTHERS_LIMITS = { MIN_VALUE: -9999, MAX_VALUE: 9999 };
 
     it("accepts negative values for skill others", () => {
-      const clamped = Math.max(SKILL_OTHERS_LIMITS.MIN_VALUE, Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, -5000));
+      const clamped = Math.max(
+        SKILL_OTHERS_LIMITS.MIN_VALUE,
+        Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, -5000),
+      );
       expect(clamped).toBe(-5000);
     });
 
     it("clamps below -9999 for skill others", () => {
-      const clamped = Math.max(SKILL_OTHERS_LIMITS.MIN_VALUE, Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, -15000));
+      const clamped = Math.max(
+        SKILL_OTHERS_LIMITS.MIN_VALUE,
+        Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, -15000),
+      );
       expect(clamped).toBe(-9999);
     });
 
     it("clamps above 9999 for skill others", () => {
-      const clamped = Math.max(SKILL_OTHERS_LIMITS.MIN_VALUE, Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, 15000));
+      const clamped = Math.max(
+        SKILL_OTHERS_LIMITS.MIN_VALUE,
+        Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, 15000),
+      );
       expect(clamped).toBe(9999);
     });
 
     it("accepts -9999 as minimum", () => {
-      const clamped = Math.max(SKILL_OTHERS_LIMITS.MIN_VALUE, Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, -9999));
+      const clamped = Math.max(
+        SKILL_OTHERS_LIMITS.MIN_VALUE,
+        Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, -9999),
+      );
       expect(clamped).toBe(-9999);
     });
 
     it("accepts 9999 as maximum", () => {
-      const clamped = Math.max(SKILL_OTHERS_LIMITS.MIN_VALUE, Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, 9999));
+      const clamped = Math.max(
+        SKILL_OTHERS_LIMITS.MIN_VALUE,
+        Math.min(SKILL_OTHERS_LIMITS.MAX_VALUE, 9999),
+      );
       expect(clamped).toBe(9999);
     });
   });

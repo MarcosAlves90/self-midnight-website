@@ -1,12 +1,13 @@
 "use client";
 
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState, useRef, useEffect } from "react";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import { getColorClasses } from "../../../../lib/colors";
 import { DiceIcon } from "../../../ui/icons/dice-icon";
 import { rollDice } from "../../../../lib/dice-system";
 import { Tip } from "@/components/ui/tip";
 import { useAttributesContext } from "@/contexts/AttributesContext";
+import { checkedAdd } from "@/lib/checked-arithmetic";
 
 export interface AttributeFieldConfig {
   key: string;
@@ -49,7 +50,12 @@ export const AttributeCard = memo(function AttributeCard({
   fields,
   inputLimits,
 }: AttributeCardProps) {
-  const { markFieldDirty } = useAttributesContext();
+  const { markFieldDirty, lastPrecisionViolation } = useAttributesContext();
+
+  // Refs hold current accepted values for cross-validation (avoids circular hook deps).
+  const baseValueRef = useRef(value);
+  const bonusValueRef = useRef(bonus ?? 0);
+  const [hasCandidateError, setHasCandidateError] = useState(false);
 
   // Usar limites seguros para permitir edição fora da faixa oficial (-5..20).
   // Preserva inputLimits explícito quando passado pelo caller.
@@ -64,28 +70,83 @@ export const AttributeCard = memo(function AttributeCard({
 
   const baseValueState = useEditableValue(
     value,
-    onValueChange,
+    (v) => {
+      baseValueRef.current = v;
+      setHasCandidateError(false);
+      onValueChange?.(v);
+    },
     disabled || !editable,
     effectiveLimits,
     () => markFieldDirty("attributes"),
+    undefined,
+    (candidate) => {
+      // Validação simétrica: verifica se base + bonus corrente é segura
+      try {
+        checkedAdd(candidate, bonusValueRef.current);
+        return { valid: true };
+      } catch {
+        setHasCandidateError(true);
+        return { valid: false };
+      }
+    },
   );
+
   const bonusValueState = useEditableValue(
     bonus ?? 0,
-    onBonusChange,
+    (v) => {
+      bonusValueRef.current = v;
+      setHasCandidateError(false);
+      onBonusChange?.(v);
+    },
     disabled || !editable,
     effectiveLimits,
     () => markFieldDirty("attributes"),
+    undefined,
+    (candidate) => {
+      // Verifica se base corrente + bonus candidato é segura
+      try {
+        checkedAdd(baseValueRef.current, candidate);
+        return { valid: true };
+      } catch {
+        setHasCandidateError(true);
+        return { valid: false };
+      }
+    },
   );
+
+  // Quando o contexto rejeita por overflow de precisão, restaura os inputs
+  // para o último valor aceito e exibe aviso acessível. O reset só dispara
+  // na primeira detecção da violação para evitar repetição em re-renders.
+  const handledViolationRef = useRef(false);
+  useEffect(() => {
+    if (lastPrecisionViolation != null && !handledViolationRef.current) {
+      handledViolationRef.current = true;
+      baseValueState.resetToAccepted();
+      bonusValueState.resetToAccepted();
+    } else if (lastPrecisionViolation == null) {
+      handledViolationRef.current = false;
+    }
+  }, [lastPrecisionViolation, baseValueState, bonusValueState]);
 
   const colorClasses = useMemo(() => getColorClasses(color), [color]);
 
-  const total = useMemo(
-    () =>
-      type === "attribute"
-        ? baseValueState.value + bonusValueState.value
-        : baseValueState.value,
-    [baseValueState.value, bonusValueState.value, type],
-  );
+  const total = useMemo(() => {
+    if (type !== "attribute") return baseValueState.value;
+    try {
+      return checkedAdd(baseValueState.value, bonusValueState.value);
+    } catch {
+      return NaN;
+    }
+  }, [baseValueState.value, bonusValueState.value, type]);
+
+  // Erro de precisão: soma legada insegura (NaN) OU candidato recém-rejeitado
+  // OU violação de overflow no contexto (ex: custo PP extrapola MAX_SAFE_INTEGER).
+  // Usa != para tratar tanto null quanto undefined como "sem violação".
+  const hasPrecisionError =
+    type === "attribute" &&
+    (Number.isNaN(total) ||
+      hasCandidateError ||
+      lastPrecisionViolation != null);
 
   const handleRollDice = () => {
     if (type !== "attribute") return;
@@ -102,8 +163,13 @@ export const AttributeCard = memo(function AttributeCard({
   // Aviso acessível não bloqueante para valores fora da faixa oficial -5..20.
   // Não afirma ser regra oficial; comunica desvio como house rule.
   // Verifica base E total, pois bônus pode mascarar base fora da faixa.
+  // Ignora quando total é NaN (coberto pelo aviso de precisão).
+  // Quando há lastPrecisionViolation, mostra apenas o aviso de precisão.
+  // Usa != para tratar tanto null quanto undefined como "sem violação".
   const showWarning =
     type === "attribute" &&
+    !Number.isNaN(total) &&
+    lastPrecisionViolation == null &&
     (baseValueState.value < -5 ||
       baseValueState.value > 20 ||
       total < -5 ||
@@ -168,7 +234,7 @@ export const AttributeCard = memo(function AttributeCard({
 
         <div className="flex items-center gap-3">
           <div className="text-xl font-bold min-w-6 text-center">
-            {total}
+            {Number.isNaN(total) ? "—" : total}
           </div>
 
           {/* Renderização dinâmica dos campos, se fornecidos */}
@@ -218,6 +284,16 @@ export const AttributeCard = memo(function AttributeCard({
           )}
         </div>
       </div>
+      {/* Aviso acessível de precisão para combinações inseguras ou candidato rejeitado */}
+      {hasPrecisionError && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="bg-muted border border-border rounded px-2 py-1 text-[10px] whitespace-normal text-center"
+        >
+          <span>Total indisponível por limite de precisão.</span>
+        </div>
+      )}
       {showWarning && (
         <div
           role="status"

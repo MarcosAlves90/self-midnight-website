@@ -2944,7 +2944,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     const participantId = input.participantId.trim();
     const reason = input.reason.trim();
     if (!occurrenceId) throw new Error("o id da ocorrência é obrigatório");
-    if (!participantId) throw new Error("o participante da concessão é obrigatório");
+    if (!participantId)
+      throw new Error("o participante da concessão é obrigatório");
     if (!reason) throw new Error("o motivo da concessão é obrigatório");
     if (input.source !== "act-of-heroism" && input.source !== "roleplaying") {
       throw new Error("a fonte da concessão é inválida");

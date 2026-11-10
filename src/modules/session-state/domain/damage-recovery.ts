@@ -84,10 +84,7 @@ function getParticipant(
   state: SessionState,
   participantId: string,
 ): ParticipantSessionState | undefined {
-  return Object.prototype.hasOwnProperty.call(
-    state.participants,
-    participantId,
-  )
+  return Object.prototype.hasOwnProperty.call(state.participants, participantId)
     ? state.participants[participantId]
     : undefined;
 }
@@ -186,7 +183,8 @@ export function recoverNaturalDamage(
     conditions: participant.conditions
       .filter(
         (condition) =>
-          step.kind !== "condition" || condition.id !== step.conditionInstanceId,
+          step.kind !== "condition" ||
+          condition.id !== step.conditionInstanceId,
       )
       .map(cloneCondition),
     temporaryModifiers: (participant.temporaryModifiers ?? [])

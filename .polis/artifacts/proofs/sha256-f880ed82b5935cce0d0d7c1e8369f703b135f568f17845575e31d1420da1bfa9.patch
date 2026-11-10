@@ -1,0 +1,111 @@
+diff --git a/src/hooks/use-editable-value.integration.test.ts b/src/hooks/use-editable-value.integration.test.ts
+index 55e591e625ae05fcfbb646f4dfad341585af4522..984240e60899dfe79e24f30b957a828051566af6 100644
+--- a/src/hooks/use-editable-value.integration.test.ts
++++ b/src/hooks/use-editable-value.integration.test.ts
+@@ -184,4 +184,105 @@ describe("useEditableValue integration tests (REAL hook)", () => {
+     expect(result.current.value).toBe(3);
+     expect(result.current.inputValue).toBe("3");
+   });
++});
++
++describe("UNSAFE_INTEGER_INPUT", () => {
++  beforeEach(() => {
++    vi.useFakeTimers();
++  });
++
++  afterEach(() => {
++    vi.useRealTimers();
++  });
++
++  function makeLimits() {
++    return {
++      MIN_VALUE: Number.MIN_SAFE_INTEGER,
++      MAX_VALUE: Number.MAX_SAFE_INTEGER,
++    };
++  }
++
++  it("typing 9007199254740992 then blur does NOT emit; value/input restored", async () => {
++    const onChange = vi.fn();
++    const INITIAL = 0;
++    const { result } = renderHook(() =>
++      useEditableValue(INITIAL, onChange, false, makeLimits())
++    );
++
++    act(() => {
++      result.current.handleChange("9007199254740992");
++    });
++    expect(result.current.inputValue).toBe("9007199254740992");
++    expect(onChange).not.toHaveBeenCalled();
++
++    act(() => {
++      result.current.handleBlur();
++    });
++
++    expect(onChange).not.toHaveBeenCalled();
++    expect(result.current.value).toBe(INITIAL);
++    expect(result.current.inputValue).toBe(INITIAL.toString());
++  });
++
++  it("typing 9007199254740993 then blur does NOT emit; value/input restored", async () => {
++    const onChange = vi.fn();
++    const INITIAL = 5;
++    const { result } = renderHook(() =>
++      useEditableValue(INITIAL, onChange, false, makeLimits())
++    );
++
++    act(() => {
++      result.current.handleChange("9007199254740993");
++    });
++    expect(result.current.inputValue).toBe("9007199254740993");
++    expect(onChange).not.toHaveBeenCalled();
++
++    act(() => {
++      result.current.handleBlur();
++    });
++
++    expect(onChange).not.toHaveBeenCalled();
++    expect(result.current.value).toBe(INITIAL);
++    expect(result.current.inputValue).toBe(INITIAL.toString());
++  });
++
++  it("typing MAX_SAFE_INTEGER (9007199254740991) then blur emits exact value", async () => {
++    const onChange = vi.fn();
++    const INITIAL = -1;
++    const { result } = renderHook(() =>
++      useEditableValue(INITIAL, onChange, false, makeLimits())
++    );
++
++    act(() => {
++      result.current.handleChange("9007199254740991");
++    });
++    act(() => {
++      result.current.handleBlur();
++    });
++
++    expect(onChange).toHaveBeenCalledWith(Number.MAX_SAFE_INTEGER);
++    expect(result.current.value).toBe(Number.MAX_SAFE_INTEGER);
++    expect(result.current.inputValue).toBe(Number.MAX_SAFE_INTEGER.toString());
++  });
++
++  it("with default/legitimate limits -10 clamps to -5", async () => {
++    const onChange = vi.fn();
++    const { result } = renderHook(() =>
++      useEditableValue(0, onChange, false, {
++        MIN_VALUE: -5,
++        MAX_VALUE: 20,
++      })
++    );
++
++    act(() => {
++      result.current.handleChange("-10");
++    });
++    act(() => {
++      result.current.handleBlur();
++    });
++
++    expect(onChange).toHaveBeenCalledWith(-5);
++    expect(result.current.value).toBe(-5);
++    expect(result.current.inputValue).toBe("-5");
++  });
+ });
+\ No newline at end of file

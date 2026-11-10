@@ -15,6 +15,7 @@ import {
 } from "@/modules/powers/domain/power-validation";
 import type { Power } from "@/modules/powers/domain/types";
 import { calculatePowerPointBreakdown } from "./economy";
+import { PrecisionOverflowError } from "@/lib/checked-arithmetic";
 import type { CharacterBudgetInput, PowerPointBreakdown } from "./types";
 
 export interface RuleViolation {
@@ -333,7 +334,39 @@ export function validateCharacterBuild(
   input: CharacterBudgetInput,
 ): CharacterBuildReport {
   const normalized = normalizeInput(input);
-  const budget = calculatePowerPointBreakdown(normalized);
+  let budget: PowerPointBreakdown;
+  let budgetViolations: RuleViolation[] = [];
+  let skipBudgetValidation = false;
+
+  try {
+    budget = calculatePowerPointBreakdown(normalized);
+  } catch (error) {
+    if (error instanceof PrecisionOverflowError) {
+      budget = {
+        initial: NaN,
+        spentByCategory: {
+          attributes: NaN,
+          defenses: NaN,
+          skills: NaN,
+          advantages: NaN,
+          powers: NaN,
+        },
+        totalSpent: NaN,
+        remaining: NaN,
+      };
+      budgetViolations.push(
+        makeViolation(
+          "budget.precision-overflow",
+          "budget",
+          "not-evaluable",
+          "Cálculo de orçamento excedeu a precisão numérica segura; valores indisponíveis.",
+        ),
+      );
+      skipBudgetValidation = true;
+    } else {
+      throw error;
+    }
+  }
   const equipmentBudget = calculateEquipmentPointBreakdown(
     normalized.advantages,
     normalized.assets,
@@ -367,7 +400,8 @@ export function validateCharacterBuild(
     budget,
     equipmentBudget,
     violations: [
-      ...validateBudget(budget),
+      ...(skipBudgetValidation ? [] : validateBudget(budget)),
+      ...budgetViolations,
       ...validateAdvantages(normalized),
       ...validateSkills(normalized),
       ...validateDefensePairs(normalized),

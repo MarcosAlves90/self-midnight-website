@@ -173,7 +173,9 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
   return (
     <div className="space-y-2.5">
       {/* Header de Distribuição Otimizado */}
-      <div className={`relative overflow-hidden bg-background/40 border ${theme.borderSoft} p-2 group/header`}>
+      <div
+        className={`relative overflow-hidden bg-background/40 border ${theme.borderSoft} p-2 group/header`}
+      >
         {/* Progressão de Fundo */}
         <div
           className={`absolute inset-y-0 left-0 transition-all duration-500 ease-out ${theme.progress}`}
@@ -184,7 +186,9 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
 
         <div className="relative flex items-center justify-between gap-2.5">
           <div className="flex flex-col gap-0.5">
-            <h4 className={`text-[9px] font-black uppercase tracking-[0.12em] ${theme.heading}`}>
+            <h4
+              className={`text-[9px] font-black uppercase tracking-[0.12em] ${theme.heading}`}
+            >
               {config.title}
             </h4>
             <div className="flex items-baseline gap-1">
@@ -215,10 +219,18 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
 
           <div className="flex flex-col items-end gap-0.5">
             {remainingRanks > 0 ? (
-              <div className={`px-1.5 py-0.5 ${theme.bg} border ${theme.border} whitespace-nowrap backdrop-blur-sm`}>
-                <span className={`text-[8px] ${theme.textActive} font-bold flex items-center gap-1`}>
+              <div
+                className={`px-1.5 py-0.5 ${theme.bg} border ${theme.border} whitespace-nowrap backdrop-blur-sm`}
+              >
+                <span
+                  className={`text-[8px] ${theme.textActive} font-bold flex items-center gap-1`}
+                >
                   <span className={`h-1 w-1 ${theme.bg} animate-pulse`} />
-                  {remainingRanks} {remainingRanks === 1 ? config.unitLabels.singular : config.unitLabels.plural} LIVRES
+                  {remainingRanks}{" "}
+                  {remainingRanks === 1
+                    ? config.unitLabels.singular
+                    : config.unitLabels.plural}{" "}
+                  LIVRES
                 </span>
               </div>
             ) : remainingRanks < 0 ? (
@@ -228,8 +240,12 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
                 </span>
               </div>
             ) : (
-              <div className={`px-1.5 py-0.5 ${theme.bg} border ${theme.border} whitespace-nowrap backdrop-blur-sm`}>
-                <span className={`text-[8px] ${theme.textActive} font-bold flex items-center gap-1 italic uppercase tracking-wider`}>
+              <div
+                className={`px-1.5 py-0.5 ${theme.bg} border ${theme.border} whitespace-nowrap backdrop-blur-sm`}
+              >
+                <span
+                  className={`text-[8px] ${theme.textActive} font-bold flex items-center gap-1 italic uppercase tracking-wider`}
+                >
                   <Check className="h-2.5 w-2.5" />
                   {config.completeLabel}
                 </span>
@@ -269,7 +285,9 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
                   }
                   side="top"
                 >
-                  <Info className={`h-3 w-3 text-muted-foreground/50 cursor-help ${theme.textHover}`} />
+                  <Info
+                    className={`h-3 w-3 text-muted-foreground/50 cursor-help ${theme.textHover}`}
+                  />
                 </Tip>
               </div>
 
@@ -326,4 +344,3 @@ export const EffectOptionsTemplate: FC<EffectOptionsTemplateProps> = ({
     </div>
   );
 };
-

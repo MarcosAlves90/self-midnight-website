@@ -1,13 +1,7 @@
 "use client";
 
 import { memo, useCallback, useMemo, useState } from "react";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Circle,
-  Plus,
-  Zap,
-} from "lucide-react";
+import { ArrowRight, CheckCircle2, Circle, Plus, Zap } from "lucide-react";
 import { PowerSummaryHeader } from "./components/summary-header";
 import { HubGlobalConfig } from "./components/hub-global-config";
 import { EffectSelector } from "./effect-selector";
@@ -159,9 +153,7 @@ export const PowerCompositionHub = memo(
 
       const altId = (targetGroup as { alternativeId: string }).alternativeId;
       return (
-        alternatives
-          .find((a) => a.id === altId)
-          ?.effects.map((e) => e.id) || []
+        alternatives.find((a) => a.id === altId)?.effects.map((e) => e.id) || []
       );
     }, [targetGroup, selectedEffects, alternatives]);
 
@@ -175,7 +167,9 @@ export const PowerCompositionHub = memo(
           if (altId) {
             const alt = alternatives.find((a) => a.id === altId);
             if (alt) {
-              onUpdateAlternative(alt.id, { effects: [...alt.effects, effect] });
+              onUpdateAlternative(alt.id, {
+                effects: [...alt.effects, effect],
+              });
             }
           }
         }
@@ -312,7 +306,8 @@ export const PowerCompositionHub = memo(
                       Efeitos do Arranjo Principal
                     </h4>
                     <p className="text-[11px] text-zinc-500">
-                      Adicione efeitos base e configure graduações e modificadores.
+                      Adicione efeitos base e configure graduações e
+                      modificadores.
                     </p>
                   </div>
                   <Button
@@ -609,7 +604,9 @@ const AlternativeSlotCard = memo(
       (id: string, opts: Record<string, unknown>) => {
         onUpdateAlternative(alt.id, {
           modifiers: (alt.modifiers || []).map((m) =>
-            m.id === id ? { ...m, options: { ...(m.options || {}), ...opts } } : m,
+            m.id === id
+              ? { ...m, options: { ...(m.options || {}), ...opts } }
+              : m,
           ),
         });
       },
@@ -625,7 +622,9 @@ const AlternativeSlotCard = memo(
             </label>
             <input
               value={alt.name || ""}
-              onChange={(e) => onUpdateAlternative(alt.id, { name: e.target.value })}
+              onChange={(e) =>
+                onUpdateAlternative(alt.id, { name: e.target.value })
+              }
               placeholder="Ex: Versão furtiva, Versão explosiva..."
               className="w-full bg-transparent border border-white/10 p-3 text-sm font-semibold text-white placeholder:text-white/20 focus:border-emerald-500/40 focus:ring-1 focus:ring-emerald-500/20 transition-colors"
             />
@@ -768,7 +767,8 @@ const ReviewPanel = memo(
                 Efeitos
               </span>
               <span className="font-semibold text-zinc-200">
-                {selectedEffects.length} principal / {alternativeEffects} alternativo
+                {selectedEffects.length} principal / {alternativeEffects}{" "}
+                alternativo
               </span>
             </div>
             <div className="flex flex-col gap-1 border border-white/5 p-3">
@@ -776,7 +776,8 @@ const ReviewPanel = memo(
                 Modificadores
               </span>
               <span className="font-semibold text-zinc-200">
-                {selectedModifiers.length} principal / {alternativeModifiers} alternativo
+                {selectedModifiers.length} principal / {alternativeModifiers}{" "}
+                alternativo
               </span>
             </div>
           </div>

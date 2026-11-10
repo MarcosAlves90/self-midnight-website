@@ -22,11 +22,16 @@ describe("EncounterWeakenAction", () => {
     expect(source).not.toMatch(/lostPoints\s*:/);
   });
   it("renders zero Power Attack results and bounds Split targets by effective rank", () => {
-    const multiSplitResult = source
-      .split("isMultiattackSummary(lastSummary) ||")[1]
-      ?.split("lastSummary.attacks.map")[0] ?? "";
-    expect(multiSplitResult).toContain("lastSummary.powerAttackPenalty !== undefined");
-    expect(source).toContain("Math.min(selectedSplit.maxTargets, selectedSplitEffectiveRank)");
+    const multiSplitResult =
+      source
+        .split("isMultiattackSummary(lastSummary) ||")[1]
+        ?.split("lastSummary.attacks.map")[0] ?? "";
+    expect(multiSplitResult).toContain(
+      "lastSummary.powerAttackPenalty !== undefined",
+    );
+    expect(source).toContain(
+      "Math.min(selectedSplit.maxTargets, selectedSplitEffectiveRank)",
+    );
   });
 
   it("keeps explicit loading, empty, retry and execution states", () => {

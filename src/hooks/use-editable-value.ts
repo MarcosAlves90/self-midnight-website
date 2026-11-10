@@ -8,6 +8,10 @@ export function useEditableValue(
   customLimits?: { MIN_VALUE?: number; MAX_VALUE?: number },
   onDirty?: () => void,
   debounceMs = 500,
+  validateCandidate?: (
+    candidate: number,
+    current: number,
+  ) => { valid: boolean; error?: string },
 ) {
   const [value, setValue] = useState(initialValue);
   const [inputValue, setInputValue] = useState(initialValue.toString());
@@ -17,9 +21,11 @@ export function useEditableValue(
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastEmittedValueRef = useRef(initialValue);
 
-  // Sincroniza com valor externo apenas se não houver edição local ativa
+  // Sincroniza com valor externo apenas se não houver edição local ativa.
+  // A condição estrita com `&&` evita falsa positividade quando o pai ainda não
+  // re-renderizou com o novo initialValue após aceitação local.
   useEffect(() => {
-    if (!isDirtyRef.current || initialValue !== lastEmittedValueRef.current) {
+    if (!isDirtyRef.current && initialValue !== lastEmittedValueRef.current) {
       const id = setTimeout(() => {
         setValue(initialValue);
         setInputValue(initialValue.toString());
@@ -27,6 +33,14 @@ export function useEditableValue(
       }, 0);
       return () => clearTimeout(id);
     }
+  }, [initialValue]);
+
+  // Restaura estado interno para o valoraceito externamente. Usado quando o
+  // contexto rejeita uma mudança (último valor emitido ≠ initialValue atual).
+  const resetToAccepted = useCallback(() => {
+    setValue(initialValue);
+    setInputValue(initialValue.toString());
+    lastEmittedValueRef.current = initialValue;
   }, [initialValue]);
 
   const validateAndEmit = useCallback(
@@ -72,6 +86,19 @@ export function useEditableValue(
         Math.min(limits.MAX_VALUE, newValue),
       );
 
+      // Validação FINAL do candidato (ex: soma base+bonus) antes de emitir
+      if (validateCandidate) {
+        const result = validateCandidate(clampedValue, value);
+        if (!result.valid) {
+          // Rejeita: restaura input ao último valor válido em qualquer caminho
+          setInputValue(value.toString());
+          if (isForce) {
+            isDirtyRef.current = false;
+          }
+          return;
+        }
+      }
+
       setValue(clampedValue);
       setInputValue(inputVal); // Mantém o que o usuário digitou (ex: "05") até o blur
 
@@ -85,7 +112,7 @@ export function useEditableValue(
         isDirtyRef.current = false;
       }
     },
-    [value, onChange, limits],
+    [value, onChange, limits, validateCandidate],
   );
 
   const handleChange = useCallback(
@@ -141,5 +168,6 @@ export function useEditableValue(
     handleChange,
     handleBlur,
     handleKeyDown,
+    resetToAccepted,
   };
 }

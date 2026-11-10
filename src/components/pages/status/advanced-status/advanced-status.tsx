@@ -174,8 +174,11 @@ export default function AdvancedStatus() {
   const { powerLevel, updatePowerLevel, extraPoints, updateExtraPoints } =
     useStatusContext();
 
-  const { markFieldDirty, buildReport, state: characterState } =
-    useCharacterSheet();
+  const {
+    markFieldDirty,
+    buildReport,
+    state: characterState,
+  } = useCharacterSheet();
   const { defenses, updateDefense } = useDefenses();
 
   const [isEditMode, setIsEditMode] = useState(false);
@@ -218,7 +221,6 @@ export default function AdvancedStatus() {
   const handleResetPoints = () => {
     updateExtraPoints(0);
   };
-
 
   const apararState = useEditableValue(
     defenses.aparar,
@@ -299,12 +301,7 @@ export default function AdvancedStatus() {
         powers: characterState?.powers,
         advantages: characterState?.advantages,
       }),
-    [
-      attributes,
-      defenses,
-      characterState?.powers,
-      characterState?.advantages,
-    ],
+    [attributes, defenses, characterState?.powers, characterState?.advantages],
   );
   const defenseProjection = toughnessProjection.defenses;
 
@@ -316,9 +313,14 @@ export default function AdvancedStatus() {
   const vontadeTotal = defenseProjection.vontade.total;
 
   const budget = buildReport?.budget;
-  const totalPowerPoints = budget?.initial ?? 0;
-  const totalSpent = budget?.totalSpent ?? 0;
-  const remaining = budget?.remaining ?? 0;
+  const isBudgetUnavailable =
+    budget &&
+    (Number.isNaN(budget.initial) ||
+      Number.isNaN(budget.totalSpent) ||
+      Number.isNaN(budget.remaining));
+  const totalPowerPoints = isBudgetUnavailable ? 0 : (budget?.initial ?? 0);
+  const totalSpent = isBudgetUnavailable ? 0 : (budget?.totalSpent ?? 0);
+  const remaining = isBudgetUnavailable ? 0 : (budget?.remaining ?? 0);
   const isOverLimit = remaining < 0;
   const violations = buildReport?.violations ?? [];
   const visibleViolations = violations.filter(
@@ -493,11 +495,11 @@ export default function AdvancedStatus() {
                 <span
                   className={`font-mono font-bold text-sm ${isOverLimit ? "text-red-500" : "text-foreground"}`}
                 >
-                  {totalSpent}
+                  {isBudgetUnavailable ? "—" : totalSpent}
                 </span>
                 <span className="text-xs text-muted-foreground">/</span>
                 <span className="font-mono font-bold text-sm text-muted-foreground">
-                  {totalPowerPoints}
+                  {isBudgetUnavailable ? "—" : totalPowerPoints}
                 </span>
                 {isOverLimit && (
                   <span className="ml-1 text-[9px] font-bold text-red-500 animate-pulse">
@@ -510,7 +512,7 @@ export default function AdvancedStatus() {
                 <span
                   className={`font-mono font-bold ${remaining < 0 ? "text-red-500" : "text-emerald-400"}`}
                 >
-                  {remaining} PP
+                  {isBudgetUnavailable ? "—" : `${remaining} PP`}
                 </span>
               </div>
             </div>
@@ -544,15 +546,29 @@ export default function AdvancedStatus() {
         {/* Progress Bar */}
         <div className="h-0.5 w-full bg-muted/20">
           <div
-            className={`h-full transition-all duration-500 ease-out ${isOverLimit ? "bg-red-500" : "bg-yellow-500"}`}
+            className={`h-full transition-all duration-500 ease-out ${
+              isOverLimit ? "bg-red-500" : "bg-yellow-500"
+            }`}
             style={{
-              width: `${Math.min((totalSpent / (totalPowerPoints || 1)) * 100, 100)}%`,
+              width: isBudgetUnavailable
+                ? "0%"
+                : `${Math.min((totalSpent / (totalPowerPoints || 1)) * 100, 100)}%`,
             }}
           />
         </div>
       </div>
 
-      {budget && (
+      {isBudgetUnavailable && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="text-[10px] text-muted-foreground text-center py-2 border-t border-white/5"
+        >
+          Orçamento indisponível: precisão insuficiente para ficha legada
+        </div>
+      )}
+
+      {budget && !isBudgetUnavailable && (
         <div
           aria-label="Distribuição de pontos de poder"
           className="grid grid-cols-2 gap-2 text-[10px] text-muted-foreground sm:grid-cols-5"

@@ -142,9 +142,7 @@ describe("base ability rank snapshot", () => {
       effectiveRank: -50,
       debilitated: true,
     });
-    expect(getSessionDebilitatedAbilityIds(session, "hero-1")).toEqual([
-      "PRE",
-    ]);
+    expect(getSessionDebilitatedAbilityIds(session, "hero-1")).toEqual(["PRE"]);
   });
 
   it("accepts boundary ranks -5 and 20", () => {
@@ -302,7 +300,9 @@ describe("session ability rank projection", () => {
     expect(getSessionDebilitatedAbilityIds(session, "hero-1")).toEqual(["VIG"]);
 
     const recovered = advanceSessionTurnDurations(session, "hero-1");
-    expect(getSessionAbilityRankProjection(recovered, "hero-1", "VIG")).toMatchObject({
+    expect(
+      getSessionAbilityRankProjection(recovered, "hero-1", "VIG"),
+    ).toMatchObject({
       weakenedPoints: 10,
       effectiveRank: -5,
       debilitated: false,

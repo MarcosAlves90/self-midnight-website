@@ -3,10 +3,7 @@ import {
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
-import type {
-  ExtraEffortSpeedRequest,
-  ExtraEffortSpeedResult,
-} from "./types";
+import type { ExtraEffortSpeedRequest, ExtraEffortSpeedResult } from "./types";
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -33,10 +30,7 @@ function validateRequest(request: ExtraEffortSpeedRequest): void {
     request.turnKey,
     "extra-effort speed turn key must not be empty",
   );
-  if (
-    !Number.isInteger(request.currentRank) ||
-    request.currentRank < 0
-  ) {
+  if (!Number.isInteger(request.currentRank) || request.currentRank < 0) {
     throw new Error("extra-effort speed rank must be a non-negative integer");
   }
 }

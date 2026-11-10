@@ -933,7 +933,11 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
           {
             ...powerExample.characters[0],
             advantages: [
-              { id: "advantage-1", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
+              {
+                id: "advantage-1",
+                advantageId: "ataque_corpo_a_corpo",
+                ranks: 2,
+              },
             ],
           },
         ],

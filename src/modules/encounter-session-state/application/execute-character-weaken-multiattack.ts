@@ -3,8 +3,14 @@ import {
   createCharacterDefenseTarget,
   type SavingThrowKind,
 } from "@/modules/combat-resolution";
-import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "@/modules/advantages";
-import { declarePowerAttackManeuver, type EncounterState } from "@/modules/encounter-state";
+import {
+  hasPowerAttackAdvantage,
+  resolvePowerAttackTradeoff,
+} from "@/modules/advantages";
+import {
+  declarePowerAttackManeuver,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
 import {
   countModifierApplications,
@@ -282,7 +288,9 @@ export function executeCharacterWeakenMultiattack(
     (candidate) => candidate.id === powerId,
   );
   if (!power) {
-    throw new Error("Multiattack Weaken power was not found on the actor sheet");
+    throw new Error(
+      "Multiattack Weaken power was not found on the actor sheet",
+    );
   }
   const profile = getSupportedMultiattackWeakenProfile(power, effectId);
   const targetTrait = getTargetTrait(power, effectId);
@@ -338,7 +346,8 @@ export function executeCharacterWeakenMultiattack(
     getWeakenDefenseTargetInvestment(targetTrait, targetCharacter);
   }
 
-  const activePowerAttackPenalty = actorParticipant.powerAttackManeuver?.penalty;
+  const activePowerAttackPenalty =
+    actorParticipant.powerAttackManeuver?.penalty;
   if (
     activePowerAttackPenalty !== undefined &&
     (!Number.isInteger(activePowerAttackPenalty) ||

@@ -1,8 +1,5 @@
 import { isValidEncounterPosition } from "./area-geometry";
-import type {
-  EncounterParticipant,
-  EncounterPosition,
-} from "./types";
+import type { EncounterParticipant, EncounterPosition } from "./types";
 
 export function getEncounterVehiclePosition(
   participant: EncounterParticipant,
@@ -33,7 +30,9 @@ export function withVehiclePassengerPositions(
   position: EncounterPosition,
 ): Record<string, EncounterParticipant> {
   if (!isValidEncounterPosition(position)) {
-    throw new Error("vehicle passenger position must contain safe integer x and y");
+    throw new Error(
+      "vehicle passenger position must contain safe integer x and y",
+    );
   }
   const updatedParticipants: Record<string, EncounterParticipant> = {
     ...participants,
@@ -99,7 +98,9 @@ export function validateVehiclePassengerRelationships(
       carrier.vehicleAssetId === undefined ||
       carrier.vehicleProfile?.kind !== "vehicle"
     ) {
-      throw new Error("passenger carrier must be a deployed vehicle participant");
+      throw new Error(
+        "passenger carrier must be a deployed vehicle participant",
+      );
     }
 
     const capacity = carrier.vehicleProfile.passengerCapacity;
@@ -107,7 +108,9 @@ export function validateVehiclePassengerRelationships(
       throw new Error("vehicle passenger capacity is unknown");
     }
     if (!Number.isSafeInteger(capacity) || capacity < 0) {
-      throw new Error("vehicle passenger capacity must be a safe non-negative integer");
+      throw new Error(
+        "vehicle passenger capacity must be a safe non-negative integer",
+      );
     }
 
     const vehiclePosition = getEncounterVehiclePosition(carrier);

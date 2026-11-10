@@ -8,9 +8,7 @@ import {
 
 describe("encounter participant identity", () => {
   it("creates stable distinct keys for different character sheets", () => {
-    expect(
-      createCharacterEncounterParticipantId("user-1", "character-a"),
-    ).toBe(
+    expect(createCharacterEncounterParticipantId("user-1", "character-a")).toBe(
       createCharacterEncounterParticipantId(" user-1 ", " character-a "),
     );
     expect(

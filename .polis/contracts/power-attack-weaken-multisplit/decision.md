@@ -2,7 +2,7 @@
 
 ## Autoridade canônica
 
-Fonte primária: *Mutants & Masterminds Deluxe Hero’s Handbook* (2013), páginas impressas 139, 186, 195–196 e 250.
+Fonte primária: _Mutants & Masterminds Deluxe Hero’s Handbook_ (2013), páginas impressas 139, 186, 195–196 e 250.
 
 - Ataque Poderoso troca −N no bônus de ataque por +N no bônus de efeito; o limite é 2, ou 5 com a vantagem. N não pode reduzir o bônus de ataque abaixo de +0 nem elevar o efeito acima do dobro do rank-base.
 - Weaken resolve resistência e máximo de PP perdidos com o rank efetivo do efeito.

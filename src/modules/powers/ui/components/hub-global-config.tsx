@@ -31,8 +31,10 @@ export const HubGlobalConfig = memo(
     const [showAdvanced, setShowAdvanced] = useState(false);
 
     const descriptorSummary = useMemo(() => {
-      if (selectedDescriptors.length === 0) return "Nenhum descritor selecionado.";
-      if (selectedDescriptors.length <= 3) return selectedDescriptors.join(", ");
+      if (selectedDescriptors.length === 0)
+        return "Nenhum descritor selecionado.";
+      if (selectedDescriptors.length <= 3)
+        return selectedDescriptors.join(", ");
       return `${selectedDescriptors.slice(0, 3).join(", ")} +${
         selectedDescriptors.length - 3
       }`;

@@ -105,7 +105,10 @@ describe("advanceRegeneration", () => {
       rank: 10,
     });
     state = addPenalty(state, "damage-penalty-1");
-    state = addCondition(state, condition("incapacitado", "damage-incapacitado"));
+    state = addCondition(
+      state,
+      condition("incapacitado", "damage-incapacitado"),
+    );
 
     const afterPenalty = advanceRegeneration(state, "hero-1");
     expect(afterPenalty.removedPenaltyIds).toEqual(["damage-penalty-1"]);
@@ -145,7 +148,10 @@ describe("advanceRegeneration", () => {
     });
     state = addCondition(state, condition("tonto", "damage-tonto"));
     state = addCondition(state, condition("abatido", "damage-abatido"));
-    state = addCondition(state, condition("incapacitado", "damage-incapacitado"));
+    state = addCondition(
+      state,
+      condition("incapacitado", "damage-incapacitado"),
+    );
 
     const result = advanceRegeneration(state, "hero-1");
 
@@ -173,7 +179,12 @@ describe("advanceRegeneration", () => {
       conditionProgress: 0,
     });
 
-    let objectState = register(createSessionState(), "object-1", profile, "object");
+    let objectState = register(
+      createSessionState(),
+      "object-1",
+      profile,
+      "object",
+    );
     objectState = addCondition(objectState, {
       ...condition("incapacitado", "object-condition"),
       participantId: "object-1",

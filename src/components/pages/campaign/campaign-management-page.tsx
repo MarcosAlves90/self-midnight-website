@@ -6,10 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import type { CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
 import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
-import type {
-  Campaign,
-  CampaignInvitation,
-} from "@/modules/campaigns";
+import type { Campaign, CampaignInvitation } from "@/modules/campaigns";
 import type {
   CampaignCommand,
   CampaignDetail,
@@ -26,11 +23,17 @@ function errorMessage(cause: unknown): string {
 }
 
 function characterLabel(character: CharacterDocument): string {
-  return character.identity.heroName?.trim() || character.identity.name || character.id;
+  return (
+    character.identity.heroName?.trim() ||
+    character.identity.name ||
+    character.id
+  );
 }
 
 function memberName(campaign: Campaign, userId: string): string {
-  const member = campaign.members.find((candidate) => candidate.userId === userId);
+  const member = campaign.members.find(
+    (candidate) => candidate.userId === userId,
+  );
   return `${userId}${member?.role === "administrator" ? " · administrador" : ""}`;
 }
 
@@ -70,9 +73,14 @@ function initialVehicleCostShares(
   campaign: Campaign,
   record: CampaignVehicleRecord,
 ): Record<string, { characterId: string; equipmentPoints: string }> {
-  const shares: Record<string, { characterId: string; equipmentPoints: string }> = {};
+  const shares: Record<
+    string,
+    { characterId: string; equipmentPoints: string }
+  > = {};
   for (const member of campaign.members) {
-    const existing = record.costShares.find((share) => share.userId === member.userId);
+    const existing = record.costShares.find(
+      (share) => share.userId === member.userId,
+    );
     const characterId = existing?.characterId ?? member.characterIds[0] ?? "";
     if (!characterId) continue;
     shares[member.userId] = {
@@ -113,11 +121,12 @@ function CampaignVehiclePanel({
   const members = selectableMemberCharacters(campaign);
   const [custodian, setCustodian] = useState("");
   const [recipient, setRecipient] = useState("");
-  const [shares, setShares] = useState(() => initialVehicleCostShares(campaign, record));
+  const [shares, setShares] = useState(() =>
+    initialVehicleCostShares(campaign, record),
+  );
   const canManageOwnerActions = record.owner.userId === currentUserId;
   const isCurrentCustodian =
-    record.custody.kind === "member" &&
-    record.custody.userId === currentUserId;
+    record.custody.kind === "member" && record.custody.userId === currentUserId;
 
   const updateShare = (
     userId: string,
@@ -161,15 +170,18 @@ function CampaignVehiclePanel({
             : ""}
         </h3>
         <p className="text-sm text-muted-foreground">
-          Proprietário: {memberName(campaign, record.owner.userId)} · ficha {record.owner.characterId}
+          Proprietário: {memberName(campaign, record.owner.userId)} · ficha{" "}
+          {record.owner.characterId}
         </p>
         <p className="text-sm text-muted-foreground">
-          Custódia: {record.custody.kind === "campaign-storage"
+          Custódia:{" "}
+          {record.custody.kind === "campaign-storage"
             ? "armazenado pela campanha"
             : `${memberName(campaign, record.custody.userId)} · ficha ${record.custody.characterId} desde ${formatDate(record.custody.since)}`}
         </p>
         <p className="text-sm text-muted-foreground">
-          Custo de Equipment do grupo: {record.equipmentCost} · registro v{record.version}
+          Custo de Equipment do grupo: {record.equipmentCost} · registro v
+          {record.version}
         </p>
       </header>
 
@@ -177,31 +189,50 @@ function CampaignVehiclePanel({
         <h4 className="font-medium">Divisão do custo</h4>
         {record.costShares.map((share) => (
           <p key={share.userId} className="text-sm text-muted-foreground">
-            {memberName(campaign, share.userId)} · ficha {share.characterId}: {share.equipmentPoints} pontos
+            {memberName(campaign, share.userId)} · ficha {share.characterId}:{" "}
+            {share.equipmentPoints} pontos
           </p>
         ))}
         {canManageOwnerActions && (
-          <form onSubmit={(event) => void saveShares(event)} className="space-y-3 rounded-md bg-muted/40 p-3">
+          <form
+            onSubmit={(event) => void saveShares(event)}
+            className="space-y-3 rounded-md bg-muted/40 p-3"
+          >
             {campaign.members.map((member) => {
               const share = shares[member.userId];
               if (!share) {
                 return (
-                  <p key={member.userId} className="text-sm text-muted-foreground">
-                    {memberName(campaign, member.userId)} ainda não vinculou uma ficha para contribuir.
+                  <p
+                    key={member.userId}
+                    className="text-sm text-muted-foreground"
+                  >
+                    {memberName(campaign, member.userId)} ainda não vinculou uma
+                    ficha para contribuir.
                   </p>
                 );
               }
               return (
-                <div key={member.userId} className="grid gap-2 sm:grid-cols-[1fr_9rem]">
+                <div
+                  key={member.userId}
+                  className="grid gap-2 sm:grid-cols-[1fr_9rem]"
+                >
                   <label className="space-y-1 text-sm">
-                    <span>{memberName(campaign, member.userId)} · ficha contribuinte</span>
+                    <span>
+                      {memberName(campaign, member.userId)} · ficha contribuinte
+                    </span>
                     <select
                       value={share.characterId}
-                      onChange={(event) => updateShare(member.userId, { characterId: event.target.value })}
+                      onChange={(event) =>
+                        updateShare(member.userId, {
+                          characterId: event.target.value,
+                        })
+                      }
                       className="h-10 w-full rounded-md border border-input bg-background px-3"
                     >
                       {member.characterIds.map((characterId) => (
-                        <option key={characterId} value={characterId}>{characterId}</option>
+                        <option key={characterId} value={characterId}>
+                          {characterId}
+                        </option>
                       ))}
                     </select>
                   </label>
@@ -213,15 +244,26 @@ function CampaignVehiclePanel({
                       step="1"
                       required
                       value={share.equipmentPoints}
-                      onChange={(event) => updateShare(member.userId, { equipmentPoints: event.target.value })}
+                      onChange={(event) =>
+                        updateShare(member.userId, {
+                          equipmentPoints: event.target.value,
+                        })
+                      }
                       className="h-10 w-full rounded-md border border-input bg-background px-3"
                     />
                   </label>
                 </div>
               );
             })}
-            <p className="text-xs text-muted-foreground">As contribuições precisam totalizar {record.equipmentCost} pontos. O servidor rejeita totais divergentes.</p>
-            <button type="submit" disabled={pending} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">
+            <p className="text-xs text-muted-foreground">
+              As contribuições precisam totalizar {record.equipmentCost} pontos.
+              O servidor rejeita totais divergentes.
+            </p>
+            <button
+              type="submit"
+              disabled={pending}
+              className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+            >
               Salvar divisão
             </button>
           </form>
@@ -229,86 +271,156 @@ function CampaignVehiclePanel({
       </section>
 
       <section className="grid gap-3 border-t border-border pt-4 md:grid-cols-2">
-        {canManageOwnerActions && record.custody.kind === "campaign-storage" && (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const selected = splitCharacterReference(custodian);
-              if (!selected) return;
-              void onCommand({
-                type: "lend",
-                assetId: record.assetId,
-                custodianUserId: selected.userId,
-                custodianCharacterId: selected.characterId,
-                expectedVersion: record.version,
-              });
-            }}
-          >
-            <label className="min-w-48 flex-1 space-y-1 text-sm">
-              <span>Emprestar a um membro</span>
-              <select required value={custodian} onChange={(event) => setCustodian(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3">
-                <option value="">Escolher personagem</option>
-                {members.filter((member) => member.userId !== record.owner.userId).map((member) => (
-                  <option key={member.value} value={member.value}>{member.label}</option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" disabled={pending || !custodian} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">Emprestar</button>
-          </form>
-        )}
+        {canManageOwnerActions &&
+          record.custody.kind === "campaign-storage" && (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const selected = splitCharacterReference(custodian);
+                if (!selected) return;
+                void onCommand({
+                  type: "lend",
+                  assetId: record.assetId,
+                  custodianUserId: selected.userId,
+                  custodianCharacterId: selected.characterId,
+                  expectedVersion: record.version,
+                });
+              }}
+            >
+              <label className="min-w-48 flex-1 space-y-1 text-sm">
+                <span>Emprestar a um membro</span>
+                <select
+                  required
+                  value={custodian}
+                  onChange={(event) => setCustodian(event.target.value)}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3"
+                >
+                  <option value="">Escolher personagem</option>
+                  {members
+                    .filter((member) => member.userId !== record.owner.userId)
+                    .map((member) => (
+                      <option key={member.value} value={member.value}>
+                        {member.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <button
+                type="submit"
+                disabled={pending || !custodian}
+                className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+              >
+                Emprestar
+              </button>
+            </form>
+          )}
 
-        {record.custody.kind === "member" && (isCurrentCustodian || isAdministrator) && (
-          <button type="button" disabled={pending} onClick={() => void returnVehicle()} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">
-            Devolver ao armazenamento da campanha
-          </button>
-        )}
+        {record.custody.kind === "member" &&
+          (isCurrentCustodian || isAdministrator) && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void returnVehicle()}
+              className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+            >
+              Devolver ao armazenamento da campanha
+            </button>
+          )}
 
-        {canManageOwnerActions && record.custody.kind === "campaign-storage" && (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const selected = splitCharacterReference(recipient);
-              if (!selected) return;
-              void onCommand({
-                type: "offer-transfer",
-                assetId: record.assetId,
-                recipientUserId: selected.userId,
-                recipientCharacterId: selected.characterId,
-                expectedVersion: record.version,
-              });
-            }}
-          >
-            <label className="min-w-48 flex-1 space-y-1 text-sm">
-              <span>Oferecer transferência de propriedade</span>
-              <select required value={recipient} onChange={(event) => setRecipient(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3">
-                <option value="">Escolher personagem</option>
-                {members.filter((member) => member.userId !== record.owner.userId).map((member) => (
-                  <option key={member.value} value={member.value}>{member.label}</option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" disabled={pending || !recipient} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">Enviar oferta</button>
-          </form>
-        )}
+        {canManageOwnerActions &&
+          record.custody.kind === "campaign-storage" && (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const selected = splitCharacterReference(recipient);
+                if (!selected) return;
+                void onCommand({
+                  type: "offer-transfer",
+                  assetId: record.assetId,
+                  recipientUserId: selected.userId,
+                  recipientCharacterId: selected.characterId,
+                  expectedVersion: record.version,
+                });
+              }}
+            >
+              <label className="min-w-48 flex-1 space-y-1 text-sm">
+                <span>Oferecer transferência de propriedade</span>
+                <select
+                  required
+                  value={recipient}
+                  onChange={(event) => setRecipient(event.target.value)}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3"
+                >
+                  <option value="">Escolher personagem</option>
+                  {members
+                    .filter((member) => member.userId !== record.owner.userId)
+                    .map((member) => (
+                      <option key={member.value} value={member.value}>
+                        {member.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <button
+                type="submit"
+                disabled={pending || !recipient}
+                className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+              >
+                Enviar oferta
+              </button>
+            </form>
+          )}
 
         {record.transferOffer && (
-          <div className="space-y-2 text-sm" role="group" aria-label="Oferta de transferência">
-            <p>Oferta para {memberName(campaign, record.transferOffer.recipientUserId)} · ficha {record.transferOffer.recipientCharacterId}, válida até {formatDate(record.transferOffer.expiresAt)}.</p>
+          <div
+            className="space-y-2 text-sm"
+            role="group"
+            aria-label="Oferta de transferência"
+          >
+            <p>
+              Oferta para{" "}
+              {memberName(campaign, record.transferOffer.recipientUserId)} ·
+              ficha {record.transferOffer.recipientCharacterId}, válida até{" "}
+              {formatDate(record.transferOffer.expiresAt)}.
+            </p>
             {record.transferOffer.recipientUserId === currentUserId && (
-              <button type="button" disabled={pending} onClick={() => void onCommand({ type: "accept-transfer", assetId: record.assetId, expectedVersion: record.version })} className="rounded-md border px-3 py-2 disabled:opacity-50">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  void onCommand({
+                    type: "accept-transfer",
+                    assetId: record.assetId,
+                    expectedVersion: record.version,
+                  })
+                }
+                className="rounded-md border px-3 py-2 disabled:opacity-50"
+              >
                 Aceitar transferência
               </button>
             )}
           </div>
         )}
 
-        {canManageOwnerActions && record.custody.kind === "campaign-storage" && (
-          <button type="button" disabled={pending} onClick={() => void onCommand({ type: "unregister", assetId: record.assetId, expectedVersion: record.version })} className="rounded-md border px-3 py-2 text-sm text-destructive disabled:opacity-50">
-            Retirar o veículo do registro da campanha
-          </button>
-        )}
+        {canManageOwnerActions &&
+          record.custody.kind === "campaign-storage" && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                void onCommand({
+                  type: "unregister",
+                  assetId: record.assetId,
+                  expectedVersion: record.version,
+                })
+              }
+              className="rounded-md border px-3 py-2 text-sm text-destructive disabled:opacity-50"
+            >
+              Retirar o veículo do registro da campanha
+            </button>
+          )}
       </section>
     </article>
   );
@@ -318,11 +430,11 @@ export function CampaignManagementPage() {
   const { user, loading: authLoading } = useAuth();
   const userId = user?.uid ?? "";
   const campaignRepository = useMemo(
-    () => userId ? new LazyCampaignRepository(userId) : null,
+    () => (userId ? new LazyCampaignRepository(userId) : null),
     [userId],
   );
   const characterRepository = useMemo(
-    () => userId ? new LazyCharacterRepository(userId) : null,
+    () => (userId ? new LazyCharacterRepository(userId) : null),
     [userId],
   );
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -350,22 +462,26 @@ export function CampaignManagementPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const reload = useCallback(async (preferredId?: string) => {
-    if (!campaignRepository || !characterRepository) return;
-    const [nextCampaigns, nextCharacters] = await Promise.all([
-      campaignRepository.listCampaigns(),
-      characterRepository.listCharacters(),
-    ]);
-    setCampaigns(nextCampaigns);
-    setCharacters(nextCharacters);
-    const nextId = preferredId && nextCampaigns.some((item) => item.id === preferredId)
-      ? preferredId
-      : nextCampaigns.some((item) => item.id === selectedCampaignId)
-        ? selectedCampaignId
-        : nextCampaigns[0]?.id ?? "";
-    setSelectedCampaignId(nextId);
-    setDetail(nextId ? await campaignRepository.getCampaign(nextId) : null);
-  }, [campaignRepository, characterRepository, selectedCampaignId]);
+  const reload = useCallback(
+    async (preferredId?: string) => {
+      if (!campaignRepository || !characterRepository) return;
+      const [nextCampaigns, nextCharacters] = await Promise.all([
+        campaignRepository.listCampaigns(),
+        characterRepository.listCharacters(),
+      ]);
+      setCampaigns(nextCampaigns);
+      setCharacters(nextCharacters);
+      const nextId =
+        preferredId && nextCampaigns.some((item) => item.id === preferredId)
+          ? preferredId
+          : nextCampaigns.some((item) => item.id === selectedCampaignId)
+            ? selectedCampaignId
+            : (nextCampaigns[0]?.id ?? "");
+      setSelectedCampaignId(nextId);
+      setDetail(nextId ? await campaignRepository.getCampaign(nextId) : null);
+    },
+    [campaignRepository, characterRepository, selectedCampaignId],
+  );
 
   useEffect(() => {
     if (!userId || !campaignRepository || !characterRepository) return;
@@ -373,34 +489,43 @@ export function CampaignManagementPage() {
     void Promise.all([
       campaignRepository.listCampaigns(),
       characterRepository.listCharacters(),
-    ]).then(async ([nextCampaigns, nextCharacters]) => {
-      if (!active) return;
-      setCampaigns(nextCampaigns);
-      setCharacters(nextCharacters);
-      const params = new URLSearchParams(window.location.search);
-      const campaignId = params.get("campaignId") ?? "";
-      const token = params.get("invite") ?? "";
-      if (campaignId && token) {
-        try {
-          const preview = await campaignRepository.previewInvitation(campaignId, token);
-          if (!active) return;
-          setInvitationPreview({ ...preview, token });
-          setSelectedCampaignId(campaignId);
-          setDetail(nextCampaigns.some((item) => item.id === campaignId)
-            ? await campaignRepository.getCampaign(campaignId)
-            : null);
-          return;
-        } catch (cause) {
-          if (active) setError(errorMessage(cause));
+    ])
+      .then(async ([nextCampaigns, nextCharacters]) => {
+        if (!active) return;
+        setCampaigns(nextCampaigns);
+        setCharacters(nextCharacters);
+        const params = new URLSearchParams(window.location.search);
+        const campaignId = params.get("campaignId") ?? "";
+        const token = params.get("invite") ?? "";
+        if (campaignId && token) {
+          try {
+            const preview = await campaignRepository.previewInvitation(
+              campaignId,
+              token,
+            );
+            if (!active) return;
+            setInvitationPreview({ ...preview, token });
+            setSelectedCampaignId(campaignId);
+            setDetail(
+              nextCampaigns.some((item) => item.id === campaignId)
+                ? await campaignRepository.getCampaign(campaignId)
+                : null,
+            );
+            return;
+          } catch (cause) {
+            if (active) setError(errorMessage(cause));
+          }
         }
-      }
-      const nextId = nextCampaigns[0]?.id ?? "";
-      setSelectedCampaignId(nextId);
-      setDetail(nextId ? await campaignRepository.getCampaign(nextId) : null);
-    }).catch((cause: unknown) => {
-      if (active) setError(errorMessage(cause));
-    });
-    return () => { active = false; };
+        const nextId = nextCampaigns[0]?.id ?? "";
+        setSelectedCampaignId(nextId);
+        setDetail(nextId ? await campaignRepository.getCampaign(nextId) : null);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(errorMessage(cause));
+      });
+    return () => {
+      active = false;
+    };
   }, [campaignRepository, characterRepository, userId]);
 
   const performCampaignCommand = async (command: CampaignCommand) => {
@@ -409,10 +534,16 @@ export function CampaignManagementPage() {
     setError(null);
     setNotice(null);
     try {
-      const result = await campaignRepository.runCampaignCommand(selectedCampaignId, command);
+      const result = await campaignRepository.runCampaignCommand(
+        selectedCampaignId,
+        command,
+      );
       if (result.detail) setDetail(result.detail);
       if (result.invitationUrl) setInviteUrl(result.invitationUrl);
-      if (command.type === "accept-invitation" || command.type === "decline-invitation") {
+      if (
+        command.type === "accept-invitation" ||
+        command.type === "decline-invitation"
+      ) {
         setInvitationPreview(null);
         window.history.replaceState({}, "", "/campaigns");
       }
@@ -431,7 +562,10 @@ export function CampaignManagementPage() {
     setError(null);
     setNotice(null);
     try {
-      const updated = await campaignRepository.runVehicleCommand(selectedCampaignId, command);
+      const updated = await campaignRepository.runVehicleCommand(
+        selectedCampaignId,
+        command,
+      );
       setDetail(updated);
       setNotice("Alteração salva.");
       await reload(selectedCampaignId);
@@ -504,7 +638,10 @@ export function CampaignManagementPage() {
 
   const createInvitation = () => {
     if (!detail) return;
-    void performCampaignCommand({ type: "create-invitation", expectedVersion: detail.campaign.version });
+    void performCampaignCommand({
+      type: "create-invitation",
+      expectedVersion: detail.campaign.version,
+    });
   };
 
   const registerVehicle = async (event: FormEvent<HTMLFormElement>) => {
@@ -517,9 +654,10 @@ export function CampaignManagementPage() {
     setVehicleChoice("");
   };
 
-  const isAdministrator = detail?.campaign.members.some(
-    (member) => member.userId === userId && member.role === "administrator",
-  ) ?? false;
+  const isAdministrator =
+    detail?.campaign.members.some(
+      (member) => member.userId === userId && member.role === "administrator",
+    ) ?? false;
   const linkedCharacterIds = new Set(
     detail?.campaign.members.flatMap((member) =>
       member.userId === userId ? member.characterIds : [],
@@ -531,7 +669,11 @@ export function CampaignManagementPage() {
   const vehicleChoices = characters.flatMap((character) =>
     linkedCharacterIds.has(character.id)
       ? (character.assets ?? [])
-          .filter((asset) => asset.profile?.kind === "vehicle" && !registeredAssetIds.has(asset.id))
+          .filter(
+            (asset) =>
+              asset.profile?.kind === "vehicle" &&
+              !registeredAssetIds.has(asset.id),
+          )
           .map((asset) => ({
             value: `${character.id}/${asset.id}`,
             label: `${characterLabel(character)} · ${asset.name} · ${asset.pointCost} pontos`,
@@ -542,29 +684,90 @@ export function CampaignManagementPage() {
     ? selectableMemberCharacters(detail.campaign)
     : [];
 
-  if (authLoading) return <main className="mx-auto max-w-5xl p-6" role="status">Carregando usuário…</main>;
-  if (!userId) return <main className="mx-auto max-w-5xl p-6">Entre na sua conta para acessar campanhas.</main>;
+  if (authLoading)
+    return (
+      <main className="mx-auto max-w-5xl p-6" role="status">
+        Carregando usuário…
+      </main>
+    );
+  if (!userId)
+    return (
+      <main className="mx-auto max-w-5xl p-6">
+        Entre na sua conta para acessar campanhas.
+      </main>
+    );
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">Midnight · coordenação</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+          Midnight · coordenação
+        </p>
         <h1 className="mt-2 text-3xl font-bold">Campanhas e veículos</h1>
         <p className="mt-2 max-w-3xl text-muted-foreground">
-          Propriedade, armazenamento/ empréstimo e operador de encontro são estados separados. A custódia permanece até a devolução; o operador pode variar por encontro.
+          Propriedade, armazenamento/ empréstimo e operador de encontro são
+          estados separados. A custódia permanece até a devolução; o operador
+          pode variar por encontro.
         </p>
       </header>
 
-      {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-      {notice && <p role="status" className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">{notice}</p>}
+      {error && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p
+          role="status"
+          className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm"
+        >
+          {notice}
+        </p>
+      )}
 
       {invitationPreview && (
-        <section className="space-y-3 rounded-xl border border-primary/40 bg-primary/5 p-4" aria-label="Convite de campanha">
-          <h2 className="text-xl font-semibold">Convite para {invitationPreview.campaignName}</h2>
-          <p className="text-sm text-muted-foreground">Válido até {formatDate(invitationPreview.expiresAt)}. Aceitar adiciona sua conta à campanha; vincule uma ficha depois para habilitar uso e contribuições.</p>
+        <section
+          className="space-y-3 rounded-xl border border-primary/40 bg-primary/5 p-4"
+          aria-label="Convite de campanha"
+        >
+          <h2 className="text-xl font-semibold">
+            Convite para {invitationPreview.campaignName}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Válido até {formatDate(invitationPreview.expiresAt)}. Aceitar
+            adiciona sua conta à campanha; vincule uma ficha depois para
+            habilitar uso e contribuições.
+          </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => void performCampaignCommand({ type: "accept-invitation", token: invitationPreview.token })} className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50">Aceitar convite</button>
-            <button type="button" disabled={busy} onClick={() => void performCampaignCommand({ type: "decline-invitation", token: invitationPreview.token })} className="rounded-md border px-4 py-2 disabled:opacity-50">Recusar</button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void performCampaignCommand({
+                  type: "accept-invitation",
+                  token: invitationPreview.token,
+                })
+              }
+              className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
+            >
+              Aceitar convite
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void performCampaignCommand({
+                  type: "decline-invitation",
+                  token: invitationPreview.token,
+                })
+              }
+              className="rounded-md border px-4 py-2 disabled:opacity-50"
+            >
+              Recusar
+            </button>
           </div>
         </section>
       )}
@@ -572,26 +775,57 @@ export function CampaignManagementPage() {
       <section className="grid gap-4 md:grid-cols-[minmax(15rem,0.8fr)_minmax(0,1.5fr)]">
         <div className="space-y-4 rounded-xl border border-border bg-card p-4">
           <h2 className="text-lg font-semibold">Minhas campanhas</h2>
-          {campaigns.length === 0 ? <p className="text-sm text-muted-foreground">Você ainda não participa de uma campanha.</p> : (
+          {campaigns.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Você ainda não participa de uma campanha.
+            </p>
+          ) : (
             <div className="space-y-2">
               {campaigns.map((campaign) => (
-                <button key={campaign.id} type="button" onClick={() => {
-                  setSelectedCampaignId(campaign.id);
-                  setError(null);
-                  void campaignRepository?.getCampaign(campaign.id).then(setDetail).catch((cause) => setError(errorMessage(cause)));
-                }} aria-pressed={selectedCampaignId === campaign.id} className="block w-full rounded-md border px-3 py-2 text-left aria-pressed:border-primary aria-pressed:bg-primary/5">
+                <button
+                  key={campaign.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCampaignId(campaign.id);
+                    setError(null);
+                    void campaignRepository
+                      ?.getCampaign(campaign.id)
+                      .then(setDetail)
+                      .catch((cause) => setError(errorMessage(cause)));
+                  }}
+                  aria-pressed={selectedCampaignId === campaign.id}
+                  className="block w-full rounded-md border px-3 py-2 text-left aria-pressed:border-primary aria-pressed:bg-primary/5"
+                >
                   <span className="block font-medium">{campaign.name}</span>
-                  <span className="text-xs text-muted-foreground">{campaign.members.length} membros</span>
+                  <span className="text-xs text-muted-foreground">
+                    {campaign.members.length} membros
+                  </span>
                 </button>
               ))}
             </div>
           )}
-          <form onSubmit={(event) => void createCampaign(event)} className="space-y-2 border-t border-border pt-4">
+          <form
+            onSubmit={(event) => void createCampaign(event)}
+            className="space-y-2 border-t border-border pt-4"
+          >
             <label className="block space-y-1 text-sm">
               <span>Criar campanha</span>
-              <input value={campaignName} onChange={(event) => setCampaignName(event.target.value)} maxLength={80} required placeholder="Nome da campanha" className="h-10 w-full rounded-md border border-input bg-background px-3" />
+              <input
+                value={campaignName}
+                onChange={(event) => setCampaignName(event.target.value)}
+                maxLength={80}
+                required
+                placeholder="Nome da campanha"
+                className="h-10 w-full rounded-md border border-input bg-background px-3"
+              />
             </label>
-            <button type="submit" disabled={busy} className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50">Criar campanha</button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50"
+            >
+              Criar campanha
+            </button>
           </form>
         </div>
 

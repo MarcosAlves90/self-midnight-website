@@ -125,6 +125,36 @@ describe("resolveCheck", () => {
     ).toThrow(/modifier|modificador|Perícia/i);
   });
 
+  it("rejects precision overflow from cancellation with MAX_SAFE_INTEGER", () => {
+    const MAX = Number.MAX_SAFE_INTEGER;
+    // Intermediate overflow hidden by cancellation: MAX + 2 + (-MAX) = 2, but MAX + 2 overflows
+    expect(() =>
+      resolveCheck({
+        kind: "pericia",
+        d20: 10,
+        modifiers: [
+          { label: "A", value: MAX },
+          { label: "B", value: 2 },
+          { label: "C", value: -MAX },
+        ],
+        target: { label: "CD", value: 10, kind: "cd" },
+      }),
+    ).toThrow(/precis|segur|safe|overflow/i);
+  });
+
+  it("rejects precision overflow from d20+MAX_SAFE_INTEGER", () => {
+    const MAX = Number.MAX_SAFE_INTEGER;
+    // d20 + MAX_SAFE_INTEGER overflows safe integer range
+    expect(() =>
+      resolveCheck({
+        kind: "pericia",
+        d20: 10,
+        modifiers: [{ label: "A", value: MAX }],
+        target: { label: "CD", value: 10, kind: "cd" },
+      }),
+    ).toThrow(/precis|segur|safe|overflow/i);
+  });
+
   it("turns a small failure into a success on a natural 20", () => {
     const result = resolveCheck({
       kind: "pericia",

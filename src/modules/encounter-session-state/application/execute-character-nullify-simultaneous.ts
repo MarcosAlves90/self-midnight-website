@@ -162,11 +162,7 @@ function getNullifyResistance(
   }
   if (
     configured === "fortitude" &&
-    !modifierAppliesToEffect(
-      power,
-      effectId,
-      ALTERNATE_RESISTANCE_MODIFIER_ID,
-    )
+    !modifierAppliesToEffect(power, effectId, ALTERNATE_RESISTANCE_MODIFIER_ID)
   ) {
     throw new Error(
       "power nullify alternate resistance requires resistencia-alternativa",
@@ -472,7 +468,9 @@ export function executeCharacterNullifySimultaneous(
     );
   }
   if (actorId === targetId) {
-    throw new Error("Simultaneous Nullify attack target must be another participant");
+    throw new Error(
+      "Simultaneous Nullify attack target must be another participant",
+    );
   }
   if (!encounter.participants[actorId] || !encounter.participants[targetId]) {
     throw new Error(

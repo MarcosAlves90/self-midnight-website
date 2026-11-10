@@ -161,7 +161,9 @@ function getSupportedAfflictionSecondaryProfile(
 }
 
 function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
-  return power.name.trim() || profile.effect.name.trim() || "Aflição Secundária";
+  return (
+    power.name.trim() || profile.effect.name.trim() || "Aflição Secundária"
+  );
 }
 
 export function listCharacterAfflictionSecondaryOptions(
@@ -173,7 +175,10 @@ export function listCharacterAfflictionSecondaryOptions(
     for (const effect of power.effects) {
       if (effect.id !== "aflicao") continue;
       try {
-        const profile = getSupportedAfflictionSecondaryProfile(power, effect.id);
+        const profile = getSupportedAfflictionSecondaryProfile(
+          power,
+          effect.id,
+        );
         const { save } = createAfflictionStages(
           power,
           effect.id,
@@ -244,7 +249,9 @@ export function executeCharacterAfflictionSecondary(
   );
 
   if (encounter.activeParticipantId !== actorId) {
-    throw new Error("Secondary Affliction actor must be the active participant");
+    throw new Error(
+      "Secondary Affliction actor must be the active participant",
+    );
   }
   if (actorId === targetId) {
     throw new Error("Secondary Affliction target must be another participant");
@@ -282,7 +289,9 @@ export function executeCharacterAfflictionSecondary(
     (candidate) => candidate.id === powerId,
   );
   if (!power) {
-    throw new Error("Secondary Affliction power was not found on the actor sheet");
+    throw new Error(
+      "Secondary Affliction power was not found on the actor sheet",
+    );
   }
   const profile = getSupportedAfflictionSecondaryProfile(power, effectId);
   const isClose = profile.range === "perto";

@@ -385,10 +385,7 @@ export function validatePowerAttackWithWeakenRequest(
   if (request.use.rule.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
   }
-  getWeakenDefenseTargetInvestment(
-    request.traitId,
-    request.targetCharacter,
-  );
+  getWeakenDefenseTargetInvestment(request.traitId, request.targetCharacter);
   getWeakenResistance(request.use.power, request.use.rule.effectId);
   getWeakenEffectiveRank(
     request.use.power,
@@ -535,8 +532,8 @@ export function resolvePowerWeakenAfterHit(
   const source = `power:${attack.powerId}:effect:${attack.effectId}`;
   const legacySourcePrefix = `${source}:trait:`;
   const currentTraits =
-    resistanceModifiers.state.participants[request.use.targetId]?.weakenedTraits ??
-    [];
+    resistanceModifiers.state.participants[request.use.targetId]
+      ?.weakenedTraits ?? [];
   const matchingTraits =
     defenseTarget === undefined
       ? currentTraits.filter(

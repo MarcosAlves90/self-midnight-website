@@ -370,4 +370,26 @@ describe("validateCharacterBuild", () => {
       }),
     ]);
   });
+
+  it("atributo com MAX_SAFE_INTEGER não propaga PrecisionOverflowError; retorna not-evaluable", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      attributes: [{ id: "forca", value: Number.MAX_SAFE_INTEGER }],
+    });
+
+    expect(report.violations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "budget.precision-overflow",
+          path: "budget",
+          severity: "not-evaluable",
+        }),
+      ]),
+    );
+    expect(Number.isNaN(report.budget.totalSpent)).toBe(true);
+    expect(Number.isNaN(report.budget.remaining)).toBe(true);
+    expect(report.violations.some((v) => v.code === "budget.exceeded")).toBe(
+      false,
+    );
+  });
 });

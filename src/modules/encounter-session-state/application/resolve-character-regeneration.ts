@@ -16,9 +16,7 @@ function modifierTargetsEffect(
 ): boolean {
   const targets = instance.appliesTo ?? instance.modifier.appliesTo;
   return (
-    targets === undefined ||
-    targets.length === 0 ||
-    targets.includes(effectId)
+    targets === undefined || targets.length === 0 || targets.includes(effectId)
   );
 }
 

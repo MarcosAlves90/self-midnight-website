@@ -3,6 +3,10 @@ import React, { createContext, useContext, useCallback, useMemo } from "react";
 import type { Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { useCharacterSheet } from "./CharacterSheetContext";
+import type {
+  RuleViolation,
+  CharacterBuildReport,
+} from "@/modules/character-build";
 
 interface SkillsContextType {
   skills: Skill[];
@@ -13,6 +17,8 @@ interface SkillsContextType {
   isSyncing: boolean;
   dirtyFields: Set<string>;
   markFieldDirty: (field: string) => void;
+  lastPrecisionViolation: RuleViolation | null;
+  buildReport: CharacterBuildReport | null;
 }
 
 const SkillsContext = createContext<SkillsContextType | undefined>(undefined);
@@ -27,6 +33,8 @@ export const SkillsProvider: React.FC<{ children: React.ReactNode }> = ({
     isSyncing,
     dirtyFields,
     markFieldDirty,
+    lastPrecisionViolation,
+    buildReport,
   } = useCharacterSheet();
 
   const skills = state?.skills ?? INITIAL_SKILLS;
@@ -99,6 +107,8 @@ export const SkillsProvider: React.FC<{ children: React.ReactNode }> = ({
       isSyncing,
       dirtyFields,
       markFieldDirty,
+      lastPrecisionViolation,
+      buildReport,
     }),
     [
       skills,
@@ -109,6 +119,8 @@ export const SkillsProvider: React.FC<{ children: React.ReactNode }> = ({
       isSyncing,
       dirtyFields,
       markFieldDirty,
+      lastPrecisionViolation,
+      buildReport,
     ],
   );
 

@@ -4,8 +4,7 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 
 const ToastContainer = dynamic(
-  () =>
-    import("react-toastify").then((module) => module.ToastContainer),
+  () => import("react-toastify").then((module) => module.ToastContainer),
   { ssr: false, loading: () => null },
 );
 

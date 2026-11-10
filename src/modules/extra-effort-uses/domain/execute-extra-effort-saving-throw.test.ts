@@ -46,9 +46,9 @@ describe("executeExtraEffortSavingThrow", () => {
     ]);
     expect(result.resolution.check.total).toBe(15);
     expect(result.resolution.outcome).toBe("resisted");
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(session).toEqual(before);
     expect(request.savingThrow.modifiers).toEqual([
       { label: "Fortitude", value: 2 },

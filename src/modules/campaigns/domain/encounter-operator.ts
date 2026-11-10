@@ -15,7 +15,9 @@ export function assignEncounterVehicleOperator(input: {
     (candidate) => candidate.participantId === input.selectedParticipantId,
   );
   if (!participant) {
-    throw new Error("O operador selecionado precisa participar deste encontro.");
+    throw new Error(
+      "O operador selecionado precisa participar deste encontro.",
+    );
   }
   if (!input.campaignMemberIds.includes(participant.userId)) {
     throw new Error("O operador precisa ser membro da campanha do veículo.");

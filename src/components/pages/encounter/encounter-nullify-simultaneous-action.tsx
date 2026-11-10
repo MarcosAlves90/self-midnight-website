@@ -84,7 +84,8 @@ export function EncounterNullifySimultaneousAction({
   const standardActions =
     actorParticipantId === null
       ? 0
-      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
+      : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
+        0);
   const canNullifySimultaneous =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 
@@ -134,15 +135,11 @@ export function EncounterNullifySimultaneousAction({
     // `onLoadOptions` is the repository boundary supplied by the page. Encounter
     // identity/version is the observable invalidation contract for this view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    canNullifySimultaneous,
-    encounter.id,
-    encounter.version,
-    currentUserId,
-  ]);
+  }, [canNullifySimultaneous, encounter.id, encounter.version, currentUserId]);
 
   const selectedAttack = options?.attacks.find(
-    (attack) => attackKey(attack.powerId, attack.effectId) === selectedAttackKey,
+    (attack) =>
+      attackKey(attack.powerId, attack.effectId) === selectedAttackKey,
   );
   const selectedTarget = options?.targets.find(
     (target) => target.participantId === selectedTargetId,
@@ -387,8 +384,8 @@ export function EncounterNullifySimultaneousAction({
                     )
                   ) : (
                     <p className="mt-1 text-muted-foreground">
-                      Nenhum efeito deste alvo corresponde ao descritor da
-                      ação selecionada.
+                      Nenhum efeito deste alvo corresponde ao descritor da ação
+                      selecionada.
                     </p>
                   )}
                 </div>

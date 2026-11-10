@@ -30,9 +30,7 @@ export function EncounterVehiclePassengerAction({
   const passengerId = isAdministrator
     ? state.activeParticipantId
     : getEncounterActorParticipantId(state, currentUserId);
-  const passenger = passengerId
-    ? state.participants[passengerId]
-    : undefined;
+  const passenger = passengerId ? state.participants[passengerId] : undefined;
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
   const canSpendMove =
     state.started &&
@@ -49,7 +47,8 @@ export function EncounterVehiclePassengerAction({
       <section className="space-y-2 rounded-lg border border-slate-700 bg-slate-900/60 p-3">
         <h3 className="font-medium">Passageiros</h3>
         <p className="text-sm text-muted-foreground">
-          Um personagem precisa estar no turno ativo para embarcar ou desembarcar.
+          Um personagem precisa estar no turno ativo para embarcar ou
+          desembarcar.
         </p>
       </section>
     );
@@ -65,7 +64,10 @@ export function EncounterVehiclePassengerAction({
           <h3 className="font-medium">Passageiros</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {passenger.label} está a bordo de{" "}
-            {currentVehicle?.vehicleLabel ?? currentVehicle?.label ?? "um veículo"}.
+            {currentVehicle?.vehicleLabel ??
+              currentVehicle?.label ??
+              "um veículo"}
+            .
             {passenger.position &&
               ` Posição atual ${passenger.position.x}, ${passenger.position.y}.`}
           </p>

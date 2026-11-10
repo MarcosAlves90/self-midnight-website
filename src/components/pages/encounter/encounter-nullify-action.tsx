@@ -102,7 +102,8 @@ export function EncounterNullifyAction({
   const standardActions =
     actorParticipantId === null
       ? 0
-      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
+      : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
+        0);
   const canNullify =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 

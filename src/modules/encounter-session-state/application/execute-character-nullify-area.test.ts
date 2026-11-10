@@ -149,9 +149,7 @@ function rangePerceptionAreaPower(
           rank: 1,
           areaShape: "burst",
           perceptionSense: sense,
-          ...(perceptionBlockMode === undefined
-            ? {}
-            : { perceptionBlockMode }),
+          ...(perceptionBlockMode === undefined ? {} : { perceptionBlockMode }),
         },
       },
     ],

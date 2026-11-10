@@ -35,7 +35,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
   it("HANDLE_SIGN_REAL_HOOK: inputValue === '-' immediately after handleChange('-') before blur; blur restores 0 without emitting", async () => {
     const onChange = vi.fn();
     const { result } = renderHook(() =>
-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
+      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
     );
 
     act(() => {
@@ -55,7 +55,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
   it("typing '-2' then blur in separate acts emits -2", async () => {
     const onChange = vi.fn();
     const { result } = renderHook(() =>
-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
+      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
     );
 
     act(() => {
@@ -72,7 +72,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
   it("limits min=-5: value '-10' then blur in separate acts emits -5", async () => {
     const onChange = vi.fn();
     const { result } = renderHook(() =>
-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
+      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
     );
 
     act(() => {
@@ -119,7 +119,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
   it("Enter key: typing '7' then handleKeyDown Enter emits 7 and blurs", async () => {
     const onChange = vi.fn();
     const { result } = renderHook(() =>
-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
+      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
     );
 
     act(() => {
@@ -139,7 +139,7 @@ describe("useEditableValue integration tests (REAL hook)", () => {
   it("Escape key: typing '9' then handleKeyDown Escape restores initialValue and does not emit", async () => {
     const onChange = vi.fn();
     const { result } = renderHook(() =>
-      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 })
+      useEditableValue(0, onChange, false, { MIN_VALUE: -5, MAX_VALUE: 20 }),
     );
 
     act(() => {
@@ -206,7 +206,7 @@ describe("UNSAFE_INTEGER_INPUT", () => {
     const onChange = vi.fn();
     const INITIAL = 0;
     const { result } = renderHook(() =>
-      useEditableValue(INITIAL, onChange, false, makeLimits())
+      useEditableValue(INITIAL, onChange, false, makeLimits()),
     );
 
     act(() => {
@@ -228,7 +228,7 @@ describe("UNSAFE_INTEGER_INPUT", () => {
     const onChange = vi.fn();
     const INITIAL = 5;
     const { result } = renderHook(() =>
-      useEditableValue(INITIAL, onChange, false, makeLimits())
+      useEditableValue(INITIAL, onChange, false, makeLimits()),
     );
 
     act(() => {
@@ -250,7 +250,7 @@ describe("UNSAFE_INTEGER_INPUT", () => {
     const onChange = vi.fn();
     const INITIAL = -1;
     const { result } = renderHook(() =>
-      useEditableValue(INITIAL, onChange, false, makeLimits())
+      useEditableValue(INITIAL, onChange, false, makeLimits()),
     );
 
     act(() => {
@@ -271,7 +271,7 @@ describe("UNSAFE_INTEGER_INPUT", () => {
       useEditableValue(0, onChange, false, {
         MIN_VALUE: -5,
         MAX_VALUE: 20,
-      })
+      }),
     );
 
     act(() => {

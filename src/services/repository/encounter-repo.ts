@@ -1485,7 +1485,9 @@ export async function resolveEncounterParticipantDrafts(
         { userId, characterId },
       );
       if (!snapshot) {
-        throw new Error("o veículo não está disponível para este operador e campanha");
+        throw new Error(
+          "o veículo não está disponível para este operador e campanha",
+        );
       }
       if (
         snapshot.context.campaignId !== campaignId ||
@@ -1572,9 +1574,7 @@ export async function resolveEncounterParticipantDrafts(
       ...(entry.standUpProfile === undefined
         ? {}
         : { standUpProfile: entry.standUpProfile }),
-      ...(entry.canStandUpInstantly
-        ? { canStandUpInstantly: true }
-        : {}),
+      ...(entry.canStandUpInstantly ? { canStandUpInstantly: true } : {}),
       sessionRegistration: entry.sessionRegistration,
     };
   }

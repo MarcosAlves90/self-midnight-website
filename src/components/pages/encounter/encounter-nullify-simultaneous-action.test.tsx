@@ -9,9 +9,7 @@ const source = readFileSync(
 describe("EncounterNullifySimultaneousAction", () => {
   it("keeps explicit loading, empty, retry and execution states", () => {
     expect(source).toContain("Carregando ações de Nulificar Simultâneo");
-    expect(source).toContain(
-      "Nenhuma ação de Nulificar Simultâneo compatível",
-    );
+    expect(source).toContain("Nenhuma ação de Nulificar Simultâneo compatível");
     expect(source).toContain("Tentar novamente");
     expect(source).toContain("Resolvendo Nulificar Simultâneo…");
   });

@@ -73,7 +73,8 @@ describe("character pack advantages and v2 migration", () => {
     const result = parseCharacterPack(serializeCharacterPack(pack));
 
     expect(result).toMatchObject({ ok: true });
-    if (!result.ok) throw new Error("expected configured mastery pack to parse");
+    if (!result.ok)
+      throw new Error("expected configured mastery pack to parse");
     expect(result.pack.characters[0].advantages).toEqual(advantages);
   });
 
@@ -106,14 +107,18 @@ describe("character pack advantages and v2 migration", () => {
       version: 1,
     };
 
-    const exported = exportCharacterPack({ characters: [character], folders: [] });
+    const exported = exportCharacterPack({
+      characters: [character],
+      folders: [],
+    });
     const result = parseCharacterPack(serializeCharacterPack(exported));
 
-    expect(exported.characters[0].skills.map((skill) => skill.id)).not.toContain(
-      "ATLETISMO",
-    );
+    expect(
+      exported.characters[0].skills.map((skill) => skill.id),
+    ).not.toContain("ATLETISMO");
     expect(result).toMatchObject({ ok: true });
-    if (!result.ok) throw new Error("expected zero-rank mastery export to parse");
+    if (!result.ok)
+      throw new Error("expected zero-rank mastery export to parse");
     expect(result.plan.characters[0].data.advantages).toEqual(advantages);
   });
 
@@ -250,22 +255,28 @@ describe("character pack advantages and v2 migration", () => {
 
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) throw new Error("expected v2 pack to parse");
-    expect(result.pack.characters[0].advantages).toEqual(v2Pack.characters[0].advantages);
-    expect(result.plan.characters[0].data.advantages).toEqual(v2Pack.characters[0].advantages);
+    expect(result.pack.characters[0].advantages).toEqual(
+      v2Pack.characters[0].advantages,
+    );
+    expect(result.plan.characters[0].data.advantages).toEqual(
+      v2Pack.characters[0].advantages,
+    );
   });
 
   it("parses the official Sidekick advantage without creating a runtime entity", () => {
-    const result = parseCharacterPack(serializeCharacterPack({
-      ...v2Pack,
-      characters: [
-        {
-          ...v2Pack.characters[0],
-          advantages: [
-            { id: "sidekick-1", advantageId: "sidekick", ranks: 2 },
-          ],
-        },
-      ],
-    }));
+    const result = parseCharacterPack(
+      serializeCharacterPack({
+        ...v2Pack,
+        characters: [
+          {
+            ...v2Pack.characters[0],
+            advantages: [
+              { id: "sidekick-1", advantageId: "sidekick", ranks: 2 },
+            ],
+          },
+        ],
+      }),
+    );
 
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) throw new Error("expected Sidekick pack to parse");
@@ -275,32 +286,56 @@ describe("character pack advantages and v2 migration", () => {
   });
 
   it("rejects unknown official advantages unless they are explicitly namespaced extensions", () => {
-    const officialUnknown = parseCharacterPack(JSON.stringify({
-      ...v2Pack,
-      characters: [{
-        ...v2Pack.characters[0],
-        advantages: [{ id: "unknown", advantageId: "inexistente", ranks: 1 }],
-      }],
-    }));
-    const namedExtension = parseCharacterPack(JSON.stringify({
-      ...v2Pack,
-      characters: [{
-        ...v2Pack.characters[0],
-        advantages: [
+    const officialUnknown = parseCharacterPack(
+      JSON.stringify({
+        ...v2Pack,
+        characters: [
           {
-            id: "custom-1",
-            advantageId: "campanha:contato_real",
-            ranks: 1,
-            extension: "campanha",
-            notes: "Vantagem caseira nomeada pela mesa.",
+            ...v2Pack.characters[0],
+            advantages: [
+              { id: "unknown", advantageId: "inexistente", ranks: 1 },
+            ],
           },
         ],
-      }],
-    }));
-    const mismatchedExtension = parseCharacterPack(JSON.stringify({
-      ...v2Pack,
-      characters: [{ ...v2Pack.characters[0], advantages: [{ id: "bad", advantageId: "inexistente", ranks: 1, extension: "campanha" }] }],
-    }));
+      }),
+    );
+    const namedExtension = parseCharacterPack(
+      JSON.stringify({
+        ...v2Pack,
+        characters: [
+          {
+            ...v2Pack.characters[0],
+            advantages: [
+              {
+                id: "custom-1",
+                advantageId: "campanha:contato_real",
+                ranks: 1,
+                extension: "campanha",
+                notes: "Vantagem caseira nomeada pela mesa.",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const mismatchedExtension = parseCharacterPack(
+      JSON.stringify({
+        ...v2Pack,
+        characters: [
+          {
+            ...v2Pack.characters[0],
+            advantages: [
+              {
+                id: "bad",
+                advantageId: "inexistente",
+                ranks: 1,
+                extension: "campanha",
+              },
+            ],
+          },
+        ],
+      }),
+    );
 
     expect(officialUnknown).toEqual({
       ok: false,
@@ -313,7 +348,8 @@ describe("character pack advantages and v2 migration", () => {
     });
     expect(namedExtension).toMatchObject({ ok: true });
     expect(mismatchedExtension).toMatchObject({ ok: false });
-    if (!namedExtension.ok) throw new Error("expected named extension advantage to parse");
+    if (!namedExtension.ok)
+      throw new Error("expected named extension advantage to parse");
     expect(namedExtension.pack.characters[0].advantages?.[0]).toMatchObject({
       advantageId: "campanha:contato_real",
       extension: "campanha",
@@ -322,16 +358,20 @@ describe("character pack advantages and v2 migration", () => {
   });
 
   it("validates ranks against ranked and maxRanks metadata from the official catalog", () => {
-    const result = parseCharacterPack(JSON.stringify({
-      ...v2Pack,
-      characters: [{
-        ...v2Pack.characters[0],
-        advantages: [
-          { id: "unranked", advantageId: "ataque_acurado", ranks: 2 },
-          { id: "too-many", advantageId: "ataque_preciso", ranks: 5 },
+    const result = parseCharacterPack(
+      JSON.stringify({
+        ...v2Pack,
+        characters: [
+          {
+            ...v2Pack.characters[0],
+            advantages: [
+              { id: "unranked", advantageId: "ataque_acurado", ranks: 2 },
+              { id: "too-many", advantageId: "ataque_preciso", ranks: 5 },
+            ],
+          },
         ],
-      }],
-    }));
+      }),
+    );
 
     expect(result).toEqual({
       ok: false,
@@ -343,16 +383,20 @@ describe("character pack advantages and v2 migration", () => {
   });
 
   it("rejects duplicate advantageId entries even when instance ids differ", () => {
-    const result = parseCharacterPack(JSON.stringify({
-      ...v2Pack,
-      characters: [{
-        ...v2Pack.characters[0],
-        advantages: [
-          { id: "first", advantageId: "ataque_corpo_a_corpo", ranks: 1 },
-          { id: "second", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
+    const result = parseCharacterPack(
+      JSON.stringify({
+        ...v2Pack,
+        characters: [
+          {
+            ...v2Pack.characters[0],
+            advantages: [
+              { id: "first", advantageId: "ataque_corpo_a_corpo", ranks: 1 },
+              { id: "second", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
+            ],
+          },
         ],
-      }],
-    }));
+      }),
+    );
 
     expect(result).toEqual({
       ok: false,
@@ -368,45 +412,63 @@ describe("character pack advantages and v2 migration", () => {
   it("round-trips exported advantages and a mastered specialization", () => {
     const exported = exportCharacterPack({
       folders: [],
-      characters: [{
-        id: "character-1",
-        userId: "user-1",
-        createdAt: new Date("2026-01-01T00:00:00.000Z"),
-        updatedAt: new Date("2026-01-01T00:00:00.000Z"),
-        version: 1,
-        identity: {
-          ...baseCharacter.identity,
-          complications: [],
+      characters: [
+        {
+          id: "character-1",
+          userId: "user-1",
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+          version: 1,
+          identity: {
+            ...baseCharacter.identity,
+            complications: [],
+          },
+          attributes: [
+            {
+              id: "forca",
+              name: "Força",
+              abbreviation: "FOR",
+              color: "red",
+              value: 4,
+              type: "attribute",
+            },
+          ],
+          skills: [
+            {
+              id: "ESPECIALIDADE-CIENCIA",
+              name: "Especialidade: Ciência",
+              attribute: "INT",
+              value: 2,
+              others: 0,
+              parentId: "ESPECIALIDADE",
+              specialization: "Ciência",
+            },
+          ],
+          powers: [],
+          advantages: [
+            {
+              id: "advantage-1",
+              advantageId: "ataque_corpo_a_corpo",
+              ranks: 2,
+            },
+            {
+              id: "advantage-2",
+              advantageId: "sorte",
+              ranks: 1,
+              notes: "Reservar para rerrolagens.",
+            },
+            {
+              id: "mastery-1",
+              advantageId: "maestria_em_pericia",
+              ranks: 1,
+              masteredSkillIds: ["ESPECIALIDADE-CIENCIA"],
+            },
+          ],
+          status: { powerLevel: 10, extraPoints: 0 },
+          defenses: baseCharacter.defenses,
+          customDescriptors: [],
         },
-        attributes: [
-          { id: "forca", name: "Força", abbreviation: "FOR", color: "red", value: 4, type: "attribute" },
-        ],
-        skills: [
-          {
-            id: "ESPECIALIDADE-CIENCIA",
-            name: "Especialidade: Ciência",
-            attribute: "INT",
-            value: 2,
-            others: 0,
-            parentId: "ESPECIALIDADE",
-            specialization: "Ciência",
-          },
-        ],
-        powers: [],
-        advantages: [
-          { id: "advantage-1", advantageId: "ataque_corpo_a_corpo", ranks: 2 },
-          { id: "advantage-2", advantageId: "sorte", ranks: 1, notes: "Reservar para rerrolagens." },
-          {
-            id: "mastery-1",
-            advantageId: "maestria_em_pericia",
-            ranks: 1,
-            masteredSkillIds: ["ESPECIALIDADE-CIENCIA"],
-          },
-        ],
-        status: { powerLevel: 10, extraPoints: 0 },
-        defenses: baseCharacter.defenses,
-        customDescriptors: [],
-      }],
+      ],
     });
 
     const result = parseCharacterPack(serializeCharacterPack(exported));
@@ -414,7 +476,9 @@ describe("character pack advantages and v2 migration", () => {
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) throw new Error("expected exported v2 pack to parse");
     expect(result.pack.characters[0].advantages).toHaveLength(3);
-    expect(result.plan.characters[0].data.advantages).toEqual(exported.characters[0].advantages);
+    expect(result.plan.characters[0].data.advantages).toEqual(
+      exported.characters[0].advantages,
+    );
     expect(result.pack.characters[0].skills).toContainEqual({
       id: "ESPECIALIDADE-CIENCIA",
       value: 2,

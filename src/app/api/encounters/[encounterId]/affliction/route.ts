@@ -414,10 +414,7 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  const actorId = getActiveEncounterParticipantIdForUser(
-    current.state,
-    userId,
-  );
+  const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterAfflictionHttpError(
       403,
@@ -630,22 +627,24 @@ export async function POST(
     // so validation failures do not consume dice and retries stay deterministic.
     const stableDirectAfflictionRoller = createStableD20RollerFactory();
     const stableMultiSplitAfflictionRoller = createStableD20RollerFactory();
-    const isDirectAffliction = input.mode === undefined || input.mode === "single";
+    const isDirectAffliction =
+      input.mode === undefined || input.mode === "single";
     const isLazyMultiSplitAffliction =
       input.mode === "multiattack" || input.mode === "split";
-    const checkRolls = isDirectAffliction || isLazyMultiSplitAffliction
-      ? []
-      : Array.from(
-          {
-            length:
-              input.mode === "area-perception"
-                ? input.perception.targetEvidence.length
-                : input.mode === "multiattack" || input.mode === "split"
-                  ? input.targetIds.length * 2
-                  : 2,
-          },
-          randomD20,
-        );
+    const checkRolls =
+      isDirectAffliction || isLazyMultiSplitAffliction
+        ? []
+        : Array.from(
+            {
+              length:
+                input.mode === "area-perception"
+                  ? input.perception.targetEvidence.length
+                  : input.mode === "multiattack" || input.mode === "split"
+                    ? input.targetIds.length * 2
+                    : 2,
+            },
+            randomD20,
+          );
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -874,8 +873,7 @@ export async function POST(
         const target = targetParticipants[index];
         if (
           targetCharacter.id !== target.characterId ||
-          targetCharacter.userId !==
-            getEncounterParticipantUserId(target)
+          targetCharacter.userId !== getEncounterParticipantUserId(target)
         ) {
           throw new EncounterAfflictionHttpError(
             409,

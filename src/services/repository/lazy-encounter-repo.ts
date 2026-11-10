@@ -152,10 +152,7 @@ export class LazyEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterComplicationInput,
   ): Promise<EncounterComplicationExecution> {
-    return (await this.getRepository()).executeComplication(
-      encounterId,
-      input,
-    );
+    return (await this.getRepository()).executeComplication(encounterId, input);
   }
 
   async executeHeroPointGrant(

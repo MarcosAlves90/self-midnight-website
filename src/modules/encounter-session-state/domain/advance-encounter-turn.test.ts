@@ -3029,7 +3029,10 @@ describe("advanceEncounterTurn", () => {
       firstTick.encounter,
       firstTick.session,
     );
-    const secondTick = advanceEncounterTurn(nextTurn.encounter, nextTurn.session);
+    const secondTick = advanceEncounterTurn(
+      nextTurn.encounter,
+      nextTurn.session,
+    );
     expect(secondTick.regeneration).toMatchObject([
       {
         participantId: "alice",

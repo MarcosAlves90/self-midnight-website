@@ -1,6 +1,9 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
-import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "@/modules/advantages";
+import {
+  hasPowerAttackAdvantage,
+  resolvePowerAttackTradeoff,
+} from "@/modules/advantages";
 import {
   declarePowerAttackManeuver,
   getEncounterParticipantUserId,
@@ -384,7 +387,8 @@ export function executeCharacterDamageSplit(
     });
   }
 
-  const activePowerAttackPenalty = actorParticipant.powerAttackManeuver?.penalty;
+  const activePowerAttackPenalty =
+    actorParticipant.powerAttackManeuver?.penalty;
   if (
     activePowerAttackPenalty !== undefined &&
     request.powerAttackPenalty !== undefined &&
@@ -418,26 +422,44 @@ export function executeCharacterDamageSplit(
   const attackModifierEvents: SessionEvent[] = [...consumedModifiers.events];
   attackModifiers.push(...sessionModifiers, ...temporaryModifiers);
   const tradeoff = resolvePowerAttackTradeoff({
-    attackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
+    attackBonus: attackModifiers.reduce(
+      (total, modifier) => total + modifier.value,
+      0,
+    ),
     effectRank: profile.rank,
     hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
-    selectedPenalty: activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
+    selectedPenalty:
+      activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
   });
   // Midnight composes the tradeoff before Split: increase one total budget,
   // then divide it. The bonus is not duplicated across the reduced portions.
-  const allocatedRanks = request.targetRanks.reduce((total, rank) => total + rank, 0);
+  const allocatedRanks = request.targetRanks.reduce(
+    (total, rank) => total + rank,
+    0,
+  );
   if (allocatedRanks !== tradeoff.effectRank) {
-    throw new Error("Split Damage target ranks must equal effect rank after Power Attack");
+    throw new Error(
+      "Split Damage target ranks must equal effect rank after Power Attack",
+    );
   }
-  const effectivePower: Power = tradeoff.attackPenalty === 0 ? power : {
-    ...power,
-    effectOptions: {
-      ...(power.effectOptions ?? {}),
-      [effectId]: { ...(power.effectOptions?.[effectId] ?? {}), rank: tradeoff.effectRank },
-    },
-  };
+  const effectivePower: Power =
+    tradeoff.attackPenalty === 0
+      ? power
+      : {
+          ...power,
+          effectOptions: {
+            ...(power.effectOptions ?? {}),
+            [effectId]: {
+              ...(power.effectOptions?.[effectId] ?? {}),
+              rank: tradeoff.effectRank,
+            },
+          },
+        };
   if (tradeoff.attackPenalty > 0) {
-    attackModifiers.push({ label: "Ataque Poderoso", value: -tradeoff.attackPenalty });
+    attackModifiers.push({
+      label: "Ataque Poderoso",
+      value: -tradeoff.attackPenalty,
+    });
   }
 
   if (
@@ -479,9 +501,10 @@ export function executeCharacterDamageSplit(
     };
   });
 
-  const attackEncounter = activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
-    ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
-    : encounter;
+  const attackEncounter =
+    activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      : encounter;
   const resolvedEngine = executePowerSplitWithDamageResistance(
     attackEncounter,
     sessionAfterAttackModifiers,

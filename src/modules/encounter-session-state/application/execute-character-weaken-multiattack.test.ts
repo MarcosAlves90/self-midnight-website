@@ -270,9 +270,12 @@ describe("character Multiattack Weaken encounter integration", () => {
 
   it("applies one Power Attack tradeoff per target with server-derived Multiattack modifiers", () => {
     const actor = character("actor", [weakenPower()]);
-    actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];
+    actor.advantages = [
+      { id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
     const state = withAid(withWeakenedAttackAbility(session()), "target-1");
-    const roll = vi.fn()
+    const roll = vi
+      .fn()
       .mockReturnValueOnce(20)
       .mockReturnValueOnce(20)
       .mockReturnValueOnce(11)
@@ -334,7 +337,8 @@ describe("character Multiattack Weaken encounter integration", () => {
     const targetTwo = character("target-2");
     targetOne.defenses!.esquiva = 1;
     targetTwo.defenses!.esquiva = 3;
-    const roll = vi.fn()
+    const roll = vi
+      .fn()
       .mockReturnValueOnce(20)
       .mockReturnValueOnce(20)
       .mockReturnValueOnce(1)
@@ -351,8 +355,18 @@ describe("character Multiattack Weaken encounter integration", () => {
     );
 
     expect(result.summary.attacks).toMatchObject([
-      { targetId: "target-1", outcome: "hit", lostPoints: 1, target: { traitId: "esquiva", weakenedPoints: 1 } },
-      { targetId: "target-2", outcome: "hit", lostPoints: 3, target: { traitId: "esquiva", weakenedPoints: 3 } },
+      {
+        targetId: "target-1",
+        outcome: "hit",
+        lostPoints: 1,
+        target: { traitId: "esquiva", weakenedPoints: 1 },
+      },
+      {
+        targetId: "target-2",
+        outcome: "hit",
+        lostPoints: 3,
+        target: { traitId: "esquiva", weakenedPoints: 3 },
+      },
     ]);
     expect(result.session.participants["target-1"]?.weakenedTraits).toEqual([
       expect.objectContaining({ traitId: "esquiva", points: 1, maximum: 5 }),
@@ -365,18 +379,22 @@ describe("character Multiattack Weaken encounter integration", () => {
 
   it("rejects shared Power Attack above the minimum target bonus before rolling", () => {
     const actor = character("actor", [weakenPower()]);
-    actor.advantages = [{ id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 }];
+    actor.advantages = [
+      { id: "power-attack", advantageId: "ataque_poderoso", ranks: 1 },
+    ];
     const encounter = startedEncounter();
     const state = withAid(withWeakenedAttackAbility(session()), "target-1");
     const before = structuredClone({ encounter, state });
     const roll = vi.fn();
 
-    expect(() => executeCharacterWeakenMultiattack(
-      encounter,
-      state,
-      request({ actorCharacter: actor, powerAttackPenalty: 4 }),
-      roll,
-    )).toThrow(/Power Attack tradeoff exceeds the available limit/i);
+    expect(() =>
+      executeCharacterWeakenMultiattack(
+        encounter,
+        state,
+        request({ actorCharacter: actor, powerAttackPenalty: 4 }),
+        roll,
+      ),
+    ).toThrow(/Power Attack tradeoff exceeds the available limit/i);
     expect(roll).not.toHaveBeenCalled();
     expect({ encounter, state }).toEqual(before);
   });

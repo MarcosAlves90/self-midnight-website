@@ -54,8 +54,7 @@ export function getVisibleGalleryExportSelection(
   return {
     characters: characters.filter(
       (character) =>
-        !character.adminHidden &&
-        !isFolderHidden(character.folderId ?? null),
+        !character.adminHidden && !isFolderHidden(character.folderId ?? null),
     ),
     folders: folders.filter((folder) => !isFolderHidden(folder.id)),
   };

@@ -270,11 +270,7 @@ export function listCharacterCureRestorativeOptions(
   character: Pick<CharacterDocument, "powers">,
   targets: readonly EncounterCureRestorativeTargetInput[] = [],
 ): EncounterCureRestorativeOptions {
-  const restorations = listRestorativePowers(
-    character,
-    targets,
-    "restorative",
-  )
+  const restorations = listRestorativePowers(character, targets, "restorative")
     .map(({ power, profile, targets: eligibleTargets }) => ({
       powerId: power.id,
       effectId: profile.effectId,
@@ -453,12 +449,9 @@ export function executeCharacterCureRestorative(
   session: SessionState,
   request: ExecuteCharacterCureRestorativeRequest,
 ): ExecuteCharacterCureRestorativeResult {
-  return executeCharacterCureRestorativeInternal(
-    encounter,
-    session,
-    request,
-    { mode: "restorative" },
-  );
+  return executeCharacterCureRestorativeInternal(encounter, session, request, {
+    mode: "restorative",
+  });
 }
 
 export function executeCharacterCureRestorativePersistent(
@@ -466,10 +459,7 @@ export function executeCharacterCureRestorativePersistent(
   session: SessionState,
   request: ExecuteCharacterCureRestorativePersistentRequest,
 ): ExecuteCharacterCureRestorativePersistentResult {
-  return executeCharacterCureRestorativeInternal(
-    encounter,
-    session,
-    request,
-    { mode: "restorative-persistent" },
-  );
+  return executeCharacterCureRestorativeInternal(encounter, session, request, {
+    mode: "restorative-persistent",
+  });
 }

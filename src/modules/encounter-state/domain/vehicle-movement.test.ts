@@ -303,12 +303,17 @@ describe("vehicle movement", () => {
       participantId: "driver",
       position: { x: 30, y: -15 },
     });
-    expect(positioned.state.participants.driver.vehicleControlMode).toBe("remote");
+    expect(positioned.state.participants.driver.vehicleControlMode).toBe(
+      "remote",
+    );
     expect(positioned.state.participants.driver.vehiclePosition).toEqual({
       x: 30,
       y: -15,
     });
-    expect(positioned.state.participants.driver.position).toEqual({ x: 0, y: 0 });
+    expect(positioned.state.participants.driver.position).toEqual({
+      x: 0,
+      y: 0,
+    });
     expect(positioned.state.actionsByParticipant.driver.move).toBe(1);
     expect(() =>
       applyEncounterEvent(positioned.state, {
@@ -336,7 +341,9 @@ describe("vehicle movement", () => {
       participantId: "driver",
       position: null,
     });
-    expect(attached.state.participants.driver.vehicleControlMode).toBe("attached");
+    expect(attached.state.participants.driver.vehicleControlMode).toBe(
+      "attached",
+    );
     expect(attached.state.participants.driver.vehiclePosition).toBeUndefined();
   });
 
@@ -451,7 +458,11 @@ describe("vehicle movement", () => {
       position: { x: 30, y: 0 },
     });
     expect(result.state.participants.driver.position).toEqual({ x: 30, y: 0 });
-    expect(result.state.participants.driver.vehicleControlMode).toBe("attached");
-    expect(result.state.participants.driver).not.toHaveProperty("vehiclePosition");
+    expect(result.state.participants.driver.vehicleControlMode).toBe(
+      "attached",
+    );
+    expect(result.state.participants.driver).not.toHaveProperty(
+      "vehiclePosition",
+    );
   });
 });

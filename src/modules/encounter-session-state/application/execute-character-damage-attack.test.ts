@@ -259,7 +259,11 @@ describe("character Damage encounter integration", () => {
       attribute.id === "DES" ? { ...attribute, value: 6 } : attribute,
     );
     actor.advantages = [
-      { id: "advantage-power-attack", advantageId: "ataque_poderoso", ranks: 1 },
+      {
+        id: "advantage-power-attack",
+        advantageId: "ataque_poderoso",
+        ranks: 1,
+      },
     ];
     const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
 
@@ -324,7 +328,11 @@ describe("character Damage encounter integration", () => {
       attribute.id === "DES" ? { ...attribute, value: 6 } : attribute,
     );
     actor.advantages = [
-      { id: "advantage-power-attack", advantageId: "ataque_poderoso", ranks: 1 },
+      {
+        id: "advantage-power-attack",
+        advantageId: "ataque_poderoso",
+        ranks: 1,
+      },
     ];
     const initialEncounter = startedEncounter();
     const initialSession = session();

@@ -1,13 +1,8 @@
 import type { D20Roller } from "../../check-resolution";
-import {
-  resolveCharacterSkillCheckOutcome,
-} from "../../skill-resolution";
+import { resolveCharacterSkillCheckOutcome } from "../../skill-resolution";
 import type { SessionState } from "../../session-state";
 import { executeExtraEffortBonus } from "./execute-extra-effort-bonus";
-import type {
-  ExtraEffortSkillRequest,
-  ExtraEffortSkillResult,
-} from "./types";
+import type { ExtraEffortSkillRequest, ExtraEffortSkillResult } from "./types";
 
 function assertOwnProperties(
   value: object,

@@ -17,9 +17,8 @@ vi.mock("./StatusProviders", () => ({
 
 describe("DashboardRuntimeProviders", () => {
   it("uses one page-specific fallback while a sheet provider loads", async () => {
-    const { DashboardRuntimeProviders } = await import(
-      "./DashboardRuntimeProviders"
-    );
+    const { DashboardRuntimeProviders } =
+      await import("./DashboardRuntimeProviders");
     const markup = renderToStaticMarkup(
       <DashboardRuntimeProviders>
         <main>Conteúdo da página</main>

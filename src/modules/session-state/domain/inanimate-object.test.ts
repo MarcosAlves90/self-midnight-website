@@ -129,7 +129,9 @@ describe("inanimate object lifecycle", () => {
     const participant = result.state.participants["object-1"];
 
     expect(result.changed).toBe(true);
-    expect(participant.objectDamageState).toEqual({ structuralState: "intact" });
+    expect(participant.objectDamageState).toEqual({
+      structuralState: "intact",
+    });
     expect(participant.conditions).toEqual([
       expect.objectContaining({
         conditionId: "tonto",
@@ -163,9 +165,9 @@ describe("inanimate object lifecycle", () => {
       expect(result.state.participants["object-1"].objectDamageState).toEqual({
         structuralState,
       });
-      expect(getInanimateObjectDamageStatus(result.state.participants["object-1"])).toBe(
-        structuralState,
-      );
+      expect(
+        getInanimateObjectDamageStatus(result.state.participants["object-1"]),
+      ).toBe(structuralState);
     },
   );
 
@@ -212,7 +214,9 @@ describe("inanimate object lifecycle", () => {
 
     const repaired = apply(state, technologyRepair);
     const participant = repaired.participants["object-1"];
-    expect(participant.objectDamageState).toEqual({ structuralState: "intact" });
+    expect(participant.objectDamageState).toEqual({
+      structuralState: "intact",
+    });
     expect(participant.conditions).toEqual([
       expect.objectContaining({ id: "unrelated-condition" }),
     ]);

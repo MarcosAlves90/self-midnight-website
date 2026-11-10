@@ -25,12 +25,22 @@ test("character Affliction orchestration delegates attack, defense, resistance a
 test("repository and UI expose stable-id Affliction execution without numeric combat authority", async () => {
   const repository = await source("services/repository/encounter-repo.ts");
   const local = await source("services/repository/local-encounter-repo.ts");
-  const firebase = await source("services/repository/firebase-encounter-repo.ts");
+  const firebase = await source(
+    "services/repository/firebase-encounter-repo.ts",
+  );
   const lazy = await source("services/repository/lazy-encounter-repo.ts");
-  const route = await source("app/api/encounters/[encounterId]/affliction/route.ts");
-  const eventsRoute = await source("app/api/encounters/[encounterId]/events/route.ts");
-  const live = await source("components/pages/encounter/encounter-live-console.tsx");
-  const action = await source("components/pages/encounter/encounter-affliction-action.tsx");
+  const route = await source(
+    "app/api/encounters/[encounterId]/affliction/route.ts",
+  );
+  const eventsRoute = await source(
+    "app/api/encounters/[encounterId]/events/route.ts",
+  );
+  const live = await source(
+    "components/pages/encounter/encounter-live-console.tsx",
+  );
+  const action = await source(
+    "components/pages/encounter/encounter-affliction-action.tsx",
+  );
 
   assert.match(repository, /listAfflictionAttackOptions/);
   assert.match(repository, /executeAfflictionAttack/);

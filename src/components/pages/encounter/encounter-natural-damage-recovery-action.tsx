@@ -170,7 +170,8 @@ export function EncounterNaturalDamageRecoveryAction({
 
         {loadState === "ready" && options && options.targets.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            Nenhum personagem com ficha vinculada está disponível neste encontro.
+            Nenhum personagem com ficha vinculada está disponível neste
+            encontro.
           </p>
         )}
 
@@ -192,7 +193,10 @@ export function EncounterNaturalDamageRecoveryAction({
                 }}
               >
                 {options.targets.map((target) => (
-                  <option key={target.participantId} value={target.participantId}>
+                  <option
+                    key={target.participantId}
+                    value={target.participantId}
+                  >
                     {target.label} — {stepLabel(target)}
                   </option>
                 ))}
@@ -206,7 +210,8 @@ export function EncounterNaturalDamageRecoveryAction({
                   Resistência: {selectedTarget.damageResistancePenalty}
                 </p>
                 <p className="text-muted-foreground">
-                  Condições atuais: {selectedTarget.conditions.join(", ") || "nenhuma"}
+                  Condições atuais:{" "}
+                  {selectedTarget.conditions.join(", ") || "nenhuma"}
                 </p>
                 <p className="mt-1 text-muted-foreground">
                   Próxima etapa: {stepLabel(selectedTarget)}.
@@ -214,7 +219,11 @@ export function EncounterNaturalDamageRecoveryAction({
               </div>
             )}
 
-            <Button type="button" disabled={!canExecute || isExecuting} onClick={() => void submit()}>
+            <Button
+              type="button"
+              disabled={!canExecute || isExecuting}
+              onClick={() => void submit()}
+            >
               {isExecuting ? "Aplicando…" : "Aplicar 1 minuto de descanso"}
             </Button>
           </div>
@@ -227,11 +236,13 @@ export function EncounterNaturalDamageRecoveryAction({
         )}
 
         {lastSummary && (
-          <div role="status" className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm">
+          <div
+            role="status"
+            className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
+          >
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
             <p className="text-muted-foreground">
-              Resistência: {lastSummary.damageResistancePenalty} · condições:
-              {" "}
+              Resistência: {lastSummary.damageResistancePenalty} · condições:{" "}
               {lastSummary.conditions.join(", ") || "nenhuma"}
             </p>
           </div>

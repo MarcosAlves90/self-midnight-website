@@ -25,7 +25,9 @@ type DeleteValidationResult =
 const buildErrorResponse = (message: string, status: number) =>
   NextResponse.json({ error: message }, { status });
 
-const validateUploadRequest = (body: UploadRequest | null): UploadValidationResult => {
+const validateUploadRequest = (
+  body: UploadRequest | null,
+): UploadValidationResult => {
   const { image, folder, public_id } = body ?? {};
 
   if (!image || typeof image !== "string") {
@@ -60,7 +62,9 @@ const validateUploadRequest = (body: UploadRequest | null): UploadValidationResu
   return { ok: true, data: { image, folder, public_id } };
 };
 
-const validateDeleteRequest = (body: DeleteRequest | null): DeleteValidationResult => {
+const validateDeleteRequest = (
+  body: DeleteRequest | null,
+): DeleteValidationResult => {
   const { public_id } = body ?? {};
 
   if (!public_id || typeof public_id !== "string") {

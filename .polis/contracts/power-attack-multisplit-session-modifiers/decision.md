@@ -2,7 +2,7 @@
 
 ## Autoridade canônica
 
-Fonte primária: *Mutants & Masterminds Deluxe Hero’s Handbook* (2013), pp. 139, 195–196 e 250. Power Attack troca até −2 de bônus de ataque por +2 no bônus do efeito; a vantagem permite até −5/+5. O ataque não pode ser reduzido abaixo de +0, e o bônus do efeito não pode ultrapassar o dobro do rank-base.
+Fonte primária: _Mutants & Masterminds Deluxe Hero’s Handbook_ (2013), pp. 139, 195–196 e 250. Power Attack troca até −2 de bônus de ataque por +2 no bônus do efeito; a vantagem permite até −5/+5. O ataque não pode ser reduzido abaixo de +0, e o bônus do efeito não pode ultrapassar o dobro do rank-base.
 
 Multiattack contra vários alvos faz uma jogada por alvo, aplica a penalidade igual ao total de alvos em cada check e mantém misses independentes. Split compartilha uma jogada de ataque, comparada com as defesas dos alvos, e divide o rank total em parcelas positivas.
 

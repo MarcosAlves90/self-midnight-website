@@ -6,10 +6,7 @@
       "id": "test.complete",
       "mode": "command",
       "command": {
-        "argv": [
-          "npm",
-          "test"
-        ],
+        "argv": ["npm", "test"],
         "cwd": ".",
         "timeout_seconds": 1200,
         "environment": {
@@ -38,11 +35,7 @@
       "id": "lint",
       "mode": "command",
       "command": {
-        "argv": [
-          "npm",
-          "run",
-          "lint"
-        ],
+        "argv": ["npm", "run", "lint"],
         "cwd": ".",
         "timeout_seconds": 1200,
         "environment": {
@@ -66,11 +59,7 @@
       "id": "typecheck",
       "mode": "command",
       "command": {
-        "argv": [
-          "npm",
-          "run",
-          "type"
-        ],
+        "argv": ["npm", "run", "type"],
         "cwd": ".",
         "timeout_seconds": 1200,
         "environment": {
@@ -94,11 +83,7 @@
       "id": "build",
       "mode": "command",
       "command": {
-        "argv": [
-          "npm",
-          "run",
-          "build"
-        ],
+        "argv": ["npm", "run", "build"],
         "cwd": ".",
         "timeout_seconds": 1200,
         "environment": {

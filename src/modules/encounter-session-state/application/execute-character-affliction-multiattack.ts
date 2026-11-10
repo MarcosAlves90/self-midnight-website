@@ -176,7 +176,9 @@ function getSupportedMultiattackAfflictionProfile(
     throw new Error("selected power effect is not Affliction");
   }
   if (profile.action !== "padrao") {
-    throw new Error("Multiattack Affliction action is not supported by this flow");
+    throw new Error(
+      "Multiattack Affliction action is not supported by this flow",
+    );
   }
   if (profile.duration !== "instantaneo") {
     throw new Error(
@@ -235,7 +237,10 @@ export function listCharacterAfflictionMultiattackOptions(
     for (const effect of power.effects) {
       if (effect.id !== "aflicao") continue;
       try {
-        const profile = getSupportedMultiattackAfflictionProfile(power, effect.id);
+        const profile = getSupportedMultiattackAfflictionProfile(
+          power,
+          effect.id,
+        );
         const { save } = createAfflictionStages(
           power,
           effect.id,
@@ -297,7 +302,9 @@ export function executeCharacterAfflictionMultiattack(
     throw new Error("Multiattack Affliction target ids must be unique");
   }
   if (targetIds.includes(actorId)) {
-    throw new Error("Multiattack Affliction target must be another participant");
+    throw new Error(
+      "Multiattack Affliction target must be another participant",
+    );
   }
 
   if (encounter.activeParticipantId !== actorId) {
@@ -346,7 +353,10 @@ export function executeCharacterAfflictionMultiattack(
     });
   }
 
-  if (!request.targetCharacters || typeof request.targetCharacters !== "object") {
+  if (
+    !request.targetCharacters ||
+    typeof request.targetCharacters !== "object"
+  ) {
     throw new Error("Multiattack Affliction target characters are required");
   }
   const targetEntries = targetIds.map((targetId) => {
@@ -424,15 +434,12 @@ export function executeCharacterAfflictionMultiattack(
   for (const targetId of targetIds) {
     const checkSession = sessionAfterAttackModifiers;
     const checkTrait = isClose ? "fighting" : undefined;
-    const sessionModifiers = collectSessionAttackModifiers(
-      checkSession,
-      {
-        attackerId: actorId,
-        targetId,
-        range: isClose ? "close" : "ranged",
-        ...(checkTrait === undefined ? {} : { checkTrait }),
-      },
-    );
+    const sessionModifiers = collectSessionAttackModifiers(checkSession, {
+      attackerId: actorId,
+      targetId,
+      range: isClose ? "close" : "ranged",
+      ...(checkTrait === undefined ? {} : { checkTrait }),
+    });
     const temporaryModifiers = collectTemporaryAttackModifiers(
       checkSession,
       actorId,
@@ -570,7 +577,9 @@ export function executeCharacterAfflictionMultiattack(
     if (appliedStage !== null) {
       const recoveryDifficulty = attack.resistance?.request.difficulty;
       if (recoveryDifficulty === undefined) {
-        throw new Error("Multiattack Affliction recovery difficulty was not resolved");
+        throw new Error(
+          "Multiattack Affliction recovery difficulty was not resolved",
+        );
       }
       const recoverySchedule = createAfflictionRecoverySchedule({
         power,
@@ -584,7 +593,10 @@ export function executeCharacterAfflictionMultiattack(
         encounterWithRecovery.afflictionRecoverySchedule?.pending.some(
           (schedule) => schedule.id === recoverySchedule.id,
         ) ?? false;
-      if (appliedStage < 3 && (attack.application?.changed === true || !alreadyScheduled)) {
+      if (
+        appliedStage < 3 &&
+        (attack.application?.changed === true || !alreadyScheduled)
+      ) {
         encounterWithRecovery = applyEncounterEvent(encounterWithRecovery, {
           type: "enqueue-affliction-recovery-schedules",
           schedules: [recoverySchedule],

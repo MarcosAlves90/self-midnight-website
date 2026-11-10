@@ -4,10 +4,7 @@ import {
   createEncounterState,
   startEncounterStateWithInitiative,
 } from "@/modules/encounter-state";
-import {
-  applySessionEvent,
-  createSessionState,
-} from "@/modules/session-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { executeSeizeInitiative } from "./execute-seize-initiative";
 
 const participantId = "user-1:character-1";
@@ -57,11 +54,13 @@ describe("executeSeizeInitiative", () => {
   it("atomically elects the owner and spends one Hero Point", () => {
     const encounter = createEncounter();
     const session = createSession();
-    const result = executeSeizeInitiative(encounter, session, { participantId });
+    const result = executeSeizeInitiative(encounter, session, {
+      participantId,
+    });
 
-    expect(result.encounter.participants[participantId].seizeInitiativeUsed).toBe(
-      true,
-    );
+    expect(
+      result.encounter.participants[participantId].seizeInitiativeUsed,
+    ).toBe(true);
     expect(result.session.participants[participantId].heroPoints).toBe(0);
     expect(result.events[1]).toEqual({
       type: "spend-hero-point",

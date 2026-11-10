@@ -398,7 +398,11 @@ export function executePowerSplitWithAffliction(
 
     const afflictionRequest = toAfflictionRequest(request, target, attack);
     const resolution = resolvePowerAfflictionAfterHit({
-      attack: toAttackContext(afflictionRequest, attack.rank, attack.criticalHit),
+      attack: toAttackContext(
+        afflictionRequest,
+        attack.rank,
+        attack.criticalHit,
+      ),
       request: afflictionRequest,
       save: stagePlan.save,
       stages: stagePlan.stages,
@@ -529,7 +533,11 @@ export function executePowerSplitWithAfflictionOutcome(
     const afflictionRequest = toAfflictionRequest(request, target, attack);
     const resolution: PowerAfflictionAfterHitOutcome =
       resolvePowerAfflictionAfterHitOutcome({
-        attack: toAttackContext(afflictionRequest, attack.rank, attack.criticalHit),
+        attack: toAttackContext(
+          afflictionRequest,
+          attack.rank,
+          attack.criticalHit,
+        ),
         request: afflictionRequest,
         save: stagePlan.save,
         stages: stagePlan.stages,

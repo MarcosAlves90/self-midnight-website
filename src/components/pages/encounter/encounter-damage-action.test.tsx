@@ -218,7 +218,9 @@ describe("EncounterDamageAction Perception Line seam", () => {
     expect(source).toContain("activePowerAttackPenalty");
     expect(source).toContain("powerAttackManeuver");
     expect(source).toContain("mantém até seu próximo turno");
-    expect(source).toContain("disabled={isExecuting || !selectedAttack || hasActivePowerAttack}");
+    expect(source.replace(/\s+/g, "")).toContain(
+      "disabled={isExecuting||!selectedAttack||hasActivePowerAttack}",
+    );
   });
 
   it("offers and locks Power Attack in the Multiattack flow and shows the applied rank", () => {
@@ -245,18 +247,32 @@ describe("EncounterDamageAction Perception Line seam", () => {
 
   it("offers a locked Split Power Attack selection and allocates the effective total", () => {
     expect(source).toContain('id="encounter-damage-split-power-attack"');
-    expect(source).toContain("activePowerAttackPenalty ?? selectedSplitPowerAttackPenalty");
+    expect(source).toContain(
+      "activePowerAttackPenalty ?? selectedSplitPowerAttackPenalty",
+    );
     expect(source).toContain("const splitRankBudget =");
-    expect(source).toContain("(selectedSplit?.rank ?? 0) + splitPowerAttackPenalty");
-    expect(source).toContain("disabled={isExecuting || !selectedSplit || hasActivePowerAttack}");
+    expect(source).toContain(
+      "(selectedSplit?.rank ?? 0) + splitPowerAttackPenalty",
+    );
+    expect(source.replace(/\s+/g, "")).toContain(
+      "disabled={isExecuting||!selectedSplit||hasActivePowerAttack}",
+    );
     expect(source).toContain("uma única jogada de ataque");
-    const allocation = source.slice(source.indexOf("const selectedSplitRanks ="), source.indexOf("const orderedMultiattackTargetIds ="));
+    const allocation = source.slice(
+      source.indexOf("const selectedSplitRanks ="),
+      source.indexOf("const orderedMultiattackTargetIds ="),
+    );
     expect(allocation).toContain("splitRanksFor(splitRankBudget");
     expect(allocation).toContain("splitRankBudget");
-    const execution = source.slice(source.indexOf("const executeSplit = async"), source.indexOf("const executeSecondary = async"));
+    const execution = source.slice(
+      source.indexOf("const executeSplit = async"),
+      source.indexOf("const executeSecondary = async"),
+    );
     expect(execution).toContain("powerAttackPenalty: splitPowerAttackPenalty");
     expect(execution).toContain("await load()");
-    const summary = source.slice(source.indexOf('<p className="font-medium">Dano Dividido resolvido</p>'));
+    const summary = source.slice(
+      source.indexOf('<p className="font-medium">Dano Dividido resolvido</p>'),
+    );
     expect(summary).toContain("lastSummary.powerAttackPenalty");
     expect(summary).toContain("lastSummary.effectiveDamageRank");
   });
