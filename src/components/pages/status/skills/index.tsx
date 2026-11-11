@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useMemo, useId } from "react";
 import { ChevronDown, Search, X, Pencil, Settings2 } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import { IconActionButton } from "@/components/ui/icon-action-button";
@@ -54,6 +54,7 @@ function SkillsList({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sortOption, setSortOption] = useState<SortOption>("name-asc");
   const [searchTerm, setSearchTerm] = useState("");
+  const rollModeDescriptionId = useId();
 
   // State for new specialization
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -143,6 +144,89 @@ function SkillsList({
 
   const renderEditButton = () => (
     <div className="flex items-center gap-2">
+      <IconActionButton
+        icon={Settings2}
+        label="Configurações de Perícias"
+        onClick={() => setIsSettingsOpen(true)}
+      />
+      <BlockSettingsDialog
+        open={isSettingsOpen}
+        onOpenChange={setIsSettingsOpen}
+        title="Configurações de Perícias"
+        description="Escolha como os testes de perícia devem iniciar."
+      >
+        <fieldset className="grid gap-3">
+          <legend className="text-sm font-medium">Modo de teste</legend>
+          <div className="rounded-lg border border-border bg-card p-3">
+            <label
+              htmlFor={`${rollModeDescriptionId}-direct`}
+              className={cn(
+                "flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                skillRollMode === "direct" && "bg-primary/10",
+              )}
+            >
+              <input
+                id={`${rollModeDescriptionId}-direct`}
+                type="radio"
+                name="skills-roll-mode"
+                value="direct"
+                checked={skillRollMode === "direct"}
+                onChange={() => setSkillRollMode("direct")}
+                aria-describedby={`${rollModeDescriptionId}-direct-description`}
+                className="accent-primary"
+              />
+              <span className="font-medium">Rolar diretamente</span>
+            </label>
+            {skillRollMode === "direct" && (
+              <span className="ml-3 rounded bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                Selecionado
+              </span>
+            )}
+            <p
+              id={`${rollModeDescriptionId}-direct-description`}
+              className="px-3 pb-2 text-sm text-muted-foreground"
+            >
+              Rola imediatamente 1d20 com os modificadores atuais da perícia,
+              sem escolher dificuldade, oposição ou condições antes do
+              lançamento.
+            </p>
+          </div>
+          <div className="rounded-lg border border-border bg-card p-3">
+            <label
+              htmlFor={`${rollModeDescriptionId}-dialog`}
+              className={cn(
+                "flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                skillRollMode === "dialog" && "bg-primary/10",
+              )}
+            >
+              <input
+                id={`${rollModeDescriptionId}-dialog`}
+                type="radio"
+                name="skills-roll-mode"
+                value="dialog"
+                checked={skillRollMode === "dialog"}
+                onChange={() => setSkillRollMode("dialog")}
+                aria-describedby={`${rollModeDescriptionId}-dialog-description`}
+                className="accent-primary"
+              />
+              <span className="font-medium">Abrir modal de configuração</span>
+            </label>
+            {skillRollMode === "dialog" && (
+              <span className="ml-3 rounded bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                Selecionado
+              </span>
+            )}
+            <p
+              id={`${rollModeDescriptionId}-dialog-description`}
+              className="px-3 pb-2 text-sm text-muted-foreground"
+            >
+              Abre o fluxo completo para definir a dificuldade (CD), a oposição
+              e as condições da tarefa antes de rolar.
+            </p>
+          </div>
+        </fieldset>
+      </BlockSettingsDialog>
+
       {isEditMode && (
         <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
           <DialogTrigger asChild>
@@ -197,42 +281,6 @@ function SkillsList({
           </DialogContent>
         </Dialog>
       )}
-
-      <IconActionButton
-        icon={Settings2}
-        label="Configurações de Perícias"
-        onClick={() => setIsSettingsOpen(true)}
-      />
-      <BlockSettingsDialog
-        open={isSettingsOpen}
-        onOpenChange={setIsSettingsOpen}
-        title="Configurações de Perícias"
-        description="Escolha como os testes de perícia devem iniciar."
-      >
-        <fieldset className="grid gap-3">
-          <legend className="text-sm font-medium">Modo de teste</legend>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="skills-roll-mode"
-              value="direct"
-              checked={skillRollMode === "direct"}
-              onChange={() => setSkillRollMode("direct")}
-            />
-            Rolar diretamente
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="skills-roll-mode"
-              value="dialog"
-              checked={skillRollMode === "dialog"}
-              onChange={() => setSkillRollMode("dialog")}
-            />
-            Abrir modal de configuração
-          </label>
-        </fieldset>
-      </BlockSettingsDialog>
 
       <EditToggle
         isActive={isEditMode}
