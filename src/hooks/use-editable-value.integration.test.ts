@@ -156,6 +156,55 @@ describe("useEditableValue integration tests (REAL hook)", () => {
     expect(result.current.inputValue).toBe("0");
   });
 
+  it("invalid draft restores the last local commit when the prop remains stale", async () => {
+    const onChange = vi.fn();
+    const { result } = renderHook(() => useEditableValue(0, onChange));
+
+    act(() => {
+      result.current.handleChange("5");
+      vi.advanceTimersByTime(500);
+    });
+    expect(result.current.value).toBe(5);
+    expect(result.current.inputValue).toBe("5");
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(5);
+
+    act(() => {
+      result.current.handleChange("-");
+    });
+    act(() => {
+      result.current.handleBlur();
+    });
+    expect(result.current.value).toBe(5);
+    expect(result.current.inputValue).toBe("5");
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(5);
+  });
+
+  it("controlled prop changes during active draft: rerender preserves draft, blur commits original draft value", async () => {
+    const onChange = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ initial }) => useEditableValue(initial, onChange),
+      { initialProps: { initial: 0 } },
+    );
+
+    act(() => {
+      result.current.handleChange("5");
+    });
+    // Do NOT advance timers — draft remains pending
+
+    rerender({ initial: 7 });
+    expect(result.current.inputValue).toBe("5");
+
+    act(() => {
+      result.current.handleBlur();
+    });
+    expect(result.current.value).toBe(5);
+    expect(result.current.inputValue).toBe("5");
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(5);
+  });
+
   it("disabled: handleChange and handleBlur do nothing", async () => {
     const onChange = vi.fn();
     const { result } = renderHook(() => useEditableValue(0, onChange, true));

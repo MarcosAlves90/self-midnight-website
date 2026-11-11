@@ -22,18 +22,26 @@ export function useEditableValue(
   const rejectedCandidateRef = useRef(false);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastEmittedValueRef = useRef(initialValue);
+  // Snapshot recebido externamente enquanto o rascunho está ativo; é aplicado
+  // apenas no blur quando não houver compromisso local mais recente.
+  const pendingSnapshotRef = useRef<number | null>(null);
 
   // Sincroniza com valor externo apenas se não houver edição local ativa.
   // A condição estrita com `&&` evita falsa positividade quando o pai ainda não
   // re-renderizou com o novo initialValue após aceitação local.
+  // Durante um rascunho, guarda o snapshot externo mais recente para resolver no blur.
   useEffect(() => {
-    if (!isDirtyRef.current && initialValue !== lastEmittedValueRef.current) {
-      const id = setTimeout(() => {
-        setValue(initialValue);
-        setInputValue(initialValue.toString());
-        lastEmittedValueRef.current = initialValue;
-      }, 0);
-      return () => clearTimeout(id);
+    if (!isDirtyRef.current) {
+      if (initialValue !== lastEmittedValueRef.current) {
+        const id = setTimeout(() => {
+          setValue(initialValue);
+          setInputValue(initialValue.toString());
+          lastEmittedValueRef.current = initialValue;
+        }, 0);
+        return () => clearTimeout(id);
+      }
+    } else {
+      pendingSnapshotRef.current = initialValue;
     }
   }, [initialValue]);
 
@@ -44,8 +52,25 @@ export function useEditableValue(
     setInputValue(initialValue.toString());
     isDirtyRef.current = false;
     rejectedCandidateRef.current = false;
+    pendingSnapshotRef.current = null;
     lastEmittedValueRef.current = initialValue;
   }, [initialValue]);
+
+  const restoreAcceptedValue = useCallback(() => {
+    const pendingSnapshot = pendingSnapshotRef.current;
+    pendingSnapshotRef.current = null;
+
+    if (pendingSnapshot !== null) {
+      setValue(pendingSnapshot);
+      setInputValue(pendingSnapshot.toString());
+      lastEmittedValueRef.current = pendingSnapshot;
+    } else {
+      setInputValue(value.toString());
+    }
+
+    isDirtyRef.current = false;
+    rejectedCandidateRef.current = false;
+  }, [value]);
 
   const validateAndEmit = useCallback(
     (inputVal: string, isForce = false) => {
@@ -59,7 +84,7 @@ export function useEditableValue(
           setInputValue(value.toString());
           isDirtyRef.current = false;
         }
-        return;
+        return false;
       }
 
       const newValue = parseInt(inputVal, 10);
@@ -69,7 +94,7 @@ export function useEditableValue(
           setInputValue(value.toString());
           isDirtyRef.current = false;
         }
-        return;
+        return false;
       }
 
       // Para limites extremos de atributos/perícias: rejeita inteiros inseguros
@@ -82,7 +107,7 @@ export function useEditableValue(
           setInputValue(value.toString());
           isDirtyRef.current = false;
         }
-        return;
+        return false;
       }
 
       const clampedValue = Math.max(
@@ -100,7 +125,7 @@ export function useEditableValue(
           if (isForce) {
             isDirtyRef.current = false;
           }
-          return;
+          return false;
         }
       }
 
@@ -111,11 +136,13 @@ export function useEditableValue(
         lastEmittedValueRef.current = clampedValue;
         onChange?.(clampedValue);
       }
+      pendingSnapshotRef.current = null;
 
       if (isForce) {
         setInputValue(clampedValue.toString());
         isDirtyRef.current = false;
       }
+      return true;
     },
     [value, onChange, limits, validateCandidate],
   );
@@ -143,13 +170,13 @@ export function useEditableValue(
   const handleBlur = useCallback(() => {
     if (disabled) return;
     if (rejectedCandidateRef.current) {
-      rejectedCandidateRef.current = false;
-      setInputValue(value.toString());
-      isDirtyRef.current = false;
+      restoreAcceptedValue();
       return;
     }
-    validateAndEmit(inputValue, true);
-  }, [inputValue, value, disabled, validateAndEmit]);
+    if (!validateAndEmit(inputValue, true)) {
+      restoreAcceptedValue();
+    }
+  }, [inputValue, disabled, restoreAcceptedValue, validateAndEmit]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {

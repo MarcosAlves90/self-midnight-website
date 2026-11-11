@@ -1,0 +1,205 @@
+{
+  "schema_version": 6,
+  "kind": "defect",
+  "scope": {
+    "allowed_paths": [
+      "src/hooks/use-editable-value.ts",
+      "src/contexts/character-sheet-precision.test.tsx",
+      "src/hooks/use-editable-value.integration.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/contexts/character-sheet-precision.test.tsx",
+      "src/hooks/use-editable-value.integration.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Reconcile accepted external values after an invalid or cancelled input draft ends without overwriting a valid local commit when no newer external value arrived during the draft.",
+    "requirements": [
+      {
+        "id": "REQ-DEFERRED-SNAPSHOT",
+        "statement": "When initialValue changes while a local input draft is active, preserve the draft text until it ends; if the draft is rejected or cancelled without a valid commit, update the hook value and displayed input to the latest external initialValue received during that draft."
+      },
+      {
+        "id": "REQ-LOCAL-COMMIT",
+        "statement": "If no external initialValue change arrived during a subsequent draft, cancelling that draft must restore the last valid local value rather than a stale prop."
+      },
+      {
+        "id": "REQ-LOCAL-COMMIT-WINS",
+        "statement": "A valid local commit made while a draft is active supersedes any external snapshot deferred earlier in that draft."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-DRAFT-SNAPSHOT",
+        "statement": "A component-level regression starts FOR at 0, types '-', accepts a server snapshot with FOR=7 before blur, verifies the draft remains while focused, then verifies provider state and visible input both show 7 after blur without a local save from the invalid draft.",
+        "requirements": [
+          "REQ-DEFERRED-SNAPSHOT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LOCAL-COMMIT",
+        "statement": "A real-hook regression commits 5 locally, cancels a later invalid draft while the controlled prop remains 0, and verifies the accepted local value remains 5 without a second onChange.",
+        "requirements": [
+          "REQ-LOCAL-COMMIT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-VALID-DRAFT-WINS",
+        "statement": "A real-hook regression starts at prop 0, enters valid draft 5, receives prop 7 before blur while the draft is active, then blurs; hook value and input remain 5 and onChange emits the local commit 5.",
+        "requirements": [
+          "REQ-LOCAL-COMMIT-WINS"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-DRAFT-PRESERVED",
+        "statement": "Receiving an external value during an active draft does not replace the user's draft text before the draft ends."
+      },
+      {
+        "id": "INV-LATEST-DEFERRED",
+        "statement": "When multiple external values arrive during one draft, cancellation reconciles to the latest one."
+      },
+      {
+        "id": "INV-NO-STALE-ROLLBACK",
+        "statement": "Without a deferred external update, cancelling an invalid draft preserves the last valid local value."
+      },
+      {
+        "id": "INV-VALID-COMMIT-WINS",
+        "statement": "A valid local commit during an active draft is not overwritten by an earlier deferred external snapshot."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-STALE-INPUT",
+        "statement": "After an invalid or cancelled draft ends, the visible input must not remain older than an accepted external value received during the draft."
+      },
+      {
+        "id": "FORBID-LOST-LOCAL-COMMIT",
+        "statement": "An invalid draft with no newer external update must not restore a stale prop over the last valid local commit."
+      },
+      {
+        "id": "FORBID-VALID-DRAFT-LOST",
+        "statement": "A valid local draft must not be discarded in favor of an external snapshot deferred earlier in that draft."
+      },
+      {
+        "id": "FORBID-REEMIT",
+        "statement": "Reconciling to a deferred external value must not emit onChange or schedule a local save for the rejected draft."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-EDIT-STATE",
+        "statement": "The hook receives a numeric initialValue, a local draft string, and zero or more accepted initialValue changes while that draft is active."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-EDIT-STATE",
+        "statement": "After a draft ends, the hook value and visible input reflect the appropriate last accepted value; onChange is emitted only for valid local commits."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-DRAFT",
+        "statement": "Invalid or cancelled draft input emits no onChange; a deferred external value takes precedence, otherwise the last valid local value is restored."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "c12f6f5314516fb8bfe3d47aa193aa2ff86a3844",
+    "base_tree": "1eebc26646049d6894a759b828fc7d08f7a8b6c2",
+    "policy_sha256": "7199540a95028f14327e4c0b727452fc183e5b04eabfa139f8965657f129f0a3",
+    "specification_sha256": "e71cf79cfa6084a86eb205d1621e4e316335966fcd9666bafb2e85cff63a9028"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const { spawnSync } = require('node:child_process'); const install = spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--prefer-offline'], { stdio: 'inherit' }); if (install.status !== 0) process.exit(install.status ?? 1); const test = spawnSync('./node_modules/.bin/vitest', ['run', 'src/contexts/character-sheet-precision.test.tsx', '-t', 'visible input adopts the server snapshot received during an invalid draft'], { stdio: 'inherit' }); process.exit(test.status ?? 1);"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "./node_modules/.bin/vitest",
+      "run",
+      "src/contexts/character-sheet-precision.test.tsx",
+      "src/hooks/use-editable-value.integration.test.ts",
+      "src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx",
+      "src/components/pages/status/skills/skill-card.negative.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const { spawnSync } = require('node:child_process'); const install = spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--prefer-offline'], { stdio: 'inherit' }); if (install.status !== 0) process.exit(install.status ?? 1); const test = spawnSync('./node_modules/.bin/vitest', ['run', 'src/contexts/character-sheet-precision.test.tsx', '-t', 'visible input adopts the server snapshot received during an invalid draft'], { stdio: 'inherit' }); process.exit(test.status ?? 1);"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "visible input adopts the server snapshot received during an invalid draft",
+      "input should reconcile to the accepted server snapshot after invalid blur"
+    ]
+  }
+}

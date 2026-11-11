@@ -945,6 +945,7 @@ describe("CharacterSheetProvider gradual repair guard gaps", () => {
 describe("CharacterSheetProvider cancelled edit drafts", () => {
   let latestProbe: ProbeSnapshot | undefined;
 
+
   function Inputs() {
     const { skills, updateSkill } = useSkillsContext();
     const targetSkill = skills.find((item) => item.id === "SKILL-1");
@@ -983,12 +984,11 @@ describe("CharacterSheetProvider cancelled edit drafts", () => {
 
   function Harness() {
     const [, setRevision] = React.useState(0);
+    const refresh = () => setRevision((revision) => revision + 1);
+
     return (
       <>
-        <button
-          aria-label="Refresh server snapshot"
-          onClick={() => setRevision((revision) => revision + 1)}
-        />
+        <button aria-label="Refresh server snapshot" onClick={refresh} />
         {sheet()}
       </>
     );
@@ -999,6 +999,7 @@ describe("CharacterSheetProvider cancelled edit drafts", () => {
     character.skills = [skill("SKILL-1", "Percepção", 0)];
     selectedCharacterRef.current = character;
     latestProbe = undefined;
+
     await act(async () => {
       render(<Harness />);
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -1118,6 +1119,65 @@ describe("CharacterSheetProvider cancelled edit drafts", () => {
         ?.value,
     ).toBe(4);
     expect(persistenceMock.scheduleAutoSave).toHaveBeenCalledTimes(1);
+  });
+
+  it("visible input adopts the server snapshot received during an invalid draft", async () => {
+    const toggle = document.querySelector(
+      'button[title="Ativar modo de edição"]',
+    );
+    expect(toggle).toBeTruthy();
+    act(() => {
+      fireEvent.click(toggle!);
+    });
+
+    const input = document.querySelector("input#FOR-base") as HTMLInputElement;
+    expect(input).toBeTruthy();
+
+    act(() => {
+      input.focus();
+    });
+    act(() => {
+      fireEvent.change(input, { target: { value: "-" } });
+    });
+    expect(input.value).toBe("-");
+    expect(document.activeElement).toBe(input);
+
+    const current = selectedCharacterRef.current!;
+    selectedCharacterRef.current = {
+      ...current,
+      attributes: current.attributes.map((attribute) =>
+        attribute.id === "FOR" ? { ...attribute, value: 7 } : attribute,
+      ),
+      updatedAt: new Date(current.updatedAt.getTime() + 1000),
+      version: current.version + 1,
+    };
+    await act(async () => {
+      fireEvent.click(
+        document.querySelector('button[aria-label="Refresh server snapshot"]')!,
+      );
+    });
+
+    await waitFor(() => {
+      expect(latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value).toBe(7);
+      expect(input.value).toBe("-");
+      expect(document.activeElement).toBe(input);
+    });
+    expect(latestProbe!.dirtyFields).not.toContain("attributes");
+
+    await act(async () => {
+      fireEvent.blur(input);
+    });
+
+    await waitFor(() => {
+      if (input.value !== "7") {
+        throw new Error(
+          `input should reconcile to the accepted server snapshot after invalid blur; received ${input.value}`,
+        );
+      }
+      expect(latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value).toBe(7);
+      expect(persistenceMock.scheduleAutoSave).not.toHaveBeenCalled();
+      expect(persistenceMock.saveImmediately).not.toHaveBeenCalled();
+    });
   });
 });
 
