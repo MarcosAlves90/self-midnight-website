@@ -1,0 +1,616 @@
+diff --git a/src/components/pages/status/skills/skill-card.roll-mode.test.tsx b/src/components/pages/status/skills/skill-card.roll-mode.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..978b0e2d883bf1561972a0003ce13f5058750fbd
+--- /dev/null
++++ b/src/components/pages/status/skills/skill-card.roll-mode.test.tsx
+@@ -0,0 +1,126 @@
++/**
++ * @vitest-environment jsdom
++ */
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import type { Skill } from "@/lib/types/character";
++vi.hoisted(() => {
++  const originalNavigator = globalThis.navigator;
++  Object.defineProperty(globalThis, "navigator", {
++    value: {
++      ...originalNavigator,
++      userAgent: "Node.js/26",
++      get locks() {
++        return originalNavigator.locks;
++      },
++    },
++    configurable: true,
++  });
++});
++
++const mocks = vi.hoisted(() => ({
++  rollDice: vi.fn(),
++  markFieldDirty: vi.fn(),
++}));
++
++vi.mock("@/contexts/AttributesContext", () => ({
++  useAttributesContext: () => ({
++    attributes: [
++      {
++        id: "INT",
++        name: "Intelecto",
++        abbreviation: "INT",
++        color: "blue",
++        value: 4,
++        type: "attribute",
++      },
++    ],
++  }),
++}));
++vi.mock("@/contexts/StatusContext", () => ({
++  useStatusContext: () => ({ powerLevel: 10 }),
++}));
++vi.mock("@/contexts/SkillsContext", () => ({
++  useSkillsContext: () => ({
++    markFieldDirty: mocks.markFieldDirty,
++    lastPrecisionViolation: null,
++  }),
++}));
++vi.mock("@/lib/dice-system", () => ({ rollDice: mocks.rollDice }));
++
++import SkillCard from "./skill-card";
++
++const skill: Skill = {
++  id: "INVESTIGACAO",
++  name: "Investigação",
++  attribute: "INT",
++  value: 8,
++  others: 2,
++  onlyTrained: false,
++};
++
++function renderCard(overrides: Partial<Skill> = {}) {
++  const onRoll = vi.fn();
++  render(
++    <table>
++      <tbody>
++        <SkillCard
++          {...skill}
++          {...overrides}
++          onChange={vi.fn()}
++          onRoll={onRoll}
++          rollMode="direct"
++        />
++      </tbody>
++    </table>,
++  );
++  return onRoll;
++}
++
++afterEach(() => {
++  cleanup();
++  vi.clearAllMocks();
++});
++
++describe("SKILL_CARD_ROLL_MODE", () => {
++  it("direct mode rolls without opening the skill setup dialog", () => {
++    const onRoll = renderCard();
++    fireEvent.click(
++      screen.getByRole("button", { name: "Rolar perícia Investigação" }),
++    );
++
++    expect(mocks.rollDice).toHaveBeenCalledWith({
++      count: 1,
++      faces: 20,
++      modifiers: [4, 8, 2],
++      notify: true,
++      color: "blue",
++    });
++    expect(onRoll).not.toHaveBeenCalled();
++  });
++
++  it("untrained Expertise retains the adjudication dialog in direct mode", () => {
++    const onRoll = renderCard({
++      id: "ESPECIALIDADE-1",
++      name: "Especialidade: Ciência",
++      parentId: "ESPECIALIDADE",
++      specialization: "Ciência",
++      onlyTrained: true,
++      value: 0,
++    });
++    fireEvent.click(
++      screen.getByRole("button", {
++        name: "Rolar perícia Especialidade: Ciência",
++      }),
++    );
++
++    expect(onRoll).toHaveBeenCalledWith(
++      expect.objectContaining({
++        id: "ESPECIALIDADE-1",
++        parentId: "ESPECIALIDADE",
++        specialization: "Ciência",
++      }),
++    );
++    expect(mocks.rollDice).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/components/pages/status/skills/skills-list-settings.test.tsx b/src/components/pages/status/skills/skills-list-settings.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..13ab985d0ae4e72a2f7280dd38b473186a5bedb2
+--- /dev/null
++++ b/src/components/pages/status/skills/skills-list-settings.test.tsx
+@@ -0,0 +1,149 @@
++/**
++ * @vitest-environment jsdom
++ */
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++vi.hoisted(() => {
++  const originalNavigator = globalThis.navigator;
++  Object.defineProperty(globalThis, "navigator", {
++    value: {
++      ...originalNavigator,
++      userAgent: "Node.js/26",
++      get locks() {
++        return originalNavigator.locks;
++      },
++    },
++    configurable: true,
++  });
++});
++
++const mocks = vi.hoisted(() => ({
++  skills: [
++    {
++      id: "INVESTIGACAO",
++      name: "Investigação",
++      attribute: "INT",
++      value: 8,
++      others: 2,
++      onlyTrained: false,
++    },
++  ],
++  attributes: [
++    {
++      id: "INT",
++      name: "Intelecto",
++      abbreviation: "INT",
++      color: "blue",
++      value: 4,
++      type: "attribute",
++    },
++  ],
++  selectedCharacterId: "hero-1",
++  markFieldDirty: vi.fn(),
++  updateSkill: vi.fn(),
++  addSpecialization: vi.fn(),
++  removeSkill: vi.fn(),
++  rollDice: vi.fn(),
++}));
++
++vi.mock("@/contexts/SkillsContext", () => ({
++  useSkillsContext: () => ({
++    skills: mocks.skills,
++    updateSkill: mocks.updateSkill,
++    addSpecialization: mocks.addSpecialization,
++    removeSkill: mocks.removeSkill,
++    markFieldDirty: mocks.markFieldDirty,
++    lastPrecisionViolation: null,
++  }),
++}));
++vi.mock("@/contexts/CharacterSheetContext", () => ({
++  useCharacterSheet: () => ({ state: { advantages: [] } }),
++}));
++vi.mock("@/contexts/CharacterContext", () => ({
++  useCharacter: () => ({
++    selectedCharacter: { id: mocks.selectedCharacterId },
++  }),
++}));
++vi.mock("@/contexts/AttributesContext", () => ({
++  useAttributesContext: () => ({ attributes: mocks.attributes }),
++}));
++vi.mock("@/contexts/StatusContext", () => ({
++  useStatusContext: () => ({ powerLevel: 10 }),
++}));
++vi.mock("@/lib/dice-system", () => ({ rollDice: mocks.rollDice }));
++
++import SkillsList from "./index";
++
++const preferenceKey = (characterId: string) =>
++  `midnight:status-block:skills-roll-mode:${characterId}`;
++
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++  vi.clearAllMocks();
++});
++beforeEach(() => {
++  const values = new Map<string, string>();
++  vi.stubGlobal("localStorage", {
++    getItem: (key: string) => values.get(key) ?? null,
++    setItem: (key: string, value: string) => values.set(key, String(value)),
++    removeItem: (key: string) => values.delete(key),
++    clear: () => values.clear(),
++    key: (index: number) => [...values.keys()][index] ?? null,
++    get length() {
++      return values.size;
++    },
++  });
++  mocks.selectedCharacterId = "hero-1";
++});
++
++describe("SKILL_ROLL_MODE_SETTINGS", () => {
++  it("persists the direct skill-roll choice for the selected character", () => {
++    render(<SkillsList />);
++    fireEvent.click(
++      screen.getByRole("button", { name: "Configurações de Perícias" }),
++    );
++    fireEvent.click(screen.getByRole("radio", { name: "Rolar diretamente" }));
++
++    expect(localStorage.getItem(preferenceKey("hero-1"))).toBe("direct");
++  });
++
++  it("direct mode rolls without opening the skill setup dialog", () => {
++    localStorage.setItem(preferenceKey("hero-1"), "direct");
++    render(<SkillsList />);
++    fireEvent.click(
++      screen.getByRole("button", { name: "Rolar perícia Investigação" }),
++    );
++
++    expect(mocks.rollDice).toHaveBeenCalledWith({
++      count: 1,
++      faces: 20,
++      modifiers: [4, 8, 2],
++      notify: true,
++      color: "blue",
++    });
++    expect(screen.queryByRole("dialog")).toBeNull();
++  });
++
++  it("keeps the configured setup dialog as the default mode", () => {
++    render(<SkillsList />);
++    fireEvent.click(
++      screen.getByRole("button", { name: "Rolar perícia Investigação" }),
++    );
++
++    expect(screen.getByText("Teste de Investigação")).toBeTruthy();
++    expect(mocks.rollDice).not.toHaveBeenCalled();
++  });
++
++  it("does not reuse one character's direct preference for another", () => {
++    localStorage.setItem(preferenceKey("hero-1"), "direct");
++    mocks.selectedCharacterId = "hero-2";
++    render(<SkillsList />);
++    fireEvent.click(
++      screen.getByRole("button", { name: "Rolar perícia Investigação" }),
++    );
++
++    expect(screen.getByText("Teste de Investigação")).toBeTruthy();
++    expect(mocks.rollDice).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/components/ui/block-settings-dialog.test.tsx b/src/components/ui/block-settings-dialog.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..a09f33284338b1bee7a0602fb3a5771e9bc7d6e0
+--- /dev/null
++++ b/src/components/ui/block-settings-dialog.test.tsx
+@@ -0,0 +1,94 @@
++/**
++ * @vitest-environment jsdom
++ */
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, describe, expect, it, vi } from "vitest";
++vi.hoisted(() => {
++  const originalNavigator = globalThis.navigator;
++  Object.defineProperty(globalThis, "navigator", {
++    value: {
++      ...originalNavigator,
++      userAgent: "Node.js/26",
++      get locks() {
++        return originalNavigator.locks;
++      },
++    },
++    configurable: true,
++  });
++});
++
++const mocks = vi.hoisted(() => ({
++  skills: [] as unknown[],
++  addSpecialization: vi.fn(),
++  updateSkill: vi.fn(),
++  removeSkill: vi.fn(),
++  markFieldDirty: vi.fn(),
++  selectedCharacterId: "hero-1",
++}));
++
++vi.mock("@/contexts/SkillsContext", () => ({
++  useSkillsContext: () => ({
++    skills: mocks.skills,
++    addSpecialization: mocks.addSpecialization,
++    updateSkill: mocks.updateSkill,
++    removeSkill: mocks.removeSkill,
++    markFieldDirty: mocks.markFieldDirty,
++    lastPrecisionViolation: null,
++  }),
++}));
++vi.mock("@/contexts/CharacterSheetContext", () => ({
++  useCharacterSheet: () => ({ state: { advantages: [] } }),
++}));
++vi.mock("@/contexts/CharacterContext", () => ({
++  useCharacter: () => ({
++    selectedCharacter: { id: mocks.selectedCharacterId },
++  }),
++}));
++vi.mock("@/contexts/AttributesContext", () => ({
++  useAttributesContext: () => ({ attributes: [] }),
++}));
++vi.mock("@/contexts/StatusContext", () => ({
++  useStatusContext: () => ({ powerLevel: 10 }),
++}));
++
++import SkillsList from "../pages/status/skills/index";
++
++function installLocalStorageMock() {
++  const values = new Map<string, string>();
++  vi.stubGlobal("localStorage", {
++    getItem: (key: string) => values.get(key) ?? null,
++    setItem: (key: string, value: string) => values.set(key, String(value)),
++    removeItem: (key: string) => values.delete(key),
++    clear: () => values.clear(),
++    key: (index: number) => [...values.keys()][index] ?? null,
++    get length() {
++      return values.size;
++    },
++  });
++}
++
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++  vi.clearAllMocks();
++});
++
++describe("STATUS_BLOCK_SETTINGS", () => {
++  it("settings are available while the skill block is locked", () => {
++    installLocalStorageMock();
++    render(<SkillsList isEditMode={false} />);
++    const settingsButton = screen.getByRole("button", {
++      name: "Configurações de Perícias",
++    });
++    expect(settingsButton).toBeTruthy();
++
++    fireEvent.click(settingsButton);
++    expect(screen.getByRole("dialog").textContent).toContain("Modo de teste");
++    expect(
++      screen.getByRole("radio", { name: "Rolar diretamente" }),
++    ).toBeTruthy();
++    expect(
++      screen.getByRole("radio", { name: "Abrir modal de configuração" }),
++    ).toBeTruthy();
++  });
++});
+diff --git a/src/components/ui/edit-toggle.test.tsx b/src/components/ui/edit-toggle.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e943b41e3d25d98dfcc7f84ac2d3d88060feeaa
+--- /dev/null
++++ b/src/components/ui/edit-toggle.test.tsx
+@@ -0,0 +1,36 @@
++/**
++ * @vitest-environment jsdom
++ */
++import { render, screen } from "@testing-library/react";
++import { describe, it, expect, vi } from "vitest";
++vi.hoisted(() => {
++  const originalNavigator = globalThis.navigator;
++  Object.defineProperty(globalThis, "navigator", {
++    value: {
++      ...originalNavigator,
++      userAgent: "Node.js/26",
++      get locks() {
++        return originalNavigator.locks;
++      },
++    },
++    configurable: true,
++  });
++});
++import { EditToggle } from "./edit-toggle";
++
++describe("EditToggle", () => {
++  it("locked state uses a pencil and editable state uses an open lock", () => {
++    const { rerender } = render(
++      <EditToggle isActive={false} onToggle={vi.fn()} />,
++    );
++
++    const lockedButton = screen.getByRole("button");
++    const lockedIcon = lockedButton.querySelector("svg");
++    expect(lockedIcon?.getAttribute("class")).toContain("lucide-pencil");
++
++    rerender(<EditToggle isActive={true} onToggle={vi.fn()} />);
++    const editableButton = screen.getByRole("button");
++    const editableIcon = editableButton.querySelector("svg");
++    expect(editableIcon?.getAttribute("class")).toContain("lucide-lock-open");
++  });
++});
+diff --git a/src/components/ui/icon-action-button.test.tsx b/src/components/ui/icon-action-button.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e444c40690c369b039b20dcf21e3af4d2cc863b5
+--- /dev/null
++++ b/src/components/ui/icon-action-button.test.tsx
+@@ -0,0 +1,93 @@
++/**
++ * @vitest-environment jsdom
++ */
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, describe, expect, it, vi } from "vitest";
++vi.hoisted(() => {
++  const originalNavigator = globalThis.navigator;
++  Object.defineProperty(globalThis, "navigator", {
++    value: {
++      ...originalNavigator,
++      userAgent: "Node.js/26",
++      get locks() {
++        return originalNavigator.locks;
++      },
++    },
++    configurable: true,
++  });
++});
++
++const mocks = vi.hoisted(() => ({
++  skills: [] as unknown[],
++  addSpecialization: vi.fn(),
++  updateSkill: vi.fn(),
++  removeSkill: vi.fn(),
++  markFieldDirty: vi.fn(),
++  selectedCharacterId: "hero-1",
++}));
++
++vi.mock("@/contexts/SkillsContext", () => ({
++  useSkillsContext: () => ({
++    skills: mocks.skills,
++    addSpecialization: mocks.addSpecialization,
++    updateSkill: mocks.updateSkill,
++    removeSkill: mocks.removeSkill,
++    markFieldDirty: mocks.markFieldDirty,
++    lastPrecisionViolation: null,
++  }),
++}));
++vi.mock("@/contexts/CharacterSheetContext", () => ({
++  useCharacterSheet: () => ({ state: { advantages: [] } }),
++}));
++vi.mock("@/contexts/CharacterContext", () => ({
++  useCharacter: () => ({
++    selectedCharacter: { id: mocks.selectedCharacterId },
++  }),
++}));
++vi.mock("@/contexts/AttributesContext", () => ({
++  useAttributesContext: () => ({ attributes: [] }),
++}));
++vi.mock("@/contexts/StatusContext", () => ({
++  useStatusContext: () => ({ powerLevel: 10 }),
++}));
++
++import SkillsList from "../pages/status/skills/index";
++
++function installLocalStorageMock() {
++  const values = new Map<string, string>();
++  vi.stubGlobal("localStorage", {
++    getItem: (key: string) => values.get(key) ?? null,
++    setItem: (key: string, value: string) => values.set(key, String(value)),
++    removeItem: (key: string) => values.delete(key),
++    clear: () => values.clear(),
++    key: (index: number) => [...values.keys()][index] ?? null,
++    get length() {
++      return values.size;
++    },
++  });
++}
++
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++  vi.clearAllMocks();
++});
++
++describe("STATUS_BLOCK_ICON_ACTIONS", () => {
++  it("icon-only add action opens the specialization dialog", () => {
++    installLocalStorageMock();
++    render(<SkillsList />);
++    fireEvent.click(screen.getByTitle("Ativar modo de edição"));
++
++    const addButton = screen.getByRole("button", {
++      name: "Adicionar Especialização",
++    });
++    expect(addButton.textContent?.trim()).toBe("");
++    expect(addButton.querySelector("svg")?.getAttribute("class")).toContain(
++      "lucide-pencil",
++    );
++
++    fireEvent.click(addButton);
++    expect(screen.getByText("Nova Especialização")).toBeTruthy();
++  });
++});
+diff --git a/src/modules/powers/ui/index.test.tsx b/src/modules/powers/ui/index.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..381e5dc0cbc1ebaf3f664553c7e1863486d67ac3
+--- /dev/null
++++ b/src/modules/powers/ui/index.test.tsx
+@@ -0,0 +1,82 @@
++/**
++ * @vitest-environment jsdom
++ */
++import { cleanup, fireEvent, render, screen } from "@testing-library/react";
++import { afterEach, describe, expect, it, vi } from "vitest";
++vi.hoisted(() => {
++  const originalNavigator = globalThis.navigator;
++  Object.defineProperty(globalThis, "navigator", {
++    value: {
++      ...originalNavigator,
++      userAgent: "Node.js/26",
++      get locks() {
++        return originalNavigator.locks;
++      },
++    },
++    configurable: true,
++  });
++});
++
++const mocks = vi.hoisted(() => ({
++  addPower: vi.fn(),
++  updatePower: vi.fn(),
++  deletePower: vi.fn(),
++}));
++
++vi.mock("@/contexts/StatusContext", () => ({
++  useStatusContext: () => ({ powerLevel: 10 }),
++}));
++vi.mock("@/contexts/PowersContext", () => ({
++  usePowersContext: () => ({
++    powers: [],
++    addPower: mocks.addPower,
++    updatePower: mocks.updatePower,
++    deletePower: mocks.deletePower,
++  }),
++}));
++vi.mock("@/modules/powers", () => ({ checkPowerLimit: () => false }));
++vi.mock("./power-card", () => ({ PowerCard: () => null }));
++vi.mock("./power-builder-modal", () => ({
++  PowerBuilderModal: () => <div role="dialog" aria-label="Editor de poder" />,
++}));
++
++import PowersSection from "./index";
++
++function installLocalStorageMock() {
++  const values = new Map<string, string>();
++  vi.stubGlobal("localStorage", {
++    getItem: (key: string) => values.get(key) ?? null,
++    setItem: (key: string, value: string) => values.set(key, String(value)),
++    removeItem: (key: string) => values.delete(key),
++    clear: () => values.clear(),
++    key: (index: number) => [...values.keys()][index] ?? null,
++    get length() {
++      return values.size;
++    },
++  });
++}
++
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++  vi.clearAllMocks();
++});
++
++describe("POWERS_BLOCK_ICON_ACTIONS", () => {
++  it("icon-only add action opens the power builder", () => {
++    installLocalStorageMock();
++    render(<PowersSection />);
++    fireEvent.click(screen.getByTitle("Hackear Poderes"));
++
++    const addButton = screen.getByRole("button", { name: "Adicionar poder" });
++    expect(addButton.textContent?.trim()).toBe("");
++    expect(addButton.querySelector("svg")?.getAttribute("class")).toContain(
++      "lucide-pencil",
++    );
++
++    fireEvent.click(addButton);
++    expect(
++      screen.getByRole("dialog", { name: "Editor de poder" }),
++    ).toBeTruthy();
++  });
++});

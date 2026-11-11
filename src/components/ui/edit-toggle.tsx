@@ -1,6 +1,6 @@
 "use client";
 
-import { Edit3, Lock } from "lucide-react";
+import { Pencil, LockOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface EditToggleProps {
@@ -30,7 +30,11 @@ export function EditToggle({
       )}
       title={isActive ? activeTitle : inactiveTitle}
     >
-      {isActive ? <Edit3 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+      {isActive ? (
+        <LockOpen className="w-4 h-4" />
+      ) : (
+        <Pencil className="w-4 h-4" />
+      )}
     </button>
   );
 }

@@ -1,14 +1,18 @@
 "use client";
 
 import React, { useState, useCallback, useMemo } from "react";
-import { ChevronDown, Search, X, Plus } from "lucide-react";
+import { ChevronDown, Search, X, Pencil, Settings2 } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
+import { IconActionButton } from "@/components/ui/icon-action-button";
+import { BlockSettingsDialog } from "@/components/ui/block-settings-dialog";
 import SkillCard from "./skill-card";
 import { useSkillsContext } from "@/contexts/SkillsContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
+import { useCharacter } from "@/contexts/CharacterContext";
 import { useAttributesContext } from "@/contexts/AttributesContext";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { cn } from "@/lib/utils";
+import { useSkillRollMode } from "@/hooks/use-skill-roll-mode";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -41,8 +45,13 @@ function SkillsList({
     useSkillsContext();
   const { state } = useCharacterSheet();
   const { attributes } = useAttributesContext();
+  const { selectedCharacter } = useCharacter();
+  const { mode: skillRollMode, setMode: setSkillRollMode } = useSkillRollMode(
+    selectedCharacter?.id,
+  );
   const [isEditMode, setIsEditMode] = useState(initialIsEditMode);
   const [isControlsOpen, setIsControlsOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sortOption, setSortOption] = useState<SortOption>("name-asc");
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -137,13 +146,11 @@ function SkillsList({
       {isEditMode && (
         <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
           <DialogTrigger asChild>
-            <button
-              className="flex items-center gap-2 px-3 py-2 bg-blue-600/20 text-blue-400 border border-blue-500/30 text-[10px] font-black uppercase tracking-widest hover:bg-blue-600/30 transition-all active:scale-95"
-              title="Adicionar Especialização"
-            >
-              <Plus className="h-3 w-3" />
-              Injetar
-            </button>
+            <IconActionButton
+              icon={Pencil}
+              label="Adicionar Especialização"
+              className="bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30"
+            />
           </DialogTrigger>
           <DialogContent className="sm:max-w-106.25">
             <DialogHeader>
@@ -190,6 +197,42 @@ function SkillsList({
           </DialogContent>
         </Dialog>
       )}
+
+      <IconActionButton
+        icon={Settings2}
+        label="Configurações de Perícias"
+        onClick={() => setIsSettingsOpen(true)}
+      />
+      <BlockSettingsDialog
+        open={isSettingsOpen}
+        onOpenChange={setIsSettingsOpen}
+        title="Configurações de Perícias"
+        description="Escolha como os testes de perícia devem iniciar."
+      >
+        <fieldset className="grid gap-3">
+          <legend className="text-sm font-medium">Modo de teste</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="skills-roll-mode"
+              value="direct"
+              checked={skillRollMode === "direct"}
+              onChange={() => setSkillRollMode("direct")}
+            />
+            Rolar diretamente
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="skills-roll-mode"
+              value="dialog"
+              checked={skillRollMode === "dialog"}
+              onChange={() => setSkillRollMode("dialog")}
+            />
+            Abrir modal de configuração
+          </label>
+        </fieldset>
+      </BlockSettingsDialog>
 
       <EditToggle
         isActive={isEditMode}
@@ -317,6 +360,7 @@ function SkillsList({
               others={skill.others ?? 0}
               onChange={handleChange}
               onRoll={setSkillToCheck}
+              rollMode={skillRollMode}
               onRemove={
                 skill.parentId ? () => removeSkill(skill.id) : undefined
               }

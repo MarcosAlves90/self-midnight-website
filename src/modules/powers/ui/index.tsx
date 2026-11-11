@@ -5,8 +5,9 @@ import { Power } from "./types";
 import { PowerCard } from "./power-card";
 import { PowerBuilderModal } from "./power-builder-modal";
 import { EditToggle } from "@/components/ui/edit-toggle";
+import { IconActionButton } from "@/components/ui/icon-action-button";
 import {
-  Plus,
+  Pencil,
   AlertTriangle,
   Sparkles,
   LayoutGrid,
@@ -120,13 +121,12 @@ export default function PowersSection() {
           </div>
 
           {isEditMode && (
-            <button
+            <IconActionButton
+              icon={Pencil}
+              label="Adicionar poder"
               onClick={() => setIsModalOpen(true)}
-              className="flex items-center gap-2 px-3 py-2 bg-blue-600/20 text-blue-400 border border-blue-500/30 text-[10px] font-black uppercase tracking-widest hover:bg-blue-600/30 transition-all active:scale-95"
-            >
-              <Plus className="h-3 w-3" />
-              Injetar
-            </button>
+              className="bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30"
+            />
           )}
           <EditToggle
             isActive={isEditMode}
