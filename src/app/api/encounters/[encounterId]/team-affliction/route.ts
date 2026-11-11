@@ -92,9 +92,7 @@ function parseTeamAfflictionInput(
   const input = value as Record<string, unknown>;
   const allowedFields = new Set(["targetId", "members"]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
-    throw new Error(
-      "O Team Attack com Aflição contém campos não permitidos",
-    );
+    throw new Error("O Team Attack com Aflição contém campos não permitidos");
   }
   if (Object.keys(input).length !== allowedFields.size) {
     throw new Error("O Team Attack com Aflição exige alvo e membros");
@@ -155,7 +153,10 @@ function assertActionContext(
   userId: string,
 ): asserts current is EncounterDocument & { session: SessionState } {
   if (current.status !== "active") {
-    throw new EncounterTeamAfflictionHttpError(409, "O encontro não está ativo");
+    throw new EncounterTeamAfflictionHttpError(
+      409,
+      "O encontro não está ativo",
+    );
   }
   if (!current.session) {
     throw new EncounterTeamAfflictionHttpError(
@@ -163,10 +164,7 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  const actorId = getActiveEncounterParticipantIdForUser(
-    current.state,
-    userId,
-  );
+  const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterTeamAfflictionHttpError(
       403,
@@ -271,7 +269,10 @@ export async function GET(
       .doc(encounterId)
       .get();
     if (!encounterSnapshot.exists) {
-      throw new EncounterTeamAfflictionHttpError(404, "Encontro não encontrado");
+      throw new EncounterTeamAfflictionHttpError(
+        404,
+        "Encontro não encontrado",
+      );
     }
     const current = mapStoredEncounter(
       encounterSnapshot.id,
@@ -314,7 +315,10 @@ export async function GET(
         return [participantId, character] as const;
       }),
     );
-    const options = listCharacterTeamAfflictionOptions(current.state, characters);
+    const options = listCharacterTeamAfflictionOptions(
+      current.state,
+      characters,
+    );
     const response: EncounterTeamAfflictionAttackOptions = {
       actorId,
       ...options,
@@ -327,7 +331,10 @@ export async function GET(
         { status: cause.status },
       );
     }
-    console.error("[EncounterAPI] Team Attack Affliction options failed", cause);
+    console.error(
+      "[EncounterAPI] Team Attack Affliction options failed",
+      cause,
+    );
     return NextResponse.json(
       { message: "Não foi possível consultar o Team Attack com Aflição" },
       { status: 500 },
@@ -369,7 +376,10 @@ export async function POST(
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
       if (!encounterSnapshot.exists) {
-        throw new EncounterTeamAfflictionHttpError(404, "Encontro não encontrado");
+        throw new EncounterTeamAfflictionHttpError(
+          404,
+          "Encontro não encontrado",
+        );
       }
       const current = mapStoredEncounter(
         encounterSnapshot.id,
@@ -508,7 +518,10 @@ export async function POST(
         { status: cause.status },
       );
     }
-    console.error("[EncounterAPI] Team Attack Affliction execution failed", cause);
+    console.error(
+      "[EncounterAPI] Team Attack Affliction execution failed",
+      cause,
+    );
     return NextResponse.json(
       { message: "Não foi possível executar o Team Attack com Aflição" },
       { status: 500 },

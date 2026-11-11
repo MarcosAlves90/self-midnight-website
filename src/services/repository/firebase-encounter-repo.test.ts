@@ -31,7 +31,11 @@ function responseBody(standUpCheck: unknown) {
       adminId: "admin-1",
       title: "Levantar-se",
       participantUserIds: ["owner:1"],
-      state: { participants: {}, initiativeOrder: [], actionsByParticipant: {} },
+      state: {
+        participants: {},
+        initiativeOrder: [],
+        actionsByParticipant: {},
+      },
       status: "active",
       version: 2,
       createdAt: "2026-09-29T12:00:00.000Z",
@@ -57,8 +61,9 @@ describe("FirebaseEncounterRepository stand-up response", () => {
       total: 23,
       explanation: "Sucesso por três pontos.",
     };
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify(responseBody(check)), { status: 200 }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify(responseBody(check)), { status: 200 }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -99,7 +104,11 @@ describe("FirebaseEncounterRepository stand-up response", () => {
       adminId: "owner:1",
       title: "Teste",
       participantUserIds: ["owner:1"],
-      state: { participants: {}, initiativeOrder: [], actionsByParticipant: {} },
+      state: {
+        participants: {},
+        initiativeOrder: [],
+        actionsByParticipant: {},
+      },
       session: {
         participants: {},
         complicationOccurrences: [awardedOccurrence],
@@ -109,15 +118,16 @@ describe("FirebaseEncounterRepository stand-up response", () => {
       createdAt: "2026-09-29T12:00:00.000Z",
       updatedAt: "2026-09-29T12:01:00.000Z",
     };
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          encounter,
-          occurrence: awardedOccurrence,
-          duplicate: false,
-        }),
-        { status: 200 },
-      ),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            encounter,
+            occurrence: awardedOccurrence,
+            duplicate: false,
+          }),
+          { status: 200 },
+        ),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -151,7 +161,11 @@ describe("FirebaseEncounterRepository stand-up response", () => {
       adminId: "owner:1",
       title: "Teste",
       participantUserIds: ["owner:1"],
-      state: { participants: {}, initiativeOrder: [], actionsByParticipant: {} },
+      state: {
+        participants: {},
+        initiativeOrder: [],
+        actionsByParticipant: {},
+      },
       session: {
         participants: {},
         complicationOccurrences: [occurrence],
@@ -161,11 +175,12 @@ describe("FirebaseEncounterRepository stand-up response", () => {
       createdAt: "2026-09-29T12:00:00.000Z",
       updatedAt: "2026-09-29T12:01:00.000Z",
     };
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({ encounter, occurrence, duplicate: false }),
-        { status: 200 },
-      ),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ encounter, occurrence, duplicate: false }),
+          { status: 200 },
+        ),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -210,7 +225,11 @@ describe("FirebaseEncounterRepository stand-up response", () => {
         adminId: "owner:1",
         title: "Teste",
         participantUserIds: ["owner:1"],
-        state: { participants: {}, initiativeOrder: [], actionsByParticipant: {} },
+        state: {
+          participants: {},
+          initiativeOrder: [],
+          actionsByParticipant: {},
+        },
         session: {
           participants: {
             "hero-1": {
@@ -229,15 +248,19 @@ describe("FirebaseEncounterRepository stand-up response", () => {
         createdAt: "2026-09-29T12:00:00.000Z",
         updatedAt: "2026-09-29T12:01:00.000Z",
       };
-      const fetchMock = vi.fn(async () =>
-        new Response(JSON.stringify({ encounter, grant, duplicate: false }), {
-          status: 200,
-        }),
+      const fetchMock = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ encounter, grant, duplicate: false }), {
+            status: 200,
+          }),
       );
       vi.stubGlobal("fetch", fetchMock);
 
       const repository = new FirebaseEncounterRepository("owner:1", true);
-      const result = await repository.executeHeroPointGrant("encounter-1", input);
+      const result = await repository.executeHeroPointGrant(
+        "encounter-1",
+        input,
+      );
 
       expect(result.grant).toEqual(grant);
       expect(result.duplicate).toBe(false);
@@ -258,20 +281,21 @@ describe("FirebaseEncounterRepository stand-up response", () => {
   );
 
   it("rejects an internally inconsistent server roll summary", async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify(
-          responseBody({
-            outcome: "success",
-            difficultyClass: 20,
-            d20: 11,
-            modifierTotal: 8,
-            total: 19,
-            explanation: "Inválido.",
-          }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify(
+            responseBody({
+              outcome: "success",
+              difficultyClass: 20,
+              d20: 11,
+              modifierTotal: 8,
+              total: 19,
+              explanation: "Inválido.",
+            }),
+          ),
+          { status: 200 },
         ),
-        { status: 200 },
-      ),
     );
     vi.stubGlobal("fetch", fetchMock);
 

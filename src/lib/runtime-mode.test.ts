@@ -13,9 +13,7 @@ const firebaseEnvironment = {
 
 describe("runtime mode", () => {
   it("uses local mode during development when Firebase is not configured", () => {
-    expect(
-      getRuntimeMode({ NODE_ENV: "development" }),
-    ).toBe("local");
+    expect(getRuntimeMode({ NODE_ENV: "development" })).toBe("local");
   });
 
   it("uses Firebase mode when all public Firebase values are available", () => {

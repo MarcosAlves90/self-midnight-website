@@ -18,7 +18,10 @@ export interface PowerAttackTradeoff {
   effectRank: number;
 }
 
-function assertInteger(value: unknown, message: string): asserts value is number {
+function assertInteger(
+  value: unknown,
+  message: string,
+): asserts value is number {
   if (!Number.isFinite(value) || !Number.isInteger(value)) {
     throw new Error(message);
   }
@@ -40,7 +43,10 @@ export function hasPowerAttackAdvantage(
   }
   const advantage = matches[0];
   if (advantage === undefined) return false;
-  assertInteger(advantage.ranks, "Power Attack advantage ranks must be an integer");
+  assertInteger(
+    advantage.ranks,
+    "Power Attack advantage ranks must be an integer",
+  );
   if (advantage.ranks < 0 || advantage.ranks > 1) {
     throw new Error("Power Attack advantage ranks must be zero or one");
   }
@@ -53,8 +59,14 @@ export function resolvePowerAttackTradeoff(
   if (typeof input !== "object" || input === null) {
     throw new Error("Power Attack tradeoff input must be an object");
   }
-  assertInteger(input.attackBonus, "Power Attack attack bonus must be an integer");
-  assertInteger(input.effectRank, "Power Attack effect rank must be an integer");
+  assertInteger(
+    input.attackBonus,
+    "Power Attack attack bonus must be an integer",
+  );
+  assertInteger(
+    input.effectRank,
+    "Power Attack effect rank must be an integer",
+  );
   assertInteger(
     input.selectedPenalty,
     "Power Attack tradeoff must be a non-negative integer",

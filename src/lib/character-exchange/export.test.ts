@@ -59,13 +59,46 @@ const fixtureCharacter: CharacterDocument = {
     ],
   },
   attributes: [
-    { id: "forca", name: "Forca", abbreviation: "FOR", color: "red", value: 4, type: "attribute" },
-    { id: "agilidade", name: "Agilidade", abbreviation: "AGI", color: "blue", value: 0, type: "attribute" },
+    {
+      id: "forca",
+      name: "Forca",
+      abbreviation: "FOR",
+      color: "red",
+      value: 4,
+      type: "attribute",
+    },
+    {
+      id: "agilidade",
+      name: "Agilidade",
+      abbreviation: "AGI",
+      color: "blue",
+      value: 0,
+      type: "attribute",
+    },
   ],
   skills: [
-    { id: "atletismo", name: "Atletismo", attribute: "FOR", value: 2, others: 0 },
-    { id: "percepcao", name: "Percepcao", attribute: "PRE", value: 0, others: 0 },
-    { id: "linguistica", name: "Linguistica", attribute: "INT", value: 0, others: 0, specialization: "Grego" },
+    {
+      id: "atletismo",
+      name: "Atletismo",
+      attribute: "FOR",
+      value: 2,
+      others: 0,
+    },
+    {
+      id: "percepcao",
+      name: "Percepcao",
+      attribute: "PRE",
+      value: 0,
+      others: 0,
+    },
+    {
+      id: "linguistica",
+      name: "Linguistica",
+      attribute: "INT",
+      value: 0,
+      others: 0,
+      specialization: "Grego",
+    },
   ],
   powers: [
     {
@@ -74,26 +107,66 @@ const fixtureCharacter: CharacterDocument = {
       rank: 5,
       descriptors: ["Magico"],
       effects: [
-        { id: "effect-source", name: "Afligir", baseCost: 1, description: "", category: "controle", action: "padrao", range: "perto", duration: "instantaneo" },
-        { id: "effect-two-source", name: "Imobilizar", baseCost: 1, description: "", category: "controle", action: "padrao", range: "perto", duration: "instantaneo" },
+        {
+          id: "effect-source",
+          name: "Afligir",
+          baseCost: 1,
+          description: "",
+          category: "controle",
+          action: "padrao",
+          range: "perto",
+          duration: "instantaneo",
+        },
+        {
+          id: "effect-two-source",
+          name: "Imobilizar",
+          baseCost: 1,
+          description: "",
+          category: "controle",
+          action: "padrao",
+          range: "perto",
+          duration: "instantaneo",
+        },
       ],
-      modifiers: [{
-        id: "instance-source",
-        modifierId: "modifier-source",
-        appliesTo: ["effect-source"],
-        modifier: { id: "modifier-source", name: "Alcance", type: "extra", costPerRank: 1, description: "", appliesTo: ["effect-source"] },
-      }],
+      modifiers: [
+        {
+          id: "instance-source",
+          modifierId: "modifier-source",
+          appliesTo: ["effect-source"],
+          modifier: {
+            id: "modifier-source",
+            name: "Alcance",
+            type: "extra",
+            costPerRank: 1,
+            description: "",
+            appliesTo: ["effect-source"],
+          },
+        },
+      ],
       image: { url: "https://images.example/laco.png", publicId: "laco" },
       effectOptions: { "effect-source": { customName: "Verdade", rank: 5 } },
-      alternatives: [{
-        id: "alternative-source",
-        name: "Bracadeiras",
-        rank: 3,
-        descriptors: [],
-        effects: [{ id: "alternative-effect-source", name: "Defletir", baseCost: 1, description: "", category: "defesa", action: "reacao", range: "pessoal", duration: "instantaneo" }],
-        modifiers: [],
-        effectOptions: { "alternative-effect-source": { rank: 3 } },
-      }],
+      alternatives: [
+        {
+          id: "alternative-source",
+          name: "Bracadeiras",
+          rank: 3,
+          descriptors: [],
+          effects: [
+            {
+              id: "alternative-effect-source",
+              name: "Defletir",
+              baseCost: 1,
+              description: "",
+              category: "defesa",
+              action: "reacao",
+              range: "pessoal",
+              duration: "instantaneo",
+            },
+          ],
+          modifiers: [],
+          effectOptions: { "alternative-effect-source": { rank: 3 } },
+        },
+      ],
     },
   ],
   advantages: [
@@ -115,7 +188,10 @@ const fixtureCharacterInNestedFolder: CharacterDocument = {
   folderId: "vigilantes-folder",
 };
 
-const allCharacters = [fixtureCharacterInNestedFolder, { ...fixtureCharacter, id: "character-3", folderId: "other-folder" }];
+const allCharacters = [
+  fixtureCharacterInNestedFolder,
+  { ...fixtureCharacter, id: "character-3", folderId: "other-folder" },
+];
 
 describe("character pack export", () => {
   it("rejects an empty character selection", () => {
@@ -125,7 +201,10 @@ describe("character pack export", () => {
   });
 
   it("exports one character without runtime metadata", () => {
-    const pack = exportCharacterPack({ characters: [fixtureCharacter], folders });
+    const pack = exportCharacterPack({
+      characters: [fixtureCharacter],
+      folders,
+    });
 
     expect(pack.characters).toHaveLength(1);
     expect(pack.characters[0]).not.toHaveProperty("id");
@@ -137,13 +216,25 @@ describe("character pack export", () => {
       imagePosition: 42,
       complications: [{ name: "Codigo", description: "Nunca matar" }],
     });
-    expect(pack.characters[0].identity.complications[0]).not.toHaveProperty("id");
+    expect(pack.characters[0].identity.complications[0]).not.toHaveProperty(
+      "id",
+    );
     expect(pack.characters[0].skills).toEqual([
       { id: "atletismo", value: 2, others: 0 },
       { id: "linguistica", value: 0, others: 0, specialization: "Grego" },
     ]);
-    expect(pack.characters[0].status).toEqual({ powerLevel: 10, extraPoints: 2, condition: "saudavel" });
-    expect(pack.characters[0].defenses).toEqual({ aparar: 3, esquiva: 4, fortitude: 5, resistencia: 6, vontade: 7 });
+    expect(pack.characters[0].status).toEqual({
+      powerLevel: 10,
+      extraPoints: 2,
+      condition: "saudavel",
+    });
+    expect(pack.characters[0].defenses).toEqual({
+      aparar: 3,
+      esquiva: 4,
+      fortitude: 5,
+      resistencia: 6,
+      vontade: 7,
+    });
     expect(pack.characters[0].customDescriptors).toEqual(["Amazonas"]);
     expect(pack.characters[0].advantages).toEqual([
       {
@@ -156,10 +247,20 @@ describe("character pack export", () => {
   });
 
   it("includes only ancestors for an individual export and all folders for a batch", () => {
-    const individual = exportCharacterPack({ characters: [fixtureCharacterInNestedFolder], folders });
-    const batch = exportCharacterPack({ characters: allCharacters, folders, includeAllFolders: true });
+    const individual = exportCharacterPack({
+      characters: [fixtureCharacterInNestedFolder],
+      folders,
+    });
+    const batch = exportCharacterPack({
+      characters: allCharacters,
+      folders,
+      includeAllFolders: true,
+    });
 
-    expect(individual.folders.map((folder) => folder.name)).toEqual(["Raiz", "Vigilantes"]);
+    expect(individual.folders.map((folder) => folder.name)).toEqual([
+      "Raiz",
+      "Vigilantes",
+    ]);
     expect(individual.folders).toEqual([
       { key: "folder-1", name: "Raiz", parentKey: null },
       { key: "folder-2", name: "Vigilantes", parentKey: "folder-1" },
@@ -183,13 +284,18 @@ describe("character pack export", () => {
   });
 
   it("rekeys power trees without breaking local references or mutating the character", () => {
-    const pack = exportCharacterPack({ characters: [fixtureCharacter], folders: [] });
+    const pack = exportCharacterPack({
+      characters: [fixtureCharacter],
+      folders: [],
+    });
     const power = pack.characters[0].powers[0];
     const alternative = power.alternatives?.[0];
 
     expect(power.id).toBe("power-1");
     expect(power.effects[0].id).toBe("effect-1");
-    expect(power.effectOptions).toEqual({ "effect-1": { customName: "Verdade", rank: 5 } });
+    expect(power.effectOptions).toEqual({
+      "effect-1": { customName: "Verdade", rank: 5 },
+    });
     expect(power.modifiers[0].id).toBe("modifier-instance-1");
     expect(power.modifiers[0].modifier.id).toBe("modifier-1");
     expect(power.modifiers[0].modifierId).toBe("modifier-1");
@@ -198,41 +304,62 @@ describe("character pack export", () => {
     expect(alternative?.effects[0].id).toBe("effect-3");
     expect(alternative?.effectOptions).toEqual({ "effect-3": { rank: 3 } });
     expect(fixtureCharacter.powers[0].id).toBe("power-source");
-    expect(fixtureCharacter.powers[0].effectOptions).toHaveProperty("effect-source");
+    expect(fixtureCharacter.powers[0].effectOptions).toHaveProperty(
+      "effect-source",
+    );
   });
 
   it("rewrites targeted modifier references so exported power costs keep their target", () => {
-    const power = exportCharacterPack({ characters: [fixtureCharacter], folders: [] }).characters[0].powers[0];
+    const power = exportCharacterPack({
+      characters: [fixtureCharacter],
+      folders: [],
+    }).characters[0].powers[0];
 
     expect(power.modifiers[0].appliesTo).toEqual(["effect-1"]);
     expect(power.modifiers[0].modifier.appliesTo).toEqual(["effect-1"]);
-    expect(calculatePowerCostDomain(power.effects, power.modifiers, power.effectOptions ?? {}, power.rank)).toBe(11);
+    expect(
+      calculatePowerCostDomain(
+        power.effects,
+        power.modifiers,
+        power.effectOptions ?? {},
+        power.rank,
+      ),
+    ).toBe(11);
   });
 
   it("serializes canonical JSON with two-space indentation", () => {
-    const source = serializeCharacterPack(exportCharacterPack({ characters: [fixtureCharacter], folders: [] }));
+    const source = serializeCharacterPack(
+      exportCharacterPack({ characters: [fixtureCharacter], folders: [] }),
+    );
 
     expect(source).toContain('"format": "midnight.character-pack"');
-    expect(source).toContain("\n  \"version\": 2");
+    expect(source).toContain('\n  "version": 2');
     expect(source.endsWith("\n")).toBe(true);
     expect(() => JSON.parse(source)).not.toThrow();
   });
 
   it("round-trips an exported character without a profile image", () => {
     const exported = exportCharacterPack({
-      characters: [{
-        ...fixtureCharacter,
-        identity: { ...fixtureCharacter.identity, profileImage: "" },
-        skills: [{ ...fixtureCharacter.skills[0], id: "ATLETISMO" }],
-      }],
+      characters: [
+        {
+          ...fixtureCharacter,
+          identity: { ...fixtureCharacter.identity, profileImage: "" },
+          skills: [{ ...fixtureCharacter.skills[0], id: "ATLETISMO" }],
+        },
+      ],
       folders: [],
     });
 
     const result = parseCharacterPack(serializeCharacterPack(exported));
 
     expect(result).toMatchObject({ ok: true });
-    if (!result.ok) throw new Error("expected no-image export to be importable");
-    expect(result.plan.characters[0].data.identity.profileImage).toBeUndefined();
-    expect(result.plan.characters[0].data.advantages).toEqual(fixtureCharacter.advantages);
+    if (!result.ok)
+      throw new Error("expected no-image export to be importable");
+    expect(
+      result.plan.characters[0].data.identity.profileImage,
+    ).toBeUndefined();
+    expect(result.plan.characters[0].data.advantages).toEqual(
+      fixtureCharacter.advantages,
+    );
   });
 });

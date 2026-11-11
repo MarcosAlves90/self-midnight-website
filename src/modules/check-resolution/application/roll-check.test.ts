@@ -51,15 +51,21 @@ describe("rollCheck", () => {
       second: { label: "Percepção", kind: "pericia", modifiers: [] },
     };
 
-    expect(
-      resolveOpposedCheck(opposed, () => 10).winner,
-    ).toBe("first");
+    expect(resolveOpposedCheck(opposed, () => 10).winner).toBe("first");
   });
 
   it("exposes routine opposed checks from the public module boundary", () => {
     const routine: RoutineOpposedCheckRequest = {
-      active: { label: "Furtividade", kind: "pericia", modifiers: [{ label: "Furtividade", value: 5 }] },
-      routine: { label: "Percepção", kind: "pericia", modifiers: [{ label: "Percepção", value: 4 }] },
+      active: {
+        label: "Furtividade",
+        kind: "pericia",
+        modifiers: [{ label: "Furtividade", value: 5 }],
+      },
+      routine: {
+        label: "Percepção",
+        kind: "pericia",
+        modifiers: [{ label: "Percepção", value: 4 }],
+      },
     };
 
     expect(resolveRoutineOpposedCheck(routine, () => 10).routine.total).toBe(

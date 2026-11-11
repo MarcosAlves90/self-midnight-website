@@ -40,9 +40,7 @@ function validateRequest(request: ExtraEffortSavingThrowRequest): void {
   if (request.extraEffort.checkKind !== "salvamento") {
     throw new Error("extra-effort saving throw bonus kind must be salvamento");
   }
-  if (
-    request.extraEffort.participantId !== request.savingThrow.targetId
-  ) {
+  if (request.extraEffort.participantId !== request.savingThrow.targetId) {
     throw new Error("extra-effort saving throw participant must match target");
   }
 }

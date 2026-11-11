@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
-import {
-  hasEncounterParticipant,
-} from "@/modules/encounter-state";
-import {
-  getDamageResistancePenalty,
-} from "@/modules/encounter-session-state";
+import { hasEncounterParticipant } from "@/modules/encounter-state";
+import { getDamageResistancePenalty } from "@/modules/encounter-session-state";
 import {
   getNaturalDamageRecoveryStep,
   recoverNaturalDamage,
@@ -57,7 +53,9 @@ function requiredText(value: unknown, message: string): string {
   return value.trim();
 }
 
-function parseInput(value: unknown): ExecuteEncounterNaturalDamageRecoveryInput {
+function parseInput(
+  value: unknown,
+): ExecuteEncounterNaturalDamageRecoveryInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Entrada de recuperação natural de Dano inválida");
   }
@@ -67,7 +65,9 @@ function parseInput(value: unknown): ExecuteEncounterNaturalDamageRecoveryInput 
       (field) => field !== "targetId" && field !== "idempotencyKey",
     )
   ) {
-    throw new Error("A recuperação natural de Dano contém campos não permitidos");
+    throw new Error(
+      "A recuperação natural de Dano contém campos não permitidos",
+    );
   }
 
   const targetId = requiredText(
@@ -136,9 +136,7 @@ function getNaturalDamageRecoveryTargets(
         label: participant.label,
         step: getNaturalDamageRecoveryStep(current.session, participantId),
         damage: sessionParticipant.damage,
-        damageResistancePenalty: getDamageResistancePenalty(
-          sessionParticipant,
-        ),
+        damageResistancePenalty: getDamageResistancePenalty(sessionParticipant),
         conditions: sessionParticipant.conditions.map(
           (condition) => condition.label,
         ),
@@ -167,7 +165,9 @@ function getRecoverySummary(
     step,
     damage: sessionParticipant.damage,
     damageResistancePenalty: getDamageResistancePenalty(sessionParticipant),
-    conditions: sessionParticipant.conditions.map((condition) => condition.label),
+    conditions: sessionParticipant.conditions.map(
+      (condition) => condition.label,
+    ),
   };
 }
 
@@ -178,7 +178,10 @@ function assertRecoverableTarget(
   const participant = current.state.participants[targetId];
   const sessionParticipant = current.session.participants[targetId];
   if (!participant || !hasEncounterParticipant(current.state, targetId)) {
-    throw new NaturalDamageRecoveryHttpError(400, "Alvo de recuperação inválido");
+    throw new NaturalDamageRecoveryHttpError(
+      400,
+      "Alvo de recuperação inválido",
+    );
   }
   if (!participant.characterId) {
     throw new NaturalDamageRecoveryHttpError(
@@ -277,7 +280,10 @@ export async function POST(
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists) {
-        throw new NaturalDamageRecoveryHttpError(404, "Encontro não encontrado");
+        throw new NaturalDamageRecoveryHttpError(
+          404,
+          "Encontro não encontrado",
+        );
       }
       const current = mapStoredEncounter(
         snapshot.id,
@@ -286,9 +292,7 @@ export async function POST(
       assertAdministratorContext(current, user);
 
       const ledger = current.naturalDamageRecoveryLedger ?? {};
-      if (
-        Object.prototype.hasOwnProperty.call(ledger, input.idempotencyKey)
-      ) {
+      if (Object.prototype.hasOwnProperty.call(ledger, input.idempotencyKey)) {
         const previous = ledger[input.idempotencyKey];
         if (!previous) {
           throw new NaturalDamageRecoveryHttpError(

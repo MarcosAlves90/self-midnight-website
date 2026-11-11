@@ -49,10 +49,18 @@ vi.mock("react", async (importOriginal) => {
 
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ children }: { children: ReactNode }) => <>{children}</>,
-  DialogContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
-  DialogFooter: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DialogContent: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  DialogDescription: ({ children }: { children: ReactNode }) => (
+    <p>{children}</p>
+  ),
+  DialogFooter: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  DialogHeader: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
   DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
 }));
 
@@ -150,7 +158,10 @@ describe("CharacterExchangeDialog interactions", () => {
 
     tree = renderDialog(onImport);
     expect(
-      findElement(tree, (element) => element.props["data-import-ready"] === "true"),
+      findElement(
+        tree,
+        (element) => element.props["data-import-ready"] === "true",
+      ),
     ).toBeDefined();
 
     resolveOldFile("{ invalid json");
@@ -158,7 +169,10 @@ describe("CharacterExchangeDialog interactions", () => {
 
     tree = renderDialog(onImport);
     expect(
-      findElement(tree, (element) => element.props["data-import-ready"] === "true"),
+      findElement(
+        tree,
+        (element) => element.props["data-import-ready"] === "true",
+      ),
     ).toBeDefined();
 
     const importButton = findImportButton(tree);
@@ -195,7 +209,10 @@ describe("CharacterExchangeDialog interactions", () => {
 
     tree = renderDialog();
     expect(
-      findElement(tree, (element) => element.props["data-import-ready"] === "true"),
+      findElement(
+        tree,
+        (element) => element.props["data-import-ready"] === "true",
+      ),
     ).toBeDefined();
     expect(textContent(tree)).not.toContain("Não foi possível ler o arquivo");
   });
@@ -218,26 +235,36 @@ describe("CharacterExchangeDialog interactions", () => {
     });
     tree = renderDialog(onImport);
     expect(
-      findElement(tree, (element) => element.props["data-import-ready"] === "true"),
+      findElement(
+        tree,
+        (element) => element.props["data-import-ready"] === "true",
+      ),
     ).toBeDefined();
 
     tree.props.onOpenChange(false);
     tree = renderDialog(onImport);
     expect(
-      findElement(tree, (element) => element.props["data-import-ready"] === "true"),
+      findElement(
+        tree,
+        (element) => element.props["data-import-ready"] === "true",
+      ),
     ).toBeUndefined();
   });
 
   it("shows the asynchronous import result after persistence resolves", async () => {
     resetHooks();
-    let resolveImport!: (result: { characterIds: string[]; folderIds: Record<string, string> }) => void;
+    let resolveImport!: (result: {
+      characterIds: string[];
+      folderIds: Record<string, string>;
+    }) => void;
     const onImport = vi.fn(
       () =>
-        new Promise<{ characterIds: string[]; folderIds: Record<string, string> }>(
-          (resolve) => {
-            resolveImport = resolve;
-          },
-        ),
+        new Promise<{
+          characterIds: string[];
+          folderIds: Record<string, string>;
+        }>((resolve) => {
+          resolveImport = resolve;
+        }),
     );
     let tree = renderDialog(onImport);
     findTextarea(tree)!.props.onChange({
@@ -249,7 +276,10 @@ describe("CharacterExchangeDialog interactions", () => {
     tree = renderDialog(onImport);
     expect(findImportButton(tree)?.props.disabled).toBe(true);
 
-    resolveImport({ characterIds: ["created-1"], folderIds: { root: "folder-1" } });
+    resolveImport({
+      characterIds: ["created-1"],
+      folderIds: { root: "folder-1" },
+    });
     await pendingImport;
     tree = renderDialog(onImport);
     expect(textContent(tree)).toContain("Importação concluída: 1 ficha(s)");

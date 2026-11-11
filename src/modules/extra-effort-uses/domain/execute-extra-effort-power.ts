@@ -8,10 +8,7 @@ import {
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
-import type {
-  ExtraEffortPowerRequest,
-  ExtraEffortPowerResult,
-} from "./types";
+import type { ExtraEffortPowerRequest, ExtraEffortPowerResult } from "./types";
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {

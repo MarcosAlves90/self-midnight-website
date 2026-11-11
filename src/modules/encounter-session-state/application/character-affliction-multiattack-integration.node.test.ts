@@ -27,12 +27,20 @@ test("character Multiattack Affliction delegates ordered checks and outcomes to 
 test("repository, route, and UI expose only explicit multi-target selection", async () => {
   const repository = await source("services/repository/encounter-repo.ts");
   const local = await source("services/repository/local-encounter-repo.ts");
-  const firebase = await source("services/repository/firebase-encounter-repo.ts");
+  const firebase = await source(
+    "services/repository/firebase-encounter-repo.ts",
+  );
   const lazy = await source("services/repository/lazy-encounter-repo.ts");
-  const route = await source("app/api/encounters/[encounterId]/affliction/route.ts");
+  const route = await source(
+    "app/api/encounters/[encounterId]/affliction/route.ts",
+  );
   const page = await source("components/pages/encounter/encounter-page.tsx");
-  const live = await source("components/pages/encounter/encounter-live-console.tsx");
-  const action = await source("components/pages/encounter/encounter-affliction-action.tsx");
+  const live = await source(
+    "components/pages/encounter/encounter-live-console.tsx",
+  );
+  const action = await source(
+    "components/pages/encounter/encounter-affliction-action.tsx",
+  );
 
   assert.match(repository, /ExecuteEncounterAfflictionMultiattackInput/);
   assert.match(repository, /multiattacks/);

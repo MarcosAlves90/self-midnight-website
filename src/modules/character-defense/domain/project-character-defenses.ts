@@ -85,7 +85,9 @@ export function getWeakenDefenseTargetInvestment(
   const defenses = targetCharacter.defenses;
   if (
     defenses !== undefined &&
-    (typeof defenses !== "object" || defenses === null || Array.isArray(defenses))
+    (typeof defenses !== "object" ||
+      defenses === null ||
+      Array.isArray(defenses))
   ) {
     throw new Error("Weaken defense investment object is invalid");
   }

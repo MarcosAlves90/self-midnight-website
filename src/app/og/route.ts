@@ -1,7 +1,4 @@
-import {
-  buildOgImage,
-  getOgTextFromSearchParams,
-} from "./og-image";
+import { buildOgImage, getOgTextFromSearchParams } from "./og-image";
 
 export const runtime = "edge";
 

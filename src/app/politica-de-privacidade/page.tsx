@@ -206,7 +206,9 @@ export default function PrivacyPolicyPage() {
                 href="/"
                 className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs md:text-sm text-white/70 hover:text-white hover:border-white/30 transition-all font-[family-name:var(--font-futura-pro-book)] group"
               >
-                <span className="transition-transform group-hover:-translate-x-1">←</span>
+                <span className="transition-transform group-hover:-translate-x-1">
+                  ←
+                </span>
                 Voltar para a página inicial
               </Link>
               <p className="text-white/60 text-xs md:text-sm tracking-[0.3em] uppercase font-[family-name:var(--font-futura-pro-book)]">
@@ -223,8 +225,8 @@ export default function PrivacyPolicyPage() {
                 </GlitchText>
               </h1>
               <p className="text-white/70 text-base md:text-lg font-[family-name:var(--font-futura-pro-book)] leading-relaxed max-w-2xl">
-                Nossa arquitetura de segurança foi projetada para garantir que sua 
-                identidade e seus dados permaneçam sob seu controle total, 
+                Nossa arquitetura de segurança foi projetada para garantir que
+                sua identidade e seus dados permaneçam sob seu controle total,
                 utilizando padrões rigorosos de governança de dados.
               </p>
               <div className="flex flex-wrap gap-4 text-xs md:text-sm text-white/50 font-[family-name:var(--font-futura-pro-book)]">
@@ -265,7 +267,9 @@ export default function PrivacyPolicyPage() {
                   href={`#${section.id}`}
                   className="flex items-center gap-2 rounded-lg border border-white/5 px-4 py-3 text-white/60 hover:text-blue-400 hover:border-blue-400/30 hover:bg-blue-400/5 transition-all"
                 >
-                  <span className="text-[10px] opacity-50">0{sections.indexOf(section) + 1}</span>
+                  <span className="text-[10px] opacity-50">
+                    0{sections.indexOf(section) + 1}
+                  </span>
                   {section.title}
                 </a>
               ))}
@@ -285,9 +289,10 @@ export default function PrivacyPolicyPage() {
               Compromisso com a Atualização
             </h2>
             <p className="text-white/70 text-sm md:text-base font-[family-name:var(--font-futura-pro-book)] mt-4 leading-relaxed max-w-2xl mx-auto">
-              Reservamos o direito de atualizar este protocolo para refletir mudanças 
-              regulatórias ou novas camadas de segurança implementadas. Notificações 
-              serão enviadas para alterações que impactem o tratamento de dados sensíveis.
+              Reservamos o direito de atualizar este protocolo para refletir
+              mudanças regulatórias ou novas camadas de segurança implementadas.
+              Notificações serão enviadas para alterações que impactem o
+              tratamento de dados sensíveis.
             </p>
           </div>
         </div>

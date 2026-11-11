@@ -44,8 +44,7 @@ const UNSUPPORTED_AFFLICTION_MODIFIER_IDS = [
   "sonifero",
 ] as const;
 
-export interface TeamAttackAfflictionMemberRequest
-  extends TeamAttackMemberRequest {
+export interface TeamAttackAfflictionMemberRequest extends TeamAttackMemberRequest {
   power: Power;
 }
 
@@ -105,7 +104,9 @@ function getSupportedAfflictionProfile(
     throw new Error("selected power effect is not Affliction");
   }
   if (profile.action !== "padrao") {
-    throw new Error("Team Attack Affliction action is not supported by this flow");
+    throw new Error(
+      "Team Attack Affliction action is not supported by this flow",
+    );
   }
   if (profile.duration !== "instantaneo") {
     throw new Error(
@@ -113,7 +114,9 @@ function getSupportedAfflictionProfile(
     );
   }
   if (profile.range !== "perto" && profile.range !== "distancia") {
-    throw new Error("Team Attack Affliction range is not supported by this flow");
+    throw new Error(
+      "Team Attack Affliction range is not supported by this flow",
+    );
   }
   const unsupportedModifier = UNSUPPORTED_AFFLICTION_MODIFIER_IDS.find(
     (modifierId) => modifierAppliesToEffect(power, effectId, modifierId),
@@ -151,17 +154,26 @@ function getAfflictionConditionSignature(
 
 function validateTargetCharacter(targetCharacter: CharacterDocument): void {
   if (typeof targetCharacter !== "object" || targetCharacter === null) {
-    throw new Error("Team Attack Affliction target character must be an object");
+    throw new Error(
+      "Team Attack Affliction target character must be an object",
+    );
   }
 }
 
 function validateRequest(request: TeamAttackAfflictionExecutionRequest): void {
   if (typeof request !== "object" || request === null) {
-    throw new Error("Team Attack Affliction execution request must be an object");
+    throw new Error(
+      "Team Attack Affliction execution request must be an object",
+    );
   }
   assertOwnProperties(
     request,
-    ["teamAttack", "actionType", "conditionInstanceIdPrefix", "targetCharacter"],
+    [
+      "teamAttack",
+      "actionType",
+      "conditionInstanceIdPrefix",
+      "targetCharacter",
+    ],
     "Team Attack Affliction execution request fields must be own properties",
   );
   if (request.actionType !== "standard") {
@@ -219,7 +231,9 @@ function validateRequest(request: TeamAttackAfflictionExecutionRequest): void {
     }
     if (sharedSave === undefined) sharedSave = save;
     if (save !== sharedSave) {
-      throw new Error("Team Attack Affliction members must share the resistance");
+      throw new Error(
+        "Team Attack Affliction members must share the resistance",
+      );
     }
     const conditionSignature = getAfflictionConditionSignature(
       member.power,
@@ -314,7 +328,10 @@ export function executeTeamAttackWithAffliction(
       member.request.attack.attackerId === mainMember.attack.attackerId,
   );
   const use = createAfflictionUse(mainMember);
-  const effect = getSupportedAfflictionProfile(mainMember.power, use.rule.effectId);
+  const effect = getSupportedAfflictionProfile(
+    mainMember.power,
+    use.rule.effectId,
+  );
   const { save, stages } = createAfflictionStages(
     mainMember.power,
     use.rule.effectId,
@@ -335,7 +352,8 @@ export function executeTeamAttackWithAffliction(
       effectId: use.rule.effectId,
       effect,
       request: use,
-      criticalHit: mainResolution?.attack?.check.naturalResult === "attack-threat",
+      criticalHit:
+        mainResolution?.attack?.check.naturalResult === "attack-threat",
       effectRank: mainMember.effectRank,
     },
     request: afflictionRequest,

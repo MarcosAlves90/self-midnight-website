@@ -124,7 +124,8 @@ export function EncounterNullifyAreaAction({
   const standardActions =
     actorParticipantId === null
       ? 0
-      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
+      : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
+        0);
   const canNullifyArea =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
   const actorPosition =

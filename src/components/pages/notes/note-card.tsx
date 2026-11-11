@@ -57,7 +57,10 @@ export function NoteCard({ note, onClick, onDelete }: NoteCardProps) {
   };
 
   const handleMenuAction = (action: () => void) => {
-    return (e: { preventDefault?: () => void; stopPropagation: () => void }) => {
+    return (e: {
+      preventDefault?: () => void;
+      stopPropagation: () => void;
+    }) => {
       stopCardNavigation(e);
       action();
     };
@@ -82,7 +85,7 @@ export function NoteCard({ note, onClick, onDelete }: NoteCardProps) {
         "mobile-deferred-card group relative rounded-xl border bg-card/50 backdrop-blur-sm p-5",
         "hover:border-primary/50 hover:shadow-[0_0_30px_rgba(var(--primary),0.15)]",
         "transition-all duration-500 ease-out",
-        "flex flex-col gap-4 cursor-pointer overflow-hidden min-h-[140px] sm:min-h-[160px]"
+        "flex flex-col gap-4 cursor-pointer overflow-hidden min-h-[140px] sm:min-h-[160px]",
       )}
     >
       {/* Decorative background icon */}
@@ -104,7 +107,11 @@ export function NoteCard({ note, onClick, onDelete }: NoteCardProps) {
                   {noteTitle}
                 </h3>
               </TooltipTrigger>
-              <TooltipContent side="top" align="start" className="max-w-[280px] break-words">
+              <TooltipContent
+                side="top"
+                align="start"
+                className="max-w-[280px] break-words"
+              >
                 {noteTitle}
               </TooltipContent>
             </Tooltip>

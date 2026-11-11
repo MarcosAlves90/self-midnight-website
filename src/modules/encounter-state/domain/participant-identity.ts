@@ -11,7 +11,9 @@ export function createCharacterEncounterParticipantId(
   const normalizedUserId = userId.trim();
   const normalizedCharacterId = characterId.trim();
   if (!normalizedUserId || !normalizedCharacterId) {
-    throw new Error("encounter participant identity requires user and character");
+    throw new Error(
+      "encounter participant identity requires user and character",
+    );
   }
   return `character:${encodeURIComponent(normalizedUserId)}:${encodeURIComponent(normalizedCharacterId)}`;
 }
@@ -59,5 +61,8 @@ export function hasEncounterParticipant(
   state: Pick<EncounterState, "participants">,
   participantId: string,
 ): boolean {
-  return Object.prototype.hasOwnProperty.call(state.participants, participantId);
+  return Object.prototype.hasOwnProperty.call(
+    state.participants,
+    participantId,
+  );
 }

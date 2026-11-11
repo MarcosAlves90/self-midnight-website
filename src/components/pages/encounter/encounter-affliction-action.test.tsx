@@ -66,7 +66,9 @@ describe("EncounterAfflictionAction", () => {
     expect(source).toContain('mode: "split"');
     expect(source).toContain("powerAttackPenalty: selectedPowerAttackPenalty");
     expect(source).toContain("lastSummary.powerAttackPenalty !== undefined");
-    expect(source).toContain("lastSummary.effectiveAfflictionRank !== undefined");
+    expect(source).toContain(
+      "lastSummary.effectiveAfflictionRank !== undefined",
+    );
     expect(source).toContain(
       "Math.min(split.maxTargets, effectiveAfflictionRank)",
     );

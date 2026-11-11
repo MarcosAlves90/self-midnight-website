@@ -100,4 +100,3 @@ export const CaracteristicaOptions: FC<CaracteristicaOptionsProps> = ({
     </div>
   );
 };
-

@@ -102,11 +102,21 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
       "targetRanks",
       "powerAttackPenalty",
     ]);
-    const requiredFields = ["mode", "powerId", "effectId", "targetIds", "targetRanks"];
+    const requiredFields = [
+      "mode",
+      "powerId",
+      "effectId",
+      "targetIds",
+      "targetRanks",
+    ];
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
       throw new Error("O Enfraquecer Dividido contém campos não permitidos");
     }
-    if (requiredFields.some((field) => !Object.prototype.hasOwnProperty.call(input, field))) {
+    if (
+      requiredFields.some(
+        (field) => !Object.prototype.hasOwnProperty.call(input, field),
+      )
+    ) {
       throw new Error(
         "O Enfraquecer Dividido exige modo, poder, efeito, alvos e graduações",
       );
@@ -117,7 +127,9 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
         (input.powerAttackPenalty as number) < 0 ||
         (input.powerAttackPenalty as number) > 5)
     ) {
-      throw new Error("A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5");
+      throw new Error(
+        "A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5",
+      );
     }
     if (!Array.isArray(input.targetIds) || input.targetIds.length < 2) {
       throw new Error("O Enfraquecer Dividido exige pelo menos dois alvos");
@@ -172,7 +184,11 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
       throw new Error("O Enfraquecer Multiataque contém campos não permitidos");
     }
-    if (requiredFields.some((field) => !Object.prototype.hasOwnProperty.call(input, field))) {
+    if (
+      requiredFields.some(
+        (field) => !Object.prototype.hasOwnProperty.call(input, field),
+      )
+    ) {
       throw new Error(
         "O Enfraquecer Multiataque exige modo, poder, efeito e alvos",
       );
@@ -183,7 +199,9 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
         (input.powerAttackPenalty as number) < 0 ||
         (input.powerAttackPenalty as number) > 5)
     ) {
-      throw new Error("A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5");
+      throw new Error(
+        "A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5",
+      );
     }
     if (!Array.isArray(input.targetIds) || input.targetIds.length < 2) {
       throw new Error("O Enfraquecer Multiataque exige pelo menos dois alvos");
@@ -214,23 +232,35 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
     };
     return multiattackInput;
   }
-  const allowedFields = new Set(["powerId", "effectId", "targetId", "powerAttackPenalty"]);
+  const allowedFields = new Set([
+    "powerId",
+    "effectId",
+    "targetId",
+    "powerAttackPenalty",
+  ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Enfraquecer contém campos não permitidos");
   }
   if (Object.keys(input).length !== 3 && Object.keys(input).length !== 4) {
     throw new Error("O ataque de Enfraquecer exige poder, efeito e alvo");
   }
-  if (input.powerAttackPenalty !== undefined &&
-      (!Number.isInteger(input.powerAttackPenalty) || (input.powerAttackPenalty as number) < 0 ||
-       (input.powerAttackPenalty as number) > 5)) {
-    throw new Error("A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5");
+  if (
+    input.powerAttackPenalty !== undefined &&
+    (!Number.isInteger(input.powerAttackPenalty) ||
+      (input.powerAttackPenalty as number) < 0 ||
+      (input.powerAttackPenalty as number) > 5)
+  ) {
+    throw new Error(
+      "A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5",
+    );
   }
   return {
     powerId: requiredText(input.powerId, "O poder do ataque é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito do ataque é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
-    ...(input.powerAttackPenalty === undefined ? {} : { powerAttackPenalty: input.powerAttackPenalty as number }),
+    ...(input.powerAttackPenalty === undefined
+      ? {}
+      : { powerAttackPenalty: input.powerAttackPenalty as number }),
   };
 }
 
@@ -247,10 +277,7 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  const actorId = getActiveEncounterParticipantIdForUser(
-    current.state,
-    userId,
-  );
+  const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterWeakenHttpError(
       403,
@@ -296,7 +323,9 @@ function cachedSequenceRoller(values: number[], maximumRolls: number) {
   let index = 0;
   return () => {
     if (index >= maximumRolls) {
-      throw new Error("A resolução consumiu mais rolagens do que o fluxo suporta");
+      throw new Error(
+        "A resolução consumiu mais rolagens do que o fluxo suporta",
+      );
     }
     const value = values[index] ?? randomD20();
     values[index] = value;
@@ -383,8 +412,11 @@ export async function GET(
       multiattacks: listCharacterWeakenMultiattackOptions(character),
       splits: listCharacterWeakenSplitOptions(character),
       targets: getTargetOptions(current, actorId),
-      maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages) ? 5 : 2,
-      activePowerAttackPenalty: current.state.participants[actorId]?.powerAttackManeuver?.penalty,
+      maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
+        ? 5
+        : 2,
+      activePowerAttackPenalty:
+        current.state.participants[actorId]?.powerAttackManeuver?.penalty,
     };
     return NextResponse.json({ options });
   } catch (cause) {
@@ -449,7 +481,10 @@ export async function POST(
         user.uid,
       );
       if (!actorId)
-        throw new EncounterWeakenHttpError(403, "Participante fora do encontro");
+        throw new EncounterWeakenHttpError(
+          403,
+          "Participante fora do encontro",
+        );
       const actor = current.state.participants[actorId];
       const targetIds =
         input.mode === "multiattack" || input.mode === "split"
@@ -523,7 +558,7 @@ export async function POST(
       for (const [index, targetCharacter] of targetCharacters.entries()) {
         const target = targetParticipants[index];
         if (
-              targetCharacter.id !== target.characterId ||
+          targetCharacter.id !== target.characterId ||
           targetCharacter.userId !== getEncounterParticipantUserId(target)
         ) {
           throw new EncounterWeakenHttpError(
@@ -533,9 +568,10 @@ export async function POST(
         }
       }
 
-      const rollD20 = input.mode === "multiattack" || input.mode === "split"
-        ? cachedSequenceRoller(checkRolls, targetIds.length * 2)
-        : cachedDirectRoller(checkRolls);
+      const rollD20 =
+        input.mode === "multiattack" || input.mode === "split"
+          ? cachedSequenceRoller(checkRolls, targetIds.length * 2)
+          : cachedDirectRoller(checkRolls);
       let result;
       try {
         if (input.mode === "multiattack") {

@@ -23,7 +23,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -94,7 +96,9 @@ export function validateSavingThrowConsequenceRules(
       );
     }
     if (failureDegrees.has(rule.failureDegree)) {
-      throw new Error("saving throw consequence failure degrees must be unique");
+      throw new Error(
+        "saving throw consequence failure degrees must be unique",
+      );
     }
     failureDegrees.add(rule.failureDegree);
     if (!Array.isArray(rule.consequences) || rule.consequences.length === 0) {

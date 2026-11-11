@@ -4,7 +4,7 @@ Web RPG system for **The Mental World** campaigns, focused on character manageme
 
 ## Overview
 
-The project offers a digital hub for campaigns in the *MidNight Blue* universe, including access pages (login/signup), dashboard, and game modules (character sheets, status, gallery, shop, and notes). Data persistence is handled via Firestore, with image uploads stored in Cloudinary.
+The project offers a digital hub for campaigns in the _MidNight Blue_ universe, including access pages (login/signup), dashboard, and game modules (character sheets, status, gallery, shop, and notes). Data persistence is handled via Firestore, with image uploads stored in Cloudinary.
 
 ## Key Features
 

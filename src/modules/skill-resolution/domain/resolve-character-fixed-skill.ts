@@ -57,9 +57,8 @@ function resolveCharacterFixedSkillCheckOutcome(
   resolveFixedSkillCheck: CharacterFixedSkillResolver,
 ): CharacterFixedSkillCheckOutcome {
   const skillRequest = buildCharacterSkillCheckRequest(request);
-  const automaticFailure = getCharacterSkillCheckAutomaticFailureDetails(
-    request,
-  );
+  const automaticFailure =
+    getCharacterSkillCheckAutomaticFailureDetails(request);
 
   if (automaticFailure !== undefined) {
     return {

@@ -232,7 +232,9 @@ describe("character Team Attack with Affliction", () => {
     });
     expect(result.encounter.actionsByParticipant["actor-1"].standard).toBe(0);
     expect(result.encounter.actionsByParticipant["support-1"].standard).toBe(0);
-    expect(result.encounter.afflictionRecoverySchedule?.pending).toHaveLength(1);
+    expect(result.encounter.afflictionRecoverySchedule?.pending).toHaveLength(
+      1,
+    );
     expect(actor).toEqual(before.actor);
     expect(support).toEqual(before.support);
     expect(target).toEqual(before.target);

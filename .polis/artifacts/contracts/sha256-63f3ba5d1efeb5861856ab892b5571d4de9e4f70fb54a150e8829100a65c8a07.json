@@ -1,0 +1,163 @@
+{
+  "schema_version": 6,
+  "kind": "defect",
+  "commit": {
+    "message": "fix: cancel editable drafts without saving stale values"
+  },
+  "scope": {
+    "allowed_paths": [
+      "src/hooks/use-editable-value.ts",
+      "src/contexts/character-sheet-precision.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/contexts/character-sheet-precision.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Make Escape cancel an active numeric draft without committing stale input, restoring the latest accepted external snapshot when one arrived during the draft.",
+    "requirements": [
+      {
+        "id": "REQ-ESCAPE-CANCEL",
+        "statement": "Escape cancels the active edit, restores the latest accepted external snapshot received during that draft (or the last accepted local value when no snapshot arrived), and prevents the blur caused by Escape from emitting onChange or scheduling autosave."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-ESCAPE-DEFERRED-SNAPSHOT",
+        "statement": "A component-level regression focuses FOR at 0, enters valid draft 5, accepts server FOR=7 while the draft remains active, dispatches Escape and the resulting real blur, then verifies the input and provider both show 7 and neither autosave nor immediate save ran.",
+        "requirements": [
+          "REQ-ESCAPE-CANCEL"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ESCAPE-NO-COMMIT",
+        "statement": "Cancelling with Escape never emits the draft value or triggers a local save, including through the blur event caused by losing focus."
+      },
+      {
+        "id": "INV-ESCAPE-LATEST-ACCEPTED",
+        "statement": "If a server snapshot arrived during the active draft, Escape displays and retains that latest accepted value rather than any stale local value or draft."
+      },
+      {
+        "id": "INV-ENTER-PRESERVED",
+        "statement": "Enter and ordinary blur keep their existing commit and validation behavior."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-ESCAPE-STALE-SAVE",
+        "statement": "Escape followed by blur must not emit a stale numeric candidate or overwrite a newer accepted server value."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-ESCAPE-DRAFT",
+        "statement": "The numeric editor has an accepted value, an active draft, an optional deferred external snapshot, and an Escape key event that blurs the focused input."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-ESCAPE-STATE",
+        "statement": "After cancellation, the displayed input and provider state represent the latest accepted value and no onChange/autosave is emitted for the cancelled draft."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-ESCAPE-STALE-COMMIT",
+        "statement": "If Escape cancellation would otherwise commit the draft or a stale value through blur, it must instead consume the deferred accepted snapshot and return without saving."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "5c646ff258eb7ee97ae12487a70d7a88d03e64db",
+    "base_tree": "4e2fd8066e235bb70dd2129d9a99d91795b1add9",
+    "policy_sha256": "174b033c3091bb8f9a741d3158bb57acd05169119b30d204f3584dea8f06e039",
+    "specification_sha256": "cbfd40d863708b40c9061ffa43c6fb446294f0465b8d723fdccdc45bb3ffa211"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const { spawnSync } = require('node:child_process'); const install = spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--prefer-offline'], { stdio: 'inherit' }); if (install.status !== 0) process.exit(install.status ?? 1); const test = spawnSync('./node_modules/.bin/vitest', ['run', 'src/contexts/character-sheet-precision.test.tsx', '-t', 'Escape cancels a valid draft and restores the latest accepted server snapshot without saving'], { stdio: 'inherit' }); process.exit(test.status ?? 1);"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "node",
+      "-e",
+      "const { spawnSync } = require('node:child_process'); const install = spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--prefer-offline'], { stdio: 'inherit' }); if (install.status !== 0) process.exit(install.status ?? 1); const test = spawnSync('./node_modules/.bin/vitest', ['run', 'src/contexts/character-sheet-precision.test.tsx', 'src/hooks/use-editable-value.integration.test.ts'], { stdio: 'inherit' }); process.exit(test.status ?? 1);"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const { spawnSync } = require('node:child_process'); const install = spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--prefer-offline'], { stdio: 'inherit' }); if (install.status !== 0) process.exit(install.status ?? 1); const test = spawnSync('./node_modules/.bin/vitest', ['run', 'src/contexts/character-sheet-precision.test.tsx', '-t', 'Escape cancels a valid draft and restores the latest accepted server snapshot without saving'], { stdio: 'inherit' }); process.exit(test.status ?? 1);"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "Escape cancels a valid draft and restores the latest accepted server snapshot without saving",
+      "Escape should restore the latest accepted server value"
+    ]
+  }
+}

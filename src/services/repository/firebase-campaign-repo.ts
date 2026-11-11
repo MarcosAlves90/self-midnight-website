@@ -48,9 +48,15 @@ function campaignFrom(value: unknown): Campaign {
         ...(invitation as unknown as Campaign["invitations"][number]),
         createdAt: date(invitation.createdAt),
         expiresAt: date(invitation.expiresAt),
-        ...(invitation.revokedAt ? { revokedAt: date(invitation.revokedAt) } : {}),
-        ...(invitation.acceptedAt ? { acceptedAt: date(invitation.acceptedAt) } : {}),
-        ...(invitation.declinedAt ? { declinedAt: date(invitation.declinedAt) } : {}),
+        ...(invitation.revokedAt
+          ? { revokedAt: date(invitation.revokedAt) }
+          : {}),
+        ...(invitation.acceptedAt
+          ? { acceptedAt: date(invitation.acceptedAt) }
+          : {}),
+        ...(invitation.declinedAt
+          ? { declinedAt: date(invitation.declinedAt) }
+          : {}),
       };
     }),
     createdAt: date(raw.createdAt),
@@ -95,7 +101,9 @@ function detailFrom(value: unknown): CampaignDetail {
                   fromUserId: String(transferOffer.fromUserId),
                   fromCharacterId: String(transferOffer.fromCharacterId),
                   recipientUserId: String(transferOffer.recipientUserId),
-                  recipientCharacterId: String(transferOffer.recipientCharacterId),
+                  recipientCharacterId: String(
+                    transferOffer.recipientCharacterId,
+                  ),
                   offeredAt: date(transferOffer.offeredAt),
                   expiresAt: date(transferOffer.expiresAt),
                 },
@@ -148,10 +156,7 @@ function detailFrom(value: unknown): CampaignDetail {
 export class FirebaseCampaignRepository implements CampaignRepository {
   constructor(public readonly userId: string) {}
 
-  private async request<T>(
-    path: string,
-    init?: RequestInit,
-  ): Promise<T> {
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const user = getClientAuth().currentUser;
     if (!user || user.uid !== this.userId) {
       throw new Error("Entre novamente para acessar as campanhas.");
@@ -168,8 +173,10 @@ export class FirebaseCampaignRepository implements CampaignRepository {
     const payload = (await response.json().catch(() => ({}))) as unknown;
     if (!response.ok) {
       const message =
-        typeof payload === "object" && payload !== null &&
-        "message" in payload && typeof payload.message === "string"
+        typeof payload === "object" &&
+        payload !== null &&
+        "message" in payload &&
+        typeof payload.message === "string"
           ? payload.message
           : "Não foi possível concluir a operação da campanha.";
       throw new Error(message);
@@ -178,7 +185,9 @@ export class FirebaseCampaignRepository implements CampaignRepository {
   }
 
   async listCampaigns(): Promise<Campaign[]> {
-    const result = await this.request<{ campaigns: unknown[] }>("/api/campaigns");
+    const result = await this.request<{ campaigns: unknown[] }>(
+      "/api/campaigns",
+    );
     return result.campaigns.map(campaignFrom);
   }
 
@@ -193,7 +202,11 @@ export class FirebaseCampaignRepository implements CampaignRepository {
     token: string,
   ): Promise<{ campaignId: string; campaignName: string; expiresAt: Date }> {
     const result = await this.request<{
-      invitationPreview: { campaignId: string; campaignName: string; expiresAt: unknown };
+      invitationPreview: {
+        campaignId: string;
+        campaignName: string;
+        expiresAt: unknown;
+      };
     }>(
       `/api/campaigns/${encodeURIComponent(campaignId)}?inviteToken=${encodeURIComponent(token)}`,
     );

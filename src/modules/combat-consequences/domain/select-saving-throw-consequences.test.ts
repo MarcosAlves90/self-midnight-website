@@ -26,7 +26,10 @@ function damage(amount: number): SavingThrowConsequence {
 
 const rules: readonly SavingThrowConsequenceRule[] = [
   { failureDegree: 1, consequences: [damage(1)] },
-  { failureDegree: 2, consequences: [damage(2), { kind: "fatigue", amount: 1 }] },
+  {
+    failureDegree: 2,
+    consequences: [damage(2), { kind: "fatigue", amount: 1 }],
+  },
   { failureDegree: 3, consequences: [damage(3)] },
 ];
 
@@ -42,10 +45,11 @@ describe("saving throw consequence table", () => {
   });
 
   it("selects correctly when the table is unsorted", () => {
-    const result = selectSavingThrowConsequences(
-      resolveSavingThrowFor(5),
-      [rules[2], rules[0], rules[1]],
-    );
+    const result = selectSavingThrowConsequences(resolveSavingThrowFor(5), [
+      rules[2],
+      rules[0],
+      rules[1],
+    ]);
 
     expect(result.rule?.failureDegree).toBe(3);
   });
@@ -65,11 +69,7 @@ describe("saving throw consequence table", () => {
   });
 
   it.each([
-    [
-      "empty table",
-      [],
-      "saving throw consequence rules must not be empty",
-    ],
+    ["empty table", [], "saving throw consequence rules must not be empty"],
     [
       "duplicate threshold",
       [rules[0], rules[0]],
@@ -97,9 +97,9 @@ describe("saving throw consequence table", () => {
       outcome: "resisted",
     } as never;
 
-    expect(() => selectSavingThrowConsequences(invalidResolution, rules)).toThrow(
-      "saving throw outcome and degree do not match",
-    );
+    expect(() =>
+      selectSavingThrowConsequences(invalidResolution, rules),
+    ).toThrow("saving throw outcome and degree do not match");
   });
 
   it("does not mutate the table or resolution", () => {

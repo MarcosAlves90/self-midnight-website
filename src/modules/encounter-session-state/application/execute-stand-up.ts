@@ -36,7 +36,9 @@ export interface ExecuteStandUpResult {
   check?: StandUpCheckSummary;
 }
 
-function summarizeCheck(outcome: CharacterSkillCheckOutcome): StandUpCheckSummary {
+function summarizeCheck(
+  outcome: CharacterSkillCheckOutcome,
+): StandUpCheckSummary {
   if (outcome.kind === "automatic-failure") {
     return {
       outcome: "failure",
@@ -138,7 +140,9 @@ export function executeStandUp(
       throw new Error("participant has no trained Acrobatics stand-up profile");
     }
     const acrobatics = INITIAL_SKILLS.find((skill) => skill.id === "ACRO");
-    const agility = INITIAL_ATTRIBUTES.find((attribute) => attribute.id === "AGI");
+    const agility = INITIAL_ATTRIBUTES.find(
+      (attribute) => attribute.id === "AGI",
+    );
     if (acrobatics === undefined || agility === undefined) {
       throw new Error("the character catalog must contain ACRO and AGI");
     }

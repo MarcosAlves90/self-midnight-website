@@ -8,10 +8,7 @@ import type {
   CharacterAsset,
   EquipmentVehicleProfile,
 } from "@/modules/character-assets";
-import {
-  applySessionEvent,
-  createSessionState,
-} from "@/modules/session-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { executeAlternateVehicleDeployment } from "./execute-alternate-vehicle-deployment";
 
 const baseVehicleProfile: EquipmentVehicleProfile = {

@@ -1,7 +1,4 @@
-import type {
-  AdvantageCategory,
-  AdvantageDefinition,
-} from "./domain/types";
+import type { AdvantageCategory, AdvantageDefinition } from "./domain/types";
 
 type Seed = Omit<AdvantageDefinition, "costPerRank">;
 
@@ -92,8 +89,7 @@ const seeds = [
     name: "Mira Aprimorada",
     category: "combate",
     ranked: false,
-    summary:
-      "Ao mirar, dobra o bônus circunstancial normal da ação de mirar.",
+    summary: "Ao mirar, dobra o bônus circunstancial normal da ação de mirar.",
   },
   {
     id: "critico_aprimorado",
@@ -359,7 +355,8 @@ const seeds = [
     name: "Equipamento",
     category: "geral",
     ranked: true,
-    summary: "Recebe 5 pontos de equipamento por graduação, incluindo veículos e quartéis-generais.",
+    summary:
+      "Recebe 5 pontos de equipamento por graduação, incluindo veículos e quartéis-generais.",
   },
   {
     id: "esforco_extraordinario",
@@ -389,7 +386,8 @@ const seeds = [
     name: "Levantar Instantaneamente",
     category: "geral",
     ranked: false,
-    summary: "Fica de pé a partir de caído como ação livre, sem teste de Acrobacia.",
+    summary:
+      "Fica de pé a partir de caído como ação livre, sem teste de Acrobacia.",
   },
   {
     id: "interpor",
@@ -460,7 +458,8 @@ const seeds = [
     name: "Artífice",
     category: "pericia",
     ranked: false,
-    summary: "Usa Expertise: Magia para criar dispositivos mágicos temporários.",
+    summary:
+      "Usa Expertise: Magia para criar dispositivos mágicos temporários.",
   },
   {
     id: "atrativo",
@@ -540,7 +539,8 @@ const seeds = [
     name: "Faz-Tudo",
     category: "pericia",
     ranked: false,
-    summary: "Pode usar qualquer perícia sem treinamento, desde que tenha as ferramentas necessárias.",
+    summary:
+      "Pode usar qualquer perícia sem treinamento, desde que tenha as ferramentas necessárias.",
   },
   {
     id: "linguista",
@@ -570,14 +570,16 @@ const seeds = [
     name: "Sobressaltar",
     category: "pericia",
     ranked: false,
-    summary: "Pode usar Intimidação em vez de Enganação para fintar em combate.",
+    summary:
+      "Pode usar Intimidação em vez de Enganação para fintar em combate.",
   },
   {
     id: "provocar",
     name: "Provocar",
     category: "pericia",
     ranked: false,
-    summary: "Pode usar Enganação em vez de Intimidação para desmoralizar um oponente.",
+    summary:
+      "Pode usar Enganação em vez de Intimidação para desmoralizar um oponente.",
   },
   {
     id: "rastreamento",

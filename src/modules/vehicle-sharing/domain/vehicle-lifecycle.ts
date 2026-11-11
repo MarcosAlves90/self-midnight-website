@@ -30,7 +30,9 @@ function assertMemberCharacter(
 
 function assertOwner(record: CampaignVehicleRecord, actorUserId: string): void {
   if (record.owner.userId !== actorUserId) {
-    throw new Error("Somente o proprietário pode oferecer ou emprestar o veículo.");
+    throw new Error(
+      "Somente o proprietário pode oferecer ou emprestar o veículo.",
+    );
   }
 }
 
@@ -40,20 +42,23 @@ function assertAdministratorOrCustodian(
   actorUserId: string,
 ): void {
   const isCustodian =
-    record.custody.kind === "member" &&
-    record.custody.userId === actorUserId;
+    record.custody.kind === "member" && record.custody.userId === actorUserId;
   const isAdministrator = campaign.members.some(
     (member) =>
       member.userId === actorUserId && member.role === "administrator",
   );
   if (!isCustodian && !isAdministrator) {
-    throw new Error("Somente o custodiante atual ou um administrador pode devolver o veículo.");
+    throw new Error(
+      "Somente o custodiante atual ou um administrador pode devolver o veículo.",
+    );
   }
 }
 
 function assertNoActiveLoan(record: CampaignVehicleRecord): void {
   if (record.custody.kind === "member") {
-    throw new Error("Devolva o veículo antes de iniciar outra cessão ou transferência.");
+    throw new Error(
+      "Devolva o veículo antes de iniciar outra cessão ou transferência.",
+    );
   }
 }
 
@@ -67,7 +72,9 @@ function normalizeCostShares(
   const normalized = shares.map((share) => {
     assertMemberCharacter(campaign, share.userId, share.characterId);
     if (users.has(share.userId)) {
-      throw new Error("Cada membro pode contribuir por no máximo um personagem.");
+      throw new Error(
+        "Cada membro pode contribuir por no máximo um personagem.",
+      );
     }
     users.add(share.userId);
     if (!Number.isInteger(share.equipmentPoints) || share.equipmentPoints < 0) {
@@ -77,18 +84,28 @@ function normalizeCostShares(
     return { ...share };
   });
   if (total !== expectedCost) {
-    throw new Error("A soma das contribuições deve igualar o custo de Equipment.");
+    throw new Error(
+      "A soma das contribuições deve igualar o custo de Equipment.",
+    );
   }
   return normalized;
 }
 
 export function createCampaignVehicleRecord(
-  input: CreateCampaignVehicleRecordInput & { groupAssetIds?: readonly string[] },
+  input: CreateCampaignVehicleRecordInput & {
+    groupAssetIds?: readonly string[];
+  },
 ): CampaignVehicleRecord {
   const now = input.now ?? new Date();
-  assertMemberCharacter(input.campaign, input.ownerUserId, input.ownerCharacterId);
+  assertMemberCharacter(
+    input.campaign,
+    input.ownerUserId,
+    input.ownerCharacterId,
+  );
   if (!isEquipmentVehicle(input.asset as CharacterAsset)) {
-    throw new Error("Somente veículos de Equipment podem entrar no registro da campanha.");
+    throw new Error(
+      "Somente veículos de Equipment podem entrar no registro da campanha.",
+    );
   }
   const equipmentCost = input.equipmentCost ?? input.asset.pointCost;
   if (!Number.isInteger(equipmentCost) || equipmentCost < 0) {
@@ -133,9 +150,15 @@ export function setCampaignVehicleCostShares(
 ): CampaignVehicleRecord {
   assertOwner(record, actorUserId);
   if (record.version !== expectedVersion) {
-    throw new Error("O registro do veículo mudou; atualize antes de salvar as contribuições.");
+    throw new Error(
+      "O registro do veículo mudou; atualize antes de salvar as contribuições.",
+    );
   }
-  const costShares = normalizeCostShares(shares, record.equipmentCost, campaign);
+  const costShares = normalizeCostShares(
+    shares,
+    record.equipmentCost,
+    campaign,
+  );
   return {
     ...record,
     costShares,
@@ -240,9 +263,15 @@ export function acceptVehicleTransfer(
     throw new Error("A oferta de transferência expirou.");
   }
   if (expectedVersion !== undefined && record.version !== expectedVersion) {
-    throw new Error("O veículo mudou; atualize antes de aceitar a transferência.");
+    throw new Error(
+      "O veículo mudou; atualize antes de aceitar a transferência.",
+    );
   }
-  assertMemberCharacter(campaign, offer.recipientUserId, offer.recipientCharacterId);
+  assertMemberCharacter(
+    campaign,
+    offer.recipientUserId,
+    offer.recipientCharacterId,
+  );
   const transferHistory = [
     ...record.transferHistory,
     {

@@ -25,7 +25,10 @@ export function resolveVehicleControl(
   ) {
     throw new Error("vehicle control mode is invalid");
   }
-  if (requestedMode !== undefined && !isEncounterVehicleControlMode(requestedMode)) {
+  if (
+    requestedMode !== undefined &&
+    !isEncounterVehicleControlMode(requestedMode)
+  ) {
     throw new Error("vehicle control mode is invalid");
   }
 
@@ -33,10 +36,14 @@ export function resolveVehicleControl(
   const vehiclePosition = participant.vehiclePosition;
   if (currentMode === "remote") {
     if (!hasRemoteControlVehicleFeature(participant.vehicleProfile)) {
-      throw new Error("remote vehicle control requires the Remote Control feature");
+      throw new Error(
+        "remote vehicle control requires the Remote Control feature",
+      );
     }
     if (!isValidEncounterPosition(vehiclePosition)) {
-      throw new Error("remote vehicle control requires a safe vehicle position");
+      throw new Error(
+        "remote vehicle control requires a safe vehicle position",
+      );
     }
   } else if (vehiclePosition !== undefined) {
     throw new Error("vehicle position requires remote control mode");
@@ -47,7 +54,9 @@ export function resolveVehicleControl(
     mode === "remote" &&
     !hasRemoteControlVehicleFeature(participant.vehicleProfile)
   ) {
-    throw new Error("remote vehicle control requires the Remote Control feature");
+    throw new Error(
+      "remote vehicle control requires the Remote Control feature",
+    );
   }
 
   if (mode === "attached" && currentMode === "remote") {
@@ -131,7 +140,9 @@ export function withRemoteVehiclePosition(
     throw new Error("vehicle positioning requires a vehicle profile");
   }
   if (!hasRemoteControlVehicleFeature(participant.vehicleProfile)) {
-    throw new Error("remote vehicle positioning requires the Remote Control feature");
+    throw new Error(
+      "remote vehicle positioning requires the Remote Control feature",
+    );
   }
   if (!isValidEncounterPosition(position)) {
     throw new Error("vehicle position must contain safe integer x and y");

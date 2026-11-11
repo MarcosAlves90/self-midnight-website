@@ -108,7 +108,9 @@ function normalizeRequiredString(value: string, message: string): string {
   return normalized;
 }
 
-function assertDamageMode(value: unknown): asserts value is EncounterVehicleDamageMode {
+function assertDamageMode(
+  value: unknown,
+): asserts value is EncounterVehicleDamageMode {
   if (value !== "feature-loss" && value !== "circumstance-penalty") {
     throw new Error("vehicle damage mode is invalid");
   }
@@ -184,7 +186,10 @@ function getVehicleProfile(
   if (profile === undefined || profile.kind !== "vehicle") {
     throw new Error("vehicle target requires a frozen vehicle profile");
   }
-  if (!Number.isInteger(profile.defense) || !Number.isInteger(profile.toughness)) {
+  if (
+    !Number.isInteger(profile.defense) ||
+    !Number.isInteger(profile.toughness)
+  ) {
     throw new Error("vehicle Defense and Toughness must be integer ranks");
   }
   const sessionParticipant = session.participants[targetId];
@@ -195,7 +200,9 @@ function getVehicleProfile(
     (candidate) => candidate.id === vehicleAssetId,
   );
   if (asset === undefined || asset.kind !== "equipment") {
-    throw new Error("vehicle target asset is not in the session equipment catalog");
+    throw new Error(
+      "vehicle target asset is not in the session equipment catalog",
+    );
   }
   if (asset.profile?.kind !== "vehicle") {
     throw new Error("vehicle target asset is not an Equipment vehicle");
@@ -240,7 +247,10 @@ export function listVehicleDamageTargets(
     if (participantId === actorId) return [];
     const participant = encounter.participants[participantId];
     const vehicleAssetId = participant?.vehicleAssetId;
-    if (vehicleAssetId === undefined || participant.vehicleProfile === undefined) {
+    if (
+      vehicleAssetId === undefined ||
+      participant.vehicleProfile === undefined
+    ) {
       return [];
     }
     try {
@@ -300,7 +310,9 @@ export function executeVehicleDamageAttack(
   assertDamageMode(request.damageMode);
 
   if (encounter.activeParticipantId !== actorId) {
-    throw new Error("Vehicle Damage attack actor must be the active participant");
+    throw new Error(
+      "Vehicle Damage attack actor must be the active participant",
+    );
   }
   if (actorId === targetId) {
     throw new Error("Vehicle Damage attack target must be another participant");
@@ -311,13 +323,19 @@ export function executeVehicleDamageAttack(
     actorParticipant.kind === "object" ||
     actorParticipant.characterId === undefined
   ) {
-    throw new Error("Vehicle Damage attack actor must be a character participant");
+    throw new Error(
+      "Vehicle Damage attack actor must be a character participant",
+    );
   }
   if (actorParticipant.characterId !== request.actorCharacter.id) {
-    throw new Error("Vehicle Damage attack actor sheet does not match encounter identity");
+    throw new Error(
+      "Vehicle Damage attack actor sheet does not match encounter identity",
+    );
   }
   if (!session.participants[actorId] || !session.participants[targetId]) {
-    throw new Error("Vehicle Damage attack participants must belong to the session");
+    throw new Error(
+      "Vehicle Damage attack participants must belong to the session",
+    );
   }
 
   const { profile, label } = getVehicleProfile(
@@ -374,10 +392,7 @@ export function executeVehicleDamageAttack(
   let resistance: SavingThrowResolution | null = null;
   const events: SessionEvent[] = [...attack.execution.sessionEvents];
   if (attack.execution.resolution.outcome === "hit") {
-    const lifecycle = getEquipmentLifecycleState(
-      sessionAfterAttack,
-      targetId,
-    );
+    const lifecycle = getEquipmentLifecycleState(sessionAfterAttack, targetId);
     const effectiveDamage = getEquipmentEffectiveDamage(
       lifecycle,
       targetId,
@@ -402,9 +417,7 @@ export function executeVehicleDamageAttack(
         difficulty: {
           label: "CD de Toughness do veículo",
           value:
-            damageProfile.rank +
-            15 +
-            (attack.execution.criticalHit ? 5 : 0),
+            damageProfile.rank + 15 + (attack.execution.criticalHit ? 5 : 0),
           kind: "cd",
         },
       },

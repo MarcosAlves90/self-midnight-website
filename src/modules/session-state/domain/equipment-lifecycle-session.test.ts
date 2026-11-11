@@ -78,9 +78,9 @@ describe("session equipment lifecycle", () => {
         equipment.id,
       ),
     ).toEqual({ lostFeatureCount: 1, circumstancePenalty: 0 });
-    expect(
-      getEquipmentLifecycleState(damaged.state, "hero-b").entries,
-    ).toEqual([]);
+    expect(getEquipmentLifecycleState(damaged.state, "hero-b").entries).toEqual(
+      [],
+    );
   });
 
   it("keeps raw damage, exposes jury-rigged effectiveness, and expires it at scene end", () => {
@@ -112,15 +112,13 @@ describe("session equipment lifecycle", () => {
     const ended = endSessionScene(state);
     const expired = getEquipmentLifecycleState(ended, "hero");
     expect(expired.entries[0]?.juryRigged).toMatchObject({ status: "expired" });
-    expect(
-      getEquipmentEffectiveDamage(expired, "hero", equipment.id),
-    ).toEqual({
+    expect(getEquipmentEffectiveDamage(expired, "hero", equipment.id)).toEqual({
       lostFeatureCount: 1,
       circumstancePenalty: 0,
     });
-    expect(
-      getEquipmentEffectiveCondition(expired, "hero", equipment.id),
-    ).toBe("damaged");
+    expect(getEquipmentEffectiveCondition(expired, "hero", equipment.id)).toBe(
+      "damaged",
+    );
   });
 
   it("preserves the ledger through duration transforms and journal replay", () => {

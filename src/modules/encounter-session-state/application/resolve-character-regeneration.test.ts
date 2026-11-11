@@ -32,13 +32,13 @@ function power(
 
 describe("resolveCharacterRegeneration", () => {
   it("resolves the canonical base profile", () => {
-    expect(resolveCharacterRegeneration({ powers: [power("regen", 5)] })).toEqual(
-      {
-        powerId: "regen",
-        effectId: "regeneracao",
-        rank: 5,
-      },
-    );
+    expect(
+      resolveCharacterRegeneration({ powers: [power("regen", 5)] }),
+    ).toEqual({
+      powerId: "regen",
+      effectId: "regeneracao",
+      rank: 5,
+    });
   });
 
   it("selects the highest compatible rank with a deterministic tie break", () => {

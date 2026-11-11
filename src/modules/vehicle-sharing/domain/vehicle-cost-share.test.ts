@@ -28,7 +28,9 @@ describe("vehicle Equipment cost sharing", () => {
   });
 
   it("uses full base cost plus one point for each eligible alternate", () => {
-    expect(calculateAlternateVehicleGroupEquipmentCost(12, [12, 4, 1])).toBe(15);
+    expect(calculateAlternateVehicleGroupEquipmentCost(12, [12, 4, 1])).toBe(
+      15,
+    );
     expect(() => calculateAlternateVehicleGroupEquipmentCost(12, [13])).toThrow(
       /cost|base|alternate/i,
     );

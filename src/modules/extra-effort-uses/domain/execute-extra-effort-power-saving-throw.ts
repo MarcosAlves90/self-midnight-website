@@ -26,7 +26,9 @@ function assertOwnProperties(
 
 function validateRequest(request: ExtraEffortPowerSavingThrowRequest): void {
   if (typeof request !== "object" || request === null) {
-    throw new Error("extra-effort power saving throw request must be an object");
+    throw new Error(
+      "extra-effort power saving throw request must be an object",
+    );
   }
   assertOwnProperties(
     request,
@@ -45,10 +47,14 @@ function validateRequest(request: ExtraEffortPowerSavingThrowRequest): void {
     );
   }
   if (typeof request.turnKey !== "string" || request.turnKey.trim() === "") {
-    throw new Error("extra-effort power saving throw turn key must not be empty");
+    throw new Error(
+      "extra-effort power saving throw turn key must not be empty",
+    );
   }
   if (request.participantId !== request.use.actorId) {
-    throw new Error("extra-effort power saving throw participant must match actor");
+    throw new Error(
+      "extra-effort power saving throw participant must match actor",
+    );
   }
 }
 

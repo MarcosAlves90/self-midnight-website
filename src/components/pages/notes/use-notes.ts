@@ -10,12 +10,10 @@ let noteServicePromise: Promise<NoteService> | null = null;
 function getNoteService(): Promise<NoteService> {
   if (!noteServicePromise) {
     noteServicePromise = isLocalMode
-      ? import("@/lib/local-note-service").then(({ noteService }) =>
-          noteService as NoteService,
+      ? import("@/lib/local-note-service").then(
+          ({ noteService }) => noteService as NoteService,
         )
-      : import("@/lib/note-service").then(
-          ({ noteService }) => noteService,
-        );
+      : import("@/lib/note-service").then(({ noteService }) => noteService);
   }
 
   return noteServicePromise;

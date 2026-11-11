@@ -43,7 +43,10 @@ function statusFor(cause: unknown): number {
 export async function GET(request: Request, context: RouteContext) {
   const actor = await verifyCampaignRequest(request);
   if (!actor) {
-    return NextResponse.json({ message: "Autenticação necessária." }, { status: 401 });
+    return NextResponse.json(
+      { message: "Autenticação necessária." },
+      { status: 401 },
+    );
   }
   const { campaignId } = await context.params;
   try {
@@ -51,7 +54,10 @@ export async function GET(request: Request, context: RouteContext) {
     const reference = db.collection("campaigns").doc(campaignId);
     const snapshot = await reference.get();
     if (!snapshot.exists) {
-      return NextResponse.json({ message: "Campanha não encontrada." }, { status: 404 });
+      return NextResponse.json(
+        { message: "Campanha não encontrada." },
+        { status: 404 },
+      );
     }
     const campaign = campaignFromDocument(snapshot.id, snapshot.data()!);
     const url = new URL(request.url);
@@ -78,11 +84,16 @@ export async function GET(request: Request, context: RouteContext) {
           });
         }
         return NextResponse.json(
-          { message: "Este convite expirou, foi revogado ou já foi respondido." },
+          {
+            message: "Este convite expirou, foi revogado ou já foi respondido.",
+          },
           { status: 410 },
         );
       }
-      return NextResponse.json({ message: "Acesso restrito aos membros da campanha." }, { status: 403 });
+      return NextResponse.json(
+        { message: "Acesso restrito aos membros da campanha." },
+        { status: 403 },
+      );
     }
     const detail = await loadCampaignDetail(db, campaign);
     return NextResponse.json({
@@ -106,7 +117,10 @@ export async function GET(request: Request, context: RouteContext) {
 export async function PATCH(request: Request, context: RouteContext) {
   const actor = await verifyCampaignRequest(request);
   if (!actor) {
-    return NextResponse.json({ message: "Autenticação necessária." }, { status: 401 });
+    return NextResponse.json(
+      { message: "Autenticação necessária." },
+      { status: 401 },
+    );
   }
   const { campaignId } = await context.params;
   try {
@@ -118,7 +132,8 @@ export async function PATCH(request: Request, context: RouteContext) {
       type === "create-invitation"
         ? randomBytes(32).toString("base64url")
         : undefined;
-    const invitationId = type === "create-invitation" ? randomUUID() : undefined;
+    const invitationId =
+      type === "create-invitation" ? randomUUID() : undefined;
     const now = new Date();
 
     const updated = await db.runTransaction(async (transaction) => {
@@ -128,7 +143,9 @@ export async function PATCH(request: Request, context: RouteContext) {
       if (type !== "accept-invitation" && type !== "decline-invitation") {
         requireCampaignMember(current, actor.uid);
         if (requiredVersion(body.expectedVersion) !== current.version) {
-          throw new Error("A campanha mudou; atualize antes de repetir a operação.");
+          throw new Error(
+            "A campanha mudou; atualize antes de repetir a operação.",
+          );
         }
       }
       let campaign = current;
@@ -170,11 +187,15 @@ export async function PATCH(request: Request, context: RouteContext) {
             .doc(characterId);
           const characterSnapshot = await transaction.get(characterReference);
           if (!characterSnapshot.exists) {
-            throw new Error("O personagem não pertence ao usuário autenticado.");
+            throw new Error(
+              "O personagem não pertence ao usuário autenticado.",
+            );
           }
           const data = characterSnapshot.data()!;
           if (data.userId !== actor.uid) {
-            throw new Error("O personagem não pertence ao usuário autenticado.");
+            throw new Error(
+              "O personagem não pertence ao usuário autenticado.",
+            );
           }
           campaign = registerCampaignCharacter(
             current,
@@ -188,7 +209,9 @@ export async function PATCH(request: Request, context: RouteContext) {
         case "remove-member":
         case "leave": {
           const userId =
-            type === "leave" ? actor.uid : requiredString(body.userId, "O membro");
+            type === "leave"
+              ? actor.uid
+              : requiredString(body.userId, "O membro");
           if (type === "remove-member") {
             requireCampaignAdministrator(current, actor.uid);
           }
@@ -199,11 +222,17 @@ export async function PATCH(request: Request, context: RouteContext) {
           if (
             registrations.docs.some((document) => {
               const vehicle = document.data();
-              const owner = vehicle.owner as Record<string, unknown> | undefined;
-              const custody = vehicle.custody as Record<string, unknown> | undefined;
-              const offer = vehicle.transferOffer as Record<string, unknown> | undefined;
+              const owner = vehicle.owner as
+                | Record<string, unknown>
+                | undefined;
+              const custody = vehicle.custody as
+                | Record<string, unknown>
+                | undefined;
+              const offer = vehicle.transferOffer as
+                | Record<string, unknown>
+                | undefined;
               const contributions = Array.isArray(vehicle.costShares)
-                ? vehicle.costShares as Array<Record<string, unknown>>
+                ? (vehicle.costShares as Array<Record<string, unknown>>)
                 : [];
               return (
                 owner?.userId === userId ||
@@ -213,7 +242,9 @@ export async function PATCH(request: Request, context: RouteContext) {
               );
             })
           ) {
-            throw new Error("Resolva veículos em custódia, propriedade ou contribuição antes de remover o membro.");
+            throw new Error(
+              "Resolva veículos em custódia, propriedade ou contribuição antes de remover o membro.",
+            );
           }
           campaign =
             type === "leave"
@@ -256,13 +287,18 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({
       campaign: publicCampaign(detail.campaign),
       vehicles: detail.vehicles,
-      ...(updated.invitationToken ? { invitationToken: updated.invitationToken } : {}),
+      ...(updated.invitationToken
+        ? { invitationToken: updated.invitationToken }
+        : {}),
     });
   } catch (cause) {
     const status = statusFor(cause);
     if (status >= 500) console.error("[CampaignAPI] mutation failed", cause);
     return NextResponse.json(
-      { message: cause instanceof Error ? cause.message : "Solicitação inválida." },
+      {
+        message:
+          cause instanceof Error ? cause.message : "Solicitação inválida.",
+      },
       { status },
     );
   }

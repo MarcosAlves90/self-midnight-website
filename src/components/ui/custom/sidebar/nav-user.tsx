@@ -2,12 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import {
-  BadgeCheck,
-  ChevronsUpDown,
-  LogOut,
-  Infinity,
-} from "lucide-react";
+import { BadgeCheck, ChevronsUpDown, LogOut, Infinity } from "lucide-react";
 
 import { useAdmin } from "@/contexts/AdminContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -68,7 +63,6 @@ export function NavUser({
   React.useEffect(() => {
     setMounted(true);
   }, []);
-
 
   async function handleSignOut() {
     try {

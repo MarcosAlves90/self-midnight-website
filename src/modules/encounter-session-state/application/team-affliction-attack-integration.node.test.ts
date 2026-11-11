@@ -149,14 +149,16 @@ describe("Team Attack Affliction node integration", () => {
           },
         ],
       },
-      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(15).mockReturnValueOnce(1),
+      vi
+        .fn()
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(15)
+        .mockReturnValueOnce(1),
     );
 
     expect(result.summary.resistance?.outcome).toBe("failed");
     expect(result.summary.appliedStage).toBeGreaterThan(0);
-    expect(
-      result.session.participants["target-1"]?.conditions,
-    ).toHaveLength(1);
+    expect(result.session.participants["target-1"]?.conditions).toHaveLength(1);
     expect(result.encounter.actionsByParticipant["actor-1"].standard).toBe(0);
     expect(result.encounter.actionsByParticipant["support-1"].standard).toBe(0);
     expect(actor).toEqual(before.actor);

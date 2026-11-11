@@ -64,10 +64,7 @@ function validateRequest(request: ExtraEffortPowerStuntRequest): void {
   );
 }
 
-function getAlternativePower(
-  power: Power,
-  alternativePowerId: string,
-): Power {
+function getAlternativePower(power: Power, alternativePowerId: string): Power {
   if (!Array.isArray(power.alternatives)) {
     throw new Error("power alternative was not found");
   }

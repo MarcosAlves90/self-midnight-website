@@ -90,27 +90,30 @@ describe("projectCharacterDefenses", () => {
     ["fortitude", 6],
     ["resistencia", 7],
     ["vontade", 4],
-  ] as const)("subtracts direct Weaken PP from purchased %s ranks", (defenseId, expectedTotal) => {
-    const session = applySessionEvent(createSessionState(), {
-      type: "apply-weakened-trait",
-      weakenedTrait: {
-        id: `weaken-${defenseId}`,
+  ] as const)(
+    "subtracts direct Weaken PP from purchased %s ranks",
+    (defenseId, expectedTotal) => {
+      const session = applySessionEvent(createSessionState(), {
+        type: "apply-weakened-trait",
+        weakenedTrait: {
+          id: `weaken-${defenseId}`,
+          participantId: "hero-1",
+          traitId: defenseId,
+          points: 1,
+          maximum: 5,
+        },
+      }).state;
+      const result = projectCharacterDefenses({
+        attributes,
+        defenses,
+        session,
         participantId: "hero-1",
-        traitId: defenseId,
-        points: 1,
-        maximum: 5,
-      },
-    }).state;
-    const result = projectCharacterDefenses({
-      attributes,
-      defenses,
-      session,
-      participantId: "hero-1",
-    });
+      });
 
-    expect(result[defenseId].total).toBe(expectedTotal);
-    expect(result[defenseId].weakened).toBe(0);
-  });
+      expect(result[defenseId].total).toBe(expectedTotal);
+      expect(result[defenseId].weakened).toBe(0);
+    },
+  );
 
   it("sets defenses without explicit abilities to zero and preserves their evidence", () => {
     const session = applySessionEvent(createSessionState(), {

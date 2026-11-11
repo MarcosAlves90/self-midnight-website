@@ -91,9 +91,9 @@ describe("vehicle passengers", () => {
       }),
     );
 
-    expect(
-      result.state.participants.rider.ridingVehicleParticipantId,
-    ).toBe("driver");
+    expect(result.state.participants.rider.ridingVehicleParticipantId).toBe(
+      "driver",
+    );
     expect(result.state.actionsByParticipant?.rider?.move).toBe(
       (moveActions ?? 0) - 1,
     );
@@ -144,10 +144,9 @@ describe("vehicle passengers", () => {
   });
 
   it("enforces the configured seat count and prevents replacing a vehicle with riders aboard", () => {
-    const full = startedEncounter(
-      { passengerCapacity: 1 },
-      [participant("rider-2", 19)],
-    );
+    const full = startedEncounter({ passengerCapacity: 1 }, [
+      participant("rider-2", 19),
+    ]);
     const boarded = applyEncounterEvent(
       full,
       event({

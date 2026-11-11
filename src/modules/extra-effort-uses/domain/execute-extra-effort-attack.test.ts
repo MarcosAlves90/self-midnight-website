@@ -32,7 +32,10 @@ function sessionWithHero(): SessionState {
   }).state;
 }
 
-function sessionWithCondition(conditionId: string, label: string): SessionState {
+function sessionWithCondition(
+  conditionId: string,
+  label: string,
+): SessionState {
   return applySessionEvent(createSessionState(), {
     type: "apply-condition",
     condition: {
@@ -84,12 +87,12 @@ describe("executeExtraEffortAttack", () => {
     ]);
     expect(result.attack.resolution.check.total).toBe(15);
     expect(result.attack.resolution.outcome).toBe("hit");
-    expect(result.attack.encounter.actionsByParticipant["hero-1"].standard).toBe(
-      0,
-    );
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.attack.encounter.actionsByParticipant["hero-1"].standard,
+    ).toBe(0);
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(encounter).toEqual(beforeEncounter);
     expect(session).toEqual(beforeSession);
     expect(request.attack.attack.modifiers).toEqual([
@@ -122,12 +125,7 @@ describe("executeExtraEffortAttack", () => {
     const before = structuredClone(first.session);
 
     expect(() =>
-      executeExtraEffortAttack(
-        first.encounter,
-        first.session,
-        request,
-        roller,
-      ),
+      executeExtraEffortAttack(first.encounter, first.session, request, roller),
     ).toThrow("extra effort already used this turn");
     expect(roller).not.toHaveBeenCalled();
     expect(first.session).toEqual(before);
@@ -149,9 +147,24 @@ describe("executeExtraEffortAttack", () => {
   });
 
   it.each([
-    ["tonto", "Tonto", "move", "dazed participant cannot take move or full action"],
-    ["tonto", "Tonto", "full", "dazed participant cannot take move or full action"],
-    ["atordoado", "Atordoado", "standard", "stunned participant cannot take any action"],
+    [
+      "tonto",
+      "Tonto",
+      "move",
+      "dazed participant cannot take move or full action",
+    ],
+    [
+      "tonto",
+      "Tonto",
+      "full",
+      "dazed participant cannot take move or full action",
+    ],
+    [
+      "atordoado",
+      "Atordoado",
+      "standard",
+      "stunned participant cannot take any action",
+    ],
   ] as const)(
     "applies %s restriction before executing %s",
     (conditionId, label, actionType, message) => {

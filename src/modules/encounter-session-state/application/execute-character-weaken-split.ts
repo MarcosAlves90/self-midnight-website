@@ -3,8 +3,14 @@ import {
   createCharacterDefenseTarget,
   type SavingThrowKind,
 } from "@/modules/combat-resolution";
-import { hasPowerAttackAdvantage, resolvePowerAttackTradeoff } from "@/modules/advantages";
-import { declarePowerAttackManeuver, type EncounterState } from "@/modules/encounter-state";
+import {
+  hasPowerAttackAdvantage,
+  resolvePowerAttackTradeoff,
+} from "@/modules/advantages";
+import {
+  declarePowerAttackManeuver,
+  type EncounterState,
+} from "@/modules/encounter-state";
 import { getWeakenDefenseTargetInvestment } from "@/modules/character-defense/domain/project-character-defenses";
 import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
 import {
@@ -357,7 +363,8 @@ export function executeCharacterWeakenSplit(
     });
   }
 
-  const activePowerAttackPenalty = actorParticipant.powerAttackManeuver?.penalty;
+  const activePowerAttackPenalty =
+    actorParticipant.powerAttackManeuver?.penalty;
   if (
     activePowerAttackPenalty !== undefined &&
     (!Number.isInteger(activePowerAttackPenalty) ||
@@ -445,21 +452,23 @@ export function executeCharacterWeakenSplit(
     });
   }
 
-  const targets = targetCharacterEntries.map(({ targetId, targetCharacter }, index) => {
-    return {
-      targetId,
-      rank: request.targetRanks[index],
-      traitId: targetTrait,
-      targetDefense: createCharacterDefenseTarget({
-        character: targetCharacter,
-        defense: isClose ? "aparar" : "esquiva",
-        session: sessionAfterAttackModifiers,
-        participantId: targetId,
-      }),
-      resistanceModifiers: [],
-      targetCharacter,
-    };
-  });
+  const targets = targetCharacterEntries.map(
+    ({ targetId, targetCharacter }, index) => {
+      return {
+        targetId,
+        rank: request.targetRanks[index],
+        traitId: targetTrait,
+        targetDefense: createCharacterDefenseTarget({
+          character: targetCharacter,
+          defense: isClose ? "aparar" : "esquiva",
+          session: sessionAfterAttackModifiers,
+          participantId: targetId,
+        }),
+        resistanceModifiers: [],
+        targetCharacter,
+      };
+    },
+  );
 
   const outcome = executePowerSplitWithWeakenOutcome(
     attackEncounter,

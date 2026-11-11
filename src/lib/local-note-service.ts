@@ -195,7 +195,10 @@ export const noteService = {
       userId,
       notes.filter((item) => item.id !== noteId),
     );
-    writeStorage(storageKey(NOTES_STORAGE_PREFIX, userId), notesByUser.get(userId));
+    writeStorage(
+      storageKey(NOTES_STORAGE_PREFIX, userId),
+      notesByUser.get(userId),
+    );
     if (note) emitNotes(userId, note.characterId);
   },
 
@@ -233,7 +236,10 @@ export const noteService = {
       userId,
       folders.filter((item) => item.id !== folderId),
     );
-    writeStorage(storageKey(FOLDERS_STORAGE_PREFIX, userId), foldersByUser.get(userId));
+    writeStorage(
+      storageKey(FOLDERS_STORAGE_PREFIX, userId),
+      foldersByUser.get(userId),
+    );
     if (folder) emitFolders(userId, folder.characterId);
   },
 

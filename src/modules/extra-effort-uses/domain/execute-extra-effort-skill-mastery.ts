@@ -1,6 +1,4 @@
-import {
-  resolveCharacterSkillMasteryCheckOutcome,
-} from "../../skill-resolution";
+import { resolveCharacterSkillMasteryCheckOutcome } from "../../skill-resolution";
 import type { SessionState } from "../../session-state";
 import { executeExtraEffortBonus } from "./execute-extra-effort-bonus";
 import type {
@@ -39,7 +37,9 @@ function validateRequest(request: ExtraEffortSkillMasteryRequest): void {
     typeof request.participantId !== "string" ||
     request.participantId.trim() === ""
   ) {
-    throw new Error("extra-effort skill mastery participant id must not be empty");
+    throw new Error(
+      "extra-effort skill mastery participant id must not be empty",
+    );
   }
   if (request.extraEffort.checkKind !== "pericia") {
     throw new Error("extra-effort skill mastery bonus kind must be pericia");
@@ -56,17 +56,14 @@ export function executeExtraEffortSkillMastery(
   validateRequest(request);
   const bonus = executeExtraEffortBonus(session, request.extraEffort);
   const resolution = resolveCharacterSkillMasteryCheckOutcome({
-      ...request.skill,
-      skill: {
-        ...request.skill.skill,
-        modifiers: [
-          ...(request.skill.skill.modifiers ?? []),
-          bonus.modifier,
-        ],
-        session: bonus.session,
-        participantId: request.participantId,
-      },
-    });
+    ...request.skill,
+    skill: {
+      ...request.skill.skill,
+      modifiers: [...(request.skill.skill.modifiers ?? []), bonus.modifier],
+      session: bonus.session,
+      participantId: request.participantId,
+    },
+  });
 
   return {
     request,

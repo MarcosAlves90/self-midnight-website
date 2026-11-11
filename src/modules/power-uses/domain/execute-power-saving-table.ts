@@ -9,9 +9,7 @@ import {
   validateSavingThrowConsequenceRules,
 } from "../../combat-consequences";
 import type { SessionState } from "../../session-state";
-import {
-  type PowerSavingThrowUseRequest,
-} from "./execute-power-saving-throw";
+import { type PowerSavingThrowUseRequest } from "./execute-power-saving-throw";
 import {
   executePowerSavingThrowWithSession,
   type PowerSavingThrowWithSessionResult,
@@ -34,7 +32,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }

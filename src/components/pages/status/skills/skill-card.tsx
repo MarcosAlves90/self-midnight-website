@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
 import { getColorClasses } from "@/lib/colors";
@@ -10,8 +10,9 @@ import { useSkillsContext } from "@/contexts/SkillsContext";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import SkillWarning from "@/components/ui/custom/warning-icon";
-import { Trash2 } from "lucide-react";
+import { Trash2, AlertTriangle } from "lucide-react";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
+import { checkedAdd, PrecisionOverflowError } from "@/lib/checked-arithmetic";
 import type { Skill } from "./types";
 
 interface SkillCardProps extends Skill {
@@ -37,25 +38,84 @@ function SkillCard({
   onRemove,
   disabled = false,
 }: SkillCardProps) {
-  const { markFieldDirty } = useSkillsContext();
+  const { markFieldDirty, lastPrecisionViolation } = useSkillsContext();
+  const { attributes } = useAttributesContext();
+  const { powerLevel } = useStatusContext();
+
+  // Refs hold current accepted values for cross-validation (avoids circular hook deps).
+  const valueRef = useRef(value);
+  const othersRef = useRef(others ?? 0);
+  const attributeValueRef = useRef(
+    attributes.find((a) => a.id === attribute)?.value ?? 0,
+  );
+  const [hasCandidateError, setHasCandidateError] = useState(false);
+
+  useEffect(() => {
+    attributeValueRef.current =
+      attributes.find((a) => a.id === attribute)?.value ?? 0;
+  }, [attributes, attribute]);
 
   const valueState = useEditableValue(
     value,
-    (v) => onChange?.(id, "value", v),
+    (v) => {
+      valueRef.current = v;
+      setHasCandidateError(false);
+      onChange?.(id, "value", v);
+    },
     disabled,
-    undefined,
+    { MIN_VALUE: Number.MIN_SAFE_INTEGER, MAX_VALUE: Number.MAX_SAFE_INTEGER },
     () => markFieldDirty("skills"),
+    undefined,
+    (candidate, _current) => {
+      try {
+        checkedAdd(attributeValueRef.current, candidate, othersRef.current);
+        return { valid: true };
+      } catch (e) {
+        if (e instanceof PrecisionOverflowError) {
+          setHasCandidateError(true);
+          return { valid: false };
+        }
+        throw e;
+      }
+    },
   );
   const othersState = useEditableValue(
     others ?? 0,
-    (v) => onChange?.(id, "others", v),
+    (v) => {
+      othersRef.current = v;
+      setHasCandidateError(false);
+      onChange?.(id, "others", v);
+    },
     disabled,
-    undefined,
+    { MIN_VALUE: Number.MIN_SAFE_INTEGER, MAX_VALUE: Number.MAX_SAFE_INTEGER },
     () => markFieldDirty("skills"),
+    undefined,
+    (candidate, _current) => {
+      try {
+        checkedAdd(attributeValueRef.current, valueRef.current, candidate);
+        return { valid: true };
+      } catch (e) {
+        if (e instanceof PrecisionOverflowError) {
+          setHasCandidateError(true);
+          return { valid: false };
+        }
+        throw e;
+      }
+    },
   );
 
-  const { attributes } = useAttributesContext();
-  const { powerLevel } = useStatusContext();
+  // Quando o contexto rejeita por overflow de precisão agregado, restaura o input
+  // para o último valor aceito e exibe aviso acessível. O reset só dispara na
+  // primeira detecção da violação para evitar repetição em re-renders.
+  const handledViolationRef = useRef(false);
+  useEffect(() => {
+    if (lastPrecisionViolation != null && !handledViolationRef.current) {
+      handledViolationRef.current = true;
+      valueState.resetToAccepted();
+    } else if (lastPrecisionViolation == null) {
+      handledViolationRef.current = false;
+    }
+  }, [lastPrecisionViolation, valueState]);
 
   const attributeColor =
     attributes.find((a) => a.id === attribute)?.color ?? "gray";
@@ -75,26 +135,44 @@ function SkillCard({
     }),
     [id, name, attribute, valueState.value, othersState.value, onlyTrained],
   );
-  const skillModifiers = useMemo(() => {
+  const [skillModifiers, hasPrecisionOverflow] = useMemo(() => {
     try {
-      return getCharacterSkillCheckModifiers({
-        skill: skillSnapshot,
-        attributes,
-      });
-    } catch {
-      return [];
+      return [
+        getCharacterSkillCheckModifiers({
+          skill: skillSnapshot,
+          attributes,
+        }),
+        false,
+      ] as const;
+    } catch (error) {
+      if (error instanceof PrecisionOverflowError) {
+        return [[], true];
+      }
+      return [[], false];
     }
   }, [attributes, skillSnapshot]);
-  const totalBonus = skillModifiers.reduce(
-    (total, modifier) => total + modifier.value,
-    0,
-  );
+  const totalBonus = useMemo(() => {
+    if (hasPrecisionOverflow) return null;
+    try {
+      return skillModifiers.reduce((acc, m) => checkedAdd(acc, m.value), 0);
+    } catch {
+      return null;
+    }
+  }, [skillModifiers, hasPrecisionOverflow]);
   const skillLimit = powerLevel + 10;
   const isCombatSkill =
     id === "COMBATE_CORPO_A_CORPO" || id === "COMBATE_DISTANCIA";
 
-  const exceedsLimit = totalBonus > skillLimit;
-  const combatLimitExceeded = isCombatSkill && totalBonus > 2 * powerLevel;
+  const totalAvailable = totalBonus !== null && !hasCandidateError;
+  const totalValue = totalBonus ?? 0;
+  const exceedsLimit = totalAvailable && totalValue > skillLimit;
+  const combatLimitExceeded =
+    isCombatSkill && totalAvailable && totalValue > 2 * powerLevel;
+
+  // Erro de precisão: candidato rejeitado localmente OU violação de overflow no
+  // contexto (ex: custo PP extrapola MAX_SAFE_INTEGER).
+  // Usa != para tratar tanto null quanto undefined como "sem violação".
+  const hasPrecisionError = hasCandidateError || lastPrecisionViolation != null;
 
   const handleRollSkill = () => {
     onRoll?.(skillSnapshot);
@@ -131,19 +209,36 @@ function SkillCard({
               <SkillWarning
                 type="skill-limit"
                 label={name}
-                total={totalBonus}
+                total={totalValue}
                 limit={skillLimit}
-                excess={totalBonus - skillLimit}
+                excess={totalValue - skillLimit}
               />
             )}
             {combatLimitExceeded && (
               <SkillWarning
                 type="skill-combat"
                 label={name}
-                total={totalBonus}
+                total={totalValue}
                 limit={2 * powerLevel}
-                excess={totalBonus - 2 * powerLevel}
+                excess={totalValue - 2 * powerLevel}
               />
+            )}
+            {!totalAvailable && (
+              <span
+                role="status"
+                className="text-xs text-muted-foreground font-medium"
+              >
+                — Total indisponível por limite de precisão
+              </span>
+            )}
+            {hasPrecisionError && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="bg-muted border border-border rounded px-2 py-1 text-[10px] whitespace-normal text-center"
+              >
+                <span>Total indisponível por limite de precisão.</span>
+              </div>
             )}
             <div className="flex flex-col items-start">
               {description ? (
@@ -192,17 +287,52 @@ function SkillCard({
       </td>
 
       <td className="px-1 py-1 align-middle text-center">
-        <FormInput
-          id={`${id}-value`}
-          name={`${id}-value`}
-          value={valueState.inputValue}
-          onChange={(e) => valueState.handleChange(e.target.value)}
-          onBlur={valueState.handleBlur}
-          onKeyDown={valueState.handleKeyDown}
-          aria-label={`${name} valor`}
-          disabled={disabled}
-          className="w-8 h-5 mx-auto text-center text-[10px] font-medium px-0 bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none p-0"
-        />
+        <div className="flex items-center justify-center gap-1">
+          {valueState.value < 0 && (
+            <Tip
+              content={
+                <div className="max-w-xs text-xs space-y-1">
+                  <div className="font-medium text-yellow-300">
+                    regra da casa
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Valor negativo de perícia está fora das regras oficiais e
+                    não concede crédito de PP.
+                  </div>
+                </div>
+              }
+              side="top"
+            >
+              <span
+                role="img"
+                aria-label="regra da casa: valor negativo de perícia fora das regras oficiais, sem crédito de PP"
+                className="inline-flex items-center cursor-help text-yellow-500"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+              </span>
+            </Tip>
+          )}
+          {valueState.value < 0 && (
+            <span id={`${id}-value-negative-warning`} className="sr-only">
+              regra da casa: valor negativo de perícia fora das regras oficiais,
+              sem crédito de PP
+            </span>
+          )}
+          <FormInput
+            id={`${id}-value`}
+            name={`${id}-value`}
+            value={valueState.inputValue}
+            onChange={(e) => valueState.handleChange(e.target.value)}
+            onBlur={valueState.handleBlur}
+            onKeyDown={valueState.handleKeyDown}
+            aria-label={`${name} valor`}
+            aria-describedby={
+              valueState.value < 0 ? `${id}-value-negative-warning` : undefined
+            }
+            disabled={disabled}
+            className="w-8 h-5 mx-auto text-center text-[10px] font-medium px-0 bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none p-0"
+          />
+        </div>
       </td>
 
       <td className="px-1 py-1 align-middle text-center">

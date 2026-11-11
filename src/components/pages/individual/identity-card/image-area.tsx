@@ -67,7 +67,6 @@ export const ImageArea: React.FC<ImageAreaProps> = React.memo(
       [favoriteColor],
     );
 
-
     return (
       <div
         className={`relative ${isMobile ? "aspect-[3/2]" : "aspect-[4/3]"} w-full bg-muted/60 border-b-4 group overflow-hidden mx-auto transition-colors duration-500`}

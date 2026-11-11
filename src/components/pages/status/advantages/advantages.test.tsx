@@ -136,11 +136,10 @@ describe("AdvantagesSection", () => {
     if (!changeMasteredSkillIds) {
       throw new Error("expected the Skill Mastery update helper to exist");
     }
-    const assigned = changeMasteredSkillIds(
-      [mastery],
-      mastery.id,
-      ["INVESTIGACAO", "INTIMIDACAO"],
-    );
+    const assigned = changeMasteredSkillIds([mastery], mastery.id, [
+      "INVESTIGACAO",
+      "INTIMIDACAO",
+    ]);
 
     expect(assigned[0].masteredSkillIds).toEqual([
       "INVESTIGACAO",
@@ -307,9 +306,7 @@ describe("advantage editor helpers", () => {
       category: "combate",
       searchTerm: "preciso",
     });
-    const original = [
-      { id: "adv-1", advantageId: "ataque_preciso", ranks: 3 },
-    ];
+    const original = [{ id: "adv-1", advantageId: "ataque_preciso", ranks: 3 }];
 
     const increased = createVisibleAdvantageAddition({
       advantages: original,

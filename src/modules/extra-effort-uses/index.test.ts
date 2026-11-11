@@ -363,7 +363,9 @@ describe("extra-effort-uses public barrel", () => {
     if (result.resolution.kind !== "resolved") return;
 
     expect(result.resolution.result.leader.check.modifierTotal).toBe(9);
-    expect(result.resolution.result.effectiveLeader.check.modifierTotal).toBe(9);
+    expect(result.resolution.result.effectiveLeader.check.modifierTotal).toBe(
+      9,
+    );
   });
 
   it("exports the enhanced power saving throw composition", () => {

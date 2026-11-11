@@ -332,7 +332,11 @@ describe("character Multiattack Damage encounter integration", () => {
   });
 
   it("reuses an active Power Attack posture when Multiattack omits the selection", () => {
-    const encounter = declarePowerAttackManeuver(startedEncounter(), "actor", 1);
+    const encounter = declarePowerAttackManeuver(
+      startedEncounter(),
+      "actor",
+      1,
+    );
     const rollD20 = vi
       .fn()
       .mockReturnValueOnce(1)
@@ -349,7 +353,10 @@ describe("character Multiattack Damage encounter integration", () => {
     expect(result.summary).toMatchObject({
       powerAttackPenalty: 1,
       effectiveDamageRank: 6,
-      attacks: [{ attackTotal: 2 }, { attackTotal: 20, resistance: { difficultyClass: 21 } }],
+      attacks: [
+        { attackTotal: 2 },
+        { attackTotal: 20, resistance: { difficultyClass: 21 } },
+      ],
     });
     expect(result.encounter.participants.actor?.powerAttackManeuver).toEqual({
       penalty: 1,
@@ -377,7 +384,11 @@ describe("character Multiattack Damage encounter integration", () => {
   });
 
   it("rejects a conflicting active Multiattack Power Attack before rolling", () => {
-    const encounter = declarePowerAttackManeuver(startedEncounter(), "actor", 1);
+    const encounter = declarePowerAttackManeuver(
+      startedEncounter(),
+      "actor",
+      1,
+    );
     const before = structuredClone(encounter);
     const rollD20 = vi.fn();
 
@@ -438,8 +449,7 @@ describe("character Multiattack Damage encounter integration", () => {
     );
 
     expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
-      10,
-      10,
+      10, 10,
     ]);
     expect(result.session.participants.actor?.weakenedTraits).toEqual([
       expect.objectContaining({ traitId: "DES", points: 3, maximum: 5 }),
@@ -516,8 +526,7 @@ describe("character Multiattack Damage encounter integration", () => {
     );
 
     expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
-      13,
-      11,
+      13, 11,
     ]);
     expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
     expect(result.engine.events).toContainEqual({

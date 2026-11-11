@@ -151,8 +151,11 @@ function stubLocalStorage() {
 describe("LazyCharacterRepository local mode", () => {
   it("hydrates imported documents missing advantages without losing existing fields", async () => {
     const plan = structuredClone(importPlan);
-    delete (plan.characters[0].data as unknown as Record<string, unknown>).advantages;
-    const repository = new LocalCharacterRepository(`incomplete-import-${Date.now()}`);
+    delete (plan.characters[0].data as unknown as Record<string, unknown>)
+      .advantages;
+    const repository = new LocalCharacterRepository(
+      `incomplete-import-${Date.now()}`,
+    );
 
     const result = await repository.importCharacterPack(plan);
     const character = await repository.getCharacter(result.characterIds[0]);
@@ -164,18 +167,24 @@ describe("LazyCharacterRepository local mode", () => {
 
   it("hydrates a new legacy-shaped document with empty advantages through editing", async () => {
     const repository = new LocalCharacterRepository("legacy-user");
-    const legacyData = characterData(repository.userId) as unknown as CharacterData;
+    const legacyData = characterData(
+      repository.userId,
+    ) as unknown as CharacterData;
     delete (legacyData as unknown as Record<string, unknown>).advantages;
 
     const characterId = await repository.saveCharacter(legacyData);
-    expect((await repository.getCharacter(characterId))?.advantages).toEqual([]);
+    expect((await repository.getCharacter(characterId))?.advantages).toEqual(
+      [],
+    );
 
     const update = await repository.updateCharacter(characterId, {
       identity: { ...legacyData.identity, name: "Editado" },
     });
 
     expect(update).toEqual({ success: true, newVersion: 2 });
-    expect((await repository.getCharacter(characterId))?.advantages).toEqual([]);
+    expect((await repository.getCharacter(characterId))?.advantages).toEqual(
+      [],
+    );
   });
 
   it("omits absent alternatives with the same import projection as Firebase", async () => {
@@ -448,23 +457,25 @@ describe("LazyCharacterRepository local mode", () => {
       );
 
       await repository.createFolder("Local");
-      expect((await repository.listFolders()).map((folder) => folder.name)).toEqual(
-        ["Local", "Remote", "Remote rename"],
-      );
+      expect(
+        (await repository.listFolders()).map((folder) => folder.name),
+      ).toEqual(["Local", "Remote", "Remote rename"]);
 
       const beforeUpdate = await repository.listFolders();
       storage.setItem(
         storageKey,
         JSON.stringify(
           beforeUpdate.map((folder) =>
-            folder.id === initialId ? { ...folder, name: "Updated elsewhere" } : folder,
+            folder.id === initialId
+              ? { ...folder, name: "Updated elsewhere" }
+              : folder,
           ),
         ),
       );
       await repository.updateFolder(initialId, "Updated locally");
-      expect((await repository.listFolders()).map((folder) => folder.name)).toContain(
-        "Remote",
-      );
+      expect(
+        (await repository.listFolders()).map((folder) => folder.name),
+      ).toContain("Remote");
 
       const beforeVisibilityUpdate = await repository.listFolders();
       storage.setItem(
@@ -477,8 +488,9 @@ describe("LazyCharacterRepository local mode", () => {
       await repository.setFolderAdminHidden(initialId, true);
 
       expect(
-        (await repository.listFolders()).find((folder) => folder.id === initialId)
-          ?.adminHidden,
+        (await repository.listFolders()).find(
+          (folder) => folder.id === initialId,
+        )?.adminHidden,
       ).toBe(true);
       expect(
         (await repository.listFolders()).some(
@@ -501,20 +513,18 @@ describe("LazyCharacterRepository local mode", () => {
       const charactersBefore = await repository.listCharacters();
       const foldersBefore = await repository.listFolders();
       const storageBefore = new Map(values);
-      const setItem = vi
-        .spyOn(storage, "setItem")
-        .mockImplementation(() => {
-          throw new Error("storage quota exceeded");
-        });
+      const setItem = vi.spyOn(storage, "setItem").mockImplementation(() => {
+        throw new Error("storage quota exceeded");
+      });
 
       await expect(
         repository.updateCharacter(characterId, {
           identity: { ...characterData(userId).identity, name: "Unpersisted" },
         }),
       ).rejects.toThrow("storage quota exceeded");
-      await expect(repository.createFolder("Unpersisted folder")).rejects.toThrow(
-        "storage quota exceeded",
-      );
+      await expect(
+        repository.createFolder("Unpersisted folder"),
+      ).rejects.toThrow("storage quota exceeded");
 
       expect(await repository.listCharacters()).toEqual(charactersBefore);
       expect(await repository.listFolders()).toEqual(foldersBefore);

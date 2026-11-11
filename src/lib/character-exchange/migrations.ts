@@ -11,7 +11,8 @@ export function migrateCharacterPack(value: unknown): unknown {
   if (!isObject(value)) return value;
 
   const version = value.version;
-  if (typeof version !== "number" || !Number.isInteger(version)) return structuredClone(value);
+  if (typeof version !== "number" || !Number.isInteger(version))
+    return structuredClone(value);
   if (version > CURRENT_CHARACTER_PACK_VERSION) {
     throw new CharacterPackVersionError(version);
   }

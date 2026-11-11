@@ -478,7 +478,9 @@ export function executeCharacterAfflictionSplit(
   });
   const maxTargets = Math.min(profile.splitRank + 1, tradeoff.effectRank);
   if (targetIds.length > maxTargets) {
-    throw new Error("Split Affliction target count exceeds effective rank/capacity");
+    throw new Error(
+      "Split Affliction target count exceeds effective rank/capacity",
+    );
   }
   const allocatedRanks = request.targetRanks.reduce(
     (total, rank) => total + rank,

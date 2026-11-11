@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
-import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
 
@@ -25,28 +28,32 @@ function afflictionPower(mode: "multiattack" | "split"): Power {
     name: `Aflição ${mode}`,
     rank: 5,
     descriptors: ["mental"],
-    modifiers: [{
-      id: `${modifierId}-1`,
-      modifierId,
-      modifier: {
-        id: modifierId,
-        name: modifierId,
-        type: "extra",
-        costPerRank: 1,
-        isFlat: mode === "split",
-        description: "Ação múltipla de Aflição.",
+    modifiers: [
+      {
+        id: `${modifierId}-1`,
+        modifierId,
+        modifier: {
+          id: modifierId,
+          name: modifierId,
+          type: "extra",
+          costPerRank: 1,
+          isFlat: mode === "split",
+          description: "Ação múltipla de Aflição.",
+        },
       },
-    }],
-    effects: [{
-      id: "aflicao",
-      name: "Aflição",
-      baseCost: 1,
-      description: "",
-      category: "ataque",
-      action: "padrao",
-      range: "distancia",
-      duration: "instantaneo",
-    }],
+    ],
+    effects: [
+      {
+        id: "aflicao",
+        name: "Aflição",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "distancia",
+        duration: "instantaneo",
+      },
+    ],
     effectOptions: {
       aflicao: {
         aflicaoResistencia: "vontade",
@@ -73,10 +80,19 @@ function sheet(
     createdAt: new Date(0),
     updatedAt: new Date(0),
     version: 1,
-    identity: { name: userId, heroName: userId } as CharacterDocument["identity"],
+    identity: {
+      name: userId,
+      heroName: userId,
+    } as CharacterDocument["identity"],
     attributes: [
-      ["FOR", 1], ["VIG", 2], ["AGI", 3], ["DES", 4],
-      ["LUT", 5], ["INT", 0], ["PRO", 1], ["PRE", 0],
+      ["FOR", 1],
+      ["VIG", 2],
+      ["AGI", 3],
+      ["DES", 4],
+      ["LUT", 5],
+      ["INT", 0],
+      ["PRO", 1],
+      ["PRE", 0],
     ].map(([key, value]) => ({
       id: String(key),
       name: String(key),
@@ -115,7 +131,12 @@ function collection(path: string): { doc: (id: string) => Reference } {
 function fixture(mode: "multiattack" | "split") {
   const actor = sheet("actor-sheet", "actor-owner", afflictionPower(mode));
   const targets = [
-    sheet("target-1-sheet", "target-1-owner", undefined, mode === "multiattack" ? 20 : 0),
+    sheet(
+      "target-1-sheet",
+      "target-1-owner",
+      undefined,
+      mode === "multiattack" ? 20 : 0,
+    ),
     sheet("target-2-sheet", "target-2-owner", undefined, 0),
   ];
   let state = createEncounterState("affliction-multisplit-api");
@@ -158,13 +179,19 @@ function fixture(mode: "multiattack" | "split") {
   const data = {
     adminId: "admin",
     title: "Affliction Multi/Split API",
-    participantUserIds: [actor.userId, ...targets.map((target) => target.userId)],
+    participantUserIds: [
+      actor.userId,
+      ...targets.map((target) => target.userId),
+    ],
     state,
     session,
     status: "active",
     version: 1,
   };
-  const snapshots = new Map<string, { id: string; exists: boolean; data: () => object }>();
+  const snapshots = new Map<
+    string,
+    { id: string; exists: boolean; data: () => object }
+  >();
   snapshots.set("encounters/affliction-multisplit-api", {
     id: "affliction-multisplit-api",
     exists: true,
@@ -178,32 +205,46 @@ function fixture(mode: "multiattack" | "split") {
     });
   }
   const transaction = {
-    get: vi.fn(async (reference: Reference) => snapshots.get(reference.path) ?? {
-      id: reference.id,
-      exists: false,
-      data: () => ({}),
-    }),
+    get: vi.fn(
+      async (reference: Reference) =>
+        snapshots.get(reference.path) ?? {
+          id: reference.id,
+          exists: false,
+          data: () => ({}),
+        },
+    ),
     update: vi.fn(),
   };
   const database: any = {
     collection,
-    runTransaction: vi.fn(async (callback: (tx: typeof transaction) => Promise<unknown>) => callback(transaction)),
+    runTransaction: vi.fn(
+      async (callback: (tx: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+    ),
   };
   mocks.verifyIdToken.mockResolvedValue({ uid: actor.userId });
   mocks.getAdminDb.mockReturnValue(database);
-  mocks.mapFirestoreToCharacter.mockImplementation((_id: string, stored: CharacterDocument) => stored);
+  mocks.mapFirestoreToCharacter.mockImplementation(
+    (_id: string, stored: CharacterDocument) => stored,
+  );
   return { data, transaction, database };
 }
 
 function execute(input: object) {
-  return POST(new Request("http://localhost/api/encounters/affliction-multisplit-api/affliction", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer test-token",
-    },
-    body: JSON.stringify(input),
-  }), { params: Promise.resolve({ encounterId: "affliction-multisplit-api" }) });
+  return POST(
+    new Request(
+      "http://localhost/api/encounters/affliction-multisplit-api/affliction",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer test-token",
+        },
+        body: JSON.stringify(input),
+      },
+    ),
+    { params: Promise.resolve({ encounterId: "affliction-multisplit-api" }) },
+  );
 }
 
 beforeEach(() => {
@@ -216,7 +257,8 @@ afterEach(() => vi.restoreAllMocks());
 describe("authenticated Affliction Multiattack/Split Power Attack POST", () => {
   it("accepts N, derives modifiers and persists each target result", async () => {
     const { transaction } = fixture("multiattack");
-    const random = vi.spyOn(Math, "random")
+    const random = vi
+      .spyOn(Math, "random")
       .mockReturnValueOnce(0.55)
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0.35);
@@ -263,7 +305,8 @@ describe("authenticated Affliction Multiattack/Split Power Attack POST", () => {
 
   it("applies one R+N budget before allocating Affliction Split ranks", async () => {
     const { transaction } = fixture("split");
-    const random = vi.spyOn(Math, "random")
+    const random = vi
+      .spyOn(Math, "random")
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0.05)
       .mockReturnValueOnce(0.05);
@@ -294,16 +337,21 @@ describe("authenticated Affliction Multiattack/Split Power Attack POST", () => {
   it("reuses the lazy d20 sequence across Affliction Split transaction retries", async () => {
     const { transaction, database } = fixture("split");
     const attempts: Array<{ summary: unknown }> = [];
-    const random = vi.spyOn(Math, "random")
+    const random = vi
+      .spyOn(Math, "random")
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0.05)
       .mockReturnValueOnce(0.05);
-    database.runTransaction.mockImplementation(async (callback: (tx: typeof transaction) => Promise<{ summary: unknown }>) => {
-      attempts.push(await callback(transaction));
-      const result = await callback(transaction);
-      attempts.push(result);
-      return result;
-    });
+    database.runTransaction.mockImplementation(
+      async (
+        callback: (tx: typeof transaction) => Promise<{ summary: unknown }>,
+      ) => {
+        attempts.push(await callback(transaction));
+        const result = await callback(transaction);
+        attempts.push(result);
+        return result;
+      },
+    );
 
     const response = await execute({
       mode: "split",
@@ -342,16 +390,21 @@ describe("authenticated Affliction Multiattack/Split Power Attack POST", () => {
   it("reuses the lazy d20 sequence across transaction retries", async () => {
     const { transaction, database } = fixture("multiattack");
     const attempts: Array<{ summary: unknown }> = [];
-    const random = vi.spyOn(Math, "random")
+    const random = vi
+      .spyOn(Math, "random")
       .mockReturnValueOnce(0.55)
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0.35);
-    database.runTransaction.mockImplementation(async (callback: (tx: typeof transaction) => Promise<{ summary: unknown }>) => {
-      attempts.push(await callback(transaction));
-      const result = await callback(transaction);
-      attempts.push(result);
-      return result;
-    });
+    database.runTransaction.mockImplementation(
+      async (
+        callback: (tx: typeof transaction) => Promise<{ summary: unknown }>,
+      ) => {
+        attempts.push(await callback(transaction));
+        const result = await callback(transaction);
+        attempts.push(result);
+        return result;
+      },
+    );
     const response = await execute({
       mode: "multiattack",
       powerId: "affliction-multiattack",

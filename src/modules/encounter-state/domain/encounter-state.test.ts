@@ -1056,9 +1056,7 @@ describe("encounter state", () => {
       agility: 2,
       acrobatics: { ranks: 1, otherBonus: 2 },
     });
-    expect(
-      state.participants[participant.id]?.canStandUpInstantly,
-    ).toBe(true);
+    expect(state.participants[participant.id]?.canStandUpInstantly).toBe(true);
 
     expect(() =>
       applyEncounterEvent(createEncounterState("scene-invalid-profile"), {
@@ -1258,7 +1256,10 @@ describe("encounter state", () => {
       type: "add-participant",
       participant: eligible,
     }).state;
-    state = apply(state, { type: "add-participant", participant: ineligible }).state;
+    state = apply(state, {
+      type: "add-participant",
+      participant: ineligible,
+    }).state;
 
     expect(() =>
       apply(state, { type: "seize-initiative", participantId: "ineligible" }),
@@ -2581,7 +2582,9 @@ describe("encounter state", () => {
     const readPosture = (state: EncounterState) =>
       (
         state.participants[actorId] as
-          | (EncounterParticipant & { powerAttackManeuver?: { penalty: number } })
+          | (EncounterParticipant & {
+              powerAttackManeuver?: { penalty: number };
+            })
           | undefined
       )?.powerAttackManeuver;
 

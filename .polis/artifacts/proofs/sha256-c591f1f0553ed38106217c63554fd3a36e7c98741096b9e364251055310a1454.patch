@@ -1,0 +1,381 @@
+diff --git a/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx b/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx
+index f55e4c22a29fed6523070491fbdcd7b1afec04f5..e5bb2715c0599a73fba218d4a65553e2641b94c3 100644
+--- a/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx
++++ b/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx
+@@ -269,4 +269,74 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+     // Warning should reference "base" since base is the out-of-range component
+     expect(warningText.toLowerCase()).toContain("base");
+   });
++
++  it("PRECISION_OVERFLOW: ficha legada com base segura + bônus seguro produz soma insegura e deve ser rejeitada", async () => {
++    const { container } = render(<AttributesGrid />);
++
++    const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
++    await act(async () => {
++      fireEvent.click(toggleBtn!);
++    });
++    await act(async () => {
++      await new Promise((r) => setTimeout(r, 0));
++    });
++
++    // Ficha legada: base = 4503599627370495 (seguro isoladamente, custo PP = 2*base = 9007199254740990, ainda seguro)
++    const BASE_SAFE = 4503599627370495;
++    const forInput = getInputByAbbrev("FOR");
++    expect(forInput).toBeTruthy();
++    await act(async () => {
++      fireEvent.change(forInput!, { target: { value: String(BASE_SAFE) } });
++    });
++    await act(async () => {
++      fireEvent.blur(forInput!);
++    });
++
++    // Base deve persistir
++    const baseCalls = updateAttrFn.mock.calls;
++    expect(baseCalls.length).toBeGreaterThan(0);
++    const lastBaseFn = baseCalls[baseCalls.length - 1][0] as Function;
++    const baseResult = lastBaseFn(attrsRef.current);
++    const forAttrBase = baseResult.find((a: { id: string }) => a.id === "FOR");
++    expect(forAttrBase.value).toBe(BASE_SAFE);
++
++    // Aplicar bônus = 4503599627370497 (seguro isoladamente)
++    // Soma: BASE_SAFE + BONUS_SAFE = 9007199254740992 > MAX_SAFE_INTEGER (inseguro)
++    const BONUS_SAFE = 4503599627370497;
++    const bonusInput = document.querySelector('input#FOR-bonus') as HTMLInputElement;
++    expect(bonusInput).toBeTruthy();
++    await act(async () => {
++      fireEvent.change(bonusInput!, { target: { value: String(BONUS_SAFE) } });
++    });
++    await act(async () => {
++      fireEvent.blur(bonusInput!);
++    });
++
++    // Verificar com BigInt que a soma é insegura (estouro de precisão)
++    const sumBigInt = BigInt(BASE_SAFE) + BigInt(BONUS_SAFE);
++    const maxSafeBigInt = BigInt(Number.MAX_SAFE_INTEGER);
++    expect(sumBigInt).toBeGreaterThan(maxSafeBigInt);
++
++    // Combinação insegura NÃO deve ser persistida — bônus deve permanecer 0
++    const bonusCalls = updateAttrFn.mock.calls;
++    const lastBonusCall = bonusCalls[bonusCalls.length - 1][0] as Function;
++    const bonusResult = lastBonusCall(attrsRef.current);
++    const forAttrAfterBonus = bonusResult.find((a: { id: string }) => a.id === "FOR");
++    expect(forAttrAfterBonus.bonus).toBe(0);
++
++    // Base legada deve ser preservada (não perder valor)
++    expect(forAttrAfterBonus.value).toBe(BASE_SAFE);
++
++    // Total NÃO deve exibir valor arredondado por overflow
++    const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
++    const totalText = totals[0]?.textContent?.trim();
++    expect(totalText).not.toBe("9007199254740992");
++
++    // Erro acessível de precisão deve ser mostrado
++    const precisionErrors = container.querySelectorAll('[role="status"], [aria-live="polite"]');
++    const errorText = Array.from(precisionErrors)
++      .map((el) => (el as HTMLElement).textContent?.toLowerCase() || "")
++      .join(" ");
++    expect(errorText).toMatch(/precis[aã]o|overflow|inteiro inseguro|max safe/i);
++  });
+ });
+diff --git a/src/components/pages/status/skills/skill-card.negative.test.tsx b/src/components/pages/status/skills/skill-card.negative.test.tsx
+index 343e553f6d4c91be5a7b80d85f920c5a65d335ac..709d363c19fc5b217219f87da0ac1ac678b33f20 100644
+--- a/src/components/pages/status/skills/skill-card.negative.test.tsx
++++ b/src/components/pages/status/skills/skill-card.negative.test.tsx
+@@ -180,4 +180,115 @@ describe("OUTSIDE_OFFICIAL_LIMITS", () => {
+     const plWarning = container.querySelector('[aria-label*="Limite de Perícia Excedido"]');
+     expect(plWarning).toBeTruthy();
+   });
++});
++
++describe("PRECISION_OVERFLOW", () => {
++  afterEach(() => {
++    cleanup();
++  });
++
++  it("MAX_SAFE_INTEGER with INT=4 rejects onChange, restores input, shows precision status", async () => {
++    const onChange = vi.fn();
++    const { container } = render(
++      <SkillCardWrapper
++        id="INVESTIGACAO"
++        name="Investigação"
++        attribute="INT"
++        value={0}
++        others={0}
++        onlyTrained={false}
++        onChange={onChange}
++        onRoll={vi.fn()}
++      />,
++    );
++
++    const input = container.querySelector('input[id="INVESTIGACAO-value"]') as HTMLInputElement;
++    expect(input).toBeTruthy();
++
++    // Type MAX_SAFE_INTEGER (9007199254740991)
++    const maxSafe = Number.MAX_SAFE_INTEGER.toString();
++    await act(async () => {
++      fireEvent.change(input, { target: { value: maxSafe } });
++    });
++    // Wait for debounce (600ms)
++    await act(async () => {
++      await new Promise((resolve) => setTimeout(resolve, 600));
++    });
++    // Blur to trigger final validation
++    await act(async () => {
++      fireEvent.blur(input);
++    });
++
++    // onChange should NOT be called because attribute (4) + skill (MAX_SAFE_INTEGER) overflows precision
++    expect(onChange).not.toHaveBeenCalled();
++
++    // Input should be restored to previous value (0)
++    expect(input.value).toBe("0");
++
++    // role=status should explain precision overflow
++    const status = container.querySelector('[role="status"]');
++    expect(status).toBeTruthy();
++    expect(status!.textContent).toContain("indisponível");
++    expect(status!.textContent).toContain("precisão");
++  });
++
++  it("legacy sheet with skill value MAX_SAFE_INTEGER shows total unavailable (not rounded zero)", () => {
++    const { container } = render(
++      <SkillCardWrapper
++        id="INVESTIGACAO"
++        name="Investigação"
++        attribute="INT"
++        value={Number.MAX_SAFE_INTEGER}
++        others={0}
++        onlyTrained={false}
++        onChange={vi.fn()}
++        onRoll={vi.fn()}
++      />,
++    );
++
++    // Total should show unavailable message, not "0" or rounded value
++    const status = container.querySelector('[role="status"]');
++    expect(status).toBeTruthy();
++    expect(status!.textContent).toContain("indisponível");
++    expect(status!.textContent).toContain("precisão");
++    // Should NOT show "0" as total
++    expect(status!.textContent).not.toBe("0");
++    expect(status!.textContent).not.toContain("— 0");
++  });
++
++  it("normal value -50 continues saving and emits onChange", async () => {
++    const onChange = vi.fn();
++    const { container } = render(
++      <SkillCardWrapper
++        id="INVESTIGACAO"
++        name="Investigação"
++        attribute="INT"
++        value={0}
++        others={0}
++        onlyTrained={false}
++        onChange={onChange}
++        onRoll={vi.fn()}
++      />,
++    );
++
++    const input = container.querySelector('input[id="INVESTIGACAO-value"]') as HTMLInputElement;
++    expect(input).toBeTruthy();
++
++    await act(async () => {
++      fireEvent.change(input, { target: { value: "-50" } });
++    });
++    await act(async () => {
++      await new Promise((resolve) => setTimeout(resolve, 600));
++    });
++    await act(async () => {
++      fireEvent.blur(input);
++    });
++
++    expect(onChange).toHaveBeenCalledWith("INVESTIGACAO", "value", -50);
++
++    // House rule warning should appear for negative value
++    const negWarning = container.querySelector('[id="INVESTIGACAO-value-negative-warning"]');
++    expect(negWarning).toBeTruthy();
++    expect(negWarning!.textContent).toContain("regra da casa");
++  });
+ });
+\ No newline at end of file
+diff --git a/src/lib/character-exchange/parse.test.ts b/src/lib/character-exchange/parse.test.ts
+index e24aa02304fb087d9e7b35dfe0e94cdefa5260b4..cbdf2ff69806812fac398ee903ab72ba9ca3c815 100644
+--- a/src/lib/character-exchange/parse.test.ts
++++ b/src/lib/character-exchange/parse.test.ts
+@@ -193,6 +193,57 @@ describe("character pack parsing", () => {
+     });
+   });
+ 
++  describe("PRECISION_OVERFLOW", () => {
++    it("rejects pack where MAX_SAFE_INTEGER attribute + skill value 2 would cause combined overflow", () => {
++      // FOR = MAX_SAFE_INTEGER passes isValidAbilityRank (Number.isSafeInteger).
++      // Skill value = 2 passes skill validation (abs(2) <= MAX_SAFE_INTEGER).
++      // But downstream (attribute base + skill rank, PP * 2) would exceed safe integer bounds.
++      const overflowPack = JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: { FOR: Number.MAX_SAFE_INTEGER },
++            skills: [{ id: "ATLETISMO", value: 2, others: 0 }],
++          },
++        ],
++      });
++      const result = parseCharacterPack(overflowPack);
++      expect(result.ok).toBe(false);
++      if (result.ok) throw new Error("expected precision overflow to be rejected");
++      expect(result.errors).toContainEqual(
++        expect.objectContaining({ message: expect.stringMatching(/overflow|precis/i) }),
++      );
++    });
++
++    it("accepts valid safe fraction 0.5 for skill values/others", () => {
++      const pack = JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: { ...validPack.characters[0].attributes, FOR: -50 },
++            skills: [{ id: "ATLETISMO", value: 0.5, others: 0.5 }],
++          },
++        ],
++      });
++      expect(parseCharacterPack(pack)).toMatchObject({ ok: true });
++    });
++
++    it("accepts -50 attribute value (outside official limits, no precision risk)", () => {
++      const pack = JSON.stringify({
++        ...validPack,
++        characters: [
++          {
++            ...validPack.characters[0],
++            attributes: { FOR: -50 },
++          },
++        ],
++      });
++      expect(parseCharacterPack(pack)).toMatchObject({ ok: true });
++    });
++  });
++
+   it("accepts negative skill others (penalties)", () => {
+     const packWithPenalty = {
+       ...validPack,
+diff --git a/src/modules/character-build/domain/economy.test.ts b/src/modules/character-build/domain/economy.test.ts
+index 37ec1c0d074684f49e6a33c0c16d215e6cced920..d42335cd9c3cc22ed59c9f202b1591c041f65e21 100644
+--- a/src/modules/character-build/domain/economy.test.ts
++++ b/src/modules/character-build/domain/economy.test.ts
+@@ -151,4 +151,44 @@ describe("calculatePowerPointBreakdown", () => {
+       expect(result.remaining).toBe(remaining);
+     },
+   );
++
++  describe("PRECISION_OVERFLOW", () => {
++    it("attributes [MAX_SAFE_INTEGER, 2] deve rejeitar com erro de precisão/overflow", () => {
++      expect(() =>
++        calculatePowerPointBreakdown({
++          ...input,
++          attributes: [
++            { id: "forca", value: Number.MAX_SAFE_INTEGER },
++            { id: "agilidade", value: 2 },
++          ],
++        }),
++      ).toThrow(/precis|segur|safe|overflow/i);
++    });
++
++    it("soma de skills positivas MAX_SAFE_INTEGER + 2 antes de dividir deve rejeitar", () => {
++      expect(() =>
++        calculatePowerPointBreakdown({
++          ...input,
++          skills: [
++            { value: Number.MAX_SAFE_INTEGER },
++            { value: 2 },
++          ],
++        }),
++      ).toThrow(/precis|segur|safe|overflow/i);
++    });
++
++    it("acumulador que estoura e depois cancela deve rejeitar devido ao estouro intermediário", () => {
++      const val = Math.floor(Number.MAX_SAFE_INTEGER / 2);
++      expect(() =>
++        calculatePowerPointBreakdown({
++          ...input,
++          attributes: [
++            { id: "forca", value: val },
++            { id: "agilidade", value: 2 },
++            { id: "presenca", value: -2 },
++          ],
++        }),
++      ).toThrow(/precis|segur|safe|overflow/i);
++    });
++  });
+ });
+diff --git a/src/modules/character-build/domain/validation.test.ts b/src/modules/character-build/domain/validation.test.ts
+index a41416d6c57a49af5785af17d7a0a8b62d794a97..a5ba0b33e3c1605ec93abec0e9832c250cd50986 100644
+--- a/src/modules/character-build/domain/validation.test.ts
++++ b/src/modules/character-build/domain/validation.test.ts
+@@ -370,4 +370,24 @@ describe("validateCharacterBuild", () => {
+       }),
+     ]);
+   });
++
++  it("atributo com MAX_SAFE_INTEGER não propaga PrecisionOverflowError; retorna not-evaluable", () => {
++    const report = validateCharacterBuild({
++      ...baseInput,
++      attributes: [{ id: "forca", value: Number.MAX_SAFE_INTEGER }],
++    });
++
++    expect(report.violations).toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({
++          code: "budget.precision-overflow",
++          path: "budget",
++          severity: "not-evaluable",
++        }),
++      ]),
++    );
++    expect(Number.isNaN(report.budget.totalSpent)).toBe(true);
++    expect(Number.isNaN(report.budget.remaining)).toBe(true);
++    expect(report.violations.some((v) => v.code === "budget.exceeded")).toBe(false);
++  });
+ });
+diff --git a/src/modules/check-resolution/domain/resolve-check.test.ts b/src/modules/check-resolution/domain/resolve-check.test.ts
+index 8eda8efe5e2f0dfe523fbba3528cd57872321c73..5a879a58c53c5c647e27fb904e7ef929f2bcc653 100644
+--- a/src/modules/check-resolution/domain/resolve-check.test.ts
++++ b/src/modules/check-resolution/domain/resolve-check.test.ts
+@@ -125,6 +125,36 @@ describe("resolveCheck", () => {
+     ).toThrow(/modifier|modificador|Perícia/i);
+   });
+ 
++  it("rejects precision overflow from cancellation with MAX_SAFE_INTEGER", () => {
++    const MAX = Number.MAX_SAFE_INTEGER;
++    // Intermediate overflow hidden by cancellation: MAX + 2 + (-MAX) = 2, but MAX + 2 overflows
++    expect(() =>
++      resolveCheck({
++        kind: "pericia",
++        d20: 10,
++        modifiers: [
++          { label: "A", value: MAX },
++          { label: "B", value: 2 },
++          { label: "C", value: -MAX },
++        ],
++        target: { label: "CD", value: 10, kind: "cd" },
++      }),
++    ).toThrow(/precis|segur|safe|overflow/i);
++  });
++
++  it("rejects precision overflow from d20+MAX_SAFE_INTEGER", () => {
++    const MAX = Number.MAX_SAFE_INTEGER;
++    // d20 + MAX_SAFE_INTEGER overflows safe integer range
++    expect(() =>
++      resolveCheck({
++        kind: "pericia",
++        d20: 10,
++        modifiers: [{ label: "A", value: MAX }],
++        target: { label: "CD", value: 10, kind: "cd" },
++      }),
++    ).toThrow(/precis|segur|safe|overflow/i);
++  });
++
+   it("turns a small failure into a success on a natural 20", () => {
+     const result = resolveCheck({
+       kind: "pericia",

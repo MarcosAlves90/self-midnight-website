@@ -241,9 +241,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       "objectAttackMode",
       "intent",
     ]);
-    if (
-      !hasExactFields(input, [...allowedFields])
-    ) {
+    if (!hasExactFields(input, [...allowedFields])) {
       throw new Error("O ataque contra objeto contém campos inválidos");
     }
     if (
@@ -702,9 +700,11 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     if (Object.keys(input).some((field) => !allowedFields.has(field))) {
       throw new Error("O Dano Dividido contém campos não permitidos");
     }
-    if (["powerId", "effectId", "targetIds", "targetRanks", "mode"].some(
-      (field) => !Object.prototype.hasOwnProperty.call(input, field),
-    )) {
+    if (
+      ["powerId", "effectId", "targetIds", "targetRanks", "mode"].some(
+        (field) => !Object.prototype.hasOwnProperty.call(input, field),
+      )
+    ) {
       throw new Error(
         "O Dano Dividido exige poder, efeito, alvos, graduações e modo",
       );
@@ -713,7 +713,8 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
       input.powerAttackPenalty !== undefined &&
       (typeof input.powerAttackPenalty !== "number" ||
         !Number.isInteger(input.powerAttackPenalty) ||
-        input.powerAttackPenalty < 0 || input.powerAttackPenalty > 5)
+        input.powerAttackPenalty < 0 ||
+        input.powerAttackPenalty > 5)
     ) {
       throw new Error("A penalidade de Ataque Poderoso é inválida");
     }
@@ -746,7 +747,13 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     } satisfies ExecuteEncounterDamageSplitInput;
   }
   if (input.mode === "multiattack") {
-    const allowedFields = new Set(["powerId", "effectId", "targetIds", "mode", "powerAttackPenalty"]);
+    const allowedFields = new Set([
+      "powerId",
+      "effectId",
+      "targetIds",
+      "mode",
+      "powerAttackPenalty",
+    ]);
     const requiredFields = ["powerId", "effectId", "targetIds", "mode"];
     if (
       Object.keys(input).some((field) => !allowedFields.has(field)) ||
@@ -793,9 +800,11 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
   }
-  if (["powerId", "effectId", "targetId"].some(
-    (field) => !Object.prototype.hasOwnProperty.call(input, field),
-  )) {
+  if (
+    ["powerId", "effectId", "targetId"].some(
+      (field) => !Object.prototype.hasOwnProperty.call(input, field),
+    )
+  ) {
     throw new Error("O ataque de Dano exige poder, efeito e alvo");
   }
   if (
@@ -896,10 +905,7 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  const actorId = getActiveEncounterParticipantIdForUser(
-    current.state,
-    userId,
-  );
+  const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterDamageHttpError(
       403,
@@ -942,47 +948,51 @@ function getObjectTargetOptions(
 ): EncounterDamageAttackOptions["objectTargets"] {
   return current.state.initiativeOrder.flatMap<
     EncounterDamageAttackOptions["objectTargets"][number]
-  >((participantId): EncounterDamageAttackOptions["objectTargets"][number][] => {
-    const participant = current.state.participants[participantId];
-    const sessionParticipant = current.session.participants[participantId];
-    if (
-      participant?.kind !== "object" ||
-      sessionParticipant?.kind !== "object"
-    ) {
-      return [];
-    }
-    const holderId = participant.heldByParticipantId;
-    if (holderId === undefined) {
+  >(
+    (
+      participantId,
+    ): EncounterDamageAttackOptions["objectTargets"][number][] => {
+      const participant = current.state.participants[participantId];
+      const sessionParticipant = current.session.participants[participantId];
+      if (
+        participant?.kind !== "object" ||
+        sessionParticipant?.kind !== "object"
+      ) {
+        return [];
+      }
+      const holderId = participant.heldByParticipantId;
+      if (holderId === undefined) {
+        return [
+          {
+            participantId,
+            label: participant.label,
+            objectAttackModes: [
+              "finishing-routine",
+              "finishing-normal",
+            ] as const,
+          },
+        ];
+      }
+      const holder = current.state.participants[holderId];
+      if (
+        holder === undefined ||
+        holder.kind === "object" ||
+        holder.characterId === undefined ||
+        current.session.participants[holderId] === undefined
+      ) {
+        return [];
+      }
       return [
         {
           participantId,
           label: participant.label,
-          objectAttackModes: [
-            "finishing-routine",
-            "finishing-normal",
-          ] as const,
+          objectAttackModes: ["smash"] as const,
+          heldByParticipantId: holderId,
+          holderLabel: holder.label,
         },
       ];
-    }
-    const holder = current.state.participants[holderId];
-    if (
-      holder === undefined ||
-      holder.kind === "object" ||
-      holder.characterId === undefined ||
-      current.session.participants[holderId] === undefined
-    ) {
-      return [];
-    }
-    return [
-      {
-        participantId,
-        label: participant.label,
-        objectAttackModes: ["smash"] as const,
-        heldByParticipantId: holderId,
-        holderLabel: holder.label,
-      },
-    ];
-  });
+    },
+  );
 }
 
 function getAreaTargetIds(
@@ -1256,7 +1266,9 @@ export async function POST(
 
         const holderId = target.heldByParticipantId;
         const holder =
-          holderId === undefined ? undefined : current.state.participants[holderId];
+          holderId === undefined
+            ? undefined
+            : current.state.participants[holderId];
         if (
           holderId !== undefined &&
           (holder === undefined ||
@@ -1347,7 +1359,9 @@ export async function POST(
         } catch (cause) {
           throw new EncounterDamageHttpError(
             400,
-            cause instanceof Error ? cause.message : "Ataque contra objeto inválido",
+            cause instanceof Error
+              ? cause.message
+              : "Ataque contra objeto inválido",
           );
         }
 

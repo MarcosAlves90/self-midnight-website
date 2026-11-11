@@ -18,10 +18,7 @@ const resolution = resolveSavingThrow(
   () => 10,
 );
 
-const resistedResolution = resolveSavingThrow(
-  resolution.request,
-  () => 15,
-);
+const resistedResolution = resolveSavingThrow(resolution.request, () => 15);
 
 const condition: ConditionInstance = {
   id: "condition-1",
@@ -60,11 +57,9 @@ describe("multiple saving throw consequences", () => {
 
   it("returns no events when the target resists", () => {
     const state = createSessionState();
-    const result = applySavingThrowConsequences(
-      state,
-      resistedResolution,
-      [{ kind: "damage", amount: 2 }],
-    );
+    const result = applySavingThrowConsequences(state, resistedResolution, [
+      { kind: "damage", amount: 2 },
+    ]);
 
     expect(result).toMatchObject({
       state,
@@ -108,6 +103,8 @@ describe("multiple saving throw consequences", () => {
     expect(state).toEqual(beforeState);
     expect(consequences).toEqual(beforeConsequences);
     expect(result.state).not.toBe(state);
-    expect(result.state.participants["hero-1"].conditions[0]).not.toBe(condition);
+    expect(result.state.participants["hero-1"].conditions[0]).not.toBe(
+      condition,
+    );
   });
 });

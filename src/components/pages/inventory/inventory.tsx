@@ -112,7 +112,9 @@ export default function Inventory() {
     const ids = new Set<string>();
     for (const asset of assets) {
       if (asset.campaignVehicleContribution) ids.add(asset.id);
-      asset.campaignVehicleCostShare?.groupAssetIds.forEach((id) => ids.add(id));
+      asset.campaignVehicleCostShare?.groupAssetIds.forEach((id) =>
+        ids.add(id),
+      );
     }
     return ids;
   }, [assets]);
@@ -129,10 +131,16 @@ export default function Inventory() {
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (editingId && campaignManagedAssetIds.has(editingId)) {
-      setErrors({ name: "Este ativo está gerenciado pelo rateio de uma campanha." });
+      setErrors({
+        name: "Este ativo está gerenciado pelo rateio de uma campanha.",
+      });
       return;
     }
-    const nextErrors = validateAssetDraft(draft, assets, editingId ?? undefined);
+    const nextErrors = validateAssetDraft(
+      draft,
+      assets,
+      editingId ?? undefined,
+    );
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
@@ -540,10 +548,11 @@ export default function Inventory() {
                         onChange={(event) => {
                           const baseVehicleAssetId = event.target.value;
                           setDraft((previous) => {
-                            const fullCost = previous.alternateVehicleBaseAssetId
-                              ? (previous.alternateVehicleFullPointCost ??
-                                previous.pointCost)
-                              : previous.pointCost;
+                            const fullCost =
+                              previous.alternateVehicleBaseAssetId
+                                ? (previous.alternateVehicleFullPointCost ??
+                                  previous.pointCost)
+                                : previous.pointCost;
                             return {
                               ...previous,
                               pointCost: baseVehicleAssetId ? "1" : fullCost,
@@ -820,18 +829,22 @@ function AssetRow({
       )}
       {asset.alternateVehicle && (
         <p className="mt-2 text-sm text-muted-foreground">
-          Veículo alternativo de {alternateBaseName ?? "veículo-base indisponível"} · custo normal{" "}
+          Veículo alternativo de{" "}
+          {alternateBaseName ?? "veículo-base indisponível"} · custo normal{" "}
           {asset.alternateVehicle.fullPointCost} EP
         </p>
       )}
       {asset.campaignVehicleCostShare && (
         <p className="mt-2 text-sm text-muted-foreground">
-          Cota de Equipment: {asset.campaignVehicleCostShare.contributionPoints} de {asset.campaignVehicleCostShare.canonicalEquipmentCost} pontos · compartilhado com a campanha.
+          Cota de Equipment: {asset.campaignVehicleCostShare.contributionPoints}{" "}
+          de {asset.campaignVehicleCostShare.canonicalEquipmentCost} pontos ·
+          compartilhado com a campanha.
         </p>
       )}
       {asset.campaignVehicleContribution && (
         <p className="mt-2 text-sm text-muted-foreground">
-          Contribuição de {asset.campaignVehicleContribution.contributionPoints} pontos para {asset.name}.
+          Contribuição de {asset.campaignVehicleContribution.contributionPoints}{" "}
+          pontos para {asset.name}.
         </p>
       )}
       {asset.profile?.kind === "headquarters" && (

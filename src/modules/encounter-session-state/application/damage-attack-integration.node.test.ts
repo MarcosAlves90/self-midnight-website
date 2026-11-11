@@ -23,11 +23,19 @@ test("character Damage orchestration delegates to canonical power and defense en
 test("repository and UI expose stable-id Damage execution without numeric combat authority", async () => {
   const repository = await source("services/repository/encounter-repo.ts");
   const local = await source("services/repository/local-encounter-repo.ts");
-  const firebase = await source("services/repository/firebase-encounter-repo.ts");
+  const firebase = await source(
+    "services/repository/firebase-encounter-repo.ts",
+  );
   const lazy = await source("services/repository/lazy-encounter-repo.ts");
-  const route = await source("app/api/encounters/[encounterId]/damage/route.ts");
-  const live = await source("components/pages/encounter/encounter-live-console.tsx");
-  const action = await source("components/pages/encounter/encounter-damage-action.tsx");
+  const route = await source(
+    "app/api/encounters/[encounterId]/damage/route.ts",
+  );
+  const live = await source(
+    "components/pages/encounter/encounter-live-console.tsx",
+  );
+  const action = await source(
+    "components/pages/encounter/encounter-damage-action.tsx",
+  );
 
   assert.match(repository, /listDamageAttackOptions/);
   assert.match(repository, /executeDamageAttack/);

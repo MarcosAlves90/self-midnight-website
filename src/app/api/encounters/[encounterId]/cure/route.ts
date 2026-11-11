@@ -348,10 +348,7 @@ function getRequiredActorParticipantId(
   current: EncounterDocument,
   userId: string,
 ): string {
-  const actorId = getActiveEncounterParticipantIdForUser(
-    current.state,
-    userId,
-  );
+  const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterCureHttpError(
       403,
@@ -870,8 +867,8 @@ export async function POST(
       if (input.mode === "area") {
         const targetParticipants = input.targetIds.map((targetId) => {
           const participant = current.state.participants[targetId];
-        const sessionParticipant = current.session.participants[targetId];
-        if (
+          const sessionParticipant = current.session.participants[targetId];
+          if (
             !hasEncounterParticipant(current.state, targetId) ||
             !participant?.characterId
           ) {
@@ -1007,8 +1004,8 @@ export async function POST(
       if (input.mode === "disease-poison-area") {
         const targetParticipants = input.targetIds.map((targetId) => {
           const participant = current.state.participants[targetId];
-        const sessionParticipant = current.session.participants[targetId];
-        if (
+          const sessionParticipant = current.session.participants[targetId];
+          if (
             !hasEncounterParticipant(current.state, targetId) ||
             !participant?.characterId
           ) {
@@ -1143,8 +1140,8 @@ export async function POST(
       if (input.mode === "stabilize-area") {
         const targetParticipants = input.targetIds.map((targetId) => {
           const participant = current.state.participants[targetId];
-        const sessionParticipant = current.session.participants[targetId];
-        if (
+          const sessionParticipant = current.session.participants[targetId];
+          if (
             !hasEncounterParticipant(current.state, targetId) ||
             !participant?.characterId
           ) {

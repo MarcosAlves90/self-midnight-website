@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
-import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
 
@@ -26,27 +29,31 @@ function weakenPower(mode: "multiattack" | "split"): Power {
     name: `Weaken ${mode}`,
     rank: 5,
     descriptors: [],
-    modifiers: [{
-      id: `${mode}-1`,
-      modifierId,
-      modifier: {
-        id: modifierId,
-        name: isMultiattack ? "Multiattack" : "Split",
-        type: "extra",
-        costPerRank: 1,
-        description: "",
+    modifiers: [
+      {
+        id: `${mode}-1`,
+        modifierId,
+        modifier: {
+          id: modifierId,
+          name: isMultiattack ? "Multiattack" : "Split",
+          type: "extra",
+          costPerRank: 1,
+          description: "",
+        },
       },
-    }],
-    effects: [{
-      id: "enfraquecer",
-      name: "Enfraquecer",
-      baseCost: 1,
-      description: "",
-      category: "ataque",
-      action: "padrao",
-      range: "perto",
-      duration: "instantaneo",
-    }],
+    ],
+    effects: [
+      {
+        id: "enfraquecer",
+        name: "Enfraquecer",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "perto",
+        duration: "instantaneo",
+      },
+    ],
     effectOptions: {
       enfraquecer: {
         enfraquecerResistencia: "fortitude",
@@ -71,8 +78,20 @@ function sheet(
     createdAt: new Date(0),
     updatedAt: new Date(0),
     version: 1,
-    identity: { name: userId, heroName: userId } as CharacterDocument["identity"],
-    attributes: [["FOR", 1], ["VIG", 2], ["AGI", 3], ["DES", 4], ["LUT", 5], ["INT", 0], ["PRO", 1], ["PRE", 0]].map(([key, value]) => ({
+    identity: {
+      name: userId,
+      heroName: userId,
+    } as CharacterDocument["identity"],
+    attributes: [
+      ["FOR", 1],
+      ["VIG", 2],
+      ["AGI", 3],
+      ["DES", 4],
+      ["LUT", 5],
+      ["INT", 0],
+      ["PRO", 1],
+      ["PRE", 0],
+    ].map(([key, value]) => ({
       id: String(key),
       name: String(key),
       abbreviation: String(key),
@@ -80,7 +99,13 @@ function sheet(
       value: Number(value),
       type: "attribute" as const,
     })),
-    defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+    defenses: {
+      aparar: 0,
+      esquiva: 0,
+      fortitude: 0,
+      resistencia: 0,
+      vontade: 0,
+    },
     status: { powerLevel: 10, extraPoints: 0 },
     customDescriptors: [],
   };
@@ -193,24 +218,28 @@ function fixture(activePenalty?: number, powerAttackAdvantage = false) {
     });
   }
   const transaction = {
-    get: vi.fn(async (reference: Reference) =>
-      snapshots.get(reference.path) ?? {
-        id: reference.id,
-        exists: false,
-        data: () => ({}),
-      },
+    get: vi.fn(
+      async (reference: Reference) =>
+        snapshots.get(reference.path) ?? {
+          id: reference.id,
+          exists: false,
+          data: () => ({}),
+        },
     ),
     update: vi.fn(),
   };
   const database = {
     collection,
-    runTransaction: vi.fn(async (callback: (tx: typeof transaction) => Promise<unknown>) =>
-      callback(transaction),
+    runTransaction: vi.fn(
+      async (callback: (tx: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
     ),
   };
   mocks.verifyIdToken.mockResolvedValue({ uid: actor.userId });
   mocks.getAdminDb.mockReturnValue(database);
-  mocks.mapFirestoreToCharacter.mockImplementation((_id: string, stored: CharacterDocument) => stored);
+  mocks.mapFirestoreToCharacter.mockImplementation(
+    (_id: string, stored: CharacterDocument) => stored,
+  );
   return { actor, first, second, data, transaction, database };
 }
 
@@ -230,14 +259,20 @@ const splitPayload = {
   powerAttackPenalty: 2,
 };
 function execute(input: object, authenticated = true) {
-  return POST(new Request("http://localhost/api/encounters/weaken-multisplit-api/weaken", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(authenticated ? { Authorization: "Bearer test-token" } : {}),
-    },
-    body: JSON.stringify(input),
-  }), { params: Promise.resolve({ encounterId: "weaken-multisplit-api" }) });
+  return POST(
+    new Request(
+      "http://localhost/api/encounters/weaken-multisplit-api/weaken",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(authenticated ? { Authorization: "Bearer test-token" } : {}),
+        },
+        body: JSON.stringify(input),
+      },
+    ),
+    { params: Promise.resolve({ encounterId: "weaken-multisplit-api" }) },
+  );
 }
 
 async function expectCachedWeakenTransactionRetry(
@@ -277,7 +312,8 @@ afterEach(() => vi.restoreAllMocks());
 describe("authenticated Weaken Multiattack/Split Power Attack", () => {
   it("POST Weaken Multiattack accepts only N and derives attack modifiers from server state", async () => {
     const { transaction } = fixture();
-    const random = vi.spyOn(Math, "random")
+    const random = vi
+      .spyOn(Math, "random")
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0.5)
@@ -290,20 +326,39 @@ describe("authenticated Weaken Multiattack/Split Power Attack", () => {
       powerAttackPenalty: 2,
       effectiveWeakenRank: 7,
       attacks: [
-        { targetId: "first-participant", attackTotal: 21, resistance: { difficultyClass: 17 }, lostPoints: 4, target: { weakenedMaximum: 7 } },
-        { targetId: "second-participant", attackTotal: 19, resistance: { difficultyClass: 17 }, lostPoints: 4, target: { weakenedMaximum: 7 } },
+        {
+          targetId: "first-participant",
+          attackTotal: 21,
+          resistance: { difficultyClass: 17 },
+          lostPoints: 4,
+          target: { weakenedMaximum: 7 },
+        },
+        {
+          targetId: "second-participant",
+          attackTotal: 19,
+          resistance: { difficultyClass: 17 },
+          lostPoints: 4,
+          target: { weakenedMaximum: 7 },
+        },
       ],
     });
     expect(transaction.update).toHaveBeenCalledTimes(1);
     expect(transaction.update.mock.calls[0][1]).toMatchObject({
       version: 2,
       state: {
-        participants: { "actor-participant": { powerAttackManeuver: { penalty: 2 } } },
+        participants: {
+          "actor-participant": { powerAttackManeuver: { penalty: 2 } },
+        },
         actionsByParticipant: { "actor-participant": { standard: 0 } },
       },
       session: {
         participants: {
-          "actor-participant": { temporaryModifiers: [], weakenedTraits: [expect.objectContaining({ traitId: "LUT", points: 3 })] },
+          "actor-participant": {
+            temporaryModifiers: [],
+            weakenedTraits: [
+              expect.objectContaining({ traitId: "LUT", points: 3 }),
+            ],
+          },
         },
       },
     });
@@ -312,7 +367,8 @@ describe("authenticated Weaken Multiattack/Split Power Attack", () => {
 
   it("POST Weaken Split allocates R+N once and reuses first-target modifiers for its shared check", async () => {
     const { transaction } = fixture();
-    const random = vi.spyOn(Math, "random")
+    const random = vi
+      .spyOn(Math, "random")
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0)
       .mockReturnValueOnce(0);
@@ -325,14 +381,30 @@ describe("authenticated Weaken Multiattack/Split Power Attack", () => {
       effectiveWeakenRank: 7,
       targetRanks: [3, 4],
       attacks: [
-        { targetId: "first-participant", rank: 3, attackTotal: 23, resistance: { difficultyClass: 13 } },
-        { targetId: "second-participant", rank: 4, attackTotal: 23, resistance: { difficultyClass: 14 } },
+        {
+          targetId: "first-participant",
+          rank: 3,
+          attackTotal: 23,
+          resistance: { difficultyClass: 13 },
+        },
+        {
+          targetId: "second-participant",
+          rank: 4,
+          attackTotal: 23,
+          resistance: { difficultyClass: 14 },
+        },
       ],
     });
     expect(transaction.update).toHaveBeenCalledTimes(1);
     expect(transaction.update.mock.calls[0][1]).toMatchObject({
-      state: { participants: { "actor-participant": { powerAttackManeuver: { penalty: 2 } } } },
-      session: { participants: { "actor-participant": { temporaryModifiers: [] } } },
+      state: {
+        participants: {
+          "actor-participant": { powerAttackManeuver: { penalty: 2 } },
+        },
+      },
+      session: {
+        participants: { "actor-participant": { temporaryModifiers: [] } },
+      },
     });
     expect(random).toHaveBeenCalledTimes(3);
   });
@@ -352,7 +424,8 @@ describe("authenticated Weaken Multiattack/Split Power Attack", () => {
   it("reuses the active Multiattack posture when N is omitted and retains it across a hit and miss", async () => {
     const { second, transaction } = fixture(2);
     second.defenses!.aparar = 30;
-    const random = vi.spyOn(Math, "random")
+    const random = vi
+      .spyOn(Math, "random")
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0)
       .mockReturnValueOnce(0.5);
@@ -374,14 +447,19 @@ describe("authenticated Weaken Multiattack/Split Power Attack", () => {
     });
     expect(transaction.update).toHaveBeenCalledTimes(1);
     expect(transaction.update.mock.calls[0][1]).toMatchObject({
-      state: { participants: { "actor-participant": { powerAttackManeuver: { penalty: 2 } } } },
+      state: {
+        participants: {
+          "actor-participant": { powerAttackManeuver: { penalty: 2 } },
+        },
+      },
     });
     expect(random).toHaveBeenCalledTimes(3);
   });
 
   it("reuses the active Split posture when N is omitted and requires the R+N allocation", async () => {
     const { transaction } = fixture(2);
-    const random = vi.spyOn(Math, "random")
+    const random = vi
+      .spyOn(Math, "random")
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0)
       .mockReturnValueOnce(0);
@@ -400,7 +478,11 @@ describe("authenticated Weaken Multiattack/Split Power Attack", () => {
       targetRanks: [3, 4],
     });
     expect(transaction.update.mock.calls[0][1]).toMatchObject({
-      state: { participants: { "actor-participant": { powerAttackManeuver: { penalty: 2 } } } },
+      state: {
+        participants: {
+          "actor-participant": { powerAttackManeuver: { penalty: 2 } },
+        },
+      },
     });
     expect(random).toHaveBeenCalledTimes(3);
   });
@@ -409,7 +491,10 @@ describe("authenticated Weaken Multiattack/Split Power Attack", () => {
     const { data, transaction } = fixture(2);
     const before = structuredClone(data);
     const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
-    const response = await execute({ ...multiattackPayload, powerAttackPenalty: 1 });
+    const response = await execute({
+      ...multiattackPayload,
+      powerAttackPenalty: 1,
+    });
 
     expect(response.status).toBe(400);
     expect((await response.json()).message).toMatch(/cannot be changed/i);
@@ -441,7 +526,10 @@ describe("authenticated Weaken Multiattack/Split Power Attack", () => {
     const before = structuredClone(data);
     actor.attributes.find((attribute) => attribute.id === "LUT")!.value = 5;
     const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
-    const response = await execute({ ...multiattackPayload, powerAttackPenalty: 4 });
+    const response = await execute({
+      ...multiattackPayload,
+      powerAttackPenalty: 4,
+    });
 
     expect(response.status).toBe(400);
     expect((await response.json()).message).toMatch(/Power Attack/i);
@@ -454,7 +542,10 @@ describe("authenticated Weaken Multiattack/Split Power Attack", () => {
     const { data, transaction } = fixture();
     const before = structuredClone(data);
     const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
-    const response = await execute({ ...multiattackPayload, attackModifiers: [{ label: "Injected", value: 99 }] });
+    const response = await execute({
+      ...multiattackPayload,
+      attackModifiers: [{ label: "Injected", value: 99 }],
+    });
 
     expect(response.status).toBe(400);
     expect(random).not.toHaveBeenCalled();

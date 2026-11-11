@@ -149,7 +149,16 @@ function importPlan(): CharacterImportPlan {
           attributes: [],
           skills: [],
           powers: [importedPower()],
-          advantages: [{ id: "advantage-1", advantageId: "campanha:contato_real", ranks: 1, extension: "campanha", notes: "Contato da campanha", customRule: true }],
+          advantages: [
+            {
+              id: "advantage-1",
+              advantageId: "campanha:contato_real",
+              ranks: 1,
+              extension: "campanha",
+              notes: "Contato da campanha",
+              customRule: true,
+            },
+          ],
           exchangeUnknown: { preserved: true },
           status: { powerLevel: 10, extraPoints: 0 },
           defenses: {
@@ -340,7 +349,14 @@ describe("FirebaseCharacterRepository character-pack imports", () => {
       exchangeUnknown: { preserved: true },
     });
     expect(character?.payload.advantages).toEqual([
-      { id: "advantage-1", advantageId: "campanha:contato_real", ranks: 1, extension: "campanha", notes: "Contato da campanha", customRule: true },
+      {
+        id: "advantage-1",
+        advantageId: "campanha:contato_real",
+        ranks: 1,
+        extension: "campanha",
+        notes: "Contato da campanha",
+        customRule: true,
+      },
     ]);
     expect(character?.payload.createdAt).not.toBe(sourceCreatedAt);
     expect(character?.payload).not.toHaveProperty("runtimeMetadata");

@@ -1,0 +1,188 @@
+{
+  "schema_version": 6,
+  "kind": "defect",
+  "commit": {
+    "message": "fix(hook): accept isolated minus sign in useEditableValue and add integration test coverage"
+  },
+  "scope": {
+    "allowed_paths": [
+      "src/hooks/use-editable-value.ts",
+      "src/hooks/use-editable-value.integration.test.ts"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/hooks/use-editable-value.integration.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Fix the real useEditableValue hook so it accepts an isolated minus sign during typing, restores the isolated sign on blur without mutating the persisted value, preserves typed negative values on blur within configured limits, and leaves all other callers and limit logic unchanged.",
+    "requirements": [
+      {
+        "id": "REQ-REGEX-ISOLATED-SIGN",
+        "statement": "The handleChange input-validation regex must accept a lone minus character ('-') in addition to empty string, positive integers, and negative integers, so the user can type the sign before any digit."
+      },
+      {
+        "id": "REQ-TEST-REAL-HOOK",
+        "statement": "The integration test must invoke the actual useEditableValue hook via @testing-library/react renderHook with act, not replicate or fake its internals."
+      },
+      {
+        "id": "REQ-BLUR-ISOLATED-SIGN",
+        "statement": "When the user types only '-' and then triggers blur, inputValue is restored to initialValue string on blur; onChange must not fire."
+      },
+      {
+        "id": "REQ-NEGATIVE-PERSISTENCE",
+        "statement": "When the user types '-2' and then triggers blur, value becomes -2, inputValue becomes '-2', and onChange is called with -2."
+      },
+      {
+        "id": "REQ-LIMITS-PRESERVED",
+        "statement": "Typed negative values below customLimits.MIN_VALUE are clamped to MIN_VALUE on blur; no default-limit regression occurs for callers that do not pass customLimits."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-HANDLE-ISOLATED-SIGN",
+        "statement": "renderHook with initialValue 0 and attribute limits (-5..20): act(() =\u003e result.current.handleChange('-')); assert result.current.inputValue === '-'; act(() =\u003e result.current.handleBlur()); assert result.current.value === 0 and onChange called 0 times.",
+        "requirements": [
+          "REQ-REGEX-ISOLATED-SIGN",
+          "REQ-TEST-REAL-HOOK",
+          "REQ-BLUR-ISOLATED-SIGN"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-HANDLE-NEGATIVE-TWO",
+        "statement": "renderHook with initialValue 0 and attribute limits (-5..20): act(() =\u003e result.current.handleChange('-2')); assert result.current.inputValue === '-2'; act(() =\u003e result.current.handleBlur()); assert result.current.value === -2 and onChange called once with -2.",
+        "requirements": [
+          "REQ-REGEX-ISOLATED-SIGN",
+          "REQ-TEST-REAL-HOOK",
+          "REQ-NEGATIVE-PERSISTENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-LIMITS-AND-OTHER-USAGES",
+        "statement": "RenderHook calls with various valid inputs and limits (positive numbers, clamping, Enter key, Escape key, disabled state, initialValue persistence) continue to behave identically to the pre-defect implementation.",
+        "requirements": [
+          "REQ-LIMITS-PRESERVED",
+          "REQ-TEST-REAL-HOOK"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-NO-FAKE",
+        "statement": "Tests must call the exported useEditableValue hook directly; no local reimplementation of validateAndEmit, handleChange, handleBlur, or handleKeyDown is permitted inside the integration test."
+      },
+      {
+        "id": "INV-JSDOM",
+        "statement": "The integration test file carries the @vitest-environment jsdom directive because it mounts React elements and dispatches keyboard/input events."
+      },
+      {
+        "id": "INV-SCOPED-CHANGE",
+        "statement": "Only src/hooks/use-editable-value.ts and src/hooks/use-editable-value.integration.test.ts may be added or modified; no other repository files change."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBIDDEN-WIDE-TEST",
+        "statement": "The new integration test suite does not import or exercise logic from unrelated hooks, components, or services outside src/hooks/use-editable-value.ts."
+      },
+      {
+        "id": "FORBIDDEN-DEFAULT-CLAMP",
+        "statement": "Attribute-limit callers (customLimits MIN_VALUE:-5, MAX_VALUE:20) must not accidentally fall back to DEFAULT_INPUT_LIMITS (MIN_VALUE:0, MAX_VALUE:9999) after the regex fix."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "INPUT-ISOLATED-SIGN",
+        "statement": "handleChange receives the single-character string '-'"
+      },
+      {
+        "id": "INPUT-NEGATIVE-VALUE",
+        "statement": "handleChange receives the string '-2' with customLimits { MIN_VALUE: -5, MAX_VALUE: 20 }"
+      },
+      {
+        "id": "INPUT-NEGATIVE-OVERFLOW",
+        "statement": "handleChange receives the string '-10' with customLimits { MIN_VALUE: -5, MAX_VALUE: 20 }"
+      },
+      {
+        "id": "INPUT-NORMAL-POSITIVE",
+        "statement": "handleChange receives '5' with default limits"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUTPUT-ISOLATED-SIGN-BLUR",
+        "statement": "After blur on isolated '-', value equals initialValue (no onChange call)"
+      },
+      {
+        "id": "OUTPUT-NEGATIVE-TWO-BLUR",
+        "statement": "After blur on '-2', value equals -2 and onChange is called once with -2"
+      },
+      {
+        "id": "OUTPUT-NEGATIVE-OVERFLOW-BLUR",
+        "statement": "After blur on '-10' with min=-5, value equals -5 (clamped)"
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-EXIT-CODE",
+        "statement": "vitest exits with code 1 when the isolation-sign regression fails; exits 0 only when all three acceptance criteria pass."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "9af8eb9386750abd173727175edc0aa727c41b52",
+    "base_tree": "4589b6a6936e2a2807eb85e81e8d4f8dcd5074c9",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "4ae565fdb11f464ed678661171380463705336f4fd21c611cc2c2ebbc8759c4c"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/hooks/use-editable-value.integration.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/hooks/use-editable-value.integration.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/hooks/use-editable-value.integration.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "inherit"
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "FAIL",
+      "HANDLE_SIGN_REAL_HOOK"
+    ]
+  }
+}

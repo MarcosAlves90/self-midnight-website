@@ -204,7 +204,13 @@ describe("LocalEncounterRepository", () => {
         ...character(userId, characterId),
         advantages:
           characterId === "seizer"
-            ? [{ id: "advantage-seize", advantageId: "tomar_iniciativa", ranks: 1 }]
+            ? [
+                {
+                  id: "advantage-seize",
+                  advantageId: "tomar_iniciativa",
+                  ranks: 1,
+                },
+              ]
             : [],
       }),
       roller,
@@ -746,14 +752,16 @@ describe("LocalEncounterRepository", () => {
     // This scenario tests vehicle persistence, not random hit/miss outcomes.
     // Pin only the attack phase; encounter initiative has already completed.
     const random = vi.spyOn(Math, "random").mockReturnValue(0.55);
-    const execution = await actorRepository.executeDamageAttack(created.id, {
-      powerId: "object-blast",
-      effectId: "dano",
-      targetId,
-      vehicleAssetId: vehicle.id,
-      mode: "vehicle",
-      damageMode: "circumstance-penalty",
-    }).finally(() => random.mockRestore());
+    const execution = await actorRepository
+      .executeDamageAttack(created.id, {
+        powerId: "object-blast",
+        effectId: "dano",
+        targetId,
+        vehicleAssetId: vehicle.id,
+        mode: "vehicle",
+        damageMode: "circumstance-penalty",
+      })
+      .finally(() => random.mockRestore());
     expect("vehicle" in execution.summary).toBe(true);
     if (!("vehicle" in execution.summary)) return;
     expect(execution.summary).toMatchObject({
@@ -996,9 +1004,9 @@ describe("LocalEncounterRepository", () => {
     expect(deployed.vehicleProfile).not.toBe(vehicle.profile);
     expect(document.state.initiativeOrder).toEqual([participantId]);
     expect(document.session?.participants[participantId].heroPoints).toBe(1);
-    expect(document.session?.participants[participantId].onHandAssetIds).toEqual([
-      vehicle.id,
-    ]);
+    expect(
+      document.session?.participants[participantId].onHandAssetIds,
+    ).toEqual([vehicle.id]);
   });
 
   it("freezes a campaign vehicle owner and custody separately from its encounter operator", async () => {
@@ -1032,7 +1040,9 @@ describe("LocalEncounterRepository", () => {
         },
       ],
     };
-    const owner = character("owner-user", "owner-character", undefined, [vehicle]);
+    const owner = character("owner-user", "owner-character", undefined, [
+      vehicle,
+    ]);
     const resolved = await resolveEncounterParticipantDrafts(
       [
         {
@@ -1047,7 +1057,10 @@ describe("LocalEncounterRepository", () => {
       async (campaignId, assetId, participant) => {
         expect(campaignId).toBe("campaign-1");
         expect(assetId).toBe(vehicle.id);
-        expect(participant).toEqual({ userId: operator.userId, characterId: operator.id });
+        expect(participant).toEqual({
+          userId: operator.userId,
+          characterId: operator.id,
+        });
         return {
           ownerCharacter: owner,
           context: {
@@ -1085,9 +1098,9 @@ describe("LocalEncounterRepository", () => {
       "encounter-admin",
     );
     const participantId = getResolvedEncounterParticipantId(resolved[0]);
-    expect(document.state.participants[participantId].vehicleCampaignContext).toEqual(
-      resolved[0].vehicleCampaignContext,
-    );
+    expect(
+      document.state.participants[participantId].vehicleCampaignContext,
+    ).toEqual(resolved[0].vehicleCampaignContext);
     expect(document.state.initiativeOrder).toEqual([participantId]);
   });
 
@@ -1139,8 +1152,15 @@ describe("LocalEncounterRepository", () => {
         toughness: 5,
       },
     };
-    const owner = character(ownerUserId, ownerCharacterId, undefined, [sharedVehicle]);
-    const operatorBase = character(operatorUserId, operatorCharacterId, undefined, [personalVehicle]);
+    const owner = character(ownerUserId, ownerCharacterId, undefined, [
+      sharedVehicle,
+    ]);
+    const operatorBase = character(
+      operatorUserId,
+      operatorCharacterId,
+      undefined,
+      [personalVehicle],
+    );
     const operator: CharacterDocument = {
       ...operatorBase,
       attributes: operatorBase.attributes.map((attribute) =>
@@ -1156,9 +1176,18 @@ describe("LocalEncounterRepository", () => {
         },
       ],
     };
-    const otherOperator = character(alternateOperatorUserId, alternateOperatorCharacterId);
-    await new LocalCharacterRepository(ownerUserId).saveCharacter(owner, ownerCharacterId);
-    await new LocalCharacterRepository(operatorUserId).saveCharacter(operator, operatorCharacterId);
+    const otherOperator = character(
+      alternateOperatorUserId,
+      alternateOperatorCharacterId,
+    );
+    await new LocalCharacterRepository(ownerUserId).saveCharacter(
+      owner,
+      ownerCharacterId,
+    );
+    await new LocalCharacterRepository(operatorUserId).saveCharacter(
+      operator,
+      operatorCharacterId,
+    );
     await new LocalCharacterRepository(alternateOperatorUserId).saveCharacter(
       otherOperator,
       alternateOperatorCharacterId,
@@ -1178,8 +1207,11 @@ describe("LocalEncounterRepository", () => {
         type: "create-invitation",
         expectedVersion: detail.campaign.version,
       });
-      if (!invitation.invitationUrl) throw new Error("O convite da campanha não foi criado.");
-      const token = new URL(invitation.invitationUrl).searchParams.get("invite");
+      if (!invitation.invitationUrl)
+        throw new Error("O convite da campanha não foi criado.");
+      const token = new URL(invitation.invitationUrl).searchParams.get(
+        "invite",
+      );
       if (!token) throw new Error("O convite da campanha não contém um token.");
       const memberCampaigns = new LocalCampaignRepository(memberUserId);
       await memberCampaigns.runCampaignCommand(campaignId, {
@@ -1215,7 +1247,8 @@ describe("LocalEncounterRepository", () => {
     });
 
     const admin = new LocalEncounterRepository(ownerUserId, true);
-    const availableCharacters = await admin.listAvailableCharacters(operatorUserId);
+    const availableCharacters =
+      await admin.listAvailableCharacters(operatorUserId);
     const operatorOptions = availableCharacters.find(
       (candidate) => candidate.id === operatorCharacterId,
     )!.vehicles;
@@ -1226,7 +1259,8 @@ describe("LocalEncounterRepository", () => {
     ).toBe(true);
     expect(
       operatorOptions.some(
-        (vehicle) => vehicle.id === sharedVehicle.id && vehicle.campaignId === campaignId,
+        (vehicle) =>
+          vehicle.id === sharedVehicle.id && vehicle.campaignId === campaignId,
       ),
     ).toBe(true);
 
@@ -1273,7 +1307,8 @@ describe("LocalEncounterRepository", () => {
     let activeEncounter = encounter;
     for (
       let attempts = 0;
-      activeEncounter.state.activeParticipantId !== participantId && attempts < 4;
+      activeEncounter.state.activeParticipantId !== participantId &&
+      attempts < 4;
       attempts += 1
     ) {
       activeEncounter = await admin.applyEvent(activeEncounter.id, {
@@ -1296,8 +1331,12 @@ describe("LocalEncounterRepository", () => {
       d20: 1,
     });
     expect(maneuvered.state.actionsByParticipant[participantId].move).toBe(0);
-    expect(maneuvered.state.actionsByParticipant[ownerParticipantId].move).toBe(1);
-    expect(maneuvered.state.participants[participantId].vehicleCampaignContext).toMatchObject({
+    expect(maneuvered.state.actionsByParticipant[ownerParticipantId].move).toBe(
+      1,
+    );
+    expect(
+      maneuvered.state.participants[participantId].vehicleCampaignContext,
+    ).toMatchObject({
       campaignId,
       owner: { characterId: ownerCharacterId },
       custody: { characterId: operatorCharacterId },
@@ -1411,7 +1450,10 @@ describe("LocalEncounterRepository", () => {
     const userId = "alternate-vehicle-user";
     const characterId = "alternate-vehicle-character";
     await new LocalCharacterRepository(userId).saveCharacter(
-      character(userId, characterId, undefined, [baseVehicle, alternateVehicle]),
+      character(userId, characterId, undefined, [
+        baseVehicle,
+        alternateVehicle,
+      ]),
       characterId,
     );
 
@@ -1431,9 +1473,9 @@ describe("LocalEncounterRepository", () => {
       position: { x: 15, y: -5 },
     });
     const initialActions = positioned.state.actionsByParticipant[participantId];
-    expect(positioned.session?.participants[participantId].onHandAssetIds).toEqual([
-      baseVehicle.id,
-    ]);
+    expect(
+      positioned.session?.participants[participantId].onHandAssetIds,
+    ).toEqual([baseVehicle.id]);
 
     const deployed = await owner.applyEvent(positioned.id, {
       type: "deploy-alternate-vehicle",
@@ -1444,9 +1486,9 @@ describe("LocalEncounterRepository", () => {
       alternateVehicle.id,
     );
     expect(deployed.session?.participants[participantId].heroPoints).toBe(0);
-    expect(deployed.session?.participants[participantId].onHandAssetIds).toEqual(
-      [baseVehicle.id, alternateVehicle.id],
-    );
+    expect(
+      deployed.session?.participants[participantId].onHandAssetIds,
+    ).toEqual([baseVehicle.id, alternateVehicle.id]);
     expect(deployed.state.participants[participantId].position).toEqual({
       x: 15,
       y: -5,
@@ -1466,7 +1508,9 @@ describe("LocalEncounterRepository", () => {
     expect(switchedBack.state.participants[participantId].vehicleAssetId).toBe(
       baseVehicle.id,
     );
-    expect(switchedBack.session?.participants[participantId].heroPoints).toBe(0);
+    expect(switchedBack.session?.participants[participantId].heroPoints).toBe(
+      0,
+    );
   });
 
   it("rejects a vehicle attachment that is absent or not an Equipment vehicle", async () => {

@@ -229,9 +229,7 @@ export type {
   ExecuteVehicleDamageAttackResult,
   VehicleDamageAttackEngineResult,
 } from "./application/execute-vehicle-damage-attack";
-export {
-  executeInanimateObjectDamageAttack,
-} from "./application/execute-inanimate-object-damage-attack";
+export { executeInanimateObjectDamageAttack } from "./application/execute-inanimate-object-damage-attack";
 export type {
   EncounterObjectAttackMode,
   EncounterObjectDamageAttackSummary,
@@ -504,9 +502,7 @@ export {
   createInanimateObjectEncounterSessionRegistration,
   createEncounterSession,
 } from "./application/create-encounter-session";
-export {
-  executeAlternateVehicleDeployment,
-} from "./application/execute-alternate-vehicle-deployment";
+export { executeAlternateVehicleDeployment } from "./application/execute-alternate-vehicle-deployment";
 export { executeSeizeInitiative } from "./application/execute-seize-initiative";
 export { executeStandUp } from "./application/execute-stand-up";
 export type {
@@ -518,9 +514,7 @@ export type {
   ExecuteSeizeInitiativeRequest,
   ExecuteSeizeInitiativeResult,
 } from "./application/execute-seize-initiative";
-export type {
-  AlternateVehicleDeploymentResult,
-} from "./application/execute-alternate-vehicle-deployment";
+export type { AlternateVehicleDeploymentResult } from "./application/execute-alternate-vehicle-deployment";
 export {
   REGENERATION_EFFECT_ID,
   resolveCharacterRegeneration,

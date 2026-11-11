@@ -12,6 +12,7 @@ Create an ADR only for **significant architectural or site-level decisions** tha
 - Require team alignment or stakeholder sign-off
 
 Do **not** create ADRs for:
+
 - Routine implementation choices
 - Localized component decisions
 - Reversible configuration changes
@@ -30,4 +31,6 @@ Use [`template.md`](template.md) as the starting point. Keep entries concise —
 
 ## Existing ADRs
 
-None yet. The first ADR will be created when a qualifying decision arises.
+| ID                                   | Title                              | Status   |
+| ------------------------------------ | ---------------------------------- | -------- |
+| [0001](0001-negative-skill-ranks.md) | Negative Skill Ranks as House Rule | Proposed |

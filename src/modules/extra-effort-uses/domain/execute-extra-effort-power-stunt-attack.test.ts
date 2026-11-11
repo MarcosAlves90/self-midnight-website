@@ -73,7 +73,10 @@ function sessionWithHero(): SessionState {
   }).state;
 }
 
-function sessionWithCondition(conditionId: string, label: string): SessionState {
+function sessionWithCondition(
+  conditionId: string,
+  label: string,
+): SessionState {
   return applySessionEvent(createSessionState(), {
     type: "apply-condition",
     condition: {
@@ -118,12 +121,12 @@ describe("executeExtraEffortPowerStuntAttack", () => {
     expect(result.attack.powerId).toBe("power-1-alt");
     expect(result.attack.effectId).toBe("damage-1");
     expect(result.attack.execution.resolution.outcome).toBe("hit");
-    expect(result.attack.execution.encounter.actionsByParticipant["hero-1"].standard).toBe(
-      0,
-    );
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.attack.execution.encounter.actionsByParticipant["hero-1"].standard,
+    ).toBe(0);
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
     expect(power).toEqual(beforePower);
     expect(request).toEqual(beforeRequest);
   });

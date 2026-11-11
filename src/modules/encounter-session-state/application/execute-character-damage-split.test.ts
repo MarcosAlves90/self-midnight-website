@@ -226,10 +226,7 @@ describe("character Split Damage encounter integration", () => {
     const actorBefore = structuredClone(actor);
     const targetOneBefore = structuredClone(targetOne);
     const targetTwoBefore = structuredClone(targetTwo);
-    const roll = vi
-      .fn()
-      .mockReturnValueOnce(19)
-      .mockReturnValueOnce(1);
+    const roll = vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1);
 
     const result = executeCharacterDamageSplit(
       startedEncounter(),
@@ -343,7 +340,10 @@ describe("Power Attack with character Split Damage", () => {
     const before = structuredClone(request);
     const roll = vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1);
     const result = executeCharacterDamageSplit(
-      startedEncounter(), session(), request, roll,
+      startedEncounter(),
+      session(),
+      request,
+      roll,
     );
 
     expect(result.summary).toMatchObject({
@@ -352,10 +352,17 @@ describe("Power Attack with character Split Damage", () => {
       targetRanks: [3, 4],
       attacks: [
         { rank: 3, attackTotal: 21, outcome: "miss" },
-        { rank: 4, attackTotal: 21, outcome: "hit", resistance: { difficultyClass: 19 } },
+        {
+          rank: 4,
+          attackTotal: 21,
+          outcome: "hit",
+          resistance: { difficultyClass: 19 },
+        },
       ],
     });
-    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 2 });
+    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({
+      penalty: 2,
+    });
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(roll).toHaveBeenCalledTimes(2);
     expect(request).toEqual(before);
@@ -364,29 +371,48 @@ describe("Power Attack with character Split Damage", () => {
   it("keeps the declaration when every Split target misses", () => {
     const roll = vi.fn().mockReturnValue(1);
     const result = executeCharacterDamageSplit(
-      startedEncounter(), session(), powerAttackSplitRequest(), roll,
+      startedEncounter(),
+      session(),
+      powerAttackSplitRequest(),
+      roll,
     );
-    expect(result.summary.attacks.every((attack) => attack.outcome === "miss")).toBe(true);
-    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 2 });
+    expect(
+      result.summary.attacks.every((attack) => attack.outcome === "miss"),
+    ).toBe(true);
+    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({
+      penalty: 2,
+    });
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(roll).toHaveBeenCalledTimes(1);
   });
 
   it("reuses an active posture and rejects changes without rolls or mutation", () => {
-    const encounter = declarePowerAttackManeuver(startedEncounter(), "actor", 2);
+    const encounter = declarePowerAttackManeuver(
+      startedEncounter(),
+      "actor",
+      2,
+    );
     const state = session();
     const beforeEncounter = structuredClone(encounter);
     const beforeSession = structuredClone(state);
     const roll = vi.fn().mockReturnValue(19);
     const request = powerAttackSplitRequest({ powerAttackPenalty: undefined });
     const result = executeCharacterDamageSplit(encounter, state, request, roll);
-    expect(result.summary).toMatchObject({ powerAttackPenalty: 2, effectiveDamageRank: 7 });
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 2,
+      effectiveDamageRank: 7,
+    });
 
     roll.mockClear();
     for (const penalty of [0, 1, 3]) {
-      expect(() => executeCharacterDamageSplit(
-        encounter, state, { ...request, powerAttackPenalty: penalty }, roll,
-      )).toThrow("cannot be changed before the next turn");
+      expect(() =>
+        executeCharacterDamageSplit(
+          encounter,
+          state,
+          { ...request, powerAttackPenalty: penalty },
+          roll,
+        ),
+      ).toThrow("cannot be changed before the next turn");
     }
     expect(roll).not.toHaveBeenCalled();
     expect(encounter).toEqual(beforeEncounter);
@@ -400,46 +426,92 @@ describe("Power Attack with character Split Damage", () => {
     { penalty: 2, rank: 5, attackBonus: 1, advantage: false },
     { penalty: -1, rank: 5, attackBonus: 4, advantage: false },
     { penalty: 1.5, rank: 5, attackBonus: 4, advantage: false },
-  ])("rejects invalid Power Attack limit $penalty/$rank/$attackBonus before rolls", ({ penalty, rank, attackBonus, advantage }) => {
-    const actor = character("actor", [splitDamagePower({ rank })]);
-    actor.attributes = actor.attributes.map((attribute) => ({
-      ...attribute, value: attribute.id === "DES" ? attackBonus : attribute.value,
-    }));
-    if (advantage) actor.advantages = [{ id: "pa", advantageId: "ataque_poderoso", ranks: 1 }];
-    const encounter = startedEncounter();
-    const state = session();
-    const before = structuredClone({ encounter, state });
-    const roll = vi.fn().mockReturnValue(19);
-    expect(() => executeCharacterDamageSplit(encounter, state,
-      powerAttackSplitRequest({ actorCharacter: actor, powerAttackPenalty: penalty, targetRanks: [1, 1] }), roll,
-    )).toThrow(/Power Attack/);
-    expect(roll).not.toHaveBeenCalled();
-    expect({ encounter, state }).toEqual(before);
-  });
+  ])(
+    "rejects invalid Power Attack limit $penalty/$rank/$attackBonus before rolls",
+    ({ penalty, rank, attackBonus, advantage }) => {
+      const actor = character("actor", [splitDamagePower({ rank })]);
+      actor.attributes = actor.attributes.map((attribute) => ({
+        ...attribute,
+        value: attribute.id === "DES" ? attackBonus : attribute.value,
+      }));
+      if (advantage)
+        actor.advantages = [
+          { id: "pa", advantageId: "ataque_poderoso", ranks: 1 },
+        ];
+      const encounter = startedEncounter();
+      const state = session();
+      const before = structuredClone({ encounter, state });
+      const roll = vi.fn().mockReturnValue(19);
+      expect(() =>
+        executeCharacterDamageSplit(
+          encounter,
+          state,
+          powerAttackSplitRequest({
+            actorCharacter: actor,
+            powerAttackPenalty: penalty,
+            targetRanks: [1, 1],
+          }),
+          roll,
+        ),
+      ).toThrow(/Power Attack/);
+      expect(roll).not.toHaveBeenCalled();
+      expect({ encounter, state }).toEqual(before);
+    },
+  );
 
   it("allows the advantage cap and the minimum one-rank portions", () => {
     const actor = character("actor", [splitDamagePower()]);
     actor.advantages = [{ id: "pa", advantageId: "ataque_poderoso", ranks: 1 }];
     actor.attributes = actor.attributes.map((attribute) => ({
-      ...attribute, value: attribute.id === "DES" ? 5 : attribute.value,
+      ...attribute,
+      value: attribute.id === "DES" ? 5 : attribute.value,
     }));
-    const result = executeCharacterDamageSplit(startedEncounter(), session(),
-      powerAttackSplitRequest({ actorCharacter: actor, powerAttackPenalty: 5, targetRanks: [1, 9] }), () => 19,
+    const result = executeCharacterDamageSplit(
+      startedEncounter(),
+      session(),
+      powerAttackSplitRequest({
+        actorCharacter: actor,
+        powerAttackPenalty: 5,
+        targetRanks: [1, 9],
+      }),
+      () => 19,
     );
-    expect(result.summary).toMatchObject({ powerAttackPenalty: 5, effectiveDamageRank: 10, targetRanks: [1, 9] });
+    expect(result.summary).toMatchObject({
+      powerAttackPenalty: 5,
+      effectiveDamageRank: 10,
+      targetRanks: [1, 9],
+    });
 
-    const minimum = executeCharacterDamageSplit(startedEncounter(), session(),
-      powerAttackSplitRequest({ actorCharacter: character("actor", [splitDamagePower({ rank: 1 })]), powerAttackPenalty: 1, targetRanks: [1, 1] }), () => 19,
+    const minimum = executeCharacterDamageSplit(
+      startedEncounter(),
+      session(),
+      powerAttackSplitRequest({
+        actorCharacter: character("actor", [splitDamagePower({ rank: 1 })]),
+        powerAttackPenalty: 1,
+        targetRanks: [1, 1],
+      }),
+      () => 19,
     );
-    expect(minimum.summary).toMatchObject({ effectiveDamageRank: 2, targetRanks: [1, 1] });
+    expect(minimum.summary).toMatchObject({
+      effectiveDamageRank: 2,
+      targetRanks: [1, 1],
+    });
   });
 
   it("rejects allocations that spend the old total or duplicate the bonus", () => {
     const roll = vi.fn().mockReturnValue(19);
-    for (const ranks of [[2, 3], [4, 5]]) {
-      expect(() => executeCharacterDamageSplit(startedEncounter(), session(),
-        powerAttackSplitRequest({ targetRanks: ranks }), roll,
-      )).toThrow("target ranks must equal effect rank");
+    for (const ranks of [
+      [2, 3],
+      [4, 5],
+    ]) {
+      expect(() =>
+        executeCharacterDamageSplit(
+          startedEncounter(),
+          session(),
+          powerAttackSplitRequest({ targetRanks: ranks }),
+          roll,
+        ),
+      ).toThrow("target ranks must equal effect rank");
     }
     expect(roll).not.toHaveBeenCalled();
   });
@@ -450,25 +522,57 @@ describe("Power Attack with character Split Damage", () => {
     const actor = character("actor", [splitDamagePower()]);
     actor.userId = "actor-owner";
     const request = powerAttackSplitRequest({ actorCharacter: actor });
-    const result = executeCharacterDamageSplit(encounter, session(), request, () => 19);
-    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 2 });
+    const result = executeCharacterDamageSplit(
+      encounter,
+      session(),
+      request,
+      () => 19,
+    );
+    expect(result.encounter.participants.actor.powerAttackManeuver).toEqual({
+      penalty: 2,
+    });
     const roll = vi.fn();
-    expect(() => executeCharacterDamageSplit(encounter, session(), {
-      ...request, actorCharacter: { ...actor, userId: "not-the-owner" },
-    }, roll)).toThrow("not linked");
+    expect(() =>
+      executeCharacterDamageSplit(
+        encounter,
+        session(),
+        {
+          ...request,
+          actorCharacter: { ...actor, userId: "not-the-owner" },
+        },
+        roll,
+      ),
+    ).toThrow("not linked");
     expect(roll).not.toHaveBeenCalled();
   });
 
-  it.each([undefined, 0])("preserves the legacy Split budget with penalty %s", (penalty) => {
-    const roll = vi.fn().mockReturnValue(19);
-    const result = executeCharacterDamageSplit(startedEncounter(), session(),
-      powerAttackSplitRequest({ powerAttackPenalty: penalty, targetRanks: [2, 3] }), roll,
-    );
-    expect(result.summary).toMatchObject({ powerAttackPenalty: 0, effectiveDamageRank: 5, targetRanks: [2, 3] });
-    expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([23, 23]);
-    expect(result.encounter.participants.actor.powerAttackManeuver).toBeUndefined();
-    expect(roll).toHaveBeenCalledTimes(3);
-  });
+  it.each([undefined, 0])(
+    "preserves the legacy Split budget with penalty %s",
+    (penalty) => {
+      const roll = vi.fn().mockReturnValue(19);
+      const result = executeCharacterDamageSplit(
+        startedEncounter(),
+        session(),
+        powerAttackSplitRequest({
+          powerAttackPenalty: penalty,
+          targetRanks: [2, 3],
+        }),
+        roll,
+      );
+      expect(result.summary).toMatchObject({
+        powerAttackPenalty: 0,
+        effectiveDamageRank: 5,
+        targetRanks: [2, 3],
+      });
+      expect(
+        result.summary.attacks.map((attack) => attack.attackTotal),
+      ).toEqual([23, 23]);
+      expect(
+        result.encounter.participants.actor.powerAttackManeuver,
+      ).toBeUndefined();
+      expect(roll).toHaveBeenCalledTimes(3);
+    },
+  );
 
   it("session attack modifiers change the shared Split check", () => {
     const state = withWeakenedAttackAbility(session(), "DES", 3);
@@ -490,8 +594,7 @@ describe("Power Attack with character Split Damage", () => {
     );
 
     expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
-      12,
-      12,
+      12, 12,
     ]);
     expect(result.session.participants.actor?.weakenedTraits).toEqual([
       expect.objectContaining({ traitId: "DES", points: 3, maximum: 5 }),
@@ -546,8 +649,7 @@ describe("Power Attack with character Split Damage", () => {
     );
 
     expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
-      15,
-      15,
+      15, 15,
     ]);
     expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
     expect(result.engine.events).toContainEqual({
@@ -618,10 +720,9 @@ describe("Power Attack with character Split Damage", () => {
         effectiveDamageRank: 5,
         targetRanks: [2, 3],
       });
-      expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
-        16,
-        16,
-      ]);
+      expect(
+        result.summary.attacks.map((attack) => attack.attackTotal),
+      ).toEqual([16, 16]);
       expect(result.session.participants.actor?.temporaryModifiers).toEqual([
         unrelated,
         otherTarget,
@@ -696,8 +797,7 @@ describe("Power Attack with character Split Damage", () => {
       targetRanks: [3, 4],
     });
     expect(result.summary.attacks.map((attack) => attack.attackTotal)).toEqual([
-      11,
-      11,
+      11, 11,
     ]);
     expect(result.session.participants.actor?.temporaryModifiers).toEqual([]);
     expect(result.engine.events).toContainEqual({

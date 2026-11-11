@@ -5,7 +5,10 @@ import {
   subscribePageVisibility,
 } from "./use-page-visibility";
 
-const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+const previousDocument = Object.getOwnPropertyDescriptor(
+  globalThis,
+  "document",
+);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -59,11 +62,10 @@ describe("page visibility source", () => {
 
     const listener = vi.fn();
     const unsubscribe = subscribePageVisibility(listener);
-    expect(addEventListener).toHaveBeenCalledWith(
-      "visibilitychange",
-      listener,
+    expect(addEventListener).toHaveBeenCalledWith("visibilitychange", listener);
+    listeners.forEach((registered) =>
+      registered(new Event("visibilitychange")),
     );
-    listeners.forEach((registered) => registered(new Event("visibilitychange")));
     expect(listener).toHaveBeenCalledTimes(1);
 
     unsubscribe();

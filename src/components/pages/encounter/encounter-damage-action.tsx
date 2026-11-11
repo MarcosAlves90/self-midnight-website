@@ -183,8 +183,7 @@ export function EncounterDamageAction({
   const [selectedPowerAttackPenalty, setSelectedPowerAttackPenalty] =
     useState(0);
   const [selectedTargetId, setSelectedTargetId] = useState("");
-  const [selectedVehicleTargetKey, setSelectedVehicleTargetKey] =
-    useState("");
+  const [selectedVehicleTargetKey, setSelectedVehicleTargetKey] = useState("");
   const [selectedVehicleDamageMode, setSelectedVehicleDamageMode] = useState<
     "feature-loss" | "circumstance-penalty"
   >("circumstance-penalty");
@@ -194,12 +193,15 @@ export function EncounterDamageAction({
   const [selectedObjectIntent, setSelectedObjectIntent] =
     useState<InanimateObjectDamageIntent>("damage");
   const [selectedMultiattackKey, setSelectedMultiattackKey] = useState("");
-  const [selectedMultiattackPowerAttackPenalty, setSelectedMultiattackPowerAttackPenalty] =
-    useState(0);
+  const [
+    selectedMultiattackPowerAttackPenalty,
+    setSelectedMultiattackPowerAttackPenalty,
+  ] = useState(0);
   const [selectedMultiattackTargetIds, setSelectedMultiattackTargetIds] =
     useState<string[]>([]);
   const [selectedSplitKey, setSelectedSplitKey] = useState("");
-  const [selectedSplitPowerAttackPenalty, setSelectedSplitPowerAttackPenalty] = useState(0);
+  const [selectedSplitPowerAttackPenalty, setSelectedSplitPowerAttackPenalty] =
+    useState(0);
   const [selectedSplitTargetIds, setSelectedSplitTargetIds] = useState<
     string[]
   >([]);
@@ -252,7 +254,8 @@ export function EncounterDamageAction({
   const standardActions =
     actorParticipantId === null
       ? 0
-      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
+      : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
+        0);
   const canAttack =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 
@@ -306,9 +309,7 @@ export function EncounterDamageAction({
       setSelectedObjectTargetId((current) => {
         if (
           current &&
-          next.objectTargets.some(
-            (target) => target.participantId === current,
-          )
+          next.objectTargets.some((target) => target.participantId === current)
         ) {
           return current;
         }
@@ -567,10 +568,7 @@ export function EncounterDamageAction({
   const activePowerAttackPenalty = options?.activePowerAttackPenalty;
   const hasActivePowerAttack = activePowerAttackPenalty !== undefined;
   const maxPowerAttackPenalty = Math.max(
-    Math.min(
-      options?.maxPowerAttackPenalty ?? 2,
-      selectedAttack?.rank ?? 0,
-    ),
+    Math.min(options?.maxPowerAttackPenalty ?? 2, selectedAttack?.rank ?? 0),
     activePowerAttackPenalty ?? 0,
   );
   const selectedObjectTarget = options?.objectTargets.find(
@@ -601,8 +599,7 @@ export function EncounterDamageAction({
   );
   const splitPowerAttackPenalty =
     activePowerAttackPenalty ?? selectedSplitPowerAttackPenalty;
-  const splitRankBudget =
-    (selectedSplit?.rank ?? 0) + splitPowerAttackPenalty;
+  const splitRankBudget = (selectedSplit?.rank ?? 0) + splitPowerAttackPenalty;
   const maxSplitPowerAttackPenalty = Math.max(
     Math.min(options?.maxPowerAttackPenalty ?? 2, selectedSplit?.rank ?? 0),
     activePowerAttackPenalty ?? 0,
@@ -639,9 +636,7 @@ export function EncounterDamageAction({
     ? orderedSplitTargetIds.map(
         (_, index) =>
           selectedSplitTargetRanks[index] ??
-          splitRanksFor(splitRankBudget, orderedSplitTargetIds.length)[
-            index
-          ],
+          splitRanksFor(splitRankBudget, orderedSplitTargetIds.length)[index],
       )
     : [];
   const selectedSplitRanksValid =
@@ -691,7 +686,8 @@ export function EncounterDamageAction({
     loadState === "ready" &&
     selectedSplit !== undefined &&
     selectedSplitRanksValid &&
-    (!hasActivePowerAttack || activePowerAttackPenalty! <= selectedSplit.rank) &&
+    (!hasActivePowerAttack ||
+      activePowerAttackPenalty! <= selectedSplit.rank) &&
     !isExecuting;
   const canSubmitSecondary =
     canAttack &&
@@ -1199,9 +1195,9 @@ export function EncounterDamageAction({
               <div className="space-y-1">
                 <h3 className="font-medium">Atacar objeto</h3>
                 <p className="text-xs text-muted-foreground">
-                  Finishing Attack usa um objeto inanimado indefeso; Smash
-                  ataca a defesa do personagem que o segura. A rolagem, a CD
-                  de Toughness e as consequências são resolvidas no servidor.
+                  Finishing Attack usa um objeto inanimado indefeso; Smash ataca
+                  a defesa do personagem que o segura. A rolagem, a CD de
+                  Toughness e as consequências são resolvidas no servidor.
                 </p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1271,7 +1267,9 @@ export function EncounterDamageAction({
                       id="encounter-object-damage-mode"
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       value={selectedObjectAttackMode}
-                      disabled={isExecuting || selectedObjectAttackModes.length === 0}
+                      disabled={
+                        isExecuting || selectedObjectAttackModes.length === 0
+                      }
                       onChange={(event) =>
                         setSelectedObjectAttackMode(
                           event.target.value as EncounterObjectAttackMode,
@@ -1323,7 +1321,9 @@ export function EncounterDamageAction({
                 disabled={!canSubmitObject}
                 onClick={executeObject}
               >
-                {isExecuting ? "Resolvendo ataque contra objeto…" : "Atacar objeto"}
+                {isExecuting
+                  ? "Resolvendo ataque contra objeto…"
+                  : "Atacar objeto"}
               </Button>
             </div>
           )}
@@ -2308,7 +2308,9 @@ export function EncounterDamageAction({
                   id="encounter-damage-power-attack"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={activePowerAttackPenalty ?? selectedPowerAttackPenalty}
-                  disabled={isExecuting || !selectedAttack || hasActivePowerAttack}
+                  disabled={
+                    isExecuting || !selectedAttack || hasActivePowerAttack
+                  }
                   onChange={(event) => {
                     setSelectedPowerAttackPenalty(Number(event.target.value));
                     setActionError(null);
@@ -2362,7 +2364,9 @@ export function EncounterDamageAction({
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="encounter-vehicle-damage-attack">Ataque</Label>
+                  <Label htmlFor="encounter-vehicle-damage-attack">
+                    Ataque
+                  </Label>
                   <select
                     id="encounter-vehicle-damage-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -2405,8 +2409,8 @@ export function EncounterDamageAction({
                         key={vehicleTargetKey(target)}
                         value={vehicleTargetKey(target)}
                       >
-                        {target.label} · Defesa {target.defenseClass} · Toughness{" "}
-                        {target.toughness}
+                        {target.label} · Defesa {target.defenseClass} ·
+                        Toughness {target.toughness}
                       </option>
                     ))}
                   </select>
@@ -2437,8 +2441,9 @@ export function EncounterDamageAction({
                   </select>
                   <p className="text-xs text-muted-foreground">
                     Estado persistido: {selectedVehicleTarget.condition} ·
-                    Feature perdida {selectedVehicleTarget.damage.lostFeatureCount} ·
-                    penalidade circunstancial{" "}
+                    Feature perdida{" "}
+                    {selectedVehicleTarget.damage.lostFeatureCount} · penalidade
+                    circunstancial{" "}
                     {selectedVehicleTarget.damage.circumstancePenalty}.
                   </p>
                 </div>
@@ -2448,7 +2453,9 @@ export function EncounterDamageAction({
                 disabled={!canSubmitVehicle}
                 onClick={executeVehicle}
               >
-                {isExecuting ? "Resolvendo ataque contra veículo…" : "Atacar veículo"}
+                {isExecuting
+                  ? "Resolvendo ataque contra veículo…"
+                  : "Atacar veículo"}
               </Button>
             </div>
           )}
@@ -2481,9 +2488,12 @@ export function EncounterDamageAction({
                         `${attack.powerId}:${attack.effectId}` === nextKey,
                     );
                     setSelectedSplitKey(nextKey);
-                    setSelectedSplitPowerAttackPenalty(activePowerAttackPenalty ?? 0);
+                    setSelectedSplitPowerAttackPenalty(
+                      activePowerAttackPenalty ?? 0,
+                    );
                     if (nextSplit) {
-                      const nextSplitBudget = nextSplit.rank + (activePowerAttackPenalty ?? 0);
+                      const nextSplitBudget =
+                        nextSplit.rank + (activePowerAttackPenalty ?? 0);
                       const maxTargets = Math.min(
                         nextSplit.maxTargets,
                         nextSplitBudget,
@@ -2517,23 +2527,34 @@ export function EncounterDamageAction({
                 </select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="encounter-damage-split-power-attack">Ataque Poderoso</Label>
+                <Label htmlFor="encounter-damage-split-power-attack">
+                  Ataque Poderoso
+                </Label>
                 <select
                   id="encounter-damage-split-power-attack"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={splitPowerAttackPenalty}
-                  disabled={isExecuting || !selectedSplit || hasActivePowerAttack}
+                  disabled={
+                    isExecuting || !selectedSplit || hasActivePowerAttack
+                  }
                   onChange={(event) => {
-                    setSelectedSplitPowerAttackPenalty(Number(event.target.value));
+                    setSelectedSplitPowerAttackPenalty(
+                      Number(event.target.value),
+                    );
                     setSelectedSplitTargetRanks([]);
                     setActionError(null);
                   }}
                 >
-                  {Array.from({ length: maxSplitPowerAttackPenalty + 1 }, (_, penalty) => (
-                    <option key={penalty} value={penalty}>
-                      {penalty === 0 ? "Sem Ataque Poderoso" : `−${penalty} no ataque / +${penalty} no orçamento total`}
-                    </option>
-                  ))}
+                  {Array.from(
+                    { length: maxSplitPowerAttackPenalty + 1 },
+                    (_, penalty) => (
+                      <option key={penalty} value={penalty}>
+                        {penalty === 0
+                          ? "Sem Ataque Poderoso"
+                          : `−${penalty} no ataque / +${penalty} no orçamento total`}
+                      </option>
+                    ),
+                  )}
                 </select>
                 <p className="text-xs text-muted-foreground">
                   {hasActivePowerAttack
@@ -2552,10 +2573,7 @@ export function EncounterDamageAction({
                       multiple
                       size={Math.min(
                         Math.max(
-                          Math.min(
-                            selectedSplit.maxTargets,
-                            splitRankBudget,
-                          ),
+                          Math.min(selectedSplit.maxTargets, splitRankBudget),
                           2,
                         ),
                         6,
@@ -2600,8 +2618,8 @@ export function EncounterDamageAction({
                   </fieldset>
                   <div className="space-y-2 rounded-md border border-dashed p-3">
                     <p className="text-xs text-muted-foreground">
-                      Distribua as {splitRankBudget} graduações entre os
-                      alvos. Cada alvo precisa receber pelo menos 1.
+                      Distribua as {splitRankBudget} graduações entre os alvos.
+                      Cada alvo precisa receber pelo menos 1.
                     </p>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {orderedSplitTargetIds.map((targetId, index) => (
@@ -2809,8 +2827,8 @@ export function EncounterDamageAction({
               {lastSummary.powerAttackPenalty !== undefined &&
                 lastSummary.powerAttackPenalty > 0 && (
                   <p className="text-muted-foreground">
-                    Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque,
-                    +{lastSummary.powerAttackPenalty} no Dano (graduação{" "}
+                    Ataque Poderoso: −{lastSummary.powerAttackPenalty} no
+                    ataque, +{lastSummary.powerAttackPenalty} no Dano (graduação{" "}
                     {lastSummary.effectiveDamageRank}).
                   </p>
                 )}
@@ -2845,7 +2863,7 @@ export function EncounterDamageAction({
             {lastSummary.resistance && (
               <p className="text-muted-foreground">
                 Toughness {lastSummary.resistance.total} contra CD{" "}
-                {lastSummary.resistance.difficultyClass}: {" "}
+                {lastSummary.resistance.difficultyClass}:{" "}
                 {lastSummary.resistance.outcome === "resisted"
                   ? "resistiu"
                   : `falhou (${lastSummary.vehicle.damageMode})`}
@@ -2866,11 +2884,8 @@ export function EncounterDamageAction({
           >
             <p className="font-medium">Ataque contra objeto resolvido</p>
             <p className="text-muted-foreground">
-              {objectAttackModeLabel(
-                lastSummary.object.attackMode,
-              )}{" "}
-              · ataque {lastSummary.attackTotal} contra defesa{" "}
-              {lastSummary.defenseClass}
+              {objectAttackModeLabel(lastSummary.object.attackMode)} · ataque{" "}
+              {lastSummary.attackTotal} contra defesa {lastSummary.defenseClass}
               {lastSummary.criticalHit ? " · crítico" : ""}.
             </p>
             {lastSummary.resistance && (
@@ -2881,7 +2896,7 @@ export function EncounterDamageAction({
               </p>
             )}
             <p className="text-muted-foreground">
-              Intenção: {lastSummary.object.intent}; estado do objeto: {" "}
+              Intenção: {lastSummary.object.intent}; estado do objeto:{" "}
               {lastSummary.object.structuralState}. Penalidade em Resistência a
               Dano: {lastSummary.target.damageResistancePenalty}.
             </p>
@@ -3295,8 +3310,8 @@ export function EncounterDamageAction({
               <p className="text-muted-foreground">
                 Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque e +
                 {lastSummary.powerAttackPenalty} no Dano (graduação{" "}
-                {lastSummary.effectiveDamageRank}); postura ativa até seu próximo
-                turno.
+                {lastSummary.effectiveDamageRank}); postura ativa até seu
+                próximo turno.
               </p>
             )}
             {lastSummary.attacks.map((attack) => (
@@ -3323,12 +3338,14 @@ export function EncounterDamageAction({
             className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">Dano Dividido resolvido</p>
-            {lastSummary.powerAttackPenalty !== undefined && lastSummary.powerAttackPenalty > 0 && (
-              <p className="text-muted-foreground">
-                Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque;
-                orçamento total {lastSummary.effectiveDamageRank} antes da divisão.
-              </p>
-            )}
+            {lastSummary.powerAttackPenalty !== undefined &&
+              lastSummary.powerAttackPenalty > 0 && (
+                <p className="text-muted-foreground">
+                  Ataque Poderoso: −{lastSummary.powerAttackPenalty} no ataque;
+                  orçamento total {lastSummary.effectiveDamageRank} antes da
+                  divisão.
+                </p>
+              )}
             <p className="text-muted-foreground">
               {lastSummary.attacks.length} alvos na ordem selecionada; uma ação
               padrão foi consumida.

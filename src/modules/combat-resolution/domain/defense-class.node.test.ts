@@ -18,5 +18,8 @@ test("character defense targets convert projected rank through the canonical hel
     "utf8",
   );
 
-  assert.match(source, /getDefenseClass\(projection\[request\.defense\]\.total\)/);
+  assert.match(
+    source,
+    /getDefenseClass\(projection\[request\.defense\]\.total\)/,
+  );
 });

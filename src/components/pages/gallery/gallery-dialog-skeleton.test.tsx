@@ -16,7 +16,9 @@ describe("GalleryDialogSkeleton", () => {
     );
 
     expect(markup).toContain('aria-label="Carregando nova ficha"');
-    expect((markup.match(/data-slot="skeleton"/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    expect(
+      (markup.match(/data-slot="skeleton"/g) ?? []).length,
+    ).toBeGreaterThanOrEqual(3);
   });
 
   it("uses the loading surface when a dialog suspends", () => {

@@ -57,9 +57,9 @@ describe("resolveSkillCheck", () => {
   ])("rejects an invalid skill id: %j", (skillId, message) => {
     const roller = vi.fn(() => 10);
 
-    expect(() =>
-      resolveSkillCheck({ ...skillCheck, skillId }, roller),
-    ).toThrow(message);
+    expect(() => resolveSkillCheck({ ...skillCheck, skillId }, roller)).toThrow(
+      message,
+    );
     expect(roller).not.toHaveBeenCalled();
   });
 

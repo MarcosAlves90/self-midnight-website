@@ -101,11 +101,10 @@ describe("encounter vehicle control", () => {
     expect(remote.vehicleControlMode).toBe("remote");
     expect(remote.vehiclePosition).toEqual({ x: 30, y: -15 });
 
-    const attached = withVehicleControlPosition(
-      remote,
-      "attached",
-      { x: 130, y: 85 },
-    );
+    const attached = withVehicleControlPosition(remote, "attached", {
+      x: 130,
+      y: 85,
+    });
     expect(attached.position).toEqual({ x: 130, y: 85 });
     expect(attached.vehicleControlMode).toBe("attached");
     expect(attached).not.toHaveProperty("vehiclePosition");

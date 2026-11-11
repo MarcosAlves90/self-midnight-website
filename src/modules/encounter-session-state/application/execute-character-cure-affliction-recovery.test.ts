@@ -49,10 +49,7 @@ function modifierInstance(modifierId: string): ModifierInstance {
   };
 }
 
-function curePower(
-  id = "cure",
-  modifiers: ModifierInstance[] = [],
-): Power {
+function curePower(id = "cure", modifiers: ModifierInstance[] = []): Power {
   return {
     id,
     name: "Cura Revigorante",
@@ -307,9 +304,7 @@ describe("character Cure Affliction Recovery encounter integration", () => {
         startedEncounter(),
         sessionWithAffliction(),
         request({
-          afflictionSourceCharacter: character("other-user", [
-            afflictionPower,
-          ]),
+          afflictionSourceCharacter: character("other-user", [afflictionPower]),
         }),
         roll,
       ),

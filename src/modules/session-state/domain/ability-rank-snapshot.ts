@@ -78,8 +78,8 @@ function isKnownAbilityId(value: string): value is AbilityId {
 }
 
 function assertValidRank(value: unknown): asserts value is number {
-  if (!Number.isInteger(value)) {
-    throw new Error("base ability rank must be an integer");
+  if (!Number.isSafeInteger(value)) {
+    throw new Error("base ability rank must be a safe integer");
   }
 }
 

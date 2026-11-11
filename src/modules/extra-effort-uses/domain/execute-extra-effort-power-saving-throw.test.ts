@@ -88,12 +88,12 @@ describe("executeExtraEffortPowerSavingThrow", () => {
       value: 16,
       kind: "cd",
     });
-    expect(result.use.execution.encounter.actionsByParticipant["hero-1"]).toEqual(
-      { standard: 0, move: 1, free: 1 },
-    );
-    expect(result.session.participants["hero-1"].extraEffort.pendingFatigue).toBe(
-      1,
-    );
+    expect(
+      result.use.execution.encounter.actionsByParticipant["hero-1"],
+    ).toEqual({ standard: 0, move: 1, free: 1 });
+    expect(
+      result.session.participants["hero-1"].extraEffort.pendingFatigue,
+    ).toBe(1);
   });
 
   it("applies the rank delta to an explicit difficulty", () => {

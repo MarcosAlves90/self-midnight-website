@@ -1,0 +1,564 @@
+diff --git a/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx b/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx
+index 7586c5a45c5d2d6e33d51e7db6e9e1144858e855..f55e4c22a29fed6523070491fbdcd7b1afec04f5 100644
+--- a/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx
++++ b/src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx
+@@ -160,67 +160,113 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
+     expect(vigAttr.value).toBe(-3);
+   });
+ 
+-  it("CLAMP_NEGATIVE_SIX: digitar '-6' deve limitar a -5 após blur", async () => {
++  it("OUTSIDE_OFFICIAL_LIMITS: digitar '-50' e '21' persiste exatamente com aviso acessível não bloqueante da faixa -5..20 e debilitado para -50", async () => {
+     const { container } = render(<AttributesGrid />);
+ 
+     const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
+     await act(async () => {
+       fireEvent.click(toggleBtn!);
+     });
+-    // Aguarda o efeito inicial do useEditableValue (setTimeout 0) para o
+-    // timer não sobrescrever o valor digitado no mesmo tick.
+     await act(async () => {
+       await new Promise((r) => setTimeout(r, 0));
+     });
+ 
++    // -50 em FOR
++    const forInput = getInputByAbbrev("FOR");
++    expect(forInput).toBeTruthy();
++    await act(async () => {
++      fireEvent.change(forInput!, { target: { value: "-50" } });
++    });
++    await act(async () => {
++      fireEvent.blur(forInput!);
++    });
++    const callsForCount = updateAttrFn.mock.calls.length;
++    expect(callsForCount).toBeGreaterThan(0);
++    const lastFnFor = updateAttrFn.mock.calls[callsForCount - 1][0] as Function;
++    const resultFor = lastFnFor(attrsRef.current);
++    const forAttr = resultFor.find((a: { id: string }) => a.id === "FOR");
++    expect(forAttr.value).toBe(-50);
++
++    // 21 em AGI
+     const agiInput = getInputByAbbrev("AGI");
+     expect(agiInput).toBeTruthy();
+-
+     await act(async () => {
+-      fireEvent.change(agiInput!, { target: { value: "-6" } });
++      fireEvent.change(agiInput!, { target: { value: "21" } });
+     });
+-
+     await act(async () => {
+       fireEvent.blur(agiInput!);
+     });
+-
+-    const calls = updateAttrFn.mock.calls;
+-    expect(calls.length).toBeGreaterThan(0);
+-    const lastFn = calls[calls.length - 1][0] as Function;
+-    const result = lastFn(attrsRef.current);
+-    const agiAttr = result.find((a: { id: string }) => a.id === "AGI");
+-    expect(agiAttr.value).toBe(-5);
++    const callsAgi = updateAttrFn.mock.calls;
++    expect(callsAgi.length).toBeGreaterThan(callsForCount);
++    const lastFnAgi = callsAgi[callsAgi.length - 1][0] as Function;
++    const resultAgi = lastFnAgi(attrsRef.current);
++    const agiAttr = resultAgi.find((a: { id: string }) => a.id === "AGI");
++    expect(agiAttr.value).toBe(21);
++
++    // Aviso acessível não bloqueante: role="status" ou aria-live, com texto
++    // mencionando a faixa de referência -5..20 e o termo "debilitado" para -50.
++    const warnings = container.querySelectorAll('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
++    const warningText = Array.from(warnings)
++      .map((el) => (el as HTMLElement).textContent || "")
++      .join(" ");
++    expect(warningText).toMatch(/-5\s*(\.\.|a|–|até|-)\s*20/);
++    expect(warningText.toLowerCase()).toContain("debilitado");
+   });
+ 
+-  it("CLAMP_POSITIVE_TWENTY_ONE: digitar '21' deve limitar a 20 após blur", async () => {
++  it("BASE_OUT_OF_RANGE_WITH_BONUS_MASQUERADES_TOTAL: base -50 com bonus +50 produz total 0 mas ainda exibe aviso de debilitação pela base fora da faixa", async () => {
+     const { container } = render(<AttributesGrid />);
+ 
+     const toggleBtn = container.querySelector('button[title="Ativar modo de edição"]');
+     await act(async () => {
+       fireEvent.click(toggleBtn!);
+     });
+-    // Aguarda o efeito inicial do useEditableValue (setTimeout 0) para o
+-    // timer não sobrescrever o valor digitado no mesmo tick.
+     await act(async () => {
+       await new Promise((r) => setTimeout(r, 0));
+     });
+ 
++    // Set base -50 on FOR
+     const forInput = getInputByAbbrev("FOR");
+     expect(forInput).toBeTruthy();
+-
+     await act(async () => {
+-      fireEvent.change(forInput!, { target: { value: "21" } });
++      fireEvent.change(forInput!, { target: { value: "-50" } });
+     });
+-
+     await act(async () => {
+       fireEvent.blur(forInput!);
+     });
+ 
+-    const calls = updateAttrFn.mock.calls;
+-    expect(calls.length).toBeGreaterThan(0);
+-    const lastFn = calls[calls.length - 1][0] as Function;
++    // Verify base persisted as -50
++    const callsCount = updateAttrFn.mock.calls.length;
++    expect(callsCount).toBeGreaterThan(0);
++    const lastFn = updateAttrFn.mock.calls[callsCount - 1][0] as Function;
+     const result = lastFn(attrsRef.current);
+     const forAttr = result.find((a: { id: string }) => a.id === "FOR");
+-    expect(forAttr.value).toBe(20);
++    expect(forAttr.value).toBe(-50);
++
++    // Set bonus 50 on FOR (+rejected by /^-?\d+$/, type without sign)
++    const bonusInput = document.querySelector('input#FOR-bonus') as HTMLInputElement;
++    expect(bonusInput).toBeTruthy();
++    await act(async () => {
++      fireEvent.change(bonusInput!, { target: { value: "50" } });
++    });
++    await act(async () => {
++      fireEvent.blur(bonusInput!);
++    });
++
++    // Bonus accepted by regex — confirm input reflects typed value
++    expect(bonusInput.value).toBe('50');
++
++    // Total must be 0 in DOM (base -50 + bonus 50)
++    const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
++    expect(totals[0]?.textContent?.trim()).toBe('0');
++
++    // Total is now 0 (in range), but warning must still show because base is out of range
++    const warnings = container.querySelectorAll('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
++    const warningText = Array.from(warnings)
++      .map((el) => (el as HTMLElement).textContent || "")
++      .join(" ");
++    expect(warningText).toMatch(/-5\s*(\.|a|–|até|-)\s*20/);
++    expect(warningText.toLowerCase()).toContain("debilitado");
++    // Warning should reference "base" since base is the out-of-range component
++    expect(warningText.toLowerCase()).toContain("base");
+   });
+ });
+diff --git a/src/components/pages/status/skills/skill-card.negative.test.tsx b/src/components/pages/status/skills/skill-card.negative.test.tsx
+index 7f6e42b3bab85d386eb9a0d98deeefe44d7b5be7..343e553f6d4c91be5a7b80d85f920c5a65d335ac 100644
+--- a/src/components/pages/status/skills/skill-card.negative.test.tsx
++++ b/src/components/pages/status/skills/skill-card.negative.test.tsx
+@@ -1,6 +1,9 @@
++/**
++ * @vitest-environment jsdom
++ */
+ import { renderToStaticMarkup } from "react-dom/server";
+ import type { ReactNode } from "react";
+-import { describe, expect, it, vi } from "vitest";
++import { describe, expect, it, vi, afterEach } from "vitest";
+ 
+ import type { Skill } from "@/lib/types/character";
+ import SkillCard from "./skill-card";
+@@ -69,4 +72,112 @@ describe("NEGATIVE_SKILL_HOUSE_RULE", () => {
+     const markup = renderCard({ ...baseSkill, value: 0 });
+     expect(markup).not.toContain("regra da casa");
+   });
++});
++
++// vi.hoisted runs before @testing-library/react import, so navigator.userAgent
++// is set as a plain string before vitest.setup.ts redefines navigator and the
++// spread loses the non-enumerable getter. Locks are preserved via the setup.
++vi.hoisted(() => {
++  const originalNavigator = globalThis.navigator;
++  Object.defineProperty(globalThis, "navigator", {
++    value: {
++      ...originalNavigator,
++      userAgent: "Node.js/26",
++      get locks() {
++        return originalNavigator.locks;
++      },
++    },
++    configurable: true,
++  });
++});
++
++import { render, fireEvent, act, cleanup } from "@testing-library/react";
++
++function SkillCardWrapper({
++  ...props
++}: React.ComponentProps<typeof SkillCard>) {
++  return (
++    <table>
++      <tbody>
++        <SkillCard {...props} />
++      </tbody>
++    </table>
++  );
++}
++
++describe("OUTSIDE_OFFICIAL_LIMITS", () => {
++  afterEach(() => {
++    cleanup();
++  });
++
++  it("negative -10000 accepted without clamp and emits exact onChange with house-rule warning", async () => {
++    const onChange = vi.fn();
++    const { container } = render(
++      <SkillCardWrapper
++        id="INVESTIGACAO"
++        name="Investigação"
++        attribute="INT"
++        value={0}
++        others={0}
++        onlyTrained={false}
++        onChange={onChange}
++        onRoll={vi.fn()}
++      />,
++    );
++
++    const input = container.querySelector('input[id="INVESTIGACAO-value"]') as HTMLInputElement;
++    expect(input).toBeTruthy();
++
++    await act(async () => {
++      fireEvent.change(input, { target: { value: "-10000" } });
++    });
++    await act(async () => {
++      await new Promise((resolve) => setTimeout(resolve, 600));
++    });
++    await act(async () => {
++      fireEvent.blur(input);
++    });
++
++    expect(onChange).toHaveBeenCalledWith("INVESTIGACAO", "value", -10000);
++
++    // house-rule negative warning present
++    const negWarning = container.querySelector('[id="INVESTIGACAO-value-negative-warning"]');
++    expect(negWarning).toBeTruthy();
++    expect(negWarning!.textContent).toContain("regra da casa");
++  });
++
++  it("positive 10000 accepted without clamp and emits exact onChange with PL skill-limit warning", async () => {
++    const onChange = vi.fn();
++    const { container } = render(
++      <SkillCardWrapper
++        id="INVESTIGACAO"
++        name="Investigação"
++        attribute="INT"
++        value={0}
++        others={0}
++        onlyTrained={false}
++        onChange={onChange}
++        onRoll={vi.fn()}
++      />,
++    );
++
++    const input = container.querySelector('input[id="INVESTIGACAO-value"]') as HTMLInputElement;
++    expect(input).toBeTruthy();
++
++    await act(async () => {
++      fireEvent.change(input, { target: { value: "10000" } });
++    });
++    await act(async () => {
++      await new Promise((resolve) => setTimeout(resolve, 600));
++    });
++    await act(async () => {
++      fireEvent.blur(input);
++    });
++
++    expect(onChange).toHaveBeenCalledWith("INVESTIGACAO", "value", 10000);
++
++    // PL skill-limit warning present (total bonus 9999 + 4 > 20)
++    const plWarning = container.querySelector('[aria-label*="Limite de Perícia Excedido"]');
++    expect(plWarning).toBeTruthy();
++  });
+ });
+\ No newline at end of file
+diff --git a/src/lib/character-exchange/parse.test.ts b/src/lib/character-exchange/parse.test.ts
+index ccde18309d9db116f6b8a60f96431b7a3e683346..e24aa02304fb087d9e7b35dfe0e94cdefa5260b4 100644
+--- a/src/lib/character-exchange/parse.test.ts
++++ b/src/lib/character-exchange/parse.test.ts
+@@ -102,28 +102,95 @@ describe("character pack parsing", () => {
+     }
+   });
+ 
+-  it("rejects attribute values below -5 or above 20", () => {
+-    const packTooLow = {
+-      ...validPack,
+-      characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: -6 } }],
+-    };
+-    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
+-    expect(resultLow.ok).toBe(false);
+-    if (!resultLow.ok) {
+-      expect(resultLow.errors).toContainEqual(
+-        expect.objectContaining({
+-          path: "characters[0].attributes.FOR",
+-          message: expect.stringContaining("-5"),
+-        }),
+-      );
+-    }
++  describe("OUTSIDE_OFFICIAL_LIMITS", () => {
++    it("accepts attribute values outside the official -5..20 range and round-trips them", () => {
++      const pack = {
++        ...validPack,
++        characters: [{
++          ...validPack.characters[0],
++          attributes: { FOR: -50, VIG: 21, AGI: 0, DES: 1, LUT: 2, INT: -1, PRO: 3, PRE: -3 },
++        }],
++      };
++      const result = parseCharacterPack(serializeCharacterPack(pack));
++      expect(result).toMatchObject({ ok: true });
++      if (result.ok) {
++        expect(result.plan.characters[0].data.attributes).toEqual(
++          expect.arrayContaining([
++            expect.objectContaining({ id: "FOR", value: -50 }),
++            expect.objectContaining({ id: "VIG", value: 21 }),
++          ]),
++        );
++        const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
++        expect(reparsed).toMatchObject({ ok: true });
++      }
++    });
+ 
+-    const packTooHigh = {
+-      ...validPack,
+-      characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: 21 } }],
+-    };
+-    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
+-    expect(resultHigh.ok).toBe(false);
++    it("accepts skill values outside -9999..9999 and round-trips them", () => {
++      const pack = {
++        ...validPack,
++        characters: [{
++          ...validPack.characters[0],
++          skills: [
++            { id: "ATLETISMO", value: -10000, others: 0 },
++            { id: "PERCEPCAO", value: 10000, others: -10000 },
++            { id: "FURTIVIDADE", value: 0, others: -10000 },
++          ],
++        }],
++      };
++      const result = parseCharacterPack(serializeCharacterPack(pack));
++      expect(result).toMatchObject({ ok: true });
++      if (result.ok) {
++        expect(result.plan.characters[0].data.skills).toEqual(
++          expect.arrayContaining([
++            expect.objectContaining({ id: "ATLETISMO", value: -10000 }),
++            expect.objectContaining({ id: "PERCEPCAO", value: 10000, others: -10000 }),
++            expect.objectContaining({ id: "FURTIVIDADE", value: 0, others: -10000 }),
++          ]),
++        );
++        const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
++        expect(reparsed).toMatchObject({ ok: true });
++      }
++    });
++
++    it("rejects non-numeric and non-finite attribute and skill values", () => {
++      const nonNumericAttr = JSON.stringify({
++        ...validPack,
++        characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: "abc" } }],
++      });
++      expect(parseCharacterPack(nonNumericAttr).ok).toBe(false);
++
++      const nonFiniteAttr = JSON.stringify({
++        ...validPack,
++        characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: NaN } }],
++      });
++      expect(parseCharacterPack(nonFiniteAttr).ok).toBe(false);
++
++      const nonNumericSkill = JSON.stringify({
++        ...validPack,
++        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: "x", others: 0 }] }],
++      });
++      expect(parseCharacterPack(nonNumericSkill).ok).toBe(false);
++
++      const nonFiniteSkill = JSON.stringify({
++        ...validPack,
++        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: Infinity }] }],
++      });
++      expect(parseCharacterPack(nonFiniteSkill).ok).toBe(false);
++    });
++
++    it("rejects attribute rank and skill value above Number.MAX_SAFE_INTEGER", () => {
++      const tooBigAttr = JSON.stringify({
++        ...validPack,
++        characters: [{ ...validPack.characters[0], attributes: { ...validPack.characters[0].attributes, FOR: Number.MAX_SAFE_INTEGER + 1 } }],
++      });
++      expect(parseCharacterPack(tooBigAttr).ok).toBe(false);
++
++      const tooBigSkill = JSON.stringify({
++        ...validPack,
++        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: Number.MAX_SAFE_INTEGER + 1, others: 0 }] }],
++      });
++      expect(parseCharacterPack(tooBigSkill).ok).toBe(false);
++    });
+   });
+ 
+   it("accepts negative skill others (penalties)", () => {
+@@ -146,28 +213,27 @@ describe("character pack parsing", () => {
+     }
+   });
+ 
+-  it("rejects skill others outside -9999..9999", () => {
+-    const packTooLow = {
++  it("accepts skill others at -10000 and 10000 boundaries", () => {
++    const pack = {
+       ...validPack,
+-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: -10000 }] }],
++      characters: [{
++        ...validPack.characters[0],
++        skills: [
++          { id: "ATLETISMO", value: 2, others: -10000 },
++          { id: "PERCEPCAO", value: 0, others: 10000 },
++        ],
++      }],
+     };
+-    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
+-    expect(resultLow.ok).toBe(false);
+-    if (!resultLow.ok) {
+-      expect(resultLow.errors).toContainEqual(
+-        expect.objectContaining({
+-          path: "characters[0].skills[0].others",
+-          message: expect.stringContaining("-9999"),
+-        }),
++    const result = parseCharacterPack(serializeCharacterPack(pack));
++    expect(result).toMatchObject({ ok: true });
++    if (result.ok) {
++      expect(result.plan.characters[0].data.skills).toEqual(
++        expect.arrayContaining([
++          expect.objectContaining({ id: "ATLETISMO", value: 2, others: -10000 }),
++          expect.objectContaining({ id: "PERCEPCAO", value: 0, others: 10000 }),
++        ]),
+       );
+     }
+-
+-    const packTooHigh = {
+-      ...validPack,
+-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: 10000 }] }],
+-    };
+-    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
+-    expect(resultHigh.ok).toBe(false);
+   });
+ 
+   it("accepts negative skill ranks as a house rule (NEGATIVE_SKILL_HOUSE_RULE)", () => {
+@@ -199,28 +265,46 @@ describe("character pack parsing", () => {
+     }
+   });
+ 
+-  it("rejects skill value outside -9999..9999", () => {
+-    const packTooLow = {
+-      ...validPack,
+-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: -10000, others: 0 }] }],
+-    };
+-    const resultLow = parseCharacterPack(serializeCharacterPack(packTooLow));
+-    expect(resultLow.ok).toBe(false);
+-    if (!resultLow.ok) {
+-      expect(resultLow.errors).toContainEqual(
+-        expect.objectContaining({
+-          path: "characters[0].skills[0].value",
+-        }),
+-      );
+-    }
++  it("accepts skill values outside -9999..9999 and round-trips them", () => {
++      const pack = {
++        ...validPack,
++        characters: [{
++          ...validPack.characters[0],
++          skills: [
++            { id: "ATLETISMO", value: -10000, others: 0 },
++            { id: "PERCEPCAO", value: 10000, others: -10000 },
++            { id: "FURTIVIDADE", value: 0, others: -10000 },
++          ],
++        }],
++      };
++      const result = parseCharacterPack(serializeCharacterPack(pack));
++      expect(result).toMatchObject({ ok: true });
++      if (result.ok) {
++        expect(result.plan.characters[0].data.skills).toEqual(
++          expect.arrayContaining([
++            expect.objectContaining({ id: "ATLETISMO", value: -10000 }),
++            expect.objectContaining({ id: "PERCEPCAO", value: 10000, others: -10000 }),
++            expect.objectContaining({ id: "FURTIVIDADE", value: 0, others: -10000 }),
++          ]),
++        );
++        const reparsed = parseCharacterPack(serializeCharacterPack(result.pack));
++        expect(reparsed).toMatchObject({ ok: true });
++      }
++    });
+ 
+-    const packTooHigh = {
+-      ...validPack,
+-      characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 10000, others: 0 }] }],
+-    };
+-    const resultHigh = parseCharacterPack(serializeCharacterPack(packTooHigh));
+-    expect(resultHigh.ok).toBe(false);
+-  });
++    it("rejects non-numeric and non-finite skill values", () => {
++      const nonNumeric = {
++        ...validPack,
++        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: "x", others: 0 }] }],
++      };
++      expect(parseCharacterPack(JSON.stringify(nonNumeric)).ok).toBe(false);
++
++      const nonFinite = {
++        ...validPack,
++        characters: [{ ...validPack.characters[0], skills: [{ id: "ATLETISMO", value: 2, others: Infinity }] }],
++      };
++      expect(parseCharacterPack(JSON.stringify(nonFinite)).ok).toBe(false);
++    });
+ 
+   it("normalizes a UTF-8 BOM and rejects text surrounding a fenced block", () => {
+     const source = serializeCharacterPack(validPack);
+diff --git a/src/modules/session-state/domain/ability-rank-snapshot.test.ts b/src/modules/session-state/domain/ability-rank-snapshot.test.ts
+index 2602d7f7d5e9a0377fbba6f5e34fff1546029f45..3f61449aa51197c8bb876f08ea294865745f519f 100644
+--- a/src/modules/session-state/domain/ability-rank-snapshot.test.ts
++++ b/src/modules/session-state/domain/ability-rank-snapshot.test.ts
+@@ -101,19 +101,50 @@ describe("base ability rank snapshot", () => {
+     ).toThrow();
+   });
+ 
+-  it("rejects ability ranks below -5 and above 20", () => {
++  it("OUTSIDE_OFFICIAL_LIMITS: accepts ability ranks outside the official -5..20 interval", () => {
+     expect(() =>
+       createBaseAbilityRankSnapshot([
+         ...abilityEntries.slice(0, -1),
+-        { id: "PRE", value: -6 },
++        { id: "PRE", value: -50 },
+       ]),
+-    ).toThrow("base ability rank must be between -5 and 20");
++    ).not.toThrow();
+     expect(() =>
+       createBaseAbilityRankSnapshot([
+         ...abilityEntries.slice(0, -1),
+         { id: "PRE", value: 21 },
+       ]),
+-    ).toThrow("base ability rank must be between -5 and 20");
++    ).not.toThrow();
++  });
++
++  it("OUTSIDE_OFFICIAL_LIMITS: rejects non-integer, non-finite and unsafe integer ranks", () => {
++    for (const bad of [1.5, NaN, Infinity, -Infinity, 2 ** 53 + 1]) {
++      expect(() =>
++        createBaseAbilityRankSnapshot([
++          ...abilityEntries.slice(0, -1),
++          { id: "PRE", value: bad },
++        ]),
++      ).toThrow();
++    }
++  });
++
++  it("OUTSIDE_OFFICIAL_LIMITS: marks a -50 base rank as debilitated in session projection", () => {
++    const snapshot = createBaseAbilityRankSnapshot([
++      ...abilityEntries.slice(0, -1),
++      { id: "PRE", value: -50 },
++    ]);
++    const session = registerCharacter(snapshot);
++    expect(
++      getSessionAbilityRankProjection(session, "hero-1", "PRE"),
++    ).toMatchObject({
++      abilityId: "PRE",
++      status: "known",
++      baseRank: -50,
++      effectiveRank: -50,
++      debilitated: true,
++    });
++    expect(getSessionDebilitatedAbilityIds(session, "hero-1")).toEqual([
++      "PRE",
++    ]);
+   });
+ 
+   it("accepts boundary ranks -5 and 20", () => {

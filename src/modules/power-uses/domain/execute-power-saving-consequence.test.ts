@@ -95,7 +95,9 @@ describe("power saving throw consequences", () => {
       () => 10,
     );
 
-    expect(result.use.execution.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+    expect(
+      result.use.execution.encounter.actionsByParticipant["hero-1"].standard,
+    ).toBe(0);
     expect(result.consequence).toMatchObject({
       event: {
         type: "record-damage",
@@ -116,9 +118,9 @@ describe("power saving throw consequences", () => {
       () => 10,
     );
 
-    expect(result.consequence.state.participants["villain-1"].conditions).toEqual([
-      condition(),
-    ]);
+    expect(
+      result.consequence.state.participants["villain-1"].conditions,
+    ).toEqual([condition()]);
   });
 
   it("keeps the session unchanged when the target resists", () => {
@@ -130,7 +132,9 @@ describe("power saving throw consequences", () => {
       () => 15,
     );
 
-    expect(result.use.execution.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+    expect(
+      result.use.execution.encounter.actionsByParticipant["hero-1"].standard,
+    ).toBe(0);
     expect(result.consequence).toMatchObject({
       state: session,
       event: null,
@@ -166,7 +170,12 @@ describe("power saving throw consequences", () => {
     const beforeSession = structuredClone(session);
     const beforeRequest = structuredClone(request);
 
-    executePowerSavingThrowWithConsequence(encounter, session, request, () => 10);
+    executePowerSavingThrowWithConsequence(
+      encounter,
+      session,
+      request,
+      () => 10,
+    );
 
     expect(encounter).toEqual(beforeEncounter);
     expect(session).toEqual(beforeSession);
@@ -186,7 +195,9 @@ describe("power saving throw consequences", () => {
     );
 
     expect(rollD20).toHaveBeenCalledTimes(1);
-    expect(result.use.execution.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+    expect(
+      result.use.execution.encounter.actionsByParticipant["hero-1"].standard,
+    ).toBe(0);
     expect(result.consequences.events.map((event) => event.type)).toEqual([
       "record-damage",
       "apply-condition",
@@ -259,7 +270,12 @@ describe("power saving throw consequences", () => {
     const request = consequencesRequest([{ kind: "damage", amount: 2 }]);
     const beforeRequest = structuredClone(request);
 
-    executePowerSavingThrowWithConsequences(encounter, session, request, () => 10);
+    executePowerSavingThrowWithConsequences(
+      encounter,
+      session,
+      request,
+      () => 10,
+    );
 
     expect(request).toEqual(beforeRequest);
   });

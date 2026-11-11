@@ -1,16 +1,10 @@
-import {
-  rerollCheck,
-  type D20Roller,
-} from "../../check-resolution";
+import { rerollCheck, type D20Roller } from "../../check-resolution";
 import {
   applySessionEvent,
   type SessionEvent,
   type SessionState,
 } from "../../session-state";
-import type {
-  HeroPointRerollRequest,
-  HeroPointRerollResult,
-} from "./types";
+import type { HeroPointRerollRequest, HeroPointRerollResult } from "./types";
 
 function assertNonEmpty(value: unknown, message: string): void {
   if (typeof value !== "string" || value.trim() === "") {
@@ -26,9 +20,7 @@ function validateRequest(request: HeroPointRerollRequest): void {
     !Object.prototype.hasOwnProperty.call(request, "participantId") ||
     !Object.prototype.hasOwnProperty.call(request, "previous")
   ) {
-    throw new Error(
-      "hero point reroll request fields must be own properties",
-    );
+    throw new Error("hero point reroll request fields must be own properties");
   }
   assertNonEmpty(
     request.participantId,
@@ -43,7 +35,10 @@ function validateSession(session: SessionState): void {
   if (typeof session !== "object" || session === null) {
     throw new Error("session state must be an object");
   }
-  if (typeof session.participants !== "object" || session.participants === null) {
+  if (
+    typeof session.participants !== "object" ||
+    session.participants === null
+  ) {
     throw new Error("session participants must be an object");
   }
 }

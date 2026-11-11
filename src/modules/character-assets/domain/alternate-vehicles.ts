@@ -25,7 +25,11 @@ export function getAlternateVehicleViolation(
   if (!hasAlternateMetadata(asset)) return undefined;
 
   const relation: unknown = asset.alternateVehicle;
-  if (typeof relation !== "object" || relation === null || Array.isArray(relation)) {
+  if (
+    typeof relation !== "object" ||
+    relation === null ||
+    Array.isArray(relation)
+  ) {
     return "A relação do veículo alternativo é inválida.";
   }
   const candidate = relation as Record<string, unknown>;

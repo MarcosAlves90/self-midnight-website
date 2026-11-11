@@ -10,7 +10,9 @@ export function subscribePageVisibility(listener: () => void) {
 }
 
 export function getPageVisibilitySnapshot() {
-  return typeof document === "undefined" || document.visibilityState === "visible";
+  return (
+    typeof document === "undefined" || document.visibilityState === "visible"
+  );
 }
 
 export function getServerPageVisibilitySnapshot() {

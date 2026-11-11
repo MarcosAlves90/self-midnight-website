@@ -22,14 +22,21 @@ const ParameterItem = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-export const ParameterGrid = memo(({ action, range, duration, className = "grid grid-cols-3 gap-0.5" }: ParameterGridProps) => {
-  return (
-    <div className={className}>
-      <ParameterItem label="Ação" value={ACTION_LABELS[action]} />
-      <ParameterItem label="Alcance" value={RANGE_LABELS[range]} />
-      <ParameterItem label="Duração" value={DURATION_LABELS[duration]} />
-    </div>
-  );
-});
+export const ParameterGrid = memo(
+  ({
+    action,
+    range,
+    duration,
+    className = "grid grid-cols-3 gap-0.5",
+  }: ParameterGridProps) => {
+    return (
+      <div className={className}>
+        <ParameterItem label="Ação" value={ACTION_LABELS[action]} />
+        <ParameterItem label="Alcance" value={RANGE_LABELS[range]} />
+        <ParameterItem label="Duração" value={DURATION_LABELS[duration]} />
+      </div>
+    );
+  },
+);
 
 ParameterGrid.displayName = "ParameterGrid";

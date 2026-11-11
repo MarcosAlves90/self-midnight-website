@@ -101,6 +101,65 @@ describe("base ability rank snapshot", () => {
     ).toThrow();
   });
 
+  it("OUTSIDE_OFFICIAL_LIMITS: accepts ability ranks outside the official -5..20 interval", () => {
+    expect(() =>
+      createBaseAbilityRankSnapshot([
+        ...abilityEntries.slice(0, -1),
+        { id: "PRE", value: -50 },
+      ]),
+    ).not.toThrow();
+    expect(() =>
+      createBaseAbilityRankSnapshot([
+        ...abilityEntries.slice(0, -1),
+        { id: "PRE", value: 21 },
+      ]),
+    ).not.toThrow();
+  });
+
+  it("OUTSIDE_OFFICIAL_LIMITS: rejects non-integer, non-finite and unsafe integer ranks", () => {
+    for (const bad of [1.5, NaN, Infinity, -Infinity, 2 ** 53 + 1]) {
+      expect(() =>
+        createBaseAbilityRankSnapshot([
+          ...abilityEntries.slice(0, -1),
+          { id: "PRE", value: bad },
+        ]),
+      ).toThrow();
+    }
+  });
+
+  it("OUTSIDE_OFFICIAL_LIMITS: marks a -50 base rank as debilitated in session projection", () => {
+    const snapshot = createBaseAbilityRankSnapshot([
+      ...abilityEntries.slice(0, -1),
+      { id: "PRE", value: -50 },
+    ]);
+    const session = registerCharacter(snapshot);
+    expect(
+      getSessionAbilityRankProjection(session, "hero-1", "PRE"),
+    ).toMatchObject({
+      abilityId: "PRE",
+      status: "known",
+      baseRank: -50,
+      effectiveRank: -50,
+      debilitated: true,
+    });
+    expect(getSessionDebilitatedAbilityIds(session, "hero-1")).toEqual(["PRE"]);
+  });
+
+  it("accepts boundary ranks -5 and 20", () => {
+    expect(() =>
+      createBaseAbilityRankSnapshot([
+        ...abilityEntries.slice(0, -1),
+        { id: "PRE", value: -5 },
+      ]),
+    ).not.toThrow();
+    expect(() =>
+      createBaseAbilityRankSnapshot([
+        ...abilityEntries.slice(0, -1),
+        { id: "PRE", value: 20 },
+      ]),
+    ).not.toThrow();
+  });
+
   it("clones snapshots so caller mutation does not change the contract", () => {
     const source = createSnapshot();
     const clone = cloneBaseAbilityRankSnapshot(source);
@@ -241,7 +300,9 @@ describe("session ability rank projection", () => {
     expect(getSessionDebilitatedAbilityIds(session, "hero-1")).toEqual(["VIG"]);
 
     const recovered = advanceSessionTurnDurations(session, "hero-1");
-    expect(getSessionAbilityRankProjection(recovered, "hero-1", "VIG")).toMatchObject({
+    expect(
+      getSessionAbilityRankProjection(recovered, "hero-1", "VIG"),
+    ).toMatchObject({
       weakenedPoints: 10,
       effectiveRank: -5,
       debilitated: false,

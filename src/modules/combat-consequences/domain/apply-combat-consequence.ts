@@ -23,7 +23,9 @@ function assertOwnProperties(
   fields: readonly string[],
   message: string,
 ): void {
-  if (fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))) {
+  if (
+    fields.some((field) => !Object.prototype.hasOwnProperty.call(value, field))
+  ) {
     throw new Error(message);
   }
 }
@@ -81,7 +83,9 @@ function validateConsequence(
         "source" in consequence &&
         !Object.prototype.hasOwnProperty.call(consequence, "source")
       ) {
-        throw new Error("saving throw consequence fields must be own properties");
+        throw new Error(
+          "saving throw consequence fields must be own properties",
+        );
       }
       validateSource(consequence.source);
       return;
@@ -111,7 +115,11 @@ function toSessionEvent(
       return { type: "apply-condition", condition: consequence.condition };
     case "damage":
       return consequence.source === undefined
-        ? { type: "record-damage", participantId: targetId, amount: consequence.amount }
+        ? {
+            type: "record-damage",
+            participantId: targetId,
+            amount: consequence.amount,
+          }
         : {
             type: "record-damage",
             participantId: targetId,
@@ -120,7 +128,11 @@ function toSessionEvent(
           };
     case "fatigue":
       return consequence.source === undefined
-        ? { type: "record-fatigue", participantId: targetId, amount: consequence.amount }
+        ? {
+            type: "record-fatigue",
+            participantId: targetId,
+            amount: consequence.amount,
+          }
         : {
             type: "record-fatigue",
             participantId: targetId,

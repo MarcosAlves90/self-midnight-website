@@ -47,7 +47,10 @@ export type InitiativeRoller = () => number;
 
 const MAX_TIE_ROUNDS = 100;
 
-function assertInteger(value: unknown, message: string): asserts value is number {
+function assertInteger(
+  value: unknown,
+  message: string,
+): asserts value is number {
   if (!Number.isInteger(value) || !Number.isFinite(value)) {
     throw new Error(message);
   }

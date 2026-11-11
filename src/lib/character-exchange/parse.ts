@@ -13,15 +13,27 @@ export function parseCharacterPack(source: string): CharacterPackParseResult {
   const fenced = /^```json\s*\n([\s\S]*?)\n?```$/i.exec(normalized);
   const json = fenced ? fenced[1] : normalized;
   try {
-    const validation = validateCharacterPack(migrateCharacterPack(JSON.parse(json)));
+    const validation = validateCharacterPack(
+      migrateCharacterPack(JSON.parse(json)),
+    );
     if (!validation.ok) return validation;
-    return { ok: true, pack: validation.pack, plan: toCharacterImportPlan(validation.pack) };
+    return {
+      ok: true,
+      pack: validation.pack,
+      plan: toCharacterImportPlan(validation.pack),
+    };
   } catch (error) {
-    if (error instanceof CharacterPackVersionError) return { ok: false, errors: [{ path: "version", message: error.message }] };
+    if (error instanceof CharacterPackVersionError)
+      return {
+        ok: false,
+        errors: [{ path: "version", message: error.message }],
+      };
     return { ok: false, errors: [{ path: "$", message: "JSON inválido" }] };
   }
 }
 
-export function formatCharacterPackErrors(errors: CharacterPackError[]): string {
+export function formatCharacterPackErrors(
+  errors: CharacterPackError[],
+): string {
   return errors.map((error) => `${error.path}: ${error.message}`).join("\n");
 }

@@ -71,11 +71,10 @@ describe("attack consequence", () => {
 
   it("does not apply a consequence on a miss", () => {
     const state = createSessionState();
-    const result = applyAttackConsequence(
-      state,
-      missResolution(),
-      { kind: "damage", amount: 3 },
-    );
+    const result = applyAttackConsequence(state, missResolution(), {
+      kind: "damage",
+      amount: 3,
+    });
 
     expect(result).toMatchObject({ state, event: null, changed: false });
   });
@@ -105,11 +104,10 @@ describe("attack consequence", () => {
     } as never;
 
     expect(() =>
-      applyAttackConsequence(
-        createSessionState(),
-        invalidResolution,
-        { kind: "damage", amount: 1 },
-      ),
+      applyAttackConsequence(createSessionState(), invalidResolution, {
+        kind: "damage",
+        amount: 1,
+      }),
     ).toThrow("attack outcome is invalid");
   });
 

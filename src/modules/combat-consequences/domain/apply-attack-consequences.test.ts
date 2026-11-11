@@ -102,9 +102,7 @@ describe("multiple attack consequences", () => {
 
   it("keeps the state and consequence list immutable", () => {
     const state = createSessionState();
-    const consequences: AttackConsequence[] = [
-      { kind: "damage", amount: 2 },
-    ];
+    const consequences: AttackConsequence[] = [{ kind: "damage", amount: 2 }];
     const beforeState = structuredClone(state);
     const beforeConsequences = structuredClone(consequences);
 

@@ -39,15 +39,16 @@ function validateRequest(request: ExtraEffortAttackRequest): void {
   if (typeof request.attack !== "object" || request.attack === null) {
     throw new Error("extra-effort attack execution must be an object");
   }
-  if (typeof request.attack.attack !== "object" || request.attack.attack === null) {
+  if (
+    typeof request.attack.attack !== "object" ||
+    request.attack.attack === null
+  ) {
     throw new Error("extra-effort attack must be an object");
   }
   if (request.extraEffort.checkKind !== "ataque") {
     throw new Error("extra-effort attack bonus kind must be ataque");
   }
-  if (
-    request.extraEffort.participantId !== request.attack.attack.attackerId
-  ) {
+  if (request.extraEffort.participantId !== request.attack.attack.attackerId) {
     throw new Error("extra-effort attack participant must match attacker");
   }
 }

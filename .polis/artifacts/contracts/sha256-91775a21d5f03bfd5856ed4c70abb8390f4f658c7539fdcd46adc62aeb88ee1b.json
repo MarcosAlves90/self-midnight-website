@@ -1,0 +1,189 @@
+{
+  "schema_version": 6,
+  "kind": "defect",
+  "commit": {
+    "message": "fix(attributes-grid): remove DEFAULT_INPUT_LIMITS override so AttributeCard uses -5..20 attribute limits"
+  },
+  "scope": {
+    "allowed_paths": [
+      "src/components/pages/status/attributes-grid/attributes-grid.tsx",
+      "src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Fix AttributesGrid so it does not pass DEFAULT_INPUT_LIMITS (0..9999) to AttributeCard, allowing AttributeCard's correct attribute limits (-5..20) to apply. Add integration test verifying negative values persist on blur and overflow clamps correctly.",
+    "requirements": [
+      {
+        "id": "REQ-REMOVE-DEFAULT-LIMITS",
+        "statement": "AttributesGrid must not pass inputLimits={DEFAULT_INPUT_LIMITS} to AttributeCard, so AttributeCard's internal default (-5..20) applies for attributes."
+      },
+      {
+        "id": "REQ-TEST-COMPONENT-REAL",
+        "statement": "The integration test must render AttributesGrid + AttributeCard via @testing-library/react render with jsdom, not fake or isolate the hook."
+      },
+      {
+        "id": "REQ-NEGATIVE-PERSISTENCE",
+        "statement": "When user types '-2' in two attribute cards and triggers blur, values persist as -2."
+      },
+      {
+        "id": "REQ-CLAMP-NEGATIVE",
+        "statement": "Typed value -6 must clamp to -5 on blur."
+      },
+      {
+        "id": "REQ-CLAMP-POSITIVE",
+        "statement": "Typed value 21 must clamp to 20 on blur."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-NEGATIVE-TWO-PERSISTS",
+        "statement": "Render AttributesGrid, enable edit mode, type '-2' in Força and Vigor inputs, trigger blur on both; assert both attribute values equal -2 in the context state.",
+        "requirements": [
+          "REQ-REMOVE-DEFAULT-LIMITS",
+          "REQ-TEST-COMPONENT-REAL",
+          "REQ-NEGATIVE-PERSISTENCE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CLAMP-NEGATIVE-SIX",
+        "statement": "Render AttributesGrid, enable edit mode, type '-6' in an attribute input, trigger blur; assert value equals -5 (clamped).",
+        "requirements": [
+          "REQ-REMOVE-DEFAULT-LIMITS",
+          "REQ-TEST-COMPONENT-REAL",
+          "REQ-CLAMP-NEGATIVE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CLAMP-TWENTY-ONE",
+        "statement": "Render AttributesGrid, enable edit mode, type '21' in an attribute input, trigger blur; assert value equals 20 (clamped).",
+        "requirements": [
+          "REQ-REMOVE-DEFAULT-LIMITS",
+          "REQ-TEST-COMPONENT-REAL",
+          "REQ-CLAMP-POSITIVE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-NO-FAKE",
+        "statement": "Tests must render the actual AttributesGrid and AttributeCard components; no local reimplementation of useEditableValue or input logic is permitted inside the integration test."
+      },
+      {
+        "id": "INV-JSDOM",
+        "statement": "The integration test file carries the @vitest-environment jsdom directive because it mounts React components and dispatches keyboard/input events."
+      },
+      {
+        "id": "INV-SCOPED-CHANGE",
+        "statement": "Only src/components/pages/status/attributes-grid/attributes-grid.tsx and src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx may be added or modified; no other repository files change."
+      },
+      {
+        "id": "INV-NO-GLOBAL-LIMITS-CHANGE",
+        "statement": "DEFAULT_INPUT_LIMITS in src/lib/character/attributes.ts must not be modified; the fix is scoped to AttributesGrid not passing it."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBIDDEN-WIDE-TEST",
+        "statement": "The new integration test suite does not import or exercise logic from unrelated components, hooks, or services outside the attributes-grid directory."
+      },
+      {
+        "id": "FORBIDDEN-DEFAULT-CLAMP-REGRESSION",
+        "statement": "After the fix, attribute inputs must use -5..20 limits, not DEFAULT_INPUT_LIMITS (0..9999); negative values must not be clamped to 0."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "INPUT-NEGATIVE-TWO",
+        "statement": "User types '-2' in an attribute input field"
+      },
+      {
+        "id": "INPUT-NEGATIVE-SIX",
+        "statement": "User types '-6' in an attribute input field"
+      },
+      {
+        "id": "INPUT-TWENTY-ONE",
+        "statement": "User types '21' in an attribute input field"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUTPUT-NEGATIVE-TWO",
+        "statement": "After blur, value equals -2"
+      },
+      {
+        "id": "OUTPUT-NEGATIVE-SIX-CLAMPED",
+        "statement": "After blur, value equals -5 (clamped from -6)"
+      },
+      {
+        "id": "OUTPUT-TWENTY-ONE-CLAMPED",
+        "statement": "After blur, value equals 20 (clamped from 21)"
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-EXIT-CODE",
+        "statement": "vitest exits with code 1 when any acceptance criterion fails; exits 0 only when all three acceptance criteria pass."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "647ca8c204e3083608a9fa47da0caa76b15ae85e",
+    "base_tree": "65d4fb7f2eebfe1ca8b1d217bd760141e29891cc",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "960f8b3c472e78124d87361f66e3134a86ab9aa44fdbda6fa226887bb413b36d"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "inherit"
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline \u0026\u0026 npx vitest run src/components/pages/status/attributes-grid/attributes-grid.integration.test.tsx"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "inherit"
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "FAIL",
+      "ATTRIBUTE_NEGATIVE_UI"
+    ]
+  }
+}

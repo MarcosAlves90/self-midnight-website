@@ -217,7 +217,10 @@ describe("character Affliction Area Perception integration", () => {
   });
 
   it("derives Burst selection and blocking server-side, then rolls only selected targets", () => {
-    const roll = vi.fn<() => number>().mockReturnValueOnce(20).mockReturnValueOnce(6);
+    const roll = vi
+      .fn<() => number>()
+      .mockReturnValueOnce(20)
+      .mockReturnValueOnce(6);
 
     const result = executeCharacterAfflictionArea(
       encounter(),
@@ -275,12 +278,7 @@ describe("character Affliction Area Perception integration", () => {
     });
 
     expect(() =>
-      executeCharacterAfflictionArea(
-        encounter(),
-        session(),
-        incomplete,
-        roll,
-      ),
+      executeCharacterAfflictionArea(encounter(), session(), incomplete, roll),
     ).toThrow(/evidence|evidência/i);
     expect(roll).not.toHaveBeenCalled();
 

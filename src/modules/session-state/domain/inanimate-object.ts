@@ -60,7 +60,10 @@ function assertNonEmpty(value: unknown, message: string): void {
   }
 }
 
-function assertObject(value: unknown, message: string): asserts value is object {
+function assertObject(
+  value: unknown,
+  message: string,
+): asserts value is object {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(message);
   }
@@ -81,8 +84,15 @@ function assertExactFields(
   }
 }
 
-function assertInteger(value: unknown, message: string): asserts value is number {
-  if (typeof value !== "number" || !Number.isInteger(value) || !Number.isFinite(value)) {
+function assertInteger(
+  value: unknown,
+  message: string,
+): asserts value is number {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    !Number.isFinite(value)
+  ) {
     throw new Error(message);
   }
 }
@@ -99,7 +109,10 @@ export function validateInanimateObjectProfile(
   if (!INANIMATE_OBJECT_MATERIALS.includes(profile.material)) {
     throw new Error("inanimate object material is invalid");
   }
-  assertInteger(profile.baseToughness, "inanimate object Toughness must be an integer");
+  assertInteger(
+    profile.baseToughness,
+    "inanimate object Toughness must be an integer",
+  );
   assertInteger(
     profile.thicknessRankAdjustment,
     "inanimate object thickness adjustment must be an integer",
@@ -140,10 +153,7 @@ export function getInanimateObjectToughness(
 export function validateInanimateObjectDamageState(
   damageState: InanimateObjectDamageState,
 ): void {
-  assertObject(
-    damageState,
-    "inanimate object damage state must be an object",
-  );
+  assertObject(damageState, "inanimate object damage state must be an object");
   assertExactFields(
     damageState,
     ["structuralState"],
@@ -266,9 +276,7 @@ function getNextConditionId(
   return null;
 }
 
-function getConditionDefinition(
-  conditionId: string,
-): {
+function getConditionDefinition(conditionId: string): {
   conditionId: string;
   label: string;
   duration: ConditionDuration;
@@ -382,7 +390,9 @@ function applyNormalDamageFailure(
   return { state: nextState, changed: true };
 }
 
-function validateObjectDamageIntent(value: unknown): asserts value is InanimateObjectDamageIntent {
+function validateObjectDamageIntent(
+  value: unknown,
+): asserts value is InanimateObjectDamageIntent {
   if (value !== "damage" && value !== "bend-break-destroy") {
     throw new Error("inanimate object damage intent is invalid");
   }
@@ -396,7 +406,9 @@ function validateFailureDegrees(value: unknown): asserts value is number {
     value < 0 ||
     value > 4
   ) {
-    throw new Error("inanimate object failure degrees must be an integer from 0 through 4");
+    throw new Error(
+      "inanimate object failure degrees must be an integer from 0 through 4",
+    );
   }
 }
 

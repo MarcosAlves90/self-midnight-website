@@ -16,6 +16,7 @@ import type {
 } from "./types";
 import { isCheckTrait } from "./types";
 import type { D20Roller } from "../application/roll-check";
+import { checkedAdd, checkedSubtract } from "@/lib/checked-arithmetic";
 
 const CHECK_KINDS: readonly CheckKind[] = [
   "pericia",
@@ -48,7 +49,7 @@ function formatSigned(value: number): string {
 }
 
 function increaseDegree(degree: number): number {
-  return degree === -1 ? 1 : degree + 1;
+  return degree === -1 ? 1 : checkedAdd(degree, 1);
 }
 
 function getNaturalResult(request: CheckRequest): NaturalResult {
@@ -149,15 +150,18 @@ function validateD20(d20: number): void {
 }
 
 function getModifierTotal(modifiers: readonly { value: number }[]): number {
-  return modifiers.reduce((total, modifier) => total + modifier.value, 0);
+  return modifiers.reduce(
+    (total, modifier) => checkedAdd(total, modifier.value),
+    0,
+  );
 }
 
 export function resolveCheck(request: CheckRequest): ResolutionResult {
   validateRequest(request);
 
   const modifierTotal = getModifierTotal(request.modifiers);
-  const total = request.d20 + modifierTotal;
-  const margin = total - request.target.value;
+  const total = checkedAdd(request.d20, modifierTotal);
+  const margin = checkedSubtract(total, request.target.value);
   const degree =
     margin >= 0
       ? Math.floor(margin / 5) + 1
@@ -225,8 +229,14 @@ export function resolveOpposedCheck(
   validateD20(firstD20);
   const secondD20 = rollD20();
   validateD20(secondD20);
-  const firstTotal = firstD20 + getModifierTotal(request.first.modifiers);
-  const secondTotal = secondD20 + getModifierTotal(request.second.modifiers);
+  const firstTotal = checkedAdd(
+    firstD20,
+    getModifierTotal(request.first.modifiers),
+  );
+  const secondTotal = checkedAdd(
+    secondD20,
+    getModifierTotal(request.second.modifiers),
+  );
   const first = resolveCheck({
     kind: request.first.kind,
     ...(request.first.checkTrait === undefined
@@ -342,7 +352,7 @@ export function resolveRoutineOpposedSide(
   return {
     label: side.label,
     modifierTotal,
-    total: 10 + modifierTotal,
+    total: checkedAdd(10, modifierTotal),
     mode: "routine",
   };
 }
@@ -514,7 +524,7 @@ export function resolveTeamworkCheck(
     };
   });
   const totalHelperDegrees = helpers.reduce(
-    (total, helper) => total + helper.check.degree,
+    (total, helper) => checkedAdd(total, helper.check.degree),
     0,
   );
   const totalHelperBonus = getTeamworkBonusForDegrees(totalHelperDegrees);

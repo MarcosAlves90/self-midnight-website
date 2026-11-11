@@ -27,15 +27,25 @@ function validateRequest(
   request: ExtraEffortPowerStuntSavingThrowRequest,
 ): void {
   if (typeof request !== "object" || request === null) {
-    throw new Error("extra-effort power stunt saving throw request must be an object");
+    throw new Error(
+      "extra-effort power stunt saving throw request must be an object",
+    );
   }
   assertOwnProperties(
     request,
-    ["participantId", "turnKey", "alternativePowerId", "alternativeEffectId", "use"],
+    [
+      "participantId",
+      "turnKey",
+      "alternativePowerId",
+      "alternativeEffectId",
+      "use",
+    ],
     "extra-effort power stunt saving throw request fields must be own properties",
   );
   if (typeof request.use !== "object" || request.use === null) {
-    throw new Error("extra-effort power stunt saving throw use must be an object");
+    throw new Error(
+      "extra-effort power stunt saving throw use must be an object",
+    );
   }
   if (
     typeof request.participantId !== "string" ||

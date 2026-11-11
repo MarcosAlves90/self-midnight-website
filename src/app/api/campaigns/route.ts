@@ -15,7 +15,10 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const actor = await verifyCampaignRequest(request);
   if (!actor) {
-    return NextResponse.json({ message: "Autenticação necessária." }, { status: 401 });
+    return NextResponse.json(
+      { message: "Autenticação necessária." },
+      { status: 401 },
+    );
   }
   try {
     const db = getAdminDb();
@@ -26,7 +29,9 @@ export async function GET(request: Request) {
     const campaigns = snapshot.docs
       .map((document) => campaignFromDocument(document.id, document.data()))
       .map(publicCampaign)
-      .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime());
+      .sort(
+        (left, right) => right.updatedAt.getTime() - left.updatedAt.getTime(),
+      );
     return NextResponse.json({ campaigns });
   } catch (cause) {
     console.error("[CampaignAPI] list failed", cause);
@@ -40,7 +45,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const actor = await verifyCampaignRequest(request);
   if (!actor) {
-    return NextResponse.json({ message: "Autenticação necessária." }, { status: 401 });
+    return NextResponse.json(
+      { message: "Autenticação necessária." },
+      { status: 401 },
+    );
   }
   try {
     const body = await requestObject(request);
@@ -58,7 +66,8 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : "Solicitação inválida.";
+    const message =
+      cause instanceof Error ? cause.message : "Solicitação inválida.";
     return NextResponse.json({ message }, { status: 400 });
   }
 }

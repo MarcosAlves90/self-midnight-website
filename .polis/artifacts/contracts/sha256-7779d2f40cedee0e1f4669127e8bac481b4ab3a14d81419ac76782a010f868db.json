@@ -1,0 +1,272 @@
+{
+  "schema_version": 4,
+  "kind": "feature",
+  "scope": {
+    "allowed_paths": [
+      ".polis/contracts/negative-skills-attributes/",
+      "src/modules/session-state/domain/ability-rank-snapshot.ts",
+      "src/modules/session-state/domain/ability-rank-snapshot.test.ts",
+      "src/lib/character-exchange/validate.ts",
+      "src/lib/character-exchange/parse.test.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill.test.ts",
+      "src/hooks/use-editable-value.ts",
+      "src/hooks/use-editable-value.test.ts",
+      "src/components/pages/status/attributes-grid/attribute-card.tsx",
+      "src/components/pages/status/skills/skill-card.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      ".polis/contracts/negative-skills-attributes/",
+      "src/modules/session-state/domain/ability-rank-snapshot.test.ts",
+      "src/lib/character-exchange/parse.test.ts",
+      "src/modules/skill-resolution/domain/resolve-character-skill.test.ts",
+      "src/hooks/use-editable-value.test.ts"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Implement negative ability ranks and skill penalty support per M\u0026M Deluxe Hero's Handbook Chapter 3 (Abilities, pp. 107-111) and Chapter 4 (Skills, pp. 113-129). Ability ranks range from -5 to 20; skill ranks remain \u003e= 0 but skill penalties (others) can be negative.",
+    "requirements": [
+      {
+        "id": "REQ-ABILITY-RANK-RANGE",
+        "statement": "Base ability ranks must be integers between -5 and 20 inclusive. Ranks below -5 are rejected; ranks above 20 are rejected. Source: Handbook Ch. 3 p. 108 'Each ability is assigned a rank from -5 to 20... Abilities can even have negative ranks, for those well below average, as low as -5.'"
+      },
+      {
+        "id": "REQ-SKILL-RANKS-NONNEGATIVE",
+        "statement": "Skill value (ranks purchased with PP) must remain \u003e= 0. Negative ranks are not permitted per Handbook Ch. 4 pp. 113-129 where ranks are purchased."
+      },
+      {
+        "id": "REQ-SKILL-PENALTIES-NEGATIVE",
+        "statement": "Skill 'others' field (circumstantial penalties) accepts negative values in range -9999 to 9999. Source: Handbook skill descriptions list penalties (e.g., Stealth moving at full speed -5, Perception distance penalty -1 per 10 ft)."
+      },
+      {
+        "id": "REQ-CHARACTER-EXCHANGE-VALIDATION",
+        "statement": "Character import/export validates attributes in -5..20, skill ranks in 0..9999, skill others in -9999..9999."
+      },
+      {
+        "id": "REQ-SKILL-RESOLUTION-NEGATIVE-MODIFIER",
+        "statement": "Skill resolution correctly applies negative ability modifier to check total (e.g., attribute -2 + rank 0 + roll 10 = total 8)."
+      },
+      {
+        "id": "REQ-UI-NEGATIVE-INPUT",
+        "statement": "UI hooks/components correctly parse negative input; unit tests prove input validation and clamping behavior."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-ABILITY-RANK-BOUNDARY",
+        "statement": "Unit tests prove -5 and 20 accepted; -6 and 21 rejected with correct error message.",
+        "requirements": [
+          "REQ-ABILITY-RANK-RANGE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SKILL-RANKS-NONNEGATIVE",
+        "statement": "Import/export rejects negative skill.value; accepts 0 and positive ranks.",
+        "requirements": [
+          "REQ-SKILL-RANKS-NONNEGATIVE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SKILL-PENALTIES-NEGATIVE",
+        "statement": "Import/export accepts negative skill.others (e.g., -5 for Stealth penalty); rejects outside -9999..9999.",
+        "requirements": [
+          "REQ-SKILL-PENALTIES-NEGATIVE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-CHARACTER-EXCHANGE",
+        "statement": "Character pack import/export validates all three fields with correct ranges and error messages.",
+        "requirements": [
+          "REQ-CHARACTER-EXCHANGE-VALIDATION"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SKILL-RESOLUTION-NEGATIVE",
+        "statement": "Skill check resolution applies negative ability modifier correctly (attribute -2 + rank 0 + roll 10 = total 8).",
+        "requirements": [
+          "REQ-SKILL-RESOLUTION-NEGATIVE-MODIFIER"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-UI-NEGATIVE-INPUT",
+        "statement": "UI hooks/components correctly parse negative input; unit tests prove input validation and clamping behavior.",
+        "requirements": [
+          "REQ-UI-NEGATIVE-INPUT"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-GATES",
+        "statement": "POLIS standard validation passes: test.complete, lint, typecheck, and build gates. Coverage, dependency, security, migration, compatibility, platform, and smoke gates are not applicable per project policy.",
+        "requirements": [
+          "REQ-ABILITY-RANK-RANGE",
+          "REQ-SKILL-RANKS-NONNEGATIVE",
+          "REQ-SKILL-PENALTIES-NEGATIVE",
+          "REQ-CHARACTER-EXCHANGE-VALIDATION",
+          "REQ-SKILL-RESOLUTION-NEGATIVE-MODIFIER",
+          "REQ-UI-NEGATIVE-INPUT"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-ABILITY-FLOOR",
+        "statement": "No base ability rank can be below -5 or above 20 in any persisted or projected state."
+      },
+      {
+        "id": "INV-SKILL-RANKS-FLOOR",
+        "statement": "Skill ranks (value) are never negative in any valid character document."
+      },
+      {
+        "id": "INV-PENALTIES-SEPARATE",
+        "statement": "Skill penalties (others) are tracked separately from ranks and can be negative without affecting rank validation."
+      },
+      {
+        "id": "INV-UI-FIELDS-PARSE",
+        "statement": "UI hook/components correctly parse and clamp negative input values."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-NEGATIVE-RANKS",
+        "statement": "Do not allow negative skill ranks (value field) in any import, export, or domain operation."
+      },
+      {
+        "id": "FORBID-ABILITY-BEYOND-COSMIC",
+        "statement": "Do not allow base ability rank above 20 (cosmic-level maximum per Handbook)."
+      },
+      {
+        "id": "FORBID-ABILITY-BELOW-FLOOR",
+        "statement": "Do not allow base ability rank below -5 (minimum per Handbook)."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-CHARACTER-PACK",
+        "statement": "A character pack JSON with attributes, skills (value and others), and other character data for import/export validation."
+      },
+      {
+        "id": "IN-SKILL-CHECK-REQUEST",
+        "statement": "A skill check request with attributes (possibly negative), skill ranks, and optional session context for weakened projection."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-VALIDATED-PACK",
+        "statement": "A validated character pack with attributes clamped to -5..20, skill ranks \u003e= 0, skill others in -9999..9999."
+      },
+      {
+        "id": "OUT-SKILL-CHECK-TOTAL",
+        "statement": "A skill check result with modifierTotal including negative ability modifiers and total = roll + modifierTotal."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-INVALID-RANK",
+        "statement": "Ability rank outside -5..20 or negative skill rank produces a validation error with the specific field path and allowed range."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "7717fde4fedd24fe36379991d399153cdfd332d3",
+    "base_tree": "840b3349ceb9aefa8b83408d462169d6ab914057",
+    "policy_sha256": "9d6560ffe697813db5f287769f6559502335415d7bb185e50305ee009a48e986",
+    "specification_sha256": "be3920c1d8e571ca1eb698da4972653bd6946133b6fe7a1221a4b6a680d33812"
+  },
+  "behavior": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npx vitest run src/modules/session-state/domain/ability-rank-snapshot.test.ts src/lib/character-exchange/parse.test.ts src/modules/skill-resolution/domain/resolve-character-skill.test.ts src/hooks/use-editable-value.test.ts"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "sh",
+      "-c",
+      "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npm run type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "sh",
+        "-c",
+        "npm ci --ignore-scripts --no-audit --no-fund \u0026\u0026 npx vitest run src/modules/session-state/domain/ability-rank-snapshot.test.ts src/lib/character-exchange/parse.test.ts src/modules/skill-resolution/domain/resolve-character-skill.test.ts src/hooks/use-editable-value.test.ts"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "character pack parsing \u003e accepts negative attribute values (down to -5)",
+      "character pack parsing \u003e rejects attribute values below -5 or above 20",
+      "character pack parsing \u003e accepts negative skill others (penalties)",
+      "character pack parsing \u003e rejects skill others outside -9999..9999",
+      "base ability rank snapshot \u003e rejects ability ranks below -5 and above 20",
+      "base ability rank must be between -5 and 20",
+      "deve ser um número entre 0 e 9999",
+      "-9999",
+      "-5"
+    ]
+  }
+}

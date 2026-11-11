@@ -110,7 +110,9 @@ function validateRetentionPolicy(
   policy: ReactionDispatchAuditRetentionPolicy,
 ): void {
   if (typeof policy !== "object" || policy === null) {
-    throw new Error("reaction dispatch audit retention policy must be an object");
+    throw new Error(
+      "reaction dispatch audit retention policy must be an object",
+    );
   }
   if (typeof policy.now !== "number" || !Number.isFinite(policy.now)) {
     throw new Error("reaction dispatch audit retention now must be finite");
@@ -139,11 +141,15 @@ function compareRecords(
   return 0;
 }
 
-function cloneEntry(entry: ReactionDispatchAuditEntry): ReactionDispatchAuditEntry {
+function cloneEntry(
+  entry: ReactionDispatchAuditEntry,
+): ReactionDispatchAuditEntry {
   return { ...entry };
 }
 
-function cloneRecord(record: ReactionDispatchAuditRecord): ReactionDispatchAuditRecord {
+function cloneRecord(
+  record: ReactionDispatchAuditRecord,
+): ReactionDispatchAuditRecord {
   const change = {
     dispatchId: record.change.dispatchId,
     kind: record.change.kind,
@@ -165,7 +171,10 @@ export function queryReactionDispatchAuditRecords(
   validateQuery(query);
   return records
     .filter((record) => {
-      if (query.dispatchId !== undefined && record.change.dispatchId !== query.dispatchId) {
+      if (
+        query.dispatchId !== undefined &&
+        record.change.dispatchId !== query.dispatchId
+      ) {
         return false;
       }
       if (query.eventId !== undefined && record.eventId !== query.eventId) {

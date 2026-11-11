@@ -1,0 +1,162 @@
+diff --git a/src/contexts/character-sheet-precision.test.tsx b/src/contexts/character-sheet-precision.test.tsx
+index 57cd4c140d958f59ee7b0d99e2361cd32c5f2dae..f57e1fa6ad526b8399b3dd4bf108fb3260d5c3d7 100644
+--- a/src/contexts/character-sheet-precision.test.tsx
++++ b/src/contexts/character-sheet-precision.test.tsx
+@@ -945,6 +945,7 @@ describe("CharacterSheetProvider gradual repair guard gaps", () => {
+ describe("CharacterSheetProvider cancelled edit drafts", () => {
+   let latestProbe: ProbeSnapshot | undefined;
+ 
++
+   function Inputs() {
+     const { skills, updateSkill } = useSkillsContext();
+     const targetSkill = skills.find((item) => item.id === "SKILL-1");
+@@ -983,12 +984,11 @@ describe("CharacterSheetProvider cancelled edit drafts", () => {
+ 
+   function Harness() {
+     const [, setRevision] = React.useState(0);
++    const refresh = () => setRevision((revision) => revision + 1);
++
+     return (
+       <>
+-        <button
+-          aria-label="Refresh server snapshot"
+-          onClick={() => setRevision((revision) => revision + 1)}
+-        />
++        <button aria-label="Refresh server snapshot" onClick={refresh} />
+         {sheet()}
+       </>
+     );
+@@ -999,6 +999,7 @@ describe("CharacterSheetProvider cancelled edit drafts", () => {
+     character.skills = [skill("SKILL-1", "Percepção", 0)];
+     selectedCharacterRef.current = character;
+     latestProbe = undefined;
++
+     await act(async () => {
+       render(<Harness />);
+       await new Promise((resolve) => setTimeout(resolve, 10));
+@@ -1119,6 +1120,65 @@ describe("CharacterSheetProvider cancelled edit drafts", () => {
+     ).toBe(4);
+     expect(persistenceMock.scheduleAutoSave).toHaveBeenCalledTimes(1);
+   });
++
++  it("visible input adopts the server snapshot received during an invalid draft", async () => {
++    const toggle = document.querySelector(
++      'button[title="Ativar modo de edição"]',
++    );
++    expect(toggle).toBeTruthy();
++    act(() => {
++      fireEvent.click(toggle!);
++    });
++
++    const input = document.querySelector("input#FOR-base") as HTMLInputElement;
++    expect(input).toBeTruthy();
++
++    act(() => {
++      input.focus();
++    });
++    act(() => {
++      fireEvent.change(input, { target: { value: "-" } });
++    });
++    expect(input.value).toBe("-");
++    expect(document.activeElement).toBe(input);
++
++    const current = selectedCharacterRef.current!;
++    selectedCharacterRef.current = {
++      ...current,
++      attributes: current.attributes.map((attribute) =>
++        attribute.id === "FOR" ? { ...attribute, value: 7 } : attribute,
++      ),
++      updatedAt: new Date(current.updatedAt.getTime() + 1000),
++      version: current.version + 1,
++    };
++    await act(async () => {
++      fireEvent.click(
++        document.querySelector('button[aria-label="Refresh server snapshot"]')!,
++      );
++    });
++
++    await waitFor(() => {
++      expect(latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value).toBe(7);
++      expect(input.value).toBe("-");
++      expect(document.activeElement).toBe(input);
++    });
++    expect(latestProbe!.dirtyFields).not.toContain("attributes");
++
++    await act(async () => {
++      fireEvent.blur(input);
++    });
++
++    await waitFor(() => {
++      if (input.value !== "7") {
++        throw new Error(
++          `input should reconcile to the accepted server snapshot after invalid blur; received ${input.value}`,
++        );
++      }
++      expect(latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value).toBe(7);
++      expect(persistenceMock.scheduleAutoSave).not.toHaveBeenCalled();
++      expect(persistenceMock.saveImmediately).not.toHaveBeenCalled();
++    });
++  });
+ });
+ 
+ describe("CharacterSheetProvider E2E precision overflow via AttributesGrid", () => {
+diff --git a/src/hooks/use-editable-value.integration.test.ts b/src/hooks/use-editable-value.integration.test.ts
+index 535e401b644e5782c15418865cc8cbc2233caaf3..f714998aa0c5b91ad02b1bd3b6ffd00a4f52ddfb 100644
+--- a/src/hooks/use-editable-value.integration.test.ts
++++ b/src/hooks/use-editable-value.integration.test.ts
+@@ -156,6 +156,55 @@ describe("useEditableValue integration tests (REAL hook)", () => {
+     expect(result.current.inputValue).toBe("0");
+   });
+ 
++  it("invalid draft restores the last local commit when the prop remains stale", async () => {
++    const onChange = vi.fn();
++    const { result } = renderHook(() => useEditableValue(0, onChange));
++
++    act(() => {
++      result.current.handleChange("5");
++      vi.advanceTimersByTime(500);
++    });
++    expect(result.current.value).toBe(5);
++    expect(result.current.inputValue).toBe("5");
++    expect(onChange).toHaveBeenCalledTimes(1);
++    expect(onChange).toHaveBeenCalledWith(5);
++
++    act(() => {
++      result.current.handleChange("-");
++    });
++    act(() => {
++      result.current.handleBlur();
++    });
++    expect(result.current.value).toBe(5);
++    expect(result.current.inputValue).toBe("5");
++    expect(onChange).toHaveBeenCalledTimes(1);
++    expect(onChange).toHaveBeenCalledWith(5);
++  });
++
++  it("controlled prop changes during active draft: rerender preserves draft, blur commits original draft value", async () => {
++    const onChange = vi.fn();
++    const { result, rerender } = renderHook(
++      ({ initial }) => useEditableValue(initial, onChange),
++      { initialProps: { initial: 0 } },
++    );
++
++    act(() => {
++      result.current.handleChange("5");
++    });
++    // Do NOT advance timers — draft remains pending
++
++    rerender({ initial: 7 });
++    expect(result.current.inputValue).toBe("5");
++
++    act(() => {
++      result.current.handleBlur();
++    });
++    expect(result.current.value).toBe(5);
++    expect(result.current.inputValue).toBe("5");
++    expect(onChange).toHaveBeenCalledTimes(1);
++    expect(onChange).toHaveBeenCalledWith(5);
++  });
++
+   it("disabled: handleChange and handleBlur do nothing", async () => {
+     const onChange = vi.fn();
+     const { result } = renderHook(() => useEditableValue(0, onChange, true));

@@ -236,7 +236,7 @@ interface AdvantageListProps {
   ) => void;
   violations: RuleViolation[];
   isEditMode: boolean;
-  advantagePointCost: number;
+  advantagePointCost: number | null;
   powerLevel: number;
 }
 
@@ -386,7 +386,9 @@ export default function AdvantageList({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border border-white/5 bg-background/30 px-3 py-2 text-xs">
         <span className="text-muted-foreground">Total em vantagens</span>
         <span className="font-mono font-bold text-foreground">
-          {advantagePointCost} PP
+          {advantagePointCost !== null
+            ? `${advantagePointCost} PP`
+            : "Orçamento indisponível"}
         </span>
       </div>
 

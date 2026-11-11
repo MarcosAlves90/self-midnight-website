@@ -14,8 +14,12 @@ export default function AdvantagesSection({
   const { state, buildReport, updateAdvantages } = useCharacterSheet();
   const [isEditMode, setIsEditMode] = useState(initialIsEditMode);
   const advantages = state?.advantages ?? [];
+  const rawAdvantagePointCost = buildReport?.budget.spentByCategory.advantages;
   const advantagePointCost =
-    buildReport?.budget.spentByCategory.advantages ?? 0;
+    typeof rawAdvantagePointCost === "number" &&
+    Number.isFinite(rawAdvantagePointCost)
+      ? rawAdvantagePointCost
+      : null;
 
   const handleAdvantagesChange = useCallback(
     (

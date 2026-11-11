@@ -409,9 +409,9 @@ describe("executePowerAttackWithWeaken", () => {
       expect(result.session.participants["villain-1"].weakenedTraits).toBe(
         undefined,
       );
-      expect(result.session.participants["villain-1"].temporaryModifiers).toEqual(
-        [],
-      );
+      expect(
+        result.session.participants["villain-1"].temporaryModifiers,
+      ).toEqual([]);
       expect(result.events).toHaveLength(1);
     }
     expect(session).toEqual(before);
@@ -485,7 +485,9 @@ describe("executePowerAttackWithWeaken", () => {
         lostPoints: 1,
         weakenedTrait: { traitId: "esquiva", points: 1, maximum: 5 },
       });
-      expect(result.use.session.participants["villain-1"]?.weakenedTraits).toHaveLength(2);
+      expect(
+        result.use.session.participants["villain-1"]?.weakenedTraits,
+      ).toHaveLength(2);
     }
   });
 
@@ -557,7 +559,9 @@ describe("executePowerAttackWithWeaken", () => {
         maximum: 5,
       },
     });
-    expect(second.use.session.participants["villain-1"]?.weakenedTraits).toHaveLength(1);
+    expect(
+      second.use.session.participants["villain-1"]?.weakenedTraits,
+    ).toHaveLength(1);
   });
 
   it("caps per-source defense Weaken across pre-existing mixed-case ledger entries", () => {
@@ -617,7 +621,8 @@ describe("executePowerAttackWithWeaken", () => {
     expect(
       getWeakenedTraitPoints(first.use.session, "villain-1", "esquiva"),
     ).toBe(5);
-    const firstLedger = first.use.session.participants["villain-1"]?.weakenedTraits ?? [];
+    const firstLedger =
+      first.use.session.participants["villain-1"]?.weakenedTraits ?? [];
     expect(
       firstLedger
         .filter((trait) => trait.source === source)
@@ -1347,7 +1352,9 @@ describe("executePowerAttackWithWeaken", () => {
     expect(result.kind).toBe("resolved");
     if (result.kind !== "resolved") return;
     expect(result.use.lostPoints).toBe(1);
-    expect(getWeakenedTraitPoints(result.use.session, "villain-1", "esquiva")).toBe(5);
+    expect(
+      getWeakenedTraitPoints(result.use.session, "villain-1", "esquiva"),
+    ).toBe(5);
     expect(
       result.use.session.participants["villain-1"]?.weakenedTraits
         ?.filter((trait) => trait.source === source)

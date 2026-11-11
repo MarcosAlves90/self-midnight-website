@@ -7,8 +7,8 @@ describe("character Multiattack Damage route", () => {
   it("keeps authentication, explicit mode parsing and transactional writes", () => {
     expect(source).toContain('request.headers.get("Authorization")');
     expect(source).toContain('header?.startsWith("Bearer ")');
-    expect(source).toContain(
-      'new Set(["powerId", "effectId", "targetIds", "mode", "powerAttackPenalty"])',
+    expect(source.replace(/\s+/g, "")).toContain(
+      'newSet(["powerId","effectId","targetIds","mode","powerAttackPenalty",])',
     );
     expect(source).toContain('mode: "multiattack"');
     expect(source).toContain("db.runTransaction");
@@ -85,10 +85,16 @@ describe("inanimate object Damage route", () => {
 
 describe("character Split Damage route", () => {
   it("validates optional Power Attack and dispatches its server-derived Split budget", () => {
-    const parser = source.slice(source.indexOf('if (input.mode === "split")'), source.indexOf('if (input.mode === "multiattack")'));
+    const parser = source.slice(
+      source.indexOf('if (input.mode === "split")'),
+      source.indexOf('if (input.mode === "multiattack")'),
+    );
     expect(parser).toContain('"powerAttackPenalty"');
     expect(parser).toContain("Number.isInteger(input.powerAttackPenalty)");
-    const dispatch = source.slice(source.indexOf("} else if (isSplitInput(input)) {"), source.indexOf("} else if (isMultiattackInput(input)) {"));
+    const dispatch = source.slice(
+      source.indexOf("} else if (isSplitInput(input)) {"),
+      source.indexOf("} else if (isMultiattackInput(input)) {"),
+    );
     expect(dispatch).toContain("powerAttackPenalty: input.powerAttackPenalty");
     expect(dispatch).toContain("stableSplitRoller()");
     expect(dispatch).not.toContain("hasPowerAttack");

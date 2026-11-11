@@ -6,7 +6,9 @@ const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 describe("natural damage recovery route", () => {
   it("requires the authenticated administrator who owns the encounter", () => {
     expect(source).toContain("decoded.admin === true");
-    expect(source).toContain("Somente administradores podem executar recuperação natural de Dano");
+    expect(source).toContain(
+      "Somente administradores podem executar recuperação natural de Dano",
+    );
     expect(source).toContain("current.adminId !== user.uid");
   });
 

@@ -80,7 +80,8 @@ export function EncounterTeamWeakenAction({
   const standardActions =
     actorParticipantId === null
       ? 0
-      : encounter.state.actionsByParticipant[actorParticipantId]?.standard ?? 0;
+      : (encounter.state.actionsByParticipant[actorParticipantId]?.standard ??
+        0);
   const canAttack =
     encounter.session !== undefined && isActiveUser && standardActions > 0;
 

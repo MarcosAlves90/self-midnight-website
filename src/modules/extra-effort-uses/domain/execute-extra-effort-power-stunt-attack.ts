@@ -25,11 +25,19 @@ function assertOwnProperties(
 
 function validateRequest(request: ExtraEffortPowerStuntAttackRequest): void {
   if (typeof request !== "object" || request === null) {
-    throw new Error("extra-effort power stunt attack request must be an object");
+    throw new Error(
+      "extra-effort power stunt attack request must be an object",
+    );
   }
   assertOwnProperties(
     request,
-    ["participantId", "turnKey", "alternativePowerId", "alternativeEffectId", "use"],
+    [
+      "participantId",
+      "turnKey",
+      "alternativePowerId",
+      "alternativeEffectId",
+      "use",
+    ],
     "extra-effort power stunt attack request fields must be own properties",
   );
   if (typeof request.use !== "object" || request.use === null) {
@@ -44,10 +52,14 @@ function validateRequest(request: ExtraEffortPowerStuntAttackRequest): void {
     );
   }
   if (typeof request.turnKey !== "string" || request.turnKey.trim() === "") {
-    throw new Error("extra-effort power stunt attack turn key must not be empty");
+    throw new Error(
+      "extra-effort power stunt attack turn key must not be empty",
+    );
   }
   if (request.participantId !== request.use.actorId) {
-    throw new Error("extra-effort power stunt attack participant must match actor");
+    throw new Error(
+      "extra-effort power stunt attack participant must match actor",
+    );
   }
   if (request.use.rule.effectId !== request.alternativeEffectId) {
     throw new Error("extra-effort power stunt effect must match attack effect");

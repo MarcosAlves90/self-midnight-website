@@ -1,7 +1,4 @@
-import {
-  rerollCheck,
-  type D20Roller,
-} from "../../check-resolution";
+import { rerollCheck, type D20Roller } from "../../check-resolution";
 import {
   applySessionEvent,
   type SessionEvent,
@@ -54,16 +51,11 @@ export function executeExtraEffortReroll(
   };
   const used = applySessionEvent(session, event);
   let rerolledD20 = 0;
-  const reroll = rerollCheck(
-    { previous: request.previous },
-    () => {
-      rerolledD20 =
-        rollD20 === undefined
-          ? Math.floor(Math.random() * 20) + 1
-          : rollD20();
-      return rerolledD20;
-    },
-  );
+  const reroll = rerollCheck({ previous: request.previous }, () => {
+    rerolledD20 =
+      rollD20 === undefined ? Math.floor(Math.random() * 20) + 1 : rollD20();
+    return rerolledD20;
+  });
 
   return {
     request,

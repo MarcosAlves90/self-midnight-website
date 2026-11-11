@@ -30,7 +30,9 @@ export async function verifyCampaignRequest(
   }
 }
 
-export async function requestObject(request: Request): Promise<Record<string, unknown>> {
+export async function requestObject(
+  request: Request,
+): Promise<Record<string, unknown>> {
   const value: unknown = await request.json();
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error("O corpo da solicitação precisa ser um objeto.");
@@ -65,10 +67,7 @@ export function parseDate(value: unknown, fallback = new Date(0)): Date {
   return Number.isFinite(parsed.getTime()) ? parsed : fallback;
 }
 
-export function campaignFromDocument(
-  id: string,
-  data: DocumentData,
-): Campaign {
+export function campaignFromDocument(id: string, data: DocumentData): Campaign {
   const members = Array.isArray(data.members) ? data.members : [];
   const invitations = Array.isArray(data.invitations) ? data.invitations : [];
   return {
@@ -84,7 +83,9 @@ export function campaignFromDocument(
         userId: String(value.userId ?? ""),
         role: value.role === "administrator" ? "administrator" : "member",
         characterIds: Array.isArray(value.characterIds)
-          ? value.characterIds.filter((entry): entry is string => typeof entry === "string")
+          ? value.characterIds.filter(
+              (entry): entry is string => typeof entry === "string",
+            )
           : [],
         joinedAt: parseDate(value.joinedAt),
       })),
@@ -101,25 +102,37 @@ export function campaignFromDocument(
         expiresAt: parseDate(value.expiresAt),
         ...(value.revokedAt ? { revokedAt: parseDate(value.revokedAt) } : {}),
         ...(value.acceptedBy ? { acceptedBy: String(value.acceptedBy) } : {}),
-        ...(value.acceptedAt ? { acceptedAt: parseDate(value.acceptedAt) } : {}),
+        ...(value.acceptedAt
+          ? { acceptedAt: parseDate(value.acceptedAt) }
+          : {}),
         ...(value.declinedBy ? { declinedBy: String(value.declinedBy) } : {}),
-        ...(value.declinedAt ? { declinedAt: parseDate(value.declinedAt) } : {}),
+        ...(value.declinedAt
+          ? { declinedAt: parseDate(value.declinedAt) }
+          : {}),
       })),
     vehicleAssetIds: Array.isArray(data.vehicleAssetIds)
-      ? data.vehicleAssetIds.filter((entry: unknown): entry is string => typeof entry === "string")
+      ? data.vehicleAssetIds.filter(
+          (entry: unknown): entry is string => typeof entry === "string",
+        )
       : [],
-    version: Number.isInteger(data.version) && data.version > 0 ? data.version : 1,
+    version:
+      Number.isInteger(data.version) && data.version > 0 ? data.version : 1,
     createdAt: parseDate(data.createdAt),
     updatedAt: parseDate(data.updatedAt),
   };
 }
 
-export function publicCampaign(campaign: Campaign): Omit<Campaign, "invitations"> & {
+export function publicCampaign(campaign: Campaign): Omit<
+  Campaign,
+  "invitations"
+> & {
   invitations: Omit<CampaignInvitation, "tokenHash">[];
 } {
   return {
     ...campaign,
-    invitations: campaign.invitations.map(({ tokenHash: _tokenHash, ...invitation }) => invitation),
+    invitations: campaign.invitations.map(
+      ({ tokenHash: _tokenHash, ...invitation }) => invitation,
+    ),
   };
 }
 
@@ -130,9 +143,7 @@ export function campaignDocument(campaign: Campaign) {
   };
 }
 
-export function vehicleFromDocument(
-  data: DocumentData,
-): CampaignVehicleRecord {
+export function vehicleFromDocument(data: DocumentData): CampaignVehicleRecord {
   const custody =
     typeof data.custody === "object" && data.custody !== null
       ? (data.custody as Record<string, unknown>)
@@ -145,11 +156,17 @@ export function vehicleFromDocument(
     campaignId: String(data.campaignId ?? ""),
     assetId: String(data.assetId ?? ""),
     groupAssetIds: Array.isArray(data.groupAssetIds)
-      ? data.groupAssetIds.filter((entry: unknown): entry is string => typeof entry === "string")
+      ? data.groupAssetIds.filter(
+          (entry: unknown): entry is string => typeof entry === "string",
+        )
       : [String(data.assetId ?? "")],
     owner: {
-      userId: String((data.owner as Record<string, unknown> | undefined)?.userId ?? ""),
-      characterId: String((data.owner as Record<string, unknown> | undefined)?.characterId ?? ""),
+      userId: String(
+        (data.owner as Record<string, unknown> | undefined)?.userId ?? "",
+      ),
+      characterId: String(
+        (data.owner as Record<string, unknown> | undefined)?.characterId ?? "",
+      ),
     },
     custody:
       custody.kind === "member"
@@ -168,7 +185,8 @@ export function vehicleFromDocument(
           equipmentPoints: Number(value.equipmentPoints ?? 0),
         }))
       : [],
-    version: Number.isInteger(data.version) && data.version > 0 ? data.version : 1,
+    version:
+      Number.isInteger(data.version) && data.version > 0 ? data.version : 1,
     ...(transferOffer
       ? {
           transferOffer: {
@@ -176,7 +194,9 @@ export function vehicleFromDocument(
             fromUserId: String(transferOffer.fromUserId ?? ""),
             fromCharacterId: String(transferOffer.fromCharacterId ?? ""),
             recipientUserId: String(transferOffer.recipientUserId ?? ""),
-            recipientCharacterId: String(transferOffer.recipientCharacterId ?? ""),
+            recipientCharacterId: String(
+              transferOffer.recipientCharacterId ?? "",
+            ),
             offeredAt: parseDate(transferOffer.offeredAt),
             expiresAt: parseDate(transferOffer.expiresAt),
           },
@@ -196,9 +216,14 @@ export function vehicleFromDocument(
   };
 }
 
-export function requireCampaignMember(campaign: Campaign, userId: string): void {
+export function requireCampaignMember(
+  campaign: Campaign,
+  userId: string,
+): void {
   if (!campaign.members.some((member) => member.userId === userId)) {
-    throw new Error("Apenas membros da campanha podem consultar ou alterar esses dados.");
+    throw new Error(
+      "Apenas membros da campanha podem consultar ou alterar esses dados.",
+    );
   }
 }
 
@@ -211,7 +236,9 @@ export function requireCampaignAdministrator(
       (member) => member.userId === userId && member.role === "administrator",
     )
   ) {
-    throw new Error("Somente um administrador pode gerenciar membros e convites.");
+    throw new Error(
+      "Somente um administrador pode gerenciar membros e convites.",
+    );
   }
 }
 

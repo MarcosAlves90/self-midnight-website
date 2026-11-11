@@ -5,7 +5,14 @@ import { Power } from "./types";
 import { PowerCard } from "./power-card";
 import { PowerBuilderModal } from "./power-builder-modal";
 import { EditToggle } from "@/components/ui/edit-toggle";
-import { Plus, AlertTriangle, Sparkles, LayoutGrid, LayoutList, List } from "lucide-react";
+import {
+  Plus,
+  AlertTriangle,
+  Sparkles,
+  LayoutGrid,
+  LayoutList,
+  List,
+} from "lucide-react";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { usePowersContext } from "@/contexts/PowersContext";
 import { checkPowerLimit } from "@/modules/powers";
@@ -69,10 +76,8 @@ export default function PowersSection() {
   return (
     <>
       <div className="flex items-center justify-between mb-6 gap-3">
-        <h2 className="text-lg font-semibold">
-          Poderes
-        </h2>
-        
+        <h2 className="text-lg font-semibold">Poderes</h2>
+
         <div className="flex items-center gap-2">
           {/* View Mode Toggle */}
           <div className="flex items-center bg-zinc-900/50 p-1 border border-white/5">
@@ -80,7 +85,9 @@ export default function PowersSection() {
               onClick={() => handleViewModeChange("blocos")}
               className={cn(
                 "p-1.5 transition-all",
-                viewMode === "blocos" ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-300"
+                viewMode === "blocos"
+                  ? "bg-white/10 text-white"
+                  : "text-zinc-500 hover:text-zinc-300",
               )}
               title="Visão em Blocos"
             >
@@ -90,7 +97,9 @@ export default function PowersSection() {
               onClick={() => handleViewModeChange("estendido")}
               className={cn(
                 "p-1.5 transition-all",
-                viewMode === "estendido" ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-300"
+                viewMode === "estendido"
+                  ? "bg-white/10 text-white"
+                  : "text-zinc-500 hover:text-zinc-300",
               )}
               title="Visão Estendida"
             >
@@ -100,7 +109,9 @@ export default function PowersSection() {
               onClick={() => handleViewModeChange("lista")}
               className={cn(
                 "p-1.5 transition-all",
-                viewMode === "lista" ? "bg-white/10 text-white" : "text-zinc-500 hover:text-zinc-300"
+                viewMode === "lista"
+                  ? "bg-white/10 text-white"
+                  : "text-zinc-500 hover:text-zinc-300",
               )}
               title="Visão em Lista"
             >
@@ -117,8 +128,8 @@ export default function PowersSection() {
               Injetar
             </button>
           )}
-          <EditToggle 
-            isActive={isEditMode} 
+          <EditToggle
+            isActive={isEditMode}
             onToggle={toggleEditMode}
             activeTitle="Trancar Modificações"
             inactiveTitle="Hackear Poderes"
@@ -136,18 +147,21 @@ export default function PowersSection() {
               Protocolo de Segurança Violado
             </p>
             <p className="text-[11px] text-amber-200/60 leading-tight">
-              {powersExceedingLimit.length} entradas estão operando acima do limite nominal (NP {powerLevel}).
+              {powersExceedingLimit.length} entradas estão operando acima do
+              limite nominal (NP {powerLevel}).
             </p>
           </div>
         </div>
       )}
 
-      <div className={cn(
-        "grid gap-3",
-        viewMode === "blocos" && "grid-cols-2 md:grid-cols-3",
-        viewMode === "estendido" && "grid-cols-1",
-        viewMode === "lista" && "grid-cols-1 gap-1"
-      )}>
+      <div
+        className={cn(
+          "grid gap-3",
+          viewMode === "blocos" && "grid-cols-2 md:grid-cols-3",
+          viewMode === "estendido" && "grid-cols-1",
+          viewMode === "lista" && "grid-cols-1 gap-1",
+        )}
+      >
         {powers.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 px-4 border border-dashed border-white/5 bg-zinc-900/20 backdrop-blur-sm rounded-lg">
             <Sparkles className="h-8 w-8 text-zinc-700 mb-3" />

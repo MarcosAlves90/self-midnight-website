@@ -85,10 +85,9 @@ describe("affliction recovery schedule", () => {
       request({ targetId: "cara" }),
     );
 
-    const next = removeAfflictionRecoverySchedules(
-      { pending: [alice, cara] },
-      [alice.id],
-    );
+    const next = removeAfflictionRecoverySchedules({ pending: [alice, cara] }, [
+      alice.id,
+    ]);
 
     expect(next.pending).toEqual([cara]);
   });

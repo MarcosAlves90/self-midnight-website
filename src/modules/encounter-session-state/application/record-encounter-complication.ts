@@ -126,9 +126,9 @@ export function grantEncounterHeroPoint(
     };
   }
 
-  const occurrence = applied.state.participants[event.participantId]?.heroPointGrants?.find(
-    (candidate) => candidate.id === event.occurrenceId,
-  );
+  const occurrence = applied.state.participants[
+    event.participantId
+  ]?.heroPointGrants?.find((candidate) => candidate.id === event.occurrenceId);
   if (occurrence === undefined) {
     throw new Error("hero point award occurrence was not persisted");
   }

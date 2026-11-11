@@ -147,7 +147,11 @@ async function campaignVehicleOptionsForUser(
       campaignSnapshot.id,
       campaignSnapshot.data(),
     );
-    if (!campaign.members.some((member) => member.userId === encounterAdministratorId)) {
+    if (
+      !campaign.members.some(
+        (member) => member.userId === encounterAdministratorId,
+      )
+    ) {
       continue;
     }
     const operatorMember = campaign.members.find(
@@ -199,22 +203,24 @@ async function campaignVehicleOptionsForUser(
       ) {
         continue;
       }
-      const groupAssets = group?.vehicles ??
-        [selectedAsset];
+      const groupAssets = group?.vehicles ?? [selectedAsset];
       const groupIds = groupAssets.map((asset) => asset.id).sort();
       if (
         groupIds.length !== record.groupAssetIds.length ||
-        groupIds.some((id, index) => id !== [...record.groupAssetIds].sort()[index])
+        groupIds.some(
+          (id, index) => id !== [...record.groupAssetIds].sort()[index],
+        )
       ) {
         continue;
       }
-      const personalOptions = getEncounterVehicleOptions(owner).filter((vehicle) =>
-        record.groupAssetIds.includes(vehicle.id),
+      const personalOptions = getEncounterVehicleOptions(owner).filter(
+        (vehicle) => record.groupAssetIds.includes(vehicle.id),
       );
       const ownerName = getEncounterCharacterLabel(owner);
-      const custodyLabel = record.custody.kind === "member"
-        ? `${record.custody.userId} · ficha ${record.custody.characterId}`
-        : "armazenado pela campanha";
+      const custodyLabel =
+        record.custody.kind === "member"
+          ? `${record.custody.userId} · ficha ${record.custody.characterId}`
+          : "armazenado pela campanha";
       for (const characterId of operatorMember.characterIds) {
         if (
           record.custody.kind === "member" &&
@@ -253,7 +259,11 @@ function createCampaignVehicleResolver(
       campaignSnapshot.id,
       campaignSnapshot.data()!,
     );
-    if (!campaign.members.some((member) => member.userId === encounterAdministratorId)) {
+    if (
+      !campaign.members.some(
+        (member) => member.userId === encounterAdministratorId,
+      )
+    ) {
       throw new EncounterCampaignAccessError(
         "O administrador do encontro precisa ser membro da campanha do veículo.",
       );
@@ -285,7 +295,9 @@ function createCampaignVehicleResolver(
       record.campaignId !== campaignId ||
       !campaign.vehicleAssetIds.includes(record.assetId)
     ) {
-      throw new Error("O registro do veículo não pertence à campanha selecionada.");
+      throw new Error(
+        "O registro do veículo não pertence à campanha selecionada.",
+      );
     }
     if (
       record.custody.kind === "member" &&
@@ -316,7 +328,9 @@ function createCampaignVehicleResolver(
         member.characterIds.includes(record.owner.characterId),
     );
     if (!ownerMember || ownerCharacter.userId !== record.owner.userId) {
-      throw new Error("O proprietário não possui uma ficha vinculada à campanha.");
+      throw new Error(
+        "O proprietário não possui uma ficha vinculada à campanha.",
+      );
     }
     observedVehicleVersions?.set(`${campaignId}/${vehicleAssetId}`, {
       campaignId,
@@ -343,16 +357,22 @@ function createCampaignVehicleResolver(
               asset.alternateVehicle?.baseVehicleAssetId === selectedAsset.id,
           )))
     ) {
-      throw new Error("O grupo de veículos alternativos registrado está inválido.");
+      throw new Error(
+        "O grupo de veículos alternativos registrado está inválido.",
+      );
     }
     const groupAssets = group?.vehicles ?? [selectedAsset];
     const groupIds = groupAssets.map((asset) => asset.id).sort();
     if (
       !selectedAsset ||
       groupIds.length !== record.groupAssetIds.length ||
-      groupIds.some((id, index) => id !== [...record.groupAssetIds].sort()[index])
+      groupIds.some(
+        (id, index) => id !== [...record.groupAssetIds].sort()[index],
+      )
     ) {
-      throw new Error("O grupo de veículos mudou; atualize a campanha antes de operar.");
+      throw new Error(
+        "O grupo de veículos mudou; atualize a campanha antes de operar.",
+      );
     }
 
     let custody: EncounterCampaignVehicleSnapshot["context"]["custody"];
@@ -556,7 +576,9 @@ export async function POST(request: Request) {
           !snapshot.exists ||
           Number(snapshot.data()?.version ?? 0) !== expectedVersion
         ) {
-          throw new Error("Uma ficha mudou durante a configuração; atualize o encontro.");
+          throw new Error(
+            "Uma ficha mudou durante a configuração; atualize o encontro.",
+          );
         }
       }
       for (const expected of observedVehicleVersions.values()) {
@@ -577,11 +599,15 @@ export async function POST(request: Request) {
           !campaignSnapshot.exists ||
           !vehicleSnapshot.exists ||
           !ownerSnapshot.exists ||
-          Number(campaignSnapshot.data()?.version ?? 0) !== expected.campaignVersion ||
-          Number(vehicleSnapshot.data()?.version ?? 0) !== expected.vehicleVersion ||
+          Number(campaignSnapshot.data()?.version ?? 0) !==
+            expected.campaignVersion ||
+          Number(vehicleSnapshot.data()?.version ?? 0) !==
+            expected.vehicleVersion ||
           Number(ownerSnapshot.data()?.version ?? 0) !== expected.ownerVersion
         ) {
-          throw new Error("O veículo ou a campanha mudou durante a configuração; atualize o encontro.");
+          throw new Error(
+            "O veículo ou a campanha mudou durante a configuração; atualize o encontro.",
+          );
         }
       }
       transaction.create(reference, document);

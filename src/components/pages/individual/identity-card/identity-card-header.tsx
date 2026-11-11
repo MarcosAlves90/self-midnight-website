@@ -9,7 +9,9 @@ import { useFieldLocalState } from "@/hooks/use-field-local-state";
 import { useIdentityActions } from "@/contexts/IdentityContext";
 import { useIdentityField } from "@/hooks/use-identity-field";
 
-const HEADER_BORDER_STYLE = { borderColor: "rgba(var(--identity-theme-rgb), 0.5)" };
+const HEADER_BORDER_STYLE = {
+  borderColor: "rgba(var(--identity-theme-rgb), 0.5)",
+};
 
 interface IdentityCardHeaderProps {
   favoriteColor: string;

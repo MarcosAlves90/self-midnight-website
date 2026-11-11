@@ -179,9 +179,9 @@ function session(
 }
 
 function request(
-  overrides: Partial<
-    Parameters<typeof executeCharacterAfflictionSplit>[2]
-  > & { powerAttackPenalty?: number } = {},
+  overrides: Partial<Parameters<typeof executeCharacterAfflictionSplit>[2]> & {
+    powerAttackPenalty?: number;
+  } = {},
 ) {
   return {
     actorId: "actor",
@@ -236,10 +236,7 @@ describe("character Split Affliction encounter integration", () => {
   });
 
   it("resolves independent attacks, resistance, stages, and recovery in target order", () => {
-    const rollD20 = vi
-      .fn()
-      .mockReturnValueOnce(12)
-      .mockReturnValueOnce(8);
+    const rollD20 = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(8);
 
     const result = executeCharacterAfflictionSplit(
       startedEncounter(),
@@ -281,10 +278,7 @@ describe("character Split Affliction encounter integration", () => {
   });
 
   it("preserves canonical automatic-failure outcomes without inventing a condition", () => {
-    const rollD20 = vi
-      .fn()
-      .mockReturnValueOnce(20)
-      .mockReturnValueOnce(20);
+    const rollD20 = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(20);
 
     const result = executeCharacterAfflictionSplit(
       startedEncounter(),
@@ -440,11 +434,7 @@ describe("character Split Affliction encounter integration", () => {
     ).toThrow();
     expect(invalidAllocationRoll).not.toHaveBeenCalled();
 
-    const posture = declarePowerAttackManeuver(
-      startedEncounter(),
-      "actor",
-      2,
-    );
+    const posture = declarePowerAttackManeuver(startedEncounter(), "actor", 2);
     const conflictRoll = vi.fn();
     expect(() =>
       executeCharacterAfflictionSplit(
@@ -510,12 +500,7 @@ describe("character Split Affliction encounter integration", () => {
     const rollD20 = vi.fn();
 
     expect(() =>
-      executeCharacterAfflictionSplit(
-        encounter,
-        session(),
-        request(),
-        rollD20,
-      ),
+      executeCharacterAfflictionSplit(encounter, session(), request(), rollD20),
     ).toThrow(/Power Attack.*invalid/i);
     expect(rollD20).not.toHaveBeenCalled();
   });

@@ -343,9 +343,8 @@ test("legacy tiebreaker remains available when structured tie data is absent", (
 });
 
 test("character-backed API input never accepts client initiative authority", async () => {
-  const { parseCreateEncounterInput } = await import(
-    "../../../app/api/encounters/encounter-api"
-  );
+  const { parseCreateEncounterInput } =
+    await import("../../../app/api/encounters/encounter-api");
 
   assert.deepEqual(
     parseCreateEncounterInput({

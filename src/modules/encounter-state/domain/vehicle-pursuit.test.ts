@@ -87,7 +87,10 @@ describe("vehicle pursuit", () => {
     expect(result.state.actionsByParticipant.pursuer.move).toBe(0);
     expect(result.state.actionsByParticipant.quarry.move).toBe(1);
     expect(result.state.participants.pursuer.position).toEqual({ x: 0, y: 0 });
-    expect(result.state.participants.quarry.position).toEqual({ x: 1200, y: 0 });
+    expect(result.state.participants.quarry.position).toEqual({
+      x: 1200,
+      y: 0,
+    });
   });
 
   it("records escape when the pursued driver wins and preserves the audit on the next transition", () => {
@@ -112,9 +115,9 @@ describe("vehicle pursuit", () => {
     expect(next.state.lastVehiclePursuit).not.toBe(
       result.state.lastVehiclePursuit,
     );
-    expect(
-      next.state.lastVehiclePursuit?.pursuer.modifiers,
-    ).not.toBe(result.state.lastVehiclePursuit?.pursuer.modifiers);
+    expect(next.state.lastVehiclePursuit?.pursuer.modifiers).not.toBe(
+      result.state.lastVehiclePursuit?.pursuer.modifiers,
+    );
   });
 
   it("keeps legacy numeric pursuit records without kind readable", () => {

@@ -129,10 +129,7 @@ function assertActionContext(
       "Este encontro legado não possui estado de combate persistido",
     );
   }
-  const actorId = getActiveEncounterParticipantIdForUser(
-    current.state,
-    userId,
-  );
+  const actorId = getActiveEncounterParticipantIdForUser(current.state, userId);
   if (!actorId) {
     throw new EncounterNullifyHttpError(
       403,
@@ -254,7 +251,8 @@ export async function GET(
       current.state,
       user.uid,
     );
-    if (!actorId) throw new EncounterNullifyHttpError(403, "Participante fora do encontro");
+    if (!actorId)
+      throw new EncounterNullifyHttpError(403, "Participante fora do encontro");
     const actor = current.state.participants[actorId];
     const actorCharacter = await loadCharacter(
       db,
@@ -341,7 +339,11 @@ export async function POST(
         current.state,
         user.uid,
       );
-      if (!actorId) throw new EncounterNullifyHttpError(403, "Participante fora do encontro");
+      if (!actorId)
+        throw new EncounterNullifyHttpError(
+          403,
+          "Participante fora do encontro",
+        );
       const actor = current.state.participants[actorId];
       const target = current.state.participants[input.targetId];
       if (input.targetId === actorId || !target?.characterId) {

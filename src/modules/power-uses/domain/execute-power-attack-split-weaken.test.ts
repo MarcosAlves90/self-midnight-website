@@ -370,10 +370,7 @@ describe("executePowerSplitWithWeaken", () => {
   });
 
   it("keeps a miss free of resistance while later targets continue", () => {
-    const roller = vi
-      .fn()
-      .mockReturnValueOnce(10)
-      .mockReturnValueOnce(20);
+    const roller = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20);
 
     const result = executePowerSplitWithWeaken(
       createStartedEncounter(),
@@ -469,10 +466,7 @@ describe("executePowerSplitWithWeaken", () => {
         targets: [target("villain-1", 2, 15), target("villain-2", 3)],
         power: { ...power, modifiers: [splitModifier, concentrationModifier] },
       }),
-      vi
-        .fn()
-        .mockReturnValueOnce(10)
-        .mockReturnValueOnce(20),
+      vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(20),
     );
 
     expect(result.attacks[0].status).toBe("miss");

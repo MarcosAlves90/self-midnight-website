@@ -227,10 +227,14 @@ export function executeCharacterAfflictionAttack(
     throw new Error("Affliction attack target must be another participant");
   }
   if (!encounter.participants[actorId] || !encounter.participants[targetId]) {
-    throw new Error("Affliction attack participants must belong to the encounter");
+    throw new Error(
+      "Affliction attack participants must belong to the encounter",
+    );
   }
   if (!session.participants[actorId] || !session.participants[targetId]) {
-    throw new Error("Affliction attack participants must belong to the session");
+    throw new Error(
+      "Affliction attack participants must belong to the session",
+    );
   }
 
   const power = request.actorCharacter.powers.find(
@@ -304,11 +308,7 @@ export function executeCharacterAfflictionAttack(
   });
   const attackEncounter =
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
-      ? declarePowerAttackManeuver(
-          encounter,
-          actorId,
-          tradeoff.attackPenalty,
-        )
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
       : encounter;
   const effectivePower: Power =
     tradeoff.attackPenalty === 0
