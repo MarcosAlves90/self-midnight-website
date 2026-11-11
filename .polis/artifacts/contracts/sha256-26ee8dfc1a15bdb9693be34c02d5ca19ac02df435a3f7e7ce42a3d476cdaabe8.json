@@ -1,0 +1,234 @@
+{
+  "schema_version": 6,
+  "kind": "feature",
+  "commit": {
+    "message": "feat: configure skill rolls from status blocks"
+  },
+  "scope": {
+    "allowed_paths": [
+      "src/components/ui/edit-toggle.tsx",
+      "src/components/ui/icon-action-button.tsx",
+      "src/components/ui/block-settings-dialog.tsx",
+      "src/components/pages/status/skills/index.tsx",
+      "src/components/pages/status/skills/skill-card.tsx",
+      "src/modules/powers/ui/index.tsx",
+      "src/hooks/use-skill-roll-mode.ts",
+      "src/components/ui/edit-toggle.test.tsx",
+      "src/components/ui/icon-action-button.test.tsx",
+      "src/components/ui/block-settings-dialog.test.tsx",
+      "src/components/pages/status/skills/skills-list-settings.test.tsx",
+      "src/components/pages/status/skills/skill-card.roll-mode.test.tsx",
+      "src/modules/powers/ui/index.test.tsx"
+    ]
+  },
+  "test_scope": {
+    "allowed_paths": [
+      "src/components/ui/edit-toggle.test.tsx",
+      "src/components/ui/icon-action-button.test.tsx",
+      "src/components/ui/block-settings-dialog.test.tsx",
+      "src/components/pages/status/skills/skills-list-settings.test.tsx",
+      "src/components/pages/status/skills/skill-card.roll-mode.test.tsx",
+      "src/modules/powers/ui/index.test.tsx"
+    ]
+  },
+  "development_method": "strict_sdd_tdd_v2",
+  "specification": {
+    "objective": "Make status-block edit/add actions icon-only and provide reusable block settings with a per-character skill roll mode that can bypass the setup dialog for ordinary direct rolls.",
+    "requirements": [
+      {
+        "id": "REQ-STATUS-BLOCK-ICON-ACTIONS",
+        "statement": "Locked EditToggle controls show a pencil; activating edit mode changes the icon to an open lock. Existing toggle behavior and accessible action labels remain intact. Add-item actions currently labeled Injetar become pencil-only buttons, retain their existing add behavior, and keep accessible names."
+      },
+      {
+        "id": "REQ-STATUS-BLOCK-SETTINGS",
+        "statement": "A reusable status-block settings button and dialog can be used by multiple blocks. The skills block exposes its settings button regardless of edit-lock state."
+      },
+      {
+        "id": "REQ-SKILL-ROLL-MODE",
+        "statement": "The skills settings offer configured-dialog mode and direct-roll mode. Configured-dialog mode remains the default and preserves the existing SkillCheckDialog flow. Direct mode rolls one d20 with the skill's current modifiers and the existing dice notification; it does not open the setup dialog. Skills whose existing only-trained/adjudication flow requires the dialog continue through SkillCheckDialog."
+      },
+      {
+        "id": "REQ-SKILL-ROLL-PREFERENCE",
+        "statement": "The selected mode persists in browser storage scoped to the selected character ID, without changing character mechanics or the CharacterDocument schema."
+      }
+    ],
+    "acceptance_criteria": [
+      {
+        "id": "AC-STATUS-ICON-ACTIONS",
+        "statement": "Component tests prove the locked pencil/unlocked open-lock icons and an accessible icon-only add action; focused status-block tests prove Injetar's existing add action remains available in the skills and powers blocks.",
+        "requirements": [
+          "REQ-STATUS-BLOCK-ICON-ACTIONS"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-SETTINGS-AVAILABLE-WHEN-LOCKED",
+        "statement": "The skills settings button is visible and opens the reusable settings dialog while edit mode is locked; the dialog can render reusable content and expose configured/direct mode choices.",
+        "requirements": [
+          "REQ-STATUS-BLOCK-SETTINGS",
+          "REQ-SKILL-ROLL-MODE"
+        ],
+        "proof": "regression"
+      },
+      {
+        "id": "AC-DIRECT-AND-CONFIGURED-ROLLS",
+        "statement": "Focused tests prove configured mode opens the existing SkillCheckDialog, direct mode immediately invokes the existing dice notification with the displayed skill modifiers, the choice persists per character ID, and only-trained/adjudication cases retain the configured dialog flow.",
+        "requirements": [
+          "REQ-SKILL-ROLL-MODE",
+          "REQ-SKILL-ROLL-PREFERENCE"
+        ],
+        "proof": "regression"
+      }
+    ],
+    "invariants": [
+      {
+        "id": "INV-SKILL-DIALOG-DEFAULT",
+        "statement": "When no preference exists for the selected character, skill clicks keep the current SkillCheckDialog behavior."
+      },
+      {
+        "id": "INV-SKILL-CHARACTER-ISOLATION",
+        "statement": "A mode saved for one character ID is not applied to another character ID."
+      },
+      {
+        "id": "INV-NO-MECHANICS-CHANGE",
+        "statement": "This UI preference does not alter saved character mechanics, dice resolution rules, or the current configured skill-check outcome path."
+      }
+    ],
+    "forbidden_states": [
+      {
+        "id": "FORBID-SKILL-ROLL-RULE-BYPASS",
+        "statement": "Direct mode must not bypass current skill eligibility, untrained Expertise adjudication, configured skill-check outcome logic, or mutate CharacterDocument mechanics."
+      }
+    ],
+    "inputs": [
+      {
+        "id": "IN-STATUS-INTERACTION",
+        "statement": "A user activates a status block's edit, add, or reusable settings action."
+      },
+      {
+        "id": "IN-SKILL-ROLL-PREFERENCE",
+        "statement": "The selected character ID and the per-character configured/dialog or direct skill-roll preference are available to the skills block."
+      },
+      {
+        "id": "IN-SKILL-ROLL",
+        "statement": "A skill card provides its currently displayed skill modifiers and existing eligibility/adjudication properties."
+      }
+    ],
+    "outputs": [
+      {
+        "id": "OUT-STATUS-ICON-ACTIONS",
+        "statement": "Status blocks render icon-only edit/add actions with accessible names and preserve their existing edit/add callbacks."
+      },
+      {
+        "id": "OUT-SKILL-ROLL",
+        "statement": "Configured mode opens the current skill-check setup dialog; direct mode emits the existing dice-roll notification for the skill without opening setup, except where existing skill eligibility or adjudication requires the dialog."
+      },
+      {
+        "id": "OUT-SKILL-ROLL-PREFERENCE",
+        "statement": "The selected skill-roll mode is restored for the same character ID and is isolated from other character IDs."
+      }
+    ],
+    "failure_semantics": [
+      {
+        "id": "FAIL-STATUS-ICON-ACTIONS",
+        "statement": "Icon-only actions must remain keyboard-accessible and expose a meaningful accessible name; icon changes must not change edit/add callbacks."
+      },
+      {
+        "id": "FAIL-SKILL-ROLL-PREFERENCE",
+        "statement": "Malformed or unavailable browser storage falls back to configured-dialog mode without crashing or changing character data."
+      },
+      {
+        "id": "FAIL-SKILL-DIRECT-ROLL",
+        "statement": "A direct roll must not bypass existing only-trained checks or untrained Expertise adjudication; those checks continue through the current dialog flow."
+      }
+    ]
+  },
+  "baseline_lock": {
+    "git_object_format": "sha1",
+    "base_commit": "f093fa6d2495b600221bc2be94b83dabc33c9cfc",
+    "base_tree": "7282ce0977329cee64fb0880b4bea544f5c60d22",
+    "policy_sha256": "7199540a95028f14327e4c0b727452fc183e5b04eabfa139f8965657f129f0a3",
+    "specification_sha256": "69b4c8836827b1f68a9f1f57a70a927d199e53cd4889ccc2db74eb14f5a23f43"
+  },
+  "behavior": {
+    "argv": [
+      "node",
+      "-e",
+      "const { spawnSync } = require('node:child_process'); const install = spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--prefer-offline'], { stdio: 'inherit' }); if (install.status !== 0) process.exit(install.status ?? 1); const test = spawnSync('./node_modules/.bin/vitest', ['run', 'src/components/ui/edit-toggle.test.tsx', 'src/components/ui/icon-action-button.test.tsx', 'src/components/ui/block-settings-dialog.test.tsx', 'src/components/pages/status/skills/skills-list-settings.test.tsx', 'src/components/pages/status/skills/skill-card.roll-mode.test.tsx', 'src/modules/powers/ui/index.test.tsx'], { stdio: 'inherit' }); process.exit(test.status ?? 1);"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "affected": {
+    "argv": [
+      "npm",
+      "run",
+      "type"
+    ],
+    "cwd": ".",
+    "timeout_seconds": 1200,
+    "environment": {
+      "mode": "clean",
+      "pass": [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "SystemRoot",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "regression": {
+    "mode": "red_green",
+    "command": {
+      "argv": [
+        "node",
+        "-e",
+        "const { spawnSync } = require('node:child_process'); const install = spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--prefer-offline'], { stdio: 'inherit' }); if (install.status !== 0) process.exit(install.status ?? 1); const test = spawnSync('./node_modules/.bin/vitest', ['run', 'src/components/ui/edit-toggle.test.tsx', 'src/components/ui/icon-action-button.test.tsx', 'src/components/ui/block-settings-dialog.test.tsx', 'src/components/pages/status/skills/skills-list-settings.test.tsx', 'src/components/pages/status/skills/skill-card.roll-mode.test.tsx', 'src/modules/powers/ui/index.test.tsx'], { stdio: 'inherit' }); process.exit(test.status ?? 1);"
+      ],
+      "cwd": ".",
+      "timeout_seconds": 1200,
+      "environment": {
+        "mode": "clean",
+        "pass": [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "TMP",
+          "TEMP",
+          "SystemRoot",
+          "COMSPEC",
+          "PATHEXT",
+          "USERPROFILE",
+          "LOCALAPPDATA"
+        ]
+      }
+    },
+    "baseline_exit_code": 1,
+    "baseline_output_contains": [
+      "locked state uses a pencil and editable state uses an open lock",
+      "settings are available while the skill block is locked",
+      "direct mode rolls without opening the skill setup dialog"
+    ]
+  }
+}

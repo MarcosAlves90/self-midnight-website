@@ -9,6 +9,8 @@ import { useStatusContext } from "@/contexts/StatusContext";
 import { useSkillsContext } from "@/contexts/SkillsContext";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
 import { useEditableValue } from "@/hooks/use-editable-value";
+import { RollMode } from "@/hooks/use-skill-roll-mode";
+import { rollDice } from "@/lib/dice-system";
 import SkillWarning from "@/components/ui/custom/warning-icon";
 import { Trash2, AlertTriangle } from "lucide-react";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
@@ -22,6 +24,7 @@ interface SkillCardProps extends Skill {
   onRoll?: (skill: Skill) => void;
   onRemove?: () => void;
   disabled?: boolean;
+  rollMode?: RollMode;
 }
 
 function SkillCard({
@@ -32,11 +35,14 @@ function SkillCard({
   others = 0,
   description,
   onlyTrained,
+  parentId,
+  specialization,
   action,
   onChange,
   onRoll,
   onRemove,
   disabled = false,
+  rollMode = "dialog",
 }: SkillCardProps) {
   const { markFieldDirty, lastPrecisionViolation } = useSkillsContext();
   const { attributes } = useAttributesContext();
@@ -132,8 +138,19 @@ function SkillCard({
       value: valueState.value,
       others: othersState.value,
       onlyTrained,
+      parentId,
+      specialization,
     }),
-    [id, name, attribute, valueState.value, othersState.value, onlyTrained],
+    [
+      id,
+      name,
+      attribute,
+      valueState.value,
+      othersState.value,
+      onlyTrained,
+      parentId,
+      specialization,
+    ],
   );
   const [skillModifiers, hasPrecisionOverflow] = useMemo(() => {
     try {
@@ -175,6 +192,21 @@ function SkillCard({
   const hasPrecisionError = hasCandidateError || lastPrecisionViolation != null;
 
   const handleRollSkill = () => {
+    if (rollMode === "direct") {
+      // shortcut: only eligible when skill has training, prevents untrained precision rolls from bypassing dialog
+      const isEligible = !onlyTrained || valueState.value > 0;
+      if (isEligible && totalAvailable) {
+        rollDice({
+          count: 1,
+          faces: 20,
+          modifiers: skillModifiers.map((m) => m.value),
+          notify: true,
+          color: attributeColor,
+        });
+        return;
+      }
+    }
+
     onRoll?.(skillSnapshot);
   };
 
