@@ -25,6 +25,9 @@ export function useEditableValue(
   // Snapshot recebido externamente enquanto o rascunho está ativo; é aplicado
   // apenas no blur quando não houver compromisso local mais recente.
   const pendingSnapshotRef = useRef<number | null>(null);
+  // Blur triggers caused by Escape cancellation must be suppressed from
+  // calling validateAndEmit / onChange / autosave.
+  const escapeCancelRef = useRef(false);
 
   // Sincroniza com valor externo apenas se não houver edição local ativa.
   // A condição estrita com `&&` evita falsa positividade quando o pai ainda não
@@ -169,6 +172,11 @@ export function useEditableValue(
 
   const handleBlur = useCallback(() => {
     if (disabled) return;
+    // Blur caused by Escape cancellation — suppress normal validation/emit.
+    if (escapeCancelRef.current) {
+      escapeCancelRef.current = false;
+      return;
+    }
     if (rejectedCandidateRef.current) {
       restoreAcceptedValue();
       return;
@@ -187,14 +195,22 @@ export function useEditableValue(
         }
         (e.target as HTMLInputElement).blur();
       } else if (e.key === "Escape") {
-        setInputValue(value.toString());
+        restoreAcceptedValue();
         isDirtyRef.current = false;
-        rejectedCandidateRef.current = false;
-        if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        (e.target as HTMLInputElement).blur();
+        if (timeoutRef.current) {
+          clearTimeout(timeoutRef.current);
+          timeoutRef.current = null;
+        }
+        const target = e.target as HTMLInputElement;
+        escapeCancelRef.current = true;
+        try {
+          target.blur();
+        } finally {
+          escapeCancelRef.current = false;
+        }
       }
     },
-    [inputValue, value, disabled, validateAndEmit],
+    [inputValue, disabled, validateAndEmit, restoreAcceptedValue],
   );
 
   useEffect(() => {

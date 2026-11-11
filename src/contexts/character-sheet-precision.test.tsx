@@ -1179,6 +1179,70 @@ describe("CharacterSheetProvider cancelled edit drafts", () => {
       expect(persistenceMock.saveImmediately).not.toHaveBeenCalled();
     });
   });
+
+  it("Escape cancels a valid draft and restores the latest accepted server snapshot without saving", async () => {
+    const toggle = document.querySelector(
+      'button[title="Ativar modo de edição"]',
+    );
+    expect(toggle).toBeTruthy();
+    act(() => {
+      fireEvent.click(toggle!);
+    });
+
+    const input = document.querySelector("input#FOR-base") as HTMLInputElement;
+    expect(input).toBeTruthy();
+
+    act(() => {
+      input.focus();
+    });
+
+    act(() => {
+      fireEvent.change(input, { target: { value: "5" } });
+    });
+    expect(input.value).toBe("5");
+    expect(document.activeElement).toBe(input);
+
+    const current = selectedCharacterRef.current!;
+    selectedCharacterRef.current = {
+      ...current,
+      attributes: current.attributes.map((a) =>
+        a.id === "FOR" ? { ...a, value: 7 } : a,
+      ),
+      updatedAt: new Date(current.updatedAt.getTime() + 1000),
+      version: current.version + 1,
+    };
+    await act(async () => {
+      fireEvent.click(
+        document.querySelector('button[aria-label="Refresh server snapshot"]')!,
+      );
+    });
+
+    expect(input.value).toBe("5");
+    expect(document.activeElement).toBe(input);
+    await waitFor(() => {
+      expect(
+        latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value,
+      ).toBe(7);
+    });
+
+    act(() => {
+      fireEvent.keyDown(input, { key: "Escape" });
+    });
+    expect(document.activeElement).not.toBe(input);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await waitFor(() => {
+      expect(input.value, "Escape should restore the latest accepted server value").toBe("7");
+      expect(
+        latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value,
+      ).toBe(7);
+      expect(persistenceMock.scheduleAutoSave).not.toHaveBeenCalled();
+      expect(persistenceMock.saveImmediately).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("CharacterSheetProvider E2E precision overflow via AttributesGrid", () => {
