@@ -98,6 +98,71 @@ beforeEach(() => {
 });
 
 describe("SKILL_ROLL_MODE_SETTINGS", () => {
+  it("settings precede the pencil add action in edit mode", () => {
+    render(<SkillsList />);
+    fireEvent.click(screen.getByTitle("Ativar modo de edição"));
+
+    const settings = screen.getByRole("button", {
+      name: "Configurações de Perícias",
+    });
+    const addSpecialization = screen.getByRole("button", {
+      name: "Adicionar Especialização",
+    });
+    expect(
+      Boolean(
+        settings.compareDocumentPosition(addSpecialization) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    const editToggle = screen.getByTitle("Desativar modo de edição");
+    expect(
+      Boolean(
+        addSpecialization.compareDocumentPosition(editToggle) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+  });
+
+  it("settings remain available while locked", () => {
+    render(<SkillsList />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Configurações de Perícias" }),
+    );
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Rolar diretamente" })).toBeTruthy();
+  });
+
+  it("roll modes explain behavior and expose styled radio choices", () => {
+    render(<SkillsList />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Configurações de Perícias" }),
+    );
+
+    const direct = screen.getByRole("radio", { name: "Rolar diretamente" });
+    const configured = screen.getByRole("radio", {
+      name: "Abrir modal de configuração",
+    });
+    expect(direct.tagName).toBe("INPUT");
+    expect(configured.tagName).toBe("INPUT");
+    expect((direct as HTMLInputElement).checked).toBe(false);
+    expect((configured as HTMLInputElement).checked).toBe(true);
+    expect(direct.getAttribute("aria-describedby")).toBeTruthy();
+    expect(configured.getAttribute("aria-describedby")).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).toMatch(
+      /imediatamente.*1d20.*modificadores.*sem.*dificuldade/i,
+    );
+    expect(screen.getByRole("dialog").textContent).toMatch(
+      /dificuldade.*oposição.*condições/i,
+    );
+    expect(direct.closest("label")?.className).not.toContain("bg-primary/10");
+    expect(configured.closest("label")?.className).toContain("bg-primary/10");
+
+    fireEvent.click(direct);
+    expect((direct as HTMLInputElement).checked).toBe(true);
+    expect(direct.closest("label")?.className).toContain("bg-primary/10");
+  });
+
   it("persists the direct skill-roll choice for the selected character", () => {
     render(<SkillsList />);
     fireEvent.click(
