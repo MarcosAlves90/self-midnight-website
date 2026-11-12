@@ -211,4 +211,17 @@ describe("SKILL_ROLL_MODE_SETTINGS", () => {
     expect(screen.getByText("Teste de Investigação")).toBeTruthy();
     expect(mocks.rollDice).not.toHaveBeenCalled();
   });
+
+  it("does not render Selecionado badge when a roll mode is selected", () => {
+    render(<SkillsList />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Configurações de Perícias" }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).not.toContain("Selecionado");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Rolar diretamente" }));
+    expect(dialog.textContent).not.toContain("Selecionado");
+  });
 });
