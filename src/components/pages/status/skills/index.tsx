@@ -177,11 +177,6 @@ function SkillsList({
               />
               <span className="font-medium">Rolar diretamente</span>
             </label>
-            {skillRollMode === "direct" && (
-              <span className="ml-3 rounded bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                Selecionado
-              </span>
-            )}
             <p
               id={`${rollModeDescriptionId}-direct-description`}
               className="px-3 pb-2 text-sm text-muted-foreground"
@@ -211,11 +206,6 @@ function SkillsList({
               />
               <span className="font-medium">Abrir modal de configuração</span>
             </label>
-            {skillRollMode === "dialog" && (
-              <span className="ml-3 rounded bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                Selecionado
-              </span>
-            )}
             <p
               id={`${rollModeDescriptionId}-dialog-description`}
               className="px-3 pb-2 text-sm text-muted-foreground"
