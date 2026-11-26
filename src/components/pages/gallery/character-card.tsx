@@ -325,14 +325,16 @@ function CharacterInfo({
             : "border-amber-500/30 bg-amber-500/10 text-amber-500",
         )}
         data-approval-status={approval.status}
-        aria-label={`Status da aprovação: ${approval.isApproved ? "aprovado" : "pendente"}`}
+        aria-label={`Requisitos automáticos de complicações: ${approval.isApproved ? "atendidos" : "pendentes"}`}
       >
         {approval.isApproved ? (
           <BadgeCheck className="h-3 w-3" aria-hidden="true" />
         ) : (
           <Clock3 className="h-3 w-3" aria-hidden="true" />
         )}
-        {approval.isApproved ? "Aprovado" : "Pendente"}
+        {approval.isApproved
+          ? "Complicações: requisitos atendidos"
+          : "Complicações: requisitos pendentes"}
       </div>
       <div className="grid grid-cols-1 gap-2 sm:gap-3 border-t border-border/40 pt-2 sm:pt-3">
         <div>

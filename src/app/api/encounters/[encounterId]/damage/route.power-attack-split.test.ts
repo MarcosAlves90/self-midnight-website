@@ -1,3 +1,4 @@
+import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -196,7 +197,7 @@ function fixture(activePenalty?: number, direct = false) {
   mocks.mapFirestoreToCharacter.mockImplementation(
     (_id: string, stored: CharacterDocument) => stored,
   );
-  return { data, transaction, database };
+  return { data, transaction, database, actor, first };
 }
 
 const payload = {
@@ -474,6 +475,28 @@ describe("authenticated Direct Damage Extra Effort Bonus POST", () => {
     expect(transaction.update).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps Charge and Bonus separate and blocks Bonus after the existing Extra Action", async () => {
+    const { data, transaction } = fixture(undefined, true);
+    data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+    data.state.participants["first-participant"].position = { x: 20, y: 0 };
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.3);
+
+    const mixed = await execute({ ...directBonus, chargeDestination: { x: 15, y: 0 } });
+    expect(mixed.status).toBe(400);
+    expect(transaction.update).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+
+    const resolved = resolveEncounterExtraAction(
+      data.state, data.session, "actor-participant", data.state.round,
+    );
+    data.state = resolved.encounter;
+    data.session = resolved.session;
+    expect((await execute(directBonus)).status).toBe(400);
+    expect(transaction.update).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+    expect(data.session.participants["actor-participant"].extraEffort.pendingFatigue).toBe(1);
+  });
+
   it("does not accept another owner's turn, fabricated bonus or another mode", async () => {
     const { transaction } = fixture(undefined, true);
     mocks.verifyIdToken.mockResolvedValue({ uid: "first-owner" });
@@ -487,5 +510,79 @@ describe("authenticated Direct Damage Extra Effort Bonus POST", () => {
     ).toBe(400);
     expect(transaction.update).not.toHaveBeenCalled();
     expect(random).not.toHaveBeenCalled();
+  });
+});
+
+describe("authenticated Area Damage Evasion POST runtime", () => {
+  it("persists the different outcomes from a target's saved Evasion rank", async () => {
+    const { data, transaction, actor, first } = fixture(undefined, true);
+    const power = actor.powers[0];
+    power.effects[0].range = "perto";
+    power.modifiers = [
+      {
+        id: "area-1",
+        modifierId: "area",
+        modifier: {
+          id: "area",
+          name: "Área",
+          type: "extra",
+          costPerRank: 1,
+          description: "",
+        },
+      },
+    ];
+    first.advantages = [
+      { id: "evasion", advantageId: "esquiva_aprimorada", ranks: 2 },
+    ];
+    data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+    data.state.participants["first-participant"].position = { x: 3, y: 4 };
+    data.state.participants["second-participant"].position = { x: 10, y: 0 };
+    const random = vi
+      .spyOn(Math, "random")
+      .mockReturnValueOnce(0.45)
+      .mockReturnValueOnce(0.72)
+      .mockReturnValueOnce(0.45)
+      .mockReturnValueOnce(0.72);
+    const response = await execute({
+      powerId: power.id,
+      effectId: "dano",
+      mode: "area-burst",
+    });
+    expect(response.status).toBe(200);
+    const { summary, encounter } = await response.json();
+    expect(summary.mode).toBe("area-burst");
+    const results = new Map(
+      summary.targets.map((target: { targetId: string }) => [
+        target.targetId,
+        target,
+      ]),
+    );
+    expect(results.get("first-participant")).toMatchObject({
+      dodge: { total: 18, outcome: "dodged", difficultyClass: 15 },
+      resistance: { total: 17, difficultyClass: 17, outcome: "resisted" },
+      target: { damageResistancePenalty: 0 },
+    });
+    expect(results.get("second-participant")).toMatchObject({
+      dodge: { total: 13, outcome: "failed", difficultyClass: 15 },
+      resistance: { total: 17, difficultyClass: 20, outcome: "failed" },
+      target: { damageResistancePenalty: -1 },
+    });
+    expect(random).toHaveBeenCalledTimes(4);
+    expect(transaction.update).toHaveBeenCalledOnce();
+    expect(transaction.update.mock.calls[0][1]).toMatchObject({
+      version: 2,
+      state: { actionsByParticipant: { "actor-participant": { standard: 0 } } },
+      session: {
+        participants: {
+          "first-participant": { temporaryModifiers: [] },
+          "second-participant": {
+            temporaryModifiers: [expect.objectContaining({ value: -1 })],
+          },
+        },
+      },
+    });
+    expect(encounter.session).toEqual(
+      transaction.update.mock.calls[0][1].session,
+    );
   });
 });

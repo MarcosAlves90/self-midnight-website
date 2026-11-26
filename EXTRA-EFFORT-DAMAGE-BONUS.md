@@ -33,3 +33,5 @@ o registro de Esforço Extra junto com esse acerto, antes de abrir a janela.
 A decisão de interpor ou encerrar a janela não rola o ataque novamente, não
 consome outro Bônus e não agenda outra fadiga. Uma repetição da solicitação
 original após o acerto salvo deve continuar sem efeito.
+
+A Investida permanece disponível separadamente; combinar Investida com este fluxo de Bônus ainda não é suportado.

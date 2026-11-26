@@ -162,3 +162,70 @@ describe("power cost", () => {
     ).toBe(10);
   });
 });
+
+describe("Removable power point pricing", () => {
+  const removable = {
+    id: "removivel",
+    name: "Removível",
+    type: "falha",
+    isFlat: true,
+    costPerRank: -1,
+    description: "",
+  } satisfies Modifier;
+  const first = makeEffect("padrao", "first");
+  const second = makeEffect("livre", "second");
+
+  it.each([
+    [1, 1],
+    [5, 4],
+    [6, 4],
+    [98, 78],
+  ])("calculates rank %s as %s PP (Handbook p.201)", (rank, cost) => {
+    expect(
+      calculatePowerCostDomain([first], [makeInstance(removable)], {}, rank),
+    ).toBe(cost);
+  });
+
+  it("counts all effects and other modifiers before the whole-power discount", () => {
+    const flaw = makeInstance(removable, {
+      removableMode: "easy",
+      indestructible: true,
+      costPerRank: -999,
+    });
+    const extra = makeInstance(normalModifier, { rank: 1 });
+    // Two 4-PP effects + two extra points = 10 gross; easy discounts 4 less 1.
+    expect(
+      calculatePowerCostDomain([first, second], [flaw, extra], {}, 4),
+    ).toBe(7);
+    expect(
+      calculatePowerCostDomain(
+        [first],
+        [makeInstance(removable, { indestructible: true })],
+        {},
+        3,
+      ),
+    ).toBe(3);
+  });
+
+  it("supports only unambiguous legacy target scope, no guessed discount or duplicates", () => {
+    const targeted = { ...makeInstance(removable), appliesTo: [first.id] };
+    expect(calculatePowerCostDomain([first], [targeted], {}, 11)).toBe(8);
+    expect(calculatePowerCostDomain([first, second], [targeted], {}, 11)).toBe(
+      22,
+    );
+    expect(
+      calculatePowerCostDomain([first], [targeted, targeted], {}, 11),
+    ).toBe(11);
+    expect(
+      calculatePowerCostDomain(
+        [first],
+        [makeInstance(removable, { removableMode: "invented" })],
+        {},
+        11,
+      ),
+    ).toBe(11);
+    expect(calculatePowerCostDomain([first], [targeted], {}, 11, false)).toBe(
+      11,
+    );
+  });
+});

@@ -8,6 +8,7 @@ import {
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
+import { reviewDirectDamageMember } from "../../powers/domain/static-array-readiness";
 import {
   executeCharacterDamageAttack,
   listCharacterDamageAttackOptions,
@@ -111,6 +112,138 @@ function session() {
   }
   return state;
 }
+
+describe("ground Charge", () => {
+  const ranged = damagePower();
+  const close = damagePower({
+    effects: ranged.effects.map((effect) => ({ ...effect, range: "perto" })),
+  });
+  const attack = {
+    actorId: "actor",
+    targetId: "target",
+    powerId: close.id,
+    effectId: "dano",
+    actorCharacter: character("actor", close),
+    targetCharacter: character("target"),
+    chargeDestination: { x: 28, y: 0 },
+  };
+  const at = (x: number) =>
+    applyEncounterEvent(startedEncounter(), {
+      type: "set-position",
+      participantId: "target",
+      position: { x, y: 0 },
+    }).state;
+
+  it.each([
+    [12, "hit"],
+    [2, "miss"],
+  ] as const)(
+    "uses −2, spends only one Standard action, and persists movement on %s (%s)",
+    (roll, outcome) => {
+      const initial = at(32);
+      const result = executeCharacterDamageAttack(
+        initial,
+        session(),
+        attack,
+        () => roll,
+      );
+      expect(result.summary).toMatchObject({
+        attackTotal: roll + 5 - 2,
+        outcome,
+      });
+      expect(result.encounter.actionsByParticipant.actor).toMatchObject({
+        standard: 0,
+        move: 1,
+      });
+      expect(result.encounter.participants.actor.position).toEqual({
+        x: 28,
+        y: 0,
+      });
+      expect(initial.participants.actor.position).toEqual({ x: 0, y: 0 });
+      const reloaded = JSON.parse(
+        JSON.stringify(result.encounter),
+      ) as typeof initial;
+      expect(reloaded.lastCharge).toMatchObject({
+        outcome,
+        from: { x: 0, y: 0 },
+        to: { x: 28, y: 0 },
+      });
+      expect(() =>
+        executeCharacterDamageAttack(
+          reloaded,
+          result.session,
+          {
+            ...attack,
+            chargeDestination: { x: 30, y: 0 },
+          },
+          () => 20,
+        ),
+      ).toThrow();
+    },
+  );
+
+  it("rejects a bad path, unsupported ranged attack, too-long move, and a destination outside melee reach before rolling", () => {
+    const roll = vi.fn(() => 12);
+    const current = at(34);
+    const invalid = [
+      {
+        request: { ...attack, chargeDestination: { x: 29, y: 2 } },
+        reason: /linha reta/,
+      },
+      {
+        request: { ...attack, actorCharacter: character("actor", ranged) },
+        reason: /corpo a corpo/,
+      },
+      {
+        request: { ...attack, chargeDestination: { x: 31, y: 0 } },
+        reason: /30 pés/,
+      },
+      {
+        request: { ...attack, chargeDestination: { x: 28, y: 0 } },
+        reason: /fora de alcance/,
+      },
+    ];
+    for (const { request, reason } of invalid) {
+      expect(() =>
+        executeCharacterDamageAttack(current, session(), request, roll),
+      ).toThrow(reason);
+    }
+    expect(roll).not.toHaveBeenCalled();
+    expect(current.actionsByParticipant.actor.standard).toBe(1);
+    expect(current.participants.actor.position).toEqual({ x: 0, y: 0 });
+  });
+
+  it("honors blocked paths and movement conditions", () => {
+    const initial = at(32);
+    const blocked = applyEncounterEvent(initial, {
+      type: "add-line-of-effect-blocker",
+      blocker: { id: "wall", start: { x: 12, y: -2 }, end: { x: 12, y: 2 } },
+    }).state;
+    const roll = vi.fn(() => 12);
+    expect(() =>
+      executeCharacterDamageAttack(blocked, session(), attack, roll),
+    ).toThrow(/obstáculo/);
+    for (const [conditionId, error] of [
+      ["impedido", /15 pés/],
+      ["imovel", /não pode se deslocar/],
+    ] as const) {
+      const restricted = applySessionEvent(session(), {
+        type: "apply-condition",
+        condition: {
+          id: conditionId,
+          participantId: "actor",
+          conditionId,
+          label: conditionId,
+          components: ["condition"],
+        },
+      }).state;
+      expect(() =>
+        executeCharacterDamageAttack(initial, restricted, attack, roll),
+      ).toThrow(error);
+    }
+    expect(roll).not.toHaveBeenCalled();
+  });
+});
 
 describe("operational session equipment", () => {
   function preparedSession() {
@@ -421,6 +554,41 @@ describe("character Damage encounter integration", () => {
         }),
       ]),
     );
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("matches the verified close-Damage profile to the existing execution boundary", () => {
+    const power = damagePower();
+    power.effects = [{ ...power.effects[0], range: "perto" }];
+    const profile = reviewDirectDamageMember(power);
+    expect(profile).toMatchObject({ cost: 5, rank: 5, resistanceDC: 20 });
+
+    const encounter = startedEncounter();
+    const closeEncounter = {
+      ...encounter,
+      participants: {
+        ...encounter.participants,
+        target: { ...encounter.participants.target, position: { x: 1, y: 0 } },
+      },
+    };
+    const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(10);
+    const result = executeCharacterDamageAttack(
+      closeEncounter,
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: power.id,
+        effectId: "dano",
+        actorCharacter: character("actor", power),
+        targetCharacter: character("target"),
+      },
+      roll,
+    );
+    expect(result.summary.resistance?.difficultyClass).toBe(
+      profile?.resistanceDC,
+    );
+    expect(result.summary.effectiveDamageRank).toBe(profile?.rank);
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
 
