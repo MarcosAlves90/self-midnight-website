@@ -1,9 +1,11 @@
 "use client";
+import { CampaignShopAdmin } from "./campaign-shop-admin";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { isLocalMode } from "@/lib/runtime-mode";
+import { CampaignHeadquartersPanel } from "./campaign-headquarters-panel";
 import type { CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
 import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
@@ -1085,6 +1087,10 @@ export function CampaignManagementPage() {
               </label>
             )}
 
+            {isAdministrator && user && (
+              <CampaignShopAdmin key={detail.campaign.id} actor={user} campaignId={detail.campaign.id} />
+            )}
+
             <section className="space-y-2" aria-label="Membros da campanha">
               <h3 className="font-semibold">Membros</h3>
               {detail.campaign.members.map((member) => (
@@ -1152,6 +1158,15 @@ export function CampaignManagementPage() {
                     </div>
                   ))}
             </section>
+
+            <CampaignHeadquartersPanel
+              key={`headquarters:${userId}/${detail.campaign.id}`}
+              campaign={detail.campaign}
+              actorId={userId}
+              isAdministrator={isAdministrator}
+              characters={characters}
+              memberLabel={(id) => memberName(detail.campaign, id)}
+            />
 
             {detail.campaign.members.some(
               (member) => member.userId === userId,

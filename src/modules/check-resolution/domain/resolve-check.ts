@@ -371,8 +371,8 @@ function validateComparativeSide(side: ComparativeCheckRequest["first"]): void {
   if (typeof side.label !== "string" || side.label.trim() === "") {
     throw new Error("comparative check side label must not be empty");
   }
-  if (!Number.isInteger(side.rank) || side.rank < 0) {
-    throw new Error("comparative check rank must be a non-negative integer");
+  if (!Number.isSafeInteger(side.rank)) {
+    throw new Error("comparative check rank must be a safe integer");
   }
 }
 
@@ -406,18 +406,12 @@ export function resolveComparativeCheck(
     };
   }
 
-  const firstD20 = rollD20();
-  validateD20(firstD20);
-  const secondD20 = rollD20();
-  validateD20(secondD20);
-  const winner =
-    firstD20 === secondD20 ? "tie" : firstD20 > secondD20 ? "first" : "second";
+  // Deluxe Hero's Handbook, p. 14 (PDF p. 15): one die, with half its faces per side.
+  const d20 = rollD20();
+  validateD20(d20);
+  const winner = d20 <= 10 ? "first" : "second";
 
-  return {
-    request,
-    winner,
-    tieBreak: { firstD20, secondD20, winner },
-  };
+  return { request, winner, tieBreak: { d20, winner } };
 }
 
 function validateTeamworkHelper(helper: TeamworkHelperRequest): void {

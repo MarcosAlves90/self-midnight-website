@@ -190,6 +190,8 @@ export interface EncounterParticipant {
   id: string;
   /** Generic inanimate objects have no owning account or character sheet. */
   kind?: "object";
+  /** Present for a campaign-linked NPC controlled by its GM. */
+  npcCampaignId?: string;
   /** Character participant currently holding or wearing this object, when applicable. */
   heldByParticipantId?: string;
   /** Owning account for new character-backed participants; absent in legacy state. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { checkDirectDamageRange } from "@/modules/encounter-session-state/application/check-direct-damage-range";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useState } from "react";
 import type {
@@ -564,6 +565,15 @@ export function EncounterDamageAction({
   const selectedAttack = options?.attacks.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const getDirectTargetRange = (targetId: string) =>
+    selectedAttack && options && targetId
+      ? checkDirectDamageRange(
+          encounter.state.participants[options.actorId]?.position,
+          encounter.state.participants[targetId]?.position,
+          selectedAttack,
+        )
+      : null;
+  const selectedTargetRange = getDirectTargetRange(selectedTargetId);
   // This options field projects the server-stored EncounterParticipant.powerAttackManeuver.
   const activePowerAttackPenalty = options?.activePowerAttackPenalty;
   const hasActivePowerAttack = activePowerAttackPenalty !== undefined;
@@ -656,7 +666,7 @@ export function EncounterDamageAction({
     canAttack &&
     loadState === "ready" &&
     selectedAttack !== undefined &&
-    selectedTargetId !== "" &&
+    selectedTargetRange?.eligible === true &&
     (!hasActivePowerAttack ||
       activePowerAttackPenalty! <= selectedAttack.rank) &&
     !isExecuting;
@@ -2289,15 +2299,28 @@ export function EncounterDamageAction({
                     }}
                   >
                     <option value="">Selecione um alvo</option>
-                    {options.targets.map((target) => (
-                      <option
-                        key={target.participantId}
-                        value={target.participantId}
-                      >
-                        {target.label}
-                      </option>
-                    ))}
+                    {options.targets.map((target) => {
+                      const targetRange = getDirectTargetRange(
+                        target.participantId,
+                      );
+                      return (
+                        <option
+                          key={target.participantId}
+                          value={target.participantId}
+                        >
+                          {target.label}
+                          {targetRange?.eligible === false
+                            ? ` · ${targetRange.message}`
+                            : ""}
+                        </option>
+                      );
+                    })}
                   </select>
+                  {selectedTargetRange?.eligible === false && (
+                    <p className="text-xs text-muted-foreground" role="status">
+                      {selectedTargetRange.message}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="space-y-2">

@@ -1,3 +1,4 @@
+import { checkDirectDamageRange } from "./check-direct-damage-range";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   hasPowerAttackAdvantage,
@@ -45,6 +46,8 @@ export interface EncounterDamageAttackOption {
   label: string;
   rank: number;
   range: EncounterDamageAttackRange;
+  rangeExtraRanks?: number;
+  diminishedRangeRanks?: number;
 }
 
 export interface ExecuteCharacterDamageAttackRequest {
@@ -174,6 +177,34 @@ function getSupportedDamageProfile(
   return profile as PowerEffectProfile & { range: "perto" | "distancia" };
 }
 
+function getDirectRangeProfile(
+  power: Power,
+  profile: PowerEffectProfile & { range: "perto" | "distancia" },
+): Pick<
+  EncounterDamageAttackOption,
+  "rank" | "range" | "rangeExtraRanks" | "diminishedRangeRanks"
+> {
+  const isClose = profile.range === "perto";
+  const rangeExtraRanks = countModifierApplications(
+    power.modifiers,
+    profile.effectId,
+    isClose ? "alcance" : "alcance-estendido",
+  );
+  const diminishedRangeRanks = isClose
+    ? 0
+    : countModifierApplications(
+        power.modifiers,
+        profile.effectId,
+        "alcance-diminuido",
+      );
+  return {
+    rank: profile.rank,
+    range: isClose ? "close" : "ranged",
+    ...(rangeExtraRanks > 0 ? { rangeExtraRanks } : {}),
+    ...(diminishedRangeRanks > 0 ? { diminishedRangeRanks } : {}),
+  };
+}
+
 function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
   return power.name.trim() || profile.effect.name.trim() || "Dano";
 }
@@ -192,8 +223,7 @@ export function listCharacterDamageAttackOptions(
           powerId: power.id,
           effectId: profile.effectId,
           label: getPowerLabel(power, profile),
-          rank: profile.rank,
-          range: profile.range === "perto" ? "close" : "ranged",
+          ...getDirectRangeProfile(power, profile),
         });
       } catch {
         // Unsupported Damage variants stay unavailable until their complete
@@ -259,6 +289,12 @@ export function executeCharacterDamageAttack(
     throw new Error("damage penetrating rank cannot exceed effect rank");
   }
   const isClose = profile.range === "perto";
+  const range = checkDirectDamageRange(
+    encounter.participants[actorId].position,
+    encounter.participants[targetId].position,
+    getDirectRangeProfile(power, profile),
+  );
+  if (!range.eligible) throw new Error(range.message);
   const attackAbility = isClose ? "LUT" : "DES";
   const attackAbilityLabel = isClose ? "Luta" : "Destreza";
   const attackModifiers = [
@@ -334,6 +370,13 @@ export function executeCharacterDamageAttack(
     attackModifiers.push({
       label: "Ataque Poderoso",
       value: -tradeoff.attackPenalty,
+    });
+  }
+
+  if (range.attackPenalty !== 0) {
+    attackModifiers.push({
+      label: range.attackPenalty === -2 ? "Alcance médio" : "Alcance longo",
+      value: range.attackPenalty,
     });
   }
 

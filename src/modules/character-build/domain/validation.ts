@@ -102,6 +102,84 @@ const validateIncompleteInput = (
   return violations;
 };
 
+// Deluxe Hero's Handbook, pp. 131 and 140: each purchase selects a different
+// skill. This reports incomplete/stale choices; it never rewrites the sheet.
+const validateSkillMasteryChoices = (
+  input: CharacterBudgetInput,
+  mastery: CharacterBudgetInput["advantages"][number],
+  index: number,
+): RuleViolation[] => {
+  const path = `advantages[${index}].masteredSkillIds`;
+  const raw = mastery.masteredSkillIds;
+  if (raw !== undefined && !Array.isArray(raw)) {
+    return [
+      makeViolation(
+        "advantage.skill-mastery-selection-unknown",
+        path,
+        "not-evaluable",
+        "As escolhas de Maestria em Perícia não estão em um formato avaliável.",
+      ),
+    ];
+  }
+  const selections = raw ?? [];
+  const validSkills = new Set(
+    input.skills.flatMap((skill) =>
+      !skill.isTemplate && typeof skill.id === "string" ? [skill.id] : [],
+    ),
+  );
+  const seen = new Set<string>();
+  const violations: RuleViolation[] = [];
+  if (selections.length > mastery.ranks) {
+    violations.push(
+      makeViolation(
+        "advantage.skill-mastery-excess",
+        path,
+        "error",
+        "Cada grau de Maestria em Perícia permite somente uma escolha.",
+        { actual: selections.length, limit: mastery.ranks },
+      ),
+    );
+  }
+  let filled = 0;
+  for (const [slot, skillId] of selections.slice(0, mastery.ranks).entries()) {
+    if (typeof skillId !== "string" || skillId.trim() === "") continue;
+    filled++;
+    const slotPath = `${path}[${slot}]`;
+    if (seen.has(skillId)) {
+      violations.push(
+        makeViolation(
+          "advantage.skill-mastery-duplicate",
+          slotPath,
+          "error",
+          "Cada escolha de Maestria precisa ser uma perícia diferente.",
+        ),
+      );
+    } else if (!validSkills.has(skillId)) {
+      violations.push(
+        makeViolation(
+          "advantage.skill-mastery-selection-unknown",
+          slotPath,
+          "not-evaluable",
+          "Não foi possível localizar a perícia escolhida na ficha atual.",
+        ),
+      );
+    }
+    seen.add(skillId);
+  }
+  if (filled < mastery.ranks) {
+    violations.push(
+      makeViolation(
+        "advantage.skill-mastery-selection-missing",
+        path,
+        "not-evaluable",
+        "Escolha uma perícia para cada grau de Maestria em Perícia.",
+        { actual: filled, limit: mastery.ranks },
+      ),
+    );
+  }
+  return violations;
+};
+
 const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
   const violations: RuleViolation[] = [];
   const firstByAdvantageId = new Map<string, number>();
@@ -171,6 +249,10 @@ const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
           { actual: advantage.ranks, limit: 1 },
         ),
       );
+    }
+
+    if (advantage.advantageId === "maestria_em_pericia") {
+      violations.push(...validateSkillMasteryChoices(input, advantage, index));
     }
 
     const rankLimit = getAdvantageRankLimit(definition, input.powerLevel);

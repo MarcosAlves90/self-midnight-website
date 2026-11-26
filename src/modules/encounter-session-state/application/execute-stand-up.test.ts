@@ -5,6 +5,7 @@ import {
   startEncounterStateWithInitiative,
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import { executeDropProne } from "./execute-drop-prone";
 import { executeStandUp } from "./execute-stand-up";
 
 const participantId = "user-1:character-1";
@@ -198,5 +199,89 @@ describe("executeStandUp", () => {
     ).toThrow(/move action has no remaining balance/i);
     expect(encounter.actionsByParticipant[participantId].move).toBe(0);
     expect(session.participants[participantId].conditions).toHaveLength(3);
+  });
+});
+
+describe("executeDropProne", () => {
+  it("preserves the Free budget, initiative and other conditions; Stand removes only Prone", () => {
+    const encounter = createEncounter();
+    const oldSession = createSession(["fatigado"]);
+    const result = executeDropProne(encounter, oldSession, participantId);
+
+    expect(result.encounter).toBe(encounter);
+    expect(oldSession.participants[participantId].conditions).toHaveLength(1);
+    expect(result.session.participants[participantId].conditions).toMatchObject(
+      [
+        { conditionId: "fatigado" },
+        {
+          conditionId: "prone",
+          source: "drop-prone",
+          duration: { kind: "until-recovery" },
+        },
+      ],
+    );
+    expect(() =>
+      executeDropProne(encounter, result.session, participantId),
+    ).toThrow(/já está Caído/);
+
+    const standing = executeStandUp(result.encounter, result.session, {
+      participantId,
+      method: "move",
+    });
+    expect(standing.encounter.actionsByParticipant[participantId].move).toBe(0);
+    expect(
+      standing.session.participants[participantId].conditions,
+    ).toMatchObject([{ conditionId: "fatigado" }]);
+  });
+
+  it.each([
+    "atordoado",
+    "paralisado",
+    "incapacitado",
+    "asleep",
+    "surpreso",
+    "entranced",
+    "transe",
+    "compulsao",
+    "controlled",
+  ])(
+    "blocks the physical action when its active participant is %s",
+    (condition) => {
+      expect(() =>
+        executeDropProne(
+          createEncounter(),
+          createSession([condition]),
+          participantId,
+        ),
+      ).toThrow(/não pode escolher/);
+    },
+  );
+
+  it("rejects object and out-of-turn actors and leaves Dazed free actions available", () => {
+    expect(() =>
+      executeDropProne(
+        createEncounter({ started: false }),
+        createSession([]),
+        participantId,
+      ),
+    ).toThrow(/próprio turno/);
+    expect(() =>
+      executeDropProne(createEncounter(), createSession([]), "other"),
+    ).toThrow(/próprio turno/);
+    const objectSession = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "object",
+    }).state;
+    expect(() =>
+      executeDropProne(createEncounter(), objectSession, participantId),
+    ).toThrow(/participante personagem/);
+    expect(
+      executeDropProne(
+        createEncounter(),
+        createSession(["tonto"]),
+        participantId,
+      ).session.participants[participantId].conditions,
+    ).toMatchObject([{ conditionId: "tonto" }, { conditionId: "prone" }]);
   });
 });
