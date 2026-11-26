@@ -97,6 +97,121 @@ beforeEach(() => {
   mocks.selectedCharacterId = "hero-1";
 });
 
+describe("teamwork checks from the skills block", () => {
+  function fill(label: string, value: string) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+
+  function openTeamwork() {
+    render(<SkillsList />);
+    fireEvent.click(screen.getByRole("button", { name: "Teste de equipe" }));
+    fill("Líder (ficha aberta)", "Íris");
+    fill("Perícia compartilhada", "INVESTIGACAO");
+    fill("CD do teste do líder", "22");
+  }
+
+  function addHelper(index: number, name: string, bonus?: string) {
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar ajudante" }));
+    fill(`Nome do ajudante ${index}`, name);
+    if (bonus !== undefined) {
+      fireEvent.click(
+        screen.getByLabelText(`Ajudante ${index} está apto para o mesmo teste`),
+      );
+      fill(`Bônus do ajudante ${index}`, bonus);
+    }
+  }
+
+  function resolve() {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Resolver teste de equipe" }),
+    );
+  }
+
+  it("rolls only the leader when there are no helpers", () => {
+    mocks.rollDice.mockReturnValue({ selected: 5 });
+    openTeamwork();
+    resolve();
+
+    expect(screen.getByText("Falha · Íris: 19")).toBeTruthy();
+    expect(screen.getByText("Modificador de auxílio: 0")).toBeTruthy();
+    expect(mocks.rollDice).toHaveBeenCalledTimes(1);
+  });
+
+  it("sums helper degrees and identifies who was excluded", () => {
+    mocks.rollDice
+      .mockReturnValueOnce({ selected: 5 })
+      .mockReturnValueOnce({ selected: 15 })
+      .mockReturnValueOnce({ selected: 10 });
+    openTeamwork();
+    fill("Limite de ajudantes do mestre", "2");
+    addHelper(1, "Atlas", "0");
+    addHelper(2, "Vega", "0");
+    addHelper(3, "Eco");
+    resolve();
+
+    expect(screen.getByText("Sucesso · Íris: 24")).toBeTruthy();
+    expect(screen.getByText("Modificador de auxílio: +5")).toBeTruthy();
+    expect(
+      screen.getByText(/Atlas: d20 15, total 15 contra CD 10, graus \+2/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Vega: d20 10, total 10 contra CD 10, graus \+1/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Sem rolagem por falta de elegibilidade: Eco/),
+    ).toBeTruthy();
+    expect(mocks.rollDice).toHaveBeenCalledTimes(3);
+  });
+
+  it("applies failed assistance as a penalty and clears stale results", () => {
+    mocks.rollDice
+      .mockReturnValueOnce({ selected: 8 })
+      .mockReturnValueOnce({ selected: 8 })
+      .mockReturnValueOnce({ selected: 7 });
+    openTeamwork();
+    fill("Limite de ajudantes do mestre", "2");
+    addHelper(1, "Atlas", "0");
+    addHelper(2, "Vega", "0");
+    resolve();
+
+    expect(screen.getByText("Falha · Íris: 20")).toBeTruthy();
+    expect(screen.getByText("Modificador de auxílio: -2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remover ajudante 2" }));
+    expect(screen.queryByText("Falha · Íris: 20")).toBeNull();
+  });
+
+  it("blocks excess helpers rather than arbitrarily dropping a participant", () => {
+    openTeamwork();
+    fill("Limite de ajudantes do mestre", "1");
+    addHelper(1, "Atlas", "0");
+    addHelper(2, "Vega", "0");
+    resolve();
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "acima do limite 1",
+    );
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid, missing, and duplicate participant input before rolling", () => {
+    openTeamwork();
+    addHelper(1, "Íris", "1e2");
+    resolve();
+    expect(screen.getByRole("alert").textContent).toContain("limite inteiro");
+
+    fill("Limite de ajudantes do mestre", "1");
+    resolve();
+    expect(screen.getByRole("alert").textContent).toContain("bônus inteiro");
+
+    fill("Bônus do ajudante 1", "2");
+    resolve();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "não pode auxiliar a si próprio",
+    );
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+  });
+});
+
 describe("SKILL_ROLL_MODE_SETTINGS", () => {
   it("settings precede the pencil add action in edit mode", () => {
     render(<SkillsList />);

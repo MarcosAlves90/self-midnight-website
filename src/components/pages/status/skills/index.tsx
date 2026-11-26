@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { SkillCheckDialog } from "./skill-check-dialog";
+import { TeamworkCheckDialog } from "./teamwork-check-dialog";
 import type { Skill } from "./types";
 
 type SortOption =
@@ -360,6 +361,12 @@ function SkillsList({
           >
             <Search className="w-4 h-4" />
           </button>
+          <TeamworkCheckDialog
+            key={selectedCharacter?.id}
+            skills={skills}
+            attributes={attributes}
+            leaderName={selectedCharacter?.identity?.heroName || selectedCharacter?.identity?.name}
+          />
           {renderEditButton()}
         </div>
       </div>
