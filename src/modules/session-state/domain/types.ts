@@ -1,3 +1,4 @@
+import type { CounteringRecord } from "@/modules/encounter-countering/countering-types";
 import type {
   MaintainedProtection,
   ProtectionRoundReceipts,
@@ -117,6 +118,8 @@ export type HeroPointPurpose =
   | "reroll"
   | "inspiration"
   | "edit-scene"
+  | "heroic-feat"
+  | "instant-counter"
   | "negate-effect"
   | "recovery"
   | "equipment-on-hand"
@@ -219,6 +222,41 @@ export interface GmSkillAdjudication {
   gmDecision: string;
 }
 
+export type AdjudicatedHeroPointUse = Extract<
+  HeroPointPurpose,
+  "edit-scene" | "inspiration" | "heroic-feat" | "instant-counter"
+>;
+
+export interface HeroPointAdjudicationDecision {
+  approved: boolean;
+  outcome: string;
+  decidedBy: string;
+  decidedAt: string;
+  feat?: { advantageId: string; name: string; rank: 1; turnsRemaining: number };
+  counter?: {
+    counterRank: number;
+    incomingRank: number;
+    counterD20: number;
+    incomingD20: number;
+    counterTotal: number;
+    incomingTotal: number;
+    succeeded: boolean;
+    tieBreakD20?: number;
+  };
+}
+
+export interface HeroPointAdjudication {
+  id: string;
+  participantId: string;
+  requestedBy: string;
+  requestedAt: string;
+  turnKey: string;
+  use: AdjudicatedHeroPointUse;
+  description: string;
+  advantageId?: string;
+  decision?: HeroPointAdjudicationDecision;
+}
+
 export interface ConstructDamageMilestone {
   participantId: string;
   kind: "damage" | "repair" | "regeneration";
@@ -228,6 +266,7 @@ export interface ConstructDamageMilestone {
 }
 
 export interface SessionState {
+  counteringRecords?: readonly CounteringRecord[];
   /** Latest server-derived damage/repair transitions for Constructs. */
   constructDamageHistory?: readonly ConstructDamageMilestone[];
   participants: Readonly<Record<string, ParticipantSessionState>>;
@@ -235,6 +274,7 @@ export interface SessionState {
   equipmentLifecycle?: Readonly<Record<string, EquipmentLifecycleState>>;
   complicationOccurrences?: readonly ComplicationOccurrence[];
   gmSkillAdjudications?: readonly GmSkillAdjudication[];
+  heroPointAdjudications?: readonly HeroPointAdjudication[];
 }
 
 export interface SessionRestRecoveryRequest {
@@ -281,6 +321,11 @@ export type SessionEvent =
       source: "technology-check";
     }
   | { type: "apply-condition"; condition: ConditionInstance }
+  | {
+      type: "break-entrancement-threat";
+      participantId: string;
+      conditionInstanceId: string;
+    }
   | {
       type: "remove-condition";
       participantId: string;

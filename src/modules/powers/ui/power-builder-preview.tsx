@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import {
   doesModifierApplyToEffectDomain,
   getPowerModifierCostPerRankDomain,
+  isRemovableModifier,
   getPowerModifierIsFlatDomain,
   getPowerModifierRankDomain,
 } from "../domain/power-cost";
@@ -112,6 +113,7 @@ export const PowerBuilderPreview = memo(
     const flatCost = useMemo(
       () =>
         selectedModifierInstances
+          .filter((instance) => !isRemovableModifier(instance))
           .flatMap((m) => {
             const effect = selectedEffects.find(
               (candidate) =>

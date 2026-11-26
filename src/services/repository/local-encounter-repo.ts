@@ -16,6 +16,7 @@ import {
   getNaturalDamageRecoveryStep,
   recoverNaturalDamage,
 } from "@/modules/session-state";
+import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
 import {
   advanceEncounterTurn,
@@ -610,6 +611,9 @@ export class LocalEncounterRepository implements EncounterRepository {
             label: participant.label,
             objectAttackModes: ["smash"] as const,
             heldByParticipantId: holderId,
+            ...(participant.objectAttachment === undefined
+              ? {}
+              : { objectAttachment: participant.objectAttachment }),
             holderLabel: holder.label,
           },
         ];
@@ -1266,6 +1270,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         : { powerAttackPenalty: input.powerAttackPenalty }),
       actorCharacter,
       targetCharacter,
+      ...("chargeDestination" in input && input.chargeDestination !== undefined
+        ? { chargeDestination: input.chargeDestination }
+        : {}),
     });
 
     const updated: EncounterDocument = {
@@ -2754,6 +2761,15 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "use-extra-effort-action") {
+      const resolved = resolveEncounterExtraAction(current.state, current.session, event.participantId, event.round);
+      const updated = { ...current, state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
       encountersById.set(encounterId, updated);
       persist();
       emit();
