@@ -89,3 +89,128 @@ it("distinguishes missing complications from mechanical validation", () => {
     }),
   ]);
 });
+
+function parseDefenseTradeOffPack({ overflow = true, powerLevel = 10 } = {}) {
+  const pack = createCharacterPackTemplate();
+  const character = pack.characters[0];
+  character.identity.complications = [
+    { name: "Motivação: dever", description: "Proteger a cidade." },
+    { name: "Rival", description: "Um antigo aliado." },
+  ];
+  character.status = { powerLevel, extraPoints: 0 };
+  character.attributes = {
+    ...Object.fromEntries(
+      Object.keys(character.attributes).map((id) => [id, 0]),
+    ),
+    AGI: overflow ? 9 : 8,
+    LUT: overflow ? 11 : 10,
+    VIG: 4,
+  };
+  character.defenses = {
+    esquiva: 4,
+    aparar: 2,
+    resistencia: 0,
+    fortitude: overflow ? 9 : 8,
+    vontade: 8,
+  };
+  character.skills = [];
+  character.assets = [];
+  character.powers = [
+    {
+      id: "armor",
+      name: "Armadura",
+      rank: 2,
+      modifiers: [],
+      descriptors: [],
+      effects: [
+        {
+          id: "protecao",
+          name: "Proteção",
+          baseCost: 1,
+          description: "Aumenta Resistência.",
+          category: "defesa",
+          action: "nenhuma",
+          range: "pessoal",
+          duration: "permanente",
+        },
+      ],
+    },
+  ];
+  character.advantages = [
+    { id: "roll", advantageId: "rolamento_defensivo", ranks: 2 },
+  ];
+  const result = parseCharacterPack(serializeCharacterPack(pack));
+  if (!result.ok) throw new Error(JSON.stringify(result));
+  return result;
+}
+
+it("reports every illegal projected pair through the real pack parser without changing the import plan", () => {
+  const { plan, pack } = parseDefenseTradeOffPack();
+  const before = structuredClone({ plan, pack });
+  const issues = inspectImportedBuilds(plan, pack);
+  expect(issues).toHaveLength(3);
+  expect(issues).toEqual(
+    ["esquiva+resistencia", "aparar+resistencia", "fortitude+vontade"].map(
+      (pair) =>
+        expect.objectContaining({
+          category: "mechanical",
+          code: "defense.pair-limit",
+          severity: "error",
+          path: `characters[0].defenses.${pair}`,
+          actual: 21,
+          limit: 20,
+        }),
+    ),
+  );
+  expect({ plan, pack }).toEqual(before);
+});
+
+it("allows an inclusive projected defense edge and preserves the separate PP budget notice", () => {
+  const legal = parseDefenseTradeOffPack({ overflow: false });
+  expect(inspectImportedBuilds(legal.plan, legal.pack)).toEqual([]);
+
+  const cheap = parseDefenseTradeOffPack({ powerLevel: 1 });
+  const notices = inspectImportedBuilds(cheap.plan, cheap.pack);
+  expect(notices).toContainEqual(
+    expect.objectContaining({
+      code: "budget.exceeded",
+      path: "characters[0].budget.remaining",
+      actual: -60,
+      limit: 0,
+    }),
+  );
+  expect(
+    notices.filter(({ code }) => code === "defense.pair-limit"),
+  ).toHaveLength(3);
+});
+
+it("suppresses raw-investment false positives when negative AGI offsets the purchased Dodge", () => {
+  const source = createCharacterPackTemplate();
+  const character = source.characters[0];
+  character.identity.complications = [
+    { name: "Motivação: dever", description: "Proteger a cidade." },
+    { name: "Rival", description: "Um antigo aliado." },
+  ];
+  character.status = { powerLevel: 10, extraPoints: 0 };
+  character.attributes = {
+    ...Object.fromEntries(
+      Object.keys(character.attributes).map((id) => [id, 0]),
+    ),
+    AGI: -1,
+  };
+  character.defenses = {
+    esquiva: 21,
+    aparar: 0,
+    resistencia: 0,
+    fortitude: 0,
+    vontade: 0,
+  };
+  character.skills = [];
+  character.powers = [];
+  character.advantages = [];
+  character.assets = [];
+  const result = parseCharacterPack(serializeCharacterPack(source));
+  if (!result.ok) throw new Error(JSON.stringify(result));
+  expect(inspectImportedBuilds(result.plan, result.pack)).toEqual([]);
+  expect(result.plan.characters[0].data.defenses?.esquiva).toBe(21);
+});

@@ -187,6 +187,13 @@ export function CharacterExchangeDialog({
             />
           </div>
 
+          {parseResult?.ok && Object.keys(parseResult.pack.extensions ?? {}).length > 0 && (
+            <p className="text-sm" role="status">
+              Extensões preservadas, mas não interpretadas:{" "}
+              {Object.keys(parseResult.pack.extensions ?? {}).join(", ")}.
+            </p>
+          )}
+
           {parseResult?.ok ? (
             <div
               data-import-ready="true"

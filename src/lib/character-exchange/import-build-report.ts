@@ -3,11 +3,59 @@ import {
   validateCharacterBuild,
   type RuleViolation,
 } from "@/modules/character-build";
+import { projectCharacterToughness } from "@/modules/character-defense";
 import type { CharacterImportPlan, CharacterPack } from "./types";
 
 export type ImportedRuleNotice = RuleViolation & {
   category: "mechanical" | "gm";
 };
+
+type ImportedCharacterData = CharacterImportPlan["characters"][number]["data"];
+
+function inspectProjectedDefenseLimits(
+  data: ImportedCharacterData,
+): RuleViolation[] {
+  const limit = data.status.powerLevel * 2;
+  try {
+    // Handbook p. 25 pairs the actual defenses, including their governing abilities.
+    const { defenses, total: toughness } = projectCharacterToughness({
+      attributes: data.attributes,
+      defenses: data.defenses,
+      powers: data.powers,
+      advantages: data.advantages,
+    });
+    const pairs = [
+      ["esquiva+resistencia", defenses.esquiva.total + toughness],
+      ["aparar+resistencia", defenses.aparar.total + toughness],
+      ["fortitude+vontade", defenses.fortitude.total + defenses.vontade.total],
+    ] as const;
+    return pairs.flatMap(([pair, actual]) =>
+      actual <= limit
+        ? []
+        : [
+            {
+              code: "defense.pair-limit",
+              path: `defenses.${pair}`,
+              severity: "error",
+              message: "Par de defesa projetado excede o limite de 2x NP.",
+              actual,
+              limit,
+            },
+          ],
+    );
+  } catch {
+    // Mechanical uncertainty is a notice, never a structural import failure.
+    return [
+      {
+        code: "defense.projection-not-evaluable",
+        path: "defenses",
+        severity: "not-evaluable",
+        message:
+          "Não foi possível projetar todas as defesas a partir das características importadas.",
+      },
+    ];
+  }
+}
 
 /** Only call after migrating and structurally validating the pack. */
 export function inspectImportedBuilds(
@@ -34,7 +82,12 @@ export function inspectImportedBuilds(
     });
     const composition = evaluateCharacterApproval(data.identity.complications);
     const portableSkills = pack?.characters[index]?.skills;
-    const mechanics: ImportedRuleNotice[] = report.violations.map((issue) => {
+    // Supersede the older check of raw investments only. Keep budget and other notices intact.
+    const issues = [
+      ...report.violations.filter(({ code }) => code !== "defense.pair-limit"),
+      ...inspectProjectedDefenseLimits(data),
+    ];
+    const mechanics: ImportedRuleNotice[] = issues.map((issue) => {
       const skillPath = /^skills\[(\d+)\](.*)$/.exec(issue.path);
       const skill = skillPath && data.skills[Number(skillPath[1])];
       const sourceIndex =

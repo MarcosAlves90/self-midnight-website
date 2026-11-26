@@ -99,6 +99,64 @@ export function getHeadquartersSizeEquipmentCost(
   return HEADQUARTERS_SIZE_COSTS[size];
 }
 
+/** Minimum complete cost for the supported baseline ground-only loadout (Handbook pp. 221–222). */
+export function getMountedAfflictionVehicleCost(
+  profile: unknown,
+): number | undefined {
+  if (!isRecord(profile) || profile.kind !== "vehicle") return undefined;
+  const {
+    size,
+    strength,
+    toughness,
+    defense,
+    speed,
+    features,
+    mountedAfflictionRank,
+  } = profile;
+  const sizeIndex = VEHICLE_SIZES.indexOf(size as EquipmentVehicleSize);
+  if (
+    sizeIndex < 0 ||
+    !Number.isSafeInteger(mountedAfflictionRank) ||
+    (mountedAfflictionRank as number) < 1 ||
+    !Array.isArray(speed) ||
+    speed.length !== 1 ||
+    (features !== undefined &&
+      (!Array.isArray(features) || features.length !== 0))
+  )
+    return undefined;
+  const movement = speed[0];
+  if (
+    !isRecord(movement) ||
+    movement.mode !== "ground" ||
+    (movement.effectId !== "speed" && movement.effectId !== "velocidade") ||
+    !Number.isSafeInteger(movement.rank) ||
+    (movement.rank as number) < 1
+  )
+    return undefined;
+  const baseline = getVehicleSizeBaseline(size as EquipmentVehicleSize);
+  if (
+    !Number.isSafeInteger(strength) ||
+    !Number.isSafeInteger(toughness) ||
+    !Number.isSafeInteger(defense) ||
+    (strength as number) < baseline.strength ||
+    (toughness as number) < baseline.toughness ||
+    (defense as number) < baseline.defense ||
+    (defense as number) > 0
+  )
+    return undefined;
+  const cost =
+    sizeIndex +
+    (strength as number) -
+    baseline.strength +
+    (toughness as number) -
+    baseline.toughness +
+    (defense as number) -
+    baseline.defense +
+    (movement.rank as number) +
+    (mountedAfflictionRank as number);
+  return Number.isSafeInteger(cost) ? cost : undefined;
+}
+
 function validateProfileDescriptors(
   descriptors: unknown,
   path: string,
@@ -572,6 +630,28 @@ export function getCharacterAssetOperationalProfileViolations(
     `${path}.profile`,
     violations,
   );
+  if (
+    isRecord(asset.profile) &&
+    asset.profile.kind === "vehicle" &&
+    asset.profile.mountedAfflictionRank !== undefined
+  ) {
+    const minimum = getMountedAfflictionVehicleCost(asset.profile);
+    if (
+      minimum === undefined ||
+      asset.alternateVehicle !== undefined ||
+      ("pointCost" in asset &&
+        (!Number.isSafeInteger(asset.pointCost) ||
+          (asset.pointCost as number) < minimum))
+    ) {
+      addViolation(
+        violations,
+        "asset.mounted-affliction-unsupported",
+        `${path}.profile.mountedAfflictionRank`,
+        "error",
+        "Aflição montada requer veículo terrestre sem extras, não alternativo, e custo suficiente.",
+      );
+    }
+  }
   return violations;
 }
 
