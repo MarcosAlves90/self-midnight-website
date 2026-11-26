@@ -1880,6 +1880,14 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterNullifyAreaExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    const elevation =
+      input.geometry?.shape === "cylinder"
+        ? input.geometry.elevation
+        : undefined;
+    if (elevation && (!this.isAdministrator || current.adminId !== this.userId))
+      throw new Error("Somente o mestre pode confirmar elevação.");
+    if (elevation && current.version !== elevation.expectedVersion)
+      throw new Error("O encontro mudou; confirme as alturas novamente.");
     const { actorId, session } = this.getCombatActor(current);
     if (
       !Array.isArray(input.targets) ||
@@ -1929,6 +1937,11 @@ export class LocalEncounterRepository implements EncounterRepository {
         ),
       ),
     ]);
+    if (
+      elevation &&
+      encountersById.get(encounterId)?.version !== current.version
+    )
+      throw new Error("O encontro mudou; confirme as alturas novamente.");
     const result = executeCharacterNullifyArea(current.state, session, {
       actorId,
       powerId: input.powerId,
