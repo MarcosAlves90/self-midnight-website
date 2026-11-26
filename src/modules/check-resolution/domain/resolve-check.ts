@@ -406,7 +406,7 @@ export function resolveComparativeCheck(
     };
   }
 
-  // Deluxe Hero's Handbook, p. 15: one die, with half its faces per side.
+  // Deluxe Hero's Handbook, p. 14 (PDF p. 15): one die, with half its faces per side.
   const d20 = rollD20();
   validateD20(d20);
   const winner = d20 <= 10 ? "first" : "second";
