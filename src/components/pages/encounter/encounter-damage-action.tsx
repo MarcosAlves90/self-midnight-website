@@ -28,6 +28,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
+import { canUseDamageExtraEffort } from "@/modules/encounter-session-state/application/resolve-encounter-damage-extra-effort";
+
 export interface EncounterDamageActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
@@ -782,8 +784,18 @@ export function EncounterDamageAction({
     (perceptionLineDirectionX !== 0 || perceptionLineDirectionY !== 0) &&
     !isExecuting;
 
-  const execute = async () => {
-    if (!canSubmit || !selectedAttack) return;
+  const canDeclareExtraEffort = !chargeEnabled && canUseDamageExtraEffort(
+    encounter.state,
+    encounter.session,
+    encounter.state.activeParticipantId ?? "",
+  );
+  const execute = async (extraEffort = false) => {
+    if (
+      !canSubmit ||
+      !selectedAttack ||
+      (extraEffort && !canDeclareExtraEffort)
+    )
+      return;
     setActionError(null);
     try {
       const summary = await onExecute({
@@ -791,6 +803,7 @@ export function EncounterDamageAction({
         effectId: selectedAttack.effectId,
         targetId: selectedTargetId,
         powerAttackPenalty: selectedPowerAttackPenalty,
+        ...(extraEffort ? { extraEffortBonusVersion: encounter.version } : {}),
         ...(chargeDestination ? { chargeDestination } : {}),
       });
       setLastSummary(summary);
@@ -2444,13 +2457,29 @@ export function EncounterDamageAction({
                   )}
                 </div>
               )}
-              <Button type="button" disabled={!canSubmit} onClick={execute}>
+              <Button type="button" disabled={!canSubmit} onClick={() => void execute()}>
                 {isExecuting
                   ? "Resolvendo ataque…"
                   : chargeEnabled
                     ? "Executar Investida"
                     : "Atacar"}
               </Button>
+              {canDeclareExtraEffort && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!canSubmit}
+                  onClick={() => void execute(true)}
+                >
+                  Atacar com Esforço Extra
+                </Button>
+              )}
+              {canDeclareExtraEffort && (
+                <p className="text-xs text-muted-foreground">
+                  Usa o Bônus neste ataque e causa fadiga no início do seu
+                  próximo turno.
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 Esta primeira integração aceita Dano padrão instantâneo, corpo a
                 corpo ou à distância. Variantes que exigem outro fluxo de alvo
@@ -2939,6 +2968,13 @@ export function EncounterDamageAction({
                 {lastSummary.defenseClass}
                 {lastSummary.criticalHit ? " · crítico" : ""}.
               </p>
+              {"extraEffortBonus" in lastSummary &&
+                typeof lastSummary.extraEffortBonus === "number" && (
+                  <p className="text-muted-foreground">
+                    Esforço Extra: +{lastSummary.extraEffortBonus} na rolagem de
+                    ataque.
+                  </p>
+                )}
               {lastSummary.powerAttackPenalty !== undefined &&
                 lastSummary.powerAttackPenalty > 0 && (
                   <p className="text-muted-foreground">
