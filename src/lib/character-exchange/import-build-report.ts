@@ -3,7 +3,7 @@ import {
   validateCharacterBuild,
   type RuleViolation,
 } from "@/modules/character-build";
-import type { CharacterImportPlan } from "./types";
+import type { CharacterImportPlan, CharacterPack } from "./types";
 
 export type ImportedRuleNotice = RuleViolation & {
   category: "mechanical" | "gm";
@@ -12,6 +12,7 @@ export type ImportedRuleNotice = RuleViolation & {
 /** Only call after migrating and structurally validating the pack. */
 export function inspectImportedBuilds(
   plan: CharacterImportPlan,
+  pack?: CharacterPack,
 ): ImportedRuleNotice[] {
   return plan.characters.flatMap(({ data }, index) => {
     const path = `characters[${index}]`;
@@ -32,11 +33,22 @@ export function inspectImportedBuilds(
       assets: data.assets,
     });
     const composition = evaluateCharacterApproval(data.identity.complications);
-    const mechanics: ImportedRuleNotice[] = report.violations.map((issue) => ({
-      ...issue,
-      path: `${path}.${issue.path}`,
-      category: "mechanical",
-    }));
+    const portableSkills = pack?.characters[index]?.skills;
+    const mechanics: ImportedRuleNotice[] = report.violations.map((issue) => {
+      const skillPath = /^skills\[(\d+)\](.*)$/.exec(issue.path);
+      const skill = skillPath && data.skills[Number(skillPath[1])];
+      const sourceIndex =
+        skill && portableSkills
+          ? portableSkills.findIndex(({ id }) => id === skill.id)
+          : -1;
+      const field =
+        skillPath && sourceIndex >= 0
+          ? `skills[${sourceIndex}]${skillPath[2]}`
+          : skillPath && skill && portableSkills
+            ? `skills (perícia ${skill.id})${skillPath[2]}`
+            : issue.path;
+      return { ...issue, path: `${path}.${field}`, category: "mechanical" };
+    });
     if (composition.missing.length) {
       mechanics.push({
         code: "complications.minimum",

@@ -56,6 +56,28 @@ it("reports mechanical budget and PL violations at the original character index"
   ).toBe(true);
 });
 
+it("includes the ability in the PL limit and maps a hydrated skill to its original pack index", () => {
+  const plan = minimalPlan();
+  const data = plan.characters[0].data;
+  data.attributes = data.attributes.map((attribute) =>
+    attribute.id === "FOR" ? { ...attribute, value: 11 } : attribute,
+  );
+  data.skills = [
+    { id: "ACRO", name: "Acrobacia", attribute: "AGI", value: 0 },
+    { id: "ATLETISMO", name: "Atletismo", attribute: "FOR", value: 10 },
+  ];
+  const pack = createCharacterPackTemplate();
+  pack.characters[0].skills = [{ id: "ATLETISMO", value: 10, others: 0 }];
+  expect(inspectImportedBuilds(plan, pack)).toContainEqual(
+    expect.objectContaining({
+      code: "skill.limit",
+      path: "characters[0].skills[0]",
+      actual: 21,
+      limit: 20,
+    }),
+  );
+});
+
 it("distinguishes missing complications from mechanical validation", () => {
   const plan = minimalPlan();
   plan.characters[0].data.identity.complications = [];

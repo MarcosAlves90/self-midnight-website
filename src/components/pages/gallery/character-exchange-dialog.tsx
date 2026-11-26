@@ -132,7 +132,7 @@ export function CharacterExchangeDialog({
   }, [onImport, parseResult]);
 
   const notices = useMemo(
-    () => parseResult?.ok ? inspectImportedBuilds(parseResult.plan) : [],
+    () => parseResult?.ok ? inspectImportedBuilds(parseResult.plan, parseResult.pack) : [],
     [parseResult],
   );
   const isReady = parseResult?.ok === true && !importResult;

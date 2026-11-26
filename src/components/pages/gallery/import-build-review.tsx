@@ -40,7 +40,7 @@ export function ImportBuildReview({
       )}
       <h4 className="font-medium">Revisão do mestre</h4>
       <p>
-        A importação não altera as fichas nem concede aprovação narrativa. O
+        Este relatório não corrige o arquivo nem concede aprovação narrativa. O
         mestre decide exceções e adequação à campanha.
       </p>
       {gm.length > 0 && renderNotices(gm)}

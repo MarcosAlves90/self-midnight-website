@@ -192,11 +192,14 @@ const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
 
 const validateSkills = (input: CharacterBudgetInput): RuleViolation[] => {
   const limit = input.powerLevel + 10;
+  const abilities = new Map(input.attributes.map(({ id, value }) => [id, value]));
 
   return input.skills.flatMap((skill, index) => {
     if (skill.isTemplate) return [];
 
-    const total = toNumber(skill.value) + toNumber(skill.others);
+    // Handbook p. 25: an ability contributes even when the skill has no ranks.
+    const ability = skill.attribute === undefined ? 0 : abilities.get(skill.attribute);
+    const total = toNumber(ability) + toNumber(skill.value) + toNumber(skill.others);
     if (total <= limit) return [];
 
     return [
