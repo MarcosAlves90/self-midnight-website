@@ -1,4 +1,5 @@
 "use client";
+import { CampaignShopAdmin } from "./campaign-shop-admin";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -866,6 +867,10 @@ export function CampaignManagementPage() {
                   className="h-10 w-full rounded-md border border-input bg-background px-3"
                 />
               </label>
+            )}
+
+            {isAdministrator && user && (
+              <CampaignShopAdmin key={detail.campaign.id} actor={user} campaignId={detail.campaign.id} />
             )}
 
             <section className="space-y-2" aria-label="Membros da campanha">
