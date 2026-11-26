@@ -20,6 +20,8 @@ import {
   executeAlternateVehicleDeployment,
   executeSeizeInitiative,
   executeStandUp,
+  executeDropProne,
+  type ExecuteStandUpResult,
   executeCharacterCure,
   executeCharacterCureEmpathetic,
   executeCharacterCureEnergizing,
@@ -2697,12 +2699,19 @@ export class LocalEncounterRepository implements EncounterRepository {
           })()
         : null;
 
-    const standUpExecution =
-      event.type === "stand-up"
+    const postureExecution: ExecuteStandUpResult | null =
+      event.type === "stand-up" || event.type === "drop-prone"
         ? (() => {
             if (current.session === undefined) {
               throw new Error(
                 "este encontro não possui estado de combate persistido",
+              );
+            }
+            if (event.type === "drop-prone") {
+              return executeDropProne(
+                current.state,
+                current.session,
+                event.participantId,
               );
             }
             const roll =
@@ -2720,10 +2729,10 @@ export class LocalEncounterRepository implements EncounterRepository {
             );
           })()
         : null;
-    if (standUpExecution?.check?.outcome === "failure") {
+    if (postureExecution?.check?.outcome === "failure") {
       return {
         encounter: clone(current),
-        check: standUpExecution.check,
+        check: postureExecution.check,
       };
     }
 
@@ -2748,7 +2757,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       vehicleDeployment === null &&
       heroPointRecovery === null &&
       seizeInitiativeExecution === null &&
-      standUpExecution === null
+      postureExecution === null
         ? (event as EncounterEvent)
         : null;
     const sourceSession =
@@ -2758,8 +2767,8 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? heroPointRecovery.session
           : seizeInitiativeExecution !== null
             ? seizeInitiativeExecution.session
-            : standUpExecution !== null
-              ? standUpExecution.session
+            : postureExecution !== null
+              ? postureExecution.session
               : sessionEvent !== null
                 ? (() => {
                     if (current.session === undefined) {
@@ -2785,8 +2794,8 @@ export class LocalEncounterRepository implements EncounterRepository {
         ? vehicleDeployment.encounter
         : seizeInitiativeExecution !== null
           ? seizeInitiativeExecution.encounter
-          : standUpExecution !== null
-            ? standUpExecution.encounter
+          : postureExecution !== null
+            ? postureExecution.encounter
             : heroPointRecovery !== null || sessionEvent !== null
               ? current.state
               : (advanced?.encounter ??
@@ -2814,9 +2823,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     emit();
     return {
       encounter: clone(updated),
-      ...(standUpExecution?.check === undefined
+      ...(postureExecution?.check === undefined
         ? {}
-        : { check: standUpExecution.check }),
+        : { check: postureExecution.check }),
     };
   }
 

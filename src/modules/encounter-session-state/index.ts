@@ -505,6 +505,10 @@ export {
 export { executeAlternateVehicleDeployment } from "./application/execute-alternate-vehicle-deployment";
 export { executeSeizeInitiative } from "./application/execute-seize-initiative";
 export { executeStandUp } from "./application/execute-stand-up";
+export {
+  executeDropProne,
+  getDropProneBlockReason,
+} from "./application/execute-drop-prone";
 export type {
   ExecuteStandUpRequest,
   ExecuteStandUpResult,

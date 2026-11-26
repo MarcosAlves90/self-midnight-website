@@ -197,6 +197,88 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
+  it("rehydrates a voluntarily prone player's persisted state from local storage", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+    });
+    try {
+      const userId = "drop-prone-owner";
+      const characters = new LocalCharacterRepository(userId);
+      const characterId = await characters.saveCharacter(
+        complicationCharacterData(userId),
+      );
+      const administrator = new LocalEncounterRepository(
+        "admin-drop-prone",
+        true,
+      );
+      const created = await administrator.createEncounter({
+        title: "Postura",
+        participants: [{ userId, characterId }],
+      });
+      const participantId = created.state.initiativeOrder[0]!;
+      const started = await administrator.applyEvent(created.id, {
+        type: "start-encounter",
+      });
+      const owner = new LocalEncounterRepository(userId, false);
+      const dropped = await owner.applyEvent(created.id, {
+        type: "drop-prone",
+        participantId,
+      });
+      expect(dropped.state.actionsByParticipant).toEqual(
+        started.state.actionsByParticipant,
+      );
+
+      const savedSnapshot = storage.get("midnight-local-encounters");
+      if (!savedSnapshot)
+        throw new Error("Drop Prone did not persist a snapshot");
+      resetLocalEncounterRepositoryForTests();
+      // The test reset clears an unchanged storage image; supply the exact bytes
+      // a newly opened browser session would receive without the test reset.
+      storage.set("midnight-local-encounters", savedSnapshot);
+      const reopenedRepository = new LocalEncounterRepository(userId, false);
+      const reopened = await new Promise<EncounterDocument | undefined>(
+        (resolve) => {
+          const unsubscribe = reopenedRepository.onAvailableEncounters(
+            (encounters) => {
+              unsubscribe();
+              resolve(
+                encounters.find((encounter) => encounter.id === created.id),
+              );
+            },
+          );
+        },
+      );
+      expect(
+        reopened?.session?.participants[participantId]?.conditions,
+      ).toMatchObject([
+        {
+          conditionId: "prone",
+          duration: { kind: "until-recovery" },
+          source: "drop-prone",
+        },
+      ]);
+      const stood = await reopenedRepository.applyEvent(created.id, {
+        type: "stand-up",
+        participantId,
+        method: "move",
+      });
+      expect(stood.session?.participants[participantId]?.conditions).toEqual(
+        [],
+      );
+      expect(stood.state.actionsByParticipant[participantId]?.move).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("resolves trained Acrobatics and Instant Up, persists standing, and returns the roll only transiently", async () => {
     const storage = new Map<string, string>();
     vi.stubGlobal("window", {
