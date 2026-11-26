@@ -73,15 +73,18 @@ type ProbeSnapshot = {
 
 function Probe({ onProbe }: { onProbe: (snapshot: ProbeSnapshot) => void }) {
   const context = useCharacterSheet();
-  onProbe({
-    state: context.state,
-    buildReport: context.buildReport,
-    isReady: context.isReady,
-    dirtyFields: Array.from(context.dirtyFields),
-    actions: {
-      updateAttributes: context.updateAttributes,
-      updateSkills: context.updateSkills,
-    },
+  // Publish only committed snapshots. A render can be replayed or discarded.
+  React.useLayoutEffect(() => {
+    onProbe({
+      state: context.state,
+      buildReport: context.buildReport,
+      isReady: context.isReady,
+      dirtyFields: Array.from(context.dirtyFields),
+      actions: {
+        updateAttributes: context.updateAttributes,
+        updateSkills: context.updateSkills,
+      },
+    });
   });
   return (
     <span data-testid="probe">{context.state?.attributes.length ?? 0}</span>
@@ -366,7 +369,7 @@ describe("CharacterSheetProvider precision overflow", () => {
       );
     });
 
-    expect(latestProbe).toBeDefined();
+    await waitFor(() => expect(latestProbe?.isReady).toBe(true));
     expect(latestProbe!.state).not.toBeNull();
 
     // Reduce the unsafe attribute to a safe value
@@ -377,6 +380,14 @@ describe("CharacterSheetProvider precision overflow", () => {
 
     await act(async () => {
       latestProbe!.actions.updateAttributes(updatedAttributes);
+    });
+
+    // Observe the committed edit before inspecting the autosave and report.
+    await waitFor(() => {
+      expect(latestProbe!.dirtyFields).toContain("attributes");
+      expect(
+        latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value,
+      ).toBe(0);
     });
 
     // Autosave MUST be called for the repair
@@ -455,7 +466,7 @@ describe("CharacterSheetProvider precision overflow", () => {
       );
     });
 
-    expect(latestProbe).toBeDefined();
+    await waitFor(() => expect(latestProbe?.isReady).toBe(true));
     expect(latestProbe!.state).not.toBeNull();
 
     // Step 1: reduce FOR to 0 — must be accepted even though VIG is still unsafe
@@ -465,6 +476,13 @@ describe("CharacterSheetProvider precision overflow", () => {
 
     await act(async () => {
       latestProbe!.actions.updateAttributes(step1Attributes);
+    });
+
+    await waitFor(() => {
+      expect(latestProbe!.dirtyFields).toContain("attributes");
+      expect(
+        latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value,
+      ).toBe(0);
     });
 
     // Autosave MUST be called for the partial repair
@@ -495,6 +513,13 @@ describe("CharacterSheetProvider precision overflow", () => {
 
     await act(async () => {
       latestProbe!.actions.updateAttributes(step2Attributes);
+    });
+
+    await waitFor(() => {
+      expect(latestProbe!.dirtyFields).toContain("attributes");
+      expect(
+        latestProbe!.state!.attributes.find((a) => a.id === "VIG")?.value,
+      ).toBe(0);
     });
 
     // Autosave called again for the second repair

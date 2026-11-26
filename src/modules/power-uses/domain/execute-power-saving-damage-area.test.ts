@@ -1,3 +1,4 @@
+import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -169,6 +170,58 @@ function request(power = areaPower()) {
 }
 
 describe("Power Damage Area", () => {
+  it.each([
+    [0, 0, "failed", 5],
+    [1, 2, "dodged", 2],
+    [2, 5, "dodged", 2],
+  ] as const)(
+    "adds Evasion %i only to the Area Dodge resistance roll",
+    (ranks, bonus, outcome, effectiveRank) => {
+      const input = request();
+      const defender = input.targets[0].targetCharacter;
+      if (ranks > 0) {
+        defender.advantages = [
+          { id: "evasion", advantageId: "esquiva_aprimorada", ranks },
+        ];
+      }
+      const combat = session();
+      expect(
+        createCharacterDefenseTarget({
+          character: defender,
+          defense: "esquiva",
+          participantId: "target",
+          session: combat,
+        }).value,
+      ).toBe(13);
+      const roll = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(15);
+      const result = executePowerSavingThrowWithDamageArea(
+        startedEncounter(),
+        combat,
+        input,
+        roll,
+      );
+      const target = result.targets[0];
+      expect(roll).toHaveBeenCalledTimes(2);
+      expect(target).toMatchObject({
+        dodge: {
+          modifiers: [
+            { label: "Esquiva", value: 3 },
+            ...(bonus ? [{ label: "Evasão", value: bonus }] : []),
+          ],
+          total: 13 + bonus,
+          dc: 15,
+          outcome,
+          effectiveDamageRank: effectiveRank,
+        },
+        effectiveDamageRank: effectiveRank,
+        resistance: {
+          check: { total: 17 },
+          request: { difficulty: { value: 15 + effectiveRank } },
+        },
+      });
+    },
+  );
+
   it("resolves Dodge before Toughness without executing an attack", () => {
     const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1);
     const result = executePowerSavingThrowWithDamageArea(

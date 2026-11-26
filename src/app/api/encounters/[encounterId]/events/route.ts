@@ -1,7 +1,11 @@
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
-import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
+import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
 import { NextResponse } from "next/server";
-import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
+import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
+import {
+  captureEncounterArchiveOutcome,
+  prepareEncounterArchiveCapture,
+} from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
   applyEncounterEvent,
@@ -174,9 +178,18 @@ export async function POST(
             version: current.version + 1,
             updatedAt: new Date(),
           };
+          const document = { ...current, ...updated };
+          await captureEncounterArchiveOutcome(
+            db,
+            transaction,
+            current,
+            document,
+            user.uid,
+            event.type,
+          );
           transaction.update(reference, updated);
           return {
-            document: { ...current, ...updated },
+            document,
             cloudAreaResolutions: [],
           };
         } catch (cause) {
@@ -192,6 +205,7 @@ export async function POST(
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
+          event.type === "use-extra-effort-action" ||
           event.type === "drop-prone"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
@@ -251,6 +265,43 @@ export async function POST(
               : "Não foi possível resolver a colisão.",
           );
         }
+      }
+
+      if (event.type === "use-extra-effort-action") {
+        let resolved: ReturnType<typeof resolveEncounterExtraAction>;
+        try {
+          resolved = resolveEncounterExtraAction(
+            current.state,
+            current.session,
+            event.participantId,
+            event.round,
+          );
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error ? cause.message : "Ação extra indisponível.",
+          );
+        }
+        const fields = {
+          state: resolved.encounter,
+          session: resolved.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const document = { ...current, ...fields };
+        await captureEncounterArchiveOutcome(
+          db,
+          transaction,
+          current,
+          document,
+          user.uid,
+          event.type,
+        );
+        transaction.update(reference, fields);
+        return {
+          document,
+          cloudAreaResolutions: [],
+        };
       }
 
       const heroPointRecovery =
@@ -497,6 +548,9 @@ export async function POST(
         { message: cause.message },
         { status: cause.status },
       );
+    }
+    if (cause instanceof SessionActionRestrictionError) {
+      return NextResponse.json({ message: cause.message }, { status: 400 });
     }
     console.error("[EncounterAPI] event failed", cause);
     return NextResponse.json(

@@ -1,3 +1,4 @@
+import { isRemovableModifier } from "@/modules/powers/domain/power-cost";
 import type { IdentityData } from "@/lib/types/character";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { Power } from "@/modules/powers/domain/types";
@@ -87,7 +88,9 @@ function remapPower(
     id: effectIds.get(effect.id)!,
   }));
   const modifiers = portablePower.modifiers.map((instance) => {
-    const modifierId = createId("modifier");
+    const modifierId = isRemovableModifier(instance)
+      ? instance.modifierId
+      : createId("modifier");
     return {
       ...instance,
       id: createId("modifier-instance"),

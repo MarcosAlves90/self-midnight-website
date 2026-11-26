@@ -151,10 +151,13 @@ function isVehicleSummary(
 function objectAttackModeLabel(
   mode: EncounterObjectAttackMode,
   holderLabel?: string,
+  objectAttachment?: "held" | "worn",
 ): string {
   if (mode === "finishing-routine") return "Finishing Attack · rotina";
   if (mode === "finishing-normal") return "Finishing Attack · normal";
-  return holderLabel ? `Smash · portador: ${holderLabel}` : "Smash";
+  return holderLabel
+    ? `Smash · ${objectAttachment === "worn" ? "vestido por" : "segurado por"}: ${holderLabel}`
+    : "Smash";
 }
 
 function splitRanksFor(rank: number, targetCount: number): number[] {
@@ -242,6 +245,9 @@ export function EncounterDamageAction({
   const [closeConeDirectionY, setCloseConeDirectionY] = useState(0);
   const [closeLineDirectionX, setCloseLineDirectionX] = useState(1);
   const [closeLineDirectionY, setCloseLineDirectionY] = useState(0);
+  const [chargeSelected, setChargeSelected] = useState(false);
+  const [chargeX, setChargeX] = useState("");
+  const [chargeY, setChargeY] = useState("");
   const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
     null,
   );
@@ -565,10 +571,20 @@ export function EncounterDamageAction({
   const selectedAttack = options?.attacks.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
+  const chargeEnabled = chargeSelected && selectedAttack?.range === "close";
+  const chargeDestination =
+    chargeEnabled &&
+    chargeX.trim() &&
+    chargeY.trim() &&
+    Number.isSafeInteger(Number(chargeX)) &&
+    Number.isSafeInteger(Number(chargeY))
+      ? { x: Number(chargeX), y: Number(chargeY) }
+      : undefined;
   const getDirectTargetRange = (targetId: string) =>
     selectedAttack && options && targetId
       ? checkDirectDamageRange(
-          encounter.state.participants[options.actorId]?.position,
+          chargeDestination ??
+            encounter.state.participants[options.actorId]?.position,
           encounter.state.participants[targetId]?.position,
           selectedAttack,
         )
@@ -667,6 +683,7 @@ export function EncounterDamageAction({
     loadState === "ready" &&
     selectedAttack !== undefined &&
     selectedTargetRange?.eligible === true &&
+    (!chargeEnabled || chargeDestination !== undefined) &&
     (!hasActivePowerAttack ||
       activePowerAttackPenalty! <= selectedAttack.rank) &&
     !isExecuting;
@@ -774,6 +791,7 @@ export function EncounterDamageAction({
         effectId: selectedAttack.effectId,
         targetId: selectedTargetId,
         powerAttackPenalty: selectedPowerAttackPenalty,
+        ...(chargeDestination ? { chargeDestination } : {}),
       });
       setLastSummary(summary);
       await load();
@@ -1147,6 +1165,28 @@ export function EncounterDamageAction({
           </p>
         )}
 
+        {encounter.state.lastCharge && (
+          <p
+            className="text-sm text-muted-foreground"
+            aria-label="Última Investida"
+          >
+            Última Investida (rodada {encounter.state.lastCharge.round}):{" "}
+            {encounter.state.participants[encounter.state.lastCharge.actorId]
+              ?.label ?? encounter.state.lastCharge.actorId}
+            {" → "}
+            {encounter.state.participants[encounter.state.lastCharge.targetId]
+              ?.label ?? encounter.state.lastCharge.targetId}
+            {" · "}
+            {encounter.state.lastCharge.outcome === "hit" ? "acertou" : "errou"}
+            {" · "}
+            {encounter.state.lastCharge.from.x},{" "}
+            {encounter.state.lastCharge.from.y}
+            {" → "}
+            {encounter.state.lastCharge.to.x}, {encounter.state.lastCharge.to.y}
+            .
+          </p>
+        )}
+
         {encounter.session && !isActiveUser && (
           <p className="text-sm text-muted-foreground">
             Aguardando seu turno para atacar.
@@ -1292,6 +1332,7 @@ export function EncounterDamageAction({
                           {objectAttackModeLabel(
                             mode,
                             selectedObjectTarget.holderLabel,
+                            selectedObjectTarget.objectAttachment,
                           )}
                         </option>
                       ))}
@@ -2356,8 +2397,59 @@ export function EncounterDamageAction({
                     : "O máximo é calculado pela vantagem do personagem e pela graduação do efeito; o servidor também verifica o bônus de ataque disponível antes de rolar."}
                 </p>
               </div>
+              {selectedAttack?.range === "close" && (
+                <div className="space-y-2 rounded-md border p-3">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={chargeEnabled}
+                      disabled={isExecuting}
+                      onChange={(event) =>
+                        setChargeSelected(event.target.checked)
+                      }
+                    />
+                    Investida a pé
+                  </label>
+                  {chargeEnabled && (
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        Avance em linha reta até o alcance corpo a corpo. A ação
+                        padrão inclui deslocamento e ataque com −2.
+                      </p>
+                      <div className="flex gap-2">
+                        <label className="block text-sm">
+                          Destino X (pés)
+                          <input
+                            type="number"
+                            step={1}
+                            value={chargeX}
+                            disabled={isExecuting}
+                            onChange={(event) => setChargeX(event.target.value)}
+                            className="block w-32 rounded border bg-background p-2"
+                          />
+                        </label>
+                        <label className="block text-sm">
+                          Destino Y (pés)
+                          <input
+                            type="number"
+                            step={1}
+                            value={chargeY}
+                            disabled={isExecuting}
+                            onChange={(event) => setChargeY(event.target.value)}
+                            className="block w-32 rounded border bg-background p-2"
+                          />
+                        </label>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               <Button type="button" disabled={!canSubmit} onClick={execute}>
-                {isExecuting ? "Resolvendo ataque…" : "Atacar"}
+                {isExecuting
+                  ? "Resolvendo ataque…"
+                  : chargeEnabled
+                    ? "Executar Investida"
+                    : "Atacar"}
               </Button>
               <p className="text-xs text-muted-foreground">
                 Esta primeira integração aceita Dano padrão instantâneo, corpo a
