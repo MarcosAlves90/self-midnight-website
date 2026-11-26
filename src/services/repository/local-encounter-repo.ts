@@ -1,3 +1,4 @@
+import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
@@ -2667,6 +2668,27 @@ export class LocalEncounterRepository implements EncounterRepository {
       state: current.state,
       event,
     });
+
+    if (event.type === "manage-protection") {
+      if (current.status !== "active" || !current.session)
+        throw new Error("O encontro não tem uma sessão ativa persistida.");
+      const session = executeProtectionCommand(
+        current.session,
+        current.state,
+        event,
+      );
+      if (session === current.session) return { encounter: clone(current) };
+      const updated = {
+        ...current,
+        session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     const heroPointRecovery =
       event.type === "recover-hero-point"

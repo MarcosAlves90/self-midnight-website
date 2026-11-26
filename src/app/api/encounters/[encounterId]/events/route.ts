@@ -1,3 +1,4 @@
+import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
@@ -154,7 +155,8 @@ export async function POST(
           user.isAdministrator ||
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
-          event.type === "stand-up"
+          event.type === "stand-up" ||
+          event.type === "manage-protection"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
                 current.state,
@@ -173,6 +175,43 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "manage-protection") {
+        if (!current.session)
+          throw new EncounterHttpError(
+            409,
+            "O encontro não tem sessão persistida.",
+          );
+        let session;
+        try {
+          session = executeProtectionCommand(
+            current.session,
+            current.state,
+            event,
+          );
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error
+              ? cause.message
+              : "Ação de Proteção inválida.",
+          );
+        }
+        if (session === current.session)
+          return { document: current, cloudAreaResolutions: [] };
+        const updated = {
+          ...current,
+          session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        transaction.update(reference, {
+          session,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+        return { document: updated, cloudAreaResolutions: [] };
       }
 
       const heroPointRecovery =

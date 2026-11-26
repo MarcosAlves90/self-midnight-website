@@ -56,6 +56,7 @@ import {
 } from "@/components/ui/sheet";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
+import { EncounterProtectionControls } from "./encounter-protection-controls";
 import { EncounterSkeleton } from "./encounter-skeleton";
 
 function localUserProfile(user: User): UserProfile {
@@ -842,6 +843,13 @@ export function EncounterPage() {
 
   return (
     <>
+      <EncounterProtectionControls
+        encounter={activeEncounter}
+        userId={user.uid}
+        isAdmin={isAdmin}
+        isApplying={isApplying}
+        onApply={applyEvent}
+      />
       <EncounterLiveConsole
         key={activeEncounter.id}
         currentUserId={user.uid}

@@ -1,3 +1,4 @@
+import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
 import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
@@ -39,7 +40,8 @@ export type EncounterEventCommand =
   | DeployAlternateVehicleCommand
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
-  | EncounterStandUpCommand;
+  | EncounterStandUpCommand
+  | ManageProtectionCommand;
 
 export function isEncounterSessionEvent(
   event: EncounterEventCommand,
@@ -120,6 +122,23 @@ export function assertEncounterEventAuthorized({
 }: EncounterEventAuthorizationInput): void {
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "manage-protection") {
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      !participant.characterId ||
+      (!(isAdministrator && adminId === actorId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    ) {
+      throw new Error(
+        "Somente o titular da ficha ou o mestre deste encontro pode gerenciar sua Proteção.",
+      );
+    }
+    return;
   }
 
   if (event.type === "recover-hero-point") {

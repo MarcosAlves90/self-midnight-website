@@ -1,3 +1,4 @@
+import { interruptUnavailableProtection } from "@/modules/power-uses/domain/maintained-protection";
 import type {
   ComplicationOccurrence,
   ConditionDuration,
@@ -1734,6 +1735,30 @@ function applyEquipmentLifecycleSessionEvent(
 }
 
 export function applySessionEvent(
+  state: SessionState,
+  event: SessionEvent,
+): { state: SessionState; changed: boolean } {
+  const result = reduceSessionEvent(state, event);
+  let next = result.state;
+  if (
+    event.type === "register-participant" &&
+    event.kind === "character" &&
+    event.protectionEffects?.length &&
+    !next.participants[event.participantId]?.protectionEffects
+  ) {
+    next = withParticipant(next, event.participantId, {
+      ...next.participants[event.participantId],
+      protectionEffects: event.protectionEffects.map((effect) => ({
+        ...effect,
+        status: "inactive",
+      })),
+    });
+  }
+  next = interruptUnavailableProtection(next);
+  return { state: next, changed: result.changed || next !== result.state };
+}
+
+function reduceSessionEvent(
   state: SessionState,
   event: SessionEvent,
 ): { state: SessionState; changed: boolean } {

@@ -1,3 +1,4 @@
+import { getActiveMaintainedProtectionRanks } from "@/modules/power-uses/domain/maintained-protection";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { Power } from "@/modules/powers/domain/types";
 import { countModifierApplications, getPowerEffectProfile } from "../../powers";
@@ -88,8 +89,21 @@ export function projectCharacterToughness(
   input: CharacterToughnessProjectionInput,
 ): CharacterToughnessProjection {
   const defenses = projectCharacterDefenses(input);
-  const protection = getProtectionRanks(input.powers);
-  const impervious = getImperviousRanks(input.powers);
+  const maintained = getActiveMaintainedProtectionRanks(
+    input.session,
+    input.participantId,
+  );
+  const snapshotted =
+    input.participantId === undefined
+      ? undefined
+      : input.session?.participants[input.participantId]?.protectionEffects;
+  const powers = snapshotted?.length
+    ? input.powers?.filter(
+        (power) => !snapshotted.some((effect) => effect.powerId === power.id),
+      )
+    : input.powers;
+  const protection = getProtectionRanks(powers) + maintained.rank;
+  const impervious = getImperviousRanks(powers) + maintained.impervious;
   const defensiveRollRanks = getDefensiveRollRanks(input.advantages);
   const defensiveRollActive =
     defensiveRollRanks > 0 && !hasDisabledActiveDefense(input);

@@ -71,6 +71,91 @@ const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 
 beforeEach(() => adminFirestore.reset());
 
+describe("maintained Protection event", () => {
+  it("writes only authoritative session ranks, then ignores the same request after reload", async () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    const seed = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+      },
+    }).state;
+    const state = startEncounterStateWithInitiative(seed, () => 10).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+      protectionEffects: [
+        {
+          powerId: "force-field",
+          label: "Campo",
+          duration: "sustentado",
+          rank: 4,
+          impervious: 0,
+          status: "inactive",
+        },
+      ],
+    }).state;
+    const initial = {
+      adminId: "admin-1",
+      title: "Campo",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 7,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const call = () =>
+      POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer id-token",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            event: {
+              type: "manage-protection",
+              participantId,
+              powerId: "force-field",
+              operation: "activate",
+              round: state.round,
+              requestId: "stable-command",
+            },
+          }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+    adminFirestore.setStoredDocument(initial);
+    adminFirestore.setIdentity({ uid: "outsider", admin: true });
+    expect((await call()).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    adminFirestore.setIdentity({ uid: "owner-1", admin: false });
+    const response = await call();
+    expect(response.status).toBe(200);
+    const { encounter } = await response.json();
+    expect(encounter.version).toBe(8);
+    expect(
+      encounter.session.participants[participantId].protectionEffects[0],
+    ).toMatchObject({ status: "active", rank: 4 });
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+
+    adminFirestore.setStoredDocument(encounter);
+    expect((await call()).status).toBe(200);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+  });
+});
+
 describe("encounter event Cloud advancement", () => {
   it("persists one Acrobatics stand-up roll and both encounter states atomically", async () => {
     const participantId = createCharacterEncounterParticipantId(
