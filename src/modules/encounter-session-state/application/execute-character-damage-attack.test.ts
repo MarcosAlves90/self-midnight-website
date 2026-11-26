@@ -723,11 +723,12 @@ describe("Direct Damage with Extra Effort Bonus", () => {
   it("denies a stunned participant before consuming a die or fatigue", () => {
     const impaired = applySessionEvent(session(), {
       type: "apply-condition",
-      participantId: "actor",
       condition: {
         id: "stunned",
+        participantId: "actor",
         conditionId: "atordoado",
         label: "Atordoado",
+        components: ["action"],
       },
     }).state;
     const roller = vi.fn(() => 20);
