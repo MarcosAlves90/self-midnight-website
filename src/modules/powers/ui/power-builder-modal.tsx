@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { X, Loader2, ChevronDown } from "lucide-react";
 import { Power } from "./types";
+import { RemovablePricingControls } from "./removable-pricing-controls";
 import { PowerBuilderPreview } from "./power-builder-preview";
 import { usePowerBuilder } from "./use-power-builder";
 import { PowerCompositionHub } from "./power-composition-hub";
@@ -38,6 +39,7 @@ function PowerBuilderModalContent({
     rank,
     selectedModifierInstances,
     addModifierInstance,
+    setRemovability,
     removeModifierInstance,
     updateModifierOptions,
     selectedDescriptors,
@@ -192,6 +194,10 @@ function PowerBuilderModalContent({
         >
           {/* Main Workspace */}
           <div className="flex flex-col overflow-hidden w-full min-w-0 lg:flex-1 lg:border-r lg:border-white/5">
+            <RemovablePricingControls
+              power={previewPower}
+              onChange={setRemovability}
+            />
             <div className="flex-1 overflow-hidden">
               <PowerCompositionHub
                 name={name}

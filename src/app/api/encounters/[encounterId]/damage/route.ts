@@ -797,6 +797,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     "effectId",
     "targetId",
     "powerAttackPenalty",
+    "chargeDestination",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
@@ -821,6 +822,14 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     powerId,
     effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
+    ...(input.chargeDestination === undefined
+      ? {}
+      : {
+          chargeDestination: parseDamageAreaPosition(
+            input.chargeDestination,
+            "Destino da Investida inválido.",
+          ),
+        }),
     ...(input.powerAttackPenalty === undefined
       ? {}
       : { powerAttackPenalty: input.powerAttackPenalty }),
@@ -989,6 +998,9 @@ function getObjectTargetOptions(
           label: participant.label,
           objectAttackModes: ["smash"] as const,
           heldByParticipantId: holderId,
+          ...(participant.objectAttachment === undefined
+            ? {}
+            : { objectAttachment: participant.objectAttachment }),
           holderLabel: holder.label,
         },
       ];
@@ -1800,6 +1812,12 @@ export async function POST(
                 : { powerAttackPenalty: input.powerAttackPenalty }),
               actorCharacter,
               targetCharacter: targetCharacters[0],
+              ...("chargeDestination" in input &&
+              input.chargeDestination !== undefined
+                ? {
+                    chargeDestination: input.chargeDestination,
+                  }
+                : {}),
             },
             stableDirectRoller(),
           );

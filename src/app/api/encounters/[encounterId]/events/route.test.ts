@@ -3,6 +3,7 @@ import {
   resistanceFixture,
   resistanceCharacter,
 } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
+import { createEntrancedVehicleFixture } from "@/test/fixtures/entranced-encounter";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
@@ -84,9 +85,203 @@ vi.mock("@/lib/firebaseAdmin", () => ({
   verifyIdToken: adminFirestore.verifyIdToken,
 }));
 
+const { captureArchive } = vi.hoisted(() => ({ captureArchive: vi.fn() }));
+vi.mock("@/lib/encounter-archive/storage", () => ({
+  captureEncounterArchiveOutcome: captureArchive,
+}));
+
 const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 
-beforeEach(() => adminFirestore.reset());
+beforeEach(() => {
+  adminFirestore.reset();
+  captureArchive.mockReset();
+});
+
+describe("Extra Effort and Drop Prone command compatibility", () => {
+  it("rejects an outsider and duplicate effort without a write, and still executes Drop Prone", async () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    const seed = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+      },
+    }).state;
+    const state = startEncounterStateWithInitiative(seed, () => 10).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+    const initial = {
+      adminId: "admin-1",
+      title: "Compatibilidade",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 7,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const call = (event: object) =>
+      POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer id-token",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ event }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+    const effort = {
+      type: "use-extra-effort-action",
+      participantId,
+      round: state.round,
+    };
+    const drop = { type: "drop-prone", participantId };
+    adminFirestore.setStoredDocument(initial);
+    adminFirestore.setIdentity({ uid: "outsider", admin: false });
+    expect((await call(effort)).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    adminFirestore.setIdentity({ uid: "owner-1", admin: false });
+    expect(
+      (await call({ ...effort, targetParticipantId: participantId })).status,
+    ).toBe(400);
+    expect((await call({ ...drop, round: state.round })).status).toBe(400);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    const response = await call(effort);
+    expect(response.status).toBe(200);
+    const { encounter } = await response.json();
+    expect(encounter.version).toBe(8);
+    expect(encounter.state.actionsByParticipant[participantId]).not.toEqual(
+      state.actionsByParticipant[participantId],
+    );
+    expect(
+      encounter.session.participants[participantId].extraEffort,
+    ).not.toEqual(session.participants[participantId].extraEffort);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+    expect(captureArchive).toHaveBeenCalledWith(
+      adminFirestore.db,
+      expect.objectContaining({ update: adminFirestore.transactionUpdate }),
+      expect.objectContaining({ version: 7 }),
+      expect.objectContaining({ version: 8, state: encounter.state }),
+      "owner-1",
+      "use-extra-effort-action",
+    );
+    expect(captureArchive.mock.invocationCallOrder[0]).toBeLessThan(
+      adminFirestore.transactionUpdate.mock.invocationCallOrder[0],
+    );
+    adminFirestore.setStoredDocument(encounter);
+
+    expect((await call(effort)).status).toBe(409);
+    expect(captureArchive).toHaveBeenCalledTimes(1);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+
+    const dropped = await call(drop);
+    expect(dropped.status).toBe(200);
+    const result = (await dropped.json()).encounter;
+    expect(result.version).toBe(9);
+    expect(result.session.participants[participantId].conditions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ conditionId: "prone" }),
+      ]),
+    );
+    expect(result.session.participants[participantId].extraEffort).toEqual(
+      encounter.session.participants[participantId].extraEffort,
+    );
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(2);
+    expect(captureArchive.mock.calls.map((args) => args[5])).toEqual([
+      "use-extra-effort-action",
+      "drop-prone",
+    ]);
+  });
+});
+
+describe("direct encounter actions while Entranced", () => {
+  it.each(["transe", "entranced"])(
+    "blocks %s, then allows the same actions after the GM breaks trance",
+    async (conditionId) => {
+      const { document, participantId, spend, drive, place, breakTrance } =
+        createEntrancedVehicleFixture(conditionId);
+      let stored = { ...document };
+      adminFirestore.setStoredDocument(stored);
+      const post = (event: unknown) =>
+        POST(
+          new Request("http://localhost/api/encounters/encounter-1/events", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer token",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ event }),
+          }),
+          { params: Promise.resolve({ encounterId: document.id }) },
+        );
+      const commit = async (event: unknown) => {
+        adminFirestore.transactionUpdate.mockClear();
+        const response = await post(event);
+        expect(response.status).toBe(200);
+        expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+        const patch = adminFirestore.transactionUpdate.mock.calls[0]![1];
+        stored = { ...stored, ...patch };
+        adminFirestore.setStoredDocument(stored);
+      };
+
+      for (const event of [spend, drive]) {
+        const rejected = await post(event);
+        expect(rejected.status).toBe(400);
+        expect((await rejected.json()).message).toMatch(
+          /cannot take any action/,
+        );
+      }
+      expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+      expect(stored.version).toBe(document.version);
+      expect(stored.state.actionsByParticipant).toEqual(
+        document.state.actionsByParticipant,
+      );
+      expect(stored.state.participants[participantId].position).toEqual({
+        x: 0,
+        y: 0,
+      });
+
+      adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+      await commit(place);
+      await commit({ type: "advance-turn" });
+      expect(stored.state.participants[participantId].position).toEqual(
+        place.position,
+      );
+      expect(
+        stored.session.participants[participantId].conditions,
+      ).toHaveLength(1);
+      await commit(breakTrance);
+      expect(
+        stored.session.participants[participantId].conditions,
+      ).toHaveLength(0);
+
+      adminFirestore.setIdentity({ uid: participantId, admin: false });
+      await commit(spend);
+      await commit(drive);
+      expect(stored.state.participants[participantId].position).toEqual(
+        drive.position,
+      );
+      expect(stored.state.actionsByParticipant[participantId]).toMatchObject({
+        standard: 0,
+        move: 0,
+      });
+    },
+  );
+});
 
 describe("encounter Construct commands", () => {
   it("keeps Construct damage, regeneration and repair across turn advancement and reopening", async () => {
@@ -273,6 +468,10 @@ describe("encounter Construct commands", () => {
     expect((await post({ ...order, actorUserId: "admin-1" })).status).toBe(400);
     const result = await post(order);
     expect(result.status).toBe(200);
+    expect(captureArchive.mock.calls.map((args) => args.slice(4))).toEqual([
+      ["admin-1", "set-construct-authority"],
+      ["owner-1", "issue-construct-order"],
+    ]);
     expect(adminFirestore.transactionUpdate.mock.lastCall?.[1]).toMatchObject({
       version: 3,
       state: {
@@ -1268,6 +1467,34 @@ describe("affliction resistance by Extra Effort", () => {
     } finally {
       random.mockRestore();
     }
+  });
+
+  it("shares the once-per-turn ledger with the existing Extra Action in either order", async () => {
+    const fixture = resistanceFixture();
+    const action = { type: "use-extra-effort-action", participantId: "target", round: fixture.state.round };
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      for (const [first, second] of [
+        [action, { ...resistanceCommand, expectedVersion: 4 }],
+        [resistanceCommand, action],
+      ] as const) {
+        adminFirestore.transactionUpdate.mockClear();
+        random.mockClear();
+        adminFirestore.setStoredDocument({ ...fixture });
+        adminFirestore.setSheet({ ...resistanceCharacter(2) });
+        expect((await send(first)).status).toBe(200);
+        const patch = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+        expect(patch).toMatchObject({
+          version: 4, session: { participants: { target: { extraEffort: {
+            usedTurnKey: "1:target", pendingFatigue: 1,
+          } } } },
+        });
+        adminFirestore.setStoredDocument({ ...fixture, ...patch });
+        expect((await send(second)).status).toBe(409);
+        expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+        expect(random).toHaveBeenCalledTimes(first.type === "use-extra-effort-action" ? 0 : 1);
+      }
+    } finally { random.mockRestore(); }
   });
 
   it("rejects forged roll/type, unauthorized caller and unavailable target before a roll/write", async () => {
