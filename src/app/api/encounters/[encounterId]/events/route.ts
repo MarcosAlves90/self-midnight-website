@@ -1,3 +1,5 @@
+import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
+import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -145,6 +147,7 @@ export async function POST(
             Math.floor(Math.random() * 20) + 1,
           ] as const)
         : undefined;
+    const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
@@ -208,6 +211,46 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "resolve-vehicle-collision") {
+        try {
+          let index = 0;
+          const updated = resolveEncounterVehicleCollision(
+            current,
+            event,
+            () => {
+              const value =
+                collisionRolls[index] ?? Math.floor(Math.random() * 20) + 1;
+              collisionRolls[index++] = value;
+              return value;
+            },
+          );
+          if (updated !== current) {
+            const capture = await prepareEncounterArchiveCapture(
+              db,
+              transaction,
+              current,
+              user.uid,
+              "events",
+            );
+            capture(updated);
+            transaction.update(reference, {
+              session: updated.session,
+              vehicleCollisionLedger: updated.vehicleCollisionLedger,
+              version: updated.version,
+              updatedAt: updated.updatedAt,
+            });
+          }
+          return { document: updated, cloudAreaResolutions: [] };
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error
+              ? cause.message
+              : "Não foi possível resolver a colisão.",
+          );
+        }
       }
 
       const heroPointRecovery =

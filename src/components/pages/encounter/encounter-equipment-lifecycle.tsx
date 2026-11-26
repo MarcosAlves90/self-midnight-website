@@ -8,6 +8,7 @@ import {
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { EquipmentLifecycleEntry } from "@/modules/equipment-lifecycle";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { EncounterVehicleCollision } from "./encounter-vehicle-collision";
 import { Button } from "@/components/ui/button";
 
 export interface EncounterEquipmentLifecycleProps {
@@ -57,7 +58,7 @@ export function EncounterEquipmentLifecycle({
   onApplyEvent,
 }: EncounterEquipmentLifecycleProps) {
   const rows = getEquipmentRows(encounter);
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && !encounter.vehicleCollisionLedger) return null;
 
   const apply = (event: EncounterEventCommand) => {
     if (isApplying) return;
@@ -77,6 +78,11 @@ export function EncounterEquipmentLifecycle({
         resultado bem-sucedido de Technology; a console não rola nem calcula o
         dano.
       </p>
+      <EncounterVehicleCollision
+        encounter={encounter}
+        isApplying={isApplying}
+        onApplyEvent={onApplyEvent}
+      />
       <div className="mt-3 space-y-3">
         {rows.map((row) => {
           const entry = row.entry;

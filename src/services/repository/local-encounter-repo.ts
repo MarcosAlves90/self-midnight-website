@@ -1,3 +1,4 @@
+import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
 import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
@@ -2737,6 +2738,16 @@ export class LocalEncounterRepository implements EncounterRepository {
       state: current.state,
       event,
     });
+
+    if (event.type === "resolve-vehicle-collision") {
+      const updated = resolveEncounterVehicleCollision(current, event);
+      if (updated !== current) {
+        encountersById.set(encounterId, updated);
+        persist();
+        emit();
+      }
+      return { encounter: clone(updated) };
+    }
 
     const heroPointRecovery =
       event.type === "recover-hero-point"

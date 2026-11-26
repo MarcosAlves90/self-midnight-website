@@ -36,6 +36,14 @@ export function mapStoredEncounter(
       : { session: data.session as SessionState }),
     status: data.status === "ended" ? "ended" : "active",
     version: Number(data.version ?? 1),
+    ...(data.vehicleCollisionLedger &&
+    typeof data.vehicleCollisionLedger === "object" &&
+    !Array.isArray(data.vehicleCollisionLedger)
+      ? {
+          vehicleCollisionLedger:
+            data.vehicleCollisionLedger as EncounterDocument["vehicleCollisionLedger"],
+        }
+      : {}),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
     ...(data.naturalDamageRecoveryLedger !== undefined &&

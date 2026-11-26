@@ -120,6 +120,14 @@ function mapDocument(
       ? {}
       : { session: data.session as EncounterDocument["session"] }),
     status: data.status === "ended" ? "ended" : "active",
+    ...(data.vehicleCollisionLedger &&
+    typeof data.vehicleCollisionLedger === "object" &&
+    !Array.isArray(data.vehicleCollisionLedger)
+      ? {
+          vehicleCollisionLedger:
+            data.vehicleCollisionLedger as EncounterDocument["vehicleCollisionLedger"],
+        }
+      : {}),
     version: Number(data.version ?? 1),
     createdAt:
       createdAt && typeof createdAt === "object" && "toDate" in createdAt
