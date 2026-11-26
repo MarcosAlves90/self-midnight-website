@@ -234,10 +234,14 @@ describe("character Damage Range Perception Area integration", () => {
   it("derives inclusive Burst selection, includes the actor when eligible, blocks by cover and rolls only selected targets", () => {
     const power = perceptionPower("cover");
     const roll = vi.fn<() => number>().mockReturnValue(1);
+    const input = request(power);
+    input.targetCharacters.near.advantages = [
+      { id: "evasion", advantageId: "esquiva_aprimorada", ranks: 2 },
+    ];
     const result = executeCharacterDamagePerceptionArea(
       encounter("cover"),
       session(),
-      request(power),
+      input,
       roll,
     );
     const byTarget = new Map(
@@ -283,7 +287,7 @@ describe("character Damage Range Perception Area integration", () => {
     ]);
     expect(byTarget.get("near")).toMatchObject({
       selected: true,
-      resistance: { outcome: "failed" },
+      resistance: { outcome: "failed", difficultyClass: 20 },
     });
     expect(byTarget.get("near")).not.toHaveProperty("dodge");
   });

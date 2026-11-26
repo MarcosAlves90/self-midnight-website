@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { inspectImportedBuilds } from "./import-build-report";
 import { exportCharacterPack } from "./export";
 import { migrateCharacterPack } from "./migrations";
 import { parseCharacterPack } from "./parse";
@@ -57,6 +58,57 @@ const v2Pack: CharacterPack = {
 };
 
 describe("character pack advantages and v2 migration", () => {
+  it.each([
+    { ranks: 7, additionalLanguages: undefined, issue: "incomplete" },
+    { ranks: 2, additionalLanguages: ["Português"], issue: "incomplete" },
+    { ranks: 2, additionalLanguages: ["Português", "  Portugue\u0302s  "], issue: "duplicate" },
+    { ranks: 1, additionalLanguages: ["Francês", "Klingon"], issue: "excess" },
+    { ranks: 3, additionalLanguages: ["Libras", "Klingon", "Francês", "Osiriano"], issue: undefined },
+  ])("reports language choices without changing imported data: $issue", ({ ranks, additionalLanguages, issue }) => {
+    const advantage = {
+      id: "additional-languages",
+      advantageId: "linguista",
+      ranks,
+      notes: "Idiomas antigos anotados livremente.",
+      ...(additionalLanguages ? { additionalLanguages } : {}),
+    };
+    const pack: CharacterPack = {
+      ...v2Pack,
+      characters: [{ ...v2Pack.characters[0], advantages: [advantage] }],
+    };
+    const source = serializeCharacterPack(pack);
+    const result = parseCharacterPack(source);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("expected languages pack to parse");
+    expect(result.pack.characters[0].advantages).toEqual([advantage]);
+    const { plan } = result;
+    const notices = inspectImportedBuilds(plan, result.pack).filter(({ code }) =>
+      code.startsWith("advantage.languages-")
+    );
+    expect(plan.characters[0].data.advantages).toEqual([advantage]);
+    expect(serializeCharacterPack(pack)).toEqual(source);
+    if (ranks === 7) expect(notices).toContainEqual(expect.objectContaining({ limit: 64, actual: 0 }));
+    if (issue) {
+      expect(notices).toContainEqual(expect.objectContaining({
+        code: `advantage.languages-${issue}`,
+        path: "characters[0].advantages[0].additionalLanguages",
+      }));
+    } else {
+      expect(notices).toEqual([]);
+    }
+  });
+
+  it("rejects structurally malformed additional-language data", () => {
+    const badPack = {
+      ...v2Pack,
+      characters: [{ ...v2Pack.characters[0], advantages: [{
+        id: "linguist", advantageId: "linguista", ranks: 2,
+        additionalLanguages: ["", 4],
+      }] }],
+    };
+    expect(parseCharacterPack(JSON.stringify(badPack))).toMatchObject({ ok: false });
+  });
+
   it("round-trips configured Skill Mastery skill IDs", () => {
     const advantages = [
       {

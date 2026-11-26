@@ -144,6 +144,6 @@ describe("CharacterCard", () => {
     );
 
     expect(markup).toContain('data-approval-status="approved"');
-    expect(markup).toContain("Aprovado");
+    expect(markup).toContain("Complicações: requisitos atendidos");
   });
 });
