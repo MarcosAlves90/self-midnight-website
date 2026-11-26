@@ -110,11 +110,18 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /campaignHeadquarters/{document=**} {
+      allow read, write: if false;
+    }
+
     // Admin fallback preserves reads, but explicit user/campaign rules own their writes.
     match /{collectionName}/{document=**} {
-      allow read: if isAdmin() && collectionName != "narrativeReviews";
+      allow read: if isAdmin()
+        && collectionName != "narrativeReviews"
+        && collectionName != "campaignHeadquarters";
       allow write: if isAdmin()
         && collectionName != "narrativeReviews"
+        && collectionName != "campaignHeadquarters"
         && collectionName != "users"
         && collectionName != "campaigns";
     }

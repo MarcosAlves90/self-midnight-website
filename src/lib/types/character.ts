@@ -116,6 +116,8 @@ export interface CharacterDocument {
     [key: string]: number;
   };
   customDescriptors: string[];
+  /** Opaque provenance from a portable pack; not consumed by the rules engine. */
+  packExtensionsJson?: string;
   folderId?: string;
 }
 

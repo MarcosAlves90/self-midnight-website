@@ -14,6 +14,18 @@ describe("EncounterDamageAction", () => {
     expect(source).toContain("Resolvendo ataque…");
   });
 
+  it("shows why direct Damage is ineligible and prevents submitting it", () => {
+    expect(source).toContain("checkDirectDamageRange(");
+    expect(source).toContain("selectedTargetRange?.eligible === true");
+    expect(source).toContain("selectedTargetRange.message");
+    const directSubmission = source.slice(
+      source.indexOf("const execute ="),
+      source.indexOf("const executeObject"),
+    );
+    expect(directSubmission).not.toContain("position");
+    expect(directSubmission).not.toContain("attackPenalty:");
+  });
+
   it("shows persisted Damage resistance penalties and conditions without recomputing rules in UI", () => {
     expect(source).toContain("getDamageResistancePenalty(sessionParticipant)");
     expect(source).toContain("lastSummary.target.damageResistancePenalty");

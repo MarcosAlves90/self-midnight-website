@@ -1,3 +1,4 @@
+import { getMountedAfflictionVehicleCost } from "@/modules/character-assets/domain/asset-budget";
 import type {
   CharacterAsset,
   CharacterAssetKind,
@@ -30,6 +31,7 @@ export interface VehicleProfileDraft {
   defense: string;
   toughness: string;
   passengerCapacity?: string;
+  mountedAfflictionRank?: string;
   features: string;
 }
 
@@ -127,6 +129,22 @@ export function validateAssetDraft(
     ...assets.filter((asset) => asset.id !== editingAssetId),
     candidate,
   ];
+  if (
+    candidate.profile?.kind === "vehicle" &&
+    candidate.profile.mountedAfflictionRank !== undefined
+  ) {
+    const minimum = getMountedAfflictionVehicleCost(candidate.profile);
+    if (
+      minimum === undefined ||
+      candidate.alternateVehicle ||
+      candidate.pointCost < minimum
+    ) {
+      errors.profile =
+        minimum !== undefined && !candidate.alternateVehicle
+          ? `Aflição montada requer pelo menos ${minimum} pontos de equipamento no total.`
+          : "Aflição montada só pode ser instalada em veículo terrestre sem extras e não alternativo.";
+    }
+  }
   const alternateViolation = validateAlternateVehicle(
     candidate,
     assetsWithCandidate,
@@ -265,6 +283,9 @@ function buildVehicleProfile(
     })),
     defense: Number(draft.defense),
     toughness: Number(draft.toughness),
+    ...(draft.mountedAfflictionRank?.trim()
+      ? { mountedAfflictionRank: Number(draft.mountedAfflictionRank) }
+      : {}),
     ...(draft.passengerCapacity?.trim()
       ? { passengerCapacity: Number(draft.passengerCapacity) }
       : {}),
@@ -301,6 +322,11 @@ function vehicleProfileToDraft(
     })),
     defense: String(profile.defense),
     toughness: String(profile.toughness),
+    ...(profile.mountedAfflictionRank === undefined
+      ? {}
+      : {
+          mountedAfflictionRank: String(profile.mountedAfflictionRank),
+        }),
     passengerCapacity:
       profile.passengerCapacity === undefined
         ? ""

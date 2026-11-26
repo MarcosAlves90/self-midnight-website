@@ -1,3 +1,4 @@
+import { serializeOpaqueExtensions } from "./opaque-extensions";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { Attribute, Skill } from "@/lib/types/character";
@@ -491,6 +492,14 @@ export function validateCharacterPack(
     add(errors, "characters", "deve conter ao menos um personagem");
   if (errors.length > 0) return { ok: false, errors };
 
+  if (value.extensions !== undefined) {
+    try {
+      serializeOpaqueExtensions(value.extensions);
+    } catch (error) {
+      add(errors, "extensions", error instanceof Error ? error.message : "Extensões inválidas.");
+    }
+  }
+
   const folderKeys = new Set<string>();
   const folders = value.folders as unknown[];
   folders.forEach((folder, index) => {
@@ -856,6 +865,7 @@ export function validateCharacterPack(
 export function toCharacterImportPlan(
   pack: CharacterPack,
 ): CharacterImportPlan {
+  const packExtensionsJson = pack.extensions === undefined ? undefined : serializeOpaqueExtensions(pack.extensions);
   return {
     folders: pack.folders.map((folder) => ({
       key: folder.key,
@@ -866,7 +876,10 @@ export function toCharacterImportPlan(
       ...(character.folderKey === undefined
         ? {}
         : { folderKey: character.folderKey }),
-      data: toCharacterImportFields(character),
+      data: {
+        ...toCharacterImportFields(character),
+        ...(packExtensionsJson === undefined ? {} : { packExtensionsJson }),
+      },
     })),
   };
 }
@@ -886,6 +899,7 @@ function toCharacterImportFields(
     status: _status,
     defenses: _defenses,
     customDescriptors: _customDescriptors,
+    packExtensionsJson: _untrustedPackExtensions,
     ...unknownFields
   } = character;
   const attributes: Attribute[] = INITIAL_ATTRIBUTES.map((base) => ({

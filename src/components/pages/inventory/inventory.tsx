@@ -1013,6 +1013,31 @@ function VehicleProfileFields({
         </div>
       </div>
 
+      <div className="space-y-2">
+        <Label htmlFor="vehicle-mounted-affliction">
+          Graduação da Aflição montada (opcional)
+        </Label>
+        <Input
+          id="vehicle-mounted-affliction"
+          type="number"
+          min="1"
+          step="1"
+          value={profile.mountedAfflictionRank ?? ""}
+          onChange={(event) =>
+            onChange((previous) => ({
+              ...previous,
+              mountedAfflictionRank: event.target.value,
+            }))
+          }
+          placeholder="Sem arma montada"
+        />
+        <p className="text-xs text-muted-foreground">
+          Arma de contato contra Fortitude (tonto, atordoado, incapacitado): 1
+          ponto de equipamento por graduação, somado ao custo do veículo
+          terrestre sem extras.
+        </p>
+      </div>
+
       <fieldset className="space-y-2 rounded-md border p-3">
         <legend className="px-1 text-sm font-medium">Speed</legend>
         {profile.speed.map((movement, index) => (
