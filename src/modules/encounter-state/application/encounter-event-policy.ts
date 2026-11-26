@@ -59,7 +59,14 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
-  | { type: "drop-prone"; participantId: string };
+  | { type: "drop-prone"; participantId: string }
+  | {
+      type: "leap";
+      participantId: string;
+      position: { x: number; y: number };
+      expectedVersion: number;
+      gmConfirmedGroundedPath: true;
+    };
 
 export function isEncounterSessionEvent(
   event: EncounterEventCommand,
@@ -181,6 +188,12 @@ export function assertEncounterEventAuthorized({
     if (participant.canSeizeInitiative !== true) {
       throw new Error("a ficha não possui Tomar a Iniciativa");
     }
+    return;
+  }
+
+  if (event.type === "leap") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode adjudicar Salto.");
     return;
   }
 

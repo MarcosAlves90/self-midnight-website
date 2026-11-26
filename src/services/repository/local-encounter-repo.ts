@@ -1,3 +1,4 @@
+import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
@@ -2737,6 +2738,36 @@ export class LocalEncounterRepository implements EncounterRepository {
       state: current.state,
       event,
     });
+
+    if (event.type === "leap") {
+      if (
+        current.status !== "active" ||
+        event.expectedVersion !== current.version
+      )
+        throw new Error("O encontro mudou; confira o trajeto novamente.");
+      const character = await this.loadEncounterCharacter(
+        current,
+        event.participantId,
+      );
+      if (encountersById.get(encounterId)?.version !== current.version)
+        throw new Error("O encontro mudou; confira o trajeto novamente.");
+      const state = executeCharacterLeap(
+        current.state,
+        current.session,
+        event,
+        character,
+      );
+      const updated = {
+        ...current,
+        state,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     const heroPointRecovery =
       event.type === "recover-hero-point"

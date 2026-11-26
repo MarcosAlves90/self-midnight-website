@@ -7,6 +7,7 @@ import {
 } from "@/modules/encounter-state";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
+import { EFFECTS } from "@/lib/powers/effects";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { CharacterData } from "@/lib/types/character";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
@@ -69,6 +70,64 @@ function complicationCharacterData(userId: string): CharacterData {
 describe("local encounter Cloud persistence", () => {
   afterEach(() => {
     resetLocalEncounterRepositoryForTests();
+  });
+
+  it("serializes competing GM leaps, without debiting move/standard or granting a player control", async () => {
+    const userId = "owner-leaping";
+    const characters = new LocalCharacterRepository(userId);
+    const data = complicationCharacterData(userId);
+    data.powers = [
+      {
+        id: "leap",
+        name: "Salto",
+        rank: 1,
+        modifiers: [],
+        descriptors: [],
+        effects: [EFFECTS.find(({ id }) => id === "salto")!],
+      },
+    ];
+    const characterId = await characters.saveCharacter(data);
+    const gm = new LocalEncounterRepository("gm-leaping", true);
+    const created = await gm.createEncounter({
+      title: "Jump",
+      participants: [{ userId, characterId }],
+    });
+    const participantId = created.state.initiativeOrder[0]!;
+    await gm.applyEvent(created.id, {
+      type: "set-position",
+      participantId,
+      position: { x: 0, y: 0 },
+    });
+    const started = await gm.applyEvent(created.id, {
+      type: "start-encounter",
+    });
+    const event = {
+      type: "leap",
+      participantId,
+      position: { x: 15, y: 0 },
+      expectedVersion: started.version,
+      gmConfirmedGroundedPath: true,
+    } as const;
+    const owner = new LocalEncounterRepository(userId, false);
+    await expect(owner.applyEvent(created.id, event)).rejects.toThrow(/mestre/);
+    const [one, two] = await Promise.allSettled([
+      gm.applyEvent(created.id, event),
+      gm.applyEvent(created.id, { ...event, position: { x: -15, y: 0 } }),
+    ]);
+    expect([one.status, two.status].sort()).toEqual(["fulfilled", "rejected"]);
+    const result =
+      one.status === "fulfilled"
+        ? one.value
+        : two.status === "fulfilled"
+          ? two.value
+          : undefined;
+    expect(result?.version).toBe(started.version + 1);
+    expect(result?.state.actionsByParticipant).toEqual(
+      started.state.actionsByParticipant,
+    );
+    expect(
+      Math.abs(result!.state.participants[participantId].position!.x),
+    ).toBe(15);
   });
 
   it("advances the encounter through the same server-owned Cloud schedule path", () => {
