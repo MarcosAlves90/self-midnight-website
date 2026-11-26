@@ -81,6 +81,25 @@ firestoreRulesDescribe("Firestore security rules", () => {
     return serverDb;
   }
 
+  it("keeps Luck pools and encounter roll links private even to site-admin clients", async () => {
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    for (const path of [
+      "campaignLuck/series/adventures/first/pools/hero",
+      "encounterLuck/battle",
+    ]) {
+      const server = adminServer().doc(path);
+      await server.set({ value: "server-only" });
+      for (const client of [player, adminClient()]) {
+        const reference = doc(client, path);
+        await assertFails(getDoc(reference));
+        await assertFails(updateDoc(reference, { value: "client edit" }));
+        await assertFails(deleteDoc(reference));
+        await assertFails(setDoc(doc(client, path + "-new"), { value: "forged" }));
+      }
+      expect((await server.get()).data()).toEqual({ value: "server-only" });
+    }
+  });
+
   it("keeps signed encounter history private to Admin SDK", async () => {
     const path = "encounterArchives/private-encounter";
     await adminServer().doc(path).set({ file: "signed checkpoint" });

@@ -55,6 +55,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
+import { EncounterLuck } from "./encounter-luck";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterSkeleton } from "./encounter-skeleton";
@@ -862,6 +863,16 @@ export function EncounterPage() {
         currentUserId={user.uid}
         encounter={activeEncounter}
         availableMaps={encounters}
+        luckPanel={
+          !isLocalMode ? (
+            <EncounterLuck
+              key={activeEncounter.id}
+              encounter={activeEncounter}
+              userId={user.uid}
+              getToken={() => user.getIdToken()}
+            />
+          ) : undefined
+        }
         error={error}
         isAdministrator={isAdmin}
         isApplying={isApplying}
