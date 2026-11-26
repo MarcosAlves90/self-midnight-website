@@ -16,7 +16,15 @@ const vehicle = {
   name: "Drone",
   kind: "equipment",
   pointCost: 5,
-  profile: { kind: "vehicle", features: ["Remote Control"] },
+  profile: {
+    kind: "vehicle",
+    size: "medium",
+    strength: 0,
+    speed: [{ mode: "ground", effectId: "speed", rank: 1 }],
+    toughness: 5,
+    defense: 0,
+    features: ["Remote Control"],
+  },
 } as CharacterAsset;
 const campaign = {
   ...createCampaign({
