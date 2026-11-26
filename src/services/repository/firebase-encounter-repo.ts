@@ -1,9 +1,9 @@
+"use client";
+
 import type {
   DynamicAllocationInput,
   DynamicArrayOption,
 } from "@/modules/power-uses/domain/dynamic-alternate-effects";
-("use client");
-
 import {
   collection,
   onSnapshot,
