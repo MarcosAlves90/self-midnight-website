@@ -20,6 +20,7 @@ import type {
   WeakenedTrait,
 } from "./types";
 import type { CharacterAsset } from "../../character-assets";
+import { adjudicateSessionEquipment } from "../../character-assets/domain/session-equipment";
 import { getCharacterAssetValidationViolations } from "../../character-assets";
 import {
   applyEquipmentLifecycleEvent,
@@ -2019,6 +2020,30 @@ export function applySessionEvent(
         throw new Error("object repair source is invalid");
       }
       return repairInanimateObject(state, event.participantId, event.check);
+    }
+
+    case "adjudicate-session-equipment": {
+      const { participantId, assetId, mode } = event;
+      const participant = state.participants[participantId];
+      const sessionEquipment = adjudicateSessionEquipment(
+        state,
+        participantId,
+        assetId,
+        mode,
+      );
+      if (
+        JSON.stringify(participant.sessionEquipment ?? {}) ===
+        JSON.stringify(sessionEquipment)
+      ) {
+        return { state, changed: false };
+      }
+      return {
+        state: withParticipant(state, participantId, {
+          ...cloneParticipant(participant),
+          sessionEquipment,
+        }),
+        changed: true,
+      };
     }
 
     case "damage-equipment":

@@ -48,6 +48,11 @@ import {
   type HeadquartersProfileDraft,
   type VehicleProfileDraft,
 } from "./inventory-form";
+import {
+  SESSION_EQUIPMENT_IDS,
+  SESSION_EQUIPMENT_PRESETS,
+  type SessionEquipmentPreset,
+} from "@/modules/character-assets/domain/session-equipment";
 import { InventorySkeleton } from "./inventory-skeleton";
 
 const VEHICLE_SIZE_OPTIONS: readonly {
@@ -190,6 +195,20 @@ export default function Inventory() {
 
   const handleProfileKindChange = (value: string) => {
     setDraft((previous) => {
+      if ((SESSION_EQUIPMENT_IDS as readonly string[]).includes(value)) {
+        const preset =
+          SESSION_EQUIPMENT_PRESETS[value as SessionEquipmentPreset];
+        return {
+          ...previous,
+          name: previous.name || preset.label,
+          pointCost: String(preset.pointCost),
+          vehicleProfile: null,
+          headquartersProfile: null,
+          alternateVehicleBaseAssetId: "",
+          alternateVehicleFullPointCost: "",
+          preservedProfile: preset.profile,
+        };
+      }
       if (value === "vehicle") {
         return {
           ...previous,
@@ -293,7 +312,7 @@ export default function Inventory() {
     : draft.headquartersProfile
       ? "headquarters"
       : draft.preservedProfile
-        ? "preserved"
+        ? (draft.preservedProfile.sessionPreset ?? "preserved")
         : "none";
 
   return (
@@ -463,7 +482,10 @@ export default function Inventory() {
                     value={
                       draft.alternateVehicleBaseAssetId ? "1" : draft.pointCost
                     }
-                    disabled={Boolean(draft.alternateVehicleBaseAssetId)}
+                    disabled={Boolean(
+                      draft.alternateVehicleBaseAssetId ||
+                      draft.preservedProfile?.sessionPreset,
+                    )}
                     onChange={(event) =>
                       setDraft((previous) => ({
                         ...previous,
@@ -509,22 +531,36 @@ export default function Inventory() {
                       className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
                     >
                       <option value="none">Sem perfil operacional</option>
-                      {draft.preservedProfile && (
-                        <option value="preserved">
-                          Perfil existente ({draft.preservedProfile.kind})
-                        </option>
-                      )}
+                      {draft.preservedProfile &&
+                        !draft.preservedProfile.sessionPreset && (
+                          <option value="preserved">
+                            Perfil existente ({draft.preservedProfile.kind})
+                          </option>
+                        )}
                       <option value="vehicle">Veículo</option>
                       <option value="headquarters">Quartel-general</option>
+                      {SESSION_EQUIPMENT_IDS.map((id) => (
+                        <option value={id} key={id}>
+                          {SESSION_EQUIPMENT_PRESETS[id].label}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
-                  {draft.preservedProfile && !draft.vehicleProfile && (
+                  {draft.preservedProfile?.sessionPreset && (
                     <p className="text-sm text-muted-foreground">
-                      O perfil {draft.preservedProfile.kind} será preservado ao
-                      salvar. Escolha Veículo para substituí-lo.
+                      Perfil do Handbook, com custo fixo. Marque o equipamento
+                      como pronto no Encontro para utilizá-lo.
                     </p>
                   )}
+                  {draft.preservedProfile &&
+                    !draft.preservedProfile.sessionPreset &&
+                    !draft.vehicleProfile && (
+                      <p className="text-sm text-muted-foreground">
+                        O perfil {draft.preservedProfile.kind} será preservado
+                        ao salvar. Escolha Veículo para substituí-lo.
+                      </p>
+                    )}
 
                   {draft.vehicleProfile && (
                     <VehicleProfileFields

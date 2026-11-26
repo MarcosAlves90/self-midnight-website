@@ -1,6 +1,10 @@
 "use client";
 
 import type { EncounterEventCommand } from "@/modules/encounter-state";
+import {
+  getSessionEquipmentPreset,
+  isOperationalGearIntact,
+} from "@/modules/character-assets/domain/session-equipment";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { EquipmentLifecycleEntry } from "@/modules/equipment-lifecycle";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -78,6 +82,24 @@ export function EncounterEquipmentLifecycle({
           const entry = row.entry;
           const condition = entry?.condition ?? "intact";
           const damage = entry?.damage;
+          const preset = getSessionEquipmentPreset(row.asset);
+          const wearer = encounter.session?.participants[row.participantId];
+          const gear = wearer?.sessionEquipment;
+          const weapon = preset === "light-pistol";
+          const ready = weapon
+            ? !gear?.stowedWeaponIds?.includes(row.asset.id) &&
+              (gear?.readyWeaponIds?.includes(row.asset.id) ||
+                wearer?.onHandAssetIds?.includes(row.asset.id))
+            : gear?.equippedArmorId === row.asset.id;
+          const depleted =
+            weapon && gear?.depletedWeaponIds?.includes(row.asset.id);
+          const usable =
+            encounter.session &&
+            isOperationalGearIntact(
+              encounter.session,
+              row.participantId,
+              row.asset.id,
+            );
           return (
             <article
               key={`${row.participantId}:${row.asset.id}`}
@@ -106,6 +128,62 @@ export function EncounterEquipmentLifecycle({
                   {row.asset.id}
                 </span>
               </div>
+              {preset ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <p className="text-xs">
+                    {ready ? (weapon ? "Em uso" : "Vestida") : "Guardado"}
+                    {depleted ? " · sem munição" : ""}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isApplying || (!ready && !usable)}
+                    onClick={() =>
+                      apply({
+                        type: "adjudicate-session-equipment",
+                        participantId: row.participantId,
+                        assetId: row.asset.id,
+                        mode: ready ? "put-away" : "ready",
+                      })
+                    }
+                  >
+                    {ready
+                      ? weapon
+                        ? "Guardar arma"
+                        : "Retirar armadura"
+                      : weapon
+                        ? "Preparar arma"
+                        : "Vestir armadura"}
+                  </Button>
+                  {weapon && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isApplying}
+                      onClick={() =>
+                        apply({
+                          type: "adjudicate-session-equipment",
+                          participantId: row.participantId,
+                          assetId: row.asset.id,
+                          mode: depleted ? "resupply" : "out-of-ammo",
+                        })
+                      }
+                    >
+                      {depleted
+                        ? "Repor munição"
+                        : "Adjudicar falta de munição"}
+                    </Button>
+                  )}
+                </div>
+              ) : !row.asset.profile ||
+                row.asset.profile.kind === "weapon" ||
+                row.asset.profile.kind === "armor" ? (
+                <p className="mt-1 text-xs text-slate-400">
+                  Item declarativo: sem efeito de equipamento nesta sessão.
+                </p>
+              ) : null}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Button
                   type="button"

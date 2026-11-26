@@ -1,3 +1,8 @@
+import {
+  listUsableSessionWeapons,
+  SESSION_EQUIPMENT_PRESETS,
+} from "../../character-assets/domain/session-equipment";
+import { checkDirectDamageRange } from "./check-direct-damage-range";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   hasPowerAttackAdvantage,
@@ -178,12 +183,45 @@ function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
   return power.name.trim() || profile.effect.name.trim() || "Dano";
 }
 
+const EQUIPMENT_WEAPON_POWER_PREFIX = "equipment-weapon:";
+
+function getEquipmentWeaponPowers(
+  session: SessionState,
+  actorId: string,
+): Power[] {
+  const preset = SESSION_EQUIPMENT_PRESETS["light-pistol"].profile;
+  if (preset.kind !== "weapon") throw new Error("Perfil de arma inválido.");
+  return listUsableSessionWeapons(session, actorId).map((asset) => ({
+    id: EQUIPMENT_WEAPON_POWER_PREFIX + asset.id,
+    name: "Equipamento: " + asset.name,
+    rank: preset.effect.rank,
+    descriptors: ["balístico"],
+    modifiers: [],
+    effects: [
+      {
+        id: "dano",
+        name: "Dano",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "distancia",
+        duration: "instantaneo",
+      },
+    ],
+  }));
+}
+
 export function listCharacterDamageAttackOptions(
   character: Pick<CharacterDocument, "powers">,
+  equipment?: { session: SessionState; actorId: string },
 ): EncounterDamageAttackOption[] {
   const options: EncounterDamageAttackOption[] = [];
 
-  for (const power of character.powers) {
+  const weaponPowers = equipment
+    ? getEquipmentWeaponPowers(equipment.session, equipment.actorId)
+    : [];
+  for (const power of [...character.powers, ...weaponPowers]) {
     for (const effect of power.effects) {
       if (effect.id !== "dano") continue;
       try {
@@ -243,11 +281,18 @@ export function executeCharacterDamageAttack(
     throw new Error("Damage attack participants must belong to the session");
   }
 
-  const power = request.actorCharacter.powers.find(
-    (candidate) => candidate.id === powerId,
-  );
-  if (!power)
-    throw new Error("Damage attack power was not found on the actor sheet");
+  const equipmentAttack = powerId.startsWith(EQUIPMENT_WEAPON_POWER_PREFIX);
+  const availablePowers = equipmentAttack
+    ? getEquipmentWeaponPowers(session, actorId)
+    : request.actorCharacter.powers;
+  const power = availablePowers.find((candidate) => candidate.id === powerId);
+  if (!power) {
+    throw new Error(
+      equipmentAttack
+        ? "A arma está indisponível, guardada ou sem munição."
+        : "Damage attack power was not found on the actor sheet",
+    );
+  }
   const profile = getSupportedDamageProfile(power, effectId);
   if (
     countModifierApplications(
@@ -267,6 +312,19 @@ export function executeCharacterDamageAttack(
       value: getAttributeRank(request.actorCharacter, attackAbility),
     },
   ];
+  if (equipmentAttack) {
+    const band = checkDirectDamageRange(
+      encounter.participants[actorId].position,
+      encounter.participants[targetId].position,
+      {
+        rank: profile.rank,
+        range: "ranged",
+      },
+    );
+    if (!band.eligible) throw new Error(band.message);
+    if (band.attackPenalty !== 0)
+      attackModifiers.push({ label: "Alcance", value: band.attackPenalty });
+  }
   const accurateRanks = countModifierApplications(
     power.modifiers,
     effectId,

@@ -8,6 +8,10 @@ import type {
 } from "./ability-rank-snapshot";
 import type { CharacterAsset } from "../../character-assets";
 import type {
+  SessionEquipmentMode,
+  SessionEquipmentState,
+} from "../../character-assets/domain/session-equipment";
+import type {
   EquipmentRepairCheck,
   EquipmentLifecycleEvent,
   EquipmentLifecycleState,
@@ -96,6 +100,7 @@ export interface ParticipantSessionState {
   fatigue: number;
   heroPoints: number;
   onHandAssetIds?: readonly string[];
+  sessionEquipment?: SessionEquipmentState;
   extraEffort: ExtraEffortState;
   temporaryModifiers: readonly TemporaryModifier[];
   weakenedTraits?: readonly WeakenedTrait[];
@@ -334,5 +339,11 @@ export type SessionEvent =
       gmApproved?: boolean;
       resultSummary: string;
       gmDecision: string;
+    }
+  | {
+      type: "adjudicate-session-equipment";
+      participantId: string;
+      assetId: string;
+      mode: SessionEquipmentMode;
     }
   | EquipmentLifecycleEvent;

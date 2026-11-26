@@ -12,6 +12,7 @@ export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "adjudicate-object-damage" }>
   | Extract<SessionEvent, { type: "repair-object" }>
   | Extract<SessionEvent, { type: "gm-adjudicate-skill-check" }>
+  | Extract<SessionEvent, { type: "adjudicate-session-equipment" }>
   | EquipmentLifecycleEvent;
 export interface DeployAlternateVehicleCommand {
   type: "deploy-alternate-vehicle";
@@ -50,6 +51,7 @@ export function isEncounterSessionEvent(
     event.type === "adjudicate-object-damage" ||
     event.type === "repair-object" ||
     event.type === "gm-adjudicate-skill-check" ||
+    event.type === "adjudicate-session-equipment" ||
     event.type === "damage-equipment" ||
     event.type === "repair-equipment" ||
     event.type === "jury-rig-equipment" ||

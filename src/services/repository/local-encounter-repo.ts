@@ -691,7 +691,10 @@ export class LocalEncounterRepository implements EncounterRepository {
       ...(activePowerAttackPenalty === undefined
         ? {}
         : { activePowerAttackPenalty }),
-      attacks: listCharacterDamageAttackOptions(actorCharacter),
+      attacks: listCharacterDamageAttackOptions(actorCharacter, {
+        session,
+        actorId,
+      }),
       areaBursts: listCharacterDamageAreaOptions(actorCharacter),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(actorCharacter),
       areaCloseLines: listCharacterDamageCloseLineAreaOptions(actorCharacter),
