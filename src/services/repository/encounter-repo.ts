@@ -263,6 +263,12 @@ export interface EncounterDocument {
   participantUserIds: readonly string[];
   state: EncounterState;
   session?: SessionState;
+  vehicleCollisionLedger?: Readonly<
+    Record<
+      string,
+      import("@/modules/encounter-state/domain/vehicle-collision-types").EncounterVehicleCollisionReceipt
+    >
+  >;
   status: EncounterStatus;
   version: number;
   createdAt: Date;

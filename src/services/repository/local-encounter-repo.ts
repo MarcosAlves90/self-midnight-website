@@ -1,3 +1,4 @@
+import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
 import {
   assertProposalAccess,
   checkProposalReplay,
@@ -2807,9 +2808,30 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
+    if (event.type === "resolve-vehicle-collision") {
+      const updated = resolveEncounterVehicleCollision(current, event);
+      if (updated !== current) {
+        encountersById.set(encounterId, updated);
+        persist();
+        emit();
+      }
+      return { encounter: clone(updated) };
+    }
+
     if (event.type === "use-extra-effort-action") {
-      const resolved = resolveEncounterExtraAction(current.state, current.session, event.participantId, event.round);
-      const updated = { ...current, state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
+      const resolved = resolveEncounterExtraAction(
+        current.state,
+        current.session,
+        event.participantId,
+        event.round,
+      );
+      const updated = {
+        ...current,
+        state: resolved.encounter,
+        session: resolved.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
       encountersById.set(encounterId, updated);
       persist();
       emit();
