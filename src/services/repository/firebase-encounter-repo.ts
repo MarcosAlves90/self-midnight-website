@@ -1,5 +1,7 @@
 "use client";
 
+import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
+
 import {
   collection,
   onSnapshot,
@@ -586,6 +588,17 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       grant: parseHeroPointGrantOccurrence(body.grant),
       duplicate: body.duplicate,
     };
+  }
+
+  async applyInterposeCommand(
+    encounterId: string,
+    command: InterposeCommand,
+  ): Promise<EncounterDocument> {
+    const response = await this.request<{ encounter: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/interpose`,
+      { method: "POST", body: JSON.stringify(command) },
+    );
+    return mapResponse(response.encounter);
   }
 
   async listDamageAttackOptions(

@@ -57,7 +57,14 @@ function vehicleTargetKey(target: {
   return `${target.participantId}:${target.vehicleAssetId}`;
 }
 
-function outcomeLabel(summary: EncounterDamageAttackSummary): string {
+function outcomeLabel(
+  summary: EncounterDamageAttackSummary,
+  openWindowId?: string,
+): string {
+  if (summary.interposeWindowId)
+    return summary.interposeWindowId === openWindowId
+      ? "Acerto pendente de Interposição; nenhuma resistência foi rolada ainda."
+      : "Acerto encaminhado pela janela de Interposição.";
   if (summary.outcome === "miss") return "O ataque errou o alvo.";
   if (!summary.resistance) return "O ataque acertou sem exigir resistência.";
   return summary.resistance.outcome === "resisted"
@@ -2841,7 +2848,9 @@ export function EncounterDamageAction({
               role="status"
               className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
             >
-              <p className="font-medium">{outcomeLabel(lastSummary)}</p>
+              <p className="font-medium">
+                {outcomeLabel(lastSummary, encounter.state.interposeWindow?.id)}
+              </p>
               <p className="text-muted-foreground">
                 Ataque {lastSummary.attackTotal} contra defesa{" "}
                 {lastSummary.defenseClass}

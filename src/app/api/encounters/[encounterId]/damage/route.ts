@@ -1,3 +1,7 @@
+import {
+  hasInterpose,
+  listInterposeCandidates,
+} from "@/modules/encounter-session-state/application/interpose-damage";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -1787,6 +1791,37 @@ export async function POST(
             fixedRoller(checkRolls),
           );
         } else {
+          const eligibleIds = (
+            await Promise.all(
+              listInterposeCandidates(
+                current.state,
+                current.session,
+                actorId,
+                input.targetId,
+              ).map(async (id) => {
+                const member = current.state.participants[id];
+                if (!member?.characterId) return null;
+                const owner = getEncounterParticipantUserId(member);
+                const snapshot = await transaction.get(
+                  db
+                    .collection("users")
+                    .doc(owner)
+                    .collection("characters")
+                    .doc(member.characterId),
+                );
+                if (!snapshot.exists) return null;
+                const character = mapFirestoreToCharacter(
+                  snapshot.id,
+                  snapshot.data() ?? {},
+                );
+                return character.id === member.characterId &&
+                  character.userId === owner &&
+                  hasInterpose(character)
+                  ? id
+                  : null;
+              }),
+            )
+          ).filter((id): id is string => id !== null);
           result = executeCharacterDamageAttack(
             current.state,
             current.session,
@@ -1802,6 +1837,7 @@ export async function POST(
               targetCharacter: targetCharacters[0],
             },
             stableDirectRoller(),
+            { id: String(current.version + 1), eligibleIds },
           );
         }
       } catch (cause) {

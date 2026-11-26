@@ -870,6 +870,21 @@ export function EncounterPage() {
           await applyEvent(event);
         }}
         onApplyEventWithResult={applyEvent}
+        onInterpose={
+          repository
+            ? async (command) => {
+                const updated = await repository.applyInterposeCommand(
+                  activeEncounter.id,
+                  command,
+                );
+                setEncounters((current) =>
+                  current.map((item) =>
+                    item.id === updated.id ? updated : item,
+                  ),
+                );
+              }
+            : undefined
+        }
         onLoadDamageAttackOptions={loadDamageAttackOptions}
         onExecuteDamageAttack={executeDamageAttack}
         onLoadCureOptions={loadCureOptions}

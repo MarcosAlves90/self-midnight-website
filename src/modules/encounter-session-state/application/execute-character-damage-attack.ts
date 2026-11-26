@@ -1,3 +1,4 @@
+import { openInterposeWindow } from "./interpose-damage";
 import {
   listUsableSessionWeapons,
   SESSION_EQUIPMENT_PRESETS,
@@ -70,6 +71,7 @@ export interface EncounterDamageAttackSummary {
   powerId: string;
   effectId: string;
   outcome: "hit" | "miss";
+  interposeWindowId?: string;
   attackTotal: number;
   defenseClass: number;
   criticalHit: boolean;
@@ -279,7 +281,11 @@ export function executeCharacterDamageAttack(
   session: SessionState,
   request: ExecuteCharacterDamageAttackRequest,
   rollD20?: D20Roller,
+  interpose?: { id: string; eligibleIds: readonly string[] },
 ): ExecuteCharacterDamageAttackResult {
+  if (encounter.interposeWindow)
+    throw new Error("Resolva a Interposição pendente.");
+  const hold = (interpose?.eligibleIds.length ?? 0) > 0;
   const actorId = normalizeRequiredString(
     request.actorId,
     "Damage attack actor is required",
@@ -452,6 +458,8 @@ export function executeCharacterDamageAttack(
       targetCharacter: request.targetCharacter,
     },
     rollD20,
+    undefined,
+    hold,
   );
 
   const targetState = engine.session.participants[targetId];
@@ -459,35 +467,51 @@ export function executeCharacterDamageAttack(
     throw new Error("Damage attack target session state was lost");
   }
 
+  const summary: EncounterDamageAttackSummary = {
+    actorId,
+    targetId,
+    powerId,
+    effectId,
+    outcome: engine.attack.execution.resolution.outcome,
+    attackTotal: engine.attack.execution.resolution.check.total,
+    defenseClass: targetDefense.value,
+    criticalHit: engine.attack.execution.criticalHit,
+    ...(engine.resistance === null
+      ? {}
+      : {
+          resistance: {
+            outcome: engine.resistance.outcome,
+            total: engine.resistance.check.total,
+            difficultyClass: engine.resistance.request.difficulty.value,
+            degree: engine.resistance.check.degree,
+          },
+        }),
+    target: {
+      damage: targetState.damage,
+      damageResistancePenalty: getDamageResistancePenalty(targetState),
+      conditions: targetState.conditions.map((condition) => condition.label),
+    },
+    powerAttackPenalty: tradeoff.attackPenalty,
+    effectiveDamageRank: tradeoff.effectRank,
+  };
+  const pending =
+    interpose && hold && summary.outcome === "hit"
+      ? openInterposeWindow(
+          engine.encounter,
+          interpose.id,
+          summary,
+          engine.request.use,
+          interpose.eligibleIds,
+        )
+      : engine.encounter;
   return {
-    encounter: engine.encounter,
+    encounter: pending,
     session: engine.session,
     summary: {
-      actorId,
-      targetId,
-      powerId,
-      effectId,
-      outcome: engine.attack.execution.resolution.outcome,
-      attackTotal: engine.attack.execution.resolution.check.total,
-      defenseClass: targetDefense.value,
-      criticalHit: engine.attack.execution.criticalHit,
-      ...(engine.resistance === null
-        ? {}
-        : {
-            resistance: {
-              outcome: engine.resistance.outcome,
-              total: engine.resistance.check.total,
-              difficultyClass: engine.resistance.request.difficulty.value,
-              degree: engine.resistance.check.degree,
-            },
-          }),
-      target: {
-        damage: targetState.damage,
-        damageResistancePenalty: getDamageResistancePenalty(targetState),
-        conditions: targetState.conditions.map((condition) => condition.label),
-      },
-      powerAttackPenalty: tradeoff.attackPenalty,
-      effectiveDamageRank: tradeoff.effectRank,
+      ...summary,
+      ...(pending.interposeWindow
+        ? { interposeWindowId: pending.interposeWindow.id }
+        : {}),
     },
     engine,
   };

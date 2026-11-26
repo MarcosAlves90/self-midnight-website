@@ -1565,6 +1565,10 @@ export function advanceEncounterTurn(
   session: SessionState,
   options?: AdvanceEncounterTurnOptions,
 ): AdvanceEncounterTurnResult {
+  if (encounter.interposeWindow)
+    throw new Error(
+      "Resolva a Interposição pendente antes de avançar o turno.",
+    );
   validateOptions(encounter, session, options);
 
   let encounterWithSchedule = encounter;

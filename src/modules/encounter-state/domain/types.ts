@@ -1,3 +1,7 @@
+import type {
+  InterposeAlly,
+  InterposeWindow,
+} from "../../encounter-session-state/application/interpose-damage";
 import type { InitiativeProfile, InitiativeTieBreak } from "./initiative";
 import type {
   SecondaryEffectSchedule,
@@ -362,6 +366,9 @@ export interface EncounterConstructControlAudit {
 }
 
 export interface EncounterState {
+  interposeAllies?: readonly InterposeAlly[];
+  interposeWindow?: InterposeWindow;
+  interposeUsedRound?: Readonly<Record<string, number>>;
   constructAuthorityById?: Readonly<
     Record<string, EncounterConstructAuthority>
   >;

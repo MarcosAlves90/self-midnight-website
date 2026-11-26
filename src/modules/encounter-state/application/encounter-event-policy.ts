@@ -139,6 +139,12 @@ export function assertEncounterEventAuthorized({
   state,
   event,
 }: EncounterEventAuthorizationInput): void {
+  if (state.interposeWindow) {
+    throw new Error(
+      "Resolva a Interposição pendente antes de alterar o encontro.",
+    );
+  }
+
   if (isEncounterConstructCommand(event)) {
     throw new Error("comando de Construct exige validação da sessão");
   }

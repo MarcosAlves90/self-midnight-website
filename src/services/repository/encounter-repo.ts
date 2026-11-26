@@ -1,3 +1,4 @@
+import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   getAlternateVehicleGroup,
@@ -1028,6 +1029,10 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterHeroPointGrantInput,
   ): Promise<EncounterHeroPointGrantExecution>;
+  applyInterposeCommand(
+    encounterId: string,
+    command: InterposeCommand,
+  ): Promise<EncounterDocument>;
   listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions>;

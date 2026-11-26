@@ -1,3 +1,4 @@
+import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import {
@@ -162,6 +163,16 @@ export class LazyEncounterRepository implements EncounterRepository {
     return (await this.getRepository()).executeHeroPointGrant(
       encounterId,
       input,
+    );
+  }
+
+  async applyInterposeCommand(
+    encounterId: string,
+    command: InterposeCommand,
+  ): Promise<EncounterDocument> {
+    return (await this.getRepository()).applyInterposeCommand(
+      encounterId,
+      command,
     );
   }
 

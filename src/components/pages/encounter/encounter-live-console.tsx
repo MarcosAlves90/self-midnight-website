@@ -1,5 +1,7 @@
 "use client";
 
+import { EncounterInterposePanel } from "./encounter-interpose-panel";
+import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
 import { useState, type FormEvent } from "react";
@@ -115,6 +117,7 @@ export interface EncounterLiveConsoleProps {
   onApplyEventWithResult: (
     event: EncounterEventCommand,
   ) => Promise<EncounterDocument | undefined>;
+  onInterpose?: (command: InterposeCommand) => Promise<void>;
   onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageInput,
@@ -568,6 +571,7 @@ export function EncounterLiveConsole({
   isDuplicating = false,
   onApplyEvent,
   onApplyEventWithResult,
+  onInterpose,
   onLoadDamageAttackOptions,
   onExecuteDamageAttack,
   onLoadCureOptions,
@@ -848,6 +852,17 @@ export function EncounterLiveConsole({
       className="relative -mx-4 -mb-4 flex h-[calc(100svh-4rem)] min-h-[28rem] min-w-0 flex-1 overflow-hidden bg-slate-950/95"
       data-encounter-canvas="true"
     >
+      {onInterpose && (
+        <div className="absolute left-3 top-16 z-30 max-w-sm bg-background">
+          <EncounterInterposePanel
+            encounter={encounter}
+            uid={currentUserId}
+            isAdministrator={isAdministrator}
+            apply={onInterpose}
+          />
+        </div>
+      )}
+
       <EncounterSpatialPosition
         key={encounter.id}
         encounter={encounter}

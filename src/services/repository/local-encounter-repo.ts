@@ -1,3 +1,15 @@
+import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
+import {
+  authorizeInterposeCommand,
+  configureInterpose,
+  finishInterposeWindow,
+  getInterposeResolutionTarget,
+  parseInterposeCommand,
+} from "@/modules/encounter-session-state/application/interpose-damage";
+import {
+  hasInterpose,
+  listInterposeCandidates,
+} from "@/modules/encounter-session-state/application/interpose-damage";
 import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
@@ -696,6 +708,57 @@ export class LocalEncounterRepository implements EncounterRepository {
     });
   }
 
+  async applyInterposeCommand(
+    encounterId: string,
+    input: InterposeCommand,
+  ): Promise<EncounterDocument> {
+    const command = parseInterposeCommand(input);
+    const current = encountersById.get(encounterId);
+    if (!current || current.status !== "active" || !current.session)
+      throw new Error("Encontro indisponível.");
+    authorizeInterposeCommand(
+      current.state,
+      command,
+      this.userId,
+      this.isAdministrator && current.adminId === this.userId,
+    );
+    if (current.version !== command.version)
+      throw new Error("O encontro mudou. Recarregue para responder.");
+    let state,
+      session = current.session;
+    if (command.command === "configure") {
+      state = configureInterpose(current.state, command);
+    } else {
+      const { targetId } = getInterposeResolutionTarget(
+        current.state,
+        session,
+        command,
+      );
+      const sheet = await this.loadEncounterCharacter(current, targetId);
+      if (encountersById.get(encounterId) !== current)
+        throw new Error("O encontro mudou. Recarregue para responder.");
+      const outcome = finishInterposeWindow(
+        current.state,
+        session,
+        command,
+        sheet,
+      );
+      state = outcome.encounter;
+      session = outcome.session;
+    }
+    const updated = {
+      ...current,
+      state,
+      session,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return clone(updated);
+  }
+
   async listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions> {
@@ -1255,17 +1318,42 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, actorId),
       this.loadEncounterCharacter(current, targetId),
     ]);
-    const result = executeCharacterDamageAttack(current.state, session, {
-      actorId,
-      targetId,
-      powerId: input.powerId,
-      effectId: input.effectId,
-      ...(input.powerAttackPenalty === undefined
-        ? {}
-        : { powerAttackPenalty: input.powerAttackPenalty }),
-      actorCharacter,
-      targetCharacter,
-    });
+    const eligibleIds = (
+      await Promise.all(
+        listInterposeCandidates(current.state, session, actorId, targetId).map(
+          async (id) => {
+            try {
+              return hasInterpose(
+                await this.loadEncounterCharacter(current, id),
+              )
+                ? id
+                : null;
+            } catch {
+              return null;
+            }
+          },
+        ),
+      )
+    ).filter((id): id is string => id !== null);
+    if (encountersById.get(encounterId) !== current)
+      throw new Error("O encontro mudou. Recarregue antes de atacar.");
+    const result = executeCharacterDamageAttack(
+      current.state,
+      session,
+      {
+        actorId,
+        targetId,
+        powerId: input.powerId,
+        effectId: input.effectId,
+        ...(input.powerAttackPenalty === undefined
+          ? {}
+          : { powerAttackPenalty: input.powerAttackPenalty }),
+        actorCharacter,
+        targetCharacter,
+      },
+      undefined,
+      { id: String(current.version + 1), eligibleIds },
+    );
 
     const updated: EncounterDocument = {
       ...current,
