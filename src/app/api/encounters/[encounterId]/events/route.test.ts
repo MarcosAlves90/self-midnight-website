@@ -72,6 +72,120 @@ const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 beforeEach(() => adminFirestore.reset());
 
 describe("encounter Construct commands", () => {
+  it("keeps Construct damage, regeneration and repair across turn advancement and reopening", async () => {
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: "construct",
+        userId: "admin-1",
+        characterId: "robot",
+        label: "Construct",
+        initiative: 10,
+      },
+    }).state;
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    let session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "construct",
+      kind: "character",
+      noStamina: true,
+      absentAbilities: ["VIG", "INT", "PRE"],
+      regeneration: {
+        powerId: "self-repair",
+        effectId: "regeneration",
+        rank: 10,
+        persistent: false,
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "record-damage",
+      participantId: "construct",
+      amount: 1,
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        participantId: "construct",
+        id: "damage-condition",
+        conditionId: "abatido",
+        label: "Abatido",
+        components: ["condition"],
+        source: "damage-resistance",
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        participantId: "construct",
+        id: "damage-penalty",
+        label: "Damage penalty",
+        value: -1,
+        appliesTo: ["salvamento"],
+        source: "damage-resistance",
+      },
+    }).state;
+    let stored: Record<string, unknown> = {
+      adminId: "admin-1",
+      title: "Construct history",
+      status: "active",
+      participantUserIds: ["admin-1"],
+      version: 1,
+      createdAt: new Date("2026-11-26T00:00:00Z"),
+      updatedAt: new Date("2026-11-26T00:00:00Z"),
+      state,
+      session,
+    };
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+    async function persist(event: Record<string, unknown>) {
+      adminFirestore.setStoredDocument(stored);
+      const response = await POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer test",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ event }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+      expect(response.status).toBe(200);
+      stored = JSON.parse(
+        JSON.stringify({
+          ...stored,
+          ...adminFirestore.transactionUpdate.mock.lastCall?.[1],
+        }),
+      );
+      return mapStoredEncounter("encounter-1", stored);
+    }
+    const advanced = await persist({ type: "advance-turn" });
+    expect(advanced.state.round).toBe(state.round + 1);
+    expect(advanced.session?.constructDamageHistory?.slice(0, -1)).toEqual(
+      session.constructDamageHistory,
+    );
+    expect(advanced.session?.constructDamageHistory?.at(-1)).toMatchObject({
+      kind: "regeneration",
+      historicalDamage: 1,
+      conditions: ["Abatido"],
+      toughnessPenalty: 0,
+    });
+    const reopened = await persist({
+      type: "repair-construct",
+      participantId: "construct",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    });
+    expect(reopened.session?.constructDamageHistory?.slice(0, -1)).toEqual(
+      advanced.session?.constructDamageHistory,
+    );
+    expect(reopened.session?.constructDamageHistory?.at(-1)).toMatchObject({
+      kind: "repair",
+      historicalDamage: 1,
+      conditions: [],
+      toughnessPenalty: 0,
+    });
+  });
+
   it("takes authority from verified accounts and spends the stored controller's move in the write", async () => {
     let state = createEncounterState("encounter-1");
     for (const [id, userId, initiative] of [

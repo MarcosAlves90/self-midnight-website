@@ -609,6 +609,7 @@ function withParticipantsAndEquipmentLifecycle(
   lifecycle: Readonly<Record<string, EquipmentLifecycleState>> | undefined,
   complicationOccurrences: readonly ComplicationOccurrence[] | undefined,
   gmSkillAdjudications: readonly GmSkillAdjudication[] | undefined,
+  constructDamageHistory: SessionState["constructDamageHistory"],
 ): SessionState {
   const clonedLifecycle = cloneEquipmentLifecycleMap(lifecycle);
   const clonedComplicationOccurrences = cloneComplicationOccurrences(
@@ -626,6 +627,14 @@ function withParticipantsAndEquipmentLifecycle(
     ...(clonedAdjudications === undefined
       ? {}
       : { gmSkillAdjudications: clonedAdjudications }),
+    ...(constructDamageHistory === undefined
+      ? {}
+      : {
+          constructDamageHistory: constructDamageHistory.map((entry) => ({
+            ...entry,
+            conditions: [...entry.conditions],
+          })),
+        }),
   };
 }
 
@@ -1441,6 +1450,7 @@ function withParticipant(
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1562,6 +1572,7 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1586,6 +1597,7 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1619,6 +1631,7 @@ export function advanceSessionTurnDurations(
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1648,6 +1661,7 @@ export function endSessionScene(state: SessionState): SessionState {
     expireEquipmentLifecycleJuryRigs(state),
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1674,6 +1688,7 @@ export function recoverSessionState(state: SessionState): SessionState {
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1739,11 +1754,7 @@ export function applySessionEvent(
   event: SessionEvent,
 ): { state: SessionState; changed: boolean } {
   const result = applySessionEventTransition(state, event);
-  const history = state.constructDamageHistory;
-  let next =
-    history !== undefined && result.state.constructDamageHistory === undefined
-      ? { ...result.state, constructDamageHistory: history }
-      : result.state;
+  let next = result.state;
   if (result.changed) {
     if (event.type === "record-damage") {
       next = appendConstructDamageMilestone(
