@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
+import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
   isEncounterSessionEvent,
+  isEncounterConstructCommand,
   startEncounterStateWithInitiative,
   type EncounterEvent,
   type EncounterEventCommand,
@@ -13,6 +15,8 @@ import {
 import {
   advanceEncounterTurn,
   executeAlternateVehicleDeployment,
+  executeEncounterConstructCommand,
+  ConstructCommandError,
   executeSeizeInitiative,
   executeStandUp,
   executeDropProne,
@@ -152,6 +156,43 @@ export async function POST(
         throw new EncounterHttpError(409, "O encontro não está ativo");
       }
 
+      if (isEncounterConstructCommand(event)) {
+        try {
+          const state = executeEncounterConstructCommand({
+            state: current.state,
+            session: current.session,
+            gmUserId: current.adminId,
+            actorUserId: user.uid,
+            isAdministrator: user.isAdministrator,
+            participantUserIds: current.participantUserIds,
+            event,
+          });
+          const updated = {
+            state,
+            version: current.version + 1,
+            updatedAt: new Date(),
+          };
+          const document = { ...current, ...updated };
+          await captureEncounterArchiveOutcome(
+            db,
+            transaction,
+            current,
+            document,
+            user.uid,
+            event.type,
+          );
+          transaction.update(reference, updated);
+          return {
+            document,
+            cloudAreaResolutions: [],
+          };
+        } catch (cause) {
+          if (cause instanceof ConstructCommandError)
+            throw new EncounterHttpError(cause.status, cause.message);
+          throw cause;
+        }
+      }
+
       try {
         const actorId =
           user.isAdministrator ||
@@ -181,30 +222,40 @@ export async function POST(
       }
 
       if (event.type === "use-extra-effort-action") {
+        let resolved: ReturnType<typeof resolveEncounterExtraAction>;
         try {
-          const resolved = resolveEncounterExtraAction(
+          resolved = resolveEncounterExtraAction(
             current.state,
             current.session,
             event.participantId,
             event.round,
           );
-          const fields = {
-            state: resolved.encounter,
-            session: resolved.session,
-            version: current.version + 1,
-            updatedAt: new Date(),
-          };
-          transaction.update(reference, fields);
-          return {
-            document: { ...current, ...fields },
-            cloudAreaResolutions: [],
-          };
         } catch (cause) {
           throw new EncounterHttpError(
             409,
             cause instanceof Error ? cause.message : "Ação extra indisponível.",
           );
         }
+        const fields = {
+          state: resolved.encounter,
+          session: resolved.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const document = { ...current, ...fields };
+        await captureEncounterArchiveOutcome(
+          db,
+          transaction,
+          current,
+          document,
+          user.uid,
+          event.type,
+        );
+        transaction.update(reference, fields);
+        return {
+          document,
+          cloudAreaResolutions: [],
+        };
       }
 
       const heroPointRecovery =
@@ -415,6 +466,14 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      await captureEncounterArchiveOutcome(
+        db,
+        transaction,
+        current,
+        nextDocument,
+        user.uid,
+        event.type,
+      );
       transaction.update(reference, {
         state: nextState,
         ...sessionUpdate,

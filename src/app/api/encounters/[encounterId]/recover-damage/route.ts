@@ -1,3 +1,4 @@
+import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { hasEncounterParticipant } from "@/modules/encounter-state";
@@ -289,6 +290,13 @@ export async function POST(
         snapshot.id,
         snapshot.data() as Record<string, unknown>,
       );
+      const captureArchive = await prepareEncounterArchiveCapture(
+        db,
+        transaction,
+        current,
+        user.uid,
+        "recover-damage",
+      );
       assertAdministratorContext(current, user);
 
       const ledger = current.naturalDamageRecoveryLedger ?? {};
@@ -332,6 +340,7 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      captureArchive(updated);
       transaction.update(reference, {
         ...(result.changed ? { session: updated.session } : {}),
         naturalDamageRecoveryLedger: updated.naturalDamageRecoveryLedger,
