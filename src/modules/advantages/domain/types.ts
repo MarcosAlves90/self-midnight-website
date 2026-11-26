@@ -22,5 +22,7 @@ export interface AdvantageInstance {
   notes?: string;
   extension?: string;
   masteredSkillIds?: Array<string | null>;
+  /** Personal sheet reference; entitlement is determined live, never by this ID. */
+  companionCharacterId?: string;
   [key: string]: unknown;
 }
