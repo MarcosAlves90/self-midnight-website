@@ -286,6 +286,36 @@ describe("encounter API input", () => {
     ).toThrow(/campos inválidos/i);
   });
 
+  it("accepts a worn object only with a bearer and rejects arbitrary attachment values", () => {
+    const object = {
+      kind: "object",
+      participantId: "object-helmet",
+      label: "Capacete",
+      initiative: 0,
+      heldByParticipantId: "character:user-1:bearer",
+      objectAttachment: "worn",
+      objectProfile: {
+        material: "steel",
+        baseToughness: 9,
+        thicknessRankAdjustment: 0,
+      },
+    };
+    const parse = (participant: unknown) =>
+      parseCreateEncounterInput({
+        title: "Smash",
+        participants: [participant],
+      });
+    expect(parse(object).participants).toMatchObject([
+      { objectAttachment: "worn" },
+    ]);
+    for (const invalid of [
+      { ...object, heldByParticipantId: undefined },
+      { ...object, objectAttachment: "arbitrary" },
+    ]) {
+      expect(() => parse(invalid)).toThrow(/portador/i);
+    }
+  });
+
   it("accepts and normalizes a persisted object holder without accepting mechanics", () => {
     expect(
       parseCreateEncounterInput({

@@ -38,6 +38,10 @@ import { createProgressiveAfflictionSchedule } from "../../power-uses/domain/pro
 import { createAfflictionRecoverySchedule } from "../../power-uses/domain/affliction-recovery-schedule";
 import { createProgressivePowerWeakenSchedule } from "../../power-uses/domain/progressive-weaken-schedule";
 import { createProgressiveSimultaneousWeakenSchedule } from "../../power-uses/domain/progressive-simultaneous-weaken-schedule";
+import {
+  decideHeroPointUse,
+  requestHeroPointUse,
+} from "../../hero-point-uses/domain/adjudicated-hero-point";
 import { applySessionEvent, createSessionState } from "../../session-state";
 import { advanceEncounterTurn } from "./advance-encounter-turn";
 
@@ -3040,6 +3044,107 @@ describe("advanceEncounterTurn", () => {
         removedConditionIds: ["damage-incapacitado"],
       },
     ]);
+  });
+
+  it("preserves an approved heroic feat and its debit through Regeneration at round wrap", () => {
+    const encounter = createStartedEncounter();
+    expect(encounter.activeParticipantId).toBe("alice");
+    let session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "alice",
+      kind: "character",
+      regeneration: {
+        powerId: "power-regeneration",
+        effectId: "regeneracao",
+        rank: 10,
+      },
+    }).state;
+    for (const id of ["damage-penalty-1", "damage-penalty-2"]) {
+      session = applySessionEvent(session, {
+        type: "apply-temporary-modifier",
+        modifier: {
+          id,
+          participantId: "alice",
+          label: "Damage penalty",
+          value: -1,
+          appliesTo: ["salvamento"],
+          source: "damage-resistance",
+        },
+      }).state;
+    }
+    const request = {
+      id: "feat-request",
+      participantId: "alice",
+      requestedBy: "alice",
+      requestedAt: "2026-11-26T00:00:00Z",
+      turnKey: `${encounter.round}:alice`,
+      use: "heroic-feat",
+      description: "Use Improved Aim.",
+      advantageId: "mira_aprimorada",
+    } as const;
+    const approval = {
+      id: request.id,
+      actor: "gm",
+      now: "2026-11-26T00:01:00Z",
+      approved: true,
+      outcome: "Improved Aim granted.",
+      confirmed: true,
+      turnKey: request.turnKey,
+      ownTurnActive: true,
+      ownedAdvantageIds: [],
+    };
+    const roll = vi.fn(() => 10);
+    const approved = decideHeroPointUse(
+      requestHeroPointUse(session, request),
+      approval,
+      roll,
+    );
+
+    const endCurrentTurn = advanceEncounterTurn(encounter, approved);
+    const roundWrap = advanceEncounterTurn(
+      endCurrentTurn.encounter,
+      endCurrentTurn.session,
+    );
+    expect(roundWrap.roundAdvanced).toBe(true);
+    expect(roundWrap.regeneration).toMatchObject([
+      { participantId: "alice", removedPenaltyIds: ["damage-penalty-1"] },
+    ]);
+    expect(roundWrap.session.participants.alice.heroPoints).toBe(0);
+    expect(roundWrap.session.heroPointAdjudications).toHaveLength(1);
+    expect(roundWrap.session.heroPointAdjudications?.[0]).toMatchObject({
+      ...request,
+      decision: {
+        approved: true,
+        outcome: approval.outcome,
+        decidedBy: approval.actor,
+        feat: { rank: 1, turnsRemaining: 1 },
+      },
+    });
+    expect(decideHeroPointUse(roundWrap.session, approval, roll)).toBe(
+      roundWrap.session,
+    );
+
+    const endNextTurn = advanceEncounterTurn(
+      roundWrap.encounter,
+      roundWrap.session,
+    );
+    const nextRoundWrap = advanceEncounterTurn(
+      endNextTurn.encounter,
+      endNextTurn.session,
+    );
+    expect(nextRoundWrap.regeneration).toMatchObject([
+      { participantId: "alice", removedPenaltyIds: ["damage-penalty-2"] },
+    ]);
+    expect(nextRoundWrap.session.participants.alice.heroPoints).toBe(0);
+    expect(nextRoundWrap.session.heroPointAdjudications).toHaveLength(1);
+    expect(
+      nextRoundWrap.session.heroPointAdjudications?.[0].decision?.feat
+        ?.turnsRemaining,
+    ).toBe(0);
+    expect(decideHeroPointUse(nextRoundWrap.session, approval, roll)).toBe(
+      nextRoundWrap.session,
+    );
+    expect(roll).not.toHaveBeenCalled();
   });
 
   it("carries Persistent Regeneration through the round-wrap recovery path", () => {

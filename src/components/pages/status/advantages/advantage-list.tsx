@@ -432,6 +432,13 @@ export default function AdvantageList({
                     changeAdvantageNotes(previous, advantage.id, notes),
                   )
                 }
+                onAdditionalLanguagesChange={(additionalLanguages) =>
+                  onAdvantagesChange((previous) => previous.map((item) =>
+                    item.id === advantage.id && item.advantageId === "linguista"
+                      ? { ...item, additionalLanguages }
+                      : item,
+                  ))
+                }
                 onMasteredSkillIdsChange={(skillIds) =>
                   onAdvantagesChange((previous) =>
                     changeAdvantageMasteredSkillIds(

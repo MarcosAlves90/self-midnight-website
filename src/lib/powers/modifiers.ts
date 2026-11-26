@@ -448,7 +448,7 @@ export const COMMON_FLAWS: Modifier[] = [
     costPerRank: -1,
     isFlat: true,
     description:
-      "Efeito pode ser removido do usuário. (–1 ou –2 PF a cada 5 pontos)",
+      "Configuração do poder inteiro: desconto de 1 ou 2 PP a cada bloco iniciado de 5 PP.",
   },
   {
     id: "resistivel",
