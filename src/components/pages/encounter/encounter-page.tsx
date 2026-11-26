@@ -56,6 +56,7 @@ import {
 } from "@/components/ui/sheet";
 import { EncounterCounteringAction } from "./encounter-countering-action";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
+import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -891,6 +892,15 @@ export function EncounterPage() {
         currentUserId={user.uid}
         encounter={activeEncounter}
         availableMaps={encounters}
+        gmPrepPanel={
+          !isLocalMode && activeEncounter.adminId === user.uid ? (
+            <EncounterGmPrep
+              key={activeEncounter.id}
+              encounterId={activeEncounter.id}
+              getToken={() => user.getIdToken()}
+            />
+          ) : undefined
+        }
         counteringPanel={
           !isLocalMode && activeEncounter.state.started ? (
             <EncounterCounteringAction
