@@ -59,7 +59,14 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
-  | { type: "drop-prone"; participantId: string };
+  | { type: "drop-prone"; participantId: string }
+  | {
+      type: "teleport";
+      participantId: string;
+      position: { x: number; y: number };
+      expectedVersion: number;
+      gmConfirmedTeleportDestination: true;
+    };
 
 export function isEncounterSessionEvent(
   event: EncounterEventCommand,
@@ -181,6 +188,14 @@ export function assertEncounterEventAuthorized({
     if (participant.canSeizeInitiative !== true) {
       throw new Error("a ficha não possui Tomar a Iniciativa");
     }
+    return;
+  }
+
+  if (event.type === "teleport") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error(
+        "Somente o mestre deste encontro pode adjudicar Teleporte.",
+      );
     return;
   }
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
+import { EFFECTS } from "@/lib/powers/effects";
 import {
   mapStoredEncounter,
   serializeEncounter,
@@ -18,18 +19,27 @@ const adminFirestore = vi.hoisted(() => {
   let storedDocument: Record<string, unknown> = {};
   let identity = { uid: "owner-1", admin: false };
   const reference = { id: "encounter-1" };
-  const transactionGet = vi.fn(async () => ({
-    id: reference.id,
-    exists: true,
-    data: () => storedDocument,
-  }));
+  let characterDocument: Record<string, unknown> | undefined;
+  const transactionGet = vi.fn(
+    async (ref: { id: string; collection?: string }) => ({
+      id: ref.id,
+      exists:
+        ref.collection === "characters"
+          ? characterDocument !== undefined
+          : true,
+      data: () =>
+        ref.collection === "characters" ? characterDocument : storedDocument,
+    }),
+  );
   const transactionUpdate = vi.fn();
   const runTransaction = vi.fn(
     async (callback: (transaction: unknown) => unknown) =>
       callback({ get: transactionGet, update: transactionUpdate }),
   );
-  const collection = vi.fn(() => ({
-    doc: vi.fn(() => reference),
+  const collection = vi.fn((name: string) => ({
+    doc: vi.fn((id: string) =>
+      name === "characters" ? { id, collection: name } : reference,
+    ),
   }));
   const db = { collection, runTransaction };
   const getAdminDb = vi.fn(() => db);
@@ -46,11 +56,15 @@ const adminFirestore = vi.hoisted(() => {
     setStoredDocument(value: Record<string, unknown>) {
       storedDocument = value;
     },
+    setCharacterDocument(value: Record<string, unknown>) {
+      characterDocument = value;
+    },
     transactionGet,
     transactionUpdate,
     verifyIdToken,
     reset() {
       storedDocument = {};
+      characterDocument = undefined;
       identity = { uid: "owner-1", admin: false };
       collection.mockClear();
       getAdminDb.mockClear();
@@ -1197,5 +1211,109 @@ describe("GM skill adjudication route", () => {
 
     expect(response.status).toBe(403);
     expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("GM-authenticated basic Teleport", () => {
+  it("uses owned Firestore power, rejects bad/stale/unauthorized commands, and persists the destination once", async () => {
+    const participantId = "hero";
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-sheet",
+        label: "Hero",
+        initiative: 10,
+        position: { x: 0, y: 0 },
+      },
+    }).state;
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+    adminFirestore.setStoredDocument({
+      adminId: "admin-1",
+      title: "Teleporting",
+      status: "active",
+      participantUserIds: ["admin-1", "owner-1"],
+      version: 3,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      state,
+      session,
+    });
+    const powers = [
+      {
+        id: "teleport",
+        name: "Teleporte",
+        rank: 1,
+        modifiers: [],
+        descriptors: [],
+        effects: [EFFECTS.find(({ id }) => id === "teleporte")!],
+      },
+    ];
+    const event = {
+      type: "teleport",
+      participantId,
+      position: { x: 36, y: 48 },
+      expectedVersion: 3,
+      gmConfirmedTeleportDestination: true,
+    };
+    const submit = (changes: Record<string, unknown> = {}) =>
+      POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: { Authorization: "Bearer test" },
+          body: JSON.stringify({ event: { ...event, ...changes } }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+    expect((await submit()).status).toBe(403);
+    adminFirestore.setIdentity({ uid: "another-admin", admin: true });
+    expect((await submit()).status).toBe(403);
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+    expect((await submit({ rank: 20 })).status).toBe(400);
+    expect((await submit({ expectedVersion: 2 })).status).toBe(409);
+    expect(adminFirestore.collection).not.toHaveBeenCalledWith("characters");
+    adminFirestore.setCharacterDocument({ userId: "not-owner", powers });
+    expect((await submit()).status).toBe(409);
+    adminFirestore.setCharacterDocument({ userId: "owner-1", powers });
+    expect((await submit({ position: { x: 37, y: 48 } })).status).toBe(409);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    const response = await submit();
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.encounter.version).toBe(4);
+    expect(result.encounter.state.participants.hero.position).toEqual(
+      event.position,
+    );
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledWith(
+      { id: "encounter-1" },
+      expect.objectContaining({
+        version: 4,
+        state: expect.objectContaining({
+          actionsByParticipant: {
+            ...state.actionsByParticipant,
+            [participantId]: {
+              ...state.actionsByParticipant[participantId],
+              standard: 1,
+              move: 0,
+            },
+          },
+        }),
+      }),
+    );
+    adminFirestore.setStoredDocument({
+      ...result.encounter,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    expect((await submit()).status).toBe(409);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
   });
 });
