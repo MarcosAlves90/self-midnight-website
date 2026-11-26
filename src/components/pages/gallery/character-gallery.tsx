@@ -43,6 +43,18 @@ import type { CharacterImportPlan } from "@/lib/character-exchange";
 import type { CharacterDocument } from "@/lib/types/character";
 import React from "react";
 
+function runGalleryExport(exportSelection: () => void) {
+  try {
+    exportSelection();
+  } catch (error) {
+    toast.error(
+      error instanceof Error
+        ? error.message
+        : "Não foi possível exportar as fichas.",
+    );
+  }
+}
+
 export function getVisibleGalleryExportSelection(
   characters: CharacterDocument[],
   folders: Folder[],
@@ -272,14 +284,13 @@ const CharacterGallery = React.memo(function CharacterGallery() {
 
   const handleExportCharacter = useCallback(
     (character: CharacterDocument) => {
-      try {
-        downloadCharacterPack(
-          exportCharacterPack({ characters: [character], folders: visibleGalleryData.folders }),
-          `midnight-ficha-${character.id}.json`,
-        );
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Não foi possível exportar a ficha.");
-      }
+      downloadCharacterPack(
+        exportCharacterPack({
+          characters: [character],
+          folders: visibleGalleryData.folders,
+        }),
+        `midnight-ficha-${character.id}.json`,
+      );
     },
     [visibleGalleryData.folders],
   );
@@ -290,14 +301,13 @@ const CharacterGallery = React.memo(function CharacterGallery() {
       return;
     }
 
-    try {
-      downloadCharacterPack(
-        exportCharacterPack({ ...exportSelection, includeAllFolders: true }),
-        `midnight-fichas-${new Date().toISOString().slice(0, 10)}.json`,
-      );
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível exportar as fichas.");
-    }
+    downloadCharacterPack(
+      exportCharacterPack({
+        ...exportSelection,
+        includeAllFolders: true,
+      }),
+      `midnight-fichas-${new Date().toISOString().slice(0, 10)}.json`,
+    );
   }, [visibleGalleryData]);
 
   const handleUserClick = useCallback(
@@ -334,7 +344,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           onNewFolder={onNewFolder}
           onNewCharacter={onNewCharacter}
           onImport={() => setExchangeDialogOpen(true)}
-          onExport={handleExportGallery}
+          onExport={() => runGalleryExport(handleExportGallery)}
           onDownloadTemplate={downloadTemplate}
         />
       }
@@ -410,7 +420,9 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           }}
           onCharacterSelect={handleSelectCharacter}
           onCharacterDelete={handleDeleteCharacter}
-          onCharacterExport={handleExportCharacter}
+          onCharacterExport={(character) =>
+            runGalleryExport(() => handleExportCharacter(character))
+          }
           onMoveToFolder={handleMoveToFolder}
           onSetAdminHidden={handleSetAdminHidden}
           onSetFolderAdminHidden={handleSetFolderAdminHidden}
