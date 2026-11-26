@@ -3,6 +3,11 @@ import {
   SESSION_EQUIPMENT_PRESETS,
 } from "../../character-assets/domain/session-equipment";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
+import { prepareGroundCharge } from "./prepare-ground-charge";
+import type {
+  EncounterChargeResolution,
+  EncounterPosition,
+} from "@/modules/encounter-state/domain/types";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   hasPowerAttackAdvantage,
@@ -60,6 +65,7 @@ export interface ExecuteCharacterDamageAttackRequest {
   powerId: string;
   effectId: string;
   powerAttackPenalty?: number;
+  chargeDestination?: EncounterPosition;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
 }
@@ -86,6 +92,7 @@ export interface EncounterDamageAttackSummary {
   };
   powerAttackPenalty?: number;
   effectiveDamageRank?: number;
+  charge?: EncounterChargeResolution;
 }
 
 export interface ExecuteCharacterDamageAttackResult {
@@ -333,8 +340,24 @@ export function executeCharacterDamageAttack(
     throw new Error("damage penetrating rank cannot exceed effect rank");
   }
   const isClose = profile.range === "perto";
+  if (request.chargeDestination !== undefined && !isClose) {
+    throw new Error(
+      "A Investida exige um ataque direto de Dano corpo a corpo.",
+    );
+  }
+  const charge =
+    request.chargeDestination === undefined
+      ? undefined
+      : prepareGroundCharge(
+          encounter,
+          session,
+          actorId,
+          targetId,
+          request.chargeDestination,
+        );
+  const positionedEncounter = charge?.encounter ?? encounter;
   const range = checkDirectDamageRange(
-    encounter.participants[actorId].position,
+    positionedEncounter.participants[actorId].position,
     encounter.participants[targetId].position,
     getDirectRangeProfile(power, profile),
   );
@@ -395,8 +418,12 @@ export function executeCharacterDamageAttack(
   });
   const attackEncounter =
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
-      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
-      : encounter;
+      ? declarePowerAttackManeuver(
+          positionedEncounter,
+          actorId,
+          tradeoff.attackPenalty,
+        )
+      : positionedEncounter;
   const effectivePower: Power =
     tradeoff.attackPenalty === 0
       ? power
@@ -416,6 +443,8 @@ export function executeCharacterDamageAttack(
       value: -tradeoff.attackPenalty,
     });
   }
+
+  if (charge) attackModifiers.push({ label: "Investida", value: -2 });
 
   if (range.attackPenalty !== 0) {
     attackModifiers.push({
@@ -459,10 +488,23 @@ export function executeCharacterDamageAttack(
     throw new Error("Damage attack target session state was lost");
   }
 
+  const chargeResult: EncounterChargeResolution | undefined = charge
+    ? {
+        actorId,
+        targetId,
+        from: charge.from,
+        to: charge.to,
+        round: engine.encounter.round,
+        outcome: engine.attack.execution.resolution.outcome,
+      }
+    : undefined;
   return {
-    encounter: engine.encounter,
+    encounter: chargeResult
+      ? { ...engine.encounter, lastCharge: chargeResult }
+      : engine.encounter,
     session: engine.session,
     summary: {
+      ...(chargeResult ? { charge: chargeResult } : {}),
       actorId,
       targetId,
       powerId,

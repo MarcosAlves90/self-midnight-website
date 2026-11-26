@@ -495,6 +495,7 @@ export interface ExecuteEncounterDamageAttackInput {
   effectId: string;
   targetId: string;
   powerAttackPenalty?: number;
+  chargeDestination?: { x: number; y: number };
 }
 
 export interface ExecuteEncounterDamageVehicleInput {

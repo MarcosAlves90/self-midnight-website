@@ -1265,6 +1265,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         : { powerAttackPenalty: input.powerAttackPenalty }),
       actorCharacter,
       targetCharacter,
+      ...("chargeDestination" in input && input.chargeDestination !== undefined
+        ? { chargeDestination: input.chargeDestination }
+        : {}),
     });
 
     const updated: EncounterDocument = {
