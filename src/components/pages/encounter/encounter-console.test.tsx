@@ -84,7 +84,7 @@ describe("EncounterConsole", () => {
     expect(source).not.toContain("objectUserId");
   });
 
-  it("allows a configured character-backed participant to hold an object", () => {
+  it("allows a configured character-backed participant to hold or wear an object", () => {
     const source = readFileSync(
       new URL("./encounter-console.tsx", import.meta.url),
       "utf8",
@@ -93,8 +93,10 @@ describe("EncounterConsole", () => {
     expect(source).toContain("objectHeldByParticipantId");
     expect(source).toContain("heldByParticipantId");
     expect(source).toContain("createCharacterEncounterParticipantId");
-    expect(source).toContain("Portador ou personagem que segura");
-    expect(source).toContain("Objeto não está sendo segurado");
+    expect(source).toContain("Personagem que segura ou veste o objeto");
+    expect(source).toContain("objectAttachment");
+    expect(source).toContain('<option value="worn">Vestido</option>');
+    expect(source).toContain("Objeto sem portador");
   });
 
   it("renders the administrative setup with users and participant selection", () => {

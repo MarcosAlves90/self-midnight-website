@@ -1,0 +1,228 @@
+import { describe, expect, it, vi } from "vitest";
+import type { CharacterDocument } from "@/lib/types/character";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import { mapStoredEncounter } from "../../encounter-document";
+import { POST } from "./route";
+
+const fake = vi.hoisted(() => ({
+  identity: "actor-account",
+  store: new Map<string, Record<string, unknown>>(),
+  write: vi.fn(),
+}));
+vi.mock("@/lib/encounter-archive/storage", () => ({
+  prepareEncounterArchiveCapture: async () => () => {},
+}));
+vi.mock("@/lib/firebaseAdmin", () => {
+  function collection(prefix: string, name: string) {
+    return {
+      doc(id: string) {
+        const path = prefix + "/" + name + "/" + id;
+        return {
+          id,
+          path,
+          collection: (next: string) => collection(path, next),
+        };
+      },
+    };
+  }
+  return {
+    verifyIdToken: async () => ({ uid: fake.identity, admin: false }),
+    getAdminDb: () => ({
+      collection: (name: string) => collection("", name),
+      runTransaction: (operation: (transaction: unknown) => unknown) =>
+        operation({
+          get: ({ id, path }: { id: string; path: string }) => ({
+            id,
+            exists: fake.store.has(path),
+            data: () => fake.store.get(path),
+          }),
+          update: (
+            { path }: { path: string },
+            fields: Record<string, unknown>,
+          ) => {
+            fake.write(path, fields);
+            fake.store.set(
+              path,
+              JSON.parse(
+                JSON.stringify({ ...fake.store.get(path), ...fields }),
+              ),
+            );
+          },
+        }),
+    }),
+  };
+});
+vi.mock("@/lib/mappers/character-mapper", () => ({
+  mapFirestoreToCharacter: (_id: string, data: unknown) => data,
+}));
+
+function sheet(id: string, userId: string): CharacterDocument {
+  return {
+    id,
+    userId,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    version: 1,
+    identity: { name: id, heroName: id } as CharacterDocument["identity"],
+    attributes: [
+      {
+        id: "LUT",
+        name: "Luta",
+        abbreviation: "LUT",
+        value: 5,
+        color: "",
+        type: "attribute",
+      },
+    ],
+    skills: [],
+    advantages: [],
+    powers: [
+      {
+        id: "strike",
+        name: "Golpe",
+        rank: 5,
+        modifiers: [],
+        descriptors: [],
+        effects: [
+          {
+            id: "dano",
+            name: "Dano",
+            baseCost: 1,
+            description: "",
+            category: "ataque",
+            action: "padrao",
+            range: "perto",
+            duration: "instantaneo",
+          },
+        ],
+      },
+    ],
+    status: { powerLevel: 10, extraPoints: 0 },
+    defenses: {
+      aparar: 0,
+      esquiva: 0,
+      fortitude: 0,
+      resistencia: 0,
+      vontade: 0,
+    },
+    customDescriptors: [],
+  };
+}
+
+describe("Charge through the authenticated Damage endpoint", () => {
+  it("rejects forged fields and actors; persists actual movement, miss and action cost atomically", async () => {
+    fake.store.clear();
+    fake.write.mockClear();
+    let state = createEncounterState("map");
+    let session = createSessionState();
+    for (const [id, x, initiative] of [
+      ["actor", 0, 20],
+      ["target", 32, 10],
+    ] as const) {
+      const userId = id + "-account";
+      const characterId = id + "-sheet";
+      state = applyEncounterEvent(state, {
+        type: "add-participant",
+        participant: {
+          id,
+          userId,
+          characterId,
+          label: id,
+          initiative,
+          position: { x, y: 0 },
+        },
+      }).state;
+      session = applySessionEvent(session, {
+        type: "register-participant",
+        participantId: id,
+        kind: "character",
+      }).state;
+      fake.store.set("/users/" + userId + "/characters/" + characterId, {
+        ...sheet(characterId, userId),
+      });
+    }
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    fake.store.set("/encounters/map", {
+      adminId: "gm",
+      title: "Map",
+      participantUserIds: ["actor-account", "target-account"],
+      status: "active",
+      version: 1,
+      state,
+      session,
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+    });
+    const payload = {
+      powerId: "strike",
+      effectId: "dano",
+      targetId: "target",
+      chargeDestination: { x: 28, y: 0 },
+    };
+    const submit = (body: unknown) =>
+      POST(
+        new Request("http://localhost/api/encounters/map/damage", {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers: { Authorization: "Bearer mock" },
+        }),
+        { params: Promise.resolve({ encounterId: "map" }) },
+      );
+
+    fake.identity = "target-account";
+    expect((await submit(payload)).status).toBe(403);
+    fake.identity = "actor-account";
+    expect(
+      (
+        await submit({
+          ...payload,
+          chargeDestination: { ...payload.chargeDestination, penalty: 0 },
+        })
+      ).status,
+    ).toBe(400);
+    expect(fake.write).not.toHaveBeenCalled();
+
+    const rolls = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      const response = await submit(payload);
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.summary).toMatchObject({
+        attackTotal: 4,
+        outcome: "miss",
+        charge: { to: { x: 28, y: 0 } },
+      });
+      expect(fake.write).toHaveBeenCalledTimes(1);
+      const reloaded = mapStoredEncounter(
+        "map",
+        fake.store.get("/encounters/map")!,
+      );
+      expect(reloaded.state.actionsByParticipant.actor).toMatchObject({
+        standard: 0,
+        move: 1,
+      });
+      expect(reloaded.state.participants.actor.position).toEqual({
+        x: 28,
+        y: 0,
+      });
+      expect(reloaded.state.lastCharge).toMatchObject({
+        actorId: "actor",
+        targetId: "target",
+        outcome: "miss",
+      });
+
+      const replay = await submit({
+        ...payload,
+        chargeDestination: { x: 29, y: 0 },
+      });
+      expect(replay.status).toBe(400);
+      expect(fake.write).toHaveBeenCalledTimes(1);
+    } finally {
+      rolls.mockRestore();
+    }
+  });
+});
