@@ -56,9 +56,90 @@ export async function exportCurrentEncounterArchive(
 }
 
 /**
- * Retain contiguous authoritative outcomes, not the client commands/roll inputs.
- * The ordinary encounter mutation remains its own authority.
+ * Read the optional archive head before unrelated mutations enqueue Firestore
+ * writes. The returned recorder only writes, so it is safe in all outcome
+ * branches after additional character/campaign writes.
  */
+export async function prepareEncounterArchiveCapture(
+  db: Database,
+  transaction: FirebaseFirestore.Transaction,
+  current: EncounterDocument,
+  author: string,
+  action: string,
+): Promise<(next: EncounterDocument) => void> {
+  const noop = () => undefined;
+  const secret = process.env.ENCOUNTER_ARCHIVE_SECRET;
+  if (!secret || Buffer.byteLength(secret) < 32 || current.adminId !== author)
+    return noop;
+  let previous;
+  try {
+    const validated = createPrivateEncounterArchive(
+      current,
+      author,
+      new Date(),
+    );
+    previous = openEncounterArchive(
+      sealEncounterArchive(validated, author, secret),
+      author,
+      secret,
+    ).current;
+  } catch {
+    return noop;
+  }
+
+  const reference = db.collection("encounterArchives").doc(current.id);
+  const existing = await transaction.get(reference);
+  const archive = continuation(existing.data()?.file, current, author, secret);
+  return (next) => {
+    let latest;
+    try {
+      const pack = createPrivateEncounterArchive(next, author, new Date());
+      latest = openEncounterArchive(
+        sealEncounterArchive(pack, author, secret),
+        author,
+        secret,
+      ).current;
+    } catch {
+      // Insufficient sharing scope or unsupported snapshot: do not retain it.
+      return;
+    }
+    if (latest.revision !== previous.revision + 1 || latest.at < previous.at)
+      return;
+
+    const events = [
+      ...archive.events,
+      {
+        previous: encounterArchiveFrameDigest(previous),
+        action,
+        frame: latest,
+      },
+    ];
+    let checkpoint = archive.checkpoint;
+    while (events.length) {
+      let file;
+      try {
+        file = sealEncounterArchive(
+          {
+            ...archive,
+            checkpoint,
+            events,
+            status: next.status,
+            exportedAt: new Date().toISOString(),
+          },
+          author,
+          secret,
+        );
+      } catch {
+        // Bounded storage; promote the oldest outcome rather than reordering.
+        checkpoint = events.shift()!.frame;
+        continue;
+      }
+      transaction.set(reference, { file });
+      return;
+    }
+  };
+}
+
 export async function captureEncounterArchiveOutcome(
   db: Database,
   transaction: FirebaseFirestore.Transaction,
@@ -67,60 +148,13 @@ export async function captureEncounterArchiveOutcome(
   author: string,
   action: string,
 ) {
-  const secret = process.env.ENCOUNTER_ARCHIVE_SECRET;
-  if (!secret || Buffer.byteLength(secret) < 32 || current.adminId !== author)
-    return;
-  let previous;
-  let latest;
-  try {
-    const time = new Date();
-    const validated = createPrivateEncounterArchive(current, author, time);
-    const pack = createPrivateEncounterArchive(next, author, time);
-    previous = openEncounterArchive(
-      sealEncounterArchive(validated, author, secret),
+  (
+    await prepareEncounterArchiveCapture(
+      db,
+      transaction,
+      current,
       author,
-      secret,
-    ).current;
-    latest = openEncounterArchive(
-      sealEncounterArchive(pack, author, secret),
-      author,
-      secret,
-    ).current;
-  } catch {
-    // Insufficient sharing scope or an unsupported snapshot: leave gameplay unchanged.
-    return;
-  }
-
-  const reference = db.collection("encounterArchives").doc(current.id);
-  const existing = await transaction.get(reference);
-  const archive = continuation(existing.data()?.file, current, author, secret);
-  const events = [
-    ...archive.events,
-    {
-      previous: encounterArchiveFrameDigest(previous),
       action,
-      frame: latest,
-    },
-  ];
-  let checkpoint = archive.checkpoint;
-  while (events.length) {
-    try {
-      const file = sealEncounterArchive(
-        {
-          ...archive,
-          checkpoint,
-          events,
-          status: next.status,
-          exportedAt: new Date().toISOString(),
-        },
-        author,
-        secret,
-      );
-      transaction.set(reference, { file });
-      return;
-    } catch {
-      // Bounded storage; promote the oldest outcome rather than reordering.
-      checkpoint = events.shift()!.frame;
-    }
-  }
+    )
+  )(next);
 }

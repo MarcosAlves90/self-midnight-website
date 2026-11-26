@@ -18,13 +18,14 @@ Limites: Firebase autenticado, somente conta administradora titular, máximo de
 ou fichas não encontradas na conta são recusados, não filtrados silenciosamente.
 Os arquivos são assinados, não criptografados: guarde-os de forma privada.
 
-A captura prospectiva atual cobre apenas as mutações persistidas pela rota
-`POST /api/encounters/:id/events` feitas pelo titular. As rotas especializadas
-de combate, operações locais e estado anterior à captura não constituem um
-histórico de eventos. Quando a sequência não termina na revisão atual, o
-checkpoint exportado é apenas a revisão salva atual. Se a captura voltar após
-uma lacuna, a nova sequência começa no checkpoint imediatamente anterior.
-As lacunas nunca são preenchidas por eventos inventados.
+A captura prospectiva cobre as mutações transacionais da API Firebase feitas
+pelo titular, incluindo eventos gerais, ações especializadas de combate,
+recuperação, complicações e concessão de Hero Points. O modo local e o estado
+anterior à captura não possuem histórico autenticado de eventos. Quando a
+sequência não termina na revisão atual, o checkpoint exportado é apenas a
+revisão salva atual. Se a captura voltar após uma lacuna, a nova sequência
+começa no checkpoint imediatamente anterior. As lacunas nunca são
+preenchidas por eventos inventados.
 
 Configure `ENCOUNTER_ARCHIVE_SECRET` no servidor com pelo menos 32 bytes de
 segredo aleatório estável e sem prefixo público. A troca da chave invalida

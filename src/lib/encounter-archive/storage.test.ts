@@ -3,6 +3,7 @@ import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { openEncounterArchive } from "./archive";
 import {
   captureEncounterArchiveOutcome,
+  prepareEncounterArchiveCapture,
   exportCurrentEncounterArchive,
 } from "./storage";
 
@@ -11,12 +12,16 @@ const secret = "a 32-byte minimum test key for the suite";
 
 function fakeStore() {
   let record: unknown;
+  let wrote = false;
   const reference = {
     get: async () => ({ data: () => record }),
   };
   const database = { collection: () => ({ doc: () => reference }) };
   const transaction = {
-    get: () => reference.get(),
+    get: () => {
+      if (wrote) throw new Error("Firestore reads must precede writes");
+      return reference.get();
+    },
     set: (_reference: unknown, data: unknown) => {
       record = data;
     },
@@ -25,6 +30,9 @@ function fakeStore() {
     db: database as unknown as Parameters<
       typeof exportCurrentEncounterArchive
     >[0],
+    markAnotherWrite: () => {
+      wrote = true;
+    },
     tx: transaction as unknown as Parameters<
       typeof captureEncounterArchiveOutcome
     >[1],
@@ -110,5 +118,26 @@ describe("encounter archive retention", () => {
     expect(
       restarted.archive.events.map((event) => event.frame.revision),
     ).toEqual([5]);
+  });
+  it("preloads history before an action applies its other transaction writes", async () => {
+    vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", secret);
+    const { db, tx, markAnotherWrite } = fakeStore();
+    const record = await prepareEncounterArchiveCapture(
+      db,
+      tx,
+      frame(1),
+      owner,
+      "damage",
+    );
+    markAnotherWrite();
+    record(frame(2));
+    const result = openEncounterArchive(
+      await exportCurrentEncounterArchive(db, frame(2), owner, secret),
+      owner,
+      secret,
+    );
+    expect(result.archive.events).toMatchObject([
+      { action: "damage", frame: { revision: 2 } },
+    ]);
   });
 });
