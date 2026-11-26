@@ -208,7 +208,17 @@ export interface GmSkillAdjudication {
   gmDecision: string;
 }
 
+export interface ConstructDamageMilestone {
+  participantId: string;
+  kind: "damage" | "repair" | "regeneration";
+  historicalDamage: number;
+  conditions: readonly string[];
+  toughnessPenalty: number;
+}
+
 export interface SessionState {
+  /** Latest server-derived damage/repair transitions for Constructs. */
+  constructDamageHistory?: readonly ConstructDamageMilestone[];
   participants: Readonly<Record<string, ParticipantSessionState>>;
   /** Equipment lifecycle is keyed by participant because asset ids are ficha-local. */
   equipmentLifecycle?: Readonly<Record<string, EquipmentLifecycleState>>;

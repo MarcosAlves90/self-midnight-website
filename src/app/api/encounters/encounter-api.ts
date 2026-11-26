@@ -46,6 +46,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "advance-turn",
   "set-regeneration-source",
   "repair-construct",
+  "set-construct-authority",
+  "issue-construct-order",
   "recover-hero-point",
   "seize-initiative",
   "stand-up",
@@ -618,6 +620,41 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "set-construct-authority") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "ownerParticipantId"],
+      "campos inválidos da autoridade do Construct",
+    );
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "Construct"),
+      ownerParticipantId:
+        event.ownerParticipantId === null
+          ? null
+          : requiredString(
+              event.ownerParticipantId,
+              "participante controlador",
+            ),
+    };
+  }
+  if (eventType === "issue-construct-order") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "text"],
+      "campos inválidos da ordem do Construct",
+    );
+    const text = requiredString(event.text, "ordem");
+    if (text.length > 280)
+      throw new Error("A ordem deve ter até 280 caracteres.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "Construct"),
+      text,
+    };
+  }
   if (eventType === "repair-construct") {
     const event = body.event;
     assertExactFields(
