@@ -6,6 +6,7 @@ import {
   createEncounterState,
 } from "@/modules/encounter-state";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import { EFFECTS } from "@/lib/powers/effects";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { CharacterData } from "@/lib/types/character";
@@ -69,6 +70,117 @@ function complicationCharacterData(userId: string): CharacterData {
 describe("local encounter Cloud persistence", () => {
   afterEach(() => {
     resetLocalEncounterRepositoryForTests();
+  });
+
+  it("binds elevated Cylinder to the encounter GM and consumes a single version", async () => {
+    const gmId = "cylinder-gm",
+      targetUser = "cylinder-target";
+    const source = complicationCharacterData(gmId);
+    source.powers = [
+      {
+        id: "n",
+        name: "N",
+        descriptors: ["energia"],
+        rank: 5,
+        effects: [EFFECTS.find((effect) => effect.id === "nulificar")!],
+        modifiers: [
+          {
+            id: "area",
+            modifierId: "area",
+            modifier: {
+              id: "area",
+              name: "Area",
+              type: "extra",
+              costPerRank: 1,
+              description: "",
+            },
+            options: { rank: 1, areaShape: "cylinder" },
+          },
+        ],
+      },
+    ];
+    const destination = complicationCharacterData(targetUser);
+    destination.powers = [
+      {
+        id: "p",
+        name: "P",
+        descriptors: ["energia"],
+        rank: 1,
+        modifiers: [],
+        effects: [EFFECTS.find((effect) => effect.id === "protecao")!],
+      },
+    ];
+    const actorSheet = await new LocalCharacterRepository(gmId).saveCharacter(
+      source,
+    );
+    const targetSheet = await new LocalCharacterRepository(
+      targetUser,
+    ).saveCharacter(destination);
+    const gm = new LocalEncounterRepository(gmId, true);
+    const created = await gm.createEncounter({
+      title: "Cylinder",
+      participants: [
+        { userId: gmId, characterId: actorSheet },
+        { userId: targetUser, characterId: targetSheet },
+      ],
+    });
+    const actorId = created.state.initiativeOrder.find(
+      (id) => created.state.participants[id].characterId === actorSheet,
+    )!;
+    const targetId = created.state.initiativeOrder.find(
+      (id) => created.state.participants[id].characterId === targetSheet,
+    )!;
+    await gm.applyEvent(created.id, {
+      type: "set-position",
+      participantId: actorId,
+      position: { x: 0, y: 0 },
+    });
+    await gm.applyEvent(created.id, {
+      type: "set-position",
+      participantId: targetId,
+      position: { x: 30, y: 0 },
+    });
+    let started = await gm.applyEvent(created.id, { type: "start-encounter" });
+    if (started.state.activeParticipantId !== actorId)
+      started = await gm.applyEvent(created.id, { type: "advance-turn" });
+    const input = {
+      powerId: "n",
+      effectId: "nulificar",
+      targets: [{ targetId, targetPowerId: "p", targetEffectId: "protecao" }],
+      geometry: {
+        shape: "cylinder" as const,
+        origin: { x: 0, y: 0 },
+        elevation: {
+          mode: "elevated-v1" as const,
+          expectedVersion: started.version,
+          actorZ: -3,
+          originZ: -3,
+          targets: [{ participantId: targetId, z: 27, solidBarrier: false }],
+        },
+      },
+    };
+    await expect(
+      new LocalEncounterRepository(gmId, false).executeNullifyArea(
+        created.id,
+        input,
+      ),
+    ).rejects.toThrow(/mestre/);
+    const results = await Promise.allSettled([
+      gm.executeNullifyArea(created.id, input),
+      gm.executeNullifyArea(created.id, input),
+    ]);
+    expect(
+      results.map((result) => result.status).sort(),
+      results
+        .map((r) => (r.status === "rejected" ? String(r.reason) : ""))
+        .join("; "),
+    ).toEqual(["fulfilled", "rejected"]);
+    const success = results.find((result) => result.status === "fulfilled");
+    expect(success?.value.summary.geometry).toMatchObject({
+      projection: "elevated-v1",
+      heightFeet: 30,
+    });
+    expect(success?.value.encounter.version).toBe(started.version + 1);
   });
 
   it("advances the encounter through the same server-owned Cloud schedule path", () => {

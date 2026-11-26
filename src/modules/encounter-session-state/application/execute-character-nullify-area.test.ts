@@ -1111,6 +1111,138 @@ describe("character Nullify Area", () => {
     ]);
   });
 
+  it("uses signed heights in an opted-in Cylinder and leaves unchanged planar targeting for the same XY", () => {
+    const { encounter: original, session } = positionedSetup();
+    const encounter = applyEncounterEvent(
+      applyEncounterEvent(original, {
+        type: "set-position",
+        participantId: "target-a",
+        position: { x: 30, y: 0 },
+      }).state,
+      {
+        type: "set-position",
+        participantId: "target-b",
+        position: { x: 30, y: 0 },
+      },
+    ).state;
+    const request = {
+      actorId: "actor",
+      effectId: "nulificar",
+      powerId: "cylinder-nullify",
+      targets: targetInputs(),
+      actorCharacter: character("actor", [
+        areaPower(
+          "cylinder-nullify",
+          ["energia"],
+          [
+            {
+              id: "cylinder",
+              modifierId: "area",
+              modifier: areaModifier,
+              options: { rank: 1, areaShape: "cylinder" },
+            },
+          ],
+        ),
+      ]),
+      targetCharacters: targetCharacters(),
+    };
+    const origin = { x: 0, y: 0 };
+    const targets = [
+      { participantId: "target-a", z: 20, solidBarrier: false },
+      { participantId: "target-b", z: 21, solidBarrier: false },
+    ];
+    const elevation = {
+      mode: "elevated-v1" as const,
+      expectedVersion: 2,
+      actorZ: -10,
+      originZ: -10,
+      targets,
+    };
+    const result = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        ...request,
+        geometry: { shape: "cylinder", origin, elevation },
+      },
+      vi.fn(() => 20),
+    );
+    expect(result.summary.geometry).toMatchObject({
+      shape: "cylinder",
+      projection: "elevated-v1",
+      radiusFeet: 30,
+      heightFeet: 30,
+      elevation,
+    });
+    expect(result.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "not-selected",
+    ]);
+    const old = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        ...request,
+        geometry: { shape: "cylinder", origin },
+      },
+      vi.fn(() => 20),
+    );
+    expect(old.summary.geometry).toMatchObject({ projection: "planar" });
+    expect(old.summary.geometry).not.toHaveProperty("elevation");
+    expect(old.summary.targets.map((target) => target.outcome)).toEqual([
+      "nullified",
+      "nullified",
+    ]);
+
+    const manual = executeCharacterNullifyArea(
+      encounter,
+      session,
+      {
+        ...request,
+        geometry: {
+          shape: "cylinder",
+          origin,
+          elevation: {
+            ...elevation,
+            targets: [
+              { ...targets[0]!, solidBarrier: true },
+              { ...targets[1]!, z: 20 },
+            ],
+          },
+        },
+      },
+      vi.fn(() => 20),
+    );
+    expect(manual.summary.targets.map((target) => target.outcome)).toEqual([
+      "not-selected",
+      "nullified",
+    ]);
+
+    const roller = vi.fn(() => 20);
+    for (const invalid of [
+      { ...elevation, actorZ: 116 },
+      { ...elevation, targets: targets.slice(0, 1) },
+      { ...elevation, targets: [targets[0]!, { ...targets[1]!, z: 0.25 }] },
+      { ...elevation, targets: [targets[0]!, targets[0]!] },
+      {
+        ...elevation,
+        targets: [targets[0]!, { ...targets[1]!, participantId: "foreign" }],
+      },
+    ])
+      expect(() =>
+        executeCharacterNullifyArea(
+          encounter,
+          session,
+          {
+            ...request,
+            geometry: { shape: "cylinder", origin, elevation: invalid },
+          },
+          roller,
+        ),
+      ).toThrow();
+    expect(roller).not.toHaveBeenCalled();
+  });
+
   it("persists one Cloud re-evaluation per activation target", () => {
     const { encounter: positionedEncounter, session } = positionedSetup();
     let encounter = applyEncounterEvent(positionedEncounter, {
