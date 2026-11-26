@@ -1,3 +1,4 @@
+import type { ComplicationProposalCommand } from "@/modules/encounter-session-state/application/complication-proposals";
 import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import {
@@ -47,6 +48,7 @@ import {
   type ExecuteEncounterWeakenInput,
 } from "./encounter-repo";
 import { LocalEncounterRepository } from "./local-encounter-repo";
+
 
 export class LazyEncounterRepository implements EncounterRepository {
   private repositoryPromise: Promise<EncounterRepository> | null = null;
@@ -140,6 +142,14 @@ export class LazyEncounterRepository implements EncounterRepository {
       encounterId,
       input,
     );
+  }
+
+  async listComplicationProposals(encounterId: string) {
+    return (await this.getRepository()).listComplicationProposals(encounterId);
+  }
+
+  async applyComplicationProposal(encounterId: string, input: ComplicationProposalCommand) {
+    return (await this.getRepository()).applyComplicationProposal(encounterId, input);
   }
 
   async listComplicationOptions(

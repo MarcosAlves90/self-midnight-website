@@ -1,4 +1,5 @@
 import { findContextualSkillUse } from "@/modules/skill-resolution/domain/contextual-skill-uses";
+import { parseVehicleCollisionCommand } from "@/modules/encounter-state/domain/vehicle-collision-types";
 import type {
   EncounterEventCommand,
   EncounterEvent,
@@ -30,6 +31,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-position",
   "set-vehicle-position",
   "move-vehicle",
+  "resolve-vehicle-collision",
   "deploy-alternate-vehicle",
   "vehicle-maneuver",
   "resolve-vehicle-pursuit",
@@ -607,6 +609,9 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       assetId: requiredString(event.assetId, "equipamento"),
     };
   }
+
+  if (eventType === "resolve-vehicle-collision")
+    return parseVehicleCollisionCommand(body.event);
 
   if (eventType === "add-participant") {
     const event = body.event;
