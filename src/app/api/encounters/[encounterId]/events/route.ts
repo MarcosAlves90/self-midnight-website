@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
   applyEncounterEvent,
@@ -376,6 +377,14 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      await captureEncounterArchiveOutcome(
+        db,
+        transaction,
+        current,
+        nextDocument,
+        user.uid,
+        event.type,
+      );
       transaction.update(reference, {
         state: nextState,
         ...sessionUpdate,

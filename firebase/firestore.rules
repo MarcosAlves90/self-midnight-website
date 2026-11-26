@@ -106,10 +106,14 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // Private detached history is owned by the authenticated server routes only.
+    // Admin SDK bypasses these client rules.
+
     // Admin fallback preserves reads, but explicit user/campaign rules own their writes.
     match /{collectionName}/{document=**} {
-      allow read: if isAdmin();
+      allow read: if isAdmin() && collectionName != "encounterArchives";
       allow write: if isAdmin()
+        && collectionName != "encounterArchives"
         && collectionName != "users"
         && collectionName != "campaigns";
     }
