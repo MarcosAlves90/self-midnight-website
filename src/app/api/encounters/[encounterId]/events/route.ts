@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
@@ -22,6 +23,7 @@ import {
   type ExecuteStandUpResult,
 } from "@/modules/encounter-session-state";
 import { applySessionEvent } from "@/modules/session-state";
+import { executeExtraEffortAfflictionResistance } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
 import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
 import type {
   AfflictionRecoverySaveRequest,
@@ -145,6 +147,7 @@ export async function POST(
             Math.floor(Math.random() * 20) + 1,
           ] as const)
         : undefined;
+    let extraEffortResistanceRoll: number | undefined;
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
@@ -189,7 +192,8 @@ export async function POST(
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
-          event.type === "drop-prone"
+          event.type === "drop-prone" ||
+          event.type === "extra-effort-affliction-resistance"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
                 current.state,
@@ -208,6 +212,74 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "extra-effort-affliction-resistance") {
+        if (
+          current.version !== event.expectedVersion ||
+          current.session === undefined
+        ) {
+          throw new EncounterHttpError(
+            409,
+            "O encontro mudou ou não tem estado de combate. Recarregue e tente novamente.",
+          );
+        }
+        const participant = current.state.participants[event.participantId];
+        if (!participant?.characterId) {
+          throw new EncounterHttpError(
+            409,
+            "O participante não tem uma ficha vinculada.",
+          );
+        }
+        const sheet = await transaction.get(
+          db
+            .collection("users")
+            .doc(user.uid)
+            .collection("characters")
+            .doc(participant.characterId),
+        );
+        if (!sheet.exists) {
+          throw new EncounterHttpError(
+            409,
+            "A ficha vinculada não foi encontrada.",
+          );
+        }
+        let result;
+        try {
+          result = executeExtraEffortAfflictionResistance(
+            current.state,
+            current.session,
+            event,
+            mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}),
+            () =>
+              (extraEffortResistanceRoll ??=
+                Math.floor(Math.random() * 20) + 1),
+          );
+        } catch (error) {
+          throw new EncounterHttpError(
+            409,
+            error instanceof Error
+              ? error.message
+              : "Não foi possível resolver a Resistência.",
+          );
+        }
+        const patch = {
+          state: result.encounter,
+          session: result.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const updated = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(
+          db,
+          transaction,
+          current,
+          updated,
+          user.uid,
+          event.type,
+        );
+        transaction.update(reference, patch);
+        return { document: updated, cloudAreaResolutions: [] };
       }
 
       const heroPointRecovery =

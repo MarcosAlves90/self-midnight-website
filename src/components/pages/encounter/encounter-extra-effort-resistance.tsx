@@ -1,0 +1,124 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  getEncounterParticipantUserId,
+  type EncounterEventCommand,
+} from "@/modules/encounter-state";
+import { getExtraEffortAfflictionResistanceOptions } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+
+export function EncounterExtraEffortResistance({
+  encounter,
+  currentUserId,
+  isApplying,
+  onApplyEvent,
+}: {
+  encounter: EncounterDocument;
+  currentUserId: string;
+  isApplying?: boolean;
+  onApplyEvent: (
+    event: EncounterEventCommand,
+  ) => Promise<EncounterDocument | undefined>;
+}) {
+  const [selected, select] = useState("");
+  const [confirmed, setConfirmed] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const active = encounter.state.activeParticipantId;
+  const participant = active ? encounter.state.participants[active] : undefined;
+  if (
+    !active ||
+    !participant ||
+    encounter.status !== "active" ||
+    getEncounterParticipantUserId(participant) !== currentUserId
+  )
+    return null;
+
+  const options = getExtraEffortAfflictionResistanceOptions(
+    encounter.state,
+    encounter.session,
+    active,
+  );
+  const candidate = options.find(({ id }) => id === selected) ?? options[0];
+  if (!candidate && !feedback) return null;
+  const fingerprint = candidate
+    ? JSON.stringify([encounter.version, candidate.id])
+    : undefined;
+  const confirm = fingerprint !== undefined && fingerprint === confirmed;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!confirm || submitted || isApplying || !active || !candidate) return;
+    setSubmitted(true);
+    try {
+      const updated = await onApplyEvent({
+        type: "extra-effort-affliction-resistance",
+        participantId: active,
+        scheduleId: candidate.id,
+        expectedVersion: encounter.version,
+      });
+      if (!updated) return;
+      const remains = updated.state.afflictionRecoverySchedule?.pending.some(
+        ({ id }) => id === candidate.id,
+      );
+      setFeedback(remains ? "A Aflição continua." : "Você resistiu à Aflição.");
+      setConfirmed("");
+    } catch (error) {
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível usar a Resistência.",
+      );
+    } finally {
+      setSubmitted(false);
+    }
+  }
+
+  return (
+    <section
+      aria-label="Resistência por Esforço Extra"
+      className="space-y-2 rounded-md border p-3"
+    >
+      {feedback && <p role="status">{feedback}</p>}
+      {candidate && (
+        <form onSubmit={submit} className="space-y-2">
+          <label className="block">
+            Aflição para Resistência por Esforço Extra
+            <select
+              className="ml-2 rounded border p-1"
+              value={candidate.id}
+              onChange={(event) => {
+                select(event.target.value);
+                setConfirmed("");
+              }}
+              disabled={submitted || isApplying}
+            >
+              {options.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <input
+              type="checkbox"
+              className="mr-2"
+              checked={confirm}
+              onChange={(event) =>
+                setConfirmed(event.target.checked ? (fingerprint ?? "") : "")
+              }
+              disabled={submitted || isApplying}
+            />
+            Confirmo a resistência adicional e a fadiga no próximo turno.
+          </label>
+          <Button type="submit" disabled={!confirm || submitted || isApplying}>
+            Resistir com Esforço Extra
+          </Button>
+        </form>
+      )}
+    </section>
+  );
+}

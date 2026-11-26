@@ -70,6 +70,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { EncounterTurnSidebar } from "./encounter-console";
+import { EncounterExtraEffortResistance } from "./encounter-extra-effort-resistance";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
@@ -1095,6 +1096,13 @@ export function EncounterLiveConsole({
               encounter={encounter}
               currentUserId={currentUserId}
               isAdministrator={isAdministrator}
+              isApplying={isApplying}
+              onApplyEvent={onApplyEventWithResult}
+            />
+            <EncounterExtraEffortResistance
+              key={`resistance:${encounter.id}:${encounter.state.round}:${activeParticipantId}`}
+              encounter={encounter}
+              currentUserId={currentUserId}
               isApplying={isApplying}
               onApplyEvent={onApplyEventWithResult}
             />
