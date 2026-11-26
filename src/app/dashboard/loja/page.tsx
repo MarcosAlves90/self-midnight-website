@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CampaignShopCatalog } from "@/components/pages/shop/campaign-shop-catalog";
 import { buildSocialMetadata } from "@/lib/metadata/og";
 
 const title = "Loja";
@@ -20,6 +21,7 @@ export default function LojaPage() {
           Explore diferentes estabelecimentos para equipamentos e serviços.
         </p>
       </div>
+      <CampaignShopCatalog />
     </div>
   );
 }

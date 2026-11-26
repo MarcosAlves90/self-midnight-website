@@ -393,3 +393,86 @@ describe("validateCharacterBuild", () => {
     );
   });
 });
+
+describe("Skill Mastery choices (Deluxe Handbook pp. 131, 140)", () => {
+  const mastery = {
+    id: "maestria-record",
+    advantageId: "maestria_em_pericia",
+    ranks: 2,
+  };
+  const skills = [
+    { id: "investigation", value: 2 },
+    { id: "persuasion", value: 3 },
+    { id: "template", value: 0, isTemplate: true },
+  ];
+
+  it("charges one PP per distinct choice without imposing a new training requirement", () => {
+    const result = validateCharacterBuild({
+      ...baseInput,
+      skills: [...skills, { id: "untrained", value: 0 }],
+      advantages: [
+        { ...mastery, masteredSkillIds: ["investigation", "untrained"] },
+      ],
+    });
+    expect(result.budget.spentByCategory.advantages).toBe(2);
+    expect(
+      result.violations.filter(({ code }) =>
+        code.startsWith("advantage.skill-mastery"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reports missing or stale legacy selections without rewriting a restored sheet", () => {
+    const reopened = JSON.parse(
+      JSON.stringify({
+        ...baseInput,
+        skills,
+        advantages: [
+          { ...mastery, masteredSkillIds: ["missing-from-sheet", null] },
+        ],
+      }),
+    ) as CharacterBudgetInput;
+    const before = structuredClone(reopened);
+    const result = validateCharacterBuild(reopened);
+    expect(result.budget.spentByCategory.advantages).toBe(2);
+    expect(result.violations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "advantage.skill-mastery-selection-unknown",
+          path: "advantages[0].masteredSkillIds[0]",
+          severity: "not-evaluable",
+        }),
+        expect.objectContaining({
+          code: "advantage.skill-mastery-selection-missing",
+          severity: "not-evaluable",
+          actual: 1,
+          limit: 2,
+        }),
+      ]),
+    );
+    expect(reopened).toEqual(before);
+  });
+
+  it("reports duplicate and excess purchases separately and rejects templates as candidates for evaluation", () => {
+    const result = validateCharacterBuild({
+      ...baseInput,
+      skills,
+      advantages: [
+        {
+          ...mastery,
+          masteredSkillIds: ["investigation", "investigation", "persuasion"],
+        },
+      ],
+    });
+    expect(result.violations.map(({ code }) => code)).toEqual([
+      "advantage.skill-mastery-excess",
+      "advantage.skill-mastery-duplicate",
+    ]);
+    const template = validateCharacterBuild({
+      ...baseInput,
+      skills,
+      advantages: [{ ...mastery, ranks: 1, masteredSkillIds: ["template"] }],
+    });
+    expect(template.violations[0].severity).toBe("not-evaluable");
+  });
+});

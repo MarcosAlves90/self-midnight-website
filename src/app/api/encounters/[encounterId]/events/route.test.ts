@@ -173,6 +173,110 @@ describe("maintained Protection event", () => {
 });
 
 describe("encounter event Cloud advancement", () => {
+  it("validates Drop Prone and persists it through reopening until the owner stands", async () => {
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    const setup = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+        position: { x: 2, y: 3 },
+      },
+    }).state;
+    const state = startEncounterStateWithInitiative(setup, () => 10).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+    const initial = {
+      adminId: "admin-1",
+      title: "Postura",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    adminFirestore.setStoredDocument(initial);
+    const drop = { type: "drop-prone", participantId };
+    const post = (event: Record<string, unknown>, authenticated = true) =>
+      POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(authenticated ? { Authorization: "Bearer token" } : {}),
+          },
+          body: JSON.stringify({ event }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+
+    expect((await post(drop, false)).status).toBe(401);
+    expect((await post({ ...drop, duration: "permanent" })).status).toBe(400);
+    adminFirestore.setIdentity({ uid: "another-admin", admin: true });
+    expect((await post(drop)).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    adminFirestore.setIdentity({ uid: "owner-1", admin: false });
+    expect((await post(drop)).status).toBe(200);
+    const written = adminFirestore.transactionUpdate.mock
+      .calls[0]?.[1] as Record<string, unknown>;
+    expect(written).toMatchObject({
+      version: 2,
+      state: {
+        actionsByParticipant: state.actionsByParticipant,
+        initiativeOrder: [participantId],
+      },
+      session: {
+        participants: {
+          [participantId]: {
+            conditions: [
+              {
+                conditionId: "prone",
+                duration: { kind: "until-recovery" },
+                source: "drop-prone",
+              },
+            ],
+          },
+        },
+      },
+    });
+    adminFirestore.setStoredDocument({ ...initial, ...written });
+    expect(
+      mapStoredEncounter("encounter-1", { ...initial, ...written }).session
+        ?.participants[participantId].conditions,
+    ).toMatchObject([{ conditionId: "prone" }]);
+    expect((await post(drop)).status).toBe(409);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+    expect((await post({ type: "advance-turn" })).status).toBe(200);
+    adminFirestore.setIdentity({ uid: "owner-1", admin: false });
+    const nextRound = adminFirestore.transactionUpdate.mock
+      .calls[1]?.[1] as Record<string, unknown>;
+    adminFirestore.setStoredDocument({ ...initial, ...nextRound });
+    expect(
+      mapStoredEncounter("encounter-1", { ...initial, ...nextRound }).session
+        ?.participants[participantId].conditions,
+    ).toMatchObject([{ conditionId: "prone" }]);
+    expect(
+      (await post({ type: "stand-up", participantId, method: "move" })).status,
+    ).toBe(200);
+    expect(adminFirestore.transactionUpdate.mock.calls[2]?.[1]).toMatchObject({
+      state: { actionsByParticipant: { [participantId]: { move: 0 } } },
+      session: { participants: { [participantId]: { conditions: [] } } },
+    });
+  });
+
   it("persists one Acrobatics stand-up roll and both encounter states atomically", async () => {
     const participantId = createCharacterEncounterParticipantId(
       "owner-1",

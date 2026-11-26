@@ -15,6 +15,8 @@ import {
   executeAlternateVehicleDeployment,
   executeSeizeInitiative,
   executeStandUp,
+  executeDropProne,
+  type ExecuteStandUpResult,
 } from "@/modules/encounter-session-state";
 import { applySessionEvent } from "@/modules/session-state";
 import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
@@ -156,7 +158,8 @@ export async function POST(
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
-          event.type === "manage-protection"
+          event.type === "manage-protection" ||
+          event.type === "drop-prone"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
                 current.state,
@@ -263,8 +266,8 @@ export async function POST(
             })()
           : null;
 
-      const standUpExecution =
-        event.type === "stand-up"
+      const postureExecution: ExecuteStandUpResult | null =
+        event.type === "stand-up" || event.type === "drop-prone"
           ? (() => {
               if (current.session === undefined) {
                 throw new EncounterHttpError(
@@ -273,6 +276,13 @@ export async function POST(
                 );
               }
               try {
+                if (event.type === "drop-prone") {
+                  return executeDropProne(
+                    current.state,
+                    current.session,
+                    event.participantId,
+                  );
+                }
                 return executeStandUp(
                   current.state,
                   current.session,
@@ -330,7 +340,7 @@ export async function POST(
         vehicleDeployment === null &&
         heroPointRecovery === null &&
         seizeInitiativeExecution === null &&
-        standUpExecution === null
+        postureExecution === null
           ? event.type === "vehicle-maneuver"
             ? { ...event, d20: vehicleManeuverRoll }
             : event.type === "resolve-vehicle-pursuit" &&
@@ -352,8 +362,8 @@ export async function POST(
             ? heroPointRecovery.session
             : seizeInitiativeExecution !== null
               ? seizeInitiativeExecution.session
-              : standUpExecution !== null
-                ? standUpExecution.session
+              : postureExecution !== null
+                ? postureExecution.session
                 : effectiveSessionEvent !== null
                   ? applySessionEvent(current.session!, effectiveSessionEvent)
                       .state
@@ -380,8 +390,8 @@ export async function POST(
           ? vehicleDeployment.encounter
           : seizeInitiativeExecution !== null
             ? seizeInitiativeExecution.encounter
-            : standUpExecution !== null
-              ? standUpExecution.encounter
+            : postureExecution !== null
+              ? postureExecution.encounter
               : heroPointRecovery !== null || effectiveSessionEvent !== null
                 ? current.state
                 : (advanced?.encounter ??
@@ -398,8 +408,8 @@ export async function POST(
             ? {}
             : { session: advanced.session };
       const failedStandUpCheck =
-        standUpExecution?.check?.outcome === "failure"
-          ? standUpExecution.check
+        postureExecution?.check?.outcome === "failure"
+          ? postureExecution.check
           : undefined;
       if (failedStandUpCheck !== undefined) {
         return {
@@ -424,9 +434,9 @@ export async function POST(
       return {
         document: nextDocument,
         cloudAreaResolutions: advanced?.cloudAreaResolutions ?? [],
-        ...(standUpExecution?.check === undefined
+        ...(postureExecution?.check === undefined
           ? {}
-          : { standUpCheck: standUpExecution.check }),
+          : { standUpCheck: postureExecution.check }),
       };
     });
 

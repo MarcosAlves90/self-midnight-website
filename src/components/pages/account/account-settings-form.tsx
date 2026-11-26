@@ -43,6 +43,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { authSuccess, authError, authInfo } from "@/lib/toast";
 import { useAvatarUpload } from "@/hooks/use-avatar-upload";
 import { calculatePasswordStrength } from "@/lib/password-utils";
+import {
+  canChangeAccountPassword,
+  changeAccountPassword,
+} from "@/lib/account-password";
+import { isLocalMode } from "@/lib/runtime-mode";
 
 export default function AccountSettingsForm() {
   const { user, refreshUser } = useAuth();
@@ -62,6 +67,11 @@ export default function AccountSettingsForm() {
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [passwordPending, setPasswordPending] = React.useState(false);
+  const [passwordFailure, setPasswordFailure] = React.useState("");
+  const [passwordSuccess, setPasswordSuccess] = React.useState("");
+  const passwordRequestPending = React.useRef(false);
+  const allowPasswordChange = !isLocalMode && canChangeAccountPassword(user);
 
   // Deleção de conta
   const [deleteOpen, setDeleteOpen] = React.useState(false);
@@ -176,25 +186,46 @@ export default function AccountSettingsForm() {
   }
 
   async function updatePassword() {
+    if (passwordRequestPending.current || !allowPasswordChange || !user) return;
+
+    setPasswordSuccess("");
     if (!currentPassword) {
-      authError("Por favor, informe sua senha atual.");
+      setPasswordFailure("Por favor, informe sua senha atual.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      authError("As senhas não coincidem.");
+      setPasswordFailure("As senhas não coincidem.");
       return;
     }
     if (passwordAnalysis.score < 3) {
-      authError("A senha deve ser pelo menos 'Média' para sua segurança.");
+      setPasswordFailure(
+        "A senha deve ser pelo menos 'Média' para sua segurança.",
+      );
       return;
     }
-    // mock update
-    scheduleMockAction(() => {
+
+    passwordRequestPending.current = true;
+    setPasswordFailure("");
+    setPasswordPending(true);
+    setCurrentPassword("");
+    try {
+      const result = await changeAccountPassword(
+        () => getClientAuth().currentUser,
+        user.uid,
+        currentPassword,
+        newPassword,
+      );
+      if (!result.ok) {
+        setPasswordFailure(result.message);
+        return;
+      }
       setNewPassword("");
       setConfirmPassword("");
-      setCurrentPassword("");
-      authSuccess("Senha atualizada com sucesso!");
-    });
+      setPasswordSuccess("Senha atualizada com sucesso!");
+    } finally {
+      passwordRequestPending.current = false;
+      setPasswordPending(false);
+    }
   }
 
   function copyEmail() {
@@ -464,108 +495,151 @@ export default function AccountSettingsForm() {
               Atualize sua senha e medidas de segurança
             </CardDescription>
           </CardHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              updatePassword();
-            }}
-            aria-label="Formulário de atualização de senha"
-          >
-            {/* Hidden/visually-hidden username field to aid password managers and accessibility */}
-            <input
-              id="account-username"
-              name="username"
-              type="text"
-              autoComplete="username"
-              value={email}
-              readOnly
-              aria-hidden="true"
-              className="sr-only"
-            />
+          {allowPasswordChange ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                updatePassword();
+              }}
+              aria-busy={passwordPending}
+              aria-describedby="account-password-status account-password-error"
+              aria-label="Formulário de atualização de senha"
+            >
+              {/* Hidden/visually-hidden username field to aid password managers and accessibility */}
+              <input
+                id="account-username"
+                name="username"
+                type="text"
+                autoComplete="username"
+                value={email}
+                readOnly
+                aria-hidden="true"
+                tabIndex={-1}
+                className="sr-only"
+              />
 
-            <CardContent className="space-y-4 pb-6">
-              <div className="grid gap-2">
-                <Label htmlFor="current-password">Senha Atual</Label>
-                <div className="relative">
-                  <Shield className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <FormInput
-                    id="current-password"
-                    type="password"
-                    className="pl-8 pr-10"
-                    autoComplete="current-password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                  />
-                </div>
-              </div>
+              <fieldset disabled={passwordPending} className="min-w-0">
+                <CardContent className="space-y-4 pb-6">
+                  <div className="grid gap-2">
+                    <Label htmlFor="current-password">Senha Atual</Label>
+                    <div className="relative">
+                      <Shield className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                      <FormInput
+                        id="current-password"
+                        type="password"
+                        className="pl-8 pr-10"
+                        autoComplete="current-password"
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="new-password">Nova Senha</Label>
-                  <PasswordInput
-                    id="new-password"
-                    autoComplete="new-password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                  />
-                </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="new-password">Nova Senha</Label>
+                      <PasswordInput
+                        id="new-password"
+                        autoComplete="new-password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                      />
+                    </div>
 
-                <div className="grid gap-2">
-                  <Label htmlFor="confirm-password">Confirmar Nova Senha</Label>
-                  <PasswordInput
-                    id="confirm-password"
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                  />
-                </div>
-              </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="confirm-password">
+                        Confirmar Nova Senha
+                      </Label>
+                      <PasswordInput
+                        id="confirm-password"
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid gap-2">
-                <div className="flex justify-between items-end">
-                  <Label className="text-xs text-muted-foreground">
-                    Força da Senha
-                  </Label>
-                  <span
-                    className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${passwordAnalysis.color.replace("bg-", "text-")} bg-muted`}
-                  >
-                    {passwordAnalysis.label}
-                  </span>
-                </div>
-                <div className="h-1.5 bg-muted rounded-full overflow-hidden flex gap-0.5">
-                  {[...Array(5)].map((_, i) => (
-                    <div
-                      key={i}
-                      className={`h-full flex-1 transition-all duration-500 ${
-                        i < passwordAnalysis.score
-                          ? passwordAnalysis.color
-                          : "bg-border/30"
-                      }`}
-                    />
-                  ))}
-                </div>
-                {newPassword && passwordAnalysis.feedback.length > 0 && (
-                  <ul className="space-y-1 mt-1">
-                    {passwordAnalysis.feedback.map((f, i) => (
-                      <li
-                        key={i}
-                        className="text-[10px] text-muted-foreground flex items-center gap-1"
+                  <div className="grid gap-2">
+                    <div className="flex justify-between items-end">
+                      <Label className="text-xs text-muted-foreground">
+                        Força da Senha
+                      </Label>
+                      <span
+                        className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${passwordAnalysis.color.replace("bg-", "text-")} bg-muted`}
                       >
-                        <div className="w-1 h-1 rounded-full bg-primary/50" />
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </CardContent>
+                        {passwordAnalysis.label}
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-muted rounded-full overflow-hidden flex gap-0.5">
+                      {[...Array(5)].map((_, i) => (
+                        <div
+                          key={i}
+                          className={`h-full flex-1 transition-all duration-500 ${
+                            i < passwordAnalysis.score
+                              ? passwordAnalysis.color
+                              : "bg-border/30"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    {newPassword && passwordAnalysis.feedback.length > 0 && (
+                      <ul className="space-y-1 mt-1">
+                        {passwordAnalysis.feedback.map((f, i) => (
+                          <li
+                            key={i}
+                            className="text-[10px] text-muted-foreground flex items-center gap-1"
+                          >
+                            <div className="w-1 h-1 rounded-full bg-primary/50" />
+                            {f}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </CardContent>
 
-            <CardFooter className="border-t px-6 pt-4">
-              <Button type="submit" className="w-full md:w-auto">
-                Atualizar Senha
-              </Button>
-            </CardFooter>
-          </form>
+                <CardFooter className="border-t px-6 pt-4">
+                  <Button
+                    type="submit"
+                    disabled={passwordPending}
+                    className="w-full md:w-auto"
+                  >
+                    {passwordPending
+                      ? "Atualizando senha..."
+                      : "Atualizar Senha"}
+                  </Button>
+                </CardFooter>
+              </fieldset>
+            </form>
+          ) : (
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                {isLocalMode
+                  ? "A alteração de senha não está disponível no modo local."
+                  : !user
+                    ? "Entre novamente para alterar sua senha."
+                    : "A alteração de senha está disponível apenas para contas com login por e-mail e senha. Se você usa outro provedor, gerencie a senha por lá."}
+              </p>
+            </CardContent>
+          )}
+          {allowPasswordChange && (
+            <div className="px-6 text-sm">
+              <p
+                id="account-password-status"
+                role="status"
+                className="mb-4 empty:mb-0"
+              >
+                {passwordPending ? "Atualizando senha..." : passwordSuccess}
+              </p>
+              <p
+                id="account-password-error"
+                role="alert"
+                className="mb-4 text-destructive empty:mb-0"
+              >
+                {passwordFailure}
+              </p>
+            </div>
+          )}
         </Card>
 
         <Card className="border-0 shadow-none">
