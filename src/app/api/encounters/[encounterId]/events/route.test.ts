@@ -1470,7 +1470,7 @@ describe("affliction resistance by Extra Effort", () => {
   });
 
   it("shares the once-per-turn ledger with the existing Extra Action in either order", async () => {
-    const fixture = resistanceFixture();
+    const fixture = resistanceFixture(false, false);
     const action = { type: "use-extra-effort-action", participantId: "target", round: fixture.state.round };
     const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
     try {

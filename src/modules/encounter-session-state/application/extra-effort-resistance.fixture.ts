@@ -17,7 +17,7 @@ export const resistanceCommand = {
   expectedVersion: 3,
 } as const;
 
-export function resistanceFixture(absentWill = false): EncounterDocument {
+export function resistanceFixture(absentWill = false, dazed = true): EncounterDocument {
   const power: Power = {
     id: "pressure",
     name: "Pressão",
@@ -39,7 +39,7 @@ export function resistanceFixture(absentWill = false): EncounterDocument {
     effectOptions: {
       aflicao: {
         aflicaoResistencia: "vontade",
-        aflicaoGrau1: "tonto",
+        aflicaoGrau1: dazed ? "tonto" : "vulneravel",
         aflicaoGrau2: "atordoado",
         aflicaoGrau3: "incapacitado",
       },
@@ -87,9 +87,9 @@ export function resistanceFixture(absentWill = false): EncounterDocument {
     condition: {
       id: "affliction-stage",
       participantId: "target",
-      conditionId: "tonto",
+      conditionId: dazed ? "tonto" : "vulneravel",
       stage: 1,
-      label: "Tonto",
+      label: dazed ? "Tonto" : "Vulnerável",
       components: ["condition"],
       source: "power:pressure:effect:aflicao",
     },
