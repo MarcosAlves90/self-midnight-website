@@ -12,6 +12,12 @@ import {
   type CharacterSkillMasteryCheckOutcome,
   type CharacterSkillCheckOutcome,
 } from "@/modules/skill-resolution";
+import {
+  buildContextualSkillTarget,
+  describeContextualSkillResult,
+  findContextualSkillUse,
+  listContextualSkillUses,
+} from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import { checkedAdd, PrecisionOverflowError } from "@/lib/checked-arithmetic";
 import { rollDice } from "@/lib/dice-system";
 import {
@@ -199,6 +205,9 @@ export function SkillCheckDialog({
   initialUnderPressure = false,
 }: SkillCheckDialogProps) {
   const targetModeId = useId();
+  const contextualUseId = useId();
+  const [contextId, setContextId] = useState("");
+  const [withoutSupplies, setWithoutSupplies] = useState(false);
   const expertiseTaskContextId = useId();
   const expertiseGmApprovalId = useId();
   const opponentLabelId = useId();
@@ -227,6 +236,18 @@ export function SkillCheckDialog({
 
   if (!skill) return null;
 
+  const contexts = listContextualSkillUses(skill.id);
+  const selectedContext = findContextualSkillUse(skill.id, contextId);
+  const contextTarget =
+    selectedContext &&
+    buildContextualSkillTarget(skill.id, selectedContext.id, {
+      withoutSupplies,
+    });
+  function clearResult() {
+    setError(null);
+    setOutcome(undefined);
+  }
+
   const isExpertise =
     skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE";
   const isUntrainedExpertise =
@@ -245,7 +266,10 @@ export function SkillCheckDialog({
         skill: projectedSkill,
         attributes,
       });
-      const total = modifiers.reduce((acc, m) => checkedAdd(acc, m.value), 0);
+      const total = [...modifiers, ...(contextTarget?.modifiers ?? [])].reduce(
+        (acc, m) => checkedAdd(acc, m.value),
+        0,
+      );
       return [total, false] as const;
     } catch (e) {
       if (e instanceof PrecisionOverflowError) {
@@ -285,6 +309,15 @@ export function SkillCheckDialog({
       : buildSkillCheckPassiveTarget(opponentLabel, parsedOppositionModifier);
 
   const buildRequest = () => {
+    if (contextTarget) {
+      return {
+        skillId: skill.id,
+        skills: [skill],
+        attributes,
+        ...contextTarget,
+        targetMode: "difficulty" as const,
+      };
+    }
     let targetValue: number;
     let targetLabel: string;
     const activeTargetMode = isUntrainedExpertise ? "difficulty" : targetMode;
@@ -408,6 +441,8 @@ export function SkillCheckDialog({
       setOppositionModifier("0");
       setExpertiseTaskContext("");
       setExpertiseGmApproved(false);
+      setContextId("");
+      setWithoutSupplies(false);
     }
     onOpenChange(nextOpen);
   };
@@ -416,7 +451,7 @@ export function SkillCheckDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className={
-          isUntrainedExpertise
+          isUntrainedExpertise || contexts.length > 0
             ? "max-h-[90vh] max-w-md overflow-y-auto"
             : "max-w-md"
         }
@@ -513,7 +548,54 @@ export function SkillCheckDialog({
             </div>
           )}
 
-          <div className="grid gap-2" hidden={isUntrainedExpertise}>
+          {contexts.length > 0 && (
+            <div className="grid gap-2 rounded-md border border-border/60 p-3">
+              <Label htmlFor={contextualUseId}>Uso contextual</Label>
+              <select
+                id={contextualUseId}
+                className="border-input bg-transparent h-9 w-full rounded-md border px-3 text-sm"
+                value={selectedContext?.id ?? ""}
+                onChange={(event) => {
+                  setContextId(event.target.value);
+                  setWithoutSupplies(false);
+                  clearResult();
+                }}
+              >
+                <option value="">Teste genérico</option>
+                {contexts.map((context) => (
+                  <option key={context.id} value={context.id}>
+                    {context.label}
+                  </option>
+                ))}
+              </select>
+              {selectedContext && (
+                <p className="text-xs text-muted-foreground">
+                  CD {selectedContext.dc} · Handbook, p. {selectedContext.page}.{" "}
+                  {selectedContext.guidance}
+                </p>
+              )}
+              {selectedContext?.id === "diagnose" && (
+                <div className="grid gap-2 text-xs">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={withoutSupplies}
+                      onChange={(event) => {
+                        setWithoutSupplies(event.target.checked);
+                        clearResult();
+                      }}
+                    />
+                    Sem suprimentos médicos adequados (−5)
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div
+            className="grid gap-2"
+            hidden={isUntrainedExpertise || selectedContext !== undefined}
+          >
             <Label htmlFor={targetModeId}>Tipo de alvo</Label>
             <select
               id={targetModeId}
@@ -537,11 +619,15 @@ export function SkillCheckDialog({
 
           <div
             className={
-              isUntrainedExpertise || targetMode === "difficulty"
+              selectedContext === undefined &&
+              (isUntrainedExpertise || targetMode === "difficulty")
                 ? "grid gap-2"
                 : "hidden"
             }
-            hidden={!isUntrainedExpertise && targetMode !== "difficulty"}
+            hidden={
+              selectedContext !== undefined ||
+              (!isUntrainedExpertise && targetMode !== "difficulty")
+            }
           >
             <Label htmlFor="skill-check-difficulty">
               Classe de Dificuldade
@@ -574,9 +660,16 @@ export function SkillCheckDialog({
 
           <div
             className={
-              targetMode === "passive-opposition" ? "grid gap-2" : "hidden"
+              selectedContext === undefined &&
+              targetMode === "passive-opposition"
+                ? "grid gap-2"
+                : "hidden"
             }
-            hidden={isUntrainedExpertise || targetMode !== "passive-opposition"}
+            hidden={
+              selectedContext !== undefined ||
+              isUntrainedExpertise ||
+              targetMode !== "passive-opposition"
+            }
           >
             <Label htmlFor={opponentLabelId}>Oponente passivo (opcional)</Label>
             <Input
@@ -746,6 +839,19 @@ export function SkillCheckDialog({
               <p className="mt-3 text-xs text-muted-foreground">
                 {result.explanation}
               </p>
+              {selectedContext &&
+                result.status !== "automatic-failure" &&
+                result.degree !== undefined && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {describeContextualSkillResult(
+                      selectedContext.id,
+                      result.status,
+                      result.degree,
+                    )}{" "}
+                    O mestre pode registrar a decisão nas adjudicações de
+                    perícia do encontro.
+                  </p>
+                )}
             </div>
           )}
         </div>

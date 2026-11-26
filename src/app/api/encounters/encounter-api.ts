@@ -1,3 +1,4 @@
+import { findContextualSkillUse } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import type {
   EncounterEventCommand,
   EncounterEvent,
@@ -1110,10 +1111,21 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     ) {
       throw new Error("gmApproved deve ser um booleano");
     }
+    const context =
+      event.contextualUseId === undefined
+        ? undefined
+        : findContextualSkillUse(
+            skillId,
+            requiredString(event.contextualUseId, "uso contextual"),
+          );
+    if (event.contextualUseId !== undefined && context === undefined) {
+      throw new Error("uso contextual incompatível com a perícia");
+    }
     const allowedFields = new Set([
       "type",
       "participantId",
       "skillId",
+      "contextualUseId",
       "specialization",
       "taskContext",
       "gmApproved",
@@ -1130,6 +1142,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       type: "gm-adjudicate-skill-check",
       participantId,
       skillId,
+      ...(context === undefined ? {} : { contextualUseId: context.id }),
       taskContext,
       resultSummary,
       gmDecision,

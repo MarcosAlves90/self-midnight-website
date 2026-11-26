@@ -1,3 +1,4 @@
+import type { ContextualSkillUseId } from "../../skill-resolution/domain/contextual-skill-uses";
 import type {
   CheckKind,
   CheckModifier,
@@ -206,6 +207,7 @@ export interface GmSkillAdjudication {
   type: "gm-adjudicate-skill-check";
   participantId: string;
   skillId: string;
+  contextualUseId?: ContextualSkillUseId;
   specialization?: string;
   taskContext: string;
   gmApproved?: boolean;
@@ -340,16 +342,7 @@ export type SessionEvent =
       participantId: string;
       modifierId: string;
     }
-  | {
-      type: "gm-adjudicate-skill-check";
-      participantId: string;
-      skillId: string;
-      specialization?: string;
-      taskContext: string;
-      gmApproved?: boolean;
-      resultSummary: string;
-      gmDecision: string;
-    }
+  | GmSkillAdjudication
   | {
       type: "adjudicate-session-equipment";
       participantId: string;
