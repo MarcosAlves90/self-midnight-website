@@ -49,6 +49,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "recover-hero-point",
   "seize-initiative",
   "stand-up",
+  "drop-prone",
   "adjudicate-object-damage",
   "repair-object",
   "damage-equipment",
@@ -659,6 +660,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(
         event.participantId,
         "participante de Tomar a Iniciativa",
+      ),
+    };
+  }
+
+  if (eventType === "drop-prone") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId"],
+      "evento deitar-se contém campos inválidos",
+    );
+    return {
+      type: "drop-prone",
+      participantId: requiredString(
+        event.participantId,
+        "participante para deitar-se",
       ),
     };
   }
