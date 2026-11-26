@@ -111,6 +111,7 @@ export interface SavingThrowResolution {
 }
 
 export interface CharacterSavingThrowCharacter {
+  status?: Pick<CharacterDocument["status"], "powerLevel">;
   attributes: readonly Pick<Attribute, "id" | "value">[];
   defenses?: CharacterDocument["defenses"];
   powers?: readonly Power[];

@@ -1,3 +1,4 @@
+import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -1054,7 +1055,7 @@ function fixedRoller(values: readonly number[]) {
   };
 }
 
-function createStableAreaRoller() {
+function createStableDamageRoller() {
   const values: number[] = [];
   return () => {
     let index = 0;
@@ -1144,7 +1145,10 @@ export async function GET(
       ...(actor.powerAttackManeuver === undefined
         ? {}
         : { activePowerAttackPenalty: actor.powerAttackManeuver.penalty }),
-      attacks: listCharacterDamageAttackOptions(character),
+      attacks: listCharacterDamageAttackOptions(
+        character,
+        current.session ? { session: current.session, actorId } : undefined,
+      ),
       areaBursts: listCharacterDamageAreaOptions(character),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
       areaCloseLines: listCharacterDamageCloseLineAreaOptions(character),
@@ -1215,6 +1219,7 @@ export async function POST(
         ? input.targetIds.length
         : 1;
     const checkRolls =
+      !("mode" in input) ||
       isSplitInput(input) ||
       isAreaInput(input) ||
       isAreaCloseConeInput(input) ||
@@ -1225,9 +1230,10 @@ export async function POST(
       isAreaRangedLineInput(input)
         ? []
         : Array.from({ length: Math.max(2, targetCount * 2) }, randomD20);
-    const stableAreaRoller = createStableAreaRoller();
+    const stableAreaRoller = createStableDamageRoller();
     const stableAreaPerceptionRoller = createStableAreaPerceptionRoller();
-    const stableSplitRoller = createStableAreaRoller();
+    const stableSplitRoller = createStableDamageRoller();
+    const stableDirectRoller = createStableDamageRoller();
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -1237,6 +1243,13 @@ export async function POST(
       const current = mapStoredEncounter(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
+      );
+      const captureArchive = await prepareEncounterArchiveCapture(
+        db,
+        transaction,
+        current,
+        user.uid,
+        "damage",
       );
       assertActionContext(current, user.uid);
 
@@ -1372,6 +1385,7 @@ export async function POST(
           version: current.version + 1,
           updatedAt: new Date(),
         };
+        captureArchive(updated);
         transaction.update(encounterReference, {
           state: updated.state,
           session: updated.session,
@@ -1458,6 +1472,7 @@ export async function POST(
           version: current.version + 1,
           updatedAt: new Date(),
         };
+        captureArchive(updated);
         transaction.update(encounterReference, {
           state: updated.state,
           session: updated.session,
@@ -1786,7 +1801,7 @@ export async function POST(
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
-            fixedRoller(checkRolls),
+            stableDirectRoller(),
           );
         }
       } catch (cause) {
@@ -1803,6 +1818,7 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      captureArchive(updated);
       transaction.update(encounterReference, {
         state: updated.state,
         session: updated.session,

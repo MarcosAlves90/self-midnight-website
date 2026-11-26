@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertEncounterEventAuthorized,
+  createEncounterState,
+} from "@/modules/encounter-state";
+import {
   parseCreateEncounterInput,
   parseDuplicateEncounterInput,
   parseEncounterComplicationInput,
@@ -8,6 +12,49 @@ import {
 } from "./encounter-api";
 
 describe("encounter API input", () => {
+  it("validates equipment payloads and only allows the owning GM to adjudicate availability", () => {
+    const input = {
+      type: "adjudicate-session-equipment",
+      participantId: "hero",
+      assetId: "weapon",
+      mode: "out-of-ammo",
+    };
+    const event = parseEncounterEvent({ event: input });
+    expect(event).toEqual(input);
+    expect(() =>
+      parseEncounterEvent({ event: { ...input, mode: "custom" } }),
+    ).toThrow(/operação/);
+    expect(() =>
+      parseEncounterEvent({ event: { ...input, rank: 10 } }),
+    ).toThrow(/inválido/);
+    const base = {
+      adminId: "gm",
+      participantUserIds: ["hero", "otherAdmin"],
+      state: createEncounterState("test"),
+      event,
+    };
+    expect(() =>
+      assertEncounterEventAuthorized({
+        ...base,
+        actorId: "hero",
+        isAdministrator: false,
+      }),
+    ).toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        ...base,
+        actorId: "otherAdmin",
+        isAdministrator: true,
+      }),
+    ).toThrow();
+    expect(() =>
+      assertEncounterEventAuthorized({
+        ...base,
+        actorId: "gm",
+        isAdministrator: true,
+      }),
+    ).not.toThrow();
+  });
   it("accepts only a supported stand-up method and rejects client-supplied eligibility", () => {
     expect(
       parseEncounterEvent({
@@ -1215,5 +1262,40 @@ describe("GM skill adjudication parsing", () => {
         },
       }),
     ).toThrow(/taskContext/i);
+  });
+});
+
+describe("campaign NPC encounter input", () => {
+  it("accepts a campaign reference only on a backed character draft", () => {
+    const npc = {
+      userId: "gm",
+      characterId: "villain",
+      npcCampaignId: "campaign",
+    };
+    expect(
+      parseCreateEncounterInput({ title: "Session", participants: [npc] }),
+    ).toEqual({
+      title: "Session",
+      participants: [npc],
+    });
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Session",
+        participants: [
+          {
+            userId: "gm",
+            label: "Villain",
+            initiative: 2,
+            npcCampaignId: "campaign",
+          },
+        ],
+      }),
+    ).toThrow(/NPC exige uma ficha/);
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Session",
+        participants: [{ ...npc, npcCampaignId: "other/path" }],
+      }),
+    ).toThrow(/campanha do NPC inválida/);
   });
 });

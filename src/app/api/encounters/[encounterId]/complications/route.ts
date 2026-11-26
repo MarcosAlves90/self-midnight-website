@@ -1,3 +1,4 @@
+import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -121,6 +122,7 @@ export async function GET(
         if (
           !participant?.characterId ||
           participant.kind === "object" ||
+          participant.npcCampaignId ||
           sessionParticipant?.kind === "object"
         ) {
           return null;
@@ -198,6 +200,13 @@ export async function POST(
           throw new EncounterRouteHttpError(404, "Encontro não encontrado");
         }
         const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+        const captureArchive = await prepareEncounterArchiveCapture(
+          db,
+          transaction,
+          current,
+          user.uid,
+          "complications",
+        );
         assertAdministrator(current, user.uid);
         const existing = current.session.complicationOccurrences?.find(
           (occurrence) => occurrence.id === input.occurrenceId,
@@ -223,7 +232,11 @@ export async function POST(
         const participant = current.state.participants[input.participantId];
         const sessionParticipant =
           current.session.participants[input.participantId];
-        if (!participant?.characterId || participant.kind === "object") {
+        if (
+          !participant?.characterId ||
+          participant.kind === "object" ||
+          participant.npcCampaignId
+        ) {
           throw new EncounterRouteHttpError(
             400,
             "O alvo da complicação deve ser um personagem",
@@ -312,6 +325,7 @@ export async function POST(
           version: current.version + 1,
           updatedAt: new Date(),
         };
+        captureArchive(updated);
         transaction.update(encounterReference, {
           session: updated.session,
           version: updated.version,

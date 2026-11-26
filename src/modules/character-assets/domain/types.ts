@@ -10,6 +10,7 @@ export interface EquipmentWeaponEffectProfile {
 }
 
 export interface EquipmentWeaponProfile {
+  sessionPreset?: "light-pistol";
   kind: "weapon";
   category: EquipmentWeaponCategory;
   effect: EquipmentWeaponEffectProfile;
@@ -19,6 +20,7 @@ export interface EquipmentWeaponProfile {
 export type EquipmentArmorCategory = "archaic" | "modern" | "shield";
 
 export interface EquipmentArmorProfile {
+  sessionPreset?: "leather" | "chain-mail";
   kind: "armor";
   category: EquipmentArmorCategory;
   protectionRank?: number;
@@ -63,6 +65,8 @@ export interface EquipmentVehicleProfile {
   toughness: number;
   /** Midnight-declared additional passenger seats; the Handbook does not set capacity by size. */
   passengerCapacity?: number;
+  /** Close Fortitude Affliction (dazed, stunned, incapacitated), paid as equipment. */
+  mountedAfflictionRank?: number;
   features?: readonly string[];
 }
 

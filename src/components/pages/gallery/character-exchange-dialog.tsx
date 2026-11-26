@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { inspectImportedBuilds } from "@/lib/character-exchange/import-build-report";
+import { ImportBuildReview } from "./import-build-review";
 import { Download, Loader2, Upload } from "lucide-react";
 import {
   Dialog,
@@ -129,6 +131,10 @@ export function CharacterExchangeDialog({
     }
   }, [onImport, parseResult]);
 
+  const notices = useMemo(
+    () => parseResult?.ok ? inspectImportedBuilds(parseResult.plan, parseResult.pack) : [],
+    [parseResult],
+  );
   const isReady = parseResult?.ok === true && !importResult;
 
   return (
@@ -181,6 +187,13 @@ export function CharacterExchangeDialog({
             />
           </div>
 
+          {parseResult?.ok && Object.keys(parseResult.pack.extensions ?? {}).length > 0 && (
+            <p className="text-sm" role="status">
+              Extensões preservadas, mas não interpretadas:{" "}
+              {Object.keys(parseResult.pack.extensions ?? {}).join(", ")}.
+            </p>
+          )}
+
           {parseResult?.ok ? (
             <div
               data-import-ready="true"
@@ -205,6 +218,8 @@ export function CharacterExchangeDialog({
               </ul>
             </div>
           ) : null}
+
+          {parseResult?.ok && <ImportBuildReview notices={notices} />}
 
           {importResult ? (
             <div

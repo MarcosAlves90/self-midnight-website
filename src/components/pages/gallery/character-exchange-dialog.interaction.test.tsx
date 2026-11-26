@@ -40,6 +40,10 @@ vi.mock("react", async (importOriginal) => {
       }
       return hookRuntime.values[index] as { current: T };
     },
+    useMemo: <T,>(factory: () => T) => {
+      hookRuntime.index++;
+      return factory();
+    },
     useCallback: <T extends (...args: never[]) => unknown>(callback: T) => {
       hookRuntime.index++;
       return callback;

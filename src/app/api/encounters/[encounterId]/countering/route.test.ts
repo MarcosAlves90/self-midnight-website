@@ -31,6 +31,7 @@ import {
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { POST as postEvent } from "../events/route";
+import { POST as recoverDamage } from "../recover-damage/route";
 import { POST } from "./route";
 
 const context = { params: Promise.resolve({ encounterId: "arena" }) };
@@ -129,7 +130,7 @@ describe("Countering HTTP authority", () => {
     expect(await repeatedProposal.json()).toEqual({ record: persisted });
     expect(mock.write).not.toHaveBeenCalled();
   });
-  it("keeps pending and decided requests across a persisted session event, regeneration and a turn advance", async () => {
+  it("keeps pending and decided requests across natural recovery, persisted events, regeneration and replay", async () => {
     let state = createEncounterState("arena");
     state = applyEncounterEvent(state, {
       type: "add-participant",
@@ -180,6 +181,18 @@ describe("Countering HTTP authority", () => {
       },
     }).state;
 
+    session = applySessionEvent(session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "enemy-damage-penalty",
+        participantId: "enemy",
+        label: "Damage resistance penalty",
+        value: -1,
+        appliesTo: ["salvamento"],
+        source: "damage-resistance",
+      },
+    }).state;
+
     const request = {
       ...input,
       submittedBy: "player",
@@ -218,6 +231,31 @@ describe("Countering HTTP authority", () => {
       state,
       session: { ...session, counteringRecords: [resolved, pending, rejected] },
     };
+
+    const recover = () =>
+      recoverDamage(
+        new Request(
+          "https://midnight.invalid/api/encounters/arena/recover-damage",
+          {
+            method: "POST",
+            headers: { Authorization: "Bearer gm" },
+            body: JSON.stringify({
+              targetId: "enemy",
+              idempotencyKey: "natural-countering-regression",
+            }),
+          },
+        ),
+        context,
+      );
+    const healed = await recover();
+    expect(healed.status).toBe(200);
+    expect((await healed.json()).encounter.session).toMatchObject({
+      participants: { enemy: { temporaryModifiers: [] } },
+      counteringRecords: [resolved, pending, rejected],
+    });
+    mock.write.mockClear();
+    expect((await recover()).status).toBe(200);
+    expect(mock.write).not.toHaveBeenCalled();
 
     const event = (entry: unknown) =>
       postEvent(

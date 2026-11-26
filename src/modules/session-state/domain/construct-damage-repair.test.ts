@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  advanceConditionDurations,
+  advanceSessionDurations,
+  advanceSessionTurnDurations,
   applySessionEvent,
   createSessionState,
+  endSessionScene,
+  recoverNaturalDamage,
+  recoverSessionState,
   type ConditionInstance,
   type SessionEvent,
   type SessionState,
@@ -98,6 +104,60 @@ function damagedConstruct(): SessionState {
 }
 
 describe("Construct damage and repair", () => {
+  it.each([
+    ["condition durations", advanceConditionDurations],
+    ["round durations", advanceSessionDurations],
+    [
+      "turn durations",
+      (state: SessionState) =>
+        advanceSessionTurnDurations(state, "construct-1"),
+    ],
+    ["scene end", endSessionScene],
+    ["session recovery", recoverSessionState],
+    [
+      "another participant's natural recovery",
+      (state: SessionState) => {
+        const injured = apply(state, {
+          type: "apply-condition",
+          condition: damageCondition("hero-1", "tonto", "hero-damage"),
+        });
+        const recovered = recoverNaturalDamage(injured, "hero-1");
+        expect(recovered.changed).toBe(true);
+        return recovered.state;
+      },
+    ],
+  ] as const)("keeps Construct history through %s", (_name, transition) => {
+    const damaged = damagedConstruct();
+    const history = damaged.constructDamageHistory;
+    expect(history).toHaveLength(3);
+    expect(transition(damaged).constructDamageHistory).toEqual(history);
+  });
+
+  it("keeps damage and repair milestones visible after reload and unrelated events", () => {
+    const damaged = damagedConstruct();
+    expect(damaged.constructDamageHistory?.at(-1)).toMatchObject({
+      kind: "damage",
+      participantId: "construct-1",
+      toughnessPenalty: -1,
+    });
+    const restored: SessionState = JSON.parse(JSON.stringify(damaged));
+    const repaired = applySessionEvent(restored, repairConstructEvent()).state;
+    const later = applySessionEvent(repaired, {
+      type: "register-participant",
+      participantId: "other",
+      kind: "character",
+    }).state;
+    expect(later.constructDamageHistory?.at(-1)).toMatchObject({
+      kind: "repair",
+      participantId: "construct-1",
+      conditions: [],
+      toughnessPenalty: 0,
+    });
+    expect(later.constructDamageHistory?.slice(0, -1)).toEqual(
+      damaged.constructDamageHistory,
+    );
+  });
+
   it("persists noStamina in the Construct session registration", () => {
     const event = createConstructParticipantRegistrationEvent({
       participantId: "construct-1",
