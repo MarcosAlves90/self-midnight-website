@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { SESSION_EQUIPMENT_PRESETS } from "../../character-assets/domain/session-equipment";
+import { createCharacterSavingThrowModifier } from "../../combat-resolution";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
@@ -84,7 +86,13 @@ function startedEncounter() {
   ] as const) {
     state = applyEncounterEvent(state, {
       type: "add-participant",
-      participant: { id, label: id, initiative, characterId: `char-${id}` },
+      participant: {
+        id,
+        label: id,
+        initiative,
+        characterId: `char-${id}`,
+        position: id === "actor" ? { x: 0, y: 0 } : { x: 3, y: 4 },
+      },
     }).state;
   }
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
@@ -101,6 +109,180 @@ function session() {
   }
   return state;
 }
+
+describe("operational session equipment", () => {
+  function preparedSession() {
+    let current = createSessionState();
+    for (const participantId of ["actor", "target"] as const) {
+      const id = participantId === "actor" ? "light-pistol" : "chain-mail";
+      const preset = SESSION_EQUIPMENT_PRESETS[id];
+      current = applySessionEvent(current, {
+        type: "register-participant",
+        participantId,
+        kind: "character",
+        equipmentAssets: [
+          {
+            id,
+            kind: "equipment",
+            name: preset.label,
+            pointCost: preset.pointCost,
+            profile: preset.profile,
+          },
+        ],
+      }).state;
+    }
+    return current;
+  }
+  function position(targetX = 79) {
+    return applyEncounterEvent(
+      applyEncounterEvent(startedEncounter(), {
+        type: "set-position",
+        participantId: "actor",
+        position: { x: 0, y: 0 },
+      }).state,
+      {
+        type: "set-position",
+        participantId: "target",
+        position: { x: targetX, y: 0 },
+      },
+    ).state;
+  }
+  const actorCharacter = character("actor");
+  const targetCharacter = character("target");
+  const attack = {
+    actorId: "actor",
+    targetId: "target",
+    powerId: "equipment-weapon:light-pistol",
+    effectId: "dano",
+    actorCharacter,
+    targetCharacter,
+  };
+  function adjudicate(
+    current: ReturnType<typeof preparedSession>,
+    mode: "ready" | "out-of-ammo" | "resupply" | "put-away",
+    participantId = "actor",
+    assetId = "light-pistol",
+  ) {
+    return applySessionEvent(current, {
+      type: "adjudicate-session-equipment",
+      participantId,
+      assetId,
+      mode,
+    }).state;
+  }
+  it("uses frozen profiles and canonical range, while dramatic ammo depletion survives reloading", () => {
+    const roller = vi.fn(() => 15);
+    const first = preparedSession();
+    expect(() =>
+      executeCharacterDamageAttack(position(), first, attack, roller),
+    ).toThrow(/indisponível/);
+    expect(roller).not.toHaveBeenCalled();
+    const armed = adjudicate(first, "ready");
+    expect(
+      listCharacterDamageAttackOptions(actorCharacter, {
+        session: armed,
+        actorId: "actor",
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ powerId: attack.powerId, rank: 3 }),
+      ]),
+    );
+    const result = executeCharacterDamageAttack(
+      position(),
+      armed,
+      attack,
+      roller,
+    );
+    expect(result.summary.attackTotal).toBe(17);
+    expect(result.summary.effectiveDamageRank).toBe(3);
+    expect(
+      result.session.participants.actor.sessionEquipment?.depletedWeaponIds,
+    ).toEqual([]);
+    const depleted = JSON.parse(
+      JSON.stringify(adjudicate(armed, "out-of-ammo")),
+    ) as typeof armed;
+    roller.mockClear();
+    expect(() =>
+      executeCharacterDamageAttack(position(), depleted, attack, roller),
+    ).toThrow(/sem munição/);
+    expect(roller).not.toHaveBeenCalled();
+    expect(() =>
+      executeCharacterDamageAttack(
+        position(301),
+        adjudicate(depleted, "resupply"),
+        attack,
+        roller,
+      ),
+    ).toThrow(/fora de alcance/);
+    expect(roller).not.toHaveBeenCalled();
+    expect(
+      executeCharacterDamageAttack(
+        position(),
+        adjudicate(depleted, "resupply"),
+        attack,
+        roller,
+      ).summary.outcome,
+    ).toBe("hit");
+    expect(() => adjudicate(armed, "ready", "target", "light-pistol")).toThrow(
+      /não consta/,
+    );
+  });
+  it("armor takes the larger Protection, respects PL and becomes usable again after repair", () => {
+    const first = preparedSession();
+    const armored = adjudicate(first, "ready", "target", "chain-mail");
+    const resistance = (session: typeof first, owner = targetCharacter) =>
+      createCharacterSavingThrowModifier({
+        character: owner,
+        save: "resistencia",
+        session,
+        participantId: "target",
+      }).value;
+    expect(resistance(first)).toBe(2);
+    expect(resistance(armored)).toBe(5);
+    const protection = damagePower({
+      id: "protection",
+      rank: 4,
+      effects: [
+        {
+          id: "protecao",
+          name: "Proteção",
+          baseCost: 1,
+          description: "",
+          category: "defesa",
+          range: "pessoal",
+          action: "nenhuma",
+          duration: "permanente",
+        },
+      ],
+    });
+    expect(
+      resistance(armored, { ...targetCharacter, powers: [protection] }),
+    ).toBe(6);
+    expect(
+      resistance(armored, {
+        ...targetCharacter,
+        status: { powerLevel: 3, extraPoints: 0 },
+      }),
+    ).toBe(2);
+    const broken = applySessionEvent(armored, {
+      type: "damage-equipment",
+      participantId: "target",
+      assetId: "chain-mail",
+      mode: "feature-loss",
+      source: "gm-adjudication",
+    }).state;
+    expect(resistance(broken)).toBe(2);
+    const repaired = applySessionEvent(broken, {
+      type: "repair-equipment",
+      participantId: "target",
+      assetId: "chain-mail",
+      check: { skillId: "TECNOLOGIA", outcome: "success" },
+      source: "technology-check",
+    }).state;
+    expect(resistance(repaired)).toBe(5);
+  });
+});
 
 describe("character Damage encounter integration", () => {
   it("lists only supported ordinary Damage variants", () => {
@@ -420,4 +602,64 @@ describe("character Damage encounter integration", () => {
     expect(conflictRoll).not.toHaveBeenCalled();
     expect(conflictingEncounter).toEqual(beforeConflict);
   });
+});
+
+describe("direct Damage spatial validation", () => {
+  const request = {
+    actorId: "actor",
+    targetId: "target",
+    powerId: "blast",
+    effectId: "dano",
+    actorCharacter: character("actor"),
+    targetCharacter: character("target"),
+  };
+
+  it.each([
+    [125, 0],
+    [126, -2],
+    [250, -2],
+    [251, -5],
+    [500, -5],
+  ])("uses the correct attack modifier at %i feet", (distance, penalty) => {
+    const state = startedEncounter();
+    const target = {
+      ...state.participants.target!,
+      position: { x: distance, y: 0 },
+    };
+    const roller = vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(10);
+    const result = executeCharacterDamageAttack(
+      { ...state, participants: { ...state.participants, target } },
+      session(),
+      request,
+      roller,
+    );
+    expect(result.summary.outcome).toBe("hit");
+    expect(result.summary.attackTotal).toBe(19 + 4 + penalty);
+    expect(result.summary.resistance?.difficultyClass).toBe(20);
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["actor", undefined, /Posicione o atacante/],
+    ["target", { x: 5, y: 0, z: 1 }, /Posicione o alvo/],
+    ["target", { x: 501, y: 0 }, /fora de alcance/],
+  ] as const)(
+    "rejects %s %j without rolling or modifying state",
+    (id, position, error) => {
+      const state = startedEncounter();
+      const actorOrTarget = { ...state.participants[id]!, position };
+      const updated = {
+        ...state,
+        participants: { ...state.participants, [id]: actorOrTarget },
+      };
+      const liveSession = session();
+      const before = structuredClone({ updated, liveSession });
+      const creature = vi.fn(() => 10);
+      expect(() =>
+        executeCharacterDamageAttack(updated, liveSession, request, creature),
+      ).toThrow(error);
+      expect(creature).not.toHaveBeenCalled();
+      expect({ updated, liveSession }).toEqual(before);
+    },
+  );
 });

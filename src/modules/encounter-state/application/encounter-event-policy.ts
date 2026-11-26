@@ -13,6 +13,7 @@ export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "repair-object" }>
   | Extract<SessionEvent, { type: "break-entrancement-threat" }>
   | Extract<SessionEvent, { type: "gm-adjudicate-skill-check" }>
+  | Extract<SessionEvent, { type: "adjudicate-session-equipment" }>
   | EquipmentLifecycleEvent;
 export interface DeployAlternateVehicleCommand {
   type: "deploy-alternate-vehicle";
@@ -34,13 +35,32 @@ export interface EncounterStandUpCommand {
   participantId: string;
   method: EncounterStandUpMethod;
 }
+export type EncounterConstructCommand =
+  | {
+      type: "set-construct-authority";
+      participantId: string;
+      ownerParticipantId: string | null;
+    }
+  | { type: "issue-construct-order"; participantId: string; text: string };
+
+export function isEncounterConstructCommand(
+  event: EncounterEventCommand,
+): event is EncounterConstructCommand {
+  return (
+    event.type === "set-construct-authority" ||
+    event.type === "issue-construct-order"
+  );
+}
+
 export type EncounterEventCommand =
+  | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
   | DeployAlternateVehicleCommand
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
-  | EncounterStandUpCommand;
+  | EncounterStandUpCommand
+  | { type: "drop-prone"; participantId: string };
 
 export function isEncounterSessionEvent(
   event: EncounterEventCommand,
@@ -52,6 +72,7 @@ export function isEncounterSessionEvent(
     event.type === "repair-object" ||
     event.type === "break-entrancement-threat" ||
     event.type === "gm-adjudicate-skill-check" ||
+    event.type === "adjudicate-session-equipment" ||
     event.type === "damage-equipment" ||
     event.type === "repair-equipment" ||
     event.type === "jury-rig-equipment" ||
@@ -120,6 +141,9 @@ export function assertEncounterEventAuthorized({
   state,
   event,
 }: EncounterEventAuthorizationInput): void {
+  if (isEncounterConstructCommand(event)) {
+    throw new Error("comando de Construct exige validação da sessão");
+  }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
   }
@@ -162,17 +186,22 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "stand-up") {
+  if (event.type === "stand-up" || event.type === "drop-prone") {
     const participant = state.participants[event.participantId];
     if (!participant || participant.kind === "object") {
-      throw new Error("somente um participante personagem pode ficar de pé");
+      throw new Error(
+        "somente um participante personagem pode mudar de postura",
+      );
     }
     if (
-      !isAdministrator &&
+      !(
+        isAdministrator &&
+        (event.type === "stand-up" || actorId === adminId)
+      ) &&
       (!participantUserIds.includes(actorId) ||
         getEncounterParticipantUserId(participant) !== actorId)
     ) {
-      throw new Error("participante só pode ficar de pé com a própria ficha");
+      throw new Error("participante só pode mudar a postura da própria ficha");
     }
     if (state.activeParticipantId !== event.participantId) {
       throw new Error("participante só pode agir no próprio turno");

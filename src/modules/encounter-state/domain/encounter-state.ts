@@ -2800,11 +2800,36 @@ export function applyEncounterEvent(
       const remainingPerceptionBlockers = state.perceptionBlockers?.filter(
         (blocker) => blocker.participantId !== event.participantId,
       );
+      const authority = state.constructAuthorityById
+        ? { ...state.constructAuthorityById }
+        : undefined;
+      const history = [...(state.constructControlHistory ?? [])];
+      if (authority) {
+        delete authority[event.participantId];
+        for (const [participantId, control] of Object.entries(authority)) {
+          if (control.ownerParticipantId !== event.participantId) continue;
+          const revoked = { ...control, ownerParticipantId: null };
+          authority[participantId] = revoked;
+          history.push({
+            kind: "authority",
+            participantId,
+            actorUserId: null,
+            round: state.round,
+            authority: revoked,
+          });
+        }
+      }
       const nextState: EncounterState = {
         ...state,
         participants,
         initiativeOrder: sortParticipantIds(participants),
         actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+        ...(authority === undefined
+          ? {}
+          : { constructAuthorityById: authority }),
+        ...(history.length === 0
+          ? {}
+          : { constructControlHistory: history.slice(-100) }),
       };
       if (
         remainingPerceptionBlockers === undefined ||

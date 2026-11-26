@@ -226,3 +226,10 @@ export type {
   EncounterSessionEvent,
 } from "./application/encounter-event-policy";
 export type { EncounterEventAuthorizationInput } from "./application/encounter-event-policy";
+
+export { isEncounterConstructCommand } from "./application/encounter-event-policy";
+export type { EncounterConstructCommand } from "./application/encounter-event-policy";
+export type {
+  EncounterConstructAuthority,
+  EncounterConstructControlAudit,
+} from "./domain/types";

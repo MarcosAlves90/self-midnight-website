@@ -1,3 +1,4 @@
+import { appendConstructDamageMilestone } from "./construct-damage-history";
 import type {
   ConditionInstance,
   ParticipantSessionState,
@@ -121,6 +122,7 @@ function withRegeneration(
   temporaryModifiers: readonly TemporaryModifier[],
 ): SessionState {
   return {
+    ...state,
     participants: {
       ...state.participants,
       [participantId]: {
@@ -199,7 +201,13 @@ export function advanceRegeneration(
       ),
     );
     return {
-      state: nextState,
+      state: removedPenaltyIds.length
+        ? appendConstructDamageMilestone(
+            nextState,
+            participantId,
+            "regeneration",
+          )
+        : nextState,
       participantId,
       phase: "penalty",
       removedPenaltyIds,
@@ -263,7 +271,9 @@ export function advanceRegeneration(
     participant.temporaryModifiers ?? [],
   );
   return {
-    state: nextState,
+    state: removedConditionIds.length
+      ? appendConstructDamageMilestone(nextState, participantId, "regeneration")
+      : nextState,
     participantId,
     phase: "condition",
     removedPenaltyIds: [],

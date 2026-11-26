@@ -46,9 +46,12 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "advance-turn",
   "set-regeneration-source",
   "repair-construct",
+  "set-construct-authority",
+  "issue-construct-order",
   "recover-hero-point",
   "seize-initiative",
   "stand-up",
+  "drop-prone",
   "adjudicate-object-damage",
   "repair-object",
   "damage-equipment",
@@ -59,6 +62,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "restore-equipment",
   "gm-adjudicate-skill-check",
   "break-entrancement-threat",
+  "adjudicate-session-equipment",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -438,9 +442,18 @@ export function parseCreateEncounterInput(body: unknown): {
         "characterId",
         "vehicleAssetId",
         "vehicleCampaignId",
+        "npcCampaignId",
       ]);
       if (Object.keys(value).some((field) => !allowedFields.has(field))) {
         throw new Error("participante com ficha contém campos inválidos");
+      }
+      if (value.npcCampaignId !== undefined) {
+        participant.npcCampaignId = requiredString(
+          value.npcCampaignId,
+          "campanha do NPC",
+        );
+        if (participant.npcCampaignId.includes("/"))
+          throw new Error("campanha do NPC inválida");
       }
       if (value.vehicleAssetId !== undefined) {
         participant.vehicleAssetId = requiredString(
@@ -460,6 +473,8 @@ export function parseCreateEncounterInput(body: unknown): {
       return participant;
     }
 
+    if (value.npcCampaignId !== undefined)
+      throw new Error("NPC exige uma ficha do GM");
     if (
       value.vehicleAssetId !== undefined ||
       value.vehicleCampaignId !== undefined
@@ -556,6 +571,30 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     throw new Error("evento de encontro não permitido");
   }
 
+  if (eventType === "adjudicate-session-equipment") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "mode"],
+      "comando de equipamento inválido",
+    );
+    const mode = event.mode;
+    if (
+      mode !== "ready" &&
+      mode !== "put-away" &&
+      mode !== "out-of-ammo" &&
+      mode !== "resupply"
+    ) {
+      throw new Error("operação de equipamento inválida");
+    }
+    return {
+      type: eventType,
+      mode,
+      participantId: requiredString(event.participantId, "participante"),
+      assetId: requiredString(event.assetId, "equipamento"),
+    };
+  }
+
   if (eventType === "add-participant") {
     const event = body.event;
     assertExactFields(
@@ -607,6 +646,41 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "set-construct-authority") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "ownerParticipantId"],
+      "campos inválidos da autoridade do Construct",
+    );
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "Construct"),
+      ownerParticipantId:
+        event.ownerParticipantId === null
+          ? null
+          : requiredString(
+              event.ownerParticipantId,
+              "participante controlador",
+            ),
+    };
+  }
+  if (eventType === "issue-construct-order") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "text"],
+      "campos inválidos da ordem do Construct",
+    );
+    const text = requiredString(event.text, "ordem");
+    if (text.length > 280)
+      throw new Error("A ordem deve ter até 280 caracteres.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "Construct"),
+      text,
+    };
+  }
   if (eventType === "repair-construct") {
     const event = body.event;
     assertExactFields(
@@ -660,6 +734,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(
         event.participantId,
         "participante de Tomar a Iniciativa",
+      ),
+    };
+  }
+
+  if (eventType === "drop-prone") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId"],
+      "evento deitar-se contém campos inválidos",
+    );
+    return {
+      type: "drop-prone",
+      participantId: requiredString(
+        event.participantId,
+        "participante para deitar-se",
       ),
     };
   }

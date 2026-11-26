@@ -20,6 +20,7 @@ import type {
   WeakenedTrait,
 } from "./types";
 import type { CharacterAsset } from "../../character-assets";
+import { adjudicateSessionEquipment } from "../../character-assets/domain/session-equipment";
 import { getCharacterAssetValidationViolations } from "../../character-assets";
 import {
   applyEquipmentLifecycleEvent,
@@ -55,6 +56,7 @@ import {
 } from "./session-absent-ability";
 import { recoverNaturalDamage } from "./damage-recovery";
 import { repairConstruct } from "./construct-damage-repair";
+import { appendConstructDamageMilestone } from "./construct-damage-history";
 import {
   adjudicateInanimateObjectDamage,
   cloneInanimateObjectDamageState,
@@ -609,6 +611,7 @@ function withParticipantsAndEquipmentLifecycle(
   lifecycle: Readonly<Record<string, EquipmentLifecycleState>> | undefined,
   complicationOccurrences: readonly ComplicationOccurrence[] | undefined,
   gmSkillAdjudications: readonly GmSkillAdjudication[] | undefined,
+  constructDamageHistory: SessionState["constructDamageHistory"],
 ): SessionState {
   const clonedLifecycle = cloneEquipmentLifecycleMap(lifecycle);
   const clonedComplicationOccurrences = cloneComplicationOccurrences(
@@ -626,6 +629,14 @@ function withParticipantsAndEquipmentLifecycle(
     ...(clonedAdjudications === undefined
       ? {}
       : { gmSkillAdjudications: clonedAdjudications }),
+    ...(constructDamageHistory === undefined
+      ? {}
+      : {
+          constructDamageHistory: constructDamageHistory.map((entry) => ({
+            ...entry,
+            conditions: [...entry.conditions],
+          })),
+        }),
   };
 }
 
@@ -1441,6 +1452,7 @@ function withParticipant(
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1562,6 +1574,7 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1586,6 +1599,7 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1619,6 +1633,7 @@ export function advanceSessionTurnDurations(
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1648,6 +1663,7 @@ export function endSessionScene(state: SessionState): SessionState {
     expireEquipmentLifecycleJuryRigs(state),
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1674,6 +1690,7 @@ export function recoverSessionState(state: SessionState): SessionState {
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1735,6 +1752,51 @@ function applyEquipmentLifecycleSessionEvent(
 }
 
 export function applySessionEvent(
+  state: SessionState,
+  event: SessionEvent,
+): { state: SessionState; changed: boolean } {
+  const result = applySessionEventTransition(state, event);
+  let next = result.state;
+  if (result.changed) {
+    if (event.type === "record-damage") {
+      next = appendConstructDamageMilestone(
+        next,
+        event.participantId,
+        "damage",
+      );
+    }
+    if (
+      event.type === "apply-condition" &&
+      event.condition.source === "damage-resistance"
+    ) {
+      next = appendConstructDamageMilestone(
+        next,
+        event.condition.participantId,
+        "damage",
+      );
+    }
+    if (
+      event.type === "apply-temporary-modifier" &&
+      event.modifier.source === "damage-resistance"
+    ) {
+      next = appendConstructDamageMilestone(
+        next,
+        event.modifier.participantId,
+        "damage",
+      );
+    }
+    if (event.type === "repair-construct") {
+      next = appendConstructDamageMilestone(
+        next,
+        event.participantId,
+        "repair",
+      );
+    }
+  }
+  return { state: next, changed: result.changed };
+}
+
+function applySessionEventTransition(
   state: SessionState,
   event: SessionEvent,
 ): { state: SessionState; changed: boolean } {
@@ -2020,6 +2082,30 @@ export function applySessionEvent(
         throw new Error("object repair source is invalid");
       }
       return repairInanimateObject(state, event.participantId, event.check);
+    }
+
+    case "adjudicate-session-equipment": {
+      const { participantId, assetId, mode } = event;
+      const participant = state.participants[participantId];
+      const sessionEquipment = adjudicateSessionEquipment(
+        state,
+        participantId,
+        assetId,
+        mode,
+      );
+      if (
+        JSON.stringify(participant.sessionEquipment ?? {}) ===
+        JSON.stringify(sessionEquipment)
+      ) {
+        return { state, changed: false };
+      }
+      return {
+        state: withParticipant(state, participantId, {
+          ...cloneParticipant(participant),
+          sessionEquipment,
+        }),
+        changed: true,
+      };
     }
 
     case "damage-equipment":

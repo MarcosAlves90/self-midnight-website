@@ -361,6 +361,16 @@ describe("character Perception Line Area Damage route", () => {
     expect(parser).not.toContain("hasPowerAttack");
     expect(source).toContain("powerAttackPenalty: input.powerAttackPenalty");
     expect(source).toContain("executeCharacterDamageAttack(");
+    const directStart = source.lastIndexOf("result = executeCharacterDamageAttack(");
+    const directDispatch = source.slice(
+      directStart,
+      source.indexOf("const updated: EncounterDocument", directStart),
+    );
+    expect(directDispatch).toContain("current.state,");
+    expect(directDispatch).toContain("stableDirectRoller()");
+    expect(directDispatch).not.toContain("fixedRoller(checkRolls)");
+    expect(source).toMatch(/const checkRolls =\s*!\("mode" in input\) \|\|/);
+
   });
 
   it("returns the server-stored active Power Attack posture in Damage options", () => {

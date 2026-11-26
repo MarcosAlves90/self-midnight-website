@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
 import { calculatePowerCostDomain } from "@/modules/powers/domain/power-cost";
 import { exportCharacterPack } from "./export";
+import { listOmittedPowerImages } from "./export-media";
+
+it("lists omitted nested power images without exposing their URLs or modifying source", () => {
+  const child = { id: "a", name: "Alternativo", effects: [], modifiers: [], rank: 1, descriptors: [],
+    image: { url: "file:///private.png", publicId: "private" } };
+  const character = { ...fixtureCharacter, powers: [{ ...child, id: "p", name: "Poder", image: undefined, alternatives: [child] }] };
+  expect(listOmittedPowerImages([character])).toEqual(["Mulher-Maravilha › Poder › Alternativo"]);
+  const exported = exportCharacterPack({ characters: [character], folders: [] });
+  expect(JSON.stringify(exported)).not.toContain("file:///private.png");
+  expect(child.image.url).toBe("file:///private.png");
+  expect(listOmittedPowerImages([])).toEqual([]);
+});
+
 import { parseCharacterPack } from "./parse";
 import { serializeCharacterPack } from "./serialize";
 
