@@ -15,6 +15,7 @@ import {
   executeCharacterAfflictionSecondary,
   executeCharacterAfflictionSplit,
   listCharacterAfflictionAttackOptions,
+  listMountedAfflictionAttackOptions,
   listCharacterAfflictionAreaOptions,
   listCharacterAfflictionMultiattackOptions,
   listCharacterAfflictionSecondaryOptions,
@@ -371,6 +372,7 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     "effectId",
     "targetId",
     "powerAttackPenalty",
+    "mountedVehicleAssetId",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("A Aflição contém campos não permitidos");
@@ -395,6 +397,14 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     powerId: requiredText(input.powerId, "O poder da Aflição é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito da Aflição é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo da Aflição é obrigatório"),
+    ...(Object.prototype.hasOwnProperty.call(input, "mountedVehicleAssetId")
+      ? {
+          mountedVehicleAssetId: requiredText(
+            input.mountedVehicleAssetId,
+            "O veículo da Aflição montada é obrigatório",
+          ),
+        }
+      : {}),
     ...(Object.prototype.hasOwnProperty.call(input, "powerAttackPenalty")
       ? { powerAttackPenalty: input.powerAttackPenalty as number }
       : {}),
@@ -572,7 +582,15 @@ export async function GET(
       ...(activePowerAttackPenalty === undefined
         ? {}
         : { activePowerAttackPenalty }),
-      attacks: listCharacterAfflictionAttackOptions(character),
+      attacks: [
+        ...listCharacterAfflictionAttackOptions(character),
+        ...listMountedAfflictionAttackOptions(
+          current.state,
+          current.session,
+          actorId,
+          character,
+        ),
+      ],
       secondaries: listCharacterAfflictionSecondaryOptions(character),
       multiattacks: listCharacterAfflictionMultiattackOptions(character),
       splits: listCharacterAfflictionSplitOptions(character),
@@ -956,6 +974,7 @@ export async function POST(
               powerId: input.powerId,
               effectId: input.effectId,
               powerAttackPenalty: input.powerAttackPenalty,
+              mountedVehicleAssetId: input.mountedVehicleAssetId,
               conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetIds[0]}`,
               actorCharacter,
               targetCharacter: targetCharacters[0],

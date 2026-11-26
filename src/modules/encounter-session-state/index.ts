@@ -157,6 +157,7 @@ export type {
 export {
   executeCharacterAfflictionAttack,
   listCharacterAfflictionAttackOptions,
+  listMountedAfflictionAttackOptions,
 } from "./application/execute-character-affliction-attack";
 export type {
   EncounterAfflictionAttackOption,
