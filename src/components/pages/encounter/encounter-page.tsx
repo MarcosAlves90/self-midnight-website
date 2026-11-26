@@ -56,6 +56,7 @@ import {
 } from "@/components/ui/sheet";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
+import { EncounterHeroPointAdjudications } from "./encounter-hero-point-adjudications";
 import { EncounterSkeleton } from "./encounter-skeleton";
 
 function localUserProfile(user: User): UserProfile {
@@ -883,6 +884,12 @@ export function EncounterPage() {
         onSelectMap={setActiveEncounterId}
         onDuplicateMap={isAdmin ? duplicateEncounter : undefined}
         onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
+      />
+
+      <EncounterHeroPointAdjudications
+        key={`hero-points:${activeEncounter.id}`}
+        encounter={activeEncounter}
+        userId={user.uid}
       />
 
       {isAdmin && (
