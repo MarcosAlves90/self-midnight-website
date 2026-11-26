@@ -14,6 +14,7 @@ import {
   getNaturalDamageRecoveryStep,
   recoverNaturalDamage,
 } from "@/modules/session-state";
+import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
 import {
   advanceEncounterTurn,
@@ -167,8 +168,6 @@ import {
   type ExecuteEncounterWeakenInput,
   type EncounterStandUpExecution,
 } from "./encounter-repo";
-
-import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 
 const STORAGE_KEY = "midnight-local-encounters";
 
