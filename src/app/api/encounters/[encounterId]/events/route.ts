@@ -1,3 +1,4 @@
+import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
 import { NextResponse } from "next/server";
@@ -205,6 +206,7 @@ export async function POST(
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
+          event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone"
             ? user.uid
@@ -225,6 +227,51 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "manage-protection") {
+        if (!current.session)
+          throw new EncounterHttpError(
+            409,
+            "O encontro não tem sessão persistida.",
+          );
+        let session;
+        try {
+          session = executeProtectionCommand(
+            current.session,
+            current.state,
+            event,
+          );
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error
+              ? cause.message
+              : "Ação de Proteção inválida.",
+          );
+        }
+        if (session === current.session)
+          return { document: current, cloudAreaResolutions: [] };
+        const updated = {
+          ...current,
+          session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        await captureEncounterArchiveOutcome(
+          db,
+          transaction,
+          current,
+          updated,
+          user.uid,
+          event.type,
+        );
+        transaction.update(reference, {
+          session,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+        });
+        return { document: updated, cloudAreaResolutions: [] };
       }
 
       if (event.type === "resolve-vehicle-collision") {

@@ -56,9 +56,11 @@ import {
 } from "@/components/ui/sheet";
 import { EncounterCounteringAction } from "./encounter-countering-action";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
+import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterLuck } from "./encounter-luck";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
+import { EncounterProtectionControls } from "./encounter-protection-controls";
 import { EncounterHeroPointAdjudications } from "./encounter-hero-point-adjudications";
 import { EncounterSkeleton } from "./encounter-skeleton";
 import { EncounterComplicationProposals } from "./encounter-complication-proposals";
@@ -879,11 +881,27 @@ export function EncounterPage() {
           }
         />
       )}
+      <EncounterProtectionControls
+        encounter={activeEncounter}
+        userId={user.uid}
+        isAdmin={isAdmin}
+        isApplying={isApplying}
+        onApply={applyEvent}
+      />
       <EncounterLiveConsole
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
         availableMaps={encounters}
+        gmPrepPanel={
+          !isLocalMode && activeEncounter.adminId === user.uid ? (
+            <EncounterGmPrep
+              key={activeEncounter.id}
+              encounterId={activeEncounter.id}
+              getToken={() => user.getIdToken()}
+            />
+          ) : undefined
+        }
         luckPanel={
           !isLocalMode ? (
             <EncounterLuck

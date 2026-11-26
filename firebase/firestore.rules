@@ -119,6 +119,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /gmCampaignPrep/{document=**} {
+      allow read, write: if false;
+    }
+    match /gmEncounterPrep/{document=**} {
+      allow read, write: if false;
+    }
+
     match /encounterComplicationProposals/{document=**} {
       allow read, write: if false;
     }
@@ -137,6 +144,8 @@ service cloud.firestore {
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
         && collectionName != "campaignHeadquarters"
+        && collectionName != "gmCampaignPrep"
+        && collectionName != "gmEncounterPrep"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
         && collectionName != "encounterLuck";
@@ -144,6 +153,8 @@ service cloud.firestore {
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
         && collectionName != "campaignHeadquarters"
+        && collectionName != "gmCampaignPrep"
+        && collectionName != "gmEncounterPrep"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
         && collectionName != "encounterLuck"

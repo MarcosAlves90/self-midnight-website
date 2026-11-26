@@ -1,3 +1,4 @@
+import { createProtectionEffectOptions } from "@/modules/power-uses/domain/maintained-protection";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createConstructParticipantRegistrationEvent } from "@/modules/constructs";
 import {
@@ -44,6 +45,9 @@ export function createCharacterEncounterSessionRegistration(
   const regeneration = resolveCharacterRegeneration({
     powers: character.powers ?? [],
   });
+  const protectionEffects = createProtectionEffectOptions(
+    character.powers ?? [],
+  );
   const equipmentAssets = character.assets?.filter(
     (asset) => asset.kind === "equipment",
   );
@@ -58,6 +62,7 @@ export function createCharacterEncounterSessionRegistration(
     return {
       ...registration,
       ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
+      ...(protectionEffects.length ? { protectionEffects } : {}),
     };
   }
 
@@ -68,6 +73,7 @@ export function createCharacterEncounterSessionRegistration(
     baseAbilityRanks,
     ...(regeneration === undefined ? {} : { regeneration }),
     ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
+    ...(protectionEffects.length ? { protectionEffects } : {}),
   };
 }
 
