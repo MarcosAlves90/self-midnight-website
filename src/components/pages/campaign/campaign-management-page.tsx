@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { CampaignHeadquartersPanel } from "./campaign-headquarters-panel";
 import type { CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
 import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
@@ -935,6 +936,15 @@ export function CampaignManagementPage() {
                     </div>
                   ))}
             </section>
+
+            <CampaignHeadquartersPanel
+              key={`headquarters:${userId}/${detail.campaign.id}`}
+              campaign={detail.campaign}
+              actorId={userId}
+              isAdministrator={isAdministrator}
+              characters={characters}
+              memberLabel={(id) => memberName(detail.campaign, id)}
+            />
 
             {detail.campaign.members.some(
               (member) => member.userId === userId,
