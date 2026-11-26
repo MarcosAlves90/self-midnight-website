@@ -38,6 +38,7 @@ import type {
 } from "../../check-resolution/domain/types";
 import { isCheckTrait } from "../../check-resolution/domain/types";
 import {
+  isEntrancedCondition,
   isExhaustedCondition,
   isFatiguedCondition,
   isIncapacitatingCondition,
@@ -2057,6 +2058,23 @@ export function applySessionEvent(
         ),
         changed: true,
       };
+    }
+
+    case "break-entrancement-threat": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      assertNonEmpty(event.conditionInstanceId, "condition instance id must not be empty");
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
+      const trance = participant?.conditions.find(({ id }) => id === event.conditionInstanceId);
+      if (!trance || !isEntrancedCondition(trance.conditionId)) {
+        return { state, changed: false };
+      }
+      return applySessionEvent(state, {
+        type: "remove-condition",
+        participantId: event.participantId,
+        conditionInstanceId: event.conditionInstanceId,
+      });
     }
 
     case "remove-condition": {

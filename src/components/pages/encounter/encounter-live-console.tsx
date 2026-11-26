@@ -90,6 +90,7 @@ import { EncounterWeakenAction } from "./encounter-weaken-action";
 import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
 import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-action";
 import { EncounterVehiclePursuitAction } from "./encounter-vehicle-pursuit-action";
+import { isEntrancedCondition } from "@/modules/session-state/domain/condition-implications";
 import { EncounterInitiativeSetup } from "./encounter-initiative-setup";
 import {
   EncounterVehicleDeployment,
@@ -574,6 +575,12 @@ export function EncounterLiveConsole({
     void onApplyEvent(event);
   };
   const activeParticipantId = encounter.state.activeParticipantId;
+  const trances = Object.entries(encounter.session?.participants ?? {}).flatMap(([participantId, participant]) =>
+    encounter.state.participants[participantId]
+      ? participant.conditions.filter(({ conditionId }) => isEntrancedCondition(conditionId))
+        .map(({ id }) => ({ id, participantId, label: encounter.state.participants[participantId].label }))
+      : [],
+  );
   const hasAlternateVehicleDeployments =
     getEncounterAlternateVehicleDeploymentCandidates(
       encounter,
@@ -1061,6 +1068,22 @@ export function EncounterLiveConsole({
               isApplying={isApplying}
               onApplyEvent={onApplyEventWithResult}
             />
+            {isAdministrator && currentUserId === encounter.adminId && trances.length > 0 && (
+              <section aria-label="Personagens em transe" className="space-y-2 rounded-md border p-3">
+                <p className="text-sm">Uma ameaça óbvia encerra o transe, sem rolagem.</p>
+                {trances.map(({ id, participantId, label }) => (
+                  <button
+                    key={`${participantId}:${id}`}
+                    type="button"
+                    className="block rounded-md border px-3 py-1 text-sm"
+                    disabled={isApplying}
+                    onClick={() => apply({ type: "break-entrancement-threat", participantId, conditionInstanceId: id })}
+                  >
+                    Confirmar ameaça óbvia a {label}
+                  </button>
+                ))}
+              </section>
+            )}
             <EncounterTurnSidebar
               encounter={encounter.state}
               currentUserId={currentUserId}

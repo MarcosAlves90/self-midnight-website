@@ -1,6 +1,7 @@
 import type { SessionState } from "./types";
 import {
   isDazedCondition,
+  isEntrancedCondition,
   isIncapacitatingCondition,
   isStunnedCondition,
   isSurprisedCondition,
@@ -21,6 +22,7 @@ export function getSessionActionRestriction(
     participant?.conditions.some(
       (condition) =>
         isStunnedCondition(condition.conditionId) ||
+        isEntrancedCondition(condition.conditionId) ||
         isSurprisedCondition(condition.conditionId) ||
         isAsleepCondition(condition.conditionId) ||
         isIncapacitatingCondition(condition.conditionId),
