@@ -25,3 +25,11 @@ com um Ponto Heroico pela opção já disponível no avanço de turno.
 Não implementa outros benefícios de Esforço Extra nem oferece Bônus nas fichas
 fora do encontro ou em outras famílias de efeito. Área, Percepção, Dividido,
 Multiataque, veículos e ataques a objetos não usam este fluxo.
+
+## Integração com Interpor (#226)
+
+Se o acerto abrir uma janela de Interpor, a rolagem já recebeu o Bônus. Salve
+o registro de Esforço Extra junto com esse acerto, antes de abrir a janela.
+A decisão de interpor ou encerrar a janela não rola o ataque novamente, não
+consome outro Bônus e não agenda outra fadiga. Uma repetição da solicitação
+original após o acerto salvo deve continuar sem efeito.
