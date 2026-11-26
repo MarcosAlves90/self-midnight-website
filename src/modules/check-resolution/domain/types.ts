@@ -110,14 +110,13 @@ export interface ComparativeCheckRequest {
 }
 
 export interface ComparativeCheckTieBreak {
-  firstD20: number;
-  secondD20: number;
-  winner: "first" | "second" | "tie";
+  d20: number;
+  winner: "first" | "second";
 }
 
 export interface ComparativeCheckResolution {
   request: ComparativeCheckRequest;
-  winner: "first" | "second" | "tie";
+  winner: "first" | "second";
   tieBreak?: ComparativeCheckTieBreak;
 }
 

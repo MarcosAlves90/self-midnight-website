@@ -30,6 +30,8 @@ import {
   executeAlternateVehicleDeployment,
   executeSeizeInitiative,
   executeStandUp,
+  executeDropProne,
+  type ExecuteStandUpResult,
   executeCharacterCure,
   executeCharacterCureEmpathetic,
   executeCharacterCureEnergizing,
@@ -75,6 +77,7 @@ import {
   recordEncounterComplication,
   getDamageResistancePenalty,
   listCharacterAfflictionAttackOptions,
+  listMountedAfflictionAttackOptions,
   listCharacterAfflictionAreaOptions,
   listCharacterAfflictionSecondaryOptions,
   listCharacterAfflictionMultiattackOptions,
@@ -119,6 +122,10 @@ import {
 } from "@/modules/encounter-session-state";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
+import {
+  canUseCampaignNpcSheet,
+  getCampaignNpcOptions,
+} from "@/modules/campaigns/domain/campaign-npcs";
 import { LocalCampaignRepository } from "./local-campaign-repo";
 import { LocalCharacterRepository } from "./local-character-repo";
 import {
@@ -314,6 +321,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       folderCache.set(userId, pending);
       return pending;
     };
+    const campaignRepository = new LocalCampaignRepository(this.userId);
     const participants = await resolveEncounterParticipantDrafts(
       input.participants,
       async (userId, characterId) => {
@@ -326,11 +334,24 @@ export class LocalEncounterRepository implements EncounterRepository {
       },
       undefined,
       (campaignId, vehicleAssetId, operator) =>
-        new LocalCampaignRepository(this.userId).resolveEncounterVehicle(
+        campaignRepository.resolveEncounterVehicle(
           campaignId,
           vehicleAssetId,
           operator,
         ),
+      async (campaignId, ownerId, characterId) => {
+        const campaign = (await campaignRepository.listCampaigns()).find(
+          (entry) => entry.id === campaignId,
+        );
+        if (
+          !campaign ||
+          !canUseCampaignNpcSheet(campaign, this.userId, ownerId, characterId)
+        ) {
+          throw new Error(
+            "A ficha do NPC deve pertencer ao GM e estar vinculada à campanha que ele administra.",
+          );
+        }
+      },
     );
 
     const document = createEncounterDocument(
@@ -2121,7 +2142,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterAfflictionAttackOptions> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    const { actorId } = this.getCombatActor(current);
+    const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = projectDynamicPowers(
       current.state,
       actorId,
@@ -2130,7 +2151,15 @@ export class LocalEncounterRepository implements EncounterRepository {
 
     return {
       actorId,
-      attacks: listCharacterAfflictionAttackOptions(actorCharacter),
+      attacks: [
+        ...listCharacterAfflictionAttackOptions(actorCharacter),
+        ...listMountedAfflictionAttackOptions(
+          current.state,
+          session,
+          actorId,
+          actorCharacter,
+        ),
+      ],
       secondaries: listCharacterAfflictionSecondaryOptions(actorCharacter),
       multiattacks: listCharacterAfflictionMultiattackOptions(actorCharacter),
       splits: listCharacterAfflictionSplitOptions(actorCharacter),
@@ -2354,6 +2383,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       powerId: input.powerId,
       effectId: input.effectId,
       powerAttackPenalty: input.powerAttackPenalty,
+      mountedVehicleAssetId: input.mountedVehicleAssetId,
       conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetId}`,
       actorCharacter,
       targetCharacter,
@@ -2765,11 +2795,23 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.canUseCharacter(userId, character, folders),
     );
     const campaignRepository = new LocalCampaignRepository(this.userId);
+    const npcCampaigns =
+      userId === this.userId ? await campaignRepository.listCampaigns() : [];
     const options = await Promise.all(
       eligibleCharacters.map(async (character) => ({
         id: character.id,
         userId,
         label: getEncounterCharacterLabel(character),
+        ...(npcCampaigns.length === 0
+          ? {}
+          : {
+              npcCampaigns: getCampaignNpcOptions(
+                npcCampaigns,
+                this.userId,
+                userId,
+                character.id,
+              ),
+            }),
         vehicles: [
           ...getEncounterVehicleOptions(character),
           ...(await campaignRepository.listEncounterVehicleOptions(
@@ -2856,12 +2898,19 @@ export class LocalEncounterRepository implements EncounterRepository {
           })()
         : null;
 
-    const standUpExecution =
-      event.type === "stand-up"
+    const postureExecution: ExecuteStandUpResult | null =
+      event.type === "stand-up" || event.type === "drop-prone"
         ? (() => {
             if (current.session === undefined) {
               throw new Error(
                 "este encontro não possui estado de combate persistido",
+              );
+            }
+            if (event.type === "drop-prone") {
+              return executeDropProne(
+                current.state,
+                current.session,
+                event.participantId,
               );
             }
             const roll =
@@ -2879,10 +2928,10 @@ export class LocalEncounterRepository implements EncounterRepository {
             );
           })()
         : null;
-    if (standUpExecution?.check?.outcome === "failure") {
+    if (postureExecution?.check?.outcome === "failure") {
       return {
         encounter: clone(current),
-        check: standUpExecution.check,
+        check: postureExecution.check,
       };
     }
 
@@ -2907,7 +2956,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       vehicleDeployment === null &&
       heroPointRecovery === null &&
       seizeInitiativeExecution === null &&
-      standUpExecution === null
+      postureExecution === null
         ? (event as EncounterEvent)
         : null;
     const sourceSession =
@@ -2917,8 +2966,8 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? heroPointRecovery.session
           : seizeInitiativeExecution !== null
             ? seizeInitiativeExecution.session
-            : standUpExecution !== null
-              ? standUpExecution.session
+            : postureExecution !== null
+              ? postureExecution.session
               : sessionEvent !== null
                 ? (() => {
                     if (current.session === undefined) {
@@ -2944,8 +2993,8 @@ export class LocalEncounterRepository implements EncounterRepository {
         ? vehicleDeployment.encounter
         : seizeInitiativeExecution !== null
           ? seizeInitiativeExecution.encounter
-          : standUpExecution !== null
-            ? standUpExecution.encounter
+          : postureExecution !== null
+            ? postureExecution.encounter
             : heroPointRecovery !== null || sessionEvent !== null
               ? current.state
               : (advanced?.encounter ??
@@ -2973,9 +3022,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     emit();
     return {
       encounter: clone(updated),
-      ...(standUpExecution?.check === undefined
+      ...(postureExecution?.check === undefined
         ? {}
-        : { check: standUpExecution.check }),
+        : { check: postureExecution.check }),
     };
   }
 
@@ -3040,8 +3089,14 @@ export class LocalEncounterRepository implements EncounterRepository {
 
     const participant = current.state.participants[participantId];
     const sessionParticipant = current.session.participants[participantId];
-    if (!participant?.characterId || participant.kind === "object") {
-      throw new Error("o alvo da complicação deve ser um personagem");
+    if (
+      !participant?.characterId ||
+      participant.kind === "object" ||
+      participant.npcCampaignId
+    ) {
+      throw new Error(
+        "o alvo da complicação deve ser um personagem de jogador",
+      );
     }
     if (!sessionParticipant || sessionParticipant.kind === "object") {
       throw new Error("o alvo da complicação não possui estado de personagem");
@@ -3121,8 +3176,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
     const participant = current.state.participants[participantId];
     const sessionParticipant = current.session.participants[participantId];
-    if (!participant || participant.kind === "object") {
-      throw new Error("o alvo da concessão deve ser um personagem");
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      participant.npcCampaignId
+    ) {
+      throw new Error("o alvo da concessão deve ser um personagem de jogador");
     }
     if (!sessionParticipant || sessionParticipant.kind === "object") {
       throw new Error("o alvo da concessão não possui estado de personagem");

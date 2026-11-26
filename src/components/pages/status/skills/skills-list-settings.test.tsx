@@ -97,6 +97,121 @@ beforeEach(() => {
   mocks.selectedCharacterId = "hero-1";
 });
 
+describe("teamwork checks from the skills block", () => {
+  function fill(label: string, value: string) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+
+  function openTeamwork() {
+    render(<SkillsList />);
+    fireEvent.click(screen.getByRole("button", { name: "Teste de equipe" }));
+    fill("Líder (ficha aberta)", "Íris");
+    fill("Perícia compartilhada", "INVESTIGACAO");
+    fill("CD do teste do líder", "22");
+  }
+
+  function addHelper(index: number, name: string, bonus?: string) {
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar ajudante" }));
+    fill(`Nome do ajudante ${index}`, name);
+    if (bonus !== undefined) {
+      fireEvent.click(
+        screen.getByLabelText(`Ajudante ${index} está apto para o mesmo teste`),
+      );
+      fill(`Bônus do ajudante ${index}`, bonus);
+    }
+  }
+
+  function resolve() {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Resolver teste de equipe" }),
+    );
+  }
+
+  it("rolls only the leader when there are no helpers", () => {
+    mocks.rollDice.mockReturnValue({ selected: 5 });
+    openTeamwork();
+    resolve();
+
+    expect(screen.getByText("Falha · Íris: 19")).toBeTruthy();
+    expect(screen.getByText("Modificador de auxílio: 0")).toBeTruthy();
+    expect(mocks.rollDice).toHaveBeenCalledTimes(1);
+  });
+
+  it("sums helper degrees and identifies who was excluded", () => {
+    mocks.rollDice
+      .mockReturnValueOnce({ selected: 5 })
+      .mockReturnValueOnce({ selected: 15 })
+      .mockReturnValueOnce({ selected: 10 });
+    openTeamwork();
+    fill("Limite de ajudantes do mestre", "2");
+    addHelper(1, "Atlas", "0");
+    addHelper(2, "Vega", "0");
+    addHelper(3, "Eco");
+    resolve();
+
+    expect(screen.getByText("Sucesso · Íris: 24")).toBeTruthy();
+    expect(screen.getByText("Modificador de auxílio: +5")).toBeTruthy();
+    expect(
+      screen.getByText(/Atlas: d20 15, total 15 contra CD 10, graus \+2/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Vega: d20 10, total 10 contra CD 10, graus \+1/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Sem rolagem por falta de elegibilidade: Eco/),
+    ).toBeTruthy();
+    expect(mocks.rollDice).toHaveBeenCalledTimes(3);
+  });
+
+  it("applies failed assistance as a penalty and clears stale results", () => {
+    mocks.rollDice
+      .mockReturnValueOnce({ selected: 8 })
+      .mockReturnValueOnce({ selected: 8 })
+      .mockReturnValueOnce({ selected: 7 });
+    openTeamwork();
+    fill("Limite de ajudantes do mestre", "2");
+    addHelper(1, "Atlas", "0");
+    addHelper(2, "Vega", "0");
+    resolve();
+
+    expect(screen.getByText("Falha · Íris: 20")).toBeTruthy();
+    expect(screen.getByText("Modificador de auxílio: -2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remover ajudante 2" }));
+    expect(screen.queryByText("Falha · Íris: 20")).toBeNull();
+  });
+
+  it("blocks excess helpers rather than arbitrarily dropping a participant", () => {
+    openTeamwork();
+    fill("Limite de ajudantes do mestre", "1");
+    addHelper(1, "Atlas", "0");
+    addHelper(2, "Vega", "0");
+    resolve();
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "acima do limite 1",
+    );
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid, missing, and duplicate participant input before rolling", () => {
+    openTeamwork();
+    addHelper(1, "Íris", "1e2");
+    resolve();
+    expect(screen.getByRole("alert").textContent).toContain("limite inteiro");
+
+    fill("Limite de ajudantes do mestre", "1");
+    resolve();
+    expect(screen.getByRole("alert").textContent).toContain("bônus inteiro");
+
+    fill("Bônus do ajudante 1", "2");
+    resolve();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "não pode auxiliar a si próprio",
+    );
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+  });
+});
+
 describe("SKILL_ROLL_MODE_SETTINGS", () => {
   it("settings precede the pencil add action in edit mode", () => {
     render(<SkillsList />);
@@ -223,5 +338,91 @@ describe("SKILL_ROLL_MODE_SETTINGS", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "Rolar diretamente" }));
     expect(dialog.textContent).not.toContain("Selecionado");
+  });
+});
+
+describe("comparative checks from the skills block", () => {
+  function openComparison() {
+    render(<SkillsList />);
+    fireEvent.click(screen.getByRole("button", { name: "Teste comparativo" }));
+    fireEvent.change(screen.getByLabelText("Primeiro participante"), {
+      target: { value: "Íris" },
+    });
+    fireEvent.change(screen.getByLabelText("Segundo participante"), {
+      target: { value: "Atlas" },
+    });
+  }
+
+  function setValues(first: string, second: string) {
+    fireEvent.change(screen.getByLabelText("Valor do primeiro participante"), {
+      target: { value: first },
+    });
+    fireEvent.change(screen.getByLabelText("Valor do segundo participante"), {
+      target: { value: second },
+    });
+  }
+
+  function compare() {
+    fireEvent.click(screen.getByRole("button", { name: "Comparar" }));
+  }
+
+  it.each([
+    ["+8", "6", "Íris"],
+    ["-4", "-2", "Atlas"],
+  ])("compares %s and %s without rolling", (first, second, winner) => {
+    openComparison();
+    setValues(first, second);
+    compare();
+
+    expect(screen.getByText(`${winner} vence`)).toBeTruthy();
+    expect(screen.getByText("Maior valor, sem rolagem.")).toBeTruthy();
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [10, "Íris"],
+    [11, "Atlas"],
+  ])("resolves equality with one d20 (%i)", (d20, winner) => {
+    mocks.rollDice.mockReturnValue({ selected: d20 });
+    openComparison();
+    setValues("7", "7");
+    compare();
+
+    expect(screen.getByText(`${winner} vence`)).toBeTruthy();
+    expect(screen.getByText(`Desempate: d20 = ${d20}.`)).toBeTruthy();
+    expect(mocks.rollDice).toHaveBeenCalledTimes(1);
+    expect(mocks.rollDice).toHaveBeenCalledWith({ count: 1, faces: 20 });
+  });
+
+  it.each(["", "1.5", "1e2", "9007199254740992"])(
+    "rejects an incomplete or invalid value (%s) and discards stale results",
+    (invalid) => {
+      openComparison();
+      setValues("8", "5");
+      compare();
+      expect(screen.getByText("Íris vence")).toBeTruthy();
+
+      setValues("8", invalid);
+      expect(screen.queryByText("Íris vence")).toBeNull();
+      compare();
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Informe um valor inteiro válido",
+      );
+      expect(mocks.rollDice).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects missing participants before rolling", () => {
+    openComparison();
+    fireEvent.change(screen.getByLabelText("Segundo participante"), {
+      target: { value: "   " },
+    });
+    setValues("8", "8");
+    compare();
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Informe o nome dos dois participantes.",
+    );
+    expect(mocks.rollDice).not.toHaveBeenCalled();
   });
 });
