@@ -1,3 +1,4 @@
+import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
 import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
@@ -58,6 +59,7 @@ export function isEncounterConstructCommand(
 }
 
 export type EncounterEventCommand =
+  | EncounterVehicleCollisionCommand
   | ExtraEffortActionCommand
   | EncounterConstructCommand
   | EncounterEvent
@@ -153,6 +155,14 @@ export function assertEncounterEventAuthorized({
   state,
   event,
 }: EncounterEventAuthorizationInput): void {
+  if (event.type === "resolve-vehicle-collision") {
+    if (!isAdministrator || !actorId || actorId !== adminId) {
+      throw new Error(
+        "Somente o mestre deste encontro pode registrar a colisão.",
+      );
+    }
+    return;
+  }
   if (isEncounterConstructCommand(event)) {
     throw new Error("comando de Construct exige validação da sessão");
   }

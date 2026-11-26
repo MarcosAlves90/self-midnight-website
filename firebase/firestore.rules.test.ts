@@ -81,6 +81,24 @@ firestoreRulesDescribe("Firestore security rules", () => {
     return serverDb;
   }
 
+  it("keeps complication proposals readable and writable only through the server", async () => {
+    const path = "encounterComplicationProposals/scene/items/proposal-a";
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    const serverReference = adminServer().doc(path);
+    await serverReference.set({ proposerId: "player", status: "pending" });
+    for (const db of [player, adminClient()]) {
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(updateDoc(doc(db, path), { status: "confirmed" }));
+      await assertFails(
+        setDoc(doc(db, "encounterComplicationProposals/scene/items/proposal-b"), {
+          proposerId: "player",
+          status: "confirmed",
+        }),
+      );
+    }
+    expect((await serverReference.get()).data()?.status).toBe("pending");
+  });
+
   it("keeps narrative review history accessible only to the authenticated server", async () => {
     if (!testEnvironment)
       throw new Error("Rules test environment is not ready.");
