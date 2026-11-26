@@ -1,3 +1,4 @@
+import { isLanguageSelectionList } from "@/modules/advantages";
 import { serializeOpaqueExtensions } from "./opaque-extensions";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
@@ -122,6 +123,17 @@ function validateAdvantages(
     }
     if (item.notes !== undefined && typeof item.notes !== "string")
       add(errors, `${itemPath}.notes`, "deve ser um texto");
+    if (
+      item.additionalLanguages !== undefined &&
+      (item.advantageId !== "linguista" ||
+        !isLanguageSelectionList(item.additionalLanguages))
+    ) {
+      add(
+        errors,
+        `${itemPath}.additionalLanguages`,
+        "deve ser uma lista de nomes de idiomas não vazios da vantagem Idiomas",
+      );
+    }
     if (item.masteredSkillIds !== undefined) {
       const masteredSkillIds = item.masteredSkillIds;
       const selectedIds = Array.isArray(masteredSkillIds)

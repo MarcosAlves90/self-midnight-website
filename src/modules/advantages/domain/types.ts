@@ -21,6 +21,8 @@ export interface AdvantageInstance {
   ranks: number;
   notes?: string;
   extension?: string;
+  /** Additional languages from the Idiomas advantage; native language is not counted. */
+  additionalLanguages?: string[];
   masteredSkillIds?: Array<string | null>;
   [key: string]: unknown;
 }
