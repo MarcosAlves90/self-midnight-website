@@ -13,6 +13,7 @@ import type {
   CampaignPowerPointGrantCommand,
   CampaignVehicleCommand,
 } from "@/services/repository/campaign-repo";
+import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import type { CampaignVehicleRecord } from "@/modules/vehicle-sharing";
 import type { CharacterAsset } from "@/modules/character-assets";
 
@@ -120,6 +121,18 @@ function CampaignVehiclePanel({
   const baseAsset = assets.find((asset) => asset.id === record.assetId);
   const members = selectableMemberCharacters(campaign);
   const [custodian, setCustodian] = useState("");
+  const remoteVehicles = assets.filter(
+    (asset) =>
+      asset.kind === "equipment" &&
+      asset.profile?.kind === "vehicle" &&
+      hasRemoteControlVehicleFeature(asset.profile),
+  );
+  const [remoteVehicleId, setRemoteVehicleId] = useState(
+    record.remoteControl?.vehicleAssetId ?? remoteVehicles[0]?.id ?? "",
+  );
+  const [remoteSessionId, setRemoteSessionId] = useState(
+    record.remoteControl?.sessionId ?? "",
+  );
   const [recipient, setRecipient] = useState("");
   const [shares, setShares] = useState(() =>
     initialVehicleCostShares(campaign, record),
@@ -710,6 +723,101 @@ export function CampaignManagementPage() {
           pode variar por encontro.
         </p>
       </header>
+
+      {(remoteVehicles.length > 0 || record.remoteControl) && (
+        <section className="space-y-2 rounded border border-border p-3">
+          <h4 className="font-medium">Controle remoto</h4>
+          {record.remoteControl && (
+            <p className="text-sm text-muted-foreground">
+              Sessão: {record.remoteControl.sessionId} · Veículo:{" "}
+              {vehicleLabel(
+                assets.find(
+                  ({ id }) => id === record.remoteControl?.vehicleAssetId,
+                ),
+              )}{" "}
+              · Operador:{" "}
+              {memberName(campaign, record.remoteControl.operatorUserId)} /{" "}
+              {record.remoteControl.operatorCharacterId}
+            </p>
+          )}
+          {isAdministrator && (
+            <>
+              <form
+                className="space-y-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void onCommand({
+                    type: "set-remote-control",
+                    assetId: record.assetId,
+                    expectedVersion: record.version,
+                    selection: {
+                      vehicleAssetId: remoteVehicleId,
+                      sessionId: remoteSessionId,
+                    },
+                  });
+                }}
+              >
+                <p className="text-sm text-muted-foreground">
+                  A ficha proprietária é a operadora. Não precisa estar
+                  posicionada num encontro.
+                </p>
+                <label className="block text-sm">
+                  Veículo com Remote Control
+                  <select
+                    className="block rounded border border-border bg-background p-2"
+                    value={remoteVehicleId}
+                    onChange={(event) => setRemoteVehicleId(event.target.value)}
+                  >
+                    {remoteVehicles.map((vehicle) => (
+                      <option key={vehicle.id} value={vehicle.id}>
+                        {vehicle.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-sm">
+                  Identificador da sessão de jogo
+                  <input
+                    className="block rounded border border-border bg-background p-2"
+                    value={remoteSessionId}
+                    onChange={(event) => setRemoteSessionId(event.target.value)}
+                    maxLength={120}
+                    required
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={
+                    pending ||
+                    !remoteSessionId.trim() ||
+                    !remoteVehicles.some(({ id }) => id === remoteVehicleId)
+                  }
+                >
+                  {record.remoteControl
+                    ? "Atualizar controle remoto"
+                    : "Ativar controle remoto"}
+                </button>
+              </form>
+              {record.remoteControl && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    void onCommand({
+                      type: "set-remote-control",
+                      assetId: record.assetId,
+                      expectedVersion: record.version,
+                      selection: null,
+                    })
+                  }
+                >
+                  Revogar controle remoto
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {error && (
         <p

@@ -10,9 +10,14 @@ export {
   calculateAlternateVehicleGroupEquipmentCost,
   validateVehicleCostShares,
 } from "./domain/vehicle-cost-share";
+export {
+  parseCampaignVehicleRemoteControl,
+  setCampaignVehicleRemoteControl,
+} from "./domain/campaign-remote-control";
 export type {
   CampaignVehicleCustody,
   CampaignVehicleRecord,
+  CampaignVehicleRemoteControl,
   CreateCampaignVehicleRecordInput,
   VehicleCostShare,
   VehicleTransferOffer,

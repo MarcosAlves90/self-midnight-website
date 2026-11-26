@@ -17,6 +17,7 @@ import {
   requestObject,
   requiredString,
   requiredVersion,
+  requireCampaignAdministrator,
   requireCampaignMember,
   vehicleFromDocument,
   verifyCampaignRequest,
@@ -28,6 +29,7 @@ import {
   lendCampaignVehicle,
   returnCampaignVehicle,
   setCampaignVehicleCostShares,
+  setCampaignVehicleRemoteControl,
   acceptVehicleTransfer,
   validateVehicleCostShares,
 } from "@/modules/vehicle-sharing";
@@ -402,6 +404,54 @@ export async function POST(request: Request, context: RouteContext) {
         const now = new Date();
 
         switch (type) {
+          case "set-remote-control": {
+            requireCampaignAdministrator(campaign, actor.uid);
+            const expectedVersion = requiredVersion(body.expectedVersion);
+            let selection: {
+              vehicle: CharacterAsset;
+              sessionId: string;
+            } | null = null;
+            if (body.selection !== null) {
+              if (
+                !body.selection ||
+                typeof body.selection !== "object" ||
+                Array.isArray(body.selection)
+              ) {
+                throw new Error("Selecione o veículo e a sessão.");
+              }
+              const input = body.selection as Record<string, unknown>;
+              const selectedAssetId = vehicleAssetFromBody(
+                input.vehicleAssetId,
+              );
+              const sessionId = requiredString(input.sessionId, "A sessão");
+              const states = await loadCharacterStates(
+                transaction,
+                characterReferences(db, [record.owner]),
+              );
+              const owner = states.get(
+                `${record.owner.userId}/${record.owner.characterId}`,
+              )!;
+              const character = mapFirestoreToCharacter(
+                owner.characterId,
+                owner.data,
+              );
+              const vehicle = character.assets?.find(
+                ({ id }) => id === selectedAssetId,
+              );
+              if (!vehicle)
+                throw new Error("O veículo não existe na ficha proprietária.");
+              selection = { vehicle, sessionId };
+            }
+            nextRecord = setCampaignVehicleRemoteControl({
+              campaign,
+              record,
+              administratorId: actor.uid,
+              expectedVersion,
+              selection,
+              now,
+            });
+            break;
+          }
           case "lend": {
             if (requiredVersion(body.expectedVersion) !== record.version) {
               throw new Error(

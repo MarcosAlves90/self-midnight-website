@@ -26,6 +26,8 @@ import {
   createCampaignVehicleRecord,
   createVehicleTransferOffer,
   lendCampaignVehicle,
+  parseCampaignVehicleRemoteControl,
+  setCampaignVehicleRemoteControl,
   returnCampaignVehicle,
   setCampaignVehicleCostShares,
   validateVehicleCostShares,
@@ -149,6 +151,7 @@ function reviveVehicle(value: unknown): CampaignVehicleRecord | null {
   const offer = raw.transferOffer as Record<string, unknown> | undefined;
   return {
     ...(raw as unknown as CampaignVehicleRecord),
+    remoteControl: parseCampaignVehicleRemoteControl(raw.remoteControl),
     campaignId: String(raw.campaignId ?? ""),
     assetId: String(raw.assetId ?? ""),
     groupAssetIds: Array.isArray(raw.groupAssetIds)
@@ -1158,6 +1161,48 @@ export class LocalCampaignRepository implements CampaignRepository {
       campaign = { ...campaign, version: campaign.version + 1, updatedAt: now };
 
       switch (command.type) {
+        case "set-remote-control": {
+          if (
+            !campaign.members.some(
+              ({ userId, role }) =>
+                userId === this.userId && role === "administrator",
+            )
+          ) {
+            throw new Error(
+              "Somente administradores podem gerenciar controle remoto.",
+            );
+          }
+          let selection: Parameters<
+            typeof setCampaignVehicleRemoteControl
+          >[0]["selection"] = null;
+          if (command.selection) {
+            const repository = new LocalCharacterRepository(
+              record.owner.userId,
+            );
+            repository.refreshFromStorage();
+            const owner = await repository.getCharacter(
+              record.owner.characterId,
+            );
+            const vehicle =
+              owner?.userId === record.owner.userId
+                ? cleanCharacterAssets(owner).find(
+                    ({ id }) => id === command.selection?.vehicleAssetId,
+                  )
+                : undefined;
+            if (!vehicle)
+              throw new Error("O veículo não existe na ficha proprietária.");
+            selection = { sessionId: command.selection.sessionId, vehicle };
+          }
+          nextRecord = setCampaignVehicleRemoteControl({
+            campaign,
+            record,
+            administratorId: this.userId,
+            expectedVersion: command.expectedVersion,
+            selection,
+            now,
+          });
+          break;
+        }
         case "lend":
           nextRecord = lendCampaignVehicle(
             record,
