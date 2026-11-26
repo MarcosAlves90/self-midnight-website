@@ -103,6 +103,8 @@ describe("encounter Construct commands", () => {
       status: "active",
       participantUserIds: ["owner-1", "admin-1"],
       version: 1,
+      createdAt: new Date("2026-11-26T00:00:00Z"),
+      updatedAt: new Date("2026-11-26T00:00:00Z"),
       state,
       session,
     };
