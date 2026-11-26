@@ -364,6 +364,54 @@ describe("local encounter Cloud persistence", () => {
     ]);
   });
 
+  it("persists player proposals and the GM decision independently of the legacy injury flow", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const storageKey = "midnight-local-encounters";
+    try {
+      const ownerId = "proposal-player";
+      const owner = new LocalEncounterRepository(ownerId, false);
+      const gm = new LocalEncounterRepository("proposal-gm", true);
+      const characterId = await new LocalCharacterRepository(ownerId).saveCharacter(complicationCharacterData(ownerId));
+      const created = await gm.createEncounter({
+        title: "Narrative suggestions",
+        participants: [{ userId: ownerId, characterId }, { userId: "other-player", label: "Outro", initiative: 10 }],
+      });
+      const [{ participantId }] = (await owner.listComplicationProposals(created.id)).targets;
+      const proposal = {
+        action: "propose", id: "proposal-storage", participantId,
+        complicationId: "complication-1", context: "O herói ficou para resgatar a criança.",
+      } as const;
+      await owner.applyComplicationProposal(created.id, proposal);
+      expect((await new LocalEncounterRepository("other-player", false).listComplicationProposals(created.id)).proposals).toEqual([]);
+      const read = () => JSON.parse(storage.get(storageKey) ?? "[]")[0];
+      expect(read().session.participants[participantId].heroPoints).toBe(1);
+
+      const reload = () => {
+        storage.set(storageKey, storage.get(storageKey) + "\n");
+        resetLocalEncounterRepositoryForTests();
+      };
+      reload();
+      const reopenedGm = new LocalEncounterRepository("proposal-gm", true);
+      expect((await reopenedGm.listComplicationProposals(created.id)).proposals).toMatchObject([{ id: proposal.id, status: "pending" }]);
+      const review = { action: "review", id: proposal.id, decision: "confirmed", reason: "A decisão alterou a cena." } as const;
+      await reopenedGm.applyComplicationProposal(created.id, review);
+      await reopenedGm.applyComplicationProposal(created.id, review);
+      expect(read().session.participants[participantId].heroPoints).toBe(2);
+      expect(read().session.complicationOccurrences).toHaveLength(1);
+      reload();
+      expect((await new LocalEncounterRepository(ownerId, false).listComplicationProposals(created.id)).proposals).toMatchObject([{ status: "confirmed", reason: review.reason }]);
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each(["act-of-heroism", "roleplaying"] as const)(
     "persists an explicit %s Hero Point grant once",
     async (source) => {

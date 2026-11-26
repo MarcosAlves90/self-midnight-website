@@ -1,3 +1,8 @@
+import type {
+  ComplicationProposal,
+  ComplicationProposalCommand,
+  ComplicationProposalInbox,
+} from "@/modules/encounter-session-state/application/complication-proposals";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   getAlternateVehicleGroup,
@@ -302,6 +307,7 @@ export interface EncounterStandUpExecution {
   encounter: EncounterDocument;
   check?: StandUpCheckSummary;
 }
+
 
 export interface EncounterComplicationOption {
   id: string;
@@ -1012,6 +1018,8 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterNaturalDamageRecoveryInput,
   ): Promise<EncounterNaturalDamageRecoveryExecution>;
+  listComplicationProposals(encounterId: string): Promise<ComplicationProposalInbox>;
+  applyComplicationProposal(encounterId: string, input: ComplicationProposalCommand): Promise<ComplicationProposal>;
   listComplicationOptions(
     encounterId: string,
   ): Promise<EncounterComplicationOptions>;

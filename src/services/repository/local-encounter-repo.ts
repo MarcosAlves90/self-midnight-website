@@ -1,4 +1,17 @@
 import {
+  assertProposalAccess,
+  checkProposalReplay,
+  ComplicationProposalError,
+  getProposalParticipant,
+  makeComplicationProposal,
+  parseComplicationProposalCommand,
+  proposalTarget,
+  reviewComplicationProposal,
+  type ComplicationProposal,
+  type ComplicationProposalCommand,
+  type ComplicationProposalInbox,
+} from "@/modules/encounter-session-state/application/complication-proposals";
+import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
@@ -168,7 +181,9 @@ import {
   type EncounterStandUpExecution,
 } from "./encounter-repo";
 
+
 const STORAGE_KEY = "midnight-local-encounters";
+const localProposals = new Map<string, readonly ComplicationProposal[]>();
 
 interface EncounterListener {
   userId: string;
@@ -207,26 +222,34 @@ function readStorage(): EncounterDocument[] {
       EncounterDocument & {
         createdAt: string;
         updatedAt: string;
+        complicationProposals?: ComplicationProposal[];
       }
     >;
-    return parsed.map((document) => ({
-      ...document,
-      status: document.status === "ended" ? "ended" : "active",
-      createdAt: new Date(document.createdAt),
-      updatedAt: new Date(document.updatedAt),
-    }));
+    return parsed.map(({ complicationProposals, ...document }) => {
+      if (Array.isArray(complicationProposals)) localProposals.set(document.id, complicationProposals);
+      return {
+        ...document,
+        status: document.status === "ended" ? "ended" : "active",
+        createdAt: new Date(document.createdAt),
+        updatedAt: new Date(document.updatedAt),
+      };
+    });
   } catch {
     return [];
   }
 }
 
+function serializeLocalEncounters(): string {
+  return JSON.stringify([...encountersById.values()].map((document) => ({
+    ...document,
+    complicationProposals: localProposals.get(document.id),
+  })));
+}
+
 function persist(): void {
   if (!canUseStorage()) return;
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify([...encountersById.values()]),
-    );
+    localStorage.setItem(STORAGE_KEY, serializeLocalEncounters());
   } catch {
     // A memória continua sendo a fonte local quando o storage está indisponível.
   }
@@ -266,6 +289,7 @@ function ensureStorageLoaded(): void {
       if (event.key !== STORAGE_KEY) return;
       storageLoaded = false;
       encountersById.clear();
+      localProposals.clear();
       ensureStorageLoaded();
       emit();
     });
@@ -2820,6 +2844,70 @@ export class LocalEncounterRepository implements EncounterRepository {
     };
   }
 
+  async listComplicationProposals(encounterId: string): Promise<ComplicationProposalInbox> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new ComplicationProposalError(404, "Encontro não encontrado.");
+    assertProposalAccess(current, this.userId);
+    const canReview = current.adminId === this.userId;
+    const targets = await Promise.all(Object.keys(current.state.participants).map(async (id) => {
+      const participant = getProposalParticipant(current, id, this.userId);
+      if (!participant) return null;
+      const character = await new LocalCharacterRepository(this.userId).getCharacter(participant.characterId!);
+      if (!character || character.id !== participant.characterId || character.userId !== this.userId) return null;
+      const target = proposalTarget(participant, character);
+      return target.complications.length > 0 ? target : null;
+    }));
+    return clone({
+      canReview,
+      targets: targets.filter((target) => target !== null),
+      proposals: (localProposals.get(encounterId) ?? []).filter((proposal) => canReview || proposal.proposerId === this.userId).slice().reverse(),
+    });
+  }
+
+  async applyComplicationProposal(encounterId: string, command: ComplicationProposalCommand): Promise<ComplicationProposal> {
+    const input = parseComplicationProposalCommand(command);
+    const initial = encountersById.get(encounterId);
+    if (!initial) throw new ComplicationProposalError(404, "Encontro não encontrado.");
+    assertProposalAccess(initial, this.userId, input.action === "review");
+    if (input.action === "propose") {
+      const target = getProposalParticipant(initial, input.participantId, this.userId);
+      if (!target) throw new ComplicationProposalError(403, "Você só pode sugerir complicações para seu personagem.");
+      const previous = (localProposals.get(encounterId) ?? []).find(({ id }) => id === input.id);
+      if (previous) return clone(checkProposalReplay(previous, input, this.userId));
+      const character = await this.loadEncounterCharacter(initial, input.participantId);
+
+      const current = encountersById.get(encounterId);
+      if (!current) throw new ComplicationProposalError(404, "Encontro não encontrado.");
+      assertProposalAccess(current, this.userId);
+      const participant = getProposalParticipant(current, input.participantId, this.userId);
+      if (!participant || participant.characterId !== character.id) {
+        throw new ComplicationProposalError(409, "A ficha vinculada ao encontro mudou.");
+      }
+      const list = localProposals.get(encounterId) ?? [];
+      const existing = list.find(({ id }) => id === input.id);
+      if (existing) return clone(checkProposalReplay(existing, input, this.userId));
+      const created = makeComplicationProposal(input, this.userId, proposalTarget(participant, character), new Date().toISOString());
+      localProposals.set(encounterId, [...list, created]);
+      persist();
+      return clone(created);
+    }
+
+    const list = localProposals.get(encounterId) ?? [];
+    const existing = list.find(({ id }) => id === input.id);
+    if (!existing) throw new ComplicationProposalError(404, "Sugestão não encontrada.");
+    const now = new Date();
+    const result = reviewComplicationProposal(initial, existing, input, this.userId, now.toISOString());
+    if (!result.duplicate) {
+      localProposals.set(encounterId, list.map((proposal) => proposal.id === input.id ? result.proposal : proposal));
+      if (result.session !== initial.session) {
+        encountersById.set(encounterId, { ...initial, session: result.session, updatedAt: now, version: initial.version + 1 });
+      }
+      persist();
+      if (result.session !== initial.session) emit();
+    }
+    return clone(result.proposal);
+  }
+
   async listComplicationOptions(
     encounterId: string,
   ): Promise<EncounterComplicationOptions> {
@@ -3108,8 +3196,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
 export function resetLocalEncounterRepositoryForTests(): void {
   const persisted = canUseStorage() ? localStorage.getItem(STORAGE_KEY) : null;
-  const matchesMemory =
-    persisted === JSON.stringify([...encountersById.values()]);
+  const matchesMemory = persisted === serializeLocalEncounters();
   const hasActivePowerAttack = [...encountersById.values()].some((document) =>
     Object.values(document.state.participants).some(
       (participant) => participant.powerAttackManeuver !== undefined,
@@ -3118,6 +3205,7 @@ export function resetLocalEncounterRepositoryForTests(): void {
   // Preserve test-authored snapshots used to simulate a storage reload, including
   // snapshots containing a turn-scoped Power Attack posture.
   encountersById.clear();
+  localProposals.clear();
   listeners.clear();
   storageLoaded = false;
   if (
