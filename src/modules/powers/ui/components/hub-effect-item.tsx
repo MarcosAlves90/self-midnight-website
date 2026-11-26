@@ -94,6 +94,7 @@ export const HubEffectItem = memo(
           selectedModifierInstances,
           effectOptions,
           effectOptions[effect.id]?.rank ?? rank,
+          false, // This is an individual effect, not the whole power.
         ),
       [effect, selectedModifierInstances, effectOptions, rank],
     );

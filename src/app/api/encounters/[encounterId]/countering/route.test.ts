@@ -1,0 +1,321 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mock = vi.hoisted(() => ({
+  data: {} as Record<string, unknown>,
+  tokenToUser: vi.fn(),
+  write: vi.fn(),
+  roll: vi.fn(() => 20),
+}));
+vi.mock("node:crypto", async (original) => ({
+  ...(await original<typeof import("node:crypto")>()),
+  randomInt: mock.roll,
+}));
+vi.mock("@/lib/firebaseAdmin", () => ({
+  verifyIdToken: mock.tokenToUser,
+  getAdminDb: () => ({
+    collection: () => ({ doc: () => "encounterRef" }),
+    runTransaction: (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        get: async () => ({ exists: true, data: () => mock.data }),
+        update: mock.write,
+      }),
+  }),
+}));
+vi.mock("@/lib/mappers/character-mapper", () => ({
+  mapFirestoreToCharacter: vi.fn(),
+}));
+
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import { POST as postEvent } from "../events/route";
+import { POST as recoverDamage } from "../recover-damage/route";
+import { POST } from "./route";
+
+const context = { params: Promise.resolve({ encounterId: "arena" }) };
+const input = {
+  id: "attempt-1",
+  counter: { participantId: "hero", powerId: "water", effectId: "dano" },
+  source: { participantId: "enemy", powerId: "fire", effectId: "aflicao" },
+  subjectId: "hero",
+};
+const post = (token: string | null, body: unknown) =>
+  POST(
+    new Request("https://midnight.invalid/api/encounters/arena/countering", {
+      method: "POST",
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      body: JSON.stringify(body),
+    }),
+    context,
+  );
+
+describe("Countering HTTP authority", () => {
+  beforeEach(() => {
+    mock.tokenToUser.mockImplementation(async (token: string) => ({
+      uid: token,
+      admin: token === "gm",
+    }));
+    mock.roll.mockClear();
+    mock.write
+      .mockReset()
+      .mockImplementation((_ref, patch: Record<string, unknown>) => {
+        mock.data = JSON.parse(JSON.stringify({ ...mock.data, ...patch }));
+      });
+    mock.data = {
+      adminId: "gm",
+      participantUserIds: ["player", "enemy-owner"],
+      state: {
+        participants: {
+          hero: { id: "hero", userId: "player", characterId: "hero-sheet" },
+        },
+      },
+      status: "active",
+      session: { participants: {} },
+      version: 1,
+      createdAt: "2026-11-26T00:00:00.000Z",
+      updatedAt: "2026-11-26T00:00:00.000Z",
+    };
+  });
+  it("requires authentication and forbids client-provided outcomes and rolls", async () => {
+    expect((await post(null, { action: "approve", id: input.id })).status).toBe(
+      401,
+    );
+    expect(
+      (await post("gm", { action: "approve", id: input.id, rolls: [20, 1] }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await post("player", {
+          action: "propose",
+          input: { ...input, result: "countered" },
+        })
+      ).status,
+    ).toBe(400);
+    expect(mock.write).not.toHaveBeenCalled();
+  });
+  it("only accepts the sheet owner as proposer and the encounter GM as adjudicator", async () => {
+    expect(
+      (await post("enemy-owner", { action: "propose", input })).status,
+    ).toBe(403);
+    expect(
+      (await post("player", { action: "approve", id: input.id })).status,
+    ).toBe(403);
+    expect(
+      (await post("outsider", { action: "approve", id: input.id })).status,
+    ).toBe(403);
+    expect(mock.write).not.toHaveBeenCalled();
+  });
+  it("returns the persisted outcome when an already resolved decision is retried", async () => {
+    const persisted = {
+      ...input,
+      submittedBy: "player",
+      status: "resolved",
+      result: {
+        outcome: "countered",
+        firstD20: 20,
+        secondD20: 9,
+        firstTotal: 25,
+        secondTotal: 14,
+      },
+    };
+    mock.data.session = { participants: {}, counteringRecords: [persisted] };
+    const response = await post("gm", { action: "approve", id: input.id });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ record: persisted });
+    const repeatedProposal = await post("player", { action: "propose", input });
+    expect(repeatedProposal.status).toBe(200);
+    expect(await repeatedProposal.json()).toEqual({ record: persisted });
+    expect(mock.write).not.toHaveBeenCalled();
+  });
+  it("keeps pending and decided requests across natural recovery, persisted events, regeneration and replay", async () => {
+    let state = createEncounterState("arena");
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: {
+        id: "hero",
+        userId: "player",
+        characterId: "hero-sheet",
+        label: "Hero",
+        initiative: 20,
+      },
+    }).state;
+    state = applyEncounterEvent(state, {
+      type: "add-participant",
+      participant: {
+        id: "enemy",
+        userId: "enemy-owner",
+        characterId: "enemy-sheet",
+        label: "Enemy",
+        initiative: 10,
+      },
+    }).state;
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    let session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero",
+      kind: "character",
+      regeneration: {
+        powerId: "regen",
+        effectId: "regeneracao",
+        rank: 10,
+        source: "sunlight",
+      },
+    }).state;
+    session = applySessionEvent(session, {
+      type: "register-participant",
+      participantId: "enemy",
+      kind: "character",
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "old-damage-penalty",
+        participantId: "hero",
+        label: "Damage resistance penalty",
+        value: -1,
+        appliesTo: ["salvamento"],
+        source: "damage-resistance",
+      },
+    }).state;
+
+    session = applySessionEvent(session, {
+      type: "apply-temporary-modifier",
+      modifier: {
+        id: "enemy-damage-penalty",
+        participantId: "enemy",
+        label: "Damage resistance penalty",
+        value: -1,
+        appliesTo: ["salvamento"],
+        source: "damage-resistance",
+      },
+    }).state;
+
+    const request = {
+      ...input,
+      submittedBy: "player",
+      turnKey: JSON.stringify([state.round, state.activeParticipantId]),
+      counterEffect: {
+        label: "Water",
+        rank: 5,
+        descriptors: ["water"],
+        action: "standard",
+        range: "distancia",
+      },
+      sourceEffect: {
+        label: "Fire",
+        rank: 5,
+        descriptors: ["fire"],
+        action: "standard",
+        range: "distancia",
+      },
+      conditionIds: ["previous-condition"],
+    };
+    const resolved = {
+      ...request,
+      status: "resolved",
+      result: {
+        outcome: "countered",
+        firstD20: 20,
+        secondD20: 9,
+        firstTotal: 25,
+        secondTotal: 14,
+      },
+    };
+    const pending = { ...request, id: "pending-2", status: "pending" };
+    const rejected = { ...request, id: "rejected-3", status: "rejected" };
+    mock.data = {
+      ...mock.data,
+      state,
+      session: { ...session, counteringRecords: [resolved, pending, rejected] },
+    };
+
+    const recover = () =>
+      recoverDamage(
+        new Request(
+          "https://midnight.invalid/api/encounters/arena/recover-damage",
+          {
+            method: "POST",
+            headers: { Authorization: "Bearer gm" },
+            body: JSON.stringify({
+              targetId: "enemy",
+              idempotencyKey: "natural-countering-regression",
+            }),
+          },
+        ),
+        context,
+      );
+    const healed = await recover();
+    expect(healed.status).toBe(200);
+    expect((await healed.json()).encounter.session).toMatchObject({
+      participants: { enemy: { temporaryModifiers: [] } },
+      counteringRecords: [resolved, pending, rejected],
+    });
+    mock.write.mockClear();
+    expect((await recover()).status).toBe(200);
+    expect(mock.write).not.toHaveBeenCalled();
+
+    const event = (entry: unknown) =>
+      postEvent(
+        new Request("https://midnight.invalid/api/encounters/arena/events", {
+          method: "POST",
+          headers: { Authorization: "Bearer gm" },
+          body: JSON.stringify({ event: entry }),
+        }),
+        context,
+      );
+    const availability = await event({
+      type: "set-regeneration-source",
+      participantId: "hero",
+      available: true,
+    });
+    expect(availability.status).toBe(200);
+    expect(
+      (await availability.json()).encounter.session.counteringRecords,
+    ).toEqual([resolved, pending, rejected]);
+
+    const advanced = await event({ type: "advance-turn" });
+    expect(advanced.status).toBe(200);
+    const reopened = (await advanced.json()).encounter;
+    expect(reopened.state.activeParticipantId).toBe("enemy");
+    expect(reopened.session.participants.hero.temporaryModifiers).toHaveLength(
+      1,
+    );
+    const wrapped = await event({ type: "advance-turn" });
+    expect(wrapped.status).toBe(200);
+    const nextRound = (await wrapped.json()).encounter;
+    expect(nextRound.state.round).toBe(2);
+    expect(nextRound.session.participants.hero.temporaryModifiers).toHaveLength(
+      0,
+    );
+    expect(nextRound.session.counteringRecords).toEqual([
+      resolved,
+      pending,
+      rejected,
+    ]);
+    expect(reopened.session.counteringRecords).toEqual([
+      resolved,
+      pending,
+      rejected,
+    ]);
+
+    mock.write.mockClear();
+    const responses = await Promise.all([
+      post("gm", { action: "approve", id: resolved.id }),
+      post("gm", { action: "reject", id: rejected.id }),
+      post("player", { action: "propose", input }),
+    ]);
+    for (const response of responses) expect(response.status).toBe(200);
+    expect(
+      await Promise.all(responses.map((response) => response.json())),
+    ).toEqual([
+      { record: resolved },
+      { record: rejected },
+      { record: resolved },
+    ]);
+    expect(mock.roll).not.toHaveBeenCalled();
+    expect(mock.write).not.toHaveBeenCalled();
+  });
+});
