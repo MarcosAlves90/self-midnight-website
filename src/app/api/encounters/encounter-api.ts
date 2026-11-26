@@ -50,6 +50,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
+  "drop-prone",
   "adjudicate-object-damage",
   "repair-object",
   "damage-equipment",
@@ -438,9 +439,18 @@ export function parseCreateEncounterInput(body: unknown): {
         "characterId",
         "vehicleAssetId",
         "vehicleCampaignId",
+        "npcCampaignId",
       ]);
       if (Object.keys(value).some((field) => !allowedFields.has(field))) {
         throw new Error("participante com ficha contém campos inválidos");
+      }
+      if (value.npcCampaignId !== undefined) {
+        participant.npcCampaignId = requiredString(
+          value.npcCampaignId,
+          "campanha do NPC",
+        );
+        if (participant.npcCampaignId.includes("/"))
+          throw new Error("campanha do NPC inválida");
       }
       if (value.vehicleAssetId !== undefined) {
         participant.vehicleAssetId = requiredString(
@@ -460,6 +470,8 @@ export function parseCreateEncounterInput(body: unknown): {
       return participant;
     }
 
+    if (value.npcCampaignId !== undefined)
+      throw new Error("NPC exige uma ficha do GM");
     if (
       value.vehicleAssetId !== undefined ||
       value.vehicleCampaignId !== undefined
@@ -665,12 +677,40 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   }
 
   if (eventType === "use-extra-effort-action") {
-    assertExactFields(body.event, ["type", "participantId", "round"], "Campos de Esforço Extra inválidos");
+    assertExactFields(
+      body.event,
+      ["type", "participantId", "round"],
+      "Campos de Esforço Extra inválidos",
+    );
     const round = body.event.round;
-    if (typeof round !== "number" || !Number.isSafeInteger(round) || round < 1) {
+    if (
+      typeof round !== "number" ||
+      !Number.isSafeInteger(round) ||
+      round < 1
+    ) {
       throw new Error("Rodada inválida para Esforço Extra.");
     }
-    return { type: eventType, round, participantId: requiredString(body.event.participantId, "personagem") };
+    return {
+      type: eventType,
+      round,
+      participantId: requiredString(body.event.participantId, "personagem"),
+    };
+  }
+
+  if (eventType === "drop-prone") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId"],
+      "evento deitar-se contém campos inválidos",
+    );
+    return {
+      type: "drop-prone",
+      participantId: requiredString(
+        event.participantId,
+        "participante para deitar-se",
+      ),
+    };
   }
 
   if (eventType === "stand-up") {

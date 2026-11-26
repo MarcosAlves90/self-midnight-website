@@ -61,10 +61,14 @@ async function executeNarrativeHeroPointGrant(
     const participant = current.state.participants[input.participantId];
     const sessionParticipant =
       current.session.participants[input.participantId];
-    if (!participant || participant.kind === "object") {
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      participant.npcCampaignId
+    ) {
       throw new EncounterRouteHttpError(
         400,
-        "O alvo da concessão deve ser um personagem",
+        "O alvo da concessão deve ser um personagem de jogador",
       );
     }
     if (!sessionParticipant || sessionParticipant.kind === "object") {

@@ -24,7 +24,9 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { ComparativeCheckDialog } from "./comparative-check-dialog";
 import { SkillCheckDialog } from "./skill-check-dialog";
+import { TeamworkCheckDialog } from "./teamwork-check-dialog";
 import type { Skill } from "./types";
 
 type SortOption =
@@ -347,7 +349,8 @@ function SkillsList({
       <div className="flex items-center justify-between mb-2 gap-3">
         <h2 className="text-lg font-semibold">Perícias</h2>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <ComparativeCheckDialog />
           <button
             onClick={() => setIsControlsOpen(!isControlsOpen)}
             className={cn(
@@ -360,6 +363,12 @@ function SkillsList({
           >
             <Search className="w-4 h-4" />
           </button>
+          <TeamworkCheckDialog
+            key={selectedCharacter?.id}
+            skills={skills}
+            attributes={attributes}
+            leaderName={selectedCharacter?.identity?.heroName || selectedCharacter?.identity?.name}
+          />
           {renderEditButton()}
         </div>
       </div>

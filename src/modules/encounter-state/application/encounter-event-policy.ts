@@ -45,7 +45,8 @@ export type EncounterEventCommand =
   | DeployAlternateVehicleCommand
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
-  | EncounterStandUpCommand;
+  | EncounterStandUpCommand
+  | { type: "drop-prone"; participantId: string };
 
 export function isEncounterSessionEvent(
   event: EncounterEventCommand,
@@ -174,17 +175,22 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "stand-up") {
+  if (event.type === "stand-up" || event.type === "drop-prone") {
     const participant = state.participants[event.participantId];
     if (!participant || participant.kind === "object") {
-      throw new Error("somente um participante personagem pode ficar de pé");
+      throw new Error(
+        "somente um participante personagem pode mudar de postura",
+      );
     }
     if (
-      !isAdministrator &&
+      !(
+        isAdministrator &&
+        (event.type === "stand-up" || actorId === adminId)
+      ) &&
       (!participantUserIds.includes(actorId) ||
         getEncounterParticipantUserId(participant) !== actorId)
     ) {
-      throw new Error("participante só pode ficar de pé com a própria ficha");
+      throw new Error("participante só pode mudar a postura da própria ficha");
     }
     if (state.activeParticipantId !== event.participantId) {
       throw new Error("participante só pode agir no próprio turno");

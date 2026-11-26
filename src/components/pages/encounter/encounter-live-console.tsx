@@ -1,5 +1,7 @@
 "use client";
 
+import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
+
 import { useState, type FormEvent } from "react";
 import { type Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
@@ -224,10 +226,43 @@ function EncounterStandUpAction({
     !participantId ||
     !participant ||
     participant.kind === "object" ||
-    !isProne ||
+    !encounter.session ||
     !canControlParticipant
   ) {
     return null;
+  }
+
+  if (!isProne) {
+    const controlsDrop =
+      getEncounterParticipantUserId(participant) === currentUserId ||
+      (isAdministrator && encounter.adminId === currentUserId);
+    if (
+      !controlsDrop ||
+      getDropProneBlockReason(encounter.state, encounter.session, participantId)
+    ) {
+      return null;
+    }
+    return (
+      <div className="pointer-events-auto absolute left-16 top-1/2 z-40 -translate-y-1/2 sm:left-20">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isApplying || isSubmitting}
+          onClick={async () => {
+            setCheckResult(null);
+            setIsSubmitting(true);
+            try {
+              await onApplyEvent({ type: "drop-prone", participantId });
+            } finally {
+              setIsSubmitting(false);
+            }
+          }}
+        >
+          Deitar-se (ação livre)
+        </Button>
+      </div>
+    );
   }
 
   const stand = async (method: "move" | "acrobatics" | "instant-up") => {
