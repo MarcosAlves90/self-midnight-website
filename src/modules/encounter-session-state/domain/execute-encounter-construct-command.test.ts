@@ -110,6 +110,9 @@ describe("persisted Encounter Construct authority", () => {
   it("uses the typed profile, rejects unauthorized authority, and revokes automatically when the controller leaves", () => {
     const f = fixture("strength-agility");
     expect(() => f.issue("outsider-gm", authority("pilot"), true)).toThrow(
+      "não é participante",
+    );
+    expect(() => f.issue("pilot-account", authority("backup"))).toThrow(
       "Somente o GM",
     );
     expect(() => f.issue("gm-account", authority("construct"), true)).toThrow(
