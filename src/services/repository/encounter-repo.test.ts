@@ -2196,3 +2196,94 @@ it("selects a linked NPC through the local repository without another account", 
     vi.unstubAllGlobals();
   }
 });
+
+describe("Local Direct Damage Extra Effort Bonus", () => {
+  it("permits one owner request under a concurrent replay and applies fatigue on the next own turn", async () => {
+    const gm = new LocalEncounterRepository("effort-gm", true);
+    const actorUser = "effort-actor-owner";
+    const targetUser = "effort-target-owner";
+    const a = { userId: actorUser, characterId: "effort-a" };
+    const b = { userId: targetUser, characterId: "effort-b" };
+    const actor = new LocalEncounterRepository(actorUser, false);
+    const power = damagePower();
+    for (const entry of [a, b]) {
+      await new LocalCharacterRepository(entry.userId).saveCharacter(
+        { ...character(entry.userId, entry.characterId), powers: [power] },
+        entry.characterId,
+      );
+    }
+    let encounter = await gm.createEncounter({
+      title: "Effort",
+      participants: [a, b],
+    });
+    const actorId = getResolvedEncounterParticipantId(a);
+    const targetId = getResolvedEncounterParticipantId(b);
+    for (
+      let i = 0;
+      encounter.state.activeParticipantId !== actorId && i < 2;
+      i++
+    ) {
+      encounter = await gm.applyEvent(encounter.id, { type: "advance-turn" });
+    }
+    expect(encounter.state.activeParticipantId).toBe(actorId);
+    for (const [index, participantId] of [actorId, targetId].entries()) {
+      encounter = await gm.applyEvent(encounter.id, {
+        type: "set-position",
+        participantId,
+        position: { x: index * 5, y: 0 },
+      });
+    }
+    const input = {
+      targetId,
+      powerId: power.id,
+      effectId: "dano",
+      extraEffortBonusVersion: encounter.version,
+    };
+    await expect(
+      new LocalEncounterRepository(targetUser, false).executeDamageAttack(
+        encounter.id,
+        input,
+      ),
+    ).rejects.toThrow();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.1);
+    const raced = await Promise.allSettled([
+      actor.executeDamageAttack(encounter.id, input),
+      actor.executeDamageAttack(encounter.id, input),
+    ]);
+    expect(raced.map((entry) => entry.status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ]);
+    const success = raced.find((entry) => entry.status === "fulfilled")!;
+    expect(success.value.summary).toMatchObject({
+      outcome: "miss",
+      extraEffortBonus: 2,
+    });
+    expect(success.value.encounter.version).toBe(encounter.version + 1);
+    expect(
+      success.value.encounter.session?.participants[actorId].extraEffort
+        .pendingFatigue,
+    ).toBe(1);
+    expect(random).toHaveBeenCalledTimes(1);
+    const reopened = new LocalEncounterRepository(actorUser, false);
+    await expect(
+      reopened.executeDamageAttack(encounter.id, input),
+    ).rejects.toThrow(/mudou/);
+    random.mockRestore();
+    let next = await gm.applyEvent(encounter.id, { type: "advance-turn" });
+    expect(next.session?.participants[actorId].extraEffort.pendingFatigue).toBe(
+      1,
+    );
+    next = await gm.applyEvent(encounter.id, { type: "advance-turn" });
+    expect(next.state.activeParticipantId).toBe(actorId);
+    expect(next.session?.participants[actorId].extraEffort.pendingFatigue).toBe(
+      0,
+    );
+    expect(next.session?.participants[actorId].conditions).toContainEqual(
+      expect.objectContaining({
+        conditionId: "fatigado",
+        source: "extra-effort",
+      }),
+    );
+  });
+});

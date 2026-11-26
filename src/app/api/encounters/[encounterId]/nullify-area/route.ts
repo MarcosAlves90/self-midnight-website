@@ -1,4 +1,5 @@
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
+import { parseNullifyCylinderElevation } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -220,7 +221,10 @@ function parseGeometry(
         ? new Set(["shape", "origin", "cells"])
         : geometry.shape === "perception"
           ? new Set(["shape", "origin", "evidence"])
-          : new Set(["shape", "origin"]);
+          : geometry.shape === "cylinder" &&
+              Object.prototype.hasOwnProperty.call(geometry, "elevation")
+            ? new Set(["shape", "origin", "elevation"])
+            : new Set(["shape", "origin"]);
   if (
     Object.keys(geometry).length !== allowedFields.size ||
     Object.keys(geometry).some((field) => !allowedFields.has(field))
@@ -244,6 +248,17 @@ function parseGeometry(
       shape: "shapeable",
       origin: { x: geometry.origin.x, y: geometry.origin.y },
       cells,
+    };
+  }
+  if (
+    geometry.shape === "cylinder" &&
+    Object.prototype.hasOwnProperty.call(geometry, "elevation")
+  ) {
+    const elevation = parseNullifyCylinderElevation(geometry.elevation);
+    return {
+      shape: "cylinder",
+      origin: { x: geometry.origin.x, y: geometry.origin.y },
+      elevation,
     };
   }
   if (
@@ -302,7 +317,9 @@ function parseNullifyAreaInput(
     "perception",
   ]);
   if (
-    Object.keys(input).length !== allowedFields.size ||
+    ["powerId", "effectId", "targets"].some(
+      (field) => !Object.prototype.hasOwnProperty.call(input, field),
+    ) ||
     Object.keys(input).some((field) => !allowedFields.has(field))
   ) {
     throw new Error("Nulificar em Área contém campos não permitidos");
@@ -420,16 +437,16 @@ function randomD20(): number {
   return Math.floor(Math.random() * 20) + 1;
 }
 
-function fixedRoller(values: readonly number[]) {
+function fixedRoller(values: number[], limit: number) {
   let index = 0;
   return () => {
-    const value = values[index];
-    index += 1;
-    if (value === undefined) {
+    if (index >= limit) {
       throw new Error(
         "A resolução consumiu mais rolagens do que o fluxo suporta",
       );
     }
+    const value = values[index] ?? (values[index] = randomD20());
+    index += 1;
     return value;
   };
 }
@@ -538,10 +555,7 @@ export async function POST(
     const { encounterId } = await params;
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
-    const checkRolls = Array.from(
-      { length: input.targets.length + 1 },
-      randomD20,
-    );
+    const checkRolls: number[] = [];
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -552,6 +566,22 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      const elevation =
+        input.geometry?.shape === "cylinder"
+          ? input.geometry.elevation
+          : undefined;
+      if (elevation) {
+        if (current.adminId !== user.uid)
+          throw new EncounterNullifyAreaHttpError(
+            403,
+            "Somente o mestre pode confirmar elevação.",
+          );
+        if (current.version !== elevation.expectedVersion)
+          throw new EncounterNullifyAreaHttpError(
+            409,
+            "O encontro mudou; confirme as alturas novamente.",
+          );
+      }
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
         transaction,
@@ -669,7 +699,7 @@ export async function POST(
               ? {}
               : { perception: input.perception }),
           },
-          fixedRoller(checkRolls),
+          fixedRoller(checkRolls, 1 + input.targets.length * 2),
         );
       } catch (cause) {
         throw new EncounterNullifyAreaHttpError(

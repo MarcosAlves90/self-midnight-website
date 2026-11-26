@@ -1,6 +1,13 @@
+import {
+  isWithinElevatedCylinder,
+  isWithinElevatedNullifyRange,
+  parseNullifyCylinderElevation,
+  type NullifyCylinderElevation,
+} from "./elevated-nullify-cylinder";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
+  getEncounterParticipantUserId,
   getBurstAreaDistanceFeet,
   getConeAreaDistanceFeet,
   getCylinderAreaDistanceFeet,
@@ -21,6 +28,7 @@ import {
   isWithinDistance,
   SHAPEABLE_AREA_VOLUME_CUBIC_FEET,
   validateShapeableArea,
+  type EncounterParticipant,
   type EncounterPosition,
   type EncounterShapeableCell,
   type EncounterState,
@@ -136,6 +144,7 @@ export type EncounterNullifyAreaGeometryInput =
   | {
       shape: "cylinder";
       origin: EncounterPosition;
+      elevation?: NullifyCylinderElevation;
     }
   | {
       shape: "cloud";
@@ -235,7 +244,9 @@ export type EncounterNullifyAreaGeometrySummary =
     }
   | {
       shape: "cylinder";
-      projection: "planar";
+      projection: "planar" | "elevated-v1";
+      elevation?: NullifyCylinderElevation;
+      heightFeet?: number;
       origin: EncounterPosition;
       radiusFeet: number;
       areaDistanceRank: number;
@@ -425,7 +436,10 @@ function normalizeGeometry(
         ? new Set(["shape", "origin", "cells"])
         : geometry.shape === "perception"
           ? new Set(["shape", "origin", "evidence"])
-          : new Set(["shape", "origin"]);
+          : geometry.shape === "cylinder" &&
+              Object.prototype.hasOwnProperty.call(geometry, "elevation")
+            ? new Set(["shape", "origin", "elevation"])
+            : new Set(["shape", "origin"]);
   if (
     Object.keys(geometry).length !== allowedFields.size ||
     Object.keys(geometry).some((field) => !allowedFields.has(field))
@@ -447,6 +461,13 @@ function normalizeGeometry(
       shape: "shapeable",
       origin: { x: geometry.origin.x, y: geometry.origin.y },
       cells,
+    };
+  }
+  if (geometry.shape === "cylinder" && geometry.elevation !== undefined) {
+    return {
+      shape: "cylinder",
+      origin: { x: geometry.origin.x, y: geometry.origin.y },
+      elevation: parseNullifyCylinderElevation(geometry.elevation),
     };
   }
   if (
@@ -991,14 +1012,13 @@ function findPower(
 
 function assertLinkedCharacter(
   character: CharacterDocument,
-  participant: { characterId?: string },
-  participantId: string,
+  participant: EncounterParticipant,
   role: "actor" | "target",
 ): void {
   if (
     !participant.characterId ||
     character.id !== participant.characterId ||
-    character.userId !== participantId
+    character.userId !== getEncounterParticipantUserId(participant)
   ) {
     throw new Error(`Nullify area ${role} character is not authorized`);
   }
@@ -1179,12 +1199,7 @@ export function executeCharacterNullifyArea(
   if (getSessionParticipantKind(session, actorId) !== "character") {
     throw new Error("Nullify area actor must be a character");
   }
-  assertLinkedCharacter(
-    request.actorCharacter,
-    actorParticipant,
-    actorId,
-    "actor",
-  );
+  assertLinkedCharacter(request.actorCharacter, actorParticipant, "actor");
 
   const power = findPower(
     request.actorCharacter,
@@ -1250,6 +1265,12 @@ export function executeCharacterNullifyArea(
     lineAreaDistance?.widthFeet ?? coneAreaDistance?.widthFeet;
   const areaLengthFeet =
     lineAreaDistance?.lengthFeet ?? coneAreaDistance?.lengthFeet;
+  const elevation =
+    geometry?.shape === "cylinder" ? geometry.elevation : undefined;
+  if (elevation && isRangePerception)
+    throw new Error(
+      "Elevação do cilindro não foi validada para alcance de Percepção.",
+    );
   let selectedTargetIds: readonly string[] | undefined;
 
   if (
@@ -1278,7 +1299,17 @@ export function executeCharacterNullifyArea(
           "Nullify area geometry requires a valid actor position",
         );
       }
-      if (!isWithinDistance(actorPosition, geometry.origin, rangeFeet!)) {
+      if (
+        !(elevation
+          ? isWithinElevatedNullifyRange(
+              actorPosition,
+              elevation.actorZ,
+              geometry.origin,
+              elevation.originZ,
+              rangeFeet!,
+            )
+          : isWithinDistance(actorPosition, geometry.origin, rangeFeet!))
+      ) {
         throw new Error("Nullify area origin is outside ranged short distance");
       }
     }
@@ -1298,12 +1329,7 @@ export function executeCharacterNullifyArea(
             "Nullify area geometry target character is not authorized",
           );
         }
-        assertLinkedCharacter(
-          targetCharacter,
-          participant,
-          participantId,
-          "target",
-        );
+        assertLinkedCharacter(targetCharacter, participant, "target");
         return [
           {
             participantId,
@@ -1324,6 +1350,20 @@ export function executeCharacterNullifyArea(
     const availableTargetIds = new Set(
       availableTargets.map((target) => target.participantId),
     );
+    const targetElevations = new Map(
+      elevation?.targets.map((row) => [row.participantId, row]),
+    );
+    if (
+      elevation &&
+      (targetElevations.size !== availableTargetIds.size ||
+        elevation.targets.some(
+          (row) => !availableTargetIds.has(row.participantId),
+        ))
+    ) {
+      throw new Error(
+        "Informe as alturas de todos os alvos elegíveis, sem alvos adicionais.",
+      );
+    }
     if (areaShape === "perception") {
       if (geometry.shape !== "perception") {
         throw new Error("Nullify area Perception geometry is required");
@@ -1462,11 +1502,19 @@ export function executeCharacterNullifyArea(
                   areaWidthFeet!,
                 )
               : geometry.shape === "cylinder"
-                ? isWithinCylinderArea(
-                    geometry.origin,
-                    position,
-                    cylinderAreaDistance!.radiusFeet,
-                  )
+                ? elevation
+                  ? isWithinElevatedCylinder(
+                      geometry.origin,
+                      elevation.originZ,
+                      position,
+                      targetElevations.get(target.participantId)!.z,
+                      cylinderAreaDistance!.radiusFeet,
+                    )
+                  : isWithinCylinderArea(
+                      geometry.origin,
+                      position,
+                      cylinderAreaDistance!.radiusFeet,
+                    )
                 : geometry.shape === "cloud"
                   ? isWithinCloudArea(
                       geometry.origin,
@@ -1484,11 +1532,13 @@ export function executeCharacterNullifyArea(
                         position,
                         areaRadiusFeet!,
                       );
-        const lineOfEffectBlocked = isLineOfEffectBlocked(
-          geometry.origin,
-          position,
-          encounter.lineOfEffectBlockers,
-        );
+        const lineOfEffectBlocked = elevation
+          ? targetElevations.get(target.participantId)!.solidBarrier
+          : isLineOfEffectBlocked(
+              geometry.origin,
+              position,
+              encounter.lineOfEffectBlockers,
+            );
         return withinArea && !lineOfEffectBlocked ? [target.participantId] : [];
       });
     }
@@ -1515,12 +1565,7 @@ export function executeCharacterNullifyArea(
     if (!targetCharacter) {
       throw new Error("Nullify area target character is not authorized");
     }
-    assertLinkedCharacter(
-      targetCharacter,
-      targetParticipant,
-      targetInput.targetId,
-      "target",
-    );
+    assertLinkedCharacter(targetCharacter, targetParticipant, "target");
     const selectedTarget = createTargetEffect(
       targetInput.targetId,
       targetCharacter,
@@ -1615,7 +1660,15 @@ export function executeCharacterNullifyArea(
                 : geometry.shape === "cylinder"
                   ? {
                       shape: "cylinder" as const,
-                      projection: "planar" as const,
+                      projection: elevation
+                        ? ("elevated-v1" as const)
+                        : ("planar" as const),
+                      ...(elevation
+                        ? {
+                            elevation,
+                            heightFeet: cylinderAreaDistance!.radiusFeet,
+                          }
+                        : {}),
                       origin: geometry.origin,
                       radiusFeet: cylinderAreaDistance!.radiusFeet,
                       areaDistanceRank: areaDistance!.areaDistanceRank,

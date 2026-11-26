@@ -136,6 +136,7 @@ export interface EncounterLiveConsoleProps {
   onExecuteNaturalDamageRecovery?: (
     input: ExecuteEncounterNaturalDamageRecoveryInput,
   ) => Promise<EncounterNaturalDamageRecoverySummary>;
+  complicationProposals?: React.ReactNode;
   onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
   onExecuteComplication: (
     input: ExecuteEncounterComplicationInput,
@@ -585,6 +586,7 @@ export function EncounterLiveConsole({
   onExecuteCure,
   onLoadNaturalDamageRecoveryOptions,
   onExecuteNaturalDamageRecovery,
+  complicationProposals,
   onLoadComplicationOptions,
   onExecuteComplication,
   onExecuteHeroPointGrant,
@@ -1106,6 +1108,8 @@ export function EncounterLiveConsole({
             </ul>
           </section>
         )}
+
+        {complicationProposals}
 
         {encounter.state.started && (
           <>

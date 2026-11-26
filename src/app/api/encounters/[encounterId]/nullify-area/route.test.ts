@@ -42,14 +42,15 @@ describe("character Area Nullify route", () => {
     expect(source).not.toContain("elevation:");
   });
 
-  it("parses strict planar Cylinder geometry without accepting dimensions or direction", () => {
+  it("keeps the legacy cylinder and allows only the explicit elevation schema, no client dimensions", () => {
     expect(source).toContain('geometry.shape === "cylinder"');
-    expect(source).toContain('geometry.shape !== "cylinder"');
-    expect(source).toContain("Cylinder");
     expect(source).toContain('new Set(["shape", "origin"])');
+    expect(source).toContain('new Set(["shape", "origin", "elevation"])');
+    expect(source).toContain(
+      "parseNullifyCylinderElevation(geometry.elevation)",
+    );
     expect(source).not.toContain("radiusFeet:");
     expect(source).not.toContain("heightFeet:");
-    expect(source).not.toContain("elevation:");
   });
 
   it("parses strict planar Cloud geometry without accepting dimensions or direction", () => {
@@ -97,7 +98,9 @@ describe("character Area Nullify route", () => {
   it("loads every linked sheet before invoking the canonical Area boundary", () => {
     expect(source).toContain("mapFirestoreToCharacter");
     expect(source).toContain("executeCharacterNullifyArea(");
-    expect(source).toContain("fixedRoller(checkRolls)");
+    expect(source).toContain(
+      "fixedRoller(checkRolls, 1 + input.targets.length * 2)",
+    );
     expect(source).toContain("participant.characterId");
     expect(source).toContain(
       'message: "Não foi possível executar Nulificar em Área"',

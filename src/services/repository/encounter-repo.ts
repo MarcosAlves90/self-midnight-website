@@ -2,6 +2,11 @@ import type {
   DynamicAllocationInput,
   DynamicArrayOption,
 } from "@/modules/power-uses/domain/dynamic-alternate-effects";
+import type {
+  ComplicationProposal,
+  ComplicationProposalCommand,
+  ComplicationProposalInbox,
+} from "@/modules/encounter-session-state/application/complication-proposals";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   getAlternateVehicleGroup,
@@ -262,6 +267,12 @@ export interface EncounterDocument {
   participantUserIds: readonly string[];
   state: EncounterState;
   session?: SessionState;
+  vehicleCollisionLedger?: Readonly<
+    Record<
+      string,
+      import("@/modules/encounter-state/domain/vehicle-collision-types").EncounterVehicleCollisionReceipt
+    >
+  >;
   status: EncounterStatus;
   version: number;
   createdAt: Date;
@@ -312,6 +323,7 @@ export interface EncounterStandUpExecution {
   encounter: EncounterDocument;
   check?: StandUpCheckSummary;
 }
+
 
 export interface EncounterComplicationOption {
   id: string;
@@ -498,6 +510,8 @@ export interface EncounterCureExecution {
 }
 
 export interface ExecuteEncounterDamageAttackInput {
+  /** Requests Bônus and binds it to the rendered encounter snapshot. */
+  extraEffortBonusVersion?: number;
   powerId: string;
   effectId: string;
   targetId: string;
@@ -1025,6 +1039,8 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterNaturalDamageRecoveryInput,
   ): Promise<EncounterNaturalDamageRecoveryExecution>;
+  listComplicationProposals(encounterId: string): Promise<ComplicationProposalInbox>;
+  applyComplicationProposal(encounterId: string, input: ComplicationProposalCommand): Promise<ComplicationProposal>;
   listComplicationOptions(
     encounterId: string,
   ): Promise<EncounterComplicationOptions>;
