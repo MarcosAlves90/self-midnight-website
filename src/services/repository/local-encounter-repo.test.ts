@@ -1134,12 +1134,22 @@ describe("local encounter Cloud persistence", () => {
           { userId: foeUser, characterId: foeSheet },
         ],
       });
-      const started = await admin.applyEvent(encounter.id, {
+      let started = await admin.applyEvent(encounter.id, {
         type: "start-encounter",
       });
       const foe = started.state.initiativeOrder.find(
         (id) => started.state.participants[id]?.userId === foeUser,
       )!;
+      started = await admin.applyEvent(encounter.id, {
+        type: "set-position",
+        participantId: started.state.activeParticipantId!,
+        position: { x: 0, y: 0 },
+      });
+      started = await admin.applyEvent(encounter.id, {
+        type: "set-position",
+        participantId: foe,
+        position: { x: 3, y: 4 },
+      });
       const startedSession = started.session!;
       const seedCondition = (conditionId: string) => {
         const session = applySessionEvent(startedSession, {
