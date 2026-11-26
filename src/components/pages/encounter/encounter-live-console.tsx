@@ -110,6 +110,7 @@ export interface EncounterLiveConsoleProps {
   currentUserId: string;
   encounter: EncounterDocument;
   availableMaps?: readonly EncounterDocument[];
+  counteringPanel?: import("react").ReactNode;
   error?: string | null;
   isAdministrator: boolean;
   isApplying?: boolean;
@@ -565,6 +566,7 @@ export function EncounterLiveConsole({
   currentUserId,
   encounter,
   availableMaps,
+  counteringPanel,
   error,
   isAdministrator,
   isApplying = false,
@@ -925,7 +927,8 @@ export function EncounterLiveConsole({
             Mapas e sessão
           </summary>
           <div className="max-h-[min(70vh,38rem)] overflow-y-auto border-t border-slate-800 p-3 sm:p-4">
-            <div className="flex items-center justify-between gap-3">
+            {counteringPanel}
+            <div className="mt-3 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
                   Mapas salvos
