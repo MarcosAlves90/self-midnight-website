@@ -500,6 +500,8 @@ export interface EncounterCureExecution {
 }
 
 export interface ExecuteEncounterDamageAttackInput {
+  /** Requests Bônus and binds it to the rendered encounter snapshot. */
+  extraEffortBonusVersion?: number;
   powerId: string;
   effectId: string;
   targetId: string;
