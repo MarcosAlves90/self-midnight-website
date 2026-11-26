@@ -16,6 +16,7 @@ import type { EncounterNullifyAreaSummary } from "@/modules/encounter-session-st
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { isWithinElevatedCylinder } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
 
 export interface EncounterNullifyAreaActionProps {
   encounter: EncounterDocument;
@@ -104,6 +105,18 @@ export function EncounterNullifyAreaAction({
     | "shapeable"
   >("manual");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
+  const [useElevation, setUseElevation] = useState(false);
+  const [elevationVersion, setElevationVersion] = useState<
+    number | undefined
+  >();
+  const [actorZ, setActorZ] = useState("");
+  const [originZ, setOriginZ] = useState("");
+  const [targetHeights, setTargetHeights] = useState<Record<string, string>>(
+    {},
+  );
+  const [solidBarriers, setSolidBarriers] = useState<Record<string, boolean>>(
+    {},
+  );
   const [originX, setOriginX] = useState("");
   const [originY, setOriginY] = useState("");
   const [directionX, setDirectionX] = useState("1");
@@ -373,12 +386,28 @@ export function EncounterNullifyAreaAction({
       )
     );
   });
+  const elevatedCylinder =
+    areaMode === "cylinder" &&
+    useElevation &&
+    currentUserId === encounter.adminId &&
+    !isRangePerception;
+  const hasHeights =
+    !elevatedCylinder ||
+    (elevationVersion === encounter.version &&
+      safeInteger(actorZ) !== null &&
+      safeInteger(originZ) !== null &&
+      selectedTargets.length <= 100 &&
+      selectedTargets.every(
+        (target) =>
+          safeInteger(targetHeights[target.participantId] ?? "") !== null,
+      ));
   const canSubmit =
     canNullifyArea &&
     loadState === "ready" &&
     selectedAttack !== undefined &&
     selectedTargets.length > 0 &&
     selectedEffectsReady &&
+    hasHeights &&
     (areaMode === "manual" ||
       (burstAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
       (lineAvailable &&
@@ -457,6 +486,24 @@ export function EncounterNullifyAreaAction({
                       x: burstOrigin.x!,
                       y: burstOrigin.y!,
                     },
+                    ...(elevatedCylinder
+                      ? {
+                          elevation: {
+                            mode: "elevated-v1" as const,
+                            expectedVersion: elevationVersion!,
+                            actorZ: safeInteger(actorZ)!,
+                            originZ: safeInteger(originZ)!,
+                            targets: selectedTargets.map((target) => ({
+                              participantId: target.participantId,
+                              z: safeInteger(
+                                targetHeights[target.participantId] ?? "",
+                              )!,
+                              solidBarrier:
+                                solidBarriers[target.participantId] === true,
+                            })),
+                          },
+                        }
+                      : {}),
                   },
                 }
               : areaMode === "cloud"
@@ -795,6 +842,132 @@ export function EncounterNullifyAreaAction({
                   areaMode === "perception" ||
                   areaMode === "shapeable") && (
                   <div className="space-y-3">
+                    {areaMode === "cylinder" &&
+                      currentUserId === encounter.adminId &&
+                      !isRangePerception && (
+                        <fieldset
+                          className="space-y-2 rounded-md border p-3"
+                          disabled={isExecuting}
+                        >
+                          <legend className="px-1">
+                            Elevação do cilindro (mestre)
+                          </legend>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={useElevation}
+                              onChange={(event) => {
+                                setUseElevation(event.target.checked);
+                                setElevationVersion(
+                                  event.target.checked
+                                    ? encounter.version
+                                    : undefined,
+                                );
+                              }}
+                            />
+                            Adotar alturas neste lançamento
+                          </label>
+                          {elevatedCylinder && (
+                            <>
+                              {elevationVersion !== encounter.version && (
+                                <p>
+                                  O encontro mudou. Desative e volte a confirmar
+                                  as alturas antes de lançar.
+                                </p>
+                              )}
+                              <p className="text-muted-foreground">
+                                Use pés inteiros, inclusive negativos. O
+                                cilindro sobe da origem; confirme as barreiras
+                                sólidas manualmente.
+                              </p>
+                              <label className="block">
+                                Altura do personagem ativo{" "}
+                                <input
+                                  type="number"
+                                  step="1"
+                                  value={actorZ}
+                                  onChange={(event) =>
+                                    setActorZ(event.target.value)
+                                  }
+                                />
+                              </label>
+                              <label className="block">
+                                Altura da base do cilindro{" "}
+                                <input
+                                  type="number"
+                                  step="1"
+                                  value={originZ}
+                                  onChange={(event) =>
+                                    setOriginZ(event.target.value)
+                                  }
+                                />
+                              </label>
+                              {selectedTargets.map((target) => {
+                                const id = target.participantId;
+                                const pos =
+                                  encounter.state.participants[id]?.position;
+                                const height = safeInteger(
+                                  targetHeights[id] ?? "",
+                                );
+                                const base = safeInteger(originZ);
+                                const inside =
+                                  pos &&
+                                  height !== null &&
+                                  base !== null &&
+                                  burstOrigin.x !== null &&
+                                  burstOrigin.y !== null &&
+                                  isWithinElevatedCylinder(
+                                    { x: burstOrigin.x, y: burstOrigin.y },
+                                    base,
+                                    pos,
+                                    height,
+                                    selectedAttack?.areaRadiusFeet ?? 30,
+                                  );
+                                return (
+                                  <div className="space-y-1" key={id}>
+                                    <label className="block">
+                                      Altura de {target.label}{" "}
+                                      <input
+                                        type="number"
+                                        step="1"
+                                        value={targetHeights[id] ?? ""}
+                                        onChange={(event) => {
+                                          const value = event.target.value;
+                                          setTargetHeights((previous) => ({
+                                            ...previous,
+                                            [id]: value,
+                                          }));
+                                        }}
+                                      />
+                                    </label>
+                                    <label className="flex items-center gap-2">
+                                      <input
+                                        type="checkbox"
+                                        checked={solidBarriers[id] === true}
+                                        onChange={(event) => {
+                                          const value = event.target.checked;
+                                          setSolidBarriers((previous) => ({
+                                            ...previous,
+                                            [id]: value,
+                                          }));
+                                        }}
+                                      />{" "}
+                                      Barreira sólida completa
+                                    </label>
+                                    {height !== null && base !== null && (
+                                      <p>
+                                        {inside && !solidBarriers[id]
+                                          ? "Dentro do volume, sem barreira marcada"
+                                          : "Fora do volume ou bloqueado"}
+                                      </p>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </>
+                          )}
+                        </fieldset>
+                      )}
                     <p className="text-muted-foreground">
                       {areaMode === "line"
                         ? "Line usa um caminho de " +
@@ -809,9 +982,11 @@ export function EncounterNullifyAreaAction({
                             (selectedAttack?.areaLengthFeet ?? 60) +
                             " pés de comprimento, orientado pelo vetor informado."
                           : areaMode === "cylinder"
-                            ? "Cylinder planar usa um disco de raio " +
-                              (selectedAttack?.areaRadiusFeet ?? 30) +
-                              " pés; a altura canônica não é representada no plano 2D."
+                            ? elevatedCylinder
+                              ? "Cylinder elevado: o raio horizontal e a altura têm a dimensão derivada da ficha."
+                              : "Cylinder planar usa um disco de raio " +
+                                (selectedAttack?.areaRadiusFeet ?? 30) +
+                                " pés; a altura canônica não é representada no plano 2D."
                             : areaMode === "cloud"
                               ? "Cloud planar usa um disco de raio " +
                                 (selectedAttack?.areaRadiusFeet ?? 15) +
@@ -1176,9 +1351,18 @@ export function EncounterNullifyAreaAction({
                   </>
                 ) : lastSummary.geometry.shape === "cylinder" ? (
                   <>
-                    Cylinder planar: origem ({lastSummary.geometry.origin.x},{" "}
-                    {lastSummary.geometry.origin.y}) · raio{" "}
-                    {lastSummary.geometry.radiusFeet} pés
+                    {lastSummary.geometry.elevation
+                      ? "Cylinder elevado"
+                      : "Cylinder planar"}
+                    : origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}
+                    {lastSummary.geometry.elevation
+                      ? ", " + lastSummary.geometry.elevation.originZ
+                      : ""}
+                    ) · raio {lastSummary.geometry.radiusFeet} pés
+                    {lastSummary.geometry.heightFeet === undefined
+                      ? ""
+                      : " · altura " + lastSummary.geometry.heightFeet + " pés"}
                   </>
                 ) : lastSummary.geometry.shape === "cloud" ? (
                   <>

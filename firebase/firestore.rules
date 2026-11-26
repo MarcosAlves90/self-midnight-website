@@ -119,9 +119,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /encounterComplicationProposals/{document=**} {
+      allow read, write: if false;
+    }
+
     match /campaignLuck/{document=**} {
       allow read, write: if false;
     }
+
     match /encounterLuck/{document=**} {
       allow read, write: if false;
     }
@@ -132,12 +137,14 @@ service cloud.firestore {
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
         && collectionName != "campaignHeadquarters"
+        && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
         && collectionName != "encounterLuck";
       allow write: if isAdmin()
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
         && collectionName != "campaignHeadquarters"
+        && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
         && collectionName != "encounterLuck"
         && collectionName != "users"
