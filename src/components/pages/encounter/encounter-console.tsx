@@ -130,6 +130,9 @@ export function EncounterConsole({
   const [selectedCharacterIds, setSelectedCharacterIds] = useState<
     Record<string, string[]>
   >({});
+  const [selectedNpcCampaignIds, setSelectedNpcCampaignIds] = useState<
+    Record<string, string>
+  >({});
   const [selectedVehicleAssetIds, setSelectedVehicleAssetIds] = useState<
     Record<string, string>
   >({});
@@ -281,6 +284,13 @@ export function EncounterConsole({
                 const characterOption = (
                   characterOptionsByUser[userId] ?? []
                 ).find((option) => option.id === characterId);
+                const npcCampaignId = characterOption?.npcCampaigns?.find(
+                  (candidate) =>
+                    candidate.id ===
+                    selectedNpcCampaignIds[
+                      vehicleSelectionKey(userId, characterId)
+                    ],
+                )?.id;
                 const vehicle = characterOption?.vehicles.find(
                   (candidate) =>
                     vehicleSelectionValue(candidate) === selectedVehicleValue,
@@ -288,6 +298,7 @@ export function EncounterConsole({
                 return {
                   userId,
                   characterId,
+                  ...(npcCampaignId === undefined ? {} : { npcCampaignId }),
                   ...(vehicle === undefined
                     ? {}
                     : {
@@ -495,6 +506,13 @@ export function EncounterConsole({
                         <Label htmlFor={characterId}>
                           Fichas do personagem
                         </Label>
+                        {user.id === currentUserId && (
+                          <p className="text-xs text-muted-foreground">
+                            Para preparar um NPC, crie a ficha na sua conta e
+                            vincule-a em Campanhas. Depois selecione a ficha e
+                            escolha o papel NPC (GM) para a campanha.
+                          </p>
+                        )}
                         {characterStatus === "loading" && (
                           <p
                             className="text-sm text-muted-foreground"
@@ -580,6 +598,47 @@ export function EncounterConsole({
                               key={selectionKey}
                               className="space-y-2 rounded-md border border-primary/20 bg-background/60 p-3"
                             >
+                              {user.id === currentUserId &&
+                                !!option.npcCampaigns?.length && (
+                                  <div className="space-y-2">
+                                    <Label
+                                      htmlFor={`encounter-role-${selectionKey}`}
+                                    >
+                                      Papel de {option.label}
+                                    </Label>
+                                    <select
+                                      id={`encounter-role-${selectionKey}`}
+                                      value={
+                                        selectedNpcCampaignIds[selectionKey] ??
+                                        ""
+                                      }
+                                      onChange={(event) => {
+                                        const campaignId =
+                                          event.currentTarget.value;
+                                        setSelectedNpcCampaignIds(
+                                          (current) => ({
+                                            ...current,
+                                            [selectionKey]: campaignId,
+                                          }),
+                                        );
+                                        setFormError(null);
+                                      }}
+                                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                                    >
+                                      <option value="">
+                                        Personagem de usuário
+                                      </option>
+                                      {option.npcCampaigns.map((campaign) => (
+                                        <option
+                                          key={campaign.id}
+                                          value={campaign.id}
+                                        >
+                                          NPC (GM) · {campaign.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )}
                               <Label htmlFor={vehicleSelectId}>
                                 Veículo operado por {option.label}
                               </Label>
@@ -939,6 +998,7 @@ export function EncounterTurnView({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">
                         {participant?.label ?? participantId}
+                        {participant?.npcCampaignId ? " · NPC (GM)" : ""}
                       </span>
                       <span className="block text-xs text-muted-foreground">
                         Iniciativa {participant?.initiative ?? "—"}
@@ -1239,6 +1299,7 @@ export function EncounterTurnSidebar({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">
                       {participant?.label ?? participantId}
+                      {participant?.npcCampaignId ? " · NPC (GM)" : ""}
                     </span>
                     <span className="block truncate text-xs text-slate-400">
                       Iniciativa {participant?.initiative ?? "—"}

@@ -109,6 +109,10 @@ import {
 } from "@/modules/encounter-session-state";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
+import {
+  canUseCampaignNpcSheet,
+  getCampaignNpcOptions,
+} from "@/modules/campaigns/domain/campaign-npcs";
 import { LocalCampaignRepository } from "./local-campaign-repo";
 import { LocalCharacterRepository } from "./local-character-repo";
 import {
@@ -304,6 +308,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       folderCache.set(userId, pending);
       return pending;
     };
+    const campaignRepository = new LocalCampaignRepository(this.userId);
     const participants = await resolveEncounterParticipantDrafts(
       input.participants,
       async (userId, characterId) => {
@@ -316,11 +321,24 @@ export class LocalEncounterRepository implements EncounterRepository {
       },
       undefined,
       (campaignId, vehicleAssetId, operator) =>
-        new LocalCampaignRepository(this.userId).resolveEncounterVehicle(
+        campaignRepository.resolveEncounterVehicle(
           campaignId,
           vehicleAssetId,
           operator,
         ),
+      async (campaignId, ownerId, characterId) => {
+        const campaign = (await campaignRepository.listCampaigns()).find(
+          (entry) => entry.id === campaignId,
+        );
+        if (
+          !campaign ||
+          !canUseCampaignNpcSheet(campaign, this.userId, ownerId, characterId)
+        ) {
+          throw new Error(
+            "A ficha do NPC deve pertencer ao GM e estar vinculada à campanha que ele administra.",
+          );
+        }
+      },
     );
 
     const document = createEncounterDocument(
@@ -2606,11 +2624,23 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.canUseCharacter(userId, character, folders),
     );
     const campaignRepository = new LocalCampaignRepository(this.userId);
+    const npcCampaigns =
+      userId === this.userId ? await campaignRepository.listCampaigns() : [];
     const options = await Promise.all(
       eligibleCharacters.map(async (character) => ({
         id: character.id,
         userId,
         label: getEncounterCharacterLabel(character),
+        ...(npcCampaigns.length === 0
+          ? {}
+          : {
+              npcCampaigns: getCampaignNpcOptions(
+                npcCampaigns,
+                this.userId,
+                userId,
+                character.id,
+              ),
+            }),
         vehicles: [
           ...getEncounterVehicleOptions(character),
           ...(await campaignRepository.listEncounterVehicleOptions(
@@ -2881,8 +2911,14 @@ export class LocalEncounterRepository implements EncounterRepository {
 
     const participant = current.state.participants[participantId];
     const sessionParticipant = current.session.participants[participantId];
-    if (!participant?.characterId || participant.kind === "object") {
-      throw new Error("o alvo da complicação deve ser um personagem");
+    if (
+      !participant?.characterId ||
+      participant.kind === "object" ||
+      participant.npcCampaignId
+    ) {
+      throw new Error(
+        "o alvo da complicação deve ser um personagem de jogador",
+      );
     }
     if (!sessionParticipant || sessionParticipant.kind === "object") {
       throw new Error("o alvo da complicação não possui estado de personagem");
@@ -2962,8 +2998,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
     const participant = current.state.participants[participantId];
     const sessionParticipant = current.session.participants[participantId];
-    if (!participant || participant.kind === "object") {
-      throw new Error("o alvo da concessão deve ser um personagem");
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      participant.npcCampaignId
+    ) {
+      throw new Error("o alvo da concessão deve ser um personagem de jogador");
     }
     if (!sessionParticipant || sessionParticipant.kind === "object") {
       throw new Error("o alvo da concessão não possui estado de personagem");
