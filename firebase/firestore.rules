@@ -106,14 +106,22 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // Private storage is owned by the server; Admin SDK bypasses these client rules.
+    match /encounterArchives/{document=**} {
+      allow read, write: if false;
+    }
+
     match /campaignHeadquarters/{document=**} {
       allow read, write: if false;
     }
 
-    // Admin fallback preserves reads, but explicit user/campaign rules own their writes.
+    // Exclude both private collections from the overlapping admin fallback.
     match /{collectionName}/{document=**} {
-      allow read: if isAdmin() && collectionName != "campaignHeadquarters";
+      allow read: if isAdmin()
+        && collectionName != "encounterArchives"
+        && collectionName != "campaignHeadquarters";
       allow write: if isAdmin()
+        && collectionName != "encounterArchives"
         && collectionName != "campaignHeadquarters"
         && collectionName != "users"
         && collectionName != "campaigns";

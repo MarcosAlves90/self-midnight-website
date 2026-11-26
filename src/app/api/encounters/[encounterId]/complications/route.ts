@@ -1,3 +1,4 @@
+import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -199,6 +200,13 @@ export async function POST(
           throw new EncounterRouteHttpError(404, "Encontro não encontrado");
         }
         const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+        const captureArchive = await prepareEncounterArchiveCapture(
+          db,
+          transaction,
+          current,
+          user.uid,
+          "complications",
+        );
         assertAdministrator(current, user.uid);
         const existing = current.session.complicationOccurrences?.find(
           (occurrence) => occurrence.id === input.occurrenceId,
@@ -317,6 +325,7 @@ export async function POST(
           version: current.version + 1,
           updatedAt: new Date(),
         };
+        captureArchive(updated);
         transaction.update(encounterReference, {
           session: updated.session,
           version: updated.version,

@@ -1000,14 +1000,16 @@ export function EncounterLiveConsole({
                 );
               })}
             </div>
+            <EncounterConstructLifecycle
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              isApplying={isApplying}
+              onApplyEvent={onApplyEvent}
+            />
             {isAdministrator && (
               <>
                 <EncounterEquipmentLifecycle
-                  encounter={encounter}
-                  isApplying={isApplying}
-                  onApplyEvent={onApplyEvent}
-                />
-                <EncounterConstructLifecycle
                   encounter={encounter}
                   isApplying={isApplying}
                   onApplyEvent={onApplyEvent}

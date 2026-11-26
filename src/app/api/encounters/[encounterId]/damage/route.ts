@@ -1,4 +1,5 @@
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
+import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -1146,7 +1147,10 @@ export async function GET(
       ...(actor.powerAttackManeuver === undefined
         ? {}
         : { activePowerAttackPenalty: actor.powerAttackManeuver.penalty }),
-      attacks: listCharacterDamageAttackOptions(character),
+      attacks: listCharacterDamageAttackOptions(
+        character,
+        current.session ? { session: current.session, actorId } : undefined,
+      ),
       areaBursts: listCharacterDamageAreaOptions(character),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
       areaCloseLines: listCharacterDamageCloseLineAreaOptions(character),
@@ -1241,6 +1245,13 @@ export async function POST(
       const current = mapStoredEncounter(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
+      );
+      const captureArchive = await prepareEncounterArchiveCapture(
+        db,
+        transaction,
+        current,
+        user.uid,
+        "damage",
       );
       assertActionContext(current, user.uid);
 
@@ -1380,6 +1391,7 @@ export async function POST(
           version: current.version + 1,
           updatedAt: new Date(),
         };
+        captureArchive(updated);
         transaction.update(encounterReference, {
           state: updated.state,
           session: updated.session,
@@ -1470,6 +1482,7 @@ export async function POST(
           version: current.version + 1,
           updatedAt: new Date(),
         };
+        captureArchive(updated);
         transaction.update(encounterReference, {
           state: updated.state,
           session: updated.session,
@@ -1819,6 +1832,7 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      captureArchive(updated);
       transaction.update(encounterReference, {
         state: updated.state,
         session: updated.session,
