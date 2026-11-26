@@ -433,3 +433,59 @@ describe("authenticated direct Damage range POST runtime", () => {
     expect(random).not.toHaveBeenCalled();
   });
 });
+
+describe("authenticated Direct Damage Extra Effort Bonus POST", () => {
+  const directBonus = {
+    powerId: payload.powerId,
+    effectId: "dano",
+    targetId: "first-participant",
+    extraEffortBonusVersion: 1,
+  };
+
+  it("commits check and cost atomically and rejects replay without rolling", async () => {
+    const { data, transaction } = fixture(undefined, true);
+    data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+    data.state.participants["first-participant"].position = { x: 20, y: 0 };
+    transaction.update.mockImplementation(() => {
+      const patch = transaction.update.mock.lastCall?.[1];
+      Object.assign(data, patch);
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.3);
+    const first = await execute(directBonus);
+    expect(first.status).toBe(200);
+    expect((await first.json()).summary).toMatchObject({
+      outcome: "hit",
+      attackTotal: 13,
+      extraEffortBonus: 2,
+    });
+    const spent = data.session.participants["actor-participant"].extraEffort;
+    expect(spent).toEqual({
+      usedTurnKey: String(data.state.round) + ":actor-participant",
+      pendingFatigue: 1,
+    });
+    expect(data.version).toBe(2);
+
+    random.mockClear();
+    expect((await execute(directBonus)).status).toBe(409);
+    expect(
+      (await execute({ ...directBonus, extraEffortBonusVersion: 2 })).status,
+    ).toBe(400);
+    expect(random).not.toHaveBeenCalled();
+    expect(transaction.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not accept another owner's turn, fabricated bonus or another mode", async () => {
+    const { transaction } = fixture(undefined, true);
+    mocks.verifyIdToken.mockResolvedValue({ uid: "first-owner" });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+    expect((await execute(directBonus)).status).not.toBe(200);
+    expect(
+      (await execute({ ...directBonus, extraEffortBonusVersion: 1.5 })).status,
+    ).toBe(400);
+    expect(
+      (await execute({ ...payload, extraEffortBonusVersion: 1 })).status,
+    ).toBe(400);
+    expect(transaction.update).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+  });
+});

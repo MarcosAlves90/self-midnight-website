@@ -743,6 +743,23 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
+    const bonusVersion =
+      "extraEffortBonusVersion" in input
+        ? input.extraEffortBonusVersion
+        : undefined;
+    if (bonusVersion !== undefined) {
+      if ("mode" in input)
+        throw new Error("Esforço Extra exige um ataque direto de Dano.");
+      if (
+        !Number.isSafeInteger(bonusVersion) ||
+        bonusVersion < 0 ||
+        current.version !== bonusVersion
+      ) {
+        throw new Error(
+          "O encontro mudou. Revise o ataque antes de usar Esforço Extra.",
+        );
+      }
+    }
 
     if ("mode" in input && input.mode === "area-perception") {
       const targetEntries = this.listAfflictionAreaTargets(current);
@@ -1255,6 +1272,11 @@ export class LocalEncounterRepository implements EncounterRepository {
       this.loadEncounterCharacter(current, actorId),
       this.loadEncounterCharacter(current, targetId),
     ]);
+    if (encountersById.get(encounterId) !== current) {
+      throw new Error(
+        "O encontro mudou. Revise o ataque antes de tentar novamente.",
+      );
+    }
     const result = executeCharacterDamageAttack(current.state, session, {
       actorId,
       targetId,
@@ -1265,6 +1287,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         : { powerAttackPenalty: input.powerAttackPenalty }),
       actorCharacter,
       targetCharacter,
+      ...(bonusVersion === undefined
+        ? {}
+        : { extraEffortBonus: true as const }),
     });
 
     const updated: EncounterDocument = {
