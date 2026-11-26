@@ -471,6 +471,92 @@ describe("LocalEncounterRepository", () => {
     ).toEqual({ structuralState: "intact" });
   });
 
+  it("authorizes, spends and records Demoralize through the local repository", async () => {
+    const admin = new LocalEncounterRepository("demoralize-gm", true);
+    const player = new LocalEncounterRepository("demoralize-actor", false);
+    const users = ["demoralize-actor", "demoralize-target"];
+    for (const userId of users) {
+      await new LocalCharacterRepository(userId).saveCharacter(
+        character(userId, `sheet-${userId}`),
+        `sheet-${userId}`,
+      );
+    }
+    let current = await admin.createEncounter({
+      title: "Demoralize local",
+      participants: users.map((userId) => ({
+        userId,
+        characterId: `sheet-${userId}`,
+      })),
+    });
+    const [actorId, targetId] = users.map((userId) =>
+      getResolvedEncounterParticipantId({
+        userId,
+        characterId: `sheet-${userId}`,
+      }),
+    );
+    if (current.state.activeParticipantId !== actorId) {
+      current = await admin.applyEvent(current.id, { type: "advance-turn" });
+    }
+    const input = {
+      expectedVersion: current.version,
+      actorId,
+      targetId,
+      method: "intimidation",
+      leverage: 0,
+      interaction: "understands",
+    } as const;
+    await expect(player.executeDemoralize(current.id, input)).rejects.toThrow(
+      /administrador/,
+    );
+    const random = vi
+      .spyOn(Math, "random")
+      .mockReturnValueOnce(0.85)
+      .mockReturnValueOnce(0);
+    const result = await admin.executeDemoralize(current.id, input);
+    random.mockRestore();
+    expect(result.session?.demoralizeHistory).toMatchObject([
+      { outcome: "disabled", actorId, targetId },
+    ]);
+    expect(
+      result.session?.participants[targetId].conditions.map(
+        ({ conditionId }) => conditionId,
+      ),
+    ).toContain("disabled");
+    expect(result.state.actionsByParticipant[actorId].standard).toBe(0);
+    await expect(admin.executeDemoralize(current.id, input)).rejects.toThrow(
+      /mudou/,
+    );
+    const advanced = await admin.applyEvent(current.id, {
+      type: "advance-turn",
+    });
+    expect(advanced.session?.demoralizeHistory).toEqual(
+      result.session?.demoralizeHistory,
+    );
+    const nextRound = await admin.applyEvent(current.id, {
+      type: "advance-turn",
+    });
+    expect(nextRound.state.round).toBe(result.state.round + 1);
+    expect(
+      nextRound.session?.participants[targetId].conditions.map(
+        ({ conditionId }) => conditionId,
+      ),
+    ).toContain("disabled");
+    await admin.applyEvent(current.id, { type: "advance-turn" });
+    const delayed = await admin.applyEvent(current.id, {
+      type: "delay-turn",
+      participantId: targetId,
+    });
+    expect(delayed.state.round).toBe(result.state.round + 2);
+    expect(
+      delayed.session?.participants[targetId].conditions.map(
+        ({ conditionId }) => conditionId,
+      ),
+    ).not.toContain("disabled");
+    expect(delayed.session?.demoralizeHistory).toEqual(
+      result.session?.demoralizeHistory,
+    );
+  });
+
   it("persists an object holder relation and rejects unknown or object holders", () => {
     const holderId = getResolvedEncounterParticipantId({
       userId: "holder-user",

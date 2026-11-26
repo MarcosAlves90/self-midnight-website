@@ -569,3 +569,11 @@ export {
   executeEncounterConstructCommand,
   getRegisteredConstructProfile,
 } from "./domain/execute-encounter-construct-command";
+
+export {
+  advanceDemoralizeAfterDelay,
+  executeDemoralize,
+  parseDemoralizeInput,
+  type DemoralizeInput,
+  type DemoralizeOccurrence,
+} from "./application/execute-demoralize";

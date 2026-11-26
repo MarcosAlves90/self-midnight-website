@@ -54,16 +54,20 @@ export function collectSessionConditionModifiers(
   const hasDisabled = conditions.some((condition) =>
     isDisabledForCheck(condition.conditionId, kind, checkTrait),
   );
-
-  return conditions
-    .filter(
-      (condition) =>
-        isDisabledForCheck(condition.conditionId, kind, checkTrait) ||
-        (!hasDisabled &&
-          isImpairedForCheck(condition.conditionId, kind, checkTrait)),
-    )
-    .map(({ label, conditionId }) => ({
+  const relevant = conditions.filter(
+    (condition) =>
+      isDisabledForCheck(condition.conditionId, kind, checkTrait) ||
+      (!hasDisabled &&
+        isImpairedForCheck(condition.conditionId, kind, checkTrait)),
+  );
+  // An overlapping Demoralize is another expiry source for the same check
+  // penalty, not a second stacking instance. Leave legacy condition
+  // interactions unchanged.
+  const other = relevant.filter(({ source }) => source !== "demoralize");
+  return (other.length > 0 ? other : relevant.slice(0, 1)).map(
+    ({ label, conditionId }) => ({
       label,
       value: isDisabledForCheck(conditionId, kind, checkTrait) ? -5 : -2,
-    }));
+    }),
+  );
 }

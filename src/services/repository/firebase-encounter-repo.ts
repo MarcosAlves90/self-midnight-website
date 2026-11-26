@@ -1,5 +1,7 @@
 "use client";
 
+import type { DemoralizeInput } from "@/modules/encounter-session-state";
+
 import {
   collection,
   onSnapshot,
@@ -542,6 +544,17 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       };
     });
     return { targets };
+  }
+
+  async executeDemoralize(
+    encounterId: string,
+    input: DemoralizeInput,
+  ): Promise<EncounterDocument> {
+    const body = await this.request<{ encounter: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/demoralize`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+    return mapResponse(body.encounter);
   }
 
   async executeComplication(

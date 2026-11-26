@@ -1,3 +1,4 @@
+import type { DemoralizeOccurrence } from "./demoralize";
 import type {
   CheckKind,
   CheckModifier,
@@ -222,6 +223,7 @@ export interface ConstructDamageMilestone {
 }
 
 export interface SessionState {
+  demoralizeHistory?: readonly DemoralizeOccurrence[];
   /** Latest server-derived damage/repair transitions for Constructs. */
   constructDamageHistory?: readonly ConstructDamageMilestone[];
   participants: Readonly<Record<string, ParticipantSessionState>>;
