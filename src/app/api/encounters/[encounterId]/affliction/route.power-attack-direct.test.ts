@@ -113,9 +113,32 @@ function collection(path: string): { doc: (id: string) => Reference } {
   };
 }
 
-function fixture(activePenalty?: number) {
+function fixture(activePenalty?: number, mounted = false) {
   const actor = sheet("actor-sheet", "actor-owner", [afflictionPower()]);
   const target = sheet("target-sheet", "target-owner");
+  const vehicleProfile = {
+    kind: "vehicle",
+    size: "medium",
+    defense: 0,
+    toughness: 5,
+    strength: 0,
+    speed: [{ mode: "ground", effectId: "speed", rank: 1 }],
+    mountedAfflictionRank: 4,
+  } as const;
+  const vehicle = {
+    id: "car",
+    kind: "equipment" as const,
+    name: "Carro",
+    pointCost: 5,
+    profile: vehicleProfile,
+  };
+  if (mounted) {
+    actor.assets = [vehicle];
+    actor.advantages = [
+      { id: "equipment", advantageId: "equipamento", ranks: 1 },
+    ];
+    actor.powers = [];
+  }
   let state = createEncounterState("affliction-api");
   let session = createSessionState();
   for (const [id, character, initiative] of [
@@ -130,12 +153,21 @@ function fixture(activePenalty?: number) {
         characterId: character.id,
         label: id,
         initiative,
+        ...(mounted
+          ? { position: { x: id === "actor-participant" ? 0 : 5, y: 0 } }
+          : {}),
+        ...(mounted && id === "actor-participant"
+          ? { vehicleAssetId: "car", vehicleLabel: "Carro", vehicleProfile }
+          : {}),
       },
     }).state;
     session = applySessionEvent(session, {
       type: "register-participant",
       participantId: id,
       kind: "character",
+      ...(mounted && id === "actor-participant"
+        ? { equipmentAssets: [vehicle] }
+        : {}),
     }).state;
   }
   state = applyEncounterEvent(state, { type: "start-encounter" }).state;
@@ -346,5 +378,37 @@ describe("authenticated direct Affliction Power Attack POST", () => {
     expect((await execute(payload, false)).status).toBe(401);
     expect(mocks.getAdminDb).not.toHaveBeenCalled();
     expect(transaction.update).not.toHaveBeenCalled();
+  });
+});
+
+it("persists a mounted Affliction for the authorized actor and rejects client-owned combat data", async () => {
+  const { transaction, data } = fixture(undefined, true);
+  const input = {
+    powerId: "mounted-affliction:car",
+    effectId: "aflicao",
+    targetId: "target-participant",
+    mountedVehicleAssetId: "car",
+  };
+  expect((await execute(input, false)).status).toBe(401);
+  expect(
+    (await execute({ ...input, rank: 99, resistance: "vontade" })).status,
+  ).toBe(400);
+  expect(
+    (await execute({ ...input, mountedVehicleAssetId: "foreign" })).status,
+  ).toBe(400);
+  expect(transaction.update).not.toHaveBeenCalled();
+
+  const response = await execute(input);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    summary: { mountedVehicleAssetId: "car", effectId: "aflicao" },
+  });
+  expect(transaction.update).toHaveBeenCalledTimes(1);
+  expect(transaction.update.mock.calls[0][0]).toMatchObject({
+    path: "encounters/affliction-api",
+  });
+  expect(transaction.update.mock.calls[0][1]).toMatchObject({
+    version: 2,
+    state: { initiativeOrder: data.state.initiativeOrder },
   });
 });

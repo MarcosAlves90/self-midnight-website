@@ -141,6 +141,8 @@ export interface CharacterEncounterParticipantDraft {
   kind?: never;
   userId: string;
   characterId: string;
+  /** Treat the GM-owned linked sheet as a non-player participant. */
+  npcCampaignId?: string;
   vehicleAssetId?: string;
   /** Campaign registry source for a shared vehicle; absent for personal assets. */
   vehicleCampaignId?: string;
@@ -171,6 +173,7 @@ export interface ResolvedEncounterParticipant {
   userId?: string;
   participantId?: string;
   kind?: "object";
+  npcCampaignId?: string;
   label: string;
   initiative: number;
   sizeRank?: number;
@@ -223,6 +226,7 @@ export interface EncounterCharacterOption {
   userId: string;
   label: string;
   vehicles: readonly EncounterVehicleOption[];
+  npcCampaigns?: readonly { id: string; name: string }[];
 }
 
 export interface EncounterVehicleOption {
@@ -806,6 +810,7 @@ export interface EncounterAfflictionAttackOptions {
 
 export interface ExecuteEncounterAfflictionAttackInput {
   mode?: "single";
+  mountedVehicleAssetId?: string;
   powerId: string;
   effectId: string;
   targetId: string;
@@ -1299,6 +1304,11 @@ export async function resolveEncounterParticipantDrafts(
   characterResolver?: EncounterCharacterResolver,
   roller: InitiativeRoller = defaultInitiativeRoller,
   campaignVehicleResolver?: EncounterCampaignVehicleResolver,
+  authorizeNpc?: (
+    campaignId: string,
+    userId: string,
+    characterId: string,
+  ) => Promise<void>,
 ): Promise<ResolvedEncounterParticipant[]> {
   const resolvedByIndex: Array<ResolvedEncounterParticipant | undefined> =
     new Array(participants.length);
@@ -1309,6 +1319,7 @@ export async function resolveEncounterParticipantDrafts(
     userId: string;
     characterId: string;
     label: string;
+    npcCampaignId?: string;
     profileImage?: string;
     vehicleAssetId?: string;
     vehicleLabel?: string;
@@ -1322,6 +1333,7 @@ export async function resolveEncounterParticipantDrafts(
     sessionRegistration: EncounterSessionRegistration;
   }> = [];
 
+  let npcCampaignId: string | undefined;
   for (let index = 0; index < participants.length; index += 1) {
     const participant = participants[index];
     if (participant.kind === "object") {
@@ -1412,6 +1424,19 @@ export async function resolveEncounterParticipantDrafts(
       throw new Error("os participantes devem ser únicos");
     }
     participantIds.add(participantId);
+    if (participant.npcCampaignId !== undefined) {
+      const campaignId = assertNonEmptyString(
+        participant.npcCampaignId,
+        "campanha do NPC é obrigatória",
+      );
+      if (!authorizeNpc)
+        throw new Error("a criação de NPC exige autorização da campanha");
+      if (npcCampaignId !== undefined && npcCampaignId !== campaignId) {
+        throw new Error("Selecione NPCs de uma única campanha por encontro.");
+      }
+      npcCampaignId = campaignId;
+      await authorizeNpc(campaignId, userId, characterId);
+    }
     const character = await characterResolver(userId, characterId);
     if (
       !character ||
@@ -1443,9 +1468,11 @@ export async function resolveEncounterParticipantDrafts(
       // contract. Do not infer one from names or incidental power structure.
       powerModifier: 0,
     };
-    const canSeizeInitiative = character.advantages.some(
-      (advantage) => advantage.advantageId === "tomar_iniciativa",
-    );
+    const canSeizeInitiative =
+      participant.npcCampaignId === undefined &&
+      character.advantages.some(
+        (advantage) => advantage.advantageId === "tomar_iniciativa",
+      );
     const acrobaticsSkill = character.skills.find(
       (skill) => skill.id === "ACRO",
     );
@@ -1518,6 +1545,9 @@ export async function resolveEncounterParticipantDrafts(
       participantId,
       userId,
       characterId,
+      ...(participant.npcCampaignId === undefined
+        ? {}
+        : { npcCampaignId: participant.npcCampaignId }),
       label: getEncounterCharacterLabel(character),
       ...(profileImage === undefined ? {} : { profileImage }),
       ...(vehicle === undefined ? {} : vehicle),
@@ -1557,6 +1587,9 @@ export async function resolveEncounterParticipantDrafts(
     resolvedByIndex[entry.index] = {
       userId: entry.userId,
       characterId: entry.characterId,
+      ...(entry.npcCampaignId === undefined
+        ? {}
+        : { npcCampaignId: entry.npcCampaignId }),
       label: entry.label,
       ...(entry.profileImage === undefined
         ? {}
@@ -1657,6 +1690,9 @@ export function createPublishedEncounterState(
         initiative: participant.initiative,
         sizeRank: getEffectiveCharacterSizeRank(participant.sizeRank),
         ...(participant.kind === "object" ? { kind: "object" as const } : {}),
+        ...(participant.npcCampaignId === undefined
+          ? {}
+          : { npcCampaignId: participant.npcCampaignId }),
         ...(participant.characterId === undefined
           ? {}
           : { characterId: participant.characterId }),
@@ -1806,6 +1842,20 @@ export function createEncounterDocument(
     })),
   );
   for (const participant of input.participants) {
+    if (participant.npcCampaignId !== undefined) {
+      // The starting Hero Point belongs to the player's hero, not a GM NPC.
+      const participantId = getResolvedEncounterParticipantId(participant);
+      session = {
+        ...session,
+        participants: {
+          ...session.participants,
+          [participantId]: {
+            ...session.participants[participantId],
+            heroPoints: 0,
+          },
+        },
+      };
+    }
     if (
       participant.kind === "object" ||
       participant.vehicleAssetId === undefined

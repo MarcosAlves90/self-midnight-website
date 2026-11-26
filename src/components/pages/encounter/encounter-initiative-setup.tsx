@@ -65,9 +65,14 @@ export function EncounterInitiativeSetup({
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">
                   {participant.label}
+                  {participant.npcCampaignId && (
+                    <span className="ml-2 text-xs text-slate-400">
+                      NPC (GM)
+                    </span>
+                  )}
                 </p>
                 <p className="text-xs text-slate-400">
-                  {participant.kind === "object"
+                  {participant.kind === "object" || participant.npcCampaignId
                     ? "Sem Hero Points"
                     : `Hero Points disponíveis: ${heroPoints}`}
                 </p>

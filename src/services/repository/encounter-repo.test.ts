@@ -2009,3 +2009,127 @@ describe("LocalEncounterRepository", () => {
     );
   });
 });
+
+describe("campaign NPC encounter participation", () => {
+  it("keeps the linked NPC role, controller and independent encounter state", async () => {
+    const authorizeNpc = vi.fn(async () => undefined);
+    const resolve = async (userId: string, characterId: string) =>
+      character(userId, characterId);
+    const prepared = await resolveEncounterParticipantDrafts(
+      [
+        { userId: "gm", characterId: "npc-sheet", npcCampaignId: "campaign" },
+        { userId: "player", characterId: "character-a" },
+      ],
+      resolve,
+      () => 10,
+      undefined,
+      authorizeNpc,
+    );
+    expect(authorizeNpc).toHaveBeenCalledTimes(1);
+    expect(authorizeNpc).toHaveBeenCalledWith("campaign", "gm", "npc-sheet");
+    const created = createEncounterDocument(
+      { title: "Encounter", participants: prepared },
+      "encounter",
+      "gm",
+    );
+    const [npcId, heroId] = prepared.map(getResolvedEncounterParticipantId);
+    expect(created.state.participants[npcId]).toMatchObject({
+      userId: "gm",
+      npcCampaignId: "campaign",
+      characterId: "npc-sheet",
+    });
+    expect(created.state.participants[heroId].npcCampaignId).toBeUndefined();
+    expect(created.session?.participants[npcId].heroPoints).toBe(0);
+    expect(created.session?.participants[heroId].heroPoints).toBe(1);
+    const copied = duplicateEncounterDocument(created, "copy", {
+      title: "Copy",
+    });
+    expect(copied.state.participants[npcId].npcCampaignId).toBe("campaign");
+  });
+
+  it("does not accept client NPC claims without authorization or duplicate a sheet as a PC and NPC", async () => {
+    const resolve = async (userId: string, characterId: string) =>
+      character(userId, characterId);
+    const npc = {
+      userId: "gm",
+      characterId: "npc-sheet",
+      npcCampaignId: "campaign",
+    };
+    await expect(
+      resolveEncounterParticipantDrafts([npc], resolve),
+    ).rejects.toThrow(/autorização/);
+    await expect(
+      resolveEncounterParticipantDrafts(
+        [npc, { userId: npc.userId, characterId: npc.characterId }],
+        resolve,
+        () => 10,
+        undefined,
+        async () => undefined,
+      ),
+    ).rejects.toThrow(/únicos/);
+  });
+});
+
+it("selects a linked NPC through the local repository without another account", async () => {
+  const stored = new Map<string, string>();
+  const localStorageMock = {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
+  };
+  vi.stubGlobal("localStorage", localStorageMock);
+  vi.stubGlobal("window", {
+    localStorage: localStorageMock,
+    addEventListener: () => undefined,
+  });
+  try {
+    const gmId = "story33-gm";
+    const npcId = "story33-npc";
+    const playerId = "story33-player";
+    const gmSheets = new LocalCharacterRepository(gmId);
+    await gmSheets.saveCharacter(character(gmId, npcId), npcId);
+    const campaigns = new LocalCampaignRepository(gmId);
+    const campaign = (await campaigns.createCampaign("Story 33")).campaign;
+    const gm = new LocalEncounterRepository(gmId, true);
+    const input = {
+      title: "Story 33",
+      participants: [
+        { userId: gmId, characterId: npcId, npcCampaignId: campaign.id },
+      ],
+    };
+    await expect(gm.createEncounter(input)).rejects.toThrow(/vinculada/);
+    await campaigns.runCampaignCommand(campaign.id, {
+      type: "link-character",
+      characterId: npcId,
+      expectedVersion: campaign.version,
+    });
+    expect(await gm.listAvailableCharacters(gmId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: npcId,
+          npcCampaigns: [{ id: campaign.id, name: campaign.name }],
+        }),
+      ]),
+    );
+    await expect(
+      new LocalEncounterRepository(playerId, true).createEncounter(input),
+    ).rejects.toThrow(/vinculada/);
+    await expect(
+      new LocalEncounterRepository(playerId, false).createEncounter(input),
+    ).rejects.toThrow(/administrador/);
+    const created = await gm.createEncounter(input);
+    const [participant] = Object.values(created.state.participants);
+    expect(participant).toMatchObject({
+      userId: gmId,
+      characterId: npcId,
+      npcCampaignId: campaign.id,
+    });
+    expect(created.participantUserIds).toEqual([gmId]);
+    expect(
+      [...stored.values()].some((value) => value.includes('"npcCampaignId"')),
+    ).toBe(true);
+  } finally {
+    resetLocalEncounterRepositoryForTests();
+    vi.unstubAllGlobals();
+  }
+});

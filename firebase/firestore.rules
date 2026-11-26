@@ -106,11 +106,21 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
-    // Proposal inboxes are server-only, including for admin client accounts.
-    // Admin fallback otherwise preserves reads; explicit user/campaign rules own their writes.
+    match /campaignHeadquarters/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /encounterComplicationProposals/{document=**} {
+      allow read, write: if false;
+    }
+
+    // Exclude both server-only collections from the global admin fallback.
     match /{collectionName}/{document=**} {
-      allow read: if isAdmin() && collectionName != "encounterComplicationProposals";
+      allow read: if isAdmin()
+        && collectionName != "campaignHeadquarters"
+        && collectionName != "encounterComplicationProposals";
       allow write: if isAdmin()
+        && collectionName != "campaignHeadquarters"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "users"
         && collectionName != "campaigns";

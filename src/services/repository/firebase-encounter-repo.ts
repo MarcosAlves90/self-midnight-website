@@ -364,10 +364,32 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       if (vehicles !== undefined && !Array.isArray(vehicles)) {
         throw new Error("Veículos disponíveis inválidos");
       }
+      const npcCampaigns = candidate.npcCampaigns;
+      if (npcCampaigns !== undefined && !Array.isArray(npcCampaigns)) {
+        throw new Error("Campanhas disponíveis para NPC inválidas");
+      }
+      const parsedNpcCampaigns = (npcCampaigns ?? []).map((value: unknown) => {
+        if (value === null || typeof value !== "object") {
+          throw new Error("Campanha disponível para NPC inválida");
+        }
+        const campaign = value as Record<string, unknown>;
+        if (
+          typeof campaign.id !== "string" ||
+          !campaign.id.trim() ||
+          typeof campaign.name !== "string" ||
+          !campaign.name.trim()
+        ) {
+          throw new Error("Campanha disponível para NPC inválida");
+        }
+        return { id: campaign.id, name: campaign.name };
+      });
       return {
         id: candidate.id,
         userId: candidate.userId,
         label: candidate.label,
+        ...(parsedNpcCampaigns.length === 0
+          ? {}
+          : { npcCampaigns: parsedNpcCampaigns }),
         vehicles: (vehicles ?? []).map(parseVehicleOption),
       };
     });

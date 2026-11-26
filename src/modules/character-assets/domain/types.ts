@@ -63,6 +63,8 @@ export interface EquipmentVehicleProfile {
   toughness: number;
   /** Midnight-declared additional passenger seats; the Handbook does not set capacity by size. */
   passengerCapacity?: number;
+  /** Close Fortitude Affliction (dazed, stunned, incapacitated), paid as equipment. */
+  mountedAfflictionRank?: number;
   features?: readonly string[];
 }
 
