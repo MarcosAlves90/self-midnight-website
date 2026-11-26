@@ -61,6 +61,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-equipment-condition",
   "restore-equipment",
   "gm-adjudicate-skill-check",
+  "break-entrancement-threat",
   "adjudicate-session-equipment",
 ]);
 
@@ -1085,6 +1086,19 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante do bloqueador de percepção",
       ),
       sense: requiredString(event.sense, "sentido do bloqueador de percepção"),
+    };
+  }
+
+  if (eventType === "break-entrancement-threat") {
+    assertExactFields(
+      body.event,
+      ["type", "participantId", "conditionInstanceId"],
+      "A confirmação de ameaça aceita apenas personagem e condição.",
+    );
+    return {
+      type: eventType,
+      participantId: requiredString(body.event.participantId, "personagem"),
+      conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
   }
 

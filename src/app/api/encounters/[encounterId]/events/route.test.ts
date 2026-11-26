@@ -1,3 +1,4 @@
+import { createEntrancedVehicleFixture } from "@/test/fixtures/entranced-encounter";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
@@ -70,6 +71,81 @@ vi.mock("@/lib/firebaseAdmin", () => ({
 const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 
 beforeEach(() => adminFirestore.reset());
+
+describe("direct encounter actions while Entranced", () => {
+  it.each(["transe", "entranced"])(
+    "blocks %s, then allows the same actions after the GM breaks trance",
+    async (conditionId) => {
+      const { document, participantId, spend, drive, place, breakTrance } =
+        createEntrancedVehicleFixture(conditionId);
+      let stored = { ...document };
+      adminFirestore.setStoredDocument(stored);
+      const post = (event: unknown) =>
+        POST(
+          new Request("http://localhost/api/encounters/encounter-1/events", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer token",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ event }),
+          }),
+          { params: Promise.resolve({ encounterId: document.id }) },
+        );
+      const commit = async (event: unknown) => {
+        adminFirestore.transactionUpdate.mockClear();
+        const response = await post(event);
+        expect(response.status).toBe(200);
+        expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+        const patch = adminFirestore.transactionUpdate.mock.calls[0]![1];
+        stored = { ...stored, ...patch };
+        adminFirestore.setStoredDocument(stored);
+      };
+
+      for (const event of [spend, drive]) {
+        const rejected = await post(event);
+        expect(rejected.status).toBe(400);
+        expect((await rejected.json()).message).toMatch(
+          /cannot take any action/,
+        );
+      }
+      expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+      expect(stored.version).toBe(document.version);
+      expect(stored.state.actionsByParticipant).toEqual(
+        document.state.actionsByParticipant,
+      );
+      expect(stored.state.participants[participantId].position).toEqual({
+        x: 0,
+        y: 0,
+      });
+
+      adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+      await commit(place);
+      await commit({ type: "advance-turn" });
+      expect(stored.state.participants[participantId].position).toEqual(
+        place.position,
+      );
+      expect(
+        stored.session.participants[participantId].conditions,
+      ).toHaveLength(1);
+      await commit(breakTrance);
+      expect(
+        stored.session.participants[participantId].conditions,
+      ).toHaveLength(0);
+
+      adminFirestore.setIdentity({ uid: participantId, admin: false });
+      await commit(spend);
+      await commit(drive);
+      expect(stored.state.participants[participantId].position).toEqual(
+        drive.position,
+      );
+      expect(stored.state.actionsByParticipant[participantId]).toMatchObject({
+        standard: 0,
+        move: 0,
+      });
+    },
+  );
+});
 
 describe("encounter Construct commands", () => {
   it("keeps Construct damage, regeneration and repair across turn advancement and reopening", async () => {

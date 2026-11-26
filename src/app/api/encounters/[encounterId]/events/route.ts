@@ -1,3 +1,4 @@
+import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
 import { NextResponse } from "next/server";
 import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -454,6 +455,9 @@ export async function POST(
         { message: cause.message },
         { status: cause.status },
       );
+    }
+    if (cause instanceof SessionActionRestrictionError) {
+      return NextResponse.json({ message: cause.message }, { status: 400 });
     }
     console.error("[EncounterAPI] event failed", cause);
     return NextResponse.json(

@@ -275,6 +275,11 @@ export type SessionEvent =
     }
   | { type: "apply-condition"; condition: ConditionInstance }
   | {
+      type: "break-entrancement-threat";
+      participantId: string;
+      conditionInstanceId: string;
+    }
+  | {
       type: "remove-condition";
       participantId: string;
       conditionInstanceId: string;

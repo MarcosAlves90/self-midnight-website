@@ -11,6 +11,7 @@ export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "repair-construct" }>
   | Extract<SessionEvent, { type: "adjudicate-object-damage" }>
   | Extract<SessionEvent, { type: "repair-object" }>
+  | Extract<SessionEvent, { type: "break-entrancement-threat" }>
   | Extract<SessionEvent, { type: "gm-adjudicate-skill-check" }>
   | Extract<SessionEvent, { type: "adjudicate-session-equipment" }>
   | EquipmentLifecycleEvent;
@@ -69,6 +70,7 @@ export function isEncounterSessionEvent(
     event.type === "repair-construct" ||
     event.type === "adjudicate-object-damage" ||
     event.type === "repair-object" ||
+    event.type === "break-entrancement-threat" ||
     event.type === "gm-adjudicate-skill-check" ||
     event.type === "adjudicate-session-equipment" ||
     event.type === "damage-equipment" ||
@@ -220,7 +222,9 @@ export function assertEncounterEventAuthorized({
                 ? "somente o administrador do encontro pode adjudicar o reparo do objeto"
                 : event.type === "gm-adjudicate-skill-check"
                   ? "somente o administrador do encontro pode adjudicar um teste de perícia"
-                  : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
+                  : event.type === "break-entrancement-threat"
+                    ? "somente o mestre pode confirmar ameaça óbvia ao personagem em transe"
+                    : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
       );
     }
     if (event.type === "gm-adjudicate-skill-check") {
