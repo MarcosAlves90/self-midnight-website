@@ -156,7 +156,7 @@ describe("Extra Effort and Drop Prone command compatibility", () => {
     expect(result.version).toBe(9);
     expect(result.session.participants[participantId].conditions).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ conditionId: "caido" }),
+        expect.objectContaining({ conditionId: "prone" }),
       ]),
     );
     expect(result.session.participants[participantId].extraEffort).toEqual(
