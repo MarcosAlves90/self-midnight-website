@@ -1,3 +1,4 @@
+import type { CounteringRecord } from "@/modules/encounter-countering/countering-types";
 import type {
   CheckKind,
   CheckModifier,
@@ -209,6 +210,7 @@ export interface GmSkillAdjudication {
 }
 
 export interface SessionState {
+  counteringRecords?: readonly CounteringRecord[];
   participants: Readonly<Record<string, ParticipantSessionState>>;
   /** Equipment lifecycle is keyed by participant because asset ids are ficha-local. */
   equipmentLifecycle?: Readonly<Record<string, EquipmentLifecycleState>>;
