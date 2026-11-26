@@ -688,11 +688,16 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<{ version: number; arrays: DynamicArrayOption[] }> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("Encontro não encontrado.");
-    const { actorId } = this.getCombatActor(current);
+    const { actorId, session } = this.getCombatActor(current);
     const character = await this.loadEncounterCharacter(current, actorId);
     return {
       version: current.version,
-      arrays: listDynamicArrays(current.state, actorId, character.powers),
+      arrays: listDynamicArrays(
+        current.state,
+        session,
+        actorId,
+        character.powers,
+      ),
     };
   }
 
@@ -703,7 +708,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const input = parseDynamicAllocation(raw);
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("Encontro não encontrado.");
-    const { actorId } = this.getCombatActor(current);
+    const { actorId, session } = this.getCombatActor(current);
     const character = await this.loadEncounterCharacter(current, actorId);
     if (
       current.version !== input.encounterVersion ||
@@ -714,6 +719,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       );
     const state = allocateDynamicArray(
       current.state,
+      session,
       actorId,
       character.powers,
       input,

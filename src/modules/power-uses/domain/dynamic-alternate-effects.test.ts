@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createSessionState } from "@/modules/session-state";
 import { createEncounterState } from "@/modules/encounter-state";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
@@ -65,6 +66,7 @@ const input = (...entries: ReturnType<typeof entry>[]) => ({
   encounterVersion: 1,
   entries,
 });
+const session = createSessionState();
 const initial = {
   ...createEncounterState("demo"),
   started: true,
@@ -76,7 +78,9 @@ const initial = {
 describe("Dynamic Alternate Effects", () => {
   it("prices 1 PP for a dynamic base and 2 total for a dynamic alternative, outside the shared pool", () => {
     expect(calculatePowerTotalCostDomain(base)).toBe(14);
-    expect(listDynamicArrays(initial, "hero", [base])[0]).toMatchObject({
+    expect(
+      listDynamicArrays(initial, session, "hero", [base])[0],
+    ).toMatchObject({
       pool: 10,
       spent: 10,
       entries: [entry("base", 10)],
@@ -91,6 +95,7 @@ describe("Dynamic Alternate Effects", () => {
   it("allocates two members at reduced effectiveness and preserves budgets", () => {
     const allocated = allocateDynamicArray(
       initial,
+      session,
       "hero",
       [base],
       input(entry("base", 4), entry("alt", 3)),
@@ -115,23 +120,33 @@ describe("Dynamic Alternate Effects", () => {
   it("preserves history through serialization, persists the selection and redistributes on the next turn", () => {
     const first = allocateDynamicArray(
       initial,
+      session,
       "hero",
       [base],
       input(entry("alt", 5)),
     );
     const reload = JSON.parse(JSON.stringify(first)) as typeof first;
-    expect(listDynamicArrays(reload, "hero", [base])[0]).toMatchObject({
-      entries: [entry("alt", 5)],
-      canChange: false,
-    });
+    expect(listDynamicArrays(reload, session, "hero", [base])[0]).toMatchObject(
+      {
+        entries: [entry("alt", 5)],
+        canChange: false,
+      },
+    );
     expect(
       projectDynamicPowers(reload, "hero", character).powers.map((p) => p.id),
     ).toEqual(["alt"]);
     expect(() =>
-      allocateDynamicArray(reload, "hero", [base], input(entry("base", 10))),
+      allocateDynamicArray(
+        reload,
+        session,
+        "hero",
+        [base],
+        input(entry("base", 10)),
+      ),
     ).toThrow(/uma vez/);
     const next = allocateDynamicArray(
       { ...reload, round: 2 },
+      session,
       "hero",
       [base],
       input(entry("base", 7)),
@@ -142,9 +157,9 @@ describe("Dynamic Alternate Effects", () => {
       [1, 10],
       [2, 7],
     ]);
-    expect(listDynamicArrays(next, "hero", [base])[0].entries).toEqual([
-      entry("base", 7),
-    ]);
+    expect(listDynamicArrays(next, session, "hero", [base])[0].entries).toEqual(
+      [entry("base", 7)],
+    );
   });
 
   it.each([
@@ -159,7 +174,13 @@ describe("Dynamic Alternate Effects", () => {
       try {
         const before = structuredClone(initial);
         expect(() =>
-          allocateDynamicArray(initial, "hero", [base], input(...entries)),
+          allocateDynamicArray(
+            initial,
+            session,
+            "hero",
+            [base],
+            input(...entries),
+          ),
         ).toThrow(error);
         expect(initial).toEqual(before);
         expect(random).not.toHaveBeenCalled();
@@ -172,6 +193,7 @@ describe("Dynamic Alternate Effects", () => {
   it("removes an invalid old allocation after a purchased sheet edit", () => {
     const stored = allocateDynamicArray(
       initial,
+      session,
       "hero",
       [base],
       input(entry("alt", 3)),

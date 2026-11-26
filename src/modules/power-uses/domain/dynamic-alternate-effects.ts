@@ -1,3 +1,5 @@
+import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
+import type { SessionState } from "@/modules/session-state";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterState } from "@/modules/encounter-state/domain/types";
 import {
@@ -53,6 +55,7 @@ export interface DynamicArrayOption {
   entries: DynamicAllocationEntry[];
   spent: number;
   canChange: boolean;
+  changeBlockedReason?: string;
 }
 
 function modifierRank(value: unknown): number | undefined {
@@ -202,13 +205,34 @@ function previous(state: EncounterState, actorId: string, arrayId: string) {
   );
 }
 
+const ALREADY_CHANGED =
+  "O grupo dinâmico só pode ser alterado uma vez por turno.";
+
+function freeActionBlock(
+  state: EncounterState,
+  session: SessionState,
+  actorId: string,
+) {
+  try {
+    assertEncounterActionAllowed(state, actorId, "free", session);
+    return undefined;
+  } catch {
+    return "O participante não pode realizar ações livres na condição atual.";
+  }
+}
+
 export function listDynamicArrays(
   state: EncounterState,
+  session: SessionState,
   actorId: string,
   powers: readonly Power[],
 ): DynamicArrayOption[] {
+  const restriction = freeActionBlock(state, session, actorId);
   return dynamicArrays(powers).map(({ base, dynamics, pool }) => {
     const last = previous(state, actorId, base.id);
+    const changeBlockedReason =
+      restriction ??
+      (last?.round === state.round ? ALREADY_CHANGED : undefined);
     return {
       arrayId: base.id,
       name: base.name,
@@ -224,13 +248,15 @@ export function listDynamicArrays(
       ),
       entries: last?.entries ?? (isDynamic(base) ? full(base) : []),
       spent: last?.points ?? pool,
-      canChange: last?.round !== state.round,
+      canChange: changeBlockedReason === undefined,
+      ...(changeBlockedReason === undefined ? {} : { changeBlockedReason }),
     };
   });
 }
 
 export function allocateDynamicArray(
   state: EncounterState,
+  session: SessionState,
   actorId: string,
   powers: readonly Power[],
   input: DynamicAllocationInput,
@@ -243,12 +269,14 @@ export function allocateDynamicArray(
     throw new Error(
       "Somente o participante ativo pode alocar efeitos dinâmicos.",
     );
+  const restriction = freeActionBlock(state, session, actorId);
+  if (restriction) throw new Error(restriction);
   const array = dynamicArrays(powers).find(
     ({ base }) => base.id === input.arrayId,
   );
   if (!array) throw new Error("Grupo dinâmico não disponível na ficha.");
   if (previous(state, actorId, input.arrayId)?.round === state.round)
-    throw new Error("O grupo dinâmico só pode ser alterado uma vez por turno.");
+    throw new Error(ALREADY_CHANGED);
   const points = calculateEntries(array.dynamics, array.pool, input.entries);
   return {
     ...state,

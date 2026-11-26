@@ -33,7 +33,7 @@ function actorFor(doc: EncounterDocument, uid: string) {
   }
   const characterId = doc.state.participants[id]?.characterId;
   if (!characterId) throw new HttpError(409, "Ficha vinculada indisponível.");
-  return { id, characterId };
+  return { id, characterId, session: doc.session };
 }
 function reply(cause: unknown) {
   if (cause instanceof HttpError)
@@ -83,7 +83,12 @@ export async function GET(request: Request, context: Context) {
       throw new HttpError(409, "Ficha vinculada inválida.");
     return NextResponse.json({
       version: doc.version,
-      arrays: listDynamicArrays(doc.state, actor.id, character.powers),
+      arrays: listDynamicArrays(
+        doc.state,
+        actor.session,
+        actor.id,
+        character.powers,
+      ),
     });
   } catch (cause) {
     return reply(cause);
@@ -130,6 +135,7 @@ export async function POST(request: Request, context: Context) {
       try {
         state = allocateDynamicArray(
           doc.state,
+          actor.session,
           actor.id,
           character.powers,
           input,

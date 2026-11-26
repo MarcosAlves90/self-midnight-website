@@ -181,9 +181,7 @@ export function DynamicArrayPanel({
           >
             Aplicar alocação
           </Button>
-          {!selected.canChange && (
-            <p>Este grupo já foi alterado neste turno.</p>
-          )}
+          {!selected.canChange && <p>{selected.changeBlockedReason}</p>}
         </>
       )}
       {open && message && <p role="status">{message}</p>}

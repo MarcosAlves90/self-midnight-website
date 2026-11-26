@@ -1058,14 +1058,49 @@ describe("local encounter Cloud persistence", () => {
       const foe = started.state.initiativeOrder.find(
         (id) => started.state.participants[id]?.userId === foeUser,
       )!;
-      const owner = new LocalEncounterRepository(actorUser, false);
-      const options = await owner.listDynamicArrayOptions(encounter.id);
+      const startedSession = started.session!;
+      const seedCondition = (conditionId: string) => {
+        const session = applySessionEvent(startedSession, {
+          type: "apply-condition",
+          condition: {
+            id: "dynamic-condition",
+            participantId: started.state.activeParticipantId!,
+            conditionId,
+            label: conditionId,
+            components: ["action"],
+          },
+        }).state;
+        storage.set(
+          "midnight-local-encounters",
+          JSON.stringify([{ ...started, session }], null, 2),
+        );
+        resetLocalEncounterRepositoryForTests();
+        return new LocalEncounterRepository(actorUser, false);
+      };
       const input = {
         arrayId: "dynamic-base",
-        encounterVersion: options.version,
+        encounterVersion: started.version,
         entries: [{ powerId: "dynamic-alt", effectId: "dano", rank: 3 }],
       };
       random.mockClear();
+      for (const conditionId of ["atordoado", "adormecido"]) {
+        const restricted = seedCondition(conditionId);
+        const saved = storage.get("midnight-local-encounters");
+        expect(
+          (await restricted.listDynamicArrayOptions(encounter.id)).arrays[0],
+        ).toMatchObject({
+          canChange: false,
+          changeBlockedReason: expect.stringMatching(/ações livres/),
+        });
+        await expect(
+          restricted.allocateDynamicArray(encounter.id, input),
+        ).rejects.toThrow(/ações livres/);
+        expect(storage.get("midnight-local-encounters")).toBe(saved);
+      }
+      const owner = seedCondition("tonto");
+      expect(
+        (await owner.listDynamicArrayOptions(encounter.id)).arrays[0].canChange,
+      ).toBe(true);
       const results = await Promise.allSettled([
         owner.allocateDynamicArray(encounter.id, input),
         owner.allocateDynamicArray(encounter.id, input),
@@ -1076,7 +1111,10 @@ describe("local encounter Cloud persistence", () => {
       ]);
       expect(random).not.toHaveBeenCalled();
       const persisted = JSON.parse(storage.get("midnight-local-encounters")!);
-      storage.set("midnight-local-encounters", JSON.stringify(persisted, null, 2));
+      storage.set(
+        "midnight-local-encounters",
+        JSON.stringify(persisted, null, 2),
+      );
       resetLocalEncounterRepositoryForTests();
       const reloaded = new LocalEncounterRepository(actorUser, false);
       expect(
