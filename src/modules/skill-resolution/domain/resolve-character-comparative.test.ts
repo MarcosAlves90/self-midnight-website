@@ -45,7 +45,7 @@ describe("resolveCharacterComparativeSkillCheck", () => {
     });
   });
 
-  it("delegates equal ranks to one d20 per participant", () => {
+  it("delegates equal ranks to one shared d20", () => {
     const result = resolveCharacterComparativeSkillCheck(
       {
         ...request,
@@ -54,13 +54,12 @@ describe("resolveCharacterComparativeSkillCheck", () => {
           skill: { ...request.second.skill, value: 5 },
         },
       },
-      vi.fn().mockReturnValueOnce(7).mockReturnValueOnce(12),
+      vi.fn(() => 12),
     );
 
     expect(result.winner).toBe("second");
     expect(result.tieBreak).toEqual({
-      firstD20: 7,
-      secondD20: 12,
+      d20: 12,
       winner: "second",
     });
   });
@@ -83,7 +82,7 @@ describe("resolveCharacterComparativeSkillCheck", () => {
 
     expect(result.first.rank).toBe(0);
     expect(result.second.rank).toBe(0);
-    expect(result.winner).toBe("tie");
+    expect(result.winner).toBe("first");
   });
 
   it("rejects invalid participant data before rolling", () => {
@@ -204,7 +203,7 @@ describe("resolveCharacterComparativeSkillCheckOutcome", () => {
   });
 
   it("delegates eligible comparisons and preserves the tie-break", () => {
-    const roller = vi.fn().mockReturnValueOnce(7).mockReturnValueOnce(12);
+    const roller = vi.fn(() => 12);
     const result = resolveCharacterComparativeSkillCheckOutcome(
       {
         ...request,
@@ -221,10 +220,9 @@ describe("resolveCharacterComparativeSkillCheckOutcome", () => {
 
     expect(result.result.winner).toBe("second");
     expect(result.result.tieBreak).toEqual({
-      firstD20: 7,
-      secondD20: 12,
+      d20: 12,
       winner: "second",
     });
-    expect(roller).toHaveBeenCalledTimes(2);
+    expect(roller).toHaveBeenCalledTimes(1);
   });
 });

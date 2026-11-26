@@ -122,6 +122,7 @@ export async function GET(
         if (
           !participant?.characterId ||
           participant.kind === "object" ||
+          participant.npcCampaignId ||
           sessionParticipant?.kind === "object"
         ) {
           return null;
@@ -231,7 +232,11 @@ export async function POST(
         const participant = current.state.participants[input.participantId];
         const sessionParticipant =
           current.session.participants[input.participantId];
-        if (!participant?.characterId || participant.kind === "object") {
+        if (
+          !participant?.characterId ||
+          participant.kind === "object" ||
+          participant.npcCampaignId
+        ) {
           throw new EncounterRouteHttpError(
             400,
             "O alvo da complicação deve ser um personagem",

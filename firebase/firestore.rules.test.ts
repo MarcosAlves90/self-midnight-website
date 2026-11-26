@@ -93,6 +93,30 @@ firestoreRulesDescribe("Firestore security rules", () => {
     });
   });
 
+  it("blocks raw Headquarters history access and client writes, even with site-admin claims", async () => {
+    if (!testEnvironment)
+      throw new Error("Rules test environment is not ready.");
+    const path =
+      "campaignHeadquarters/c1/bases/hq/sessions/1/transmissions/receipt";
+    const event = {
+      type: "communications",
+      senderId: "player",
+      text: "Mensagem",
+    };
+    await adminServer().doc(path).set(event);
+    const playerDb = testEnvironment.authenticatedContext("player").firestore();
+    for (const db of [adminClient(), playerDb]) {
+      const receipt = doc(db, path);
+      await assertFails(getDoc(receipt));
+      await assertFails(updateDoc(receipt, { text: "Forjada" }));
+      await assertFails(deleteDoc(receipt));
+      await assertFails(
+        setDoc(doc(db, "campaignHeadquarters/c1/bases/hq"), { active: false }),
+      );
+    }
+    expect((await adminServer().doc(path).get()).data()).toEqual(event);
+  });
+
   it("admin client cannot create campaign power point grants", async () => {
     await assertFails(
       setDoc(doc(adminClient(), "campaigns/c1/powerPointGrants/new"), {
