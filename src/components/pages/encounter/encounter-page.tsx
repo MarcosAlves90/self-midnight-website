@@ -54,9 +54,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { EncounterCounteringAction } from "./encounter-countering-action";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
+import { EncounterHeroPointAdjudications } from "./encounter-hero-point-adjudications";
 import { EncounterSkeleton } from "./encounter-skeleton";
 
 function localUserProfile(user: User): UserProfile {
@@ -862,6 +864,16 @@ export function EncounterPage() {
         currentUserId={user.uid}
         encounter={activeEncounter}
         availableMaps={encounters}
+        counteringPanel={
+          !isLocalMode && activeEncounter.state.started ? (
+            <EncounterCounteringAction
+              key={activeEncounter.id}
+              encounter={activeEncounter}
+              currentUserId={user.uid}
+              getToken={() => user.getIdToken()}
+            />
+          ) : undefined
+        }
         error={error}
         isAdministrator={isAdmin}
         isApplying={isApplying}
@@ -898,6 +910,12 @@ export function EncounterPage() {
         onSelectMap={setActiveEncounterId}
         onDuplicateMap={isAdmin ? duplicateEncounter : undefined}
         onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
+      />
+
+      <EncounterHeroPointAdjudications
+        key={`hero-points:${activeEncounter.id}`}
+        encounter={activeEncounter}
+        userId={user.uid}
       />
 
       {isAdmin && (

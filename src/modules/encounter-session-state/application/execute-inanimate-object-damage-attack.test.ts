@@ -77,7 +77,7 @@ function character(
   };
 }
 
-function startedEncounter(held = false) {
+function startedEncounter(held = false, worn = false) {
   let state = createEncounterState("encounter");
   for (const participant of [
     { id: "actor", label: "actor", initiative: 20, characterId: "char-actor" },
@@ -97,6 +97,7 @@ function startedEncounter(held = false) {
       initiative: 5,
       kind: "object" as const,
       ...(held ? { heldByParticipantId: "holder" } : {}),
+      ...(worn ? { objectAttachment: "worn" as const } : {}),
     },
   ]) {
     state = applyEncounterEvent(state, {
@@ -208,6 +209,34 @@ describe("inanimate object Damage encounter integration", () => {
     expect(
       result.engine.attack.execution.resolution.check.request.modifiers,
     ).toEqual(expect.arrayContaining([{ label: "Smash", value: -5 }]));
+  });
+
+  it("uses a worn object's bearer defense with no held penalty and consumes the standard action on a miss", () => {
+    const roll = vi.fn().mockReturnValueOnce(9);
+    const result = executeInanimateObjectDamageAttack(
+      startedEncounter(true, true),
+      session(true),
+      request(true, "smash"),
+      roll,
+    );
+
+    expect(result.summary).toMatchObject({
+      outcome: "miss",
+      defenseClass: 15,
+      object: { holderParticipantId: "holder", attackPenalty: 0 },
+    });
+    expect(roll).toHaveBeenCalledTimes(1);
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("does not expose Finishing Attack for a worn item", () => {
+    expect(() =>
+      executeInanimateObjectDamageAttack(
+        startedEncounter(true, true),
+        session(true),
+        request(true, "finishing-normal"),
+      ),
+    ).toThrow(/without a bearer/i);
   });
 
   it("omits the held-object penalty when the attacker has Improved Smash", () => {
