@@ -5,6 +5,7 @@ import type {
   ExtraEffortBenefit,
   ExtraEffortState,
   GmSkillAdjudication,
+  HeroPointAdjudication,
   HeroPointGrantOccurrence,
   HeroPointGrantSource,
   HeroPointPurpose,
@@ -75,6 +76,8 @@ const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
   "inspiration",
   "edit-scene",
+  "heroic-feat",
+  "instant-counter",
   "negate-effect",
   "recovery",
   "equipment-on-hand",
@@ -611,6 +614,7 @@ function withParticipantsAndEquipmentLifecycle(
   lifecycle: Readonly<Record<string, EquipmentLifecycleState>> | undefined,
   complicationOccurrences: readonly ComplicationOccurrence[] | undefined,
   gmSkillAdjudications: readonly GmSkillAdjudication[] | undefined,
+  heroPointAdjudications: readonly HeroPointAdjudication[] | undefined,
   constructDamageHistory: SessionState["constructDamageHistory"],
 ): SessionState {
   const clonedLifecycle = cloneEquipmentLifecycleMap(lifecycle);
@@ -629,6 +633,7 @@ function withParticipantsAndEquipmentLifecycle(
     ...(clonedAdjudications === undefined
       ? {}
       : { gmSkillAdjudications: clonedAdjudications }),
+    ...(heroPointAdjudications === undefined ? {} : { heroPointAdjudications }),
     ...(constructDamageHistory === undefined
       ? {}
       : {
@@ -1452,6 +1457,7 @@ function withParticipant(
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.heroPointAdjudications,
     state.constructDamageHistory,
   );
 }
@@ -1574,6 +1580,7 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.heroPointAdjudications,
     state.constructDamageHistory,
   );
 }
@@ -1599,8 +1606,39 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.heroPointAdjudications,
     state.constructDamageHistory,
   );
+}
+
+function updateHeroicFeatDuration(
+  entries: readonly HeroPointAdjudication[] | undefined,
+  endedParticipantId: string | null,
+): readonly HeroPointAdjudication[] | undefined {
+  return entries?.map((entry) => {
+    const decision = entry.decision;
+    const feat = decision?.feat;
+    if (
+      !decision ||
+      !feat ||
+      feat.turnsRemaining < 1 ||
+      (endedParticipantId !== null &&
+        entry.participantId !== endedParticipantId)
+    )
+      return entry;
+
+    return {
+      ...entry,
+      decision: {
+        ...decision,
+        feat: {
+          ...feat,
+          turnsRemaining:
+            endedParticipantId === null ? 0 : feat.turnsRemaining - 1,
+        },
+      },
+    };
+  });
 }
 
 export function advanceSessionTurnDurations(
@@ -1633,6 +1671,7 @@ export function advanceSessionTurnDurations(
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    updateHeroicFeatDuration(state.heroPointAdjudications, endedParticipantId),
     state.constructDamageHistory,
   );
 }
@@ -1663,6 +1702,7 @@ export function endSessionScene(state: SessionState): SessionState {
     expireEquipmentLifecycleJuryRigs(state),
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    updateHeroicFeatDuration(state.heroPointAdjudications, null),
     state.constructDamageHistory,
   );
 }
@@ -1690,6 +1730,7 @@ export function recoverSessionState(state: SessionState): SessionState {
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.heroPointAdjudications,
     state.constructDamageHistory,
   );
 }
