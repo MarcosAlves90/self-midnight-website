@@ -272,13 +272,14 @@ const CharacterGallery = React.memo(function CharacterGallery() {
 
   const handleExportCharacter = useCallback(
     (character: CharacterDocument) => {
-      downloadCharacterPack(
-        exportCharacterPack({
-          characters: [character],
-          folders: visibleGalleryData.folders,
-        }),
-        `midnight-ficha-${character.id}.json`,
-      );
+      try {
+        downloadCharacterPack(
+          exportCharacterPack({ characters: [character], folders: visibleGalleryData.folders }),
+          `midnight-ficha-${character.id}.json`,
+        );
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Não foi possível exportar a ficha.");
+      }
     },
     [visibleGalleryData.folders],
   );
@@ -289,13 +290,14 @@ const CharacterGallery = React.memo(function CharacterGallery() {
       return;
     }
 
-    downloadCharacterPack(
-      exportCharacterPack({
-        ...exportSelection,
-        includeAllFolders: true,
-      }),
-      `midnight-fichas-${new Date().toISOString().slice(0, 10)}.json`,
-    );
+    try {
+      downloadCharacterPack(
+        exportCharacterPack({ ...exportSelection, includeAllFolders: true }),
+        `midnight-fichas-${new Date().toISOString().slice(0, 10)}.json`,
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível exportar as fichas.");
+    }
   }, [visibleGalleryData]);
 
   const handleUserClick = useCallback(
