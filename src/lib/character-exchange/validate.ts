@@ -217,6 +217,28 @@ function validateAssets(
     if (item.notes !== undefined && typeof item.notes !== "string") {
       add(errors, `${itemPath}.notes`, "deve ser um texto");
     }
+    if (
+      item.deviceRemovability !== undefined &&
+      (item.kind !== "device" ||
+        (item.deviceRemovability !== "removable" &&
+          item.deviceRemovability !== "easily-removable"))
+    ) {
+      add(
+        errors,
+        itemPath + ".deviceRemovability",
+        "removibilidade de Device inválida",
+      );
+    }
+    if (
+      item.deviceIndestructible !== undefined &&
+      (item.kind !== "device" || typeof item.deviceIndestructible !== "boolean")
+    ) {
+      add(
+        errors,
+        itemPath + ".deviceIndestructible",
+        "indestrutibilidade de Device inválida",
+      );
+    }
     if (item.linkedPowerIds !== undefined) {
       if (
         !Array.isArray(item.linkedPowerIds) ||
@@ -496,7 +518,11 @@ export function validateCharacterPack(
     try {
       serializeOpaqueExtensions(value.extensions);
     } catch (error) {
-      add(errors, "extensions", error instanceof Error ? error.message : "Extensões inválidas.");
+      add(
+        errors,
+        "extensions",
+        error instanceof Error ? error.message : "Extensões inválidas.",
+      );
     }
   }
 
@@ -865,7 +891,10 @@ export function validateCharacterPack(
 export function toCharacterImportPlan(
   pack: CharacterPack,
 ): CharacterImportPlan {
-  const packExtensionsJson = pack.extensions === undefined ? undefined : serializeOpaqueExtensions(pack.extensions);
+  const packExtensionsJson =
+    pack.extensions === undefined
+      ? undefined
+      : serializeOpaqueExtensions(pack.extensions);
   return {
     folders: pack.folders.map((folder) => ({
       key: folder.key,

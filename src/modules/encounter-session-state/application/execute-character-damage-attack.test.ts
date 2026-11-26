@@ -1,3 +1,4 @@
+import { adjudicateDeviceLifecycle } from "@/modules/asset-uses/domain/device-lifecycle";
 import { describe, expect, it, vi } from "vitest";
 import { SESSION_EQUIPMENT_PRESETS } from "../../character-assets/domain/session-equipment";
 import { createCharacterSavingThrowModifier } from "../../combat-resolution";
@@ -109,6 +110,65 @@ function session() {
   }
   return state;
 }
+
+describe("Device-linked direct Damage", () => {
+  it("hides and blocks old linked IDs before rolls, then restores attack with the same build", () => {
+    const scene = startedEncounter();
+    const baseline = session();
+    const actor = character("actor");
+    const target = character("target");
+    const assets = [
+      {
+        id: "emitter",
+        name: "Emissor",
+        kind: "device" as const,
+        pointCost: 0,
+        linkedPowerIds: ["blast"],
+      },
+    ];
+    const ids = new Set(["blast"]);
+    const intent = {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "blast",
+      effectId: "dano",
+      actorCharacter: actor,
+      targetCharacter: target,
+    };
+    const lost = adjudicateDeviceLifecycle(baseline, assets, ids, {
+      participantId: "actor",
+      assetId: "emitter",
+      operation: "off-action-loss",
+    });
+    expect(
+      listCharacterDamageAttackOptions(actor, {
+        session: lost,
+        actorId: "actor",
+      }),
+    ).toEqual([]);
+    const roller = vi.fn(() => 18);
+    expect(() =>
+      executeCharacterDamageAttack(scene, lost, intent, roller),
+    ).toThrow(/Device/);
+    expect(roller).not.toHaveBeenCalled();
+    const recovered = adjudicateDeviceLifecycle(lost, assets, ids, {
+      participantId: "actor",
+      assetId: "emitter",
+      operation: "recover",
+    });
+    expect(
+      listCharacterDamageAttackOptions(actor, {
+        session: recovered,
+        actorId: "actor",
+      })[0].powerId,
+    ).toBe("blast");
+    expect(() =>
+      executeCharacterDamageAttack(scene, recovered, intent, roller),
+    ).not.toThrow();
+    expect(roller).toHaveBeenCalled();
+    expect(actor.powers[0].id).toBe("blast");
+  });
+});
 
 describe("operational session equipment", () => {
   function preparedSession() {

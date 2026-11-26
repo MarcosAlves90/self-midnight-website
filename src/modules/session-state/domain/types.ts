@@ -85,6 +85,7 @@ export interface ConditionInstance {
 }
 
 export interface ParticipantSessionState {
+  deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;
   kind?: SessionParticipantKind;
   /** Constructs are characters without Stamina and therefore do not recover naturally from damage. */
   noStamina?: boolean;
