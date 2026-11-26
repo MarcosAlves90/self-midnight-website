@@ -111,6 +111,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /narrativeReviews/{review=**} {
+      allow read, write: if false;
+    }
+
     match /campaignHeadquarters/{document=**} {
       allow read, write: if false;
     }
@@ -122,14 +126,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Exclude private collections from the overlapping admin fallback.
+    // Exclude all private collections from the overlapping admin fallback.
     match /{collectionName}/{document=**} {
       allow read: if isAdmin()
+        && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
         && collectionName != "campaignHeadquarters"
         && collectionName != "campaignLuck"
         && collectionName != "encounterLuck";
       allow write: if isAdmin()
+        && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
         && collectionName != "campaignHeadquarters"
         && collectionName != "campaignLuck"

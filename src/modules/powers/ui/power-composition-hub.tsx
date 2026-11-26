@@ -108,8 +108,15 @@ export const PowerCompositionHub = memo(
         selectedModifierInstances,
         effectOptions,
         rank,
+        !alternatives?.length,
       );
-    }, [selectedEffects, selectedModifierInstances, effectOptions, rank]);
+    }, [
+      selectedEffects,
+      selectedModifierInstances,
+      effectOptions,
+      rank,
+      alternatives?.length,
+    ]);
 
     const totalCost = useMemo(
       () => basePowerCost + (alternatives?.length || 0),
@@ -522,6 +529,7 @@ const AlternativeSlotCard = memo(
           alt.modifiers || [],
           alt.effectOptions || {},
           alt.rank || 1,
+          false, // Alternate profiles are not priced as standalone devices.
         ),
       [alt.effects, alt.modifiers, alt.effectOptions, alt.rank],
     );
