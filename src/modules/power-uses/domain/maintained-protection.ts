@@ -1,3 +1,5 @@
+import { isParalyzedCondition } from "@/modules/session-state/domain/condition-implications";
+import { getSessionActionRestriction } from "@/modules/session-state/domain/session-action-restriction";
 import type { Power } from "@/modules/powers/domain/types";
 import {
   countModifierApplications,
@@ -61,14 +63,6 @@ function recordTransition(
     ],
   };
 }
-const BLOCKS_FREE_ACTION = new Set([
-  "atordoado",
-  "incapacitado",
-  "inconsciente",
-  "paralisado",
-  "moribundo",
-  "morto",
-]);
 
 export function createProtectionEffectOptions(powers: readonly Power[]) {
   return powers.flatMap((power): MaintainedProtection[] => {
@@ -99,14 +93,24 @@ export function createProtectionEffectOptions(powers: readonly Power[]) {
 }
 
 export function protectionCanTakeFreeAction(
-  participant: ParticipantSessionState,
-) {
+  session: SessionState,
+  participantId: string,
+): boolean {
+  const participant = session.participants[participantId];
+  if (
+    !participant ||
+    getSessionActionRestriction(session, participantId) === "stunned"
+  )
+    return false;
+
+  // This supported self-Protection profile uses a physical free action.
+  // Preserve legacy terminal incapacitation IDs not surfaced by the action helper.
+  const blocksPhysicalFreeAction = (id: string) =>
+    isParalyzedCondition(id) || id === "morto" || id === "inconsciente";
   return !participant.conditions.some(
-    (condition) =>
-      BLOCKS_FREE_ACTION.has(condition.conditionId) ||
-      condition.components.some((component) =>
-        BLOCKS_FREE_ACTION.has(component),
-      ),
+    ({ conditionId, components }) =>
+      blocksPhysicalFreeAction(conditionId) ||
+      components.some(blocksPhysicalFreeAction),
   );
 }
 
@@ -143,7 +147,7 @@ export function interruptUnavailableProtection(
         (effect) =>
           effect.duration === "sustentado" && effect.status === "active",
       ) ||
-      protectionCanTakeFreeAction(participant)
+      protectionCanTakeFreeAction(session, participantId)
     )
       continue;
     state = updateParticipant(state, participantId, {
@@ -222,7 +226,7 @@ export function executeProtectionCommand(
   }
   if (receipts.length >= 48)
     throw new Error("Limite de ações de Proteção atingido neste turno.");
-  if (!protectionCanTakeFreeAction(participant))
+  if (!protectionCanTakeFreeAction(session, command.participantId))
     throw new Error("O participante não pode executar ações livres.");
   if (
     command.operation === "maintain" &&
@@ -275,13 +279,15 @@ export function getActiveMaintainedProtectionRanks(
     participantId === undefined
       ? undefined
       : session?.participants[participantId];
+  const canSustain =
+    session !== undefined &&
+    participantId !== undefined &&
+    protectionCanTakeFreeAction(session, participantId);
   return (participant?.protectionEffects ?? []).reduce(
     (total, effect) => {
       if (
         effect.status !== "active" ||
-        (effect.duration === "sustentado" &&
-          participant &&
-          !protectionCanTakeFreeAction(participant))
+        (effect.duration === "sustentado" && !canSustain)
       )
         return total;
       return {

@@ -232,6 +232,121 @@ describe("Protection effect duration (Deluxe Handbook pp. 145, 147, 174)", () =>
     ]);
   });
 
+  it.each([
+    "surpreso",
+    "surprised",
+    "adormecido",
+    "asleep",
+    "debilitated-strength",
+    "debilitated-agility",
+    "paralyzed",
+    "morto",
+    "inconsciente",
+  ])(
+    "blocks free Protection actions and reconciles persisted sustained Protection for %s",
+    (conditionId) => {
+      const { state, session } = fixture();
+      const sustainedOn = executeProtectionCommand(
+        session,
+        state,
+        command("activate", "sustained", state.round, "s"),
+      );
+      const both = executeProtectionCommand(
+        sustainedOn,
+        state,
+        command("activate", "continuous", state.round, "c"),
+      );
+      const condition = {
+        id: "condition-1",
+        participantId: "hero",
+        conditionId,
+        label: conditionId,
+        components: ["condition"],
+      };
+      const applied = applySessionEvent(both, {
+        type: "apply-condition",
+        condition,
+      }).state;
+      expect(
+        applied.participants.hero.protectionEffects?.map(
+          (effect) => effect.status,
+        ),
+      ).toEqual(["interrupted", "active"]);
+      expect(() =>
+        executeProtectionCommand(
+          applied,
+          state,
+          command("activate", "sustained", state.round, "on-again"),
+        ),
+      ).toThrow(/ações livres/);
+
+      // Simulate a document persisted by an older resolver without reconciliation.
+      const restored = JSON.parse(
+        JSON.stringify({
+          ...both,
+          participants: {
+            ...both.participants,
+            hero: { ...both.participants.hero, conditions: [condition] },
+          },
+        }),
+      ) as SessionState;
+      expect(() =>
+        executeProtectionCommand(
+          restored,
+          state,
+          command("maintain", "sustained", state.round, "keep"),
+        ),
+      ).toThrow(/ações livres/);
+      expect(
+        projectCharacterToughness({
+          attributes: [],
+          defenses: {
+            aparar: 0,
+            esquiva: 0,
+            fortitude: 0,
+            resistencia: 0,
+            vontade: 0,
+          },
+          powers: [permanent, sustained, continuous],
+          session: restored,
+          participantId: "hero",
+        }).protection,
+      ).toBe(6);
+      const advanced = advanceEncounterTurn(state, restored);
+      expect(
+        advanced.session.participants.hero.protectionEffects?.map(
+          (effect) => effect.status,
+        ),
+      ).toEqual(["interrupted", "active"]);
+      expect(
+        getActiveMaintainedProtectionRanks(advanced.session, "hero").rank,
+      ).toBe(4);
+    },
+  );
+
+  it.each(["tonto", "debilitated-fighting", "immobile"])(
+    "allows a free action under %s without inventing a movement requirement",
+    (conditionId) => {
+      const { state, session } = fixture();
+      const restricted = applySessionEvent(session, {
+        type: "apply-condition",
+        condition: {
+          id: "condition-1",
+          participantId: "hero",
+          conditionId,
+          label: conditionId,
+          components: ["condition"],
+        },
+      }).state;
+      const active = executeProtectionCommand(
+        restricted,
+        state,
+        command("activate", "sustained", state.round, "activate"),
+      );
+      expect(getActiveMaintainedProtectionRanks(active, "hero").rank).toBe(3);
+    },
+  );
+
   it("preserves the result on reload and cannot replay an old activation after explicit ending", () => {
     const { state, session } = fixture();
     const start = command("activate", "continuous", 1, "stable");

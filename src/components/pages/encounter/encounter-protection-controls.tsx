@@ -42,7 +42,8 @@ export function EncounterProtectionControls({
       getEncounterParticipantUserId(participant) !== userId)
   )
     return null;
-  const disabled = isApplying || !protectionCanTakeFreeAction(actor);
+  const disabled =
+    isApplying || !session || !protectionCanTakeFreeAction(session, actorId);
   const submit = (operation: ProtectionOperation, powerId: string) => {
     void onApply({
       type: "manage-protection",

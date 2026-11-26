@@ -140,6 +140,22 @@ describe("maintained Protection event", () => {
     expect((await call()).status).toBe(403);
     expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
 
+    const surprised = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "surprise",
+        participantId,
+        conditionId: "surpreso",
+        label: "Surpreso",
+        components: ["condition"],
+      },
+    }).state;
+    adminFirestore.setIdentity({ uid: "owner-1", admin: false });
+    adminFirestore.setStoredDocument({ ...initial, session: surprised });
+    expect((await call()).status).toBe(409);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    adminFirestore.setStoredDocument(initial);
     adminFirestore.setIdentity({ uid: "owner-1", admin: false });
     const response = await call();
     expect(response.status).toBe(200);
