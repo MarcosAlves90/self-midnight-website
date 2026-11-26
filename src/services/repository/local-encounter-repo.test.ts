@@ -1061,6 +1061,31 @@ describe("local encounter Cloud persistence", () => {
       expect(started.state.activeParticipantId).toBe(actorId);
 
       const owner = new LocalEncounterRepository(actorUserId, false);
+      await admin.applyEvent(created.id, {
+        type: "set-position",
+        participantId: actorId,
+        position: { x: 0, y: 0 },
+      });
+      await admin.applyEvent(created.id, {
+        type: "set-position",
+        participantId: targetId,
+        position: { x: 501, y: 0 },
+      });
+      const savedBefore = storage.get("midnight-local-encounters");
+      const rollsBefore = random.mock.calls.length;
+      await expect(owner.executeDamageAttack(created.id, {
+        powerId: "blast",
+        effectId: "dano",
+        targetId,
+        powerAttackPenalty: 5,
+      })).rejects.toThrow(/fora de alcance/);
+      expect(storage.get("midnight-local-encounters")).toBe(savedBefore);
+      expect(random.mock.calls.length).toBe(rollsBefore);
+      await admin.applyEvent(created.id, {
+        type: "set-position",
+        participantId: targetId,
+        position: { x: 125, y: 0 },
+      });
       const result = await owner.executeDamageAttack(created.id, {
         powerId: "blast",
         effectId: "dano",

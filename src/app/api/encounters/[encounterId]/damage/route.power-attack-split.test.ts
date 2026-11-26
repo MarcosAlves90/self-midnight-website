@@ -83,26 +83,28 @@ function collection(path: string): { doc: (id: string) => Reference } {
   };
 }
 
-function fixture(activePenalty?: number) {
+function fixture(activePenalty?: number, direct = false) {
   const power: Power = {
     id: "split-blast",
     name: "Rajada dividida",
     rank: 5,
     descriptors: [],
-    modifiers: [
-      {
-        id: "split-1",
-        modifierId: "dividido",
-        modifier: {
-          id: "dividido",
-          name: "Dividido",
-          type: "extra",
-          costPerRank: 1,
-          isFlat: true,
-          description: "",
-        },
-      },
-    ],
+    modifiers: direct
+      ? []
+      : [
+          {
+            id: "split-1",
+            modifierId: "dividido",
+            modifier: {
+              id: "dividido",
+              name: "Dividido",
+              type: "extra",
+              costPerRank: 1,
+              isFlat: true,
+              description: "",
+            },
+          },
+        ],
     effects: [
       {
         id: "dano",
@@ -358,5 +360,76 @@ describe("authenticated Split Power Attack POST runtime", () => {
     expect((await execute(payload, false)).status).toBe(401);
     expect(mocks.getAdminDb).not.toHaveBeenCalled();
     expect(transaction.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("authenticated direct Damage range POST runtime", () => {
+  const input = {
+    powerId: payload.powerId,
+    effectId: "dano",
+    targetId: "first-participant",
+  };
+
+  it.each([
+    [undefined, /Posicione o alvo/],
+    [{ x: 100, y: 0, z: 1 }, /Posicione o alvo/],
+    [{ x: 501, y: 0 }, /fora de alcance/],
+  ] as const)(
+    "rejects stored target %j without RNG or writes",
+    async (position, expected) => {
+      const { data, transaction } = fixture(undefined, true);
+      data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+      data.state.participants["first-participant"].position = position;
+      const unchanged = structuredClone(data);
+      const random = vi.spyOn(Math, "random");
+      const response = await execute(input);
+      expect(response.status).toBe(400);
+      expect((await response.json()).message).toMatch(expected);
+      expect(random).not.toHaveBeenCalled();
+      expect(transaction.update).not.toHaveBeenCalled();
+      expect(data).toEqual(unchanged);
+    },
+  );
+
+  it("accepts the long-range boundary and keeps the same dice on retry", async () => {
+    const { data, transaction, database } = fixture(undefined, true);
+    data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+    data.state.participants["first-participant"].position = { x: 500, y: 0 };
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+    const attempts: unknown[] = [];
+    database.runTransaction.mockImplementation(async (callback) => {
+      attempts.push(await callback(transaction));
+      const second = await callback(transaction);
+      attempts.push(second);
+      return second;
+    });
+    const response = await execute(input);
+    expect(response.status).toBe(200);
+    const { summary } = await response.json();
+    expect(summary).toMatchObject({
+      outcome: "hit",
+      attackTotal: 18,
+      resistance: { difficultyClass: 20 },
+    });
+    expect(attempts).toHaveLength(2);
+    for (const attempt of attempts) expect(attempt).toMatchObject({ summary });
+    expect(random).toHaveBeenCalledTimes(2);
+    expect(transaction.update).toHaveBeenCalledTimes(2);
+    expect(transaction.update.mock.calls[1][1]).toMatchObject({
+      version: 2,
+      state: { actionsByParticipant: { "actor-participant": { standard: 0 } } },
+    });
+  });
+
+  it("does not accept client-supplied positions", async () => {
+    fixture(undefined, true);
+    const random = vi.spyOn(Math, "random");
+    const response = await execute({
+      ...input,
+      targetPosition: { x: 0, y: 0 },
+    });
+    expect(response.status).toBe(400);
+    expect(mocks.getAdminDb).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
   });
 });
