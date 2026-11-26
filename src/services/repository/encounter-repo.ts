@@ -800,6 +800,7 @@ export interface EncounterAfflictionAttackOptions {
 
 export interface ExecuteEncounterAfflictionAttackInput {
   mode?: "single";
+  mountedVehicleAssetId?: string;
   powerId: string;
   effectId: string;
   targetId: string;

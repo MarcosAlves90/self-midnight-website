@@ -1,3 +1,11 @@
+import {
+  calculateEquipmentPointBreakdown,
+  getMountedAfflictionVehicleCost,
+} from "@/modules/character-assets/domain/asset-budget";
+import {
+  getEquipmentEffectiveCondition,
+  getEquipmentEffectiveDamage,
+} from "@/modules/equipment-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   hasPowerAttackAdvantage,
@@ -10,6 +18,8 @@ import {
 import {
   applyEncounterEvent,
   declarePowerAttackManeuver,
+  isLineOfEffectBlocked,
+  isValidEncounterPosition,
   type EncounterState,
 } from "@/modules/encounter-state";
 import {
@@ -30,6 +40,7 @@ import {
   applySessionEvent,
   collectSessionAttackModifiers,
   collectTemporaryModifiers,
+  getEquipmentLifecycleState,
   type SessionState,
 } from "@/modules/session-state";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -54,6 +65,7 @@ export interface EncounterAfflictionAttackOption {
   rank: number;
   range: EncounterAfflictionAttackRange;
   resistance: AfflictionResistance;
+  mountedVehicleAssetId?: string;
 }
 
 export interface ExecuteCharacterAfflictionAttackRequest {
@@ -62,6 +74,7 @@ export interface ExecuteCharacterAfflictionAttackRequest {
   powerId: string;
   effectId: string;
   powerAttackPenalty?: number;
+  mountedVehicleAssetId?: string;
   conditionInstanceIdPrefix: string;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
@@ -84,6 +97,7 @@ export interface EncounterAfflictionAttackSummary {
     degree: number;
   };
   appliedStage: number | null;
+  mountedVehicleAssetId?: string;
   target: {
     conditions: readonly string[];
   };
@@ -193,6 +207,127 @@ export function listCharacterAfflictionAttackOptions(
   );
 }
 
+function getMountedVehiclePower(
+  encounter: EncounterState,
+  session: SessionState,
+  actorId: string,
+  vehicleAssetId: string,
+  actorCharacter: CharacterDocument,
+): Power {
+  const actor = encounter.participants[actorId];
+  const actorSession = session.participants[actorId];
+  const vehicle = actor?.vehicleProfile;
+  const asset =
+    actorSession?.kind === "character"
+      ? actorSession.equipmentAssets?.find(
+          (entry) => entry.id === vehicleAssetId,
+        )
+      : undefined;
+  const cost = getMountedAfflictionVehicleCost(vehicle);
+  const ownedVehicle = actorCharacter.assets?.find(
+    (entry) => entry.id === vehicleAssetId,
+  );
+  const equipment = calculateEquipmentPointBreakdown(
+    actorCharacter.advantages,
+    actorCharacter.assets,
+  );
+  if (
+    actor?.vehicleAssetId !== vehicleAssetId ||
+    actor.vehicleControlMode === "remote" ||
+    actor.kind === "object" ||
+    !vehicle ||
+    cost === undefined ||
+    actor.characterId !== actorCharacter.id ||
+    !ownedVehicle ||
+    ownedVehicle.kind !== "equipment" ||
+    ownedVehicle.pointCost !== asset?.pointCost ||
+    ownedVehicle.campaignVehicleCostShare ||
+    ownedVehicle.campaignVehicleContribution ||
+    ownedVehicle.alternateVehicle ||
+    !Number.isSafeInteger(equipment.remaining) ||
+    equipment.remaining < 0 ||
+    !asset ||
+    asset.kind !== "equipment" ||
+    asset.profile?.kind !== "vehicle" ||
+    asset.profile.mountedAfflictionRank !== vehicle.mountedAfflictionRank ||
+    !Number.isSafeInteger(asset.pointCost) ||
+    asset.pointCost < cost
+  ) {
+    throw new Error(
+      "O veículo ativo não tem uma Aflição montada válida e custeada.",
+    );
+  }
+  const lifecycle = getEquipmentLifecycleState(session, actorId);
+  const condition = getEquipmentEffectiveCondition(
+    lifecycle,
+    actorId,
+    vehicleAssetId,
+  );
+  const damage = getEquipmentEffectiveDamage(
+    lifecycle,
+    actorId,
+    vehicleAssetId,
+  );
+  if (
+    condition !== "intact" ||
+    damage.lostFeatureCount > 0 ||
+    damage.circumstancePenalty > 0
+  ) {
+    throw new Error("A Aflição montada requer um veículo intacto.");
+  }
+  return {
+    id: "mounted-affliction:" + vehicleAssetId,
+    name: "Aflição montada: " + (actor.vehicleLabel ?? asset.name),
+    rank: vehicle.mountedAfflictionRank!,
+    descriptors: ["contato"],
+    modifiers: [],
+    effects: [
+      {
+        id: "aflicao",
+        name: "Aflição",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "perto",
+        duration: "instantaneo",
+      },
+    ],
+    effectOptions: {
+      aflicao: {
+        aflicaoResistencia: "fortitude",
+        aflicaoGrau1: "tonto",
+        aflicaoGrau2: "atordoado",
+        aflicaoGrau3: "incapacitado",
+      },
+    },
+  };
+}
+
+export function listMountedAfflictionAttackOptions(
+  encounter: EncounterState,
+  session: SessionState,
+  actorId: string,
+  actorCharacter: CharacterDocument,
+): EncounterAfflictionAttackOption[] {
+  const id = encounter.participants[actorId]?.vehicleAssetId;
+  if (!id) return [];
+  try {
+    const power = getMountedVehiclePower(
+      encounter,
+      session,
+      actorId,
+      id,
+      actorCharacter,
+    );
+    return listCharacterAfflictionAttackOptions({ powers: [power] }).map(
+      (attack) => ({ ...attack, mountedVehicleAssetId: id }),
+    );
+  } catch {
+    return [];
+  }
+}
+
 export function executeCharacterAfflictionAttack(
   encounter: EncounterState,
   session: SessionState,
@@ -237,9 +372,44 @@ export function executeCharacterAfflictionAttack(
     );
   }
 
-  const power = request.actorCharacter.powers.find(
-    (candidate) => candidate.id === powerId,
-  );
+  const mountedVehicle = request.mountedVehicleAssetId;
+  const actor = encounter.participants[actorId];
+  const target = encounter.participants[targetId];
+  if (
+    mountedVehicle !== undefined &&
+    (actor.characterId !== request.actorCharacter.id ||
+      target.kind === "object" ||
+      target.characterId !== request.targetCharacter.id ||
+      !isValidEncounterPosition(actor.position) ||
+      !isValidEncounterPosition(target.position) ||
+      Math.hypot(
+        actor.position.x - target.position.x,
+        actor.position.y - target.position.y,
+      ) > 5 ||
+      isLineOfEffectBlocked(
+        actor.position,
+        target.position,
+        encounter.lineOfEffectBlockers,
+      ))
+  ) {
+    throw new Error(
+      "Aflição montada requer um alvo de personagem ao alcance de contato e sem bloqueio.",
+    );
+  }
+  const power =
+    mountedVehicle !== undefined
+      ? getMountedVehiclePower(
+          encounter,
+          session,
+          actorId,
+          mountedVehicle,
+          request.actorCharacter,
+        )
+      : request.actorCharacter.powers.find(
+          (candidate) => candidate.id === powerId,
+        );
+  if (mountedVehicle !== undefined && power?.id !== powerId)
+    throw new Error("A arma solicitada não corresponde ao veículo.");
   if (!power) {
     throw new Error("Affliction attack power was not found on the actor sheet");
   }
@@ -459,6 +629,9 @@ export function executeCharacterAfflictionAttack(
             },
           }),
       appliedStage,
+      ...(mountedVehicle === undefined
+        ? {}
+        : { mountedVehicleAssetId: mountedVehicle }),
       target: {
         conditions: targetState.conditions.map((condition) => condition.label),
       },

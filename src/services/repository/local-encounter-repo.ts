@@ -67,6 +67,7 @@ import {
   recordEncounterComplication,
   getDamageResistancePenalty,
   listCharacterAfflictionAttackOptions,
+  listMountedAfflictionAttackOptions,
   listCharacterAfflictionAreaOptions,
   listCharacterAfflictionSecondaryOptions,
   listCharacterAfflictionMultiattackOptions,
@@ -1996,12 +1997,20 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterAfflictionAttackOptions> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    const { actorId } = this.getCombatActor(current);
+    const { actorId, session } = this.getCombatActor(current);
     const actorCharacter = await this.loadEncounterCharacter(current, actorId);
 
     return {
       actorId,
-      attacks: listCharacterAfflictionAttackOptions(actorCharacter),
+      attacks: [
+        ...listCharacterAfflictionAttackOptions(actorCharacter),
+        ...listMountedAfflictionAttackOptions(
+          current.state,
+          session,
+          actorId,
+          actorCharacter,
+        ),
+      ],
       secondaries: listCharacterAfflictionSecondaryOptions(actorCharacter),
       multiattacks: listCharacterAfflictionMultiattackOptions(actorCharacter),
       splits: listCharacterAfflictionSplitOptions(actorCharacter),
@@ -2217,6 +2226,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       powerId: input.powerId,
       effectId: input.effectId,
       powerAttackPenalty: input.powerAttackPenalty,
+      mountedVehicleAssetId: input.mountedVehicleAssetId,
       conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetId}`,
       actorCharacter,
       targetCharacter,
