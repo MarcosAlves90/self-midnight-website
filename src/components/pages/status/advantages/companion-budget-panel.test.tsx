@@ -13,13 +13,19 @@ import type { CharacterDocument } from "@/lib/types/character";
 import type { AdvantageInstance } from "@/modules/advantages";
 import { CompanionBudgetPanel } from "./companion-budget-panel";
 
-const sheets = vi.hoisted(() => ({
-  owner: null as CharacterDocument | null,
-  uid: "owner",
-  read: vi.fn(),
-  subscribe: vi.fn(),
-  stop: vi.fn(),
-}));
+const sheets = vi.hoisted(() => {
+  // The shared Web Locks shim copies navigator without prototype getters.
+  if (typeof navigator.userAgent !== "string") {
+    Object.defineProperty(navigator, "userAgent", { value: "Vitest jsdom" });
+  }
+  return {
+    owner: null as CharacterDocument | null,
+    uid: "owner",
+    read: vi.fn(),
+    subscribe: vi.fn(),
+    stop: vi.fn(),
+  };
+});
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ user: { uid: sheets.uid } }),
 }));
