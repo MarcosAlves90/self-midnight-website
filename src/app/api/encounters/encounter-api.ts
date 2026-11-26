@@ -47,6 +47,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-regeneration-source",
   "repair-construct",
   "recover-hero-point",
+  "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
   "adjudicate-object-damage",
@@ -661,6 +662,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante de Tomar a Iniciativa",
       ),
     };
+  }
+
+  if (eventType === "use-extra-effort-action") {
+    assertExactFields(body.event, ["type", "participantId", "round"], "Campos de Esforço Extra inválidos");
+    const round = body.event.round;
+    if (typeof round !== "number" || !Number.isSafeInteger(round) || round < 1) {
+      throw new Error("Rodada inválida para Esforço Extra.");
+    }
+    return { type: eventType, round, participantId: requiredString(body.event.participantId, "personagem") };
   }
 
   if (eventType === "stand-up") {

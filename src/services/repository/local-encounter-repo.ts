@@ -168,6 +168,8 @@ import {
   type EncounterStandUpExecution,
 } from "./encounter-repo";
 
+import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
+
 const STORAGE_KEY = "midnight-local-encounters";
 
 interface EncounterListener {
@@ -2667,6 +2669,15 @@ export class LocalEncounterRepository implements EncounterRepository {
       state: current.state,
       event,
     });
+
+    if (event.type === "use-extra-effort-action") {
+      const resolved = resolveEncounterExtraAction(current.state, current.session, event.participantId, event.round);
+      const updated = { ...current, state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     const heroPointRecovery =
       event.type === "recover-hero-point"

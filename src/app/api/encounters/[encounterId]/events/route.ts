@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
   applyEncounterEvent,
@@ -154,7 +155,8 @@ export async function POST(
           user.isAdministrator ||
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
-          event.type === "stand-up"
+          event.type === "stand-up" ||
+          event.type === "use-extra-effort-action"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
                 current.state,
@@ -173,6 +175,17 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "use-extra-effort-action") {
+        try {
+          const resolved = resolveEncounterExtraAction(current.state, current.session, event.participantId, event.round);
+          const fields = { state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
+          transaction.update(reference, fields);
+          return { document: { ...current, ...fields }, cloudAreaResolutions: [] };
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Ação extra indisponível.");
+        }
       }
 
       const heroPointRecovery =

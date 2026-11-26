@@ -33,7 +33,13 @@ export interface EncounterStandUpCommand {
   participantId: string;
   method: EncounterStandUpMethod;
 }
+export interface ExtraEffortActionCommand {
+  type: "use-extra-effort-action";
+  participantId: string;
+  round: number;
+}
 export type EncounterEventCommand =
+  | ExtraEffortActionCommand
   | EncounterEvent
   | EncounterSessionEvent
   | DeployAlternateVehicleCommand
@@ -120,6 +126,14 @@ export function assertEncounterEventAuthorized({
 }: EncounterEventAuthorizationInput): void {
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "use-extra-effort-action") {
+    if (!participantUserIds.includes(actorId) ||
+        getActiveEncounterParticipantIdForUser(state, actorId) !== event.participantId) {
+      throw new Error("Só o dono do personagem ativo pode usar Esforço Extra.");
+    }
+    return;
   }
 
   if (event.type === "recover-hero-point") {
