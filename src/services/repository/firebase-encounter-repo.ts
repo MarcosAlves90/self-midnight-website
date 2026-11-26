@@ -1,5 +1,10 @@
 "use client";
 
+import type {
+  ComplicationProposal,
+  ComplicationProposalCommand,
+  ComplicationProposalInbox,
+} from "@/modules/encounter-session-state/application/complication-proposals";
 import {
   collection,
   onSnapshot,
@@ -268,6 +273,7 @@ function parseHeroPointGrantOccurrence(
   };
 }
 
+
 export class FirebaseEncounterRepository implements EncounterRepository {
   constructor(
     public readonly userId: string,
@@ -480,6 +486,25 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       summary:
         body.summary as EncounterNaturalDamageRecoveryExecution["summary"],
     };
+  }
+
+  async listComplicationProposals(encounterId: string): Promise<ComplicationProposalInbox> {
+    const { inbox } = await this.request<{ inbox: ComplicationProposalInbox }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/complication-proposals`, { method: "GET" },
+    );
+    if (!inbox || typeof inbox.canReview !== "boolean" || !Array.isArray(inbox.targets) || !Array.isArray(inbox.proposals)) {
+      throw new Error("Resposta de sugestões inválida.");
+    }
+    return inbox;
+  }
+
+  async applyComplicationProposal(encounterId: string, input: ComplicationProposalCommand): Promise<ComplicationProposal> {
+    const { proposal } = await this.request<{ proposal: ComplicationProposal }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/complication-proposals`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+    if (!proposal || proposal.id !== input.id) throw new Error("Resposta de sugestão inválida.");
+    return proposal;
   }
 
   async listComplicationOptions(
