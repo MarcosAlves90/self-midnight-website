@@ -8,6 +8,7 @@ import {
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
+import { reviewDirectDamageMember } from "../../powers/domain/static-array-readiness";
 import {
   executeCharacterDamageAttack,
   listCharacterDamageAttackOptions,
@@ -419,6 +420,41 @@ describe("character Damage encounter integration", () => {
         }),
       ]),
     );
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
+  it("matches the verified close-Damage profile to the existing execution boundary", () => {
+    const power = damagePower();
+    power.effects = [{ ...power.effects[0], range: "perto" }];
+    const profile = reviewDirectDamageMember(power);
+    expect(profile).toMatchObject({ cost: 5, rank: 5, resistanceDC: 20 });
+
+    const encounter = startedEncounter();
+    const closeEncounter = {
+      ...encounter,
+      participants: {
+        ...encounter.participants,
+        target: { ...encounter.participants.target, position: { x: 1, y: 0 } },
+      },
+    };
+    const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(10);
+    const result = executeCharacterDamageAttack(
+      closeEncounter,
+      session(),
+      {
+        actorId: "actor",
+        targetId: "target",
+        powerId: power.id,
+        effectId: "dano",
+        actorCharacter: character("actor", power),
+        targetCharacter: character("target"),
+      },
+      roll,
+    );
+    expect(result.summary.resistance?.difficultyClass).toBe(
+      profile?.resistanceDC,
+    );
+    expect(result.summary.effectiveDamageRank).toBe(profile?.rank);
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
 
