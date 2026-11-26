@@ -7,6 +7,7 @@ import {
   createEncounterState,
 } from "@/modules/encounter-state";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import { EFFECTS } from "@/lib/powers/effects";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { CharacterData } from "@/lib/types/character";
@@ -70,6 +71,117 @@ function complicationCharacterData(userId: string): CharacterData {
 describe("local encounter Cloud persistence", () => {
   afterEach(() => {
     resetLocalEncounterRepositoryForTests();
+  });
+
+  it("binds elevated Cylinder to the encounter GM and consumes a single version", async () => {
+    const gmId = "cylinder-gm",
+      targetUser = "cylinder-target";
+    const source = complicationCharacterData(gmId);
+    source.powers = [
+      {
+        id: "n",
+        name: "N",
+        descriptors: ["energia"],
+        rank: 5,
+        effects: [EFFECTS.find((effect) => effect.id === "nulificar")!],
+        modifiers: [
+          {
+            id: "area",
+            modifierId: "area",
+            modifier: {
+              id: "area",
+              name: "Area",
+              type: "extra",
+              costPerRank: 1,
+              description: "",
+            },
+            options: { rank: 1, areaShape: "cylinder" },
+          },
+        ],
+      },
+    ];
+    const destination = complicationCharacterData(targetUser);
+    destination.powers = [
+      {
+        id: "p",
+        name: "P",
+        descriptors: ["energia"],
+        rank: 1,
+        modifiers: [],
+        effects: [EFFECTS.find((effect) => effect.id === "protecao")!],
+      },
+    ];
+    const actorSheet = await new LocalCharacterRepository(gmId).saveCharacter(
+      source,
+    );
+    const targetSheet = await new LocalCharacterRepository(
+      targetUser,
+    ).saveCharacter(destination);
+    const gm = new LocalEncounterRepository(gmId, true);
+    const created = await gm.createEncounter({
+      title: "Cylinder",
+      participants: [
+        { userId: gmId, characterId: actorSheet },
+        { userId: targetUser, characterId: targetSheet },
+      ],
+    });
+    const actorId = created.state.initiativeOrder.find(
+      (id) => created.state.participants[id].characterId === actorSheet,
+    )!;
+    const targetId = created.state.initiativeOrder.find(
+      (id) => created.state.participants[id].characterId === targetSheet,
+    )!;
+    await gm.applyEvent(created.id, {
+      type: "set-position",
+      participantId: actorId,
+      position: { x: 0, y: 0 },
+    });
+    await gm.applyEvent(created.id, {
+      type: "set-position",
+      participantId: targetId,
+      position: { x: 30, y: 0 },
+    });
+    let started = await gm.applyEvent(created.id, { type: "start-encounter" });
+    if (started.state.activeParticipantId !== actorId)
+      started = await gm.applyEvent(created.id, { type: "advance-turn" });
+    const input = {
+      powerId: "n",
+      effectId: "nulificar",
+      targets: [{ targetId, targetPowerId: "p", targetEffectId: "protecao" }],
+      geometry: {
+        shape: "cylinder" as const,
+        origin: { x: 0, y: 0 },
+        elevation: {
+          mode: "elevated-v1" as const,
+          expectedVersion: started.version,
+          actorZ: -3,
+          originZ: -3,
+          targets: [{ participantId: targetId, z: 27, solidBarrier: false }],
+        },
+      },
+    };
+    await expect(
+      new LocalEncounterRepository(gmId, false).executeNullifyArea(
+        created.id,
+        input,
+      ),
+    ).rejects.toThrow(/mestre/);
+    const results = await Promise.allSettled([
+      gm.executeNullifyArea(created.id, input),
+      gm.executeNullifyArea(created.id, input),
+    ]);
+    expect(
+      results.map((result) => result.status).sort(),
+      results
+        .map((r) => (r.status === "rejected" ? String(r.reason) : ""))
+        .join("; "),
+    ).toEqual(["fulfilled", "rejected"]);
+    const success = results.find((result) => result.status === "fulfilled");
+    expect(success?.value.summary.geometry).toMatchObject({
+      projection: "elevated-v1",
+      heightFeet: 30,
+    });
+    expect(success?.value.encounter.version).toBe(started.version + 1);
   });
 
   it("advances the encounter through the same server-owned Cloud schedule path", () => {
@@ -446,6 +558,185 @@ describe("local encounter Cloud persistence", () => {
       },
     ]);
   });
+
+  it.each(["regeneration", "natural recovery"] as const)(
+    "persists a confirmed proposal and its single award through %s and a reload",
+    async (recovery) => {
+      const storage = new Map<string, string>();
+      vi.stubGlobal("window", { addEventListener: () => undefined });
+      vi.stubGlobal("localStorage", {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+        removeItem: (key: string) => storage.delete(key),
+      });
+      const storageKey = "midnight-local-encounters";
+      const read = () =>
+        (
+          JSON.parse(storage.get(storageKey) ?? "[]") as EncounterDocument[]
+        )[0]!;
+      const reload = () => {
+        storage.set(storageKey, (storage.get(storageKey) ?? "[]") + "\n");
+        resetLocalEncounterRepositoryForTests();
+      };
+      try {
+        const ownerId = "proposal-player";
+        const gmId = "proposal-gm";
+        const owner = new LocalEncounterRepository(ownerId, false);
+        const gm = new LocalEncounterRepository(gmId, true);
+        const character = complicationCharacterData(ownerId);
+        character.powers = [
+          {
+            id: "regen",
+            name: "Regeneration",
+            rank: 10,
+            descriptors: [],
+            modifiers: [],
+            effects: [
+              {
+                id: "regeneracao",
+                name: "Regeneration",
+                baseCost: 1,
+                description: "Automatic recovery",
+                category: "defesa",
+                action: "nenhuma",
+                range: "pessoal",
+                duration: "permanente",
+              },
+            ],
+          },
+        ];
+        const characterId = await new LocalCharacterRepository(
+          ownerId,
+        ).saveCharacter(character);
+        const created = await gm.createEncounter({
+          title: "Narrative suggestions",
+          participants: [
+            { userId: ownerId, characterId },
+            { userId: "other-player", label: "Other", initiative: 10 },
+          ],
+        });
+        const [{ participantId }] = (
+          await owner.listComplicationProposals(created.id)
+        ).targets;
+        const proposal = {
+          action: "propose",
+          id: "proposal-storage",
+          participantId,
+          complicationId: "complication-1",
+          context: "O herói ficou para resgatar a criança.",
+        } as const;
+        await owner.applyComplicationProposal(created.id, proposal);
+        expect(
+          (
+            await new LocalEncounterRepository(
+              "other-player",
+              false,
+            ).listComplicationProposals(created.id)
+          ).proposals,
+        ).toEqual([]);
+        expect(read().session!.participants[participantId].heroPoints).toBe(1);
+
+        reload();
+        const reopenedGm = new LocalEncounterRepository(gmId, true);
+        expect(
+          (await reopenedGm.listComplicationProposals(created.id)).proposals,
+        ).toMatchObject([{ id: proposal.id, status: "pending" }]);
+        const review = {
+          action: "review",
+          id: proposal.id,
+          decision: "confirmed",
+          reason: "A decisão alterou a cena.",
+        } as const;
+        await reopenedGm.applyComplicationProposal(created.id, review);
+        const confirmed = read();
+        expect(confirmed.session!.participants[participantId].heroPoints).toBe(
+          2,
+        );
+        const occurrences = confirmed.session!.complicationOccurrences;
+        expect(occurrences).toMatchObject([
+          { id: proposal.id, heroPointAwarded: true },
+        ]);
+
+        // Seed a real damage-resistance penalty so the next round actually heals.
+        confirmed.session = applySessionEvent(confirmed.session!, {
+          type: "apply-temporary-modifier",
+          modifier: {
+            id: "prior-damage",
+            participantId,
+            label: "Damage resistance penalty",
+            value: -1,
+            appliesTo: ["salvamento"],
+            source: "damage-resistance",
+          },
+        }).state;
+        storage.set(storageKey, JSON.stringify([confirmed]));
+        reload();
+        const resumed = new LocalEncounterRepository(gmId, true);
+        let recovered: EncounterDocument;
+        if (recovery === "regeneration") {
+          await resumed.applyEvent(created.id, { type: "start-encounter" });
+          await resumed.applyEvent(created.id, { type: "advance-turn" });
+          recovered = await resumed.applyEvent(created.id, {
+            type: "advance-turn",
+          });
+          expect(recovered.state.round).toBe(2);
+        } else {
+          const action = {
+            targetId: participantId,
+            idempotencyKey: "natural-recovery-after-complication",
+          };
+          const result = await resumed.executeNaturalDamageRecovery(
+            created.id,
+            action,
+          );
+          recovered = result.encounter;
+          expect(result.summary.step).toMatchObject({
+            kind: "penalty",
+            modifierId: "prior-damage",
+          });
+          const replay = await resumed.executeNaturalDamageRecovery(
+            created.id,
+            action,
+          );
+          expect(replay.encounter.version).toBe(recovered.version);
+          expect(replay.summary).toEqual(result.summary);
+        }
+        expect(
+          recovered.session!.participants[participantId].temporaryModifiers,
+        ).toHaveLength(0);
+        expect(recovered.session!.complicationOccurrences).toEqual(occurrences);
+
+        reload();
+        const beforeReplay = storage.get(storageKey);
+        const replayGm = new LocalEncounterRepository(gmId, true);
+        if (recovery === "natural recovery") {
+          const replay = await replayGm.executeNaturalDamageRecovery(created.id, {
+            targetId: participantId,
+            idempotencyKey: "natural-recovery-after-complication",
+          });
+          expect(replay.encounter.naturalDamageRecoveryLedger).toEqual(
+            recovered.naturalDamageRecoveryLedger,
+          );
+          expect(replay.encounter.version).toBe(recovered.version);
+        }
+        await replayGm.applyComplicationProposal(created.id, review);
+        expect(storage.get(storageKey)).toBe(beforeReplay);
+        expect(read().session!.participants[participantId].heroPoints).toBe(2);
+        expect(read().session!.complicationOccurrences).toEqual(occurrences);
+        expect(
+          (
+            await new LocalEncounterRepository(
+              ownerId,
+              false,
+            ).listComplicationProposals(created.id)
+          ).proposals,
+        ).toMatchObject([{ status: "confirmed", reason: review.reason }]);
+      } finally {
+        resetLocalEncounterRepositoryForTests();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it.each(["act-of-heroism", "roleplaying"] as const)(
     "persists an explicit %s Hero Point grant once",

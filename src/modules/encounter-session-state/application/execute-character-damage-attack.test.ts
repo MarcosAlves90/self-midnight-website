@@ -14,6 +14,8 @@ import {
   listCharacterDamageAttackOptions,
 } from "./execute-character-damage-attack";
 
+import { resolveEncounterDamageExtraEffort } from "./resolve-encounter-damage-extra-effort";
+
 const attributes = [
   ["FOR", 1],
   ["VIG", 2],
@@ -830,4 +832,112 @@ describe("direct Damage spatial validation", () => {
       expect({ updated, liveSession }).toEqual(before);
     },
   );
+});
+
+describe("Direct Damage with Extra Effort Bonus", () => {
+  const request = {
+    actorId: "actor",
+    targetId: "target",
+    powerId: "blast",
+    effectId: "dano",
+    actorCharacter: character("actor"),
+    targetCharacter: character("target"),
+    extraEffortBonus: true as const,
+  };
+
+  it.each([
+    [5, 7, 2, 13, "hit"],
+    [5, 2, 2, 8, "miss"],
+    [175, 9, 2, 13, "hit"],
+    [325, 5, 3, 7, "miss"],
+  ] as const)(
+    "uses the canonical single-check delta at distance %d",
+    (x, die, delta, total, outcome) => {
+      const encounter = applyEncounterEvent(startedEncounter(), {
+        type: "set-position",
+        participantId: "target",
+        position: { x, y: 0 },
+      }).state;
+      const result = executeCharacterDamageAttack(
+        encounter,
+        session(),
+        request,
+        () => die,
+      );
+      expect(result.summary).toMatchObject({
+        extraEffortBonus: delta,
+        attackTotal: total,
+        outcome,
+      });
+      expect(result.session.participants.actor.extraEffort).toEqual({
+        usedTurnKey: String(encounter.round) + ":actor",
+        pendingFatigue: 1,
+      });
+      expect(result.session.participants.actor.conditions).toEqual([]);
+      expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+      const roller = vi.fn(() => 20);
+      expect(() =>
+        executeCharacterDamageAttack(
+          encounter,
+          result.session,
+          request,
+          roller,
+        ),
+      ).toThrow(/indisponível/);
+      expect(roller).not.toHaveBeenCalled();
+    },
+  );
+
+  it("denies a stunned participant before consuming a die or fatigue", () => {
+    const impaired = applySessionEvent(session(), {
+      type: "apply-condition",
+      condition: {
+        id: "stunned",
+        participantId: "actor",
+        conditionId: "atordoado",
+        label: "Atordoado",
+        components: ["action"],
+      },
+    }).state;
+    const roller = vi.fn(() => 20);
+    expect(() =>
+      executeCharacterDamageAttack(
+        startedEncounter(),
+        impaired,
+        request,
+        roller,
+      ),
+    ).toThrow(/indisponível/);
+    expect(roller).not.toHaveBeenCalled();
+    expect(impaired.participants.actor.extraEffort.pendingFatigue).toBe(0);
+  });
+
+  it("improves one existing +2 circumstance to +5", () => {
+    const result = resolveEncounterDamageExtraEffort(
+      startedEncounter(),
+      session(),
+      "actor",
+      [{ label: "Ajuda", value: 2 }],
+    );
+    expect(result.modifier.value).toBe(3);
+    expect(result.request).toMatchObject({
+      mode: "increase-bonus",
+      currentValue: 2,
+    });
+  });
+
+  it("rejects an already-used Action benefit from the same ledger before rolling", () => {
+    const encounter = startedEncounter();
+    const withAction = applySessionEvent(session(), {
+      type: "use-extra-effort",
+      participantId: "actor",
+      turnKey: String(encounter.round) + ":actor",
+      benefit: "action",
+    }).state;
+    const roller = vi.fn(() => 20);
+    expect(() =>
+      executeCharacterDamageAttack(encounter, withAction, request, roller),
+    ).toThrow(/indisponível/);
+    expect(roller).not.toHaveBeenCalled();
+  });
 });
