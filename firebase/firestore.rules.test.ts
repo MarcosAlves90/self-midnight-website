@@ -81,6 +81,30 @@ firestoreRulesDescribe("Firestore security rules", () => {
     return serverDb;
   }
 
+  it("keeps narrative review history accessible only to the authenticated server", async () => {
+    if (!testEnvironment)
+      throw new Error("Rules test environment is not ready.");
+    const historyPath = "narrativeReviews/review/history/1";
+    const decision = { kind: "approved", actorId: "gm" };
+    await adminServer().doc(historyPath).create(decision);
+
+    for (const db of [
+      adminClient(),
+      testEnvironment.authenticatedContext("player").firestore(),
+    ]) {
+      const record = doc(db, historyPath);
+      await assertFails(getDoc(record));
+      await assertFails(updateDoc(record, { kind: "revoked" }));
+      await assertFails(deleteDoc(record));
+      await assertFails(
+        setDoc(doc(db, "narrativeReviews/review/history/2"), decision),
+      );
+    }
+    expect((await adminServer().doc(historyPath).get()).data()).toEqual(
+      decision,
+    );
+  });
+
   it("admin client cannot create campaign power point grants", async () => {
     await assertFails(
       setDoc(doc(adminClient(), "campaigns/c1/powerPointGrants/new"), {
