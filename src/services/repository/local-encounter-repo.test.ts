@@ -1,3 +1,4 @@
+import { createEntrancedVehicleFixture } from "@/test/fixtures/entranced-encounter";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -2373,4 +2374,65 @@ describe("local Affliction Split Power Attack persistence", () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+describe("local direct encounter actions while Entranced", () => {
+  it.each(["transe", "entranced"])(
+    "blocks %s across persistence, then allows both actions after a threat",
+    async (conditionId) => {
+      const { document, participantId, spend, drive, place, breakTrance } =
+        createEntrancedVehicleFixture(conditionId);
+      const serialized = JSON.stringify([document], null, 2);
+      const storage = new Map([["midnight-local-encounters", serialized]]);
+      vi.stubGlobal("window", { addEventListener: () => undefined });
+      vi.stubGlobal("localStorage", {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+        removeItem: (key: string) => storage.delete(key),
+      });
+      try {
+        resetLocalEncounterRepositoryForTests();
+        const user = new LocalEncounterRepository(participantId, false);
+        const gm = new LocalEncounterRepository(document.adminId, true);
+        await expect(user.applyEvent(document.id, spend)).rejects.toThrow(
+          /cannot take any action/,
+        );
+        await expect(user.applyEvent(document.id, drive)).rejects.toThrow(
+          /cannot take any action/,
+        );
+        expect(storage.get("midnight-local-encounters")).toBe(serialized);
+
+        const placed = await gm.applyEvent(document.id, place);
+        expect(placed.state.participants[participantId].position).toEqual(
+          place.position,
+        );
+        expect(placed.state.actionsByParticipant).toEqual(
+          document.state.actionsByParticipant,
+        );
+        const advanced = await gm.applyEvent(document.id, {
+          type: "advance-turn",
+        });
+        expect(
+          advanced.session?.participants[participantId].conditions,
+        ).toHaveLength(1);
+        const broken = await gm.applyEvent(document.id, breakTrance);
+        expect(
+          broken.session?.participants[participantId].conditions,
+        ).toHaveLength(0);
+
+        await user.applyEvent(document.id, spend);
+        const moved = await user.applyEvent(document.id, drive);
+        expect(moved.state.participants[participantId].position).toEqual(
+          drive.position,
+        );
+        expect(moved.state.actionsByParticipant[participantId]).toMatchObject({
+          standard: 0,
+          move: 0,
+        });
+      } finally {
+        resetLocalEncounterRepositoryForTests();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 });
