@@ -361,7 +361,17 @@ export interface EncounterConstructControlAudit {
   kind: "authority" | "order";
 }
 
+export interface EncounterChargeResolution {
+  actorId: string;
+  targetId: string;
+  from: EncounterPosition;
+  to: EncounterPosition;
+  round: number;
+  outcome: "hit" | "miss";
+}
+
 export interface EncounterState {
+  lastCharge?: EncounterChargeResolution;
   constructAuthorityById?: Readonly<
     Record<string, EncounterConstructAuthority>
   >;
