@@ -1,6 +1,10 @@
 import type { ContextualSkillUseId } from "../../skill-resolution/domain/contextual-skill-uses";
 import type { CounteringRecord } from "@/modules/encounter-countering/countering-types";
 import type {
+  MaintainedProtection,
+  ProtectionRoundReceipts,
+} from "@/modules/power-uses/domain/maintained-protection";
+import type {
   CheckKind,
   CheckModifier,
 } from "../../check-resolution/domain/types";
@@ -87,6 +91,8 @@ export interface ConditionInstance {
 }
 
 export interface ParticipantSessionState {
+  protectionEffects?: readonly MaintainedProtection[];
+  protectionReceipts?: ProtectionRoundReceipts;
   kind?: SessionParticipantKind;
   /** Constructs are characters without Stamina and therefore do not recover naturally from damage. */
   noStamina?: boolean;
@@ -290,6 +296,7 @@ export type SessionEvent =
       absentAbilities?: readonly AbilityId[];
       regeneration?: RegenerationProfile;
       equipmentAssets?: readonly CharacterAsset[];
+      protectionEffects?: readonly MaintainedProtection[];
     }
   | {
       type: "set-regeneration-source";

@@ -1,3 +1,4 @@
+import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
@@ -68,6 +69,7 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string };
 
 export function isEncounterSessionEvent(
@@ -162,6 +164,23 @@ export function assertEncounterEventAuthorized({
   }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "manage-protection") {
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      !participant.characterId ||
+      (!(isAdministrator && adminId === actorId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    ) {
+      throw new Error(
+        "Somente o titular da ficha ou o mestre deste encontro pode gerenciar sua Proteção.",
+      );
+    }
+    return;
   }
 
   if (event.type === "use-extra-effort-action") {
