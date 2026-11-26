@@ -347,6 +347,46 @@ describe("Protection effect duration (Deluxe Handbook pp. 145, 147, 174)", () =>
     },
   );
 
+  it("preserves authoritative Construct history across another participant's Protection transition", () => {
+    const { state, session } = fixture();
+    const registered = applySessionEvent(session, {
+      type: "register-participant",
+      participantId: "construct",
+      kind: "character",
+      noStamina: true,
+      absentAbilities: ["VIG", "INT", "PRE"],
+    }).state;
+    const damaged = applySessionEvent(registered, {
+      type: "record-damage",
+      participantId: "construct",
+      amount: 1,
+    }).state;
+    expect(damaged.constructDamageHistory).toMatchObject([
+      { participantId: "construct", kind: "damage", historicalDamage: 1 },
+    ]);
+    const active = executeProtectionCommand(
+      damaged,
+      state,
+      command("activate", "sustained", state.round, "start"),
+    );
+    const stunned = applySessionEvent(active, {
+      type: "apply-condition",
+      condition: {
+        id: "surprise",
+        participantId: "hero",
+        conditionId: "surpreso",
+        label: "Surpreso",
+        components: ["condition"],
+      },
+    }).state;
+    expect(stunned.participants.hero.protectionEffects?.[0].status).toBe(
+      "interrupted",
+    );
+    expect(stunned.constructDamageHistory).toEqual(
+      damaged.constructDamageHistory,
+    );
+  });
+
   it("preserves the result on reload and cannot replay an old activation after explicit ending", () => {
     const { state, session } = fixture();
     const start = command("activate", "continuous", 1, "stable");

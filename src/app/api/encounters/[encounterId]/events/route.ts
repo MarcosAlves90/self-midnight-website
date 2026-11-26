@@ -1,11 +1,13 @@
 import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { NextResponse } from "next/server";
+import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
   isEncounterSessionEvent,
+  isEncounterConstructCommand,
   startEncounterStateWithInitiative,
   type EncounterEvent,
   type EncounterEventCommand,
@@ -13,6 +15,8 @@ import {
 import {
   advanceEncounterTurn,
   executeAlternateVehicleDeployment,
+  executeEncounterConstructCommand,
+  ConstructCommandError,
   executeSeizeInitiative,
   executeStandUp,
   executeDropProne,
@@ -152,6 +156,34 @@ export async function POST(
         throw new EncounterHttpError(409, "O encontro não está ativo");
       }
 
+      if (isEncounterConstructCommand(event)) {
+        try {
+          const state = executeEncounterConstructCommand({
+            state: current.state,
+            session: current.session,
+            gmUserId: current.adminId,
+            actorUserId: user.uid,
+            isAdministrator: user.isAdministrator,
+            participantUserIds: current.participantUserIds,
+            event,
+          });
+          const updated = {
+            state,
+            version: current.version + 1,
+            updatedAt: new Date(),
+          };
+          transaction.update(reference, updated);
+          return {
+            document: { ...current, ...updated },
+            cloudAreaResolutions: [],
+          };
+        } catch (cause) {
+          if (cause instanceof ConstructCommandError)
+            throw new EncounterHttpError(cause.status, cause.message);
+          throw cause;
+        }
+      }
+
       try {
         const actorId =
           user.isAdministrator ||
@@ -209,6 +241,14 @@ export async function POST(
           version: current.version + 1,
           updatedAt: new Date(),
         };
+        await captureEncounterArchiveOutcome(
+          db,
+          transaction,
+          current,
+          updated,
+          user.uid,
+          event.type,
+        );
         transaction.update(reference, {
           session,
           version: updated.version,
@@ -425,6 +465,14 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      await captureEncounterArchiveOutcome(
+        db,
+        transaction,
+        current,
+        nextDocument,
+        user.uid,
+        event.type,
+      );
       transaction.update(reference, {
         state: nextState,
         ...sessionUpdate,

@@ -1,3 +1,4 @@
+import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { grantEncounterHeroPoint } from "@/modules/encounter-session-state";
@@ -30,6 +31,13 @@ async function executeNarrativeHeroPointGrant(
       throw new EncounterRouteHttpError(404, "Encontro não encontrado");
     }
     const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+    const captureArchive = await prepareEncounterArchiveCapture(
+      db,
+      transaction,
+      current,
+      userId,
+      "hero-point-grants",
+    );
     assertAdministrator(current, userId, "conceder Hero Points");
 
     const existingComplication = current.session.complicationOccurrences?.find(
@@ -96,6 +104,7 @@ async function executeNarrativeHeroPointGrant(
       version: current.version + 1,
       updatedAt: new Date(),
     };
+    captureArchive(updated);
     transaction.update(encounterReference, {
       session: updated.session,
       version: updated.version,

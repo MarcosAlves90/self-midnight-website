@@ -197,6 +197,7 @@ export function recoverNaturalDamage(
 
   return {
     state: {
+      ...state,
       participants: {
         ...state.participants,
         [participantId]: nextParticipant,

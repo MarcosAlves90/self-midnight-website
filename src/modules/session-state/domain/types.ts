@@ -12,6 +12,10 @@ import type {
 } from "./ability-rank-snapshot";
 import type { CharacterAsset } from "../../character-assets";
 import type {
+  SessionEquipmentMode,
+  SessionEquipmentState,
+} from "../../character-assets/domain/session-equipment";
+import type {
   EquipmentRepairCheck,
   EquipmentLifecycleEvent,
   EquipmentLifecycleState,
@@ -102,6 +106,7 @@ export interface ParticipantSessionState {
   fatigue: number;
   heroPoints: number;
   onHandAssetIds?: readonly string[];
+  sessionEquipment?: SessionEquipmentState;
   extraEffort: ExtraEffortState;
   temporaryModifiers: readonly TemporaryModifier[];
   weakenedTraits?: readonly WeakenedTrait[];
@@ -214,7 +219,17 @@ export interface GmSkillAdjudication {
   gmDecision: string;
 }
 
+export interface ConstructDamageMilestone {
+  participantId: string;
+  kind: "damage" | "repair" | "regeneration";
+  historicalDamage: number;
+  conditions: readonly string[];
+  toughnessPenalty: number;
+}
+
 export interface SessionState {
+  /** Latest server-derived damage/repair transitions for Constructs. */
+  constructDamageHistory?: readonly ConstructDamageMilestone[];
   participants: Readonly<Record<string, ParticipantSessionState>>;
   /** Equipment lifecycle is keyed by participant because asset ids are ficha-local. */
   equipmentLifecycle?: Readonly<Record<string, EquipmentLifecycleState>>;
@@ -341,5 +356,11 @@ export type SessionEvent =
       gmApproved?: boolean;
       resultSummary: string;
       gmDecision: string;
+    }
+  | {
+      type: "adjudicate-session-equipment";
+      participantId: string;
+      assetId: string;
+      mode: SessionEquipmentMode;
     }
   | EquipmentLifecycleEvent;

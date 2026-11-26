@@ -188,6 +188,7 @@ export function mapFirestoreToCharacter(
     defenses: hydrateDefenses(
       data.defenses as Record<string, unknown> | undefined,
     ),
+    ...(typeof data.packExtensionsJson === "string" ? { packExtensionsJson: data.packExtensionsJson } : {}),
     folderId: data.folderId ? String(data.folderId) : undefined,
   };
 
