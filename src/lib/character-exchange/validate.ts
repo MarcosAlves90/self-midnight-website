@@ -428,7 +428,13 @@ function validatePower(
       } else if (
         typeof modifier.modifier.name !== "string" ||
         typeof modifier.modifier.description !== "string" ||
-        !isBoundedNumber(modifier.modifier.costPerRank) ||
+        (!isBoundedNumber(modifier.modifier.costPerRank) &&
+          !(
+            modifier.modifierId === "removivel" &&
+            modifier.modifier.costPerRank === -1 &&
+            modifier.modifier.type === "falha" &&
+            modifier.modifier.isFlat === true
+          )) ||
         !["extra", "falha"].includes(modifier.modifier.type as string)
       ) {
         add(
@@ -436,6 +442,36 @@ function validatePower(
           `${modifierPath}.modifier`,
           "deve ser um modificador válido",
         );
+      }
+      if (
+        isObject(modifier) &&
+        modifier.modifierId === "removivel" &&
+        modifier.options !== undefined
+      ) {
+        if (!isObject(modifier.options)) {
+          add(errors, `${modifierPath}.options`, "deve ser um objeto");
+        } else {
+          const { removableMode, indestructible } = modifier.options;
+          if (
+            removableMode !== undefined &&
+            removableMode !== "normal" &&
+            removableMode !== "easy"
+          )
+            add(
+              errors,
+              `${modifierPath}.options.removableMode`,
+              "deve ser normal ou easy",
+            );
+          if (
+            indestructible !== undefined &&
+            typeof indestructible !== "boolean"
+          )
+            add(
+              errors,
+              `${modifierPath}.options.indestructible`,
+              "deve ser verdadeiro ou falso",
+            );
+        }
       }
       if (isObject(modifier) && modifier.appliesTo !== undefined) {
         if (!Array.isArray(modifier.appliesTo))
