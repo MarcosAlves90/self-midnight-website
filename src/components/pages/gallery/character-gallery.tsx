@@ -46,6 +46,18 @@ import type { CharacterImportPlan } from "@/lib/character-exchange";
 import type { CharacterDocument } from "@/lib/types/character";
 import React from "react";
 
+function runGalleryExport(exportSelection: () => void) {
+  try {
+    exportSelection();
+  } catch (error) {
+    toast.error(
+      error instanceof Error
+        ? error.message
+        : "Não foi possível exportar as fichas.",
+    );
+  }
+}
+
 export function getVisibleGalleryExportSelection(
   characters: CharacterDocument[],
   folders: Folder[],
@@ -351,7 +363,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           onNewFolder={onNewFolder}
           onNewCharacter={onNewCharacter}
           onImport={() => setExchangeDialogOpen(true)}
-          onExport={handleExportGallery}
+          onExport={() => runGalleryExport(handleExportGallery)}
           onDownloadTemplate={downloadTemplate}
         />
       }
@@ -437,7 +449,9 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           }}
           onCharacterSelect={handleSelectCharacter}
           onCharacterDelete={handleDeleteCharacter}
-          onCharacterExport={handleExportCharacter}
+          onCharacterExport={(character) =>
+            runGalleryExport(() => handleExportCharacter(character))
+          }
           onMoveToFolder={handleMoveToFolder}
           onSetAdminHidden={handleSetAdminHidden}
           onSetFolderAdminHidden={handleSetFolderAdminHidden}
