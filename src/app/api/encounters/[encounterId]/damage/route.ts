@@ -1144,7 +1144,10 @@ export async function GET(
       ...(actor.powerAttackManeuver === undefined
         ? {}
         : { activePowerAttackPenalty: actor.powerAttackManeuver.penalty }),
-      attacks: listCharacterDamageAttackOptions(character),
+      attacks: listCharacterDamageAttackOptions(
+        character,
+        current.session ? { session: current.session, actorId } : undefined,
+      ),
       areaBursts: listCharacterDamageAreaOptions(character),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
       areaCloseLines: listCharacterDamageCloseLineAreaOptions(character),

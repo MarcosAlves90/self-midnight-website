@@ -61,6 +61,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-equipment-condition",
   "restore-equipment",
   "gm-adjudicate-skill-check",
+  "adjudicate-session-equipment",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -567,6 +568,30 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     !REMOTE_EVENT_TYPES.has(eventType as EncounterEventCommand["type"])
   ) {
     throw new Error("evento de encontro não permitido");
+  }
+
+  if (eventType === "adjudicate-session-equipment") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "mode"],
+      "comando de equipamento inválido",
+    );
+    const mode = event.mode;
+    if (
+      mode !== "ready" &&
+      mode !== "put-away" &&
+      mode !== "out-of-ammo" &&
+      mode !== "resupply"
+    ) {
+      throw new Error("operação de equipamento inválida");
+    }
+    return {
+      type: eventType,
+      mode,
+      participantId: requiredString(event.participantId, "participante"),
+      assetId: requiredString(event.assetId, "equipamento"),
+    };
   }
 
   if (eventType === "add-participant") {

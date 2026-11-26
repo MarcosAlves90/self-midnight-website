@@ -1,3 +1,4 @@
+import { getSessionArmorRank } from "../../character-assets/domain/session-equipment";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { Power } from "@/modules/powers/domain/types";
 import { countModifierApplications, getPowerEffectProfile } from "../../powers";
@@ -88,12 +89,25 @@ export function projectCharacterToughness(
   input: CharacterToughnessProjectionInput,
 ): CharacterToughnessProjection {
   const defenses = projectCharacterDefenses(input);
-  const protection = getProtectionRanks(input.powers);
-  const impervious = getImperviousRanks(input.powers);
+  const sheetProtection = getProtectionRanks(input.powers);
+  const sheetImpervious = getImperviousRanks(input.powers);
   const defensiveRollRanks = getDefensiveRollRanks(input.advantages);
   const defensiveRollActive =
     defensiveRollRanks > 0 && !hasDisabledActiveDefense(input);
   const defensiveRoll = defensiveRollActive ? defensiveRollRanks : 0;
+
+  const armor = getSessionArmorRank(input.session, input.participantId);
+  const powerLevel = input.powerLevel;
+  const armoredTotal = defenses.resistencia.total + armor + defensiveRoll;
+  const canUseArmor =
+    armor > sheetProtection &&
+    typeof powerLevel === "number" &&
+    Number.isSafeInteger(powerLevel) &&
+    powerLevel >= 1 &&
+    armoredTotal + Math.max(defenses.aparar.total, defenses.esquiva.total) <=
+      powerLevel * 2;
+  const protection = canUseArmor ? armor : sheetProtection;
+  const impervious = canUseArmor ? 0 : sheetImpervious;
 
   return {
     defenses,
