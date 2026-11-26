@@ -6,6 +6,7 @@ import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import {
   adjudicateDeviceLifecycle,
   DEVICE_OPERATIONS,
+  getDeviceCondition,
   type DeviceLifecycleCommand,
   type DeviceOperation,
 } from "@/modules/asset-uses/domain/device-lifecycle";
@@ -47,6 +48,111 @@ function parseCommand(body: unknown): DeviceLifecycleCommand {
   };
 }
 
+type Database = ReturnType<typeof getAdminDb>;
+type Encounter = ReturnType<typeof mapStoredEncounter>;
+
+function linkedCharacterReference(
+  db: Database,
+  current: Encounter,
+  participantId: string,
+) {
+  const participant = Object.hasOwn(current.state.participants, participantId)
+    ? current.state.participants[participantId]
+    : undefined;
+  const ownerId = participant && getEncounterParticipantUserId(participant);
+  if (!participant?.characterId || !ownerId || participant.kind === "object")
+    throw new EncounterRouteHttpError(
+      409,
+      "Participante de Device sem ficha vinculada.",
+    );
+  return db
+    .collection("users")
+    .doc(ownerId)
+    .collection("characters")
+    .doc(participant.characterId);
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const actor = await verifyRequest(request);
+  if (!actor)
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+  const participantId = new URL(request.url).searchParams.get("participantId");
+  if (!participantId?.trim() || participantId.length > 300)
+    return NextResponse.json(
+      { message: "Participante de Device inválido." },
+      { status: 400 },
+    );
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const stored = await db.collection("encounters").doc(encounterId).get();
+    const raw = stored.data();
+    if (!raw) throw new EncounterRouteHttpError(404, "Encontro não encontrado");
+    const current = mapStoredEncounter(stored.id, raw);
+    assertAdministrator(current, actor.uid, "consultar Devices");
+    const character = await linkedCharacterReference(
+      db,
+      current,
+      participantId,
+    ).get();
+    const characterData = character.data();
+    if (!characterData)
+      throw new EncounterRouteHttpError(409, "Ficha do Device não encontrada.");
+    const row = current.session.participants[participantId];
+    if (!row || row.kind === "object")
+      throw new EncounterRouteHttpError(
+        409,
+        "Participante de Device sem sessão.",
+      );
+    const mapped = mapFirestoreToCharacter(character.id, characterData);
+    const powerIds = new Set(mapped.powers.map(({ id }) => id));
+    const availableAssets = (mapped.assets ?? []).filter(
+      (asset) =>
+        asset.kind === "device" &&
+        asset.linkedPowerIds?.length &&
+        asset.linkedPowerIds.every((id) => powerIds.has(id)),
+    );
+    const devices = new Map(availableAssets.map((asset) => [asset.id, asset]));
+    for (const asset of row.deviceLifecycle?.assets ?? [])
+      devices.set(asset.id, asset);
+    return NextResponse.json(
+      {
+        devices: [...devices.values()].map((asset) => ({
+          id: asset.id,
+          name: asset.name,
+          condition: getDeviceCondition(
+            current.session,
+            participantId,
+            asset.id,
+          ),
+          removability: asset.deviceRemovability ?? "removable",
+          indestructible: asset.deviceIndestructible === true,
+        })),
+      },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  } catch (cause) {
+    if (cause instanceof EncounterRouteHttpError) {
+      return NextResponse.json(
+        { message: cause.message },
+        { status: cause.status },
+      );
+    }
+    console.error("[DeviceLifecycle] listing failed", cause);
+    return NextResponse.json(
+      { message: "Não foi possível consultar os Devices." },
+      { status: 500 },
+    );
+  }
+}
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -78,32 +184,16 @@ export async function POST(
         throw new EncounterRouteHttpError(404, "Encontro não encontrado");
       const current = mapStoredEncounter(stored.id, raw);
       assertAdministrator(current, actor.uid, "adjudicar Devices");
-      const participant = Object.hasOwn(
-        current.state.participants,
-        command.participantId,
-      )
-        ? current.state.participants[command.participantId]
-        : undefined;
-      const ownerId = participant && getEncounterParticipantUserId(participant);
-      if (
-        !participant?.characterId ||
-        !ownerId ||
-        participant.kind === "object"
-      )
-        throw new EncounterRouteHttpError(
-          409,
-          "Participante de Device sem ficha vinculada.",
-        );
       if (command.operation === "disarm-or-grab" && !current.state.started)
         throw new EncounterRouteHttpError(
           409,
           "Não há combate ativo para registrar desarme ou agarrão.",
         );
-      const characterReference = db
-        .collection("users")
-        .doc(ownerId)
-        .collection("characters")
-        .doc(participant.characterId);
+      const characterReference = linkedCharacterReference(
+        db,
+        current,
+        command.participantId,
+      );
       const snapshot = await transaction.get(characterReference);
       const characterData = snapshot.data();
       if (!characterData)

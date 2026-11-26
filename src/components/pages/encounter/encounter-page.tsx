@@ -55,6 +55,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
+import { EncounterDevicePanel } from "./encounter-device-panel";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterSkeleton } from "./encounter-skeleton";
@@ -857,6 +858,16 @@ export function EncounterPage() {
           }
         />
       )}
+      {isAdmin &&
+        !isLocalMode &&
+        activeEncounter.status === "active" &&
+        activeEncounter.adminId === user.uid && (
+          <EncounterDevicePanel
+            key={"devices-" + activeEncounter.id}
+            encounter={activeEncounter}
+            user={user}
+          />
+        )}
       <EncounterLiveConsole
         key={activeEncounter.id}
         currentUserId={user.uid}

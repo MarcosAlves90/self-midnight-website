@@ -4,7 +4,7 @@ import {
   createEncounterState,
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 const tests = vi.hoisted(() => ({
   verify: vi.fn(),
@@ -70,8 +70,14 @@ describe("GM Device authority", () => {
     const update = vi.fn((_ref, patch) => {
       stored = { ...stored, ...patch };
     });
-    const encounterRef = { id: "encounter" };
-    const sheetRef = { id: "character" };
+    const encounterRef = {
+      id: "encounter",
+      get: async () => ({ id: "encounter", data: () => stored }),
+    };
+    const sheetRef = {
+      id: "character",
+      get: async () => ({ id: "character", data: () => character }),
+    };
     const characterDoc = vi.fn(() => sheetRef);
     const userDoc = vi.fn(() => ({
       collection: () => ({ doc: characterDoc }),
@@ -107,8 +113,18 @@ describe("GM Device authority", () => {
         }),
         { params: Promise.resolve({ encounterId: "encounter" }) },
       );
+    const list = () =>
+      GET(
+        new Request("https://example.test?participantId=hero", {
+          headers: { authorization: "Bearer token" },
+        }),
+        {
+          params: Promise.resolve({ encounterId: "encounter" }),
+        },
+      );
     tests.verify.mockResolvedValue({ uid: "owner" });
     expect((await call("disarm-or-grab")).status).toBe(403);
+    expect((await list()).status).toBe(403);
     expect(userDoc).not.toHaveBeenCalled();
     tests.verify.mockResolvedValue({ uid: "gm" });
     expect((await call("disarm-or-grab", { links: ["forged"] })).status).toBe(
@@ -125,6 +141,18 @@ describe("GM Device authority", () => {
     expect((await call("disarm-or-grab")).status).toBe(200);
     expect(update).toHaveBeenCalledOnce();
     expect(update.mock.lastCall?.[0]).toBe(encounterRef);
+    const listing = await list();
+    expect(listing.status).toBe(200);
+    expect(listing.headers.get("cache-control")).toContain("no-store");
+    expect((await listing.json()).devices).toEqual([
+      {
+        id: "device",
+        name: "Bastão",
+        condition: "lost",
+        removability: "easily-removable",
+        indestructible: false,
+      },
+    ]);
     expect(character).toEqual(before);
   });
 });

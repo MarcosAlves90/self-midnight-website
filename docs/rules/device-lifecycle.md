@@ -12,7 +12,7 @@ característica já aprovada na ficha.
 
 ## Recorte operacional
 
-- O mestre do encontro autenticado registra o resultado de desarme/agarrão
+- No painel Devices do Encontro (modo autenticado/Firebase), o mestre do encontro registra o resultado de desarme/agarrão
   (só Easily Removable), perda fora da ação, retirada após derrota fora da
   ação (titular atordoado **e** indefeso), dano desabilitante, destruição,
   recuperação ou reparo/substituição com tempo e recursos. Não há novo
