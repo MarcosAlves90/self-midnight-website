@@ -225,3 +225,89 @@ describe("SKILL_ROLL_MODE_SETTINGS", () => {
     expect(dialog.textContent).not.toContain("Selecionado");
   });
 });
+
+describe("comparative checks from the skills block", () => {
+  function openComparison() {
+    render(<SkillsList />);
+    fireEvent.click(screen.getByRole("button", { name: "Teste comparativo" }));
+    fireEvent.change(screen.getByLabelText("Primeiro participante"), {
+      target: { value: "Íris" },
+    });
+    fireEvent.change(screen.getByLabelText("Segundo participante"), {
+      target: { value: "Atlas" },
+    });
+  }
+
+  function setValues(first: string, second: string) {
+    fireEvent.change(screen.getByLabelText("Valor do primeiro participante"), {
+      target: { value: first },
+    });
+    fireEvent.change(screen.getByLabelText("Valor do segundo participante"), {
+      target: { value: second },
+    });
+  }
+
+  function compare() {
+    fireEvent.click(screen.getByRole("button", { name: "Comparar" }));
+  }
+
+  it.each([
+    ["+8", "6", "Íris"],
+    ["-4", "-2", "Atlas"],
+  ])("compares %s and %s without rolling", (first, second, winner) => {
+    openComparison();
+    setValues(first, second);
+    compare();
+
+    expect(screen.getByText(`${winner} vence`)).toBeTruthy();
+    expect(screen.getByText("Maior valor, sem rolagem.")).toBeTruthy();
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [10, "Íris"],
+    [11, "Atlas"],
+  ])("resolves equality with one d20 (%i)", (d20, winner) => {
+    mocks.rollDice.mockReturnValue({ selected: d20 });
+    openComparison();
+    setValues("7", "7");
+    compare();
+
+    expect(screen.getByText(`${winner} vence`)).toBeTruthy();
+    expect(screen.getByText(`Desempate: d20 = ${d20}.`)).toBeTruthy();
+    expect(mocks.rollDice).toHaveBeenCalledTimes(1);
+    expect(mocks.rollDice).toHaveBeenCalledWith({ count: 1, faces: 20 });
+  });
+
+  it.each(["", "1.5", "1e2", "9007199254740992"])(
+    "rejects an incomplete or invalid value (%s) and discards stale results",
+    (invalid) => {
+      openComparison();
+      setValues("8", "5");
+      compare();
+      expect(screen.getByText("Íris vence")).toBeTruthy();
+
+      setValues("8", invalid);
+      expect(screen.queryByText("Íris vence")).toBeNull();
+      compare();
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Informe um valor inteiro válido",
+      );
+      expect(mocks.rollDice).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects missing participants before rolling", () => {
+    openComparison();
+    fireEvent.change(screen.getByLabelText("Segundo participante"), {
+      target: { value: "   " },
+    });
+    setValues("8", "8");
+    compare();
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Informe o nome dos dois participantes.",
+    );
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+  });
+});
