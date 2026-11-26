@@ -558,3 +558,9 @@ export type {
   RecordEncounterComplicationRequest,
   RecordEncounterComplicationResult,
 } from "./application/record-encounter-complication";
+
+export {
+  ConstructCommandError,
+  executeEncounterConstructCommand,
+  getRegisteredConstructProfile,
+} from "./domain/execute-encounter-construct-command";

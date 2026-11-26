@@ -4,6 +4,7 @@ import {
   getActiveEncounterParticipantIdForUser,
   getEncounterParticipantUserId,
   isEncounterSessionEvent,
+  isEncounterConstructCommand,
   startEncounterStateWithInitiative,
   type EncounterEvent,
   type EncounterEventCommand,
@@ -18,6 +19,7 @@ import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
 import {
   advanceEncounterTurn,
   executeAlternateVehicleDeployment,
+  executeEncounterConstructCommand,
   executeSeizeInitiative,
   executeStandUp,
   executeCharacterCure,
@@ -2658,6 +2660,29 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
 
+    if (isEncounterConstructCommand(event)) {
+      if (current.status !== "active")
+        throw new Error("O encontro não está ativo.");
+      const state = executeEncounterConstructCommand({
+        state: current.state,
+        session: current.session,
+        gmUserId: current.adminId,
+        actorUserId: this.userId,
+        isAdministrator: this.isAdministrator,
+        participantUserIds: current.participantUserIds,
+        event,
+      });
+      const updated = {
+        ...current,
+        state,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
     const actorId = this.userId;
     assertEncounterEventAuthorized({
       actorId,

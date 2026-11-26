@@ -339,7 +339,31 @@ export interface DelayedTurn {
   initiativeIndex: number;
 }
 
+export interface EncounterConstructAuthority {
+  mode: "automaton" | "immobile-intellect";
+  gmUserId: string;
+  ownerParticipantId: string | null;
+  lastOrder?: {
+    issuedBy: string;
+    text: string;
+    actionCost: "move";
+    interpretation: "literal" | "interpretive";
+  };
+}
+
+export interface EncounterConstructControlAudit {
+  participantId: string;
+  actorUserId: string | null;
+  round: number;
+  authority: EncounterConstructAuthority;
+  kind: "authority" | "order";
+}
+
 export interface EncounterState {
+  constructAuthorityById?: Readonly<
+    Record<string, EncounterConstructAuthority>
+  >;
+  constructControlHistory?: readonly EncounterConstructControlAudit[];
   id: string;
   started: boolean;
   round: number;

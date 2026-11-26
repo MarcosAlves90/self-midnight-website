@@ -98,6 +98,31 @@ function damagedConstruct(): SessionState {
 }
 
 describe("Construct damage and repair", () => {
+  it("keeps damage and repair milestones visible after reload and unrelated events", () => {
+    const damaged = damagedConstruct();
+    expect(damaged.constructDamageHistory?.at(-1)).toMatchObject({
+      kind: "damage",
+      participantId: "construct-1",
+      toughnessPenalty: -1,
+    });
+    const restored: SessionState = JSON.parse(JSON.stringify(damaged));
+    const repaired = applySessionEvent(restored, repairConstructEvent()).state;
+    const later = applySessionEvent(repaired, {
+      type: "register-participant",
+      participantId: "other",
+      kind: "character",
+    }).state;
+    expect(later.constructDamageHistory?.at(-1)).toMatchObject({
+      kind: "repair",
+      participantId: "construct-1",
+      conditions: [],
+      toughnessPenalty: 0,
+    });
+    expect(later.constructDamageHistory?.slice(0, -1)).toEqual(
+      damaged.constructDamageHistory,
+    );
+  });
+
   it("persists noStamina in the Construct session registration", () => {
     const event = createConstructParticipantRegistrationEvent({
       participantId: "construct-1",

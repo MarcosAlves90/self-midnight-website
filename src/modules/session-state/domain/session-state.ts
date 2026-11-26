@@ -54,6 +54,7 @@ import {
 } from "./session-absent-ability";
 import { recoverNaturalDamage } from "./damage-recovery";
 import { repairConstruct } from "./construct-damage-repair";
+import { appendConstructDamageMilestone } from "./construct-damage-history";
 import {
   adjudicateInanimateObjectDamage,
   cloneInanimateObjectDamageState,
@@ -1734,6 +1735,55 @@ function applyEquipmentLifecycleSessionEvent(
 }
 
 export function applySessionEvent(
+  state: SessionState,
+  event: SessionEvent,
+): { state: SessionState; changed: boolean } {
+  const result = applySessionEventTransition(state, event);
+  const history = state.constructDamageHistory;
+  let next =
+    history !== undefined && result.state.constructDamageHistory === undefined
+      ? { ...result.state, constructDamageHistory: history }
+      : result.state;
+  if (result.changed) {
+    if (event.type === "record-damage") {
+      next = appendConstructDamageMilestone(
+        next,
+        event.participantId,
+        "damage",
+      );
+    }
+    if (
+      event.type === "apply-condition" &&
+      event.condition.source === "damage-resistance"
+    ) {
+      next = appendConstructDamageMilestone(
+        next,
+        event.condition.participantId,
+        "damage",
+      );
+    }
+    if (
+      event.type === "apply-temporary-modifier" &&
+      event.modifier.source === "damage-resistance"
+    ) {
+      next = appendConstructDamageMilestone(
+        next,
+        event.modifier.participantId,
+        "damage",
+      );
+    }
+    if (event.type === "repair-construct") {
+      next = appendConstructDamageMilestone(
+        next,
+        event.participantId,
+        "repair",
+      );
+    }
+  }
+  return { state: next, changed: result.changed };
+}
+
+function applySessionEventTransition(
   state: SessionState,
   event: SessionEvent,
 ): { state: SessionState; changed: boolean } {

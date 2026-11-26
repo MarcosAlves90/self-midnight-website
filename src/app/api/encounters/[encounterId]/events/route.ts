@@ -5,6 +5,7 @@ import {
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
   isEncounterSessionEvent,
+  isEncounterConstructCommand,
   startEncounterStateWithInitiative,
   type EncounterEvent,
   type EncounterEventCommand,
@@ -12,6 +13,8 @@ import {
 import {
   advanceEncounterTurn,
   executeAlternateVehicleDeployment,
+  executeEncounterConstructCommand,
+  ConstructCommandError,
   executeSeizeInitiative,
   executeStandUp,
 } from "@/modules/encounter-session-state";
@@ -147,6 +150,34 @@ export async function POST(
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       if (current.status !== "active") {
         throw new EncounterHttpError(409, "O encontro não está ativo");
+      }
+
+      if (isEncounterConstructCommand(event)) {
+        try {
+          const state = executeEncounterConstructCommand({
+            state: current.state,
+            session: current.session,
+            gmUserId: current.adminId,
+            actorUserId: user.uid,
+            isAdministrator: user.isAdministrator,
+            participantUserIds: current.participantUserIds,
+            event,
+          });
+          const updated = {
+            state,
+            version: current.version + 1,
+            updatedAt: new Date(),
+          };
+          transaction.update(reference, updated);
+          return {
+            document: { ...current, ...updated },
+            cloudAreaResolutions: [],
+          };
+        } catch (cause) {
+          if (cause instanceof ConstructCommandError)
+            throw new EncounterHttpError(cause.status, cause.message);
+          throw cause;
+        }
       }
 
       try {
