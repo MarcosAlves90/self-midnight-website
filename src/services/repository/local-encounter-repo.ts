@@ -1,4 +1,5 @@
 import { executeExtraEffortAfflictionResistance } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
+import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
 import {
   assertProposalAccess,
@@ -2838,6 +2839,27 @@ export class LocalEncounterRepository implements EncounterRepository {
         ...current,
         state: result.encounter,
         session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "manage-protection") {
+      if (current.status !== "active" || !current.session)
+        throw new Error("O encontro não tem uma sessão ativa persistida.");
+      const session = executeProtectionCommand(
+        current.session,
+        current.state,
+        event,
+      );
+      if (session === current.session) return { encounter: clone(current) };
+      const updated = {
+        ...current,
+        session,
         version: current.version + 1,
         updatedAt: new Date(),
       };
