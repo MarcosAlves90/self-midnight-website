@@ -998,6 +998,9 @@ function getObjectTargetOptions(
           label: participant.label,
           objectAttackModes: ["smash"] as const,
           heldByParticipantId: holderId,
+          ...(participant.objectAttachment === undefined
+            ? {}
+            : { objectAttachment: participant.objectAttachment }),
           holderLabel: holder.label,
         },
       ];
