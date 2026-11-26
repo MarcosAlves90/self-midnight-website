@@ -5,6 +5,9 @@ import { useAuth } from "@/contexts/AuthContext";
 
 import { GalleryLayout } from "@/components/ui/custom/gallery-layout";
 import { GalleryDialogBoundary } from "./gallery-dialog-boundary";
+import { ExportMediaDialog } from "./export-media-dialog";
+import { listOmittedPowerImages } from "@/lib/character-exchange/export-media";
+import type { CharacterPack, CharacterPackExportSelection } from "@/lib/character-exchange";
 // Keep secondary dialogs out of the gallery's initial bundle.
 const NewFolderDialog = lazy(() =>
   import("./new-folder-dialog").then((m) => ({ default: m.NewFolderDialog })),
@@ -64,6 +67,13 @@ const CharacterGallery = React.memo(function CharacterGallery() {
   const { user } = useAuth();
   const gallery = useGallery();
   const [isExchangeDialogOpen, setExchangeDialogOpen] = useState(false);
+  const [pendingExport, setPendingExport] = useState<{
+    pack: CharacterPack;
+    omitted: string[];
+    filename: string;
+    scope: string;
+    selection: readonly CharacterDocument[];
+  }>();
 
   const {
     isAdminMode,
@@ -270,33 +280,42 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     visibleGalleryData,
   ]);
 
+  const exportScope = JSON.stringify([user?.uid, isAdminMode, targetUserId]);
+  const startExport = useCallback((selection: CharacterPackExportSelection, filename: string) => {
+    const omitted = listOmittedPowerImages(selection.characters);
+    const pack = exportCharacterPack(selection);
+    if (omitted.length === 0) {
+      downloadCharacterPack(pack, filename);
+      return;
+    }
+    setPendingExport({ pack, omitted, filename, scope: exportScope, selection: selection.characters });
+  }, [exportScope]);
+
   const handleExportCharacter = useCallback(
-    (character: CharacterDocument) => {
-      downloadCharacterPack(
-        exportCharacterPack({
-          characters: [character],
-          folders: visibleGalleryData.folders,
-        }),
-        `midnight-ficha-${character.id}.json`,
-      );
-    },
-    [visibleGalleryData.folders],
+    (character: CharacterDocument) => startExport(
+      { characters: [character], folders: visibleGalleryData.folders },
+      `midnight-ficha-${character.id}.json`,
+    ),
+    [startExport, visibleGalleryData.folders],
   );
   const handleExportGallery = useCallback(() => {
-    const exportSelection = visibleGalleryData;
-    if (exportSelection.characters.length === 0) {
+    if (visibleGalleryData.characters.length === 0) {
       toast.info("Não há fichas para exportar nesta galeria.");
       return;
     }
-
-    downloadCharacterPack(
-      exportCharacterPack({
-        ...exportSelection,
-        includeAllFolders: true,
-      }),
+    startExport(
+      { ...visibleGalleryData, includeAllFolders: true },
       `midnight-fichas-${new Date().toISOString().slice(0, 10)}.json`,
     );
-  }, [visibleGalleryData]);
+  }, [startExport, visibleGalleryData]);
+
+  const visiblePendingExport = pendingExport?.scope === exportScope &&
+    pendingExport.selection.every((selected) =>
+      visibleGalleryData.characters.some((character) =>
+        character.id === selected.id && character.userId === selected.userId &&
+        character.version === selected.version,
+      ),
+    ) ? pendingExport : undefined;
 
   const handleUserClick = useCallback(
     (userId: string) => {
@@ -337,6 +356,16 @@ const CharacterGallery = React.memo(function CharacterGallery() {
         />
       }
     >
+      {visiblePendingExport && (
+        <ExportMediaDialog
+          omitted={visiblePendingExport.omitted}
+          onCancel={() => setPendingExport(undefined)}
+          onConfirm={() => {
+            downloadCharacterPack(visiblePendingExport.pack, visiblePendingExport.filename);
+            toast.success("Pacote exportado sem imagens de poderes.");
+          }}
+        />
+      )}
       <GalleryDialogBoundary label={dialogLoadingLabel}>
         <Dialogs
           folderDialogOpen={folderDialogOpen}
