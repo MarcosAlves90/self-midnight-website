@@ -85,7 +85,10 @@ export function createCharacterSavingThrowModifier(
   };
   const value =
     request.save === "resistencia"
-      ? projectCharacterToughness(projectionInput).total
+      ? projectCharacterToughness({
+          ...projectionInput,
+          powerLevel: request.character.status?.powerLevel,
+        }).total
       : projectCharacterDefenses(projectionInput)[SAVE_TO_DEFENSE[request.save]]
           .total;
   return {

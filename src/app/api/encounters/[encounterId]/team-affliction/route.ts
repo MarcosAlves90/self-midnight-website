@@ -1,3 +1,4 @@
+import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -385,6 +386,13 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      const captureArchive = await prepareEncounterArchiveCapture(
+        db,
+        transaction,
+        current,
+        user.uid,
+        "team-affliction",
+      );
       assertActionContext(current, user.uid);
       const actorId = getActiveEncounterParticipantIdForUser(
         current.state,
@@ -498,6 +506,7 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      captureArchive(updated);
       transaction.update(encounterReference, {
         state: updated.state,
         session: updated.session,

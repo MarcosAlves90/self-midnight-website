@@ -276,7 +276,7 @@ export interface CharacterComparativeSkillCheckResolution {
   request: CharacterComparativeSkillCheckRequest;
   first: CharacterComparativeSkillSideResolution;
   second: CharacterComparativeSkillSideResolution;
-  winner: "first" | "second" | "tie";
+  winner: "first" | "second";
   tieBreak?: ComparativeCheckTieBreak;
 }
 

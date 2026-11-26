@@ -6,6 +6,7 @@ import AttributesGrid from "@/components/pages/status/attributes-grid";
 import AdvancedStatus from "@/components/pages/status/advanced-status";
 import SkillsList from "@/components/pages/status/skills";
 import AdvantagesSection from "@/components/pages/status/advantages";
+import { CharacterAdvancement } from "./character-advancement";
 
 const PowersSection = dynamic(() => import("@/modules/powers/ui"), {
   ssr: false,
@@ -59,6 +60,7 @@ export default function StatusPageContent() {
         <div className="flex flex-col gap-4 xl:max-w-120">
           <AttributesGrid />
           <AdvancedStatus />
+          <CharacterAdvancement />
         </div>
         <div className="grid min-w-0 flex-1 gap-4 xl:grid-cols-2">
           <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">

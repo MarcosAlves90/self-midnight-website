@@ -15,6 +15,8 @@ export interface CharacterBudgetInput {
     vontade: number;
   };
   skills: Array<{
+    id?: string;
+    attribute?: string;
     value?: number;
     others?: number;
     isTemplate?: boolean;

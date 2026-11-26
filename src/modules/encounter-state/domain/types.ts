@@ -190,6 +190,8 @@ export interface EncounterParticipant {
   id: string;
   /** Generic inanimate objects have no owning account or character sheet. */
   kind?: "object";
+  /** Present for a campaign-linked NPC controlled by its GM. */
+  npcCampaignId?: string;
   /** Character participant currently holding or wearing this object, when applicable. */
   heldByParticipantId?: string;
   /** Owning account for new character-backed participants; absent in legacy state. */
@@ -339,7 +341,31 @@ export interface DelayedTurn {
   initiativeIndex: number;
 }
 
+export interface EncounterConstructAuthority {
+  mode: "automaton" | "immobile-intellect";
+  gmUserId: string;
+  ownerParticipantId: string | null;
+  lastOrder?: {
+    issuedBy: string;
+    text: string;
+    actionCost: "move";
+    interpretation: "literal" | "interpretive";
+  };
+}
+
+export interface EncounterConstructControlAudit {
+  participantId: string;
+  actorUserId: string | null;
+  round: number;
+  authority: EncounterConstructAuthority;
+  kind: "authority" | "order";
+}
+
 export interface EncounterState {
+  constructAuthorityById?: Readonly<
+    Record<string, EncounterConstructAuthority>
+  >;
+  constructControlHistory?: readonly EncounterConstructControlAudit[];
   id: string;
   started: boolean;
   round: number;
