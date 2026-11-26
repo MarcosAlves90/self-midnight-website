@@ -40,9 +40,10 @@ vi.mock("@/lib/mappers/character-mapper", () => ({
   serializeAttributes: (value: unknown) => value,
   serializeSkills: (value: unknown) => value,
   mapFirestoreToCharacter: (id: string, stored: Row) => ({
-    id, ...stored, createdAt: new Date(), updatedAt: new Date(), identity: {}, awardedPowerPoints: 4,
+    id, createdAt: new Date(), updatedAt: new Date(), identity: {}, awardedPowerPoints: 4,
     attributes: structuredClone(INITIAL_ATTRIBUTES), skills: structuredClone(INITIAL_SKILLS), powers: [], advantages: [],
     status: { powerLevel: 10, extraPoints: 0 }, defenses: { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
+    ...stored,
   }),
 }));
 
@@ -67,5 +68,44 @@ it("records authoritative cost and approval revision once across a replay", asyn
   expect((await submit("owner", { ...payload, key: "op-two", version: 3 })).status).toBe(409);
   expect(database.get(sheetPath)?.version).toBe(3);
   expect(database.get(sheetPath + "/advancementState/spent")).toEqual({ spent: 2 });
+  expect([...database.keys()].filter((key) => key.includes("/advancementHistory/"))).toHaveLength(1);
+});
+
+function seedDefenseTradeOff(dodge = 4) {
+  const ranks: Record<string, number> = { AGI: 8, LUT: 10, VIG: 4 };
+  database.set(sheetPath, {
+    userId: "owner", version: 2,
+    attributes: INITIAL_ATTRIBUTES.map((attribute) => ({
+      ...attribute, value: ranks[attribute.id] ?? attribute.value,
+    })),
+    defenses: { esquiva: dodge, aparar: 2, resistencia: 0, fortitude: 8, vontade: 8 },
+    powers: [{ id: "armor", name: "Armadura", rank: 2, modifiers: [], descriptors: [],
+      effects: [{ id: "protecao", name: "Proteção", baseCost: 1, description: "",
+        category: "defesa", action: "nenhuma", range: "pessoal", duration: "permanente" }] }],
+    advantages: [{ id: "roll", advantageId: "rolamento_defensivo", ranks: 2 }],
+  });
+}
+
+it.each([
+  [{ kind: "ability", id: "AGI", ranks: 1 }, "esquiva+resistencia"],
+  [{ kind: "defense", id: "aparar", ranks: 1 }, "aparar+resistencia"],
+  [{ kind: "defense", id: "vontade", ranks: 1 }, "fortitude+vontade"],
+] as const)("does not write the sheet, point balance or history for a projected defense cap violation: %j", async (line, pair) => {
+  seedDefenseTradeOff();
+  const before = structuredClone([...database]);
+  const response = await submit("owner", { ...payload, lines: [line] });
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ message: `defenses.${pair}: total projetado 21 excede 2x NP (20).` });
+  expect([...database]).toEqual(before);
+  expect(revision).toBe(1);
+});
+
+it("persists an advancement to precisely the inclusive projected defense ceiling", async () => {
+  seedDefenseTradeOff(3);
+  const response = await submit("owner", { ...payload, lines: [{ kind: "defense", id: "esquiva", ranks: 1 }] });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ receipt: { cost: 1, availableAfter: 3 } });
+  expect(database.get(sheetPath)).toMatchObject({ version: 3, defenses: { esquiva: 4 } });
+  expect(database.get(sheetPath + "/advancementState/spent")).toEqual({ spent: 1 });
   expect([...database.keys()].filter((key) => key.includes("/advancementHistory/"))).toHaveLength(1);
 });
