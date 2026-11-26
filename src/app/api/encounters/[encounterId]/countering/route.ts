@@ -266,11 +266,8 @@ export async function POST(request: Request, { params }: Context) {
     const { encounterId } = await params;
     const db = getAdminDb();
     const ref = db.collection("encounters").doc(encounterId);
-    // Stable server-generated rolls across Firestore transaction retries.
-    const rolls =
-      command.action === "approve"
-        ? [randomInt(1, 21), randomInt(1, 21), randomInt(1, 21)]
-        : [];
+    // Draw only for a new decision; reuse those draws if Firestore retries.
+    const rolls: number[] = [];
     const result = await db.runTransaction(async (transaction) => {
       const encounter = requireEncounter(
         encounterId,
@@ -329,7 +326,10 @@ export async function POST(request: Request, { params }: Context) {
           command.id,
           command.action === "approve",
           powers,
-          () => rolls[draw++],
+          () => {
+            const index = draw++;
+            return (rolls[index] ??= randomInt(1, 21));
+          },
         ));
       }
       if (state !== encounter.state || session !== encounter.session) {

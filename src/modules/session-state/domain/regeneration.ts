@@ -121,6 +121,7 @@ function withRegeneration(
   temporaryModifiers: readonly TemporaryModifier[],
 ): SessionState {
   return {
+    ...state,
     participants: {
       ...state.participants,
       [participantId]: {

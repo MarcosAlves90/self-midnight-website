@@ -604,17 +604,22 @@ function withEquipmentLifecycle(
 }
 
 function withParticipantsAndEquipmentLifecycle(
+  state: SessionState,
   participants: Readonly<Record<string, ParticipantSessionState>>,
-  lifecycle: Readonly<Record<string, EquipmentLifecycleState>> | undefined,
-  complicationOccurrences: readonly ComplicationOccurrence[] | undefined,
-  gmSkillAdjudications: readonly GmSkillAdjudication[] | undefined,
+  lifecycle: SessionState["equipmentLifecycle"],
 ): SessionState {
   const clonedLifecycle = cloneEquipmentLifecycleMap(lifecycle);
   const clonedComplicationOccurrences = cloneComplicationOccurrences(
-    complicationOccurrences,
+    state.complicationOccurrences,
   );
-  const clonedAdjudications = cloneGmSkillAdjudications(gmSkillAdjudications);
+  const clonedAdjudications = cloneGmSkillAdjudications(
+    state.gmSkillAdjudications,
+  );
+  const rest = { ...state };
+  delete rest.equipmentLifecycle;
+  // Participant updates must preserve encounter-wide session history.
   return {
+    ...rest,
     participants,
     ...(clonedLifecycle === undefined
       ? {}
@@ -1430,16 +1435,9 @@ function withParticipant(
   participant: ParticipantSessionState,
 ): SessionState {
   return withParticipantsAndEquipmentLifecycle(
-    {
-      ...state,
-      participants: {
-        ...state.participants,
-        [participantId]: participant,
-      },
-    }.participants,
+    state,
+    { ...state.participants, [participantId]: participant },
     state.equipmentLifecycle,
-    state.complicationOccurrences,
-    state.gmSkillAdjudications,
   );
 }
 
@@ -1557,10 +1555,9 @@ export function advanceConditionDurations(state: SessionState): SessionState {
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     state.equipmentLifecycle,
-    state.complicationOccurrences,
-    state.gmSkillAdjudications,
   );
 }
 
@@ -1581,10 +1578,9 @@ export function advanceSessionDurations(state: SessionState): SessionState {
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     state.equipmentLifecycle,
-    state.complicationOccurrences,
-    state.gmSkillAdjudications,
   );
 }
 
@@ -1614,10 +1610,9 @@ export function advanceSessionTurnDurations(
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     state.equipmentLifecycle,
-    state.complicationOccurrences,
-    state.gmSkillAdjudications,
   );
 }
 
@@ -1643,10 +1638,9 @@ export function endSessionScene(state: SessionState): SessionState {
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     expireEquipmentLifecycleJuryRigs(state),
-    state.complicationOccurrences,
-    state.gmSkillAdjudications,
   );
 }
 
@@ -1669,10 +1663,9 @@ export function recoverSessionState(state: SessionState): SessionState {
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     state.equipmentLifecycle,
-    state.complicationOccurrences,
-    state.gmSkillAdjudications,
   );
 }
 
