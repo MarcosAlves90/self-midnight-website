@@ -153,6 +153,7 @@ export interface ObjectEncounterParticipantDraft {
   initiative: number;
   objectProfile: InanimateObjectProfile;
   heldByParticipantId?: string;
+  objectAttachment?: "held" | "worn";
   tiebreaker?: number;
   userId?: never;
   characterId?: never;
@@ -180,6 +181,7 @@ export interface ResolvedEncounterParticipant {
   vehicleCampaignContext?: EncounterVehicleCampaignContext;
   objectProfile?: InanimateObjectProfile;
   heldByParticipantId?: string;
+  objectAttachment?: "held" | "worn";
   profileImage?: string;
   sessionRegistration?: EncounterSessionRegistration;
   initiativeProfile?: InitiativeProfile;
@@ -367,6 +369,7 @@ export interface EncounterDamageObjectTargetOption {
   label: string;
   objectAttackModes: readonly EncounterObjectAttackMode[];
   heldByParticipantId?: string;
+  objectAttachment?: "held" | "worn";
   holderLabel?: string;
 }
 
@@ -1352,6 +1355,9 @@ export async function resolveEncounterParticipantDrafts(
         ...(participant.heldByParticipantId === undefined
           ? {}
           : { heldByParticipantId: participant.heldByParticipantId }),
+        ...(participant.objectAttachment === undefined
+          ? {}
+          : { objectAttachment: participant.objectAttachment }),
         ...(participant.tiebreaker === undefined
           ? {}
           : {
@@ -1728,6 +1734,9 @@ export function createPublishedEncounterState(
         ...(participant.heldByParticipantId === undefined
           ? {}
           : { heldByParticipantId: participant.heldByParticipantId }),
+        ...(participant.objectAttachment === undefined
+          ? {}
+          : { objectAttachment: participant.objectAttachment }),
       },
     }).state;
   }

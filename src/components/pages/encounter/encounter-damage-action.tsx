@@ -151,10 +151,13 @@ function isVehicleSummary(
 function objectAttackModeLabel(
   mode: EncounterObjectAttackMode,
   holderLabel?: string,
+  objectAttachment?: "held" | "worn",
 ): string {
   if (mode === "finishing-routine") return "Finishing Attack · rotina";
   if (mode === "finishing-normal") return "Finishing Attack · normal";
-  return holderLabel ? `Smash · portador: ${holderLabel}` : "Smash";
+  return holderLabel
+    ? `Smash · ${objectAttachment === "worn" ? "vestido por" : "segurado por"}: ${holderLabel}`
+    : "Smash";
 }
 
 function splitRanksFor(rank: number, targetCount: number): number[] {
@@ -1292,6 +1295,7 @@ export function EncounterDamageAction({
                           {objectAttackModeLabel(
                             mode,
                             selectedObjectTarget.holderLabel,
+                            selectedObjectTarget.objectAttachment,
                           )}
                         </option>
                       ))}

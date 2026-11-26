@@ -287,7 +287,9 @@ export function executeInanimateObjectDamageAttack(
 
   if (isFinishing) {
     if (heldByParticipantId !== undefined) {
-      throw new Error("Finishing Attack is only valid for an unheld object");
+      throw new Error(
+        "Finishing Attack is only valid for an object without a bearer",
+      );
     }
     if (profile.range !== "perto") {
       throw new Error("Finishing Attack requires a close-range Damage effect");
@@ -335,6 +337,7 @@ export function executeInanimateObjectDamageAttack(
     });
     holderDefenseClass = targetDefense.value;
     if (
+      objectParticipant.objectAttachment !== "worn" &&
       !hasPositiveAdvantage(
         request.actorCharacter.advantages,
         IMPROVED_SMASH_ADVANTAGE_ID,

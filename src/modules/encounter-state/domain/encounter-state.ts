@@ -702,6 +702,16 @@ function validateParticipant(participant: EncounterParticipant): void {
     ) {
       throw new Error("object participant cannot have an account or character");
     }
+    if (
+      participant.objectAttachment !== undefined &&
+      (participant.heldByParticipantId === undefined ||
+        (participant.objectAttachment !== "held" &&
+          participant.objectAttachment !== "worn"))
+    ) {
+      throw new Error(
+        "Object attachment requires a bearer and a valid attachment",
+      );
+    }
     if (participant.heldByParticipantId !== undefined) {
       assertNonEmpty(
         participant.heldByParticipantId,
@@ -711,7 +721,10 @@ function validateParticipant(participant: EncounterParticipant): void {
         throw new Error("object cannot hold itself");
       }
     }
-  } else if (participant.heldByParticipantId !== undefined) {
+  } else if (
+    participant.heldByParticipantId !== undefined ||
+    participant.objectAttachment !== undefined
+  ) {
     throw new Error("only an object participant can have a holder");
   }
   const hasVehicleAssetId = participant.vehicleAssetId !== undefined;

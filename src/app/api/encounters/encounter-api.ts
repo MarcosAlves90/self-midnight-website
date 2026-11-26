@@ -388,6 +388,7 @@ export function parseCreateEncounterInput(body: unknown): {
         "tiebreaker",
         "objectProfile",
         "heldByParticipantId",
+        "objectAttachment",
       ]);
       if (fields.some((field) => !allowedFields.has(field))) {
         throw new Error("participante objeto contém campos inválidos");
@@ -407,6 +408,16 @@ export function parseCreateEncounterInput(body: unknown): {
           value.heldByParticipantId,
           "portador do objeto",
         );
+      }
+      if (value.objectAttachment !== undefined) {
+        if (
+          participant.heldByParticipantId === undefined ||
+          (value.objectAttachment !== "held" &&
+            value.objectAttachment !== "worn")
+        ) {
+          throw new Error("a posição do objeto exige portador e valor válido");
+        }
+        participant.objectAttachment = value.objectAttachment;
       }
       if (value.tiebreaker !== undefined) {
         participant.tiebreaker = integer(
