@@ -82,6 +82,8 @@ import {
   EncounterHeroPointGrantAction,
 } from "./encounter-complication-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
+import { EncounterExtraAction } from "./encounter-extra-action";
+import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
@@ -1098,6 +1100,17 @@ export function EncounterLiveConsole({
 
         {encounter.state.started && (
           <>
+            {activeParticipantId &&
+              getEncounterParticipantUserId(encounter.state.participants[activeParticipantId]) === currentUserId &&
+              canUseEncounterExtraAction(encounter.state, encounter.session, activeParticipantId) && (
+                <EncounterExtraAction
+                  key={`${encounter.state.round}:${activeParticipantId}`}
+                  participantId={activeParticipantId}
+                  round={encounter.state.round}
+                  disabled={isApplying}
+                  apply={onApplyEvent}
+                />
+              )}
             <EncounterStandUpAction
               encounter={encounter}
               currentUserId={currentUserId}

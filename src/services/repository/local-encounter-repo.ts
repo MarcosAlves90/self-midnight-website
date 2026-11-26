@@ -15,6 +15,7 @@ import {
   getNaturalDamageRecoveryStep,
   recoverNaturalDamage,
 } from "@/modules/session-state";
+import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
 import {
   advanceEncounterTurn,
@@ -2737,6 +2738,15 @@ export class LocalEncounterRepository implements EncounterRepository {
       state: current.state,
       event,
     });
+
+    if (event.type === "use-extra-effort-action") {
+      const resolved = resolveEncounterExtraAction(current.state, current.session, event.participantId, event.round);
+      const updated = { ...current, state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     const heroPointRecovery =
       event.type === "recover-hero-point"

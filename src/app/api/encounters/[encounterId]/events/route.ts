@@ -1,5 +1,6 @@
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
 import { NextResponse } from "next/server";
+import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
@@ -172,9 +173,18 @@ export async function POST(
             version: current.version + 1,
             updatedAt: new Date(),
           };
+          const document = { ...current, ...updated };
+          await captureEncounterArchiveOutcome(
+            db,
+            transaction,
+            current,
+            document,
+            user.uid,
+            event.type,
+          );
           transaction.update(reference, updated);
           return {
-            document: { ...current, ...updated },
+            document,
             cloudAreaResolutions: [],
           };
         } catch (cause) {
@@ -190,6 +200,7 @@ export async function POST(
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
+          event.type === "use-extra-effort-action" ||
           event.type === "drop-prone"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
@@ -209,6 +220,43 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "use-extra-effort-action") {
+        let resolved: ReturnType<typeof resolveEncounterExtraAction>;
+        try {
+          resolved = resolveEncounterExtraAction(
+            current.state,
+            current.session,
+            event.participantId,
+            event.round,
+          );
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error ? cause.message : "Ação extra indisponível.",
+          );
+        }
+        const fields = {
+          state: resolved.encounter,
+          session: resolved.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const document = { ...current, ...fields };
+        await captureEncounterArchiveOutcome(
+          db,
+          transaction,
+          current,
+          document,
+          user.uid,
+          event.type,
+        );
+        transaction.update(reference, fields);
+        return {
+          document,
+          cloudAreaResolutions: [],
+        };
       }
 
       const heroPointRecovery =
