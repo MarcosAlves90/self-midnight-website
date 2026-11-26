@@ -203,7 +203,7 @@ describe("executePowerAfflictionConcentrationMaintenance", () => {
     ).toHaveLength(1);
   });
 
-  it("ends Concentration and removes the active conditions after a resisted maintenance save", () => {
+  it("keeps Concentration and prior conditions after a resisted new application", () => {
     const initial = createInitialUse();
     const encounter = advanceToNextHeroTurn(initial.encounter);
 
@@ -214,21 +214,18 @@ describe("executePowerAfflictionConcentrationMaintenance", () => {
       () => 15,
     );
 
-    expect(result.status).toBe("ended");
-    expect(result.concentration).toBeNull();
+    expect(result.status).toBe("maintained");
+    expect(result.concentration).not.toBeNull();
     expect(result.application).toBeNull();
-    expect(result.session.participants["villain-1"].conditions).toEqual([]);
-    expect(result.events).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          type: "remove-condition",
-          participantId: "villain-1",
-        }),
-      ]),
+    expect(result.session.participants["villain-1"].conditions).toEqual(
+      initial.session.participants["villain-1"].conditions,
     );
+    expect(
+      result.events.some((event) => event.type === "remove-condition"),
+    ).toBe(false);
   });
 
-  it("keeps third-degree conditions active but ends Concentration when maintenance fails into degree three", () => {
+  it("keeps third-degree conditions on a failed maintenance save and does not release concentration automatically", () => {
     const initial = createInitialUse();
     const encounter = advanceToNextHeroTurn(initial.encounter);
 
@@ -239,8 +236,8 @@ describe("executePowerAfflictionConcentrationMaintenance", () => {
       () => 1,
     );
 
-    expect(result.status).toBe("ended");
-    expect(result.concentration).toBeNull();
+    expect(result.status).toBe("maintained");
+    expect(result.concentration).not.toBeNull();
     expect(result.application?.stage?.failureDegree).toBe(3);
     expect(result.session.participants["villain-1"].conditions).toEqual([
       expect.objectContaining({ stage: 3, conditionId: "incapacitado" }),
@@ -280,7 +277,7 @@ describe("executePowerAfflictionConcentrationMaintenance", () => {
     expect(rollD20).not.toHaveBeenCalled();
   });
 
-  it("rejects an inactive condition before rolling", () => {
+  it("makes a fresh resistance check even after the previous condition was recovered", () => {
     const initial = createInitialUse();
     const encounter = advanceToNextHeroTurn(initial.encounter);
     const session = applySessionEvent(initial.session, {
@@ -290,14 +287,13 @@ describe("executePowerAfflictionConcentrationMaintenance", () => {
     }).state;
     const rollD20 = vi.fn(() => 14);
 
-    expect(() =>
-      executePowerAfflictionConcentrationMaintenance(
-        encounter,
-        session,
-        initial.concentration as PowerConcentrationAffliction,
-        rollD20,
-      ),
-    ).toThrow("affliction concentration target has no active condition");
-    expect(rollD20).not.toHaveBeenCalled();
+    const result = executePowerAfflictionConcentrationMaintenance(
+      encounter,
+      session,
+      initial.concentration as PowerConcentrationAffliction,
+      rollD20,
+    );
+    expect(result.status).toBe("maintained");
+    expect(rollD20).toHaveBeenCalledTimes(1);
   });
 });

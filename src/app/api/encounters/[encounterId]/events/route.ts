@@ -1,3 +1,9 @@
+import { randomInt } from "node:crypto";
+import {
+  ConcentrationAfflictionError,
+  manageAfflictionConcentration,
+  pruneAbsentAfflictionConcentration,
+} from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import { NextResponse } from "next/server";
 import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -145,6 +151,7 @@ export async function POST(
             Math.floor(Math.random() * 20) + 1,
           ] as const)
         : undefined;
+    let concentrationDie: number | undefined;
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
@@ -153,6 +160,54 @@ export async function POST(
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       if (current.status !== "active") {
         throw new EncounterHttpError(409, "O encontro não está ativo");
+      }
+
+      if (event.type === "manage-affliction-concentration") {
+        if (!current.session)
+          throw new EncounterHttpError(
+            409,
+            "Este encontro não possui estado de combate persistido.",
+          );
+        try {
+          const result = manageAfflictionConcentration({
+            state: current.state,
+            session: current.session,
+            event,
+            userId: user.uid,
+            adminId: current.adminId,
+            isAdministrator: user.isAdministrator,
+            roller: () => (concentrationDie ??= randomInt(1, 21)),
+          });
+          const document =
+            result.state === current.state && result.session === current.session
+              ? current
+              : {
+                  ...current,
+                  ...result,
+                  version: current.version + 1,
+                  updatedAt: new Date(),
+                };
+          if (document !== current) {
+            await captureEncounterArchiveOutcome(
+              db,
+              transaction,
+              current,
+              document,
+              user.uid,
+              event.type,
+            );
+            transaction.update(reference, {
+              ...result,
+              version: document.version,
+              updatedAt: document.updatedAt,
+            });
+          }
+          return { document, cloudAreaResolutions: [] };
+        } catch (cause) {
+          if (cause instanceof ConcentrationAfflictionError)
+            throw new EncounterHttpError(cause.status, cause.message);
+          throw cause;
+        }
       }
 
       if (isEncounterConstructCommand(event)) {
@@ -378,7 +433,7 @@ export async function POST(
               createEncounterInitiativeRoller(initiativeRollSeed),
             )
           : undefined;
-      const nextState =
+      const reducedState =
         vehicleDeployment !== null
           ? vehicleDeployment.encounter
           : seizeInitiativeExecution !== null
@@ -394,6 +449,10 @@ export async function POST(
                     encounterEvent!,
                     current.session,
                   ).state);
+      const nextState =
+        event.type === "remove-participant"
+          ? pruneAbsentAfflictionConcentration(reducedState)
+          : reducedState;
       const sessionUpdate =
         sourceSession !== undefined
           ? { session: sourceSession }

@@ -1,5 +1,7 @@
 "use client";
 
+import { EncounterConcentrationControls } from "./encounter-concentration-controls";
+
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
 import { useState, type FormEvent } from "react";
@@ -916,6 +918,13 @@ export function EncounterLiveConsole({
             Mapas e sessão
           </summary>
           <div className="max-h-[min(70vh,38rem)] overflow-y-auto border-t border-slate-800 p-3 sm:p-4">
+            <EncounterConcentrationControls
+              encounter={encounter}
+              userId={currentUserId}
+              isAdministrator={isAdministrator}
+              isApplying={isApplying}
+              onApply={onApplyEvent}
+            />
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">

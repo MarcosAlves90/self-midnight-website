@@ -30,6 +30,8 @@ import {
 } from "@/modules/powers";
 import {
   createAfflictionRecoverySchedule,
+  createPowerConcentrationAffliction,
+  getPowerConcentrationAfflictionIdentity,
   createAfflictionStages,
   executePowerAttackWithAffliction,
   getPowerSavingThrowDifficulty,
@@ -53,7 +55,6 @@ const UNSUPPORTED_AFFLICTION_MODIFIER_IDS = [
   "efeito-secundario",
   "multiataque",
   "progressiva",
-  "concentracao-aflicao",
 ] as const;
 
 export type EncounterAfflictionAttackRange = "close" | "ranged";
@@ -150,7 +151,24 @@ function getSupportedAfflictionProfile(
   if (profile.action !== "padrao") {
     throw new Error("Affliction attack action is not supported by this flow");
   }
-  if (profile.duration !== "instantaneo") {
+  const concentration = modifierAppliesToEffect(
+    power,
+    effectId,
+    "concentracao-aflicao",
+  );
+  if (
+    concentration &&
+    ["cumulativo", "recuperacao-instantanea", "contagio"].some((id) =>
+      modifierAppliesToEffect(power, effectId, id),
+    )
+  )
+    throw new Error(
+      "Concentration Affliction combination is outside the direct flow.",
+    );
+  if (
+    profile.duration !== "instantaneo" &&
+    !(concentration && profile.duration === "concentracao")
+  ) {
     throw new Error("Affliction attack duration is not supported by this flow");
   }
   if (profile.range !== "perto" && profile.range !== "distancia") {
@@ -476,6 +494,13 @@ export function executeCharacterAfflictionAttack(
     selectedPenalty:
       activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
   });
+  if (
+    tradeoff.attackPenalty > 0 &&
+    modifierAppliesToEffect(power, effectId, "concentracao-aflicao")
+  )
+    throw new Error(
+      "Power Attack with Concentration Affliction is not supported in this flow.",
+    );
   const attackEncounter =
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
       ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
@@ -567,6 +592,52 @@ export function executeCharacterAfflictionAttack(
   }
 
   let encounterWithRecovery = engine.encounter;
+  // Deluxe p.149 starts concentration on a hit even if that first save resists.
+  if (
+    engine.resistance &&
+    modifierAppliesToEffect(power, effectId, "concentracao-aflicao")
+  ) {
+    for (const prior of encounterWithRecovery.concentrationAfflictions ?? []) {
+      if (
+        prior.actorId === actorId &&
+        prior.targetId === targetId &&
+        prior.power.id === power.id &&
+        prior.effectId === effectId
+      ) {
+        encounterWithRecovery = applyEncounterEvent(encounterWithRecovery, {
+          type: "remove-concentration-affliction",
+          concentrationId: getPowerConcentrationAfflictionIdentity(prior),
+        }).state;
+      }
+    }
+    const target = request.targetCharacter;
+    const token = createPowerConcentrationAffliction(
+      encounterWithRecovery,
+      {
+        actorId,
+        targetId,
+        power: effectivePower,
+        effectId,
+        effectRank: tradeoff.effectRank,
+        conditionInstanceIdPrefix,
+        resistanceModifiers: [],
+        targetCharacter: {
+          attributes: target.attributes,
+          ...(target.defenses === undefined
+            ? {}
+            : { defenses: target.defenses }),
+          powers: target.powers,
+          advantages: target.advantages,
+        },
+      },
+      `${encounterWithRecovery.round}:${actorId}`,
+    );
+    encounterWithRecovery = applyEncounterEvent(encounterWithRecovery, {
+      type: "enqueue-concentration-afflictions",
+      concentrations: [token],
+    }).state;
+  }
+
   const appliedStage = engine.application?.stage?.failureDegree ?? null;
   if (appliedStage !== null) {
     const recoveryDifficulty = engine.resistance?.request.difficulty;

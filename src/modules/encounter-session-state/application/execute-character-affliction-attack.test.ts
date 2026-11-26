@@ -129,7 +129,6 @@ describe("character Affliction encounter integration", () => {
       "efeito-secundario",
       "multiataque",
       "progressiva",
-      "concentracao-aflicao",
     ] as const;
     const unsupported = unsupportedModifierIds.map((modifierId, index) =>
       afflictionPower({
@@ -172,6 +171,57 @@ describe("character Affliction encounter integration", () => {
       },
     ]);
   });
+
+  it.each([
+    [20, false],
+    [8, true],
+  ])(
+    "records a hit as concentration with initial save %s (condition %s)",
+    (save, condition) => {
+      const modifierId = "concentracao-aflicao";
+      const power = afflictionPower({
+        modifiers: [
+          {
+            id: "con1",
+            modifierId,
+            modifier: {
+              id: modifierId,
+              name: "Concentration",
+              type: "extra",
+              costPerRank: 1,
+              description: "",
+            },
+          },
+        ],
+      });
+      const actorCharacter = character("actor", power);
+      expect(listCharacterAfflictionAttackOptions(actorCharacter)).toHaveLength(
+        1,
+      );
+      const d20 = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(save);
+      const result = executeCharacterAfflictionAttack(
+        startedEncounter(),
+        session(),
+        {
+          actorId: "actor",
+          targetId: "target",
+          powerId: power.id,
+          effectId: "aflicao",
+          conditionInstanceIdPrefix: "initial",
+          actorCharacter,
+          targetCharacter: character("target"),
+        },
+        d20,
+      );
+      expect(result.encounter.concentrationAfflictions).toMatchObject([
+        { actorId: "actor", nextMaintenanceTurnKey: "2:actor" },
+      ]);
+      expect(result.session.participants.target.conditions.length > 0).toBe(
+        condition,
+      );
+      expect(d20).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("derives Dexterity, Accurate, Dodge and Will before persisting the selected Affliction stage", () => {
     const power = afflictionPower({

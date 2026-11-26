@@ -1,3 +1,4 @@
+import type { ConcentrationAfflictionCommand } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
 import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
@@ -59,6 +60,7 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | ConcentrationAfflictionCommand
   | { type: "drop-prone"; participantId: string };
 
 export function isEncounterSessionEvent(
@@ -139,6 +141,9 @@ export function assertEncounterEventAuthorized({
   state,
   event,
 }: EncounterEventAuthorizationInput): void {
+  if (event.type === "manage-affliction-concentration") {
+    throw new Error("Concentração de Aflição exige validação da sessão.");
+  }
   if (isEncounterConstructCommand(event)) {
     throw new Error("comando de Construct exige validação da sessão");
   }

@@ -1,3 +1,4 @@
+import { expireMissedAfflictionConcentration } from "../application/manage-affliction-concentration";
 import {
   applyEncounterEvent,
   isLineOfEffectBlocked,
@@ -1768,7 +1769,10 @@ export function advanceEncounterTurn(
   const encounterTransition = applyEncounterEvent(encounterWithSchedule, {
     type: "advance-turn",
   });
-  let nextEncounter = encounterTransition.state;
+  let nextEncounter = expireMissedAfflictionConcentration(
+    encounter,
+    encounterTransition.state,
+  );
   const activeParticipantId = nextEncounter.activeParticipantId;
 
   if (activeParticipantId === null) {
