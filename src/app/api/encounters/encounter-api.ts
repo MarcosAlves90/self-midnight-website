@@ -49,6 +49,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "recover-hero-point",
   "seize-initiative",
   "stand-up",
+  "drop-prone",
   "adjudicate-object-damage",
   "repair-object",
   "damage-equipment",
@@ -438,9 +439,18 @@ export function parseCreateEncounterInput(body: unknown): {
         "characterId",
         "vehicleAssetId",
         "vehicleCampaignId",
+        "npcCampaignId",
       ]);
       if (Object.keys(value).some((field) => !allowedFields.has(field))) {
         throw new Error("participante com ficha contém campos inválidos");
+      }
+      if (value.npcCampaignId !== undefined) {
+        participant.npcCampaignId = requiredString(
+          value.npcCampaignId,
+          "campanha do NPC",
+        );
+        if (participant.npcCampaignId.includes("/"))
+          throw new Error("campanha do NPC inválida");
       }
       if (value.vehicleAssetId !== undefined) {
         participant.vehicleAssetId = requiredString(
@@ -460,6 +470,8 @@ export function parseCreateEncounterInput(body: unknown): {
       return participant;
     }
 
+    if (value.npcCampaignId !== undefined)
+      throw new Error("NPC exige uma ficha do GM");
     if (
       value.vehicleAssetId !== undefined ||
       value.vehicleCampaignId !== undefined
@@ -684,6 +696,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(
         event.participantId,
         "participante de Tomar a Iniciativa",
+      ),
+    };
+  }
+
+  if (eventType === "drop-prone") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId"],
+      "evento deitar-se contém campos inválidos",
+    );
+    return {
+      type: "drop-prone",
+      participantId: requiredString(
+        event.participantId,
+        "participante para deitar-se",
       ),
     };
   }

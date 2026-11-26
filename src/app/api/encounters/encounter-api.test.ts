@@ -1264,3 +1264,38 @@ describe("GM skill adjudication parsing", () => {
     ).toThrow(/taskContext/i);
   });
 });
+
+describe("campaign NPC encounter input", () => {
+  it("accepts a campaign reference only on a backed character draft", () => {
+    const npc = {
+      userId: "gm",
+      characterId: "villain",
+      npcCampaignId: "campaign",
+    };
+    expect(
+      parseCreateEncounterInput({ title: "Session", participants: [npc] }),
+    ).toEqual({
+      title: "Session",
+      participants: [npc],
+    });
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Session",
+        participants: [
+          {
+            userId: "gm",
+            label: "Villain",
+            initiative: 2,
+            npcCampaignId: "campaign",
+          },
+        ],
+      }),
+    ).toThrow(/NPC exige uma ficha/);
+    expect(() =>
+      parseCreateEncounterInput({
+        title: "Session",
+        participants: [{ ...npc, npcCampaignId: "other/path" }],
+      }),
+    ).toThrow(/campanha do NPC inválida/);
+  });
+});

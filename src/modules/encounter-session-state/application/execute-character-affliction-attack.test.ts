@@ -15,6 +15,7 @@ import { createAfflictionRecoverySchedule } from "@/modules/power-uses";
 import {
   executeCharacterAfflictionAttack,
   listCharacterAfflictionAttackOptions,
+  listMountedAfflictionAttackOptions,
 } from "./execute-character-affliction-attack";
 
 const attributes = [
@@ -886,5 +887,171 @@ describe("character Affliction encounter integration", () => {
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(result.session.participants.target.conditions).toEqual([]);
     expect(roll).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("mounted vehicle Affliction", () => {
+  const profile = {
+    kind: "vehicle",
+    size: "medium",
+    defense: 0,
+    toughness: 5,
+    strength: 0,
+    speed: [{ mode: "ground", effectId: "speed", rank: 1 }],
+    mountedAfflictionRank: 4,
+  } as const;
+  function setup(pointCost = 5) {
+    const state = startedEncounter();
+    const encounter = {
+      ...state,
+      participants: {
+        ...state.participants,
+        actor: {
+          ...state.participants.actor,
+          vehicleAssetId: "car",
+          vehicleProfile: profile,
+          position: { x: 0, y: 0 },
+        },
+        target: { ...state.participants.target, position: { x: 5, y: 0 } },
+      },
+    };
+    const ownVehicle = {
+      id: "car",
+      kind: "equipment" as const,
+      name: "Carro",
+      pointCost,
+      profile,
+    };
+    const initialized = applySessionEvent(session(), {
+      type: "register-participant",
+      participantId: "actor",
+      kind: "character",
+      equipmentAssets: [ownVehicle],
+    }).state;
+    const actor = {
+      ...character("actor"),
+      assets: [ownVehicle],
+      powers: [],
+      advantages: [{ id: "equipment", advantageId: "equipamento", ranks: 1 }],
+    };
+    const request = {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "mounted-affliction:car",
+      effectId: "aflicao",
+      mountedVehicleAssetId: "car",
+      actorCharacter: actor,
+      targetCharacter: character("target"),
+      conditionInstanceIdPrefix: "mounted-test",
+    };
+    return { encounter, initialized, actor, request };
+  }
+
+  it("offers a paid frozen mounted option independently from personal powers", () => {
+    const { encounter, initialized, actor } = setup();
+    expect(listCharacterAfflictionAttackOptions(actor)).toEqual([]);
+    expect(
+      listMountedAfflictionAttackOptions(
+        encounter,
+        initialized,
+        "actor",
+        actor,
+      ),
+    ).toMatchObject([
+      {
+        mountedVehicleAssetId: "car",
+        powerId: "mounted-affliction:car",
+        effectId: "aflicao",
+        rank: 4,
+        range: "close",
+        resistance: "fortitude",
+      },
+    ]);
+    expect(() => setup(4)).toThrow(/custo suficiente/);
+    const overspent = { ...actor, advantages: [] };
+    expect(
+      listMountedAfflictionAttackOptions(
+        encounter,
+        initialized,
+        "actor",
+        overspent,
+      ),
+    ).toEqual([]);
+  });
+
+  it("rejects an absent mounted asset, an invalid effect and an out-of-reach target before rolling", () => {
+    const { encounter, initialized, request } = setup();
+    const roll = vi.fn(() => 15);
+    expect(() =>
+      executeCharacterAfflictionAttack(
+        encounter,
+        initialized,
+        { ...request, mountedVehicleAssetId: "other" },
+        roll,
+      ),
+    ).toThrow(/custeada/);
+    expect(() =>
+      executeCharacterAfflictionAttack(
+        encounter,
+        initialized,
+        { ...request, effectId: "dano" },
+        roll,
+      ),
+    ).toThrow();
+    const distant = {
+      ...encounter,
+      participants: {
+        ...encounter.participants,
+        target: { ...encounter.participants.target, position: { x: 6, y: 0 } },
+      },
+    };
+    expect(() =>
+      executeCharacterAfflictionAttack(distant, initialized, request, roll),
+    ).toThrow(/alcance/);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("resolves a miss, a Fortitude save, and a failed save without changing actor, sheet, or initiative", () => {
+    const { encounter, initialized, actor, request } = setup();
+    const original = structuredClone(actor);
+    const miss = executeCharacterAfflictionAttack(
+      encounter,
+      initialized,
+      request,
+      () => 1,
+    );
+    expect(miss.summary).toMatchObject({ outcome: "miss", appliedStage: null });
+    const resisted = executeCharacterAfflictionAttack(
+      encounter,
+      initialized,
+      request,
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(20),
+    );
+    expect(resisted.summary).toMatchObject({
+      resistance: {
+        save: "fortitude",
+        outcome: "resisted",
+        difficultyClass: 14,
+      },
+    });
+    const failed = executeCharacterAfflictionAttack(
+      encounter,
+      initialized,
+      request,
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(1),
+    );
+    expect(failed.summary).toMatchObject({
+      resistance: { save: "fortitude", outcome: "failed" },
+    });
+    expect(failed.summary.appliedStage).not.toBeNull();
+    expect(failed.encounter.initiativeOrder).toEqual(encounter.initiativeOrder);
+    expect(Object.keys(failed.encounter.participants)).toEqual([
+      "actor",
+      "target",
+    ]);
+    expect(failed.session.participants.actor).toEqual(
+      initialized.participants.actor,
+    );
+    expect(actor).toEqual(original);
   });
 });

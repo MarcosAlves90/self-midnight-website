@@ -1054,7 +1054,7 @@ function fixedRoller(values: readonly number[]) {
   };
 }
 
-function createStableAreaRoller() {
+function createStableDamageRoller() {
   const values: number[] = [];
   return () => {
     let index = 0;
@@ -1218,6 +1218,7 @@ export async function POST(
         ? input.targetIds.length
         : 1;
     const checkRolls =
+      !("mode" in input) ||
       isSplitInput(input) ||
       isAreaInput(input) ||
       isAreaCloseConeInput(input) ||
@@ -1228,9 +1229,10 @@ export async function POST(
       isAreaRangedLineInput(input)
         ? []
         : Array.from({ length: Math.max(2, targetCount * 2) }, randomD20);
-    const stableAreaRoller = createStableAreaRoller();
+    const stableAreaRoller = createStableDamageRoller();
     const stableAreaPerceptionRoller = createStableAreaPerceptionRoller();
-    const stableSplitRoller = createStableAreaRoller();
+    const stableSplitRoller = createStableDamageRoller();
+    const stableDirectRoller = createStableDamageRoller();
 
     const execution = await db.runTransaction(async (transaction) => {
       const encounterSnapshot = await transaction.get(encounterReference);
@@ -1789,7 +1791,7 @@ export async function POST(
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
-            fixedRoller(checkRolls),
+            stableDirectRoller(),
           );
         }
       } catch (cause) {

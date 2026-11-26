@@ -171,7 +171,8 @@ export function EncounterAfflictionAction({
       setSelectedAttackKey((current) => {
         const availableKeys = [
           ...next.attacks.map(
-            (attack) => `single:${attack.powerId}:${attack.effectId}`,
+            (attack) =>
+              `single:${attack.powerId}:${attack.effectId}${attack.mountedVehicleAssetId ? ":mounted" : ""}`,
           ),
           ...next.multiattacks.map(
             (attack) => `multi:${attack.powerId}:${attack.effectId}`,
@@ -236,7 +237,8 @@ export function EncounterAfflictionAction({
 
   const selectedAttack = options?.attacks.find(
     (attack) =>
-      `single:${attack.powerId}:${attack.effectId}` === selectedAttackKey,
+      `single:${attack.powerId}:${attack.effectId}${attack.mountedVehicleAssetId ? ":mounted" : ""}` ===
+      selectedAttackKey,
   );
   const selectedMultiattack = options?.multiattacks.find(
     (attack) =>
@@ -364,6 +366,12 @@ export function EncounterAfflictionAction({
               : await onExecute({
                   powerId: selectedAttack!.powerId,
                   effectId: selectedAttack!.effectId,
+                  ...(selectedAttack!.mountedVehicleAssetId === undefined
+                    ? {}
+                    : {
+                        mountedVehicleAssetId:
+                          selectedAttack!.mountedVehicleAssetId,
+                      }),
                   targetId: selectedTargetId,
                   powerAttackPenalty: selectedPowerAttackPenalty,
                 });
@@ -534,8 +542,8 @@ export function EncounterAfflictionAction({
                     <option value="">Selecione uma Aflição</option>
                     {options.attacks.map((attack) => (
                       <option
-                        key={`single:${attack.powerId}:${attack.effectId}`}
-                        value={`single:${attack.powerId}:${attack.effectId}`}
+                        key={`single:${attack.powerId}:${attack.effectId}${attack.mountedVehicleAssetId ? ":mounted" : ""}`}
+                        value={`single:${attack.powerId}:${attack.effectId}${attack.mountedVehicleAssetId ? ":mounted" : ""}`}
                       >
                         {attack.label} · rank {attack.rank} ·{" "}
                         {attackRangeLabel(attack.range)} ·{" "}

@@ -86,7 +86,13 @@ function startedEncounter() {
   ] as const) {
     state = applyEncounterEvent(state, {
       type: "add-participant",
-      participant: { id, label: id, initiative, characterId: `char-${id}` },
+      participant: {
+        id,
+        label: id,
+        initiative,
+        characterId: `char-${id}`,
+        position: id === "actor" ? { x: 0, y: 0 } : { x: 3, y: 4 },
+      },
     }).state;
   }
   return applyEncounterEvent(state, { type: "start-encounter" }).state;
@@ -596,4 +602,64 @@ describe("character Damage encounter integration", () => {
     expect(conflictRoll).not.toHaveBeenCalled();
     expect(conflictingEncounter).toEqual(beforeConflict);
   });
+});
+
+describe("direct Damage spatial validation", () => {
+  const request = {
+    actorId: "actor",
+    targetId: "target",
+    powerId: "blast",
+    effectId: "dano",
+    actorCharacter: character("actor"),
+    targetCharacter: character("target"),
+  };
+
+  it.each([
+    [125, 0],
+    [126, -2],
+    [250, -2],
+    [251, -5],
+    [500, -5],
+  ])("uses the correct attack modifier at %i feet", (distance, penalty) => {
+    const state = startedEncounter();
+    const target = {
+      ...state.participants.target!,
+      position: { x: distance, y: 0 },
+    };
+    const roller = vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(10);
+    const result = executeCharacterDamageAttack(
+      { ...state, participants: { ...state.participants, target } },
+      session(),
+      request,
+      roller,
+    );
+    expect(result.summary.outcome).toBe("hit");
+    expect(result.summary.attackTotal).toBe(19 + 4 + penalty);
+    expect(result.summary.resistance?.difficultyClass).toBe(20);
+    expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["actor", undefined, /Posicione o atacante/],
+    ["target", { x: 5, y: 0, z: 1 }, /Posicione o alvo/],
+    ["target", { x: 501, y: 0 }, /fora de alcance/],
+  ] as const)(
+    "rejects %s %j without rolling or modifying state",
+    (id, position, error) => {
+      const state = startedEncounter();
+      const actorOrTarget = { ...state.participants[id]!, position };
+      const updated = {
+        ...state,
+        participants: { ...state.participants, [id]: actorOrTarget },
+      };
+      const liveSession = session();
+      const before = structuredClone({ updated, liveSession });
+      const creature = vi.fn(() => 10);
+      expect(() =>
+        executeCharacterDamageAttack(updated, liveSession, request, creature),
+      ).toThrow(error);
+      expect(creature).not.toHaveBeenCalled();
+      expect({ updated, liveSession }).toEqual(before);
+    },
+  );
 });
