@@ -1,3 +1,4 @@
+import { isRemovableModifier } from "@/modules/powers/domain/power-cost";
 import { mergeOpaqueExtensions } from "./opaque-extensions";
 import type { CharacterDocument, Folder, Skill } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
@@ -194,7 +195,9 @@ function rekeyPower(
     return { ...effect, id: key };
   });
   clonedPower.modifiers = clonedPower.modifiers.map((modifier) => {
-    const key = `modifier-${++counters.modifier}`;
+    const key = isRemovableModifier(modifier)
+      ? modifier.modifierId
+      : `modifier-${++counters.modifier}`;
     return {
       ...modifier,
       id: `modifier-instance-${++counters.modifierInstance}`,

@@ -1,3 +1,4 @@
+import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
 import {
   assertEncounterReactionTriggerRecorded,
   applyEncounterEvent,
@@ -10,12 +11,7 @@ import {
   type EncounterState,
   validateEncounterReactionTrigger,
 } from "../../encounter-state";
-import {
-  getSessionActionRestriction,
-  getSessionMovementRestriction,
-  isParalyzedCondition,
-  type SessionState,
-} from "../../session-state";
+import { type SessionState } from "../../session-state";
 const ACTION_TYPES: readonly EncounterActionType[] = [
   "standard",
   "move",
@@ -74,32 +70,7 @@ export function assertEncounterActionAllowed(
   } else if (reactionTrigger !== undefined) {
     throw new Error("reaction trigger is only valid for reaction actions");
   }
-  if (session !== undefined) {
-    const restriction = getSessionActionRestriction(session, participantId);
-    if (restriction === "stunned") {
-      throw new Error("stunned participant cannot take any action");
-    }
-    if (
-      restriction === "dazed" &&
-      (actionType === "move" || actionType === "full")
-    ) {
-      throw new Error("dazed participant cannot take move or full action");
-    }
-    if (
-      actionNature === "physical" &&
-      session.participants[participantId]?.conditions.some((condition) =>
-        isParalyzedCondition(condition.conditionId),
-      )
-    ) {
-      throw new Error("paralyzed participant cannot take physical action");
-    }
-    if (
-      actionType === "move" &&
-      getSessionMovementRestriction(session, participantId) === "immobile"
-    ) {
-      throw new Error("immobile participant cannot take move action");
-    }
-  }
+  assertSessionActionAllowed(session, participantId, actionType, actionNature);
   if (reactionTriggerToRecord !== undefined) {
     assertEncounterReactionTriggerRecorded(encounter, reactionTriggerToRecord);
   }
