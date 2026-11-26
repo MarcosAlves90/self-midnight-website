@@ -4,6 +4,10 @@ import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { buildFolderVisibility } from "@/lib/folder-visibility";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
+import {
+  canUseCampaignNpcSheet,
+  getCampaignNpcOptions,
+} from "@/modules/campaigns/domain/campaign-npcs";
 import { getAlternateVehicleGroup } from "@/modules/character-assets";
 import {
   createEncounterDocument,
@@ -460,6 +464,17 @@ export async function GET(request: Request) {
       userId,
     );
 
+    const npcCampaigns =
+      user.uid !== userId
+        ? []
+        : (
+            await db
+              .collection("campaigns")
+              .where("memberUserIds", "array-contains", user.uid)
+              .get()
+          ).docs.map((snapshot) =>
+            campaignFromDocument(snapshot.id, snapshot.data()),
+          );
     const characters: EncounterCharacterOption[] = charactersSnapshot.docs
       .map((document) => mapFirestoreToCharacter(document.id, document.data()))
       .filter(
@@ -471,6 +486,16 @@ export async function GET(request: Request) {
         id: character.id,
         userId,
         label: getEncounterCharacterLabel(character),
+        ...(npcCampaigns.length === 0
+          ? {}
+          : {
+              npcCampaigns: getCampaignNpcOptions(
+                npcCampaigns,
+                user.uid,
+                userId,
+                character.id,
+              ),
+            }),
         vehicles: [
           ...getEncounterVehicleOptions(character),
           ...(campaignVehiclesByCharacter.get(character.id) ?? []),
@@ -531,6 +556,7 @@ export async function POST(request: Request) {
 
     let participants;
     const observedCharacterVersions = new Map<string, number>();
+    const observedNpcCampaignVersions = new Map<string, number>();
     const observedVehicleVersions = new Map<
       string,
       ObservedCampaignVehicleVersion
@@ -541,6 +567,35 @@ export async function POST(request: Request) {
         createCharacterResolver(db, user.uid, observedCharacterVersions),
         undefined,
         createCampaignVehicleResolver(db, user.uid, observedVehicleVersions),
+        async (campaignId, ownerId, characterId) => {
+          const snapshot = await db
+            .collection("campaigns")
+            .doc(campaignId)
+            .get();
+          if (!snapshot.exists) {
+            throw new EncounterCampaignAccessError(
+              "Campanha do NPC não encontrada.",
+            );
+          }
+          const campaign = campaignFromDocument(snapshot.id, snapshot.data()!);
+          if (
+            !canUseCampaignNpcSheet(campaign, user.uid, ownerId, characterId)
+          ) {
+            throw new EncounterCampaignAccessError(
+              "A ficha do NPC deve pertencer ao GM e estar vinculada à campanha que ele administra.",
+            );
+          }
+          const observedVersion = observedNpcCampaignVersions.get(campaignId);
+          if (
+            observedVersion !== undefined &&
+            observedVersion !== campaign.version
+          ) {
+            throw new EncounterCampaignAccessError(
+              "A campanha do NPC mudou durante a configuração.",
+            );
+          }
+          observedNpcCampaignVersions.set(campaignId, campaign.version);
+        },
       );
     } catch (cause) {
       return NextResponse.json(
@@ -578,6 +633,19 @@ export async function POST(request: Request) {
         ) {
           throw new Error(
             "Uma ficha mudou durante a configuração; atualize o encontro.",
+          );
+        }
+      }
+      for (const [campaignId, expectedVersion] of observedNpcCampaignVersions) {
+        const snapshot = await transaction.get(
+          db.collection("campaigns").doc(campaignId),
+        );
+        if (
+          !snapshot.exists ||
+          Number(snapshot.data()?.version ?? 0) !== expectedVersion
+        ) {
+          throw new Error(
+            "A campanha do NPC mudou durante a configuração; atualize o encontro.",
           );
         }
       }
