@@ -51,6 +51,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "recover-hero-point",
   "seize-initiative",
   "stand-up",
+  "disarm-unarmed",
   "drop-prone",
   "adjudicate-object-damage",
   "repair-object",
@@ -750,6 +751,43 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         event.participantId,
         "participante para deitar-se",
       ),
+    };
+  }
+
+  if (eventType === "disarm-unarmed") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      [
+        "type",
+        "participantId",
+        "objectId",
+        "expectedVersion",
+        "heldConfirmed",
+        "catchOnSuccess",
+      ],
+      "evento de desarme contém campos inválidos",
+    );
+    if (
+      typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) ||
+      event.expectedVersion < 1 ||
+      event.heldConfirmed !== true ||
+      typeof event.catchOnSuccess !== "boolean"
+    )
+      throw new Error(
+        "confirme que o objeto está empunhado e informe uma versão válida",
+      );
+    return {
+      type: "disarm-unarmed",
+      participantId: requiredString(
+        event.participantId,
+        "participante de desarme",
+      ),
+      objectId: requiredString(event.objectId, "objeto de desarme"),
+      expectedVersion: event.expectedVersion,
+      heldConfirmed: true,
+      catchOnSuccess: event.catchOnSuccess,
     };
   }
 

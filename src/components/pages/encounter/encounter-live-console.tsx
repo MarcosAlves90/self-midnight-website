@@ -77,6 +77,7 @@ import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recover
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
+import { EncounterDisarmAction } from "./encounter-disarm-action";
 import {
   EncounterComplicationAction,
   EncounterHeroPointGrantAction,
@@ -1008,6 +1009,13 @@ export function EncounterLiveConsole({
                   isApplying={isApplying}
                   onApplyEvent={onApplyEvent}
                 />
+                {currentUserId === encounter.adminId && (
+                  <EncounterDisarmAction
+                    encounter={encounter}
+                    isApplying={isApplying}
+                    onApplyEvent={onApplyEvent}
+                  />
+                )}
                 <EncounterInanimateObjectLifecycle
                   encounter={encounter}
                   isApplying={isApplying}

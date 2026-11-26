@@ -2287,6 +2287,9 @@ function cloneState(state: EncounterState): EncounterState {
               state.homingMultiTargetWeakenSchedule,
             ),
         }),
+    ...(state.lastDisarm === undefined
+      ? {}
+      : { lastDisarm: { ...state.lastDisarm } }),
     ...(state.concentrationAfflictions === undefined
       ? {}
       : {
