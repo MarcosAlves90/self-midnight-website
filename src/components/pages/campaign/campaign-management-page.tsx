@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { isLocalMode } from "@/lib/runtime-mode";
 import type { CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
 import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
@@ -121,6 +122,9 @@ function CampaignVehiclePanel({
   const baseAsset = assets.find((asset) => asset.id === record.assetId);
   const members = selectableMemberCharacters(campaign);
   const [custodian, setCustodian] = useState("");
+  const [deployRemote, setDeployRemote] = useState(false);
+  const [remoteX, setRemoteX] = useState("0");
+  const [remoteY, setRemoteY] = useState("0");
   const remoteVehicles = assets.filter(
     (asset) =>
       asset.kind === "equipment" &&
@@ -753,6 +757,14 @@ export function CampaignManagementPage() {
                     selection: {
                       vehicleAssetId: remoteVehicleId,
                       sessionId: remoteSessionId,
+                      ...(deployRemote
+                        ? {
+                            initialPosition: {
+                              x: Number(remoteX),
+                              y: Number(remoteY),
+                            },
+                          }
+                        : {}),
                     },
                   });
                 }}
@@ -776,7 +788,9 @@ export function CampaignManagementPage() {
                   </select>
                 </label>
                 <label className="block text-sm">
-                  Identificador da sessão de jogo
+                  {deployRemote
+                    ? "ID do encontro não iniciado"
+                    : "Identificador da sessão de jogo"}
                   <input
                     className="block rounded border border-border bg-background p-2"
                     value={remoteSessionId}
@@ -785,6 +799,44 @@ export function CampaignManagementPage() {
                     required
                   />
                 </label>
+                {!isLocalMode && (
+                  <label className="block text-sm">
+                    <input
+                      type="checkbox"
+                      checked={deployRemote}
+                      onChange={(event) =>
+                        setDeployRemote(event.target.checked)
+                      }
+                    />{" "}
+                    Posicionar veículo no encontro, sem implantar o operador
+                  </label>
+                )}
+                {deployRemote && (
+                  <div className="flex gap-2">
+                    <label className="text-sm">
+                      X inicial (pés)
+                      <input
+                        type="number"
+                        step={1}
+                        required
+                        value={remoteX}
+                        onChange={(event) => setRemoteX(event.target.value)}
+                        className="block w-28 rounded border border-border p-2"
+                      />
+                    </label>
+                    <label className="text-sm">
+                      Y inicial (pés)
+                      <input
+                        type="number"
+                        step={1}
+                        required
+                        value={remoteY}
+                        onChange={(event) => setRemoteY(event.target.value)}
+                        className="block w-28 rounded border border-border p-2"
+                      />
+                    </label>
+                  </div>
+                )}
                 <button
                   type="submit"
                   disabled={

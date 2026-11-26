@@ -23,6 +23,7 @@ import type {
 } from "@/modules/power-uses";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { parseEncounterEvent } from "../../encounter-api";
+import { assertLiveCampaignRemoteVehicle } from "../../campaign-remote-vehicle";
 import {
   mapStoredEncounter,
   serializeEncounter,
@@ -173,6 +174,30 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "move-vehicle" || event.type === "vehicle-maneuver") {
+        const participant = current.state.participants[event.participantId];
+        if (participant?.remoteCampaignVehicle) {
+          try {
+            await assertLiveCampaignRemoteVehicle({
+              db,
+              transaction,
+              encounterId,
+              participant,
+              actorId: user.uid,
+              encounterAdminId: current.adminId,
+              now: new Date(),
+            });
+          } catch (cause) {
+            throw new EncounterHttpError(
+              403,
+              cause instanceof Error
+                ? cause.message
+                : "O controle remoto não está disponível.",
+            );
+          }
+        }
       }
 
       const heroPointRecovery =

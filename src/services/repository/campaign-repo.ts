@@ -75,7 +75,11 @@ export type CampaignVehicleCommand =
       type: "set-remote-control";
       assetId: string;
       expectedVersion: number;
-      selection: { vehicleAssetId: string; sessionId: string } | null;
+      selection: {
+        vehicleAssetId: string;
+        sessionId: string;
+        initialPosition?: { x: number; y: number };
+      } | null;
     }
   | {
       type: "cost-shares";

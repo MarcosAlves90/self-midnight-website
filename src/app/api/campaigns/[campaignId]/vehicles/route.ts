@@ -35,6 +35,8 @@ import {
 } from "@/modules/vehicle-sharing";
 import { getAlternateVehicleGroup } from "@/modules/character-assets";
 import type { CharacterAsset } from "@/modules/character-assets";
+import { deployCampaignRemoteVehicle } from "@/app/api/encounters/campaign-remote-vehicle";
+import { mapStoredEncounter } from "@/app/api/encounters/encounter-document";
 
 export const runtime = "nodejs";
 
@@ -411,6 +413,14 @@ export async function POST(request: Request, context: RouteContext) {
               vehicle: CharacterAsset;
               sessionId: string;
             } | null = null;
+            let deployment:
+              | {
+                  encounterId: string;
+                  asset: CharacterAsset;
+                  owner: ReturnType<typeof mapFirestoreToCharacter>;
+                  position: { x: number; y: number };
+                }
+              | undefined;
             if (body.selection !== null) {
               if (
                 !body.selection ||
@@ -441,6 +451,35 @@ export async function POST(request: Request, context: RouteContext) {
               if (!vehicle)
                 throw new Error("O veículo não existe na ficha proprietária.");
               selection = { vehicle, sessionId };
+              if (input.initialPosition !== undefined) {
+                const position = input.initialPosition as {
+                  x: number;
+                  y: number;
+                } | null;
+                if (
+                  !position ||
+                  !Number.isSafeInteger(position.x) ||
+                  !Number.isSafeInteger(position.y)
+                ) {
+                  throw new Error(
+                    "Informe coordenadas inteiras válidas para o veículo.",
+                  );
+                }
+                if (!/^[a-zA-Z0-9_-]{1,120}$/.test(sessionId)) {
+                  throw new Error("Informe o identificador do encontro.");
+                }
+                if (!actor.isAdministrator) {
+                  throw new Error(
+                    "Somente o administrador do encontro pode posicionar o veículo remoto.",
+                  );
+                }
+                deployment = {
+                  encounterId: sessionId,
+                  asset: vehicle,
+                  owner: character,
+                  position,
+                };
+              }
             }
             nextRecord = setCampaignVehicleRemoteControl({
               campaign,
@@ -450,6 +489,30 @@ export async function POST(request: Request, context: RouteContext) {
               selection,
               now,
             });
+            if (deployment) {
+              const { encounterId, asset, owner, position } = deployment;
+              const encounterRef = db.collection("encounters").doc(encounterId);
+              const encounterSnapshot = await transaction.get(encounterRef);
+              if (!encounterSnapshot.exists)
+                throw new Error("Encontro não encontrado.");
+              const encounter = mapStoredEncounter(
+                encounterSnapshot.id,
+                encounterSnapshot.data()!,
+              );
+              const projection = await deployCampaignRemoteVehicle({
+                encounter,
+                record: nextRecord,
+                asset,
+                owner,
+                administratorId: actor.uid,
+                position,
+              });
+              transaction.update(encounterRef, {
+                ...projection,
+                version: encounter.version + 1,
+                updatedAt: now,
+              });
+            }
             break;
           }
           case "lend": {

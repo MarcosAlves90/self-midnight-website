@@ -1176,6 +1176,11 @@ export class LocalCampaignRepository implements CampaignRepository {
             typeof setCampaignVehicleRemoteControl
           >[0]["selection"] = null;
           if (command.selection) {
+            if (command.selection.initialPosition) {
+              throw new Error(
+                "O posicionamento tático exige uma campanha conectada.",
+              );
+            }
             const repository = new LocalCharacterRepository(
               record.owner.userId,
             );
