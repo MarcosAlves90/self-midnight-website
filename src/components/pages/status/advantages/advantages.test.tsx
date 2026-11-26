@@ -25,6 +25,14 @@ const sheetContextRef = vi.hoisted(() => ({
   current: {} as Partial<CharacterSheetContextType>,
 }));
 
+vi.mock("@/contexts/AuthContext", () => ({
+  useAuth: () => ({ user: null }),
+}));
+
+vi.mock("@/contexts/CharacterContext", () => ({
+  useCharacter: () => ({ selectedCharacter: null }),
+}));
+
 vi.mock("@/contexts/CharacterSheetContext", () => ({
   useCharacterSheet: () => sheetContextRef.current,
 }));

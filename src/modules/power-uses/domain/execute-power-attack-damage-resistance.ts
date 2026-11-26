@@ -314,6 +314,7 @@ export function getTargetImpervious(
     defenses: targetCharacter.defenses,
     powers: targetCharacter.powers,
     advantages: targetCharacter.advantages,
+    powerLevel: targetCharacter.status?.powerLevel,
     session,
     participantId,
   }).impervious;

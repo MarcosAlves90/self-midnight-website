@@ -10,6 +10,7 @@ export interface EquipmentWeaponEffectProfile {
 }
 
 export interface EquipmentWeaponProfile {
+  sessionPreset?: "light-pistol";
   kind: "weapon";
   category: EquipmentWeaponCategory;
   effect: EquipmentWeaponEffectProfile;
@@ -19,6 +20,7 @@ export interface EquipmentWeaponProfile {
 export type EquipmentArmorCategory = "archaic" | "modern" | "shield";
 
 export interface EquipmentArmorProfile {
+  sessionPreset?: "leather" | "chain-mail";
   kind: "armor";
   category: EquipmentArmorCategory;
   protectionRank?: number;

@@ -12,6 +12,7 @@ export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "adjudicate-object-damage" }>
   | Extract<SessionEvent, { type: "repair-object" }>
   | Extract<SessionEvent, { type: "gm-adjudicate-skill-check" }>
+  | Extract<SessionEvent, { type: "adjudicate-session-equipment" }>
   | EquipmentLifecycleEvent;
 export interface DeployAlternateVehicleCommand {
   type: "deploy-alternate-vehicle";
@@ -33,7 +34,25 @@ export interface EncounterStandUpCommand {
   participantId: string;
   method: EncounterStandUpMethod;
 }
+export type EncounterConstructCommand =
+  | {
+      type: "set-construct-authority";
+      participantId: string;
+      ownerParticipantId: string | null;
+    }
+  | { type: "issue-construct-order"; participantId: string; text: string };
+
+export function isEncounterConstructCommand(
+  event: EncounterEventCommand,
+): event is EncounterConstructCommand {
+  return (
+    event.type === "set-construct-authority" ||
+    event.type === "issue-construct-order"
+  );
+}
+
 export type EncounterEventCommand =
+  | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
   | DeployAlternateVehicleCommand
@@ -51,6 +70,7 @@ export function isEncounterSessionEvent(
     event.type === "adjudicate-object-damage" ||
     event.type === "repair-object" ||
     event.type === "gm-adjudicate-skill-check" ||
+    event.type === "adjudicate-session-equipment" ||
     event.type === "damage-equipment" ||
     event.type === "repair-equipment" ||
     event.type === "jury-rig-equipment" ||
@@ -119,6 +139,9 @@ export function assertEncounterEventAuthorized({
   state,
   event,
 }: EncounterEventAuthorizationInput): void {
+  if (isEncounterConstructCommand(event)) {
+    throw new Error("comando de Construct exige validação da sessão");
+  }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
   }
