@@ -1,4 +1,8 @@
-"use client";
+import type {
+  DynamicAllocationInput,
+  DynamicArrayOption,
+} from "@/modules/power-uses/domain/dynamic-alternate-effects";
+("use client");
 
 import {
   collection,
@@ -564,6 +568,26 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       grant: parseHeroPointGrantOccurrence(body.grant),
       duplicate: body.duplicate,
     };
+  }
+
+  async listDynamicArrayOptions(
+    encounterId: string,
+  ): Promise<{ version: number; arrays: DynamicArrayOption[] }> {
+    return this.request(
+      `/api/encounters/${encodeURIComponent(encounterId)}/dynamic-arrays`,
+      { method: "GET" },
+    );
+  }
+
+  async allocateDynamicArray(
+    encounterId: string,
+    input: DynamicAllocationInput,
+  ): Promise<EncounterDocument> {
+    const body = await this.request<{ encounter: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/dynamic-arrays`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+    return mapResponse(body.encounter);
   }
 
   async listDamageAttackOptions(

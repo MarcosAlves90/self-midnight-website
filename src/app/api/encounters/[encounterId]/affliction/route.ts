@@ -1,3 +1,4 @@
+import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { hasPowerAttackAdvantage } from "@/modules/advantages";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -551,9 +552,10 @@ export async function GET(
         "Ficha do participante não encontrada",
       );
     }
-    const character = mapFirestoreToCharacter(
-      characterSnapshot.id,
-      characterSnapshot.data()!,
+    const character = projectDynamicPowers(
+      current.state,
+      actorId,
+      mapFirestoreToCharacter(characterSnapshot.id, characterSnapshot.data()!),
     );
     if (character.id !== characterId || character.userId !== user.uid) {
       throw new EncounterAfflictionHttpError(
@@ -712,9 +714,13 @@ export async function POST(
             "Uma das fichas vinculadas à Aflição em Área não foi encontrada",
           );
         }
-        const actorCharacter = mapFirestoreToCharacter(
-          actorCharacterSnapshot.id,
-          actorCharacterSnapshot.data()!,
+        const actorCharacter = projectDynamicPowers(
+          current.state,
+          actorId,
+          mapFirestoreToCharacter(
+            actorCharacterSnapshot.id,
+            actorCharacterSnapshot.data()!,
+          ),
         );
         const targetCharacters = Object.fromEntries(
           nonActorTargets.map((target, index) => [
@@ -853,9 +859,13 @@ export async function POST(
         );
       }
 
-      const actorCharacter = mapFirestoreToCharacter(
-        actorCharacterSnapshot.id,
-        actorCharacterSnapshot.data()!,
+      const actorCharacter = projectDynamicPowers(
+        current.state,
+        actorId,
+        mapFirestoreToCharacter(
+          actorCharacterSnapshot.id,
+          actorCharacterSnapshot.data()!,
+        ),
       );
       const targetCharacters = targetCharacterSnapshots.map((snapshot, index) =>
         mapFirestoreToCharacter(snapshot.id, snapshot.data()!),

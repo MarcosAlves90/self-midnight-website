@@ -1,3 +1,7 @@
+import type {
+  DynamicAllocationInput,
+  DynamicArrayOption,
+} from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   getAlternateVehicleGroup,
@@ -1023,6 +1027,13 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterHeroPointGrantInput,
   ): Promise<EncounterHeroPointGrantExecution>;
+  listDynamicArrayOptions(
+    encounterId: string,
+  ): Promise<{ version: number; arrays: DynamicArrayOption[] }>;
+  allocateDynamicArray(
+    encounterId: string,
+    input: DynamicAllocationInput,
+  ): Promise<EncounterDocument>;
   listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions>;

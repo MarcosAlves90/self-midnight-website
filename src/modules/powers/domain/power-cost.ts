@@ -159,14 +159,48 @@ export const calculatePowerCostDomain = (
   return Math.max(1, effectsCost + flatModifiersTotal);
 };
 
-export const calculatePowerTotalCostDomain = (power: Power): number => {
+export const DYNAMIC_ALTERNATE_MODIFIER_ID = "efeito-alternativo-dinamico";
+
+export function calculateArrayPurchaseCost(
+  effects: Effect[],
+  modifiers: ModifierInstance[],
+  effectOptions: Record<string, EffectOptions>,
+  rank: number,
+  alternatives: readonly Power[] = [],
+): number {
+  const baseDynamic = modifiers.some(
+    (modifier) => modifier.modifierId === DYNAMIC_ALTERNATE_MODIFIER_ID,
+  );
   const baseCost = calculatePowerCostDomain(
+    effects,
+    alternatives.length
+      ? modifiers.filter(
+          (modifier) => modifier.modifierId !== DYNAMIC_ALTERNATE_MODIFIER_ID,
+        )
+      : modifiers,
+    effectOptions,
+    rank,
+  );
+  const alternativeCost = alternatives.reduce(
+    (total, alternate) =>
+      total +
+      (alternate.modifiers.some(
+        (modifier) => modifier.modifierId === DYNAMIC_ALTERNATE_MODIFIER_ID,
+      )
+        ? 2
+        : 1),
+    0,
+  );
+  return (
+    baseCost + alternativeCost + (alternatives.length && baseDynamic ? 1 : 0)
+  );
+}
+
+export const calculatePowerTotalCostDomain = (power: Power): number =>
+  calculateArrayPurchaseCost(
     power.effects,
     power.modifiers,
-    power.effectOptions || {},
+    power.effectOptions ?? {},
     power.rank,
+    power.alternatives,
   );
-
-  const alternativesCost = power.alternatives?.length || 0;
-  return baseCost + alternativesCost;
-};

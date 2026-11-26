@@ -2,6 +2,15 @@ import type { Modifier } from "@/modules/powers/domain/types";
 
 export const COMMON_EXTRAS: Modifier[] = [
   {
+    id: "efeito-alternativo-dinamico",
+    name: "Efeito Alternativo Dinâmico",
+    type: "extra",
+    costPerRank: 2,
+    isFlat: true,
+    description:
+      "O efeito base custa +1 PF para ser dinâmico. Cada alternativo dinâmico custa +2 PF no total. Esses custos não entram no pool compartilhado.",
+  },
+  {
     id: "acurado",
     name: "Acurado",
     type: "extra",
@@ -782,15 +791,6 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     appliesTo: ["mover-objeto"],
     description:
       "Permite que o efeito cause dano direto como uma aplicação de Força. (+1 PP)",
-  },
-  {
-    id: "efeito-alternativo-dinamico",
-    name: "Efeito Alternativo Dinâmico",
-    type: "extra",
-    costPerRank: 2,
-    isFlat: true,
-    description:
-      "Permite que efeitos alternativos compartilhem pontos de poder e operem simultaneamente com eficiência reduzida. (+2 PF)",
   },
   {
     id: "estacionario",

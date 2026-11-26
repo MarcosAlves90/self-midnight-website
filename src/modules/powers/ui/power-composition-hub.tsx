@@ -21,6 +21,7 @@ import {
   EFFECT_SPECIFIC_EXTRAS,
   EFFECT_SPECIFIC_FLAWS,
 } from "@/lib/powers";
+import { calculateArrayPurchaseCost } from "../domain/power-cost";
 import { calculatePowerCost, filterModifiers } from "@/modules/powers";
 import { HubEffectItem } from "./components/hub-effect-item";
 import { useCustomDescriptors } from "@/contexts/CustomDescriptorsContext";
@@ -112,8 +113,21 @@ export const PowerCompositionHub = memo(
     }, [selectedEffects, selectedModifierInstances, effectOptions, rank]);
 
     const totalCost = useMemo(
-      () => basePowerCost + (alternatives?.length || 0),
-      [basePowerCost, alternatives],
+      () =>
+        calculateArrayPurchaseCost(
+          selectedEffects,
+          selectedModifierInstances,
+          effectOptions,
+          rank,
+          alternatives,
+        ),
+      [
+        selectedEffects,
+        selectedModifierInstances,
+        effectOptions,
+        rank,
+        alternatives,
+      ],
     );
 
     const steps = useMemo(

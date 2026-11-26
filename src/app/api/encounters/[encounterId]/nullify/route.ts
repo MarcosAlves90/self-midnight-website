@@ -1,3 +1,4 @@
+import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -254,10 +255,10 @@ export async function GET(
     if (!actorId)
       throw new EncounterNullifyHttpError(403, "Participante fora do encontro");
     const actor = current.state.participants[actorId];
-    const actorCharacter = await loadCharacter(
-      db,
-      user.uid,
-      actor.characterId!,
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await loadCharacter(db, user.uid, actor.characterId!),
     );
     const targets = await Promise.all(
       getTargetParticipants(current, actorId).map(async (target) => {
@@ -378,9 +379,13 @@ export async function POST(
         );
       }
 
-      const actorCharacter = mapCharacterSnapshot(
-        actorCharacterSnapshot.id,
-        actorCharacterSnapshot.data()!,
+      const actorCharacter = projectDynamicPowers(
+        current.state,
+        actorId,
+        mapCharacterSnapshot(
+          actorCharacterSnapshot.id,
+          actorCharacterSnapshot.data()!,
+        ),
       );
       const targetCharacter = mapCharacterSnapshot(
         targetCharacterSnapshot.id,

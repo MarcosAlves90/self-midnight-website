@@ -1,3 +1,4 @@
+import type { DynamicAllocationRecord } from "../../power-uses/domain/dynamic-alternate-effects";
 import type { InitiativeProfile, InitiativeTieBreak } from "./initiative";
 import type {
   SecondaryEffectSchedule,
@@ -340,6 +341,7 @@ export interface DelayedTurn {
 }
 
 export interface EncounterState {
+  dynamicArrayHistory?: readonly DynamicAllocationRecord[];
   id: string;
   started: boolean;
   round: number;
