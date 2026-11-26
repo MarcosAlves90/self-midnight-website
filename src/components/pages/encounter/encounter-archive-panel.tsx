@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 
 interface ArchivedFrame {
   revision: number;
+  author: string;
+  session?: unknown;
   at: string;
   state: { round: number; participants: Record<string, { label: string }> };
 }
@@ -39,6 +41,13 @@ export function EncounterArchivePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [preview, setPreview] = useState<ArchivePreview>();
+  const [selectedRevision, setSelectedRevision] = useState<number>();
+  const previewFrame = preview
+    ? ([
+        preview.archive.checkpoint,
+        ...preview.archive.events.map((entry) => entry.frame),
+      ].find((frame) => frame.revision === selectedRevision) ?? preview.current)
+    : undefined;
 
   async function perform(
     operation: (headers: Record<string, string>) => Promise<void>,
@@ -78,6 +87,7 @@ export function EncounterArchivePanel({
 
   async function openFile(file: File) {
     setPreview(undefined);
+    setSelectedRevision(undefined);
     await perform(async (headers) => {
       if (file.size > 256 * 1024)
         throw new Error("Arquivo excede o tamanho máximo de 256 KiB");
@@ -130,16 +140,38 @@ export function EncounterArchivePanel({
             {error}
           </p>
         )}
-        {preview && (
+        {preview && previewFrame && (
           <section aria-label="Arquivo visualizado" className="space-y-2">
             <h2 className="font-medium">{preview.archive.title}</h2>
+            {preview.archive.events.length > 0 && (
+              <label className="block text-sm">
+                Revisão para consultar{" "}
+                <select
+                  className="rounded border bg-background px-2 py-1"
+                  value={previewFrame.revision}
+                  onChange={(event) =>
+                    setSelectedRevision(Number(event.target.value))
+                  }
+                >
+                  <option value={preview.archive.checkpoint.revision}>
+                    {preview.archive.checkpoint.revision} · estado inicial do
+                    arquivo
+                  </option>
+                  {preview.archive.events.map(({ action, frame }) => (
+                    <option key={frame.revision} value={frame.revision}>
+                      {frame.revision} · {action}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <p className="text-sm">
-              Revisão {preview.current.revision} · Rodada{" "}
-              {preview.current.state.round}
+              Revisão {previewFrame.revision} · Rodada{" "}
+              {previewFrame.state.round}
             </p>
             <p className="text-sm">
               Participantes:{" "}
-              {Object.values(preview.current.state.participants)
+              {Object.values(previewFrame.state.participants)
                 .map((participant) => participant.label)
                 .join(", ") || "nenhum"}
             </p>
@@ -147,6 +179,14 @@ export function EncounterArchivePanel({
               Histórico disponível a partir da revisão{" "}
               {preview.archive.checkpoint.revision}.
             </p>
+            <details className="text-sm">
+              <summary className="cursor-pointer">
+                Dados completos desta revisão
+              </summary>
+              <pre className="max-h-72 overflow-auto whitespace-pre-wrap p-2">
+                {JSON.stringify(previewFrame, null, 2)}
+              </pre>
+            </details>
             {preview.archive.events.length > 0 ? (
               <ol className="list-decimal pl-5 text-sm">
                 {preview.archive.events.map(({ action, frame }) => (

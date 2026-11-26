@@ -81,6 +81,18 @@ firestoreRulesDescribe("Firestore security rules", () => {
     return serverDb;
   }
 
+  it("keeps signed encounter history private to Admin SDK", async () => {
+    const path = "encounterArchives/private-encounter";
+    await adminServer().doc(path).set({ file: "signed checkpoint" });
+    const reference = doc(adminClient(), path);
+    await assertFails(getDoc(reference));
+    await assertFails(setDoc(reference, { file: "replacement" }));
+    await assertFails(deleteDoc(reference));
+    expect((await adminServer().doc(path).get()).data()).toEqual({
+      file: "signed checkpoint",
+    });
+  });
+
   it("admin client cannot create campaign power point grants", async () => {
     await assertFails(
       setDoc(doc(adminClient(), "campaigns/c1/powerPointGrants/new"), {

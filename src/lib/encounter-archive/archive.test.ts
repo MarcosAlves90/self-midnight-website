@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import {
   createPrivateEncounterArchive,
@@ -54,6 +55,30 @@ describe("private encounter archive", () => {
       archive: pack,
       current: pack.checkpoint,
     });
+  });
+
+  it("preserves session damage separately from encounter ordering", () => {
+    const registered = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "seat-1",
+      kind: "character",
+    }).state;
+    const session = applySessionEvent(registered, {
+      type: "record-damage",
+      participantId: "seat-1",
+      amount: 1,
+    }).state;
+    const pack = createPrivateEncounterArchive(
+      { ...source(), session },
+      owner,
+      new Date(t1),
+    );
+    const restored = openEncounterArchive(
+      sealEncounterArchive(pack, owner, secret),
+      owner,
+      secret,
+    );
+    expect(restored.current.session).toEqual(session);
   });
 
   it("replays contiguous revisions in order and rejects repeated or disconnected entries", () => {
