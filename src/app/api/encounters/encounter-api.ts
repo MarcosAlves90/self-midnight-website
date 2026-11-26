@@ -49,6 +49,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-construct-authority",
   "issue-construct-order",
   "recover-hero-point",
+  "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
   "drop-prone",
@@ -62,6 +63,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-equipment-condition",
   "restore-equipment",
   "gm-adjudicate-skill-check",
+  "break-entrancement-threat",
   "adjudicate-session-equipment",
 ]);
 
@@ -389,6 +391,7 @@ export function parseCreateEncounterInput(body: unknown): {
         "tiebreaker",
         "objectProfile",
         "heldByParticipantId",
+        "objectAttachment",
       ]);
       if (fields.some((field) => !allowedFields.has(field))) {
         throw new Error("participante objeto contém campos inválidos");
@@ -408,6 +411,16 @@ export function parseCreateEncounterInput(body: unknown): {
           value.heldByParticipantId,
           "portador do objeto",
         );
+      }
+      if (value.objectAttachment !== undefined) {
+        if (
+          participant.heldByParticipantId === undefined ||
+          (value.objectAttachment !== "held" &&
+            value.objectAttachment !== "worn")
+        ) {
+          throw new Error("a posição do objeto exige portador e valor válido");
+        }
+        participant.objectAttachment = value.objectAttachment;
       }
       if (value.tiebreaker !== undefined) {
         participant.tiebreaker = integer(
@@ -735,6 +748,27 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         event.participantId,
         "participante de Tomar a Iniciativa",
       ),
+    };
+  }
+
+  if (eventType === "use-extra-effort-action") {
+    assertExactFields(
+      body.event,
+      ["type", "participantId", "round"],
+      "Campos de Esforço Extra inválidos",
+    );
+    const round = body.event.round;
+    if (
+      typeof round !== "number" ||
+      !Number.isSafeInteger(round) ||
+      round < 1
+    ) {
+      throw new Error("Rodada inválida para Esforço Extra.");
+    }
+    return {
+      type: eventType,
+      round,
+      participantId: requiredString(body.event.participantId, "personagem"),
     };
   }
 
@@ -1123,6 +1157,19 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante do bloqueador de percepção",
       ),
       sense: requiredString(event.sense, "sentido do bloqueador de percepção"),
+    };
+  }
+
+  if (eventType === "break-entrancement-threat") {
+    assertExactFields(
+      body.event,
+      ["type", "participantId", "conditionInstanceId"],
+      "A confirmação de ameaça aceita apenas personagem e condição.",
+    );
+    return {
+      type: eventType,
+      participantId: requiredString(body.event.participantId, "personagem"),
+      conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
   }
 

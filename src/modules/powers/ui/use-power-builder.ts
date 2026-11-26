@@ -14,7 +14,11 @@ import {
   EFFECT_SPECIFIC_FLAWS,
 } from "@/lib/powers";
 import { calculatePowerCost, filterModifiers } from "@/modules/powers";
-import { getModifierEffectPricingDomain } from "../domain/power-cost";
+import {
+  getModifierEffectPricingDomain,
+  REMOVABLE_MODIFIER_ID,
+  isRemovableModifier,
+} from "../domain/power-cost";
 import { getPowerReactionActionViolations } from "../domain/power-validation";
 
 export function usePowerBuilder(editingPower?: Power) {
@@ -138,6 +142,33 @@ export function usePowerBuilder(editingPower?: Power) {
     [selectedEffects],
   );
 
+  const setRemovability = useCallback(
+    (mode: "normal" | "easy" | null, indestructible: boolean) => {
+      const modifier = COMMON_FLAWS.find(
+        ({ id }) => id === REMOVABLE_MODIFIER_ID,
+      );
+      if (!modifier) return;
+      const newId = crypto.randomUUID();
+      setSelectedModifierInstances((previous) => {
+        const remaining = previous.filter(
+          (entry) => !isRemovableModifier(entry),
+        );
+        if (mode === null) return remaining;
+        const previousId = previous.find(isRemovableModifier)?.id;
+        return [
+          ...remaining,
+          {
+            id: previousId ?? newId,
+            modifierId: REMOVABLE_MODIFIER_ID,
+            modifier,
+            options: { removableMode: mode, indestructible },
+          },
+        ];
+      });
+    },
+    [],
+  );
+
   const removeModifierInstance = useCallback((instanceId: string) => {
     setSelectedModifierInstances((prev) =>
       prev.filter((m) => m.id !== instanceId),
@@ -185,6 +216,7 @@ export function usePowerBuilder(editingPower?: Power) {
       selectedModifierInstances,
       effectOptions,
       rank,
+      !alternatives?.length,
     );
     return primaryCost + (alternatives?.length || 0);
   }, [
@@ -320,6 +352,7 @@ export function usePowerBuilder(editingPower?: Power) {
     rank,
     selectedModifierInstances,
     addModifierInstance,
+    setRemovability,
     removeModifierInstance,
     updateModifierOptions,
     selectedDescriptors,

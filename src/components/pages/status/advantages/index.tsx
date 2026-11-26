@@ -5,13 +5,14 @@ import { EditToggle } from "@/components/ui/edit-toggle";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import type { AdvantageInstance } from "@/modules/advantages";
 import AdvantageList from "./advantage-list";
+import { CompanionBudgetPanel } from "./companion-budget-panel";
 
 export default function AdvantagesSection({
   initialIsEditMode = false,
 }: {
   initialIsEditMode?: boolean;
 }) {
-  const { state, buildReport, updateAdvantages } = useCharacterSheet();
+  const { state, isReady, buildReport, updateAdvantages } = useCharacterSheet();
   const [isEditMode, setIsEditMode] = useState(initialIsEditMode);
   const advantages = state?.advantages ?? [];
   const rawAdvantagePointCost = buildReport?.budget.spentByCategory.advantages;
@@ -59,6 +60,18 @@ export default function AdvantagesSection({
         advantagePointCost={advantagePointCost}
         powerLevel={state?.status.powerLevel ?? 0}
       />
+      {isReady &&
+        advantages.some(
+          ({ advantageId }) =>
+            advantageId === "capanga" || advantageId === "sidekick",
+        ) && (
+          <CompanionBudgetPanel
+            advantages={advantages}
+            ownerPowerPoints={buildReport?.budget.initial}
+            isEditMode={isEditMode}
+            onAdvantagesChange={handleAdvantagesChange}
+          />
+        )}
     </section>
   );
 }

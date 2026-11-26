@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { ParameterGrid } from "./components/parameter-grid";
 import { cn } from "@/lib/utils";
+import { StaticArrayReadiness } from "./static-array-readiness";
 import { getEffectivePowerEffectAction } from "../domain/power-effect-profile";
 
 interface PowerCardProps {
@@ -283,6 +284,8 @@ export function PowerCard({
       {isExpanded && viewMode !== "blocos" && (
         <div className="px-3 pb-3 space-y-3 animate-in fade-in slide-in-from-top-1 duration-200">
           <div className="h-px bg-white/5" />
+
+          <StaticArrayReadiness power={power} />
 
           {/* Arranjos + Efeitos */}
           <div className="space-y-4">

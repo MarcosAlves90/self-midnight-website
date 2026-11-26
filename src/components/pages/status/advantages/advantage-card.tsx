@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { getAdditionalLanguageCapacity, getLanguageSelectionKey, isLanguageSelectionList } from "@/modules/advantages";
 import type { RuleViolation } from "@/modules/character-build";
 import type {
   AdvantageDefinition,
@@ -32,6 +34,7 @@ interface AdvantageCardProps {
   onRanksChange: (ranks: number) => void;
   onNotesChange: (notes: string) => void;
   onMasteredSkillIdsChange: (skillIds: Array<string | null>) => void;
+  onAdditionalLanguagesChange: (languages: string[]) => void;
   onRemove: () => void;
 }
 
@@ -45,8 +48,20 @@ export default function AdvantageCard({
   onRanksChange,
   onNotesChange,
   onMasteredSkillIdsChange,
+  onAdditionalLanguagesChange,
   onRemove,
 }: AdvantageCardProps) {
+  const [languageDraft, setLanguageDraft] = useState("");
+  const selections = isLanguageSelectionList(advantage.additionalLanguages) ? advantage.additionalLanguages : [];
+  const capacity = getAdditionalLanguageCapacity(advantage.ranks);
+  const languageKey = getLanguageSelectionKey(languageDraft);
+  const duplicate = selections.some((name) => getLanguageSelectionKey(name) === languageKey);
+  const canAddLanguage = !!languageKey && !duplicate && selections.length < capacity;
+  const addLanguage = () => {
+    if (!canAddLanguage) return;
+    onAdditionalLanguagesChange([...selections, languageDraft.trim()]);
+    setLanguageDraft("");
+  };
   const displayName = definition?.name ?? advantage.advantageId;
   const category = definition
     ? getAdvantageCategoryLabel(definition.category)
@@ -114,6 +129,50 @@ export default function AdvantageCard({
             .map((id) => skills.find((skill) => skill.id === id)?.name ?? id)
             .join(", ") || "não configuradas"}
         </p>
+      )}
+
+      {advantage.advantageId === "linguista" && (
+        <fieldset className="space-y-2 text-xs text-muted-foreground">
+          <legend className="font-semibold text-foreground">Idiomas adicionais</legend>
+          <p>{selections.length} de {capacity <= Number.MAX_SAFE_INTEGER ? capacity : `2^${advantage.ranks - 1}`} registrados; não inclua o idioma nativo.</p>
+          {selections.length > 0 && (
+            <ul className="space-y-1">
+              {selections.map((name, index) => (
+                <li key={`${name}-${index}`} className="flex items-center gap-2">
+                  <span>{name}</span>
+                  {isEditMode && (
+                    <Button type="button" variant="ghost" size="sm"
+                      aria-label={`Remover idioma ${name}`}
+                      onClick={() => onAdditionalLanguagesChange(selections.filter((_, slot) => slot !== index))}>
+                      Remover
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {isEditMode && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                aria-label="Novo idioma adicional"
+                className="h-9 min-w-0 rounded border bg-background px-2 text-foreground"
+                value={languageDraft}
+                onChange={(event) => setLanguageDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addLanguage();
+                  }
+                }}
+              />
+              <Button type="button" variant="outline" size="sm" disabled={!canAddLanguage}
+                onClick={addLanguage}>
+                Adicionar idioma
+              </Button>
+              {duplicate && <span role="status">Esse idioma já foi registrado.</span>}
+            </div>
+          )}
+        </fieldset>
       )}
 
       {isEditMode && (
