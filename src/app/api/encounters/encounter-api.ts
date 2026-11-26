@@ -46,6 +46,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "advance-turn",
   "set-regeneration-source",
   "repair-construct",
+  "set-construct-authority",
+  "issue-construct-order",
   "recover-hero-point",
   "seize-initiative",
   "stand-up",
@@ -59,6 +61,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-equipment-condition",
   "restore-equipment",
   "gm-adjudicate-skill-check",
+  "adjudicate-session-equipment",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -567,6 +570,30 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     throw new Error("evento de encontro não permitido");
   }
 
+  if (eventType === "adjudicate-session-equipment") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "mode"],
+      "comando de equipamento inválido",
+    );
+    const mode = event.mode;
+    if (
+      mode !== "ready" &&
+      mode !== "put-away" &&
+      mode !== "out-of-ammo" &&
+      mode !== "resupply"
+    ) {
+      throw new Error("operação de equipamento inválida");
+    }
+    return {
+      type: eventType,
+      mode,
+      participantId: requiredString(event.participantId, "participante"),
+      assetId: requiredString(event.assetId, "equipamento"),
+    };
+  }
+
   if (eventType === "add-participant") {
     const event = body.event;
     assertExactFields(
@@ -618,6 +645,41 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "set-construct-authority") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "ownerParticipantId"],
+      "campos inválidos da autoridade do Construct",
+    );
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "Construct"),
+      ownerParticipantId:
+        event.ownerParticipantId === null
+          ? null
+          : requiredString(
+              event.ownerParticipantId,
+              "participante controlador",
+            ),
+    };
+  }
+  if (eventType === "issue-construct-order") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "text"],
+      "campos inválidos da ordem do Construct",
+    );
+    const text = requiredString(event.text, "ordem");
+    if (text.length > 280)
+      throw new Error("A ordem deve ter até 280 caracteres.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "Construct"),
+      text,
+    };
+  }
   if (eventType === "repair-construct") {
     const event = body.event;
     assertExactFields(

@@ -446,105 +446,184 @@ describe("local encounter Cloud persistence", () => {
     ]);
   });
 
-  it("persists a confirmed proposal and its single award through regeneration and a reload", async () => {
-    const storage = new Map<string, string>();
-    vi.stubGlobal("window", { addEventListener: () => undefined });
-    vi.stubGlobal("localStorage", {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    });
-    const storageKey = "midnight-local-encounters";
-    const read = () =>
-      (JSON.parse(storage.get(storageKey) ?? "[]") as EncounterDocument[])[0]!;
-    const reload = () => {
-      storage.set(storageKey, (storage.get(storageKey) ?? "[]") + "\n");
-      resetLocalEncounterRepositoryForTests();
-    };
-    try {
-      const ownerId = "proposal-player";
-      const gmId = "proposal-gm";
-      const owner = new LocalEncounterRepository(ownerId, false);
-      const gm = new LocalEncounterRepository(gmId, true);
-      const character = complicationCharacterData(ownerId);
-      character.powers = [{
-        id: "regen",
-        name: "Regeneration",
-        rank: 10,
-        descriptors: [],
-        modifiers: [],
-        effects: [{
-          id: "regeneracao",
-          name: "Regeneration",
-          baseCost: 1,
-          description: "Automatic recovery",
-          category: "defesa",
-          action: "nenhuma",
-          range: "pessoal",
-          duration: "permanente",
-        }],
-      }];
-      const characterId = await new LocalCharacterRepository(ownerId).saveCharacter(character);
-      const created = await gm.createEncounter({
-        title: "Narrative suggestions",
-        participants: [{ userId: ownerId, characterId }, { userId: "other-player", label: "Other", initiative: 10 }],
+  it.each(["regeneration", "natural recovery"] as const)(
+    "persists a confirmed proposal and its single award through %s and a reload",
+    async (recovery) => {
+      const storage = new Map<string, string>();
+      vi.stubGlobal("window", { addEventListener: () => undefined });
+      vi.stubGlobal("localStorage", {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+        removeItem: (key: string) => storage.delete(key),
       });
-      const [{ participantId }] = (await owner.listComplicationProposals(created.id)).targets;
-      const proposal = {
-        action: "propose",
-        id: "proposal-storage",
-        participantId,
-        complicationId: "complication-1",
-        context: "O herói ficou para resgatar a criança.",
-      } as const;
-      await owner.applyComplicationProposal(created.id, proposal);
-      expect((await new LocalEncounterRepository("other-player", false).listComplicationProposals(created.id)).proposals).toEqual([]);
-      expect(read().session!.participants[participantId].heroPoints).toBe(1);
-
-      reload();
-      const reopenedGm = new LocalEncounterRepository(gmId, true);
-      expect((await reopenedGm.listComplicationProposals(created.id)).proposals).toMatchObject([{ id: proposal.id, status: "pending" }]);
-      const review = { action: "review", id: proposal.id, decision: "confirmed", reason: "A decisão alterou a cena." } as const;
-      await reopenedGm.applyComplicationProposal(created.id, review);
-      const confirmed = read();
-      expect(confirmed.session!.participants[participantId].heroPoints).toBe(2);
-      const occurrences = confirmed.session!.complicationOccurrences;
-      expect(occurrences).toMatchObject([{ id: proposal.id, heroPointAwarded: true }]);
-
-      // Seed a real damage-resistance penalty so the next round actually heals.
-      confirmed.session = applySessionEvent(confirmed.session!, {
-        type: "apply-temporary-modifier",
-        modifier: {
-          id: "prior-damage",
+      const storageKey = "midnight-local-encounters";
+      const read = () =>
+        (
+          JSON.parse(storage.get(storageKey) ?? "[]") as EncounterDocument[]
+        )[0]!;
+      const reload = () => {
+        storage.set(storageKey, (storage.get(storageKey) ?? "[]") + "\n");
+        resetLocalEncounterRepositoryForTests();
+      };
+      try {
+        const ownerId = "proposal-player";
+        const gmId = "proposal-gm";
+        const owner = new LocalEncounterRepository(ownerId, false);
+        const gm = new LocalEncounterRepository(gmId, true);
+        const character = complicationCharacterData(ownerId);
+        character.powers = [
+          {
+            id: "regen",
+            name: "Regeneration",
+            rank: 10,
+            descriptors: [],
+            modifiers: [],
+            effects: [
+              {
+                id: "regeneracao",
+                name: "Regeneration",
+                baseCost: 1,
+                description: "Automatic recovery",
+                category: "defesa",
+                action: "nenhuma",
+                range: "pessoal",
+                duration: "permanente",
+              },
+            ],
+          },
+        ];
+        const characterId = await new LocalCharacterRepository(
+          ownerId,
+        ).saveCharacter(character);
+        const created = await gm.createEncounter({
+          title: "Narrative suggestions",
+          participants: [
+            { userId: ownerId, characterId },
+            { userId: "other-player", label: "Other", initiative: 10 },
+          ],
+        });
+        const [{ participantId }] = (
+          await owner.listComplicationProposals(created.id)
+        ).targets;
+        const proposal = {
+          action: "propose",
+          id: "proposal-storage",
           participantId,
-          label: "Damage resistance penalty",
-          value: -1,
-          appliesTo: ["salvamento"],
-          source: "damage-resistance",
-        },
-      }).state;
-      storage.set(storageKey, JSON.stringify([confirmed]));
-      reload();
-      const resumed = new LocalEncounterRepository(gmId, true);
-      await resumed.applyEvent(created.id, { type: "start-encounter" });
-      await resumed.applyEvent(created.id, { type: "advance-turn" });
-      const nextRound = await resumed.applyEvent(created.id, { type: "advance-turn" });
-      expect(nextRound.state.round).toBe(2);
-      expect(nextRound.session!.participants[participantId].temporaryModifiers).toHaveLength(0);
-      expect(nextRound.session!.complicationOccurrences).toEqual(occurrences);
+          complicationId: "complication-1",
+          context: "O herói ficou para resgatar a criança.",
+        } as const;
+        await owner.applyComplicationProposal(created.id, proposal);
+        expect(
+          (
+            await new LocalEncounterRepository(
+              "other-player",
+              false,
+            ).listComplicationProposals(created.id)
+          ).proposals,
+        ).toEqual([]);
+        expect(read().session!.participants[participantId].heroPoints).toBe(1);
 
-      reload();
-      const beforeReplay = storage.get(storageKey);
-      await new LocalEncounterRepository(gmId, true).applyComplicationProposal(created.id, review);
-      expect(storage.get(storageKey)).toBe(beforeReplay);
-      expect(read().session!.participants[participantId].heroPoints).toBe(2);
-      expect(read().session!.complicationOccurrences).toEqual(occurrences);
-      expect((await new LocalEncounterRepository(ownerId, false).listComplicationProposals(created.id)).proposals).toMatchObject([{ status: "confirmed", reason: review.reason }]);
-    } finally {
-      resetLocalEncounterRepositoryForTests();
-      vi.unstubAllGlobals();
-    }
-  });
+        reload();
+        const reopenedGm = new LocalEncounterRepository(gmId, true);
+        expect(
+          (await reopenedGm.listComplicationProposals(created.id)).proposals,
+        ).toMatchObject([{ id: proposal.id, status: "pending" }]);
+        const review = {
+          action: "review",
+          id: proposal.id,
+          decision: "confirmed",
+          reason: "A decisão alterou a cena.",
+        } as const;
+        await reopenedGm.applyComplicationProposal(created.id, review);
+        const confirmed = read();
+        expect(confirmed.session!.participants[participantId].heroPoints).toBe(
+          2,
+        );
+        const occurrences = confirmed.session!.complicationOccurrences;
+        expect(occurrences).toMatchObject([
+          { id: proposal.id, heroPointAwarded: true },
+        ]);
+
+        // Seed a real damage-resistance penalty so the next round actually heals.
+        confirmed.session = applySessionEvent(confirmed.session!, {
+          type: "apply-temporary-modifier",
+          modifier: {
+            id: "prior-damage",
+            participantId,
+            label: "Damage resistance penalty",
+            value: -1,
+            appliesTo: ["salvamento"],
+            source: "damage-resistance",
+          },
+        }).state;
+        storage.set(storageKey, JSON.stringify([confirmed]));
+        reload();
+        const resumed = new LocalEncounterRepository(gmId, true);
+        let recovered: EncounterDocument;
+        if (recovery === "regeneration") {
+          await resumed.applyEvent(created.id, { type: "start-encounter" });
+          await resumed.applyEvent(created.id, { type: "advance-turn" });
+          recovered = await resumed.applyEvent(created.id, {
+            type: "advance-turn",
+          });
+          expect(recovered.state.round).toBe(2);
+        } else {
+          const action = {
+            targetId: participantId,
+            idempotencyKey: "natural-recovery-after-complication",
+          };
+          const result = await resumed.executeNaturalDamageRecovery(
+            created.id,
+            action,
+          );
+          recovered = result.encounter;
+          expect(result.summary.step).toMatchObject({
+            kind: "penalty",
+            modifierId: "prior-damage",
+          });
+          const replay = await resumed.executeNaturalDamageRecovery(
+            created.id,
+            action,
+          );
+          expect(replay.encounter.version).toBe(recovered.version);
+          expect(replay.summary).toEqual(result.summary);
+        }
+        expect(
+          recovered.session!.participants[participantId].temporaryModifiers,
+        ).toHaveLength(0);
+        expect(recovered.session!.complicationOccurrences).toEqual(occurrences);
+
+        reload();
+        const beforeReplay = storage.get(storageKey);
+        const replayGm = new LocalEncounterRepository(gmId, true);
+        if (recovery === "natural recovery") {
+          const replay = await replayGm.executeNaturalDamageRecovery(created.id, {
+            targetId: participantId,
+            idempotencyKey: "natural-recovery-after-complication",
+          });
+          expect(replay.encounter.naturalDamageRecoveryLedger).toEqual(
+            recovered.naturalDamageRecoveryLedger,
+          );
+          expect(replay.encounter.version).toBe(recovered.version);
+        }
+        await replayGm.applyComplicationProposal(created.id, review);
+        expect(storage.get(storageKey)).toBe(beforeReplay);
+        expect(read().session!.participants[participantId].heroPoints).toBe(2);
+        expect(read().session!.complicationOccurrences).toEqual(occurrences);
+        expect(
+          (
+            await new LocalEncounterRepository(
+              ownerId,
+              false,
+            ).listComplicationProposals(created.id)
+          ).proposals,
+        ).toMatchObject([{ status: "confirmed", reason: review.reason }]);
+      } finally {
+        resetLocalEncounterRepositoryForTests();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it.each(["act-of-heroism", "roleplaying"] as const)(
     "persists an explicit %s Hero Point grant once",

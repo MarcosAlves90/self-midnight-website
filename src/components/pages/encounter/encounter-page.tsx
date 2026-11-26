@@ -54,6 +54,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { EncounterArchivePanel } from "./encounter-archive-panel";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterSkeleton } from "./encounter-skeleton";
@@ -845,15 +846,18 @@ export function EncounterPage() {
 
   if (isAdmin && !activeEncounter) {
     return (
-      <EncounterConsole
-        users={participantUsers}
-        currentUserId={user.uid}
-        error={error}
-        isCreating={isCreating}
-        onCreate={createEncounter}
-        onLoadCharacters={loadEncounterCharacters}
-        onCancel={activeEncounter ? () => setIsConfiguring(false) : undefined}
-      />
+      <>
+        {!isLocalMode && <EncounterArchivePanel key={user.uid} user={user} />}
+        <EncounterConsole
+          users={participantUsers}
+          currentUserId={user.uid}
+          error={error}
+          isCreating={isCreating}
+          onCreate={createEncounter}
+          onLoadCharacters={loadEncounterCharacters}
+          onCancel={activeEncounter ? () => setIsConfiguring(false) : undefined}
+        />
+      </>
     );
   }
 
@@ -861,6 +865,17 @@ export function EncounterPage() {
 
   return (
     <>
+      {isAdmin && !isLocalMode && (
+        <EncounterArchivePanel
+          key={user.uid}
+          user={user}
+          encounterId={
+            activeEncounter.adminId === user.uid
+              ? activeEncounter.id
+              : undefined
+          }
+        />
+      )}
       <EncounterLiveConsole
         key={activeEncounter.id}
         currentUserId={user.uid}

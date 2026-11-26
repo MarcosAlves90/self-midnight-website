@@ -99,6 +99,18 @@ firestoreRulesDescribe("Firestore security rules", () => {
     expect((await serverReference.get()).data()?.status).toBe("pending");
   });
 
+  it("keeps signed encounter history private to Admin SDK", async () => {
+    const path = "encounterArchives/private-encounter";
+    await adminServer().doc(path).set({ file: "signed checkpoint" });
+    const reference = doc(adminClient(), path);
+    await assertFails(getDoc(reference));
+    await assertFails(setDoc(reference, { file: "replacement" }));
+    await assertFails(deleteDoc(reference));
+    expect((await adminServer().doc(path).get()).data()).toEqual({
+      file: "signed checkpoint",
+    });
+  });
+
   it("blocks raw Headquarters history access and client writes, even with site-admin claims", async () => {
     if (!testEnvironment)
       throw new Error("Rules test environment is not ready.");

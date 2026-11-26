@@ -189,7 +189,7 @@ export function issueConstructOrder(
     participantId: control.ownerId,
     actionType: "move",
   };
-  const applied = applyEncounterEvent(encounter, event);
+  const applied = applyEncounterEvent(encounter, event, session);
   const order: ConstructOrder = {
     issuedBy: control.ownerId,
     text: request.text.trim(),
