@@ -91,6 +91,7 @@ export interface ConditionInstance {
 }
 
 export interface ParticipantSessionState {
+  deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;
   protectionEffects?: readonly MaintainedProtection[];
   protectionReceipts?: ProtectionRoundReceipts;
   kind?: SessionParticipantKind;

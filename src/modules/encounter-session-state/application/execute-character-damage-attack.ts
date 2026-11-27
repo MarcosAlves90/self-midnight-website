@@ -1,3 +1,4 @@
+import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   listUsableSessionWeapons,
   SESSION_EQUIPMENT_PRESETS,
@@ -264,6 +265,15 @@ export function listCharacterDamageAttackOptions(
     ? getEquipmentWeaponPowers(equipment.session, equipment.actorId)
     : [];
   for (const power of [...character.powers, ...weaponPowers]) {
+    if (
+      equipment &&
+      !isSessionDevicePowerAvailable(
+        equipment.session,
+        equipment.actorId,
+        power.id,
+      )
+    )
+      continue;
     for (const effect of power.effects) {
       if (effect.id !== "dano") continue;
       try {
@@ -320,6 +330,12 @@ export function executeCharacterDamageAttack(
   }
   if (!session.participants[actorId] || !session.participants[targetId]) {
     throw new Error("Damage attack participants must belong to the session");
+  }
+
+  if (!isSessionDevicePowerAvailable(session, actorId, powerId)) {
+    throw new Error(
+      "Este poder está indisponível porque seu Device foi perdido ou desabilitado.",
+    );
   }
 
   const equipmentAttack = powerId.startsWith(EQUIPMENT_WEAPON_POWER_PREFIX);
