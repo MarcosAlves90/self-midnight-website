@@ -4,6 +4,7 @@ import {
   buildContextualSkillTarget,
   describeContextualSkillResult,
   listContextualSkillUses,
+  listAdjudicationSkillUses,
 } from "./contextual-skill-uses";
 import { resolveCharacterSkillCheckOutcome } from "./resolve-character-skill";
 
@@ -140,4 +141,17 @@ it("provides long-term-care guidance and applies the separate self-treatment and
   expect(
     describeContextualSkillResult("long-term-care", "failure", -1),
   ).toContain("não acelera");
+});
+
+describe("contextual adjudication for opposed checks", () => {
+  it("classifies a feint without offering or calculating a fictitious fixed DC", () => {
+    expect(listContextualSkillUses("ENGANACAO")).toEqual([]);
+    expect(listAdjudicationSkillUses("ENGANACAO")).toContainEqual(expect.objectContaining({ id: "feint-opposed", skillId: "ENGANACAO" }));
+    expect(() => buildContextualSkillTarget("ENGANACAO", "feint-opposed")).toThrow();
+  });
+
+  it("retains distinct fixed and opposed uses of a trained skill", () => {
+    expect(listContextualSkillUses("PRESTIDIGITACAO").map(({dc}) => dc)).toEqual([10, 30]);
+    expect(listAdjudicationSkillUses("PRESTIDIGITACAO").map(({id}) => id)).toContain("observed-trick");
+  });
 });

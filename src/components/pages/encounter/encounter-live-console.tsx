@@ -15,7 +15,7 @@ import { type Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import {
   findContextualSkillUse,
-  listContextualSkillUses,
+  listAdjudicationSkillUses,
 } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import {
   getEncounterParticipantUserId,
@@ -390,7 +390,7 @@ export interface EncounterGmAdjudicationActionProps {
 function GmAdjudicationSkillFields() {
   const [selectedSkill, setSelectedSkill] = useState("");
   const [selectedContextId, setSelectedContextId] = useState("");
-  const contexts = listContextualSkillUses(selectedSkill);
+  const contexts = listAdjudicationSkillUses(selectedSkill);
   const selectedContext = findContextualSkillUse(
     selectedSkill,
     selectedContextId,
