@@ -27,7 +27,6 @@ const defaultRouteLabels: Record<string, string> = {
   individual: "Identidade",
   caracteristicas: "Características",
   status: "Status",
-  skills: "Perícias",
   inventario: "Inventário",
   anotacoes: "Anotações",
   loja: "Loja",

@@ -7,6 +7,7 @@ import AdvancedStatus from "@/components/pages/status/advanced-status";
 import SkillsList from "@/components/pages/status/skills";
 import AdvantagesSection from "@/components/pages/status/advantages";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeading } from "@/components/ui/page-heading";
 import { CharacterAdvancement } from "./character-advancement";
 
@@ -17,7 +18,10 @@ const PowersSection = dynamic(() => import("@/modules/powers/ui"), {
 
 function PowersSectionFallback() {
   return (
-    <div className="min-h-48 animate-pulse rounded-lg border border-border/40 bg-muted/10" />
+    <div role="status" aria-label="Carregando poderes" className="space-y-3">
+      <Skeleton className="h-5 w-24" />
+      <Skeleton className="h-12 w-full" />
+    </div>
   );
 }
 
@@ -56,14 +60,14 @@ function DeferredPowersSection() {
 
 export default function StatusPageContent() {
   return (
-    <div className="min-w-0 space-y-6 pb-8">
+    <div className="@container min-w-0 space-y-4 pb-8">
       <PageHeading
         id="status-heading"
         title="Status"
         description="Acompanhe os atributos, as defesas e as capacidades do personagem."
       />
       <AttributesGrid />
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+      <div className="grid min-w-0 items-start gap-4 @min-[55rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <Card className="min-w-0 p-3 sm:p-5">
           <SkillsList />
         </Card>
@@ -72,14 +76,12 @@ export default function StatusPageContent() {
           <CharacterAdvancement />
         </div>
       </div>
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
-        <Card className="min-w-0 p-3 sm:p-5">
-          <DeferredPowersSection />
-        </Card>
-        <Card className="min-w-0 p-3 sm:p-5">
-          <AdvantagesSection />
-        </Card>
-      </div>
+      <Card className="min-w-0 p-3 sm:p-5">
+        <DeferredPowersSection />
+      </Card>
+      <Card className="min-w-0 p-3 sm:p-5">
+        <AdvantagesSection />
+      </Card>
     </div>
   );
 }

@@ -102,37 +102,32 @@ export default function Individual() {
         title="Identidade"
         description="Edite o retrato, os dados e a história do personagem."
       />
-      <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
-        <div className="min-w-0">
-          <div className="mx-auto w-full max-w-[320px] lg:sticky lg:top-6">
-            <IdentityCard
-              cardRef={cardRef}
-              fileInputRef={fileInputRef}
-              onImageUpload={triggerImageUpload}
-              onFileSelect={handleImageUpload}
-              onSave={handleSaveImage}
-              isUploading={uploading}
-            />
+      <div className="@container">
+        <div className="grid min-w-0 items-start gap-4 @min-[39rem]:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-4">
+            <div className="mx-auto w-full max-w-[320px]">
+              <IdentityCard
+                cardRef={cardRef}
+                fileInputRef={fileInputRef}
+                onImageUpload={triggerImageUpload}
+                onFileSelect={handleImageUpload}
+                onSave={handleSaveImage}
+                isUploading={uploading}
+              />
+            </div>
+            <PersonalDataLazy />
           </div>
-        </div>
-
-        <div className="min-w-0">
-          <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-            <div className="space-y-4">
+          <div className="grid min-w-0 items-start gap-4 @min-[64rem]:grid-cols-2">
+            <div className="min-w-0 space-y-4">
               <BiometricDataLazy />
-              <PersonalDataLazy />
+              <HistoryLazy />
             </div>
-
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <ConfidentialFileLazy />
+              <ComplicationsLazy />
             </div>
           </div>
         </div>
-      </div>
-
-      <div className="grid min-w-0 gap-4 xl:grid-cols-2 mt-4 items-start">
-        <ComplicationsLazy />
-        <HistoryLazy />
       </div>
     </div>
   );

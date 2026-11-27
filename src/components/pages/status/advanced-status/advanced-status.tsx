@@ -465,7 +465,7 @@ export default function AdvancedStatus() {
         </div>
       </div>
 
-      <div className="bg-background/40 border border-muted/20 overflow-hidden relative">
+      <div className="relative overflow-hidden rounded-lg border bg-background/40">
         <div className="p-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <div
@@ -571,7 +571,7 @@ export default function AdvancedStatus() {
       {budget && !isBudgetUnavailable && (
         <div
           aria-label="Distribuição de pontos de poder"
-          className="grid min-w-0 grid-cols-2 gap-2 text-xs text-muted-foreground @min-[34rem]:grid-cols-5"
+          className="flex min-w-0 flex-wrap gap-2 text-xs text-muted-foreground"
         >
           <BudgetCategory
             label="Atributos"
@@ -740,7 +740,7 @@ export default function AdvancedStatus() {
 
 function BudgetCategory({ label, value }: { label: string; value: number }) {
   return (
-    <div className="min-w-0 rounded-md border bg-background/40 px-2.5 py-2">
+    <div className="min-w-0 grow basis-[calc(33.333%-0.34rem)] rounded-md border bg-background/40 px-2.5 py-2 @min-[24rem]:basis-0">
       <span className="block wrap-anywhere">{label}</span>
       <span className="text-sm font-semibold tabular-nums text-foreground">
         {value}

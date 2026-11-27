@@ -27,9 +27,9 @@ describe("buildBreadcrumb", () => {
     expect(
       buildBreadcrumb("/dashboard/personagem/encontro").at(-1)?.label,
     ).toBe("Encontros");
-    expect(buildBreadcrumb("/dashboard/personagem/skills").at(-1)?.label).toBe(
-      "Perícias",
-    );
+    expect(
+      buildBreadcrumb("/dashboard/personagem/anotacoes").at(-1)?.label,
+    ).toBe("Anotações");
   });
 
   it("preserves the full link when an ancestor is excluded", () => {

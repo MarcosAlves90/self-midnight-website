@@ -33,7 +33,7 @@ A inspeção local em desktop e celular incluiu Início, Login, Cadastro, Privac
 | Jornada | O que revisar nos próximos PRs |
 | --- | --- |
 | Dashboard e navegação | Dar prioridade às tarefas reais, como criar ou abrir uma ficha. Preservar o tema sem usar avisos decorativos como se fossem estados do sistema. Padronizar rótulos e cabeçalhos. |
-| Galeria, criação e fichas | Usar os nomes do produto em vez de códigos e identificadores internos. Padronizar estados vazios e organização de ações. Revisar Individual, Atributos/Status, Inventário, Skills e Anotações com fichas preenchidas. |
+| Galeria, criação e fichas | Usar os nomes do produto em vez de códigos e identificadores internos. Padronizar estados vazios e organização de ações. Revisar Identidade, Status (inclui Perícias), Inventário e Anotações com fichas preenchidas. |
 | Campanhas e Loja | Deixar ação principal, disponibilidade e permissões evidentes. Explicar empréstimo/custódia quando o usuário estiver fazendo a ação, não no topo da lista. Testar listas preenchidas e diálogos. |
 | Entrada, conta e privacidade | Unificar hierarquia, nomes acessíveis e mensagens de espera/erro. Conferir teclado, formulários e comportamento autenticado em ambiente de QA. |
 

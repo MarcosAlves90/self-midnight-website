@@ -21,6 +21,7 @@ function getNoteService(): Promise<NoteService> {
 
 function subscribeToNotes(
   setup: (service: NoteService) => Unsubscribe,
+  onError: (error: unknown) => void,
 ): Unsubscribe {
   let active = true;
   let unsubscribe: Unsubscribe = () => {};
@@ -30,7 +31,7 @@ function subscribeToNotes(
       if (active) unsubscribe = setup(service);
     })
     .catch((error: unknown) => {
-      console.error("Erro ao inicializar serviço de anotações:", error);
+      if (active) onError(error);
     });
 
   return () => {
@@ -99,20 +100,27 @@ export function useNotesActions(
   } = state;
 
   const listenToNotes = useCallback(
-    (callback: (notes: Note[]) => void) => {
+    (callback: (notes: Note[]) => void, onError: (error: unknown) => void) => {
       if (!userId || !characterId) return () => {};
-      return subscribeToNotes((service) =>
-        service.listenToNotes(userId, characterId, callback),
+      return subscribeToNotes(
+        (service) =>
+          service.listenToNotes(userId, characterId, callback, onError),
+        onError,
       );
     },
     [userId, characterId],
   );
 
   const listenToFolders = useCallback(
-    (callback: (folders: NoteFolder[]) => void) => {
+    (
+      callback: (folders: NoteFolder[]) => void,
+      onError: (error: unknown) => void,
+    ) => {
       if (!userId || !characterId) return () => {};
-      return subscribeToNotes((service) =>
-        service.listenToFolders(userId, characterId, callback),
+      return subscribeToNotes(
+        (service) =>
+          service.listenToFolders(userId, characterId, callback, onError),
+        onError,
       );
     },
     [userId, characterId],

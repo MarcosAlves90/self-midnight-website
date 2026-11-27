@@ -51,6 +51,7 @@ export const noteService = {
     userId: string,
     characterId: string,
     callback: (notes: Note[]) => void,
+    onError?: (error: unknown) => void,
   ): Unsubscribe => {
     const notesRef = collection(
       db,
@@ -64,24 +65,29 @@ export const noteService = {
       orderBy("updatedAt", "desc"),
     );
 
-    return onSnapshot(q, (snapshot) => {
-      const notes = snapshot.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          ...data,
-          createdAt: toDateSafe(data.createdAt),
-          updatedAt: toDateSafe(data.updatedAt),
-        } as Note;
-      });
-      callback(notes);
-    });
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const notes = snapshot.docs.map((doc) => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            ...data,
+            createdAt: toDateSafe(data.createdAt),
+            updatedAt: toDateSafe(data.updatedAt),
+          } as Note;
+        });
+        callback(notes);
+      },
+      onError,
+    );
   },
 
   listenToFolders: (
     userId: string,
     characterId: string,
     callback: (folders: NoteFolder[]) => void,
+    onError?: (error: unknown) => void,
   ): Unsubscribe => {
     const foldersRef = collection(
       db,
@@ -95,18 +101,22 @@ export const noteService = {
       orderBy("name", "asc"),
     );
 
-    return onSnapshot(q, (snapshot) => {
-      const folders = snapshot.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          ...data,
-          createdAt: toDateSafe(data.createdAt),
-          updatedAt: toDateSafe(data.updatedAt),
-        } as NoteFolder;
-      });
-      callback(folders);
-    });
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const folders = snapshot.docs.map((doc) => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            ...data,
+            createdAt: toDateSafe(data.createdAt),
+            updatedAt: toDateSafe(data.updatedAt),
+          } as NoteFolder;
+        });
+        callback(folders);
+      },
+      onError,
+    );
   },
 
   createNote: async (
