@@ -26,6 +26,10 @@ import {
   type ComplicationProposalInbox,
 } from "@/modules/encounter-session-state/application/complication-proposals";
 import {
+  manageAfflictionConcentration,
+  pruneAbsentAfflictionConcentration,
+} from "@/modules/encounter-session-state/application/manage-affliction-concentration";
+import {
   advanceDemoralizeAfterDelay,
   executeDemoralize,
   parseDemoralizeInput,
@@ -2947,6 +2951,37 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
 
+    if (event.type === "manage-affliction-concentration") {
+      if (current.status !== "active" || !current.session)
+        throw new Error("Este encontro não possui estado de combate ativo.");
+      const result = await manageAfflictionConcentration({
+        state: current.state,
+        session: current.session,
+        event,
+        userId: this.userId,
+        adminId: current.adminId,
+        isAdministrator: this.isAdministrator,
+        roller: () => Math.floor(Math.random() * 20) + 1,
+        loadTargetCharacter: (participantId) =>
+          this.loadEncounterCharacter(current, participantId),
+      });
+      if (encountersById.get(encounterId) !== current) {
+        throw new Error("A versão do encontro mudou durante a concentração.");
+      }
+      if (result.state === current.state && result.session === current.session)
+        return { encounter: clone(current) };
+      const updated = {
+        ...current,
+        ...result,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
     if (event.type === "disarm-unarmed") {
       if (current.adminId !== this.userId) {
         throw new Error(
@@ -3252,7 +3287,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       event.type === "start-encounter"
         ? startEncounterStateWithInitiative(current.state)
         : undefined;
-    const nextState =
+    const reducedState =
       vehicleDeployment !== null
         ? vehicleDeployment.encounter
         : seizeInitiativeExecution !== null
@@ -3268,6 +3303,10 @@ export class LocalEncounterRepository implements EncounterRepository {
                   encounterEvent!,
                   current.session,
                 ).state);
+    const nextState =
+      event.type === "remove-participant"
+        ? pruneAbsentAfflictionConcentration(reducedState)
+        : reducedState;
     const delayedSession =
       event.type === "delay-turn"
         ? advanceDemoralizeAfterDelay(current.state, nextState, current.session)

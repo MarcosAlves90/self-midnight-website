@@ -1,3 +1,9 @@
+import { randomInt } from "node:crypto";
+import {
+  ConcentrationAfflictionError,
+  manageAfflictionConcentration,
+  pruneAbsentAfflictionConcentration,
+} from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
@@ -162,6 +168,7 @@ export async function POST(
             Math.floor(Math.random() * 20) + 1,
           ] as const)
         : undefined;
+    let concentrationDie: number | undefined;
     const disarmDice: number[] = [];
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
@@ -172,6 +179,96 @@ export async function POST(
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       if (current.status !== "active") {
         throw new EncounterHttpError(409, "O encontro não está ativo");
+      }
+
+      if (event.type === "manage-affliction-concentration") {
+        if (!current.session)
+          throw new EncounterHttpError(
+            409,
+            "Este encontro não possui estado de combate persistido.",
+          );
+        try {
+          const result = await manageAfflictionConcentration({
+            state: current.state,
+            session: current.session,
+            event,
+            userId: user.uid,
+            adminId: current.adminId,
+            isAdministrator: user.isAdministrator,
+            roller: () => (concentrationDie ??= randomInt(1, 21)),
+            loadTargetCharacter: async (participantId) => {
+              const target = Object.hasOwn(
+                current.state.participants,
+                participantId,
+              )
+                ? current.state.participants[participantId]
+                : undefined;
+              if (!target?.characterId) {
+                throw new EncounterHttpError(
+                  409,
+                  "O alvo não possui ficha vinculada.",
+                );
+              }
+              const ownerId = getEncounterParticipantUserId(target);
+              const sheet = await transaction.get(
+                db
+                  .collection("users")
+                  .doc(ownerId)
+                  .collection("characters")
+                  .doc(target.characterId),
+              );
+              if (!sheet.exists) {
+                throw new EncounterHttpError(
+                  409,
+                  "A ficha vinculada ao alvo não foi encontrada.",
+                );
+              }
+              const character = mapFirestoreToCharacter(
+                sheet.id,
+                sheet.data() ?? {},
+              );
+              if (
+                character.id !== target.characterId ||
+                character.userId !== ownerId
+              ) {
+                throw new EncounterHttpError(
+                  409,
+                  "A ficha vinculada ao alvo é inválida.",
+                );
+              }
+              return character;
+            },
+          });
+          const document =
+            result.state === current.state && result.session === current.session
+              ? current
+              : {
+                  ...current,
+                  ...result,
+                  version: current.version + 1,
+                  updatedAt: new Date(),
+                };
+          if (document !== current) {
+            await captureEncounterArchiveOutcome(
+              db,
+              transaction,
+              current,
+              document,
+              user.uid,
+              event.type,
+            );
+            transaction.update(reference, {
+              ...result,
+              version: document.version,
+              updatedAt: document.updatedAt,
+            });
+          }
+          return { document, cloudAreaResolutions: [] };
+        } catch (cause) {
+          if (cause instanceof ConcentrationAfflictionError)
+            throw new EncounterHttpError(cause.status, cause.message);
+          throw cause;
+        }
       }
 
       if (event.type === "disarm-unarmed") {
@@ -763,7 +860,7 @@ export async function POST(
               createEncounterInitiativeRoller(initiativeRollSeed),
             )
           : undefined;
-      const nextState =
+      const reducedState =
         vehicleDeployment !== null
           ? vehicleDeployment.encounter
           : seizeInitiativeExecution !== null
@@ -779,6 +876,10 @@ export async function POST(
                     encounterEvent!,
                     current.session,
                   ).state);
+      const nextState =
+        event.type === "remove-participant"
+          ? pruneAbsentAfflictionConcentration(reducedState)
+          : reducedState;
       const delayedSession =
         event.type === "delay-turn"
           ? advanceDemoralizeAfterDelay(

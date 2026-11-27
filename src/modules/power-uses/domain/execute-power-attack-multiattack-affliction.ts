@@ -435,9 +435,6 @@ export function executePowerMultiattackWithAffliction(
         effectRank,
         conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
         resistanceModifiers: target.resistanceModifiers,
-        ...(target.targetCharacter === undefined
-          ? {}
-          : { targetCharacter: target.targetCharacter }),
       },
       resolution.application,
     );
@@ -603,9 +600,6 @@ export function executePowerMultiattackWithAfflictionOutcome(
         effectRank,
         conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
         resistanceModifiers: target.resistanceModifiers,
-        ...(target.targetCharacter === undefined
-          ? {}
-          : { targetCharacter: target.targetCharacter }),
       },
       resolved.application,
     );

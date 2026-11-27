@@ -60,6 +60,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
+  "manage-affliction-concentration",
   "disarm-unarmed",
   "drop-prone",
   "teleport",
@@ -830,6 +831,30 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         event.participantId,
         "participante para deitar-se",
       ),
+    };
+  }
+
+  if (eventType === "manage-affliction-concentration") {
+    const input = body.event;
+    const keys = [
+      "type",
+      "participantId",
+      "concentrationId",
+      "turnKey",
+      "mode",
+    ];
+    if (
+      Object.keys(input).length !== keys.length ||
+      keys.some((key) => !Object.hasOwn(input, key)) ||
+      (input.mode !== "maintain" && input.mode !== "end")
+    )
+      throw new Error("Comando de concentração inválido.");
+    return {
+      type: eventType,
+      participantId: requiredString(input.participantId, "participante"),
+      concentrationId: requiredString(input.concentrationId, "concentração"),
+      turnKey: requiredString(input.turnKey, "turno"),
+      mode: input.mode,
     };
   }
 

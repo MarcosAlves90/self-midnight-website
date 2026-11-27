@@ -436,9 +436,6 @@ export function executePowerSplitWithAffliction(
         effectRank: attack.rank,
         conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
         resistanceModifiers: target.resistanceModifiers,
-        ...(target.targetCharacter === undefined
-          ? {}
-          : { targetCharacter: target.targetCharacter }),
       },
       resolution.application,
     );
@@ -612,9 +609,6 @@ export function executePowerSplitWithAfflictionOutcome(
         effectRank: attack.rank,
         conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,
         resistanceModifiers: target.resistanceModifiers,
-        ...(target.targetCharacter === undefined
-          ? {}
-          : { targetCharacter: target.targetCharacter }),
       },
       resolved.application,
     );
