@@ -1,3 +1,4 @@
+import type { ElevatedCloudReview } from "../../encounter-session-state/application/elevated-cloud-review";
 import type {
   InterposeAlly,
   InterposeWindow,
@@ -715,4 +716,4 @@ export type EncounterEvent =
       actionType: EncounterGrantableActionType;
       source: "extra-effort";
     }
-  | { type: "advance-turn" };
+  | { type: "advance-turn"; cloudReview?: ElevatedCloudReview };

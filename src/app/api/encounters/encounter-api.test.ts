@@ -1364,3 +1364,17 @@ describe("campaign NPC encounter input", () => {
     ).toThrow(/campanha do NPC inválida/);
   });
 });
+
+describe("elevated Cloud turn review", () => {
+  const row = { scheduleId: "cloud-record", targetZ: -5, solidBarrier: false };
+  const event = { type: "advance-turn", cloudReview: { expectedVersion: 4, rows: [row] } };
+  it("accepts integer Z and explicit barriers without changing legacy advances", () => {
+    expect(parseEncounterEvent({ event })).toEqual(event);
+    expect(parseEncounterEvent({ event: { type: "advance-turn" } })).toEqual({ type: "advance-turn" });
+  });
+  it("rejects duplicates, computed dimensions and fractional heights", () => {
+    for (const rows of [[row, row], [{ ...row, targetZ: 2.5 }], [{ ...row, radiusFeet: 80 }]]) {
+      expect(() => parseEncounterEvent({ event: { ...event, cloudReview: { expectedVersion: 4, rows } } })).toThrow();
+    }
+  });
+});

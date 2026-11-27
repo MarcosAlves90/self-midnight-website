@@ -1,3 +1,4 @@
+import { advanceEncounterTurn } from "../domain/advance-encounter-turn";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -1241,6 +1242,64 @@ describe("character Nullify Area", () => {
         ),
       ).toThrow();
     expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("uses the same 3D Cloud volume for the cast and a later review at current heights", () => {
+    const setup = positionedSetup();
+    const encounter = ["target-a", "target-b"].reduce((state, participantId) =>
+      applyEncounterEvent(state, { type: "set-position", participantId, position: { x: 12, y: 0 } }).state,
+      setup.encounter);
+    const power = areaPower("height-cloud", ["energia"], [{
+      id: "area-height", modifierId: "area", modifier: areaModifier,
+      options: { rank: 1, areaShape: "cloud" },
+    }]);
+    const result = executeCharacterNullifyArea(encounter, setup.session, {
+      actorId: "actor", powerId: power.id, effectId: "nulificar",
+      geometry: { shape: "cloud", origin: { x: 0, y: 0 }, elevation: {
+        mode: "elevated-v1", expectedVersion: 1, actorZ: 0, originZ: 0, groundSurface: true,
+        targets: [
+          { participantId: "target-a", z: 9, solidBarrier: false },
+          { participantId: "target-b", z: -9, solidBarrier: false },
+        ],
+      } },
+      targets: targetInputs(), actorCharacter: character("actor", [power]), targetCharacters: targetCharacters(),
+    }, () => 10);
+    expect(result.summary.geometry).toMatchObject({ shape: "cloud", projection: "elevated-v1" });
+    expect(result.summary.targets[0]?.outcome).not.toBe("not-selected");
+    expect(result.summary.targets[1]?.outcome).toBe("not-selected");
+    expect(result.encounter.cloudAreaSchedule?.pending).toHaveLength(2);
+    expect(result.encounter.cloudAreaSchedule?.pending[0]?.elevation).toEqual({ originZ: 0, groundSurface: true });
+    let current = { encounter: JSON.parse(JSON.stringify(result.encounter)) as typeof result.encounter, session: result.session };
+    for (let i = 0; i < 3; i++) current = advanceEncounterTurn(current.encounter, current.session);
+    expect(current.encounter).toMatchObject({ round: 2, activeParticipantId: "actor" });
+    const seed = current.encounter.cloudAreaSchedule?.pending;
+    if (!seed?.[0] || !seed[1]) throw new Error("missing Cloud schedules");
+    let roll = vi.fn(() => 5);
+    expect(() => advanceEncounterTurn(current.encounter, current.session, { rollCloudArea: roll })).toThrow(/mestre deve confirmar/);
+    expect(roll).not.toHaveBeenCalled();
+    expect(() => advanceEncounterTurn(current.encounter, current.session, {
+      cloudReview: { expectedVersion: 1, rows: [{ scheduleId: seed[1].id, targetZ: 9, solidBarrier: false }] },
+    })).toThrow(/mestre deve confirmar/);
+    const outside = advanceEncounterTurn(current.encounter, current.session, {
+      cloudReview: { expectedVersion: 1, rows: [{ scheduleId: seed[0].id, targetZ: 10, solidBarrier: false }] },
+      rollCloudArea: roll,
+    });
+    expect(outside.cloudAreaResolutions[0]).toMatchObject({ selected: false, elevation: { targetZ: 10, originZ: 0 } });
+    expect(roll).not.toHaveBeenCalled();
+    const blocked = advanceEncounterTurn(outside.encounter, outside.session, {
+      cloudReview: { expectedVersion: 1, rows: [{ scheduleId: seed[1].id, targetZ: 9, solidBarrier: true }] },
+      rollCloudArea: roll,
+    });
+    expect(blocked.cloudAreaResolutions[0]).toMatchObject({ selected: false, elevation: { targetZ: 9, solidBarrier: true } });
+    expect(roll).not.toHaveBeenCalled();
+    roll = vi.fn(() => 5);
+    const inside = advanceEncounterTurn(outside.encounter, outside.session, {
+      cloudReview: { expectedVersion: 1, rows: [{ scheduleId: seed[1].id, targetZ: 9, solidBarrier: false }] },
+      rollCloudArea: roll,
+    });
+    expect(inside.cloudAreaResolutions[0]).toMatchObject({ selected: true, elevation: { targetZ: 9, solidBarrier: false } });
+    expect(roll).toHaveBeenCalled();
+    expect(inside.encounter.cloudAreaSchedule?.pending).toEqual([]);
   });
 
   it("persists one Cloud re-evaluation per activation target", () => {

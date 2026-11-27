@@ -9,6 +9,11 @@ import type { Power } from "../../powers";
 
 export const CLOUD_AREA_SCHEDULE_VERSION = 1 as const;
 
+export interface CloudAreaElevationFrame {
+  originZ: number;
+  groundSurface: boolean;
+}
+
 export interface CloudAreaSchedule {
   id: string;
   activationRound: number;
@@ -19,6 +24,7 @@ export interface CloudAreaSchedule {
   target: PowerNullifyAreaTarget;
   origin: EncounterPosition;
   radiusFeet: number;
+  elevation?: CloudAreaElevationFrame;
   powerCheck: PowerNullifyAreaPowerCheck;
 }
 
@@ -35,6 +41,7 @@ export interface CreateCloudAreaSchedulesInput {
   targets: readonly PowerNullifyAreaTarget[];
   origin: EncounterPosition;
   radiusFeet: number;
+  elevation?: CloudAreaElevationFrame;
   powerCheck: PowerNullifyAreaPowerCheck;
 }
 
@@ -45,6 +52,7 @@ export interface CloudAreaResolutionRecord {
   turnKey: string;
   status: "resolved" | "expired";
   selected: boolean;
+  elevation?: CloudAreaElevationFrame & { targetZ: number; solidBarrier: boolean };
   outcome: PowerNullifyAreaTargetResult["outcome"];
   targetResistance: number | null;
   targetResistanceKind: PowerNullifyTargetResistanceKind | null;
@@ -81,6 +89,11 @@ function assertSafeInteger(
   message: string,
 ): asserts value is number {
   if (!Number.isSafeInteger(value)) throw new Error(message);
+}
+
+function validateElevation(value: unknown): void {
+  if (!isRecord(value) || !Number.isSafeInteger(value.originZ) || typeof value.groundSurface !== "boolean")
+    throw new Error("A Nuvem exige uma origem vertical válida e uma opção de superfície.");
 }
 
 function validatePosition(
@@ -211,6 +224,7 @@ function validateCloudAreaSchedule(
   if (value.radiusFeet <= 0) {
     throw new Error("Cloud schedule radius must be positive");
   }
+  if (value.elevation !== undefined) validateElevation(value.elevation);
   validatePowerCheck(value.powerCheck);
 }
 
@@ -276,6 +290,12 @@ export function validateCloudAreaResolutionRecord(
 ): asserts value is CloudAreaResolutionRecord {
   if (!isRecord(value)) {
     throw new Error("Cloud resolution record must be an object");
+  }
+  if (value.elevation !== undefined) {
+    validateElevation(value.elevation);
+    if (!isRecord(value.elevation) || !Number.isSafeInteger(value.elevation.targetZ) ||
+        typeof value.elevation.solidBarrier !== "boolean")
+      throw new Error("A resolução elevada de Nuvem exige altura atual e cobertura confirmadas.");
   }
   assertNonEmpty(value.id, "Cloud resolution id must not be empty");
   assertNonEmpty(
@@ -354,6 +374,7 @@ export function createCloudAreaSchedules(
   if (input.radiusFeet <= 0) {
     throw new Error("Cloud radius must be positive");
   }
+  if (input.elevation !== undefined) validateElevation(input.elevation);
   validatePowerCheck(input.powerCheck);
   if (!Array.isArray(input.targets) || input.targets.length === 0) {
     throw new Error("Cloud schedule targets must not be empty");
@@ -372,6 +393,10 @@ export function createCloudAreaSchedules(
       input.actorId,
       input.power.id,
       input.effectId,
+      ...(input.elevation === undefined ? [] : [
+        "elevated", input.origin.x, input.origin.y, input.elevation.originZ,
+        input.elevation.groundSurface ? "ground" : "open",
+      ]),
       target.targetId,
     ].join(":");
     return {
@@ -384,6 +409,7 @@ export function createCloudAreaSchedules(
       target,
       origin: { x: input.origin.x, y: input.origin.y },
       radiusFeet: input.radiusFeet,
+      ...(input.elevation === undefined ? {} : { elevation: { ...input.elevation } }),
       powerCheck: {
         d20: input.powerCheck.d20,
         modifiers: [...input.powerCheck.modifiers],

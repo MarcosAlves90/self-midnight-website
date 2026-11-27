@@ -1700,7 +1700,9 @@ function cloneCloudAreaScheduleState(
   validateCloudAreaScheduleState(schedule);
   return {
     version: schedule.version,
-    pending: [...schedule.pending],
+    pending: schedule.pending.map((entry) => entry.elevation === undefined
+      ? entry
+      : { ...entry, elevation: { ...entry.elevation } }),
   };
 }
 
@@ -1736,6 +1738,7 @@ function cloneCloudAreaResolutions(
     ids.add(resolution.id);
     return {
       ...resolution,
+      ...(resolution.elevation === undefined ? {} : { elevation: { ...resolution.elevation } }),
       ...(resolution.counter === null
         ? { counter: null }
         : { counter: { ...resolution.counter } }),

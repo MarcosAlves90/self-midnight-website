@@ -111,3 +111,38 @@ export function isWithinElevatedNullifyRange(
   const z = BigInt(actorZ) - BigInt(originZ);
   return x * x + y * y + z * z <= BigInt(rangeFeet) * BigInt(rangeFeet);
 }
+
+export type ElevatedAreaShape = "burst" | "cloud" | "cylinder";
+
+export function isElevatableAreaShape(value: unknown): value is ElevatedAreaShape {
+  return value === "burst" || value === "cloud" || value === "cylinder";
+}
+export type NullifyAreaElevation = NullifyCylinderElevation & { groundSurface?: boolean };
+
+export function parseNullifyAreaElevation(
+  shape: ElevatedAreaShape,
+  value: unknown,
+): NullifyAreaElevation {
+  if (shape === "cylinder") return parseNullifyCylinderElevation(value);
+  if (!exact(value, ["mode", "expectedVersion", "actorZ", "originZ", "targets", "groundSurface"]) ||
+      typeof value.groundSurface !== "boolean")
+    throw new Error("Informe se a Área esférica começa em uma superfície nivelada.");
+  const { groundSurface, ...base } = value;
+  return { ...parseNullifyCylinderElevation(base), groundSurface };
+}
+
+/** Handbook pp. 190–192: sphere on a level surface becomes its upper hemisphere. */
+export function isWithinElevatedArea(
+  shape: ElevatedAreaShape,
+  origin: EncounterPosition,
+  originZ: number,
+  position: EncounterPosition,
+  targetZ: number,
+  radiusFeet: number,
+  groundSurface = false,
+): boolean {
+  if (shape === "cylinder")
+    return isWithinElevatedCylinder(origin, originZ, position, targetZ, radiusFeet);
+  if (groundSurface && targetZ < originZ) return false;
+  return isWithinElevatedNullifyRange(origin, originZ, position, targetZ, radiusFeet);
+}
