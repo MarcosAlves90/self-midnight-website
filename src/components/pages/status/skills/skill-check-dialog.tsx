@@ -31,6 +31,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { defaultTraversalOptions } from "@/modules/skill-resolution/domain/athletics-context";
+import { AthleticTraversalFields } from "./athletic-traversal-fields";
+import { defaultPerceptionOptions } from "@/modules/skill-resolution/domain/perception-context";
+import { PerceptionFields } from "./perception-fields";
 import { defaultBalanceOptions } from "@/modules/skill-resolution/domain/balance-context";
 import { BalanceFields } from "./balance-fields";
 import { defaultSceneSearchOptions } from "@/modules/skill-resolution/domain/search-scene";
@@ -217,6 +221,8 @@ export function SkillCheckDialog({
   const [selfTreatment, setSelfTreatment] = useState(false);
   const [sceneSearch, setSceneSearch] = useState(defaultSceneSearchOptions);
   const [balance, setBalance] = useState(defaultBalanceOptions);
+  const [perception, setPerception] = useState(defaultPerceptionOptions);
+  const [traversal, setTraversal] = useState(defaultTraversalOptions);
   const [evidenceAnalysis, setEvidenceAnalysis] = useState(
     defaultEvidenceAnalysisOptions,
   );
@@ -258,6 +264,8 @@ export function SkillCheckDialog({
       evidenceAnalysis,
       sceneSearch,
       balance,
+      perception,
+      traversal,
     });
   function clearResult() {
     setError(null);
@@ -579,6 +587,8 @@ export function SkillCheckDialog({
                   setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
                   setSceneSearch(defaultSceneSearchOptions);
                   setBalance(defaultBalanceOptions);
+                  setPerception(defaultPerceptionOptions);
+                  setTraversal(defaultTraversalOptions);
                   clearResult();
                 }}
               >
@@ -603,6 +613,17 @@ export function SkillCheckDialog({
                     clearResult();
                   }}
                 />
+              )}
+              {(selectedContext?.id === "climb-surface" || selectedContext?.id === "swim-water" || selectedContext?.id === "ordinary-jump") && (
+                <AthleticTraversalFields
+                  key={selectedContext.id}
+                  mode={selectedContext.id === "climb-surface" ? "climb" : selectedContext.id === "swim-water" ? "swim" : "jump"}
+                  value={traversal} onChange={(value) => { setTraversal(value); clearResult(); }} />
+              )}
+              {(selectedContext?.id === "hear-stimulus" || selectedContext?.id === "see-stimulus") && (
+                <PerceptionFields key={selectedContext.id}
+                  context={selectedContext.id === "hear-stimulus" ? "hearing" : "sight"}
+                  value={perception} onChange={(value) => { setPerception(value); clearResult(); }} />
               )}
               {selectedContext?.id === "balance-surface" && (
                 <BalanceFields value={balance} onChange={(value) => { setBalance(value); clearResult(); }} />

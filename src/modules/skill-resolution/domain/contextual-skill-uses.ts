@@ -1,4 +1,13 @@
 import {
+  buildTraversalDifficulty,
+  type TraversalOptions,
+} from "./athletics-context";
+import {
+  buildPerceptionDifficulty,
+  describePerceptionResult,
+  type PerceptionOptions,
+} from "./perception-context";
+import {
   buildBalanceDifficulty,
   describeBalanceResult,
   type BalanceOptions,
@@ -20,6 +29,69 @@ export const contextualSkillUses = [
     page: 115,
     guidance:
       "Escolha a largura e as condições da superfície. O teste não move a ficha nem aplica condições por conta própria.",
+  },
+  {
+    id: "tumble-fall",
+    skillId: "ACRO",
+    label: "Amortecer uma queda",
+    dc: 5,
+    page: 116,
+    guidance:
+      "Cada grau de sucesso reduz em 1 a graduação do Dano de queda. Não altera a sessão automaticamente.",
+  },
+  {
+    id: "run-faster",
+    skillId: "ATLETISMO",
+    label: "Correr mais rápido",
+    dc: 15,
+    page: 117,
+    guidance:
+      "Ação livre. Se conseguir, aumente a velocidade terrestre em uma graduação por uma rodada.",
+  },
+  {
+    id: "climb-surface",
+    skillId: "ATLETISMO",
+    label: "Escalar uma superfície",
+    dc: 10,
+    page: 116,
+    guidance:
+      "Uma parede vertical totalmente lisa exige o efeito Andar em Paredes. O mestre confirma a superfície, as ferramentas e as consequências.",
+  },
+  {
+    id: "swim-water",
+    skillId: "ATLETISMO",
+    label: "Nadar ou socorrer na água",
+    dc: 10,
+    page: 117,
+    guidance:
+      "Ação de movimento. O mestre decide as consequências de afundar e as condições da água.",
+  },
+  {
+    id: "ordinary-jump",
+    skillId: "ATLETISMO",
+    label: "Saltar sem poder",
+    dc: 10,
+    page: 117,
+    guidance:
+      "A distância máxima em pés é o resultado do teste, dividido conforme o tipo de salto. O efeito Salto continua em seu fluxo próprio.",
+  },
+  {
+    id: "hear-stimulus",
+    skillId: "PERCEPCAO",
+    label: "Ouvir um estímulo",
+    dc: 10,
+    page: 124,
+    guidance:
+      "Para alguém tentando ficar em silêncio, use oposição por Furtividade. O mestre pode rolar em segredo.",
+  },
+  {
+    id: "see-stimulus",
+    skillId: "PERCEPCAO",
+    label: "Ver um estímulo",
+    dc: 5,
+    page: 124,
+    guidance:
+      "Se alguém se esconde, está disfarçado ou ocultou o objeto, use a oposição apropriada. O mestre pode rolar em segredo.",
   },
   {
     id: "evaluate-mood",
@@ -122,6 +194,8 @@ export function buildContextualSkillTarget(
     evidenceAnalysis?: EvidenceAnalysisOptions;
     sceneSearch?: SceneSearchOptions;
     balance?: BalanceOptions;
+    perception?: PerceptionOptions;
+    traversal?: TraversalOptions;
   } = {},
 ): { target: CheckTarget; modifiers: CheckModifier[] } {
   const use = findContextualSkillUse(skillId, useId);
@@ -151,6 +225,34 @@ export function buildContextualSkillTarget(
       },
       modifiers: [],
     };
+  if (use.id === "hear-stimulus" || use.id === "see-stimulus") {
+    const result = buildPerceptionDifficulty(
+      use.id === "hear-stimulus" ? "hearing" : "sight",
+      options.perception,
+    );
+    return {
+      target: { label: use.label, value: result.dc, kind: "cd" },
+      modifiers: result.modifiers,
+    };
+  }
+  if (
+    use.id === "climb-surface" ||
+    use.id === "swim-water" ||
+    use.id === "ordinary-jump"
+  ) {
+    const result = buildTraversalDifficulty(
+      use.id === "climb-surface"
+        ? "climb"
+        : use.id === "swim-water"
+          ? "swim"
+          : "jump",
+      options.traversal,
+    );
+    return {
+      target: { label: use.label, value: result.dc, kind: "cd" },
+      modifiers: result.modifiers,
+    };
+  }
   const modifiers: CheckModifier[] = [];
   if (use.id === "diagnose" || use.id === "long-term-care") {
     if (options.withoutSupplies)
@@ -166,6 +268,32 @@ export function describeContextualSkillResult(
   outcome: "success" | "failure",
   degree: number,
 ): string | undefined {
+  if (useId === "hear-stimulus" || useId === "see-stimulus")
+    return describePerceptionResult(outcome, degree);
+  if (useId === "tumble-fall")
+    return outcome === "success"
+      ? `Reduza o Dano de queda em ${degree} graduação(ões). Se chegar a zero, você não sofre Dano e termina de pé; caso contrário, termina Caído.`
+      : "O teste não reduz o Dano de queda; termine Caído.";
+  if (useId === "ordinary-jump")
+    return outcome === "success"
+      ? "Você pode alcançar a distância informada. O mestre aplica a posição."
+      : "O resultado não cobre toda a distância informada.";
+  if (useId === "climb-surface")
+    return outcome === "success"
+      ? "Você progride na escalada à velocidade escolhida."
+      : degree <= -2
+        ? "Você cai, salvo proteção apropriada; o mestre adjudica a consequência."
+        : "Você não ganha altura nesta ação de movimento.";
+  if (useId === "swim-water")
+    return outcome === "success"
+      ? "Você pode avançar na água à velocidade escolhida."
+      : degree <= -2
+        ? "Você afunda; o mestre aplica as regras de fôlego ou afogamento se necessário."
+        : "Você não avança na água nesta ação de movimento.";
+  if (useId === "run-faster")
+    return outcome === "success"
+      ? "Aumente a velocidade terrestre em uma graduação por uma rodada, independentemente dos graus adicionais."
+      : "O teste não aumenta a velocidade.";
   if (useId === "balance-surface")
     return describeBalanceResult(outcome, degree);
   if (useId === "analyze-evidence") {
