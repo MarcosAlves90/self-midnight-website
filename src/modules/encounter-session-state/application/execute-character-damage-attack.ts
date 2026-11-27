@@ -15,7 +15,7 @@ import {
   SESSION_EQUIPMENT_PRESETS,
 } from "../../character-assets/domain/session-equipment";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
-import { prepareGroundCharge } from "./prepare-ground-charge";
+import { prepareGroundCharge, type ChargeMovementMode } from "./prepare-ground-charge";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import type {
   EncounterChargeResolution,
@@ -83,6 +83,7 @@ export interface ExecuteCharacterDamageAttackRequest {
   powerAttackPenalty?: number;
   extraEffortBonus?: true;
   chargeDestination?: EncounterPosition;
+  chargeMode?: ChargeMovementMode;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
 }
@@ -379,6 +380,10 @@ export function executeCharacterDamageAttack(
   if (request.extraEffortBonus && request.chargeDestination !== undefined) {
     throw new Error("O Bônus de Esforço Extra não está disponível na Investida.");
   }
+  if (request.chargeMode !== undefined && (
+      request.chargeDestination === undefined ||
+      (request.chargeMode !== "ground" && request.chargeMode !== "flight")
+    )) throw new Error("Modo de Investida inválido ou sem destino.");
   if (request.chargeDestination !== undefined && !isClose) {
     throw new Error(
       "A Investida exige um ataque direto de Dano corpo a corpo.",
@@ -393,6 +398,8 @@ export function executeCharacterDamageAttack(
           actorId,
           targetId,
           request.chargeDestination,
+          request.actorCharacter,
+          request.chargeMode,
         );
   const positionedEncounter = charge?.encounter ?? encounter;
   const eligibleIds = interpose
@@ -572,6 +579,7 @@ export function executeCharacterDamageAttack(
         actorId,
         targetId,
         from: charge.from,
+        ...(charge.mode === "flight" ? { movementMode: charge.mode } : {}),
         to: charge.to,
         round: engine.encounter.round,
         outcome: engine.attack.execution.resolution.outcome,

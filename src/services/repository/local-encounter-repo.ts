@@ -1,3 +1,4 @@
+import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import { executeReadyCommand, parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
 import { getGrabCommandTargetId, parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
@@ -910,6 +911,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       ...(activePowerAttackPenalty === undefined
         ? {}
         : { activePowerAttackPenalty }),
+      chargeModes: listChargeMovementModes(actorCharacter).map(({ mode, label }) => ({ mode, label })),
       attacks: listCharacterDamageAttackOptions(actorCharacter, {
         session,
         actorId,
@@ -1528,6 +1530,9 @@ export class LocalEncounterRepository implements EncounterRepository {
           : { extraEffortBonus: true as const }),
         ...("chargeDestination" in input && input.chargeDestination !== undefined
           ? { chargeDestination: input.chargeDestination }
+          : {}),
+        ...("chargeMode" in input && input.chargeMode !== undefined
+          ? { chargeMode: input.chargeMode }
           : {}),
       },
       undefined,
@@ -3096,7 +3101,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       return { encounter: clone(updated) };
     }
 
-    if (event.type === "disarm-unarmed") {
+    if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
       if (current.adminId !== this.userId) {
         throw new Error(
           "Somente o mestre deste encontro pode adjudicar o desarme.",

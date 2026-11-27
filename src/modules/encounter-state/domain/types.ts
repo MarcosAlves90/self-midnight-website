@@ -386,12 +386,16 @@ export interface EncounterDisarmOutcome {
   round: number;
   attackTotal: number;
   attackDifficulty: number;
+  wasCounter?: true;
+  weaponLabel?: string;
+  attackRange?: "close" | "ranged";
   opposedDamage?: number;
   opposedStrength?: number;
   outcome: "miss" | "retained" | "dropped" | "caught";
 }
 
 export interface EncounterChargeResolution {
+  movementMode?: "flight";
   actorId: string;
   targetId: string;
   from: EncounterPosition;
@@ -408,6 +412,14 @@ export interface EncounterState {
   lastCharge?: EncounterChargeResolution;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastDisarm?: EncounterDisarmOutcome;
+  pendingDisarmCounter?: {
+    attackerId: string;
+    defenderId: string;
+    weaponAssetId: string;
+    weaponObjectId: string;
+    round: number;
+    allowedVersion: number;
+  };
   lastReady?: {
     actorId: string;
     duringParticipantId: string;

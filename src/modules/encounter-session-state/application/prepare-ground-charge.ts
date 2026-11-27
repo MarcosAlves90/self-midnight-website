@@ -1,3 +1,6 @@
+import type { CharacterDocument } from "@/lib/types/character";
+import { getPowerEffectProfile } from "@/modules/powers";
+import { getVehicleMovementDistanceFeet as getMovementDistanceFeet } from "@/modules/encounter-state/domain/vehicle-movement";
 import {
   applyEncounterEvent,
   isLineOfEffectBlocked,
@@ -5,21 +8,85 @@ import {
   type EncounterPosition,
   type EncounterState,
 } from "@/modules/encounter-state";
-import { projectEncounterGrabMovement, findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import {
+  projectEncounterGrabMovement,
+  findEncounterGrabHold,
+} from "@/modules/encounter-state/domain/grab-maneuver";
 import {
   isParalyzedCondition,
   isProneCondition,
   type SessionState,
 } from "@/modules/session-state";
 
-// Handbook p. 246; normal ground speed is rank 0 (30 ft) and Hindered
-// halves it. No power/vehicle movement mode or posture is inferred.
+export type ChargeMovementMode = "ground" | "flight";
+
+export function listChargeMovementModes(
+  character: Pick<CharacterDocument, "powers" | "assets">,
+) {
+  const options: { mode: ChargeMovementMode; rank: number; label: string }[] = [
+    { mode: "ground", rank: 0, label: "A pé" },
+  ];
+  for (const power of character.powers) {
+    const effectId = power.effects[0]?.id;
+    const mode =
+      effectId === "voo"
+        ? "flight"
+        : effectId === "velocidade"
+          ? "ground"
+          : undefined;
+    if (
+      !mode ||
+      !effectId ||
+      power.effects.length !== 1 ||
+      power.modifiers.length !== 0 ||
+      power.alternatives?.length ||
+      power.primaryArrangementName !== undefined ||
+      character.assets?.some((asset) =>
+        asset.linkedPowerIds?.includes(power.id),
+      )
+    )
+      continue;
+    const effectOptions = power.effectOptions;
+    if (
+      effectOptions &&
+      (Object.keys(effectOptions).some((key) => key !== effectId) ||
+        Object.keys(effectOptions[effectId] ?? {}).some(
+          (key) => key !== "rank",
+        ))
+    )
+      continue;
+    try {
+      const effect = getPowerEffectProfile(power, effectId);
+      if (
+        effect.action !== "livre" ||
+        effect.range !== "pessoal" ||
+        effect.duration !== "sustentado" ||
+        !Number.isSafeInteger(effect.rank) ||
+        effect.rank < 1
+      )
+        continue;
+      getMovementDistanceFeet(effect.rank);
+      const existing = options.findIndex((row) => row.mode === mode);
+      if (existing < 0) options.push({ mode, rank: effect.rank, label: "Voo" });
+      else if (effect.rank > options[existing].rank)
+        options[existing].rank = effect.rank;
+    } catch {
+      // Unsupported movement powers cannot establish a legal charge path.
+    }
+  }
+  return options;
+}
+
+// Handbook p. 246. Ground and simple flight are represented as planar
+// trajectories; other media need map facts this encounter does not track.
 export function prepareGroundCharge(
   encounter: EncounterState,
   session: SessionState,
   actorId: string,
   targetId: string,
   destination: EncounterPosition,
+  character?: Pick<CharacterDocument, "powers" | "assets">,
+  mode: ChargeMovementMode = "ground",
 ) {
   const actor = encounter.participants[actorId];
   const target = encounter.participants[targetId];
@@ -38,7 +105,7 @@ export function prepareGroundCharge(
     actor.ridingVehicleParticipantId ||
     (actor.vehicleAssetId && actor.vehicleControlMode !== "remote")
   ) {
-    throw new Error("O modo disponível de Investida é a pé, sem veículo.");
+    throw new Error("A Investida pessoal exige estar fora de um veículo.");
   }
   const movement = projectEncounterGrabMovement(encounter, session, actorId);
   if (findEncounterGrabHold(encounter, actorId))
@@ -65,9 +132,20 @@ export function prepareGroundCharge(
       "O destino da Investida deve avançar em linha reta em direção ao alvo.",
     );
   }
-  const maxFeet = BigInt(movement === "hindered" ? 15 : 30);
+  const modes = character
+    ? listChargeMovementModes(character)
+    : [{ mode: "ground", rank: 0 }];
+  const selected = modes.find((option) => option.mode === mode);
+  if (!selected)
+    throw new Error("A ficha não autoriza este modo de Investida.");
+  const maxFeet = BigInt(
+    Math.floor(
+      getMovementDistanceFeet(selected.rank) /
+        (movement === "hindered" ? 2 : 1),
+    ),
+  );
   if (dx * dx + dy * dy > maxFeet * maxFeet) {
-    throw new Error(`A Investida a pé ultrapassa o limite de ${maxFeet} pés.`);
+    throw new Error(`A Investida ultrapassa o limite de ${maxFeet} pés.`);
   }
   if (
     isLineOfEffectBlocked(from, destination, encounter.lineOfEffectBlockers) ||
@@ -92,6 +170,7 @@ export function prepareGroundCharge(
       },
       session,
     ).state,
+    mode,
     from: { ...from },
     to: { ...destination },
   };

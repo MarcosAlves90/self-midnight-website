@@ -290,7 +290,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "disarm-unarmed") {
+      if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
         if (user.uid !== current.adminId) {
           throw new EncounterHttpError(
             403,

@@ -21,7 +21,7 @@ Inventário do #155 para a história #154. Fonte: _Mutants & Masterminds Deluxe 
 - O inventário não declara a história #154 concluída. Cada nova ação ainda precisa da validação no servidor, persistência, recarga, replay e apresentação que estão em #156 e #157.
 
 
-### Manobras no painel Ações do turno
+### Cobertura entregue após o inventário
 
 As ações de Mirar, Fintar, Agarrar/Escapar e Preparar usam a versão atual do encontro. O jogador do personagem ativo ou o mestre do próprio encontro envia o comando. As jogadas de uma reexecução da mesma transação não mudam. A versão impede aplicar dois comandos concorrentes à mesma ação.
 
@@ -30,4 +30,8 @@ As ações de Mirar, Fintar, Agarrar/Escapar e Preparar usam a versão atual do 
 - **Agarrar/Escapar (pp. 136–137, 247–248):** após acertar em corpo a corpo, o oponente resiste com a melhor entre Força e Esquiva. A primeira falha restringe e a segunda amarra; o vínculo pertence ao autor. Manter e soltar são livres. No próximo turno, a manutenção permite Dano de Força como ação padrão sem outro teste de ataque. O alvo pode Escapar com Atletismo/Acrobacia e recuar pelo mapa se conseguir. Arrastar testa a Força de quem está preso e move ambos só se falhar. Agarrar Aprimorado retira Vulnerável do autor, não Impedido; Imobilização Aprimorada dá −5 no teste de Escapar; Agarrar Rápido aproveita o acerto desarmado, com o Dano normal.
 - **Preparar (p. 248):** gasta uma ação padrão para declarar uma reação a um gatilho antes do próximo turno. O mestre do encontro confirma que o gatilho ocorreu. Movimento a pé com destino no mapa é validado quando declarado e quando executado. Para outras ações narrativas, o mestre resolve a ação na mesa e registra o resultado; o texto não dispara um ataque, teste ou condição arbitrários. A iniciativa muda para imediatamente antes do participante que acionou o gatilho; não abre um turno extra.
 
-A cobertura de Investida, Desarmar e Quebrar reaproveita os fluxos citados no inventário acima. Isso não torna todo efeito de poder ou modalidade de equipamento automaticamente elegível.
+- **Investida (p. 246):** reusa o ataque de Dano direto corpo a corpo. A ficha define o alcance do movimento a pé (base 30 pés ou a Velocidade da ficha) e autoriza Voo simples, se houver. O mapa valida trajeto reto, obstáculos e alcance final; mesmo errando, o deslocamento permanece. A ação é padrão com −2 no ataque, sem consumir também o movimento. Meios não representados neste mapa, como trajetos aquáticos, subterrâneos ou com mudança de altitude, não são inferidos.
+- **Desarmar e contradesarmar (pp. 136 e 247):** em Mapas e sessão → Regras e ajustes da sessão, o mestre confirma o objeto empunhado e escolhe o ataque desarmado ou uma arma pronta da sessão. A penalidade da manobra é −2 no corpo a corpo e −5 à distância; Desarme Aprimorado remove essa penalidade, não a de distância, e impede o contradesarme. No acerto, Dano se opõe à Força sem aplicar ferimento. Se o atacante com arma corpo a corpo perder essa oposição, o defensor pode usar uma reação imediata, com outra oposição. Para identificar o item que pode cair, vincule a arma a um objeto empunhado no mapa com o mesmo nome. A janela é válida só na próxima versão e não abre outra reação.
+- **Quebrar:** mantém o fluxo de Dano a objeto empunhado ou vestido já existente. A defesa vem do portador; o Dano recai no objeto. Não se cria uma segunda maneira de atacar o mesmo objeto.
+
+Os fluxos novos não reimplementam Ataque, Aid, Ataque em Equipe, salvamentos ou Stand. O uso de efeitos com Área ou Percepção não ganha um teste de ataque por causa dessas manobras.

@@ -1,3 +1,4 @@
+import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -808,6 +809,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     "powerAttackPenalty",
     "extraEffortBonusVersion",
     "chargeDestination",
+    "chargeMode",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
@@ -828,11 +830,15 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
   ) {
     throw new Error("A penalidade de Ataque Poderoso é inválida");
   }
+  const chargeMode = input.chargeMode;
+  if (chargeMode !== undefined && ((chargeMode !== "ground" && chargeMode !== "flight") || input.chargeDestination === undefined))
+    throw new Error("Modo de Investida inválido ou sem destino.");
   return {
     powerId,
     effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
     ...parseExtraEffortBonusVersion(input.extraEffortBonusVersion),
+    ...(chargeMode === undefined ? {} : { chargeMode }),
     ...(input.chargeDestination === undefined
       ? {}
       : {
@@ -1173,6 +1179,7 @@ export async function GET(
 
     const options: EncounterDamageAttackOptions = {
       actorId,
+      chargeModes: listChargeMovementModes(character).map(({ mode, label }) => ({ mode, label })),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
         ? 5
         : 2,
@@ -1891,6 +1898,7 @@ export async function POST(
               input.chargeDestination !== undefined
                 ? {
                     chargeDestination: input.chargeDestination,
+                    ...(input.chargeMode === undefined ? {} : { chargeMode: input.chargeMode }),
                   }
                 : {}),
             },

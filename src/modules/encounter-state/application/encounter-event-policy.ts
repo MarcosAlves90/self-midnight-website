@@ -99,6 +99,22 @@ export type EncounterEventCommand =
       catchOnSuccess: boolean;
     }
   | {
+      type: "disarm-weapon";
+      participantId: string;
+      objectId: string;
+      weaponAssetId: string;
+      weaponObjectId?: string;
+      expectedVersion: number;
+      heldConfirmed: true;
+    }
+  | {
+      type: "counter-disarm";
+      participantId: string;
+      objectId: string;
+      expectedVersion: number;
+      heldConfirmed: true;
+    }
+  | {
       type: "teleport";
       participantId: string;
       position: { x: number; y: number };
@@ -252,7 +268,7 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "disarm-unarmed") {
+  if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
     if (actorId !== adminId)
       throw new Error(
         "Somente o mestre deste encontro pode adjudicar o desarme.",

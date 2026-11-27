@@ -69,6 +69,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "stand-up",
   "manage-affliction-concentration",
   "disarm-unarmed",
+  "disarm-weapon",
+  "counter-disarm",
   "drop-prone",
   "extra-effort-affliction-resistance",
   "teleport",
@@ -945,6 +947,35 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante que mira",
       ),
       expectedVersion: event.expectedVersion,
+    };
+  }
+
+  if (eventType === "counter-disarm") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "objectId", "expectedVersion", "heldConfirmed"], "Campos de contradesarme inválidos.");
+    if (typeof event.expectedVersion !== "number" || !Number.isSafeInteger(event.expectedVersion) || event.expectedVersion < 1 || event.heldConfirmed !== true)
+      throw new Error("Confirme a arma e a versão do contradesarme.");
+    return {
+      type: eventType, participantId: requiredString(event.participantId, "Defensor"),
+      objectId: requiredString(event.objectId, "Arma empunhada"),
+      expectedVersion: event.expectedVersion, heldConfirmed: true,
+    };
+  }
+
+  if (eventType === "disarm-weapon") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "objectId", "weaponAssetId", "expectedVersion", "heldConfirmed", ...(Object.hasOwn(event, "weaponObjectId") ? ["weaponObjectId"] : [])],
+      "evento de desarme armado contém campos inválidos");
+    if (typeof event.expectedVersion !== "number" || !Number.isSafeInteger(event.expectedVersion) || event.expectedVersion < 1 || event.heldConfirmed !== true)
+      throw new Error("Confirme que o objeto está empunhado e informe a versão.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "participante de desarme"),
+      objectId: requiredString(event.objectId, "objeto a desarmar"),
+      weaponAssetId: requiredString(event.weaponAssetId, "arma do desarme"),
+      ...(Object.hasOwn(event, "weaponObjectId") ? {weaponObjectId: requiredString(event.weaponObjectId, "arma no mapa")} : {}),
+      expectedVersion: event.expectedVersion,
+      heldConfirmed: true,
     };
   }
 
