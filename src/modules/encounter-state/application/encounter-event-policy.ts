@@ -76,6 +76,14 @@ export type EncounterEventCommand =
       participantId: string;
       scheduleId: string;
       expectedVersion: number;
+    }
+  | {
+      type: "disarm-unarmed";
+      participantId: string;
+      objectId: string;
+      expectedVersion: number;
+      heldConfirmed: true;
+      catchOnSuccess: boolean;
     };
 
 export function isEncounterSessionEvent(
@@ -170,6 +178,14 @@ export function assertEncounterEventAuthorized({
   }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "disarm-unarmed") {
+    if (actorId !== adminId)
+      throw new Error(
+        "Somente o mestre deste encontro pode adjudicar o desarme.",
+      );
+    return;
   }
 
   if (event.type === "manage-protection") {

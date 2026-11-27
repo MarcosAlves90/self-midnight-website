@@ -27,4 +27,9 @@ export type CharacterAssetAvailability =
       reason: "device" | "equipment-on-hand";
       asset: CharacterAsset;
     }
-  | { status: "not-on-hand"; asset: CharacterAsset };
+  | { status: "not-on-hand"; asset: CharacterAsset }
+  | {
+      status: "device-unavailable";
+      condition: "damaged" | "lost" | "destroyed";
+      asset: CharacterAsset;
+    };

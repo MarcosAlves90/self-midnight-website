@@ -4,10 +4,13 @@ import { CampaignShopAdmin } from "./campaign-shop-admin";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { isLocalMode } from "@/lib/runtime-mode";
 import { NarrativeReviewPanel } from "./narrative-review-panel";
 import { CampaignHeadquartersPanel } from "./campaign-headquarters-panel";
 import type { CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
+import { LazyEncounterRepository } from "@/services/repository/lazy-encounter-repo";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
 import type { Campaign, CampaignInvitation } from "@/modules/campaigns";
 import type {
@@ -16,6 +19,7 @@ import type {
   CampaignPowerPointGrantCommand,
   CampaignVehicleCommand,
 } from "@/services/repository/campaign-repo";
+import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import type { CampaignVehicleRecord } from "@/modules/vehicle-sharing";
 import type { CharacterAsset } from "@/modules/character-assets";
 
@@ -107,6 +111,7 @@ interface VehiclePanelProps {
   assets: readonly CharacterAsset[];
   currentUserId: string;
   isAdministrator: boolean;
+  canDeployRemote: boolean;
   pending: boolean;
   onCommand: (command: CampaignVehicleCommand) => Promise<void>;
 }
@@ -117,12 +122,52 @@ function CampaignVehiclePanel({
   assets,
   currentUserId,
   isAdministrator,
+  canDeployRemote,
   pending,
   onCommand,
 }: VehiclePanelProps) {
   const baseAsset = assets.find((asset) => asset.id === record.assetId);
   const members = selectableMemberCharacters(campaign);
   const [custodian, setCustodian] = useState("");
+  const [deployRemote, setDeployRemote] = useState(false);
+  const [remoteEncounters, setRemoteEncounters] = useState<EncounterDocument[]>(
+    [],
+  );
+  const [encounterError, setEncounterError] = useState("");
+  const [remoteEncounterId, setRemoteEncounterId] = useState("");
+  useEffect(() => {
+    if (!deployRemote || !canDeployRemote) return;
+    const repository = new LazyEncounterRepository(currentUserId, true);
+    return repository.onAvailableEncounters(
+      (encounters) => {
+        setEncounterError("");
+        setRemoteEncounters(
+          encounters.filter(
+            (encounter) =>
+              encounter.adminId === currentUserId &&
+              encounter.status === "active" &&
+              !encounter.state.started &&
+              encounter.session !== undefined,
+          ),
+        );
+      },
+      () => setEncounterError("Não foi possível carregar os encontros."),
+    );
+  }, [canDeployRemote, currentUserId, deployRemote]);
+  const [remoteX, setRemoteX] = useState("0");
+  const [remoteY, setRemoteY] = useState("0");
+  const remoteVehicles = assets.filter(
+    (asset) =>
+      asset.kind === "equipment" &&
+      asset.profile?.kind === "vehicle" &&
+      hasRemoteControlVehicleFeature(asset.profile),
+  );
+  const [remoteVehicleId, setRemoteVehicleId] = useState(
+    record.remoteControl?.vehicleAssetId ?? remoteVehicles[0]?.id ?? "",
+  );
+  const [remoteSessionId, setRemoteSessionId] = useState(
+    record.remoteControl?.sessionId ?? "",
+  );
   const [recipient, setRecipient] = useState("");
   const [shares, setShares] = useState(() =>
     initialVehicleCostShares(campaign, record),
@@ -187,6 +232,178 @@ function CampaignVehiclePanel({
           {record.version}
         </p>
       </header>
+
+      {(remoteVehicles.length > 0 || record.remoteControl) && (
+        <section className="space-y-2 rounded border border-border p-3">
+          <h4 className="font-medium">Controle remoto</h4>
+          {record.remoteControl && (
+            <p className="text-sm text-muted-foreground">
+              Sessão: {record.remoteControl.sessionId} · Veículo:{" "}
+              {vehicleLabel(
+                assets.find(
+                  ({ id }) => id === record.remoteControl?.vehicleAssetId,
+                ),
+              )}{" "}
+              · Operador:{" "}
+              {memberName(campaign, record.remoteControl.operatorUserId)} /{" "}
+              {record.remoteControl.operatorCharacterId}
+            </p>
+          )}
+          {isAdministrator && (
+            <>
+              <form
+                className="space-y-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void onCommand({
+                    type: "set-remote-control",
+                    assetId: record.assetId,
+                    expectedVersion: record.version,
+                    selection: {
+                      vehicleAssetId: remoteVehicleId,
+                      sessionId: deployRemote
+                        ? remoteEncounterId
+                        : remoteSessionId,
+                      ...(deployRemote
+                        ? {
+                            initialPosition: {
+                              x: Number(remoteX),
+                              y: Number(remoteY),
+                            },
+                          }
+                        : {}),
+                    },
+                  });
+                }}
+              >
+                <p className="text-sm text-muted-foreground">
+                  A ficha proprietária é a operadora. Não precisa estar
+                  posicionada num encontro.
+                </p>
+                <label className="block text-sm">
+                  Veículo com Remote Control
+                  <select
+                    className="block rounded border border-border bg-background p-2"
+                    value={remoteVehicleId}
+                    onChange={(event) => setRemoteVehicleId(event.target.value)}
+                  >
+                    {remoteVehicles.map((vehicle) => (
+                      <option key={vehicle.id} value={vehicle.id}>
+                        {vehicle.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {deployRemote ? (
+                  <label className="block text-sm">
+                    Encontro ainda não iniciado
+                    <select
+                      className="block rounded border border-border bg-background p-2"
+                      value={remoteEncounterId}
+                      onChange={(event) =>
+                        setRemoteEncounterId(event.target.value)
+                      }
+                      required
+                    >
+                      <option value="">
+                        {encounterError || "Selecione um encontro"}
+                      </option>
+                      {remoteEncounters.map((encounter) => (
+                        <option key={encounter.id} value={encounter.id}>
+                          {encounter.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <label className="block text-sm">
+                    Identificador da sessão de jogo
+                    <input
+                      className="block rounded border border-border bg-background p-2"
+                      value={remoteSessionId}
+                      onChange={(event) =>
+                        setRemoteSessionId(event.target.value)
+                      }
+                      maxLength={120}
+                      required
+                    />
+                  </label>
+                )}
+                {canDeployRemote && (
+                  <label className="block text-sm">
+                    <input
+                      type="checkbox"
+                      checked={deployRemote}
+                      onChange={(event) =>
+                        setDeployRemote(event.target.checked)
+                      }
+                    />{" "}
+                    Posicionar veículo no encontro, sem implantar o operador
+                  </label>
+                )}
+                {deployRemote && (
+                  <div className="flex gap-2">
+                    <label className="text-sm">
+                      X inicial (pés)
+                      <input
+                        type="number"
+                        step={1}
+                        required
+                        value={remoteX}
+                        onChange={(event) => setRemoteX(event.target.value)}
+                        className="block w-28 rounded border border-border p-2"
+                      />
+                    </label>
+                    <label className="text-sm">
+                      Y inicial (pés)
+                      <input
+                        type="number"
+                        step={1}
+                        required
+                        value={remoteY}
+                        onChange={(event) => setRemoteY(event.target.value)}
+                        className="block w-28 rounded border border-border p-2"
+                      />
+                    </label>
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={
+                    pending ||
+                    (deployRemote
+                      ? !remoteEncounters.some(
+                          ({ id }) => id === remoteEncounterId,
+                        )
+                      : !remoteSessionId.trim()) ||
+                    !remoteVehicles.some(({ id }) => id === remoteVehicleId)
+                  }
+                >
+                  {record.remoteControl
+                    ? "Atualizar controle remoto"
+                    : "Ativar controle remoto"}
+                </button>
+              </form>
+              {record.remoteControl && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    void onCommand({
+                      type: "set-remote-control",
+                      assetId: record.assetId,
+                      expectedVersion: record.version,
+                      selection: null,
+                    })
+                  }
+                >
+                  Revogar controle remoto
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       <section aria-label="Contribuições de Equipment" className="space-y-2">
         <h4 className="font-medium">Divisão do custo</h4>
@@ -430,7 +647,7 @@ function CampaignVehiclePanel({
 }
 
 export function CampaignManagementPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, isAdmin, loading: authLoading } = useAuth();
   const userId = user?.uid ?? "";
   const campaignRepository = useMemo(
     () => (userId ? new LazyCampaignRepository(userId) : null),
@@ -1191,6 +1408,7 @@ export function CampaignManagementPage() {
                     assets={vehicle.assets}
                     currentUserId={userId}
                     isAdministrator={isAdministrator}
+                    canDeployRemote={isAdmin && !isLocalMode}
                     pending={busy}
                     onCommand={performVehicleCommand}
                   />

@@ -1,3 +1,4 @@
+import { findContextualSkillUse } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import {
   PROTECTION_COMMANDS,
   type ProtectionOperation,
@@ -59,6 +60,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
+  "disarm-unarmed",
   "drop-prone",
   "extra-effort-affliction-resistance",
   "adjudicate-object-damage",
@@ -855,6 +857,43 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "disarm-unarmed") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      [
+        "type",
+        "participantId",
+        "objectId",
+        "expectedVersion",
+        "heldConfirmed",
+        "catchOnSuccess",
+      ],
+      "evento de desarme contém campos inválidos",
+    );
+    if (
+      typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) ||
+      event.expectedVersion < 1 ||
+      event.heldConfirmed !== true ||
+      typeof event.catchOnSuccess !== "boolean"
+    )
+      throw new Error(
+        "confirme que o objeto está empunhado e informe uma versão válida",
+      );
+    return {
+      type: "disarm-unarmed",
+      participantId: requiredString(
+        event.participantId,
+        "participante de desarme",
+      ),
+      objectId: requiredString(event.objectId, "objeto de desarme"),
+      expectedVersion: event.expectedVersion,
+      heldConfirmed: true,
+      catchOnSuccess: event.catchOnSuccess,
+    };
+  }
+
   if (eventType === "stand-up") {
     const event = body.event;
     assertExactFields(
@@ -1225,10 +1264,21 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     ) {
       throw new Error("gmApproved deve ser um booleano");
     }
+    const context =
+      event.contextualUseId === undefined
+        ? undefined
+        : findContextualSkillUse(
+            skillId,
+            requiredString(event.contextualUseId, "uso contextual"),
+          );
+    if (event.contextualUseId !== undefined && context === undefined) {
+      throw new Error("uso contextual incompatível com a perícia");
+    }
     const allowedFields = new Set([
       "type",
       "participantId",
       "skillId",
+      "contextualUseId",
       "specialization",
       "taskContext",
       "gmApproved",
@@ -1245,6 +1295,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       type: "gm-adjudicate-skill-check",
       participantId,
       skillId,
+      ...(context === undefined ? {} : { contextualUseId: context.id }),
       taskContext,
       resultSummary,
       gmDecision,
