@@ -22,15 +22,25 @@ import {
 
 export const runtime = "nodejs";
 
-function parseCommand(body: unknown): DeviceLifecycleCommand {
+type VersionedDeviceCommand = DeviceLifecycleCommand & {
+  expectedVersion: number;
+};
+
+function parseCommand(body: unknown): VersionedDeviceCommand {
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw new Error("Resultado de Device inválido.");
   const data = body as Record<string, unknown>;
   if (
-    Object.keys(data).length !== 3 ||
+    Object.keys(data).length !== 4 ||
     Object.keys(data).some(
-      (key) => !["participantId", "assetId", "operation"].includes(key),
+      (key) =>
+        !["participantId", "assetId", "operation", "expectedVersion"].includes(
+          key,
+        ),
     ) ||
+    typeof data.expectedVersion !== "number" ||
+    !Number.isSafeInteger(data.expectedVersion) ||
+    data.expectedVersion < 0 ||
     typeof data.operation !== "string" ||
     !DEVICE_OPERATIONS.includes(data.operation as DeviceOperation) ||
     typeof data.participantId !== "string" ||
@@ -45,6 +55,7 @@ function parseCommand(body: unknown): DeviceLifecycleCommand {
     participantId: data.participantId,
     assetId: data.assetId,
     operation: data.operation as DeviceOperation,
+    expectedVersion: data.expectedVersion,
   };
 }
 
@@ -124,6 +135,7 @@ export async function GET(
       devices.set(asset.id, asset);
     return NextResponse.json(
       {
+        version: current.version,
         devices: [...devices.values()].map((asset) => ({
           id: asset.id,
           name: asset.name,
@@ -163,7 +175,7 @@ export async function POST(
       { message: "Usuário não autenticado" },
       { status: 401 },
     );
-  let command: DeviceLifecycleCommand;
+  let command: VersionedDeviceCommand;
   try {
     command = parseCommand(await request.json());
   } catch {
@@ -184,6 +196,11 @@ export async function POST(
         throw new EncounterRouteHttpError(404, "Encontro não encontrado");
       const current = mapStoredEncounter(stored.id, raw);
       assertAdministrator(current, actor.uid, "adjudicar Devices");
+      if (current.version !== command.expectedVersion)
+        throw new EncounterRouteHttpError(
+          409,
+          "O encontro mudou. Atualize a lista de Devices antes de registrar o resultado.",
+        );
       if (command.operation === "disarm-or-grab" && !current.state.started)
         throw new EncounterRouteHttpError(
           409,

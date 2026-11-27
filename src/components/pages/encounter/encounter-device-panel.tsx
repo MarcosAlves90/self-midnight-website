@@ -61,7 +61,10 @@ export function EncounterDevicePanel({
   user: User;
 }) {
   const [participantId, setParticipant] = useState("");
-  const [devices, setDevices] = useState<DeviceRow[]>();
+  const [listing, setListing] = useState<{
+    version: number;
+    devices: DeviceRow[];
+  }>();
   const [selections, setSelections] = useState(
     new Map<string, DeviceOperation | "">(),
   );
@@ -85,7 +88,10 @@ export function EncounterDevicePanel({
     const response = await fetch(url, { cache: "no-store", ...init });
     const payload = await response.json();
     if (!response.ok)
-      throw new Error(payload.message || "Falha ao consultar o Device.");
+      throw Object.assign(
+        new Error(payload.message || "Falha ao consultar o Device."),
+        { status: response.status },
+      );
     return payload;
   }
 
@@ -94,13 +100,13 @@ export function EncounterDevicePanel({
       endpoint + "?" + new URLSearchParams({ participantId: id }),
       { headers: await headers() },
     );
-    setDevices(payload.devices);
+    setListing({ version: payload.version, devices: payload.devices });
     setSelections(new Map());
   }
 
   async function select(id: string) {
     setParticipant(id);
-    setDevices(undefined);
+    setListing(undefined);
     setNotice(undefined);
     setError(undefined);
     if (!id) return;
@@ -120,7 +126,7 @@ export function EncounterDevicePanel({
 
   async function submit(assetId: string) {
     const operation = selections.get(assetId);
-    if (!participantId || !operation) return;
+    if (!participantId || !operation || !listing) return;
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
@@ -128,7 +134,12 @@ export function EncounterDevicePanel({
       await request(endpoint, {
         method: "POST",
         headers: { ...(await headers()), "Content-Type": "application/json" },
-        body: JSON.stringify({ participantId, assetId, operation }),
+        body: JSON.stringify({
+          participantId,
+          assetId,
+          operation,
+          expectedVersion: listing.version,
+        }),
       });
       setNotice("Resultado de Device registrado.");
       await load(participantId);
@@ -138,6 +149,15 @@ export function EncounterDevicePanel({
           ? cause.message
           : "Falha ao registrar o resultado.",
       );
+      if (cause instanceof Error && "status" in cause && cause.status === 409) {
+        setListing(undefined);
+        setSelections(new Map());
+        try {
+          await load(participantId);
+        } catch {
+          // Keep the rejection visible; reselect the participant to try loading again.
+        }
+      }
     } finally {
       setBusy(false);
     }
@@ -183,12 +203,12 @@ export function EncounterDevicePanel({
           {error}
         </p>
       )}
-      {devices?.length === 0 && (
+      {listing?.devices.length === 0 && (
         <p className="mt-2 text-sm text-muted-foreground">
           Não há Devices válidos vinculados.
         </p>
       )}
-      {devices?.map((device) => (
+      {listing?.devices.map((device) => (
         <fieldset
           key={device.id}
           className="mt-3 flex flex-wrap items-center gap-2 rounded border p-2"

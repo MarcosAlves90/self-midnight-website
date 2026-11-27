@@ -108,6 +108,7 @@ describe("GM Device authority", () => {
             participantId: "hero",
             assetId: "device",
             operation,
+            expectedVersion: 1,
             ...extras,
           }),
         }),
@@ -130,6 +131,12 @@ describe("GM Device authority", () => {
     expect((await call("disarm-or-grab", { links: ["forged"] })).status).toBe(
       400,
     );
+    expect(
+      (await call("disarm-or-grab", { expectedVersion: null })).status,
+    ).toBe(400);
+    expect(
+      (await call("disarm-or-grab", { expectedVersion: 1.5 })).status,
+    ).toBe(400);
     const response = await call("disarm-or-grab");
     expect(response.status).toBe(200);
     expect(userDoc).toHaveBeenCalledWith("owner");
@@ -138,13 +145,18 @@ describe("GM Device authority", () => {
       (await response.json()).encounter.session.participants.hero
         .deviceLifecycle.assets[0].linkedPowerIds,
     ).toEqual(["power"]);
-    expect((await call("disarm-or-grab")).status).toBe(200);
+    expect((await call("disarm-or-grab")).status).toBe(409);
+    expect((await call("disarm-or-grab", { expectedVersion: 2 })).status).toBe(
+      200,
+    );
     expect(update).toHaveBeenCalledOnce();
     expect(update.mock.lastCall?.[0]).toBe(encounterRef);
     const listing = await list();
     expect(listing.status).toBe(200);
     expect(listing.headers.get("cache-control")).toContain("no-store");
-    expect((await listing.json()).devices).toEqual([
+    const listed = await listing.json();
+    expect(listed.version).toBe(2);
+    expect(listed.devices).toEqual([
       {
         id: "device",
         name: "Bastão",
@@ -153,6 +165,17 @@ describe("GM Device authority", () => {
         indestructible: false,
       },
     ]);
+    expect(
+      (await call("recover", { expectedVersion: listed.version })).status,
+    ).toBe(200);
+    expect(stored.version).toBe(3);
+    const recovered = structuredClone(stored.session);
+    expect((await call("off-action-loss", { expectedVersion: 2 })).status).toBe(
+      409,
+    );
+    expect(stored.version).toBe(3);
+    expect(stored.session).toEqual(recovered);
+    expect(update).toHaveBeenCalledTimes(2);
     expect(character).toEqual(before);
   });
 });
