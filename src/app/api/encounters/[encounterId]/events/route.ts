@@ -512,7 +512,7 @@ export async function POST(
             const slot = diceIndex++;
             return (combatManeuverDice[slot] ??= Math.floor(Math.random() * 20) + 1);
           };
-          const state = (() => {
+          const resolvedCommand = (() => {
             if (event.type === "grab-maneuver") {
               return resolveGrabCommandState(
                 current.state, session, event, actor, target, roll,
@@ -522,10 +522,10 @@ export async function POST(
             const resolved = executeFeint(
               current.state, session, event, actor, target, roll,
             );
-            return { ...resolved.encounter, lastFeint: resolved.summary };
+            return { state: { ...resolved.encounter, lastFeint: resolved.summary }, session };
           })();
           const data = {
-            state,
+            ...resolvedCommand,
             version: current.version + 1,
             updatedAt: new Date(),
           };

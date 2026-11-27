@@ -18,6 +18,9 @@ const outcomeLabels = {
   maintained: "O agarrão continua ativo.",
   released: "O alvo foi solto.",
   dragged: "O alvo foi arrastado.",
+  "grab-damage-immune": "A Resistência Impenetrável impediu o Dano.",
+  "grab-damage-resisted": "O alvo resistiu ao Dano.",
+  "grab-damage-applied": "O alvo sofreu Dano.",
   "drag-resisted": "O alvo resistiu. Solte-o para se mover neste turno.",
 } as const;
 
@@ -195,6 +198,19 @@ export function EncounterGrabAction({
                   }
                 >
                   Apertar agarrão
+                </Button>
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={
+                    disabled ||
+                    !budget?.standard ||
+                    hold.startedRound === state.round ||
+                    hold.maintainedRound !== state.round
+                  }
+                  onClick={() => submit({ ...commandBase, kind: "damage" })}
+                >
+                  Aplicar dano de Força
                 </Button>
                 {actor.position &&
                   state.participants[hold.targetId].position && (

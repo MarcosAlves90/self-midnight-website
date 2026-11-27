@@ -3209,13 +3209,13 @@ export class LocalEncounterRepository implements EncounterRepository {
       ]);
       if (encountersById.get(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
-      const state = resolveGrabCommandState(
+      const resolvedCommand = resolveGrabCommandState(
         current.state, current.session, input, actor, target,
         () => Math.floor(Math.random() * 20) + 1,
       );
       const updated = {
         ...current,
-        state,
+        ...resolvedCommand,
         version: current.version + 1,
         updatedAt: new Date(),
       };

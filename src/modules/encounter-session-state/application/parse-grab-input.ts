@@ -6,7 +6,7 @@ import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-man
 export type GrabInput = { actorId: string; expectedVersion: number } & (
   | { kind: "grab"; targetId: string }
   | { kind: "drag"; destination: EncounterPosition }
-  | { kind: "maintain" | "release" }
+  | { kind: "maintain" | "release" | "damage" }
   | {
       kind: "escape";
       holderId: string;
@@ -43,6 +43,7 @@ export function parseGrabInput(raw: unknown): GrabInput {
       break;
     case "maintain":
     case "release":
+    case "damage":
       break;
     default:
       throw new Error("Ação de agarrão inválida.");
@@ -95,7 +96,7 @@ export function getGrabCommandTargetId(
   command: GrabInput,
 ): string | undefined {
   if (command.kind === "grab") return command.targetId;
-  if (command.kind === "drag")
+  if (command.kind === "drag" || command.kind === "damage")
     return findEncounterGrabHold(state, command.actorId)?.targetId;
   return undefined;
 }

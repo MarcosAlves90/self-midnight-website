@@ -23,6 +23,7 @@ import {
 import { getWeakenedAbilityRankLoss } from "@/modules/session-state/domain/weakened-ability-rank-loss";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
+import { executeHeldStrengthDamage } from "./execute-held-strength-damage";
 import { executeResolvedGrabAction } from "./execute-resolved-grab-action";
 import { getGrabCommandTargetId, type GrabInput } from "./parse-grab-input";
 import { unarmedSkill } from "./execute-unarmed-disarm";
@@ -64,11 +65,28 @@ export function executeGrabFromSheets(
       roll,
     );
 
-  if (kind === "drag") {
+  if (kind === "drag" || kind === "damage") {
     const targetId = getGrabCommandTargetId(encounter, command);
     if (!targetId || !targetSheet)
       throw new Error("O alvo do agarrão não está disponível.");
     assertSheet(targetId, targetSheet);
+    if (kind === "damage") {
+      if (
+        getSessionCheckRestriction(session, actorId, "FOR") ===
+        "automatic-failure"
+      )
+        throw new Error("O personagem não tem Força utilizável.");
+      return executeHeldStrengthDamage(
+        encounter,
+        session,
+        {
+          actorId,
+          targetCharacter: targetSheet,
+          strength: rank(actorSheet, actorId, "FOR"),
+        },
+        roll,
+      );
+    }
     return executeResolvedGrabAction(
       encounter,
       session,
@@ -227,22 +245,27 @@ export function executeGrabFromSheets(
 
 export function resolveGrabCommandState(
   ...args: Parameters<typeof executeGrabFromSheets>
-): EncounterState {
+): { state: EncounterState; session: SessionState } {
   const resolved = executeGrabFromSheets(...args);
-  const [encounter, , command] = args;
+  const [encounter, session, command] = args;
   const participantId =
-    command.kind === "grab" || command.kind === "drag"
+    command.kind === "grab" ||
+    command.kind === "drag" ||
+    command.kind === "damage"
       ? getGrabCommandTargetId(encounter, command)
       : command.kind === "escape"
         ? command.holderId
         : undefined;
   return {
-    ...resolved.encounter,
-    lastGrab: {
-      actorId: command.actorId,
-      ...(participantId === undefined ? {} : { participantId }),
-      round: encounter.round,
-      outcome: resolved.outcome,
+    state: {
+      ...resolved.encounter,
+      lastGrab: {
+        actorId: command.actorId,
+        ...(participantId === undefined ? {} : { participantId }),
+        round: encounter.round,
+        outcome: resolved.outcome,
+      },
     },
+    session: "session" in resolved ? (resolved.session ?? session) : session,
   };
 }
