@@ -32,6 +32,7 @@ const mock = vi.hoisted(() => ({
     displayName: "Nome de teste",
     emailVerified: true,
     providerData: [{ providerId: "password" }],
+    getIdToken: vi.fn(),
   },
   currentUser: null as { uid: string } | null,
   local: false,
@@ -83,7 +84,10 @@ function submitPassword() {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 beforeEach(() => {
   vi.resetAllMocks();
   mock.contextUser.providerData = [{ providerId: "password" }];
@@ -228,5 +232,65 @@ describe("segurança da conta", () => {
       "Perfil atualizado com sucesso!",
     );
     expect(mock.reauthenticate).not.toHaveBeenCalled();
+  });
+});
+
+describe("verificação de exclusão", () => {
+  it("confirms identity through the settings UI without claiming or starting deletion", async () => {
+    mock.contextUser.getIdToken.mockResolvedValue("new-id-token");
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: "blocked-last-game-master",
+          requestCreated: false,
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AccountSettingsForm />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Verificar conta para exclusão" }),
+    );
+    expect(screen.getByText(/não apaga dados e não agenda/)).toBeTruthy();
+    fireEvent.change(
+      screen.getByLabelText("Senha atual para verificar a conta"),
+      { target: { value: "only-test-credential" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar com senha" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText(/último mestre de uma campanha/)).toBeTruthy(),
+    );
+    expect(mock.contextUser.getIdToken).toHaveBeenCalledWith(true);
+    expect(fetchMock).toHaveBeenCalledWith("/api/account/erasure-preflight", {
+      method: "POST",
+      headers: { Authorization: "Bearer new-id-token" },
+      cache: "no-store",
+    });
+    expect(mock.authSuccess).not.toHaveBeenCalled();
+    expect(
+      (
+        screen.getByLabelText(
+          "Senha atual para verificar a conta",
+        ) as HTMLInputElement
+      ).value,
+    ).toBe("");
+    expect(screen.queryByText(/conta excluída/i)).toBeNull();
+  });
+
+  it("will not open or contact Firebase in local mode", () => {
+    mock.local = true;
+    render(<AccountSettingsForm />);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Verificar conta para exclusão",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(mock.getClientAuth).not.toHaveBeenCalled();
   });
 });

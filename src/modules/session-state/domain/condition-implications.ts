@@ -16,6 +16,10 @@ export const DAZED_CONDITION_IDS = [
 
 export const STUNNED_CONDITION_IDS = ["atordoado", "stunned"] as const;
 
+export function isEntrancedCondition(conditionId: unknown): boolean {
+  return conditionId === "transe" || conditionId === "entranced";
+}
+
 export const DEFENSELESS_CONDITION_IDS = ["indefeso", "defenseless"] as const;
 
 export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable"] as const;

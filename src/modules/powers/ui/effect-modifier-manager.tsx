@@ -21,6 +21,7 @@ import { Plus, Trash2, Search, X, ArrowRight, Minus } from "lucide-react";
 import { filterModifiersForEffectAction } from "../application/modifier-filter";
 import {
   getModifierEffectPricingDomain,
+  REMOVABLE_MODIFIER_ID,
   getPowerModifierCostPerRankDomain,
   getPowerModifierIsFlatDomain,
   getPowerModifierRankBasisDomain,
@@ -84,11 +85,13 @@ export const EffectModifierManager: FC<EffectModifierManagerProps> = memo(
 
     const indexedFlaws = useMemo<IndexedModifier[]>(
       () =>
-        availableFlaws.map((modifier) => ({
-          ...modifier,
-          searchName: modifier.name.toLowerCase(),
-          searchDescription: modifier.description.toLowerCase(),
-        })),
+        availableFlaws
+          .filter(({ id }) => id !== REMOVABLE_MODIFIER_ID)
+          .map((modifier) => ({
+            ...modifier,
+            searchName: modifier.name.toLowerCase(),
+            searchDescription: modifier.description.toLowerCase(),
+          })),
       [availableFlaws],
     );
 

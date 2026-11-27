@@ -82,6 +82,8 @@ import {
   EncounterHeroPointGrantAction,
 } from "./encounter-complication-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
+import { EncounterExtraAction } from "./encounter-extra-action";
+import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
 import { EncounterAfflictionAction } from "./encounter-affliction-action";
@@ -92,6 +94,7 @@ import { EncounterWeakenAction } from "./encounter-weaken-action";
 import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
 import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-action";
 import { EncounterVehiclePursuitAction } from "./encounter-vehicle-pursuit-action";
+import { isEntrancedCondition } from "@/modules/session-state/domain/condition-implications";
 import { EncounterInitiativeSetup } from "./encounter-initiative-setup";
 import {
   EncounterVehicleDeployment,
@@ -107,6 +110,8 @@ export interface EncounterLiveConsoleProps {
   currentUserId: string;
   encounter: EncounterDocument;
   availableMaps?: readonly EncounterDocument[];
+  gmPrepPanel?: import("react").ReactNode;
+  counteringPanel?: import("react").ReactNode;
   error?: string | null;
   isAdministrator: boolean;
   isApplying?: boolean;
@@ -127,6 +132,7 @@ export interface EncounterLiveConsoleProps {
   onExecuteNaturalDamageRecovery?: (
     input: ExecuteEncounterNaturalDamageRecoveryInput,
   ) => Promise<EncounterNaturalDamageRecoverySummary>;
+  complicationProposals?: React.ReactNode;
   onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
   onExecuteComplication: (
     input: ExecuteEncounterComplicationInput,
@@ -562,6 +568,8 @@ export function EncounterLiveConsole({
   currentUserId,
   encounter,
   availableMaps,
+  gmPrepPanel,
+  counteringPanel,
   error,
   isAdministrator,
   isApplying = false,
@@ -574,6 +582,7 @@ export function EncounterLiveConsole({
   onExecuteCure,
   onLoadNaturalDamageRecoveryOptions,
   onExecuteNaturalDamageRecovery,
+  complicationProposals,
   onLoadComplicationOptions,
   onExecuteComplication,
   onExecuteHeroPointGrant,
@@ -609,6 +618,12 @@ export function EncounterLiveConsole({
     void onApplyEvent(event);
   };
   const activeParticipantId = encounter.state.activeParticipantId;
+  const trances = Object.entries(encounter.session?.participants ?? {}).flatMap(([participantId, participant]) =>
+    encounter.state.participants[participantId]
+      ? participant.conditions.filter(({ conditionId }) => isEntrancedCondition(conditionId))
+        .map(({ id }) => ({ id, participantId, label: encounter.state.participants[participantId].label }))
+      : [],
+  );
   const hasAlternateVehicleDeployments =
     getEncounterAlternateVehicleDeploymentCandidates(
       encounter,
@@ -916,7 +931,9 @@ export function EncounterLiveConsole({
             Mapas e sessão
           </summary>
           <div className="max-h-[min(70vh,38rem)] overflow-y-auto border-t border-slate-800 p-3 sm:p-4">
-            <div className="flex items-center justify-between gap-3">
+            {gmPrepPanel}
+            {counteringPanel}
+            <div className="mt-3 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
                   Mapas salvos
@@ -1089,8 +1106,21 @@ export function EncounterLiveConsole({
           </section>
         )}
 
+        {complicationProposals}
+
         {encounter.state.started && (
           <>
+            {activeParticipantId &&
+              getEncounterParticipantUserId(encounter.state.participants[activeParticipantId]) === currentUserId &&
+              canUseEncounterExtraAction(encounter.state, encounter.session, activeParticipantId) && (
+                <EncounterExtraAction
+                  key={`${encounter.state.round}:${activeParticipantId}`}
+                  participantId={activeParticipantId}
+                  round={encounter.state.round}
+                  disabled={isApplying}
+                  apply={onApplyEvent}
+                />
+              )}
             <EncounterStandUpAction
               encounter={encounter}
               currentUserId={currentUserId}
@@ -1098,6 +1128,22 @@ export function EncounterLiveConsole({
               isApplying={isApplying}
               onApplyEvent={onApplyEventWithResult}
             />
+            {isAdministrator && currentUserId === encounter.adminId && trances.length > 0 && (
+              <section aria-label="Personagens em transe" className="space-y-2 rounded-md border p-3">
+                <p className="text-sm">Uma ameaça óbvia encerra o transe, sem rolagem.</p>
+                {trances.map(({ id, participantId, label }) => (
+                  <button
+                    key={`${participantId}:${id}`}
+                    type="button"
+                    className="block rounded-md border px-3 py-1 text-sm"
+                    disabled={isApplying}
+                    onClick={() => apply({ type: "break-entrancement-threat", participantId, conditionInstanceId: id })}
+                  >
+                    Confirmar ameaça óbvia a {label}
+                  </button>
+                ))}
+              </section>
+            )}
             <EncounterTurnSidebar
               encounter={encounter.state}
               currentUserId={currentUserId}
