@@ -72,6 +72,14 @@ export type EncounterEventCommand =
   | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
   | {
+      type: "disarm-unarmed";
+      participantId: string;
+      objectId: string;
+      expectedVersion: number;
+      heldConfirmed: true;
+      catchOnSuccess: boolean;
+    }
+  | {
       type: "leap";
       participantId: string;
       position: { x: number; y: number };
@@ -171,6 +179,14 @@ export function assertEncounterEventAuthorized({
   }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "disarm-unarmed") {
+    if (actorId !== adminId)
+      throw new Error(
+        "Somente o mestre deste encontro pode adjudicar o desarme.",
+      );
+    return;
   }
 
   if (event.type === "manage-protection") {

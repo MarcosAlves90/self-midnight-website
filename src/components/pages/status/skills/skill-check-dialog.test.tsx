@@ -523,3 +523,18 @@ describe("SkillCheckDialog", () => {
     });
   });
 });
+
+it("offers the investigation contexts alongside the unchanged generic check", () => {
+  const markup = renderToStaticMarkup(
+    <SkillCheckDialog
+      open
+      onOpenChange={() => {}}
+      skill={skill}
+      attributes={attributes}
+    />,
+  );
+  expect(markup).toContain('value="gather-local-rumors"');
+  expect(markup).toContain('value="gather-evidence"');
+  expect(markup).toContain("Teste genérico");
+  expect(markup).not.toContain('value="diagnose"');
+});

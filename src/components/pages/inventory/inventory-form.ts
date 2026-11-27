@@ -54,6 +54,8 @@ export interface AssetDraft {
   descriptors: string;
   notes: string;
   linkedPowerIds: string[];
+  deviceRemovability?: CharacterAsset["deviceRemovability"];
+  deviceIndestructible?: boolean;
   vehicleProfile?: VehicleProfileDraft | null;
   alternateVehicleBaseAssetId?: string;
   alternateVehicleFullPointCost?: string;
@@ -189,7 +191,15 @@ export function createCharacterAssetFromDraft(
     ...(descriptors.length > 0 ? { descriptors } : {}),
     ...(notes ? { notes } : {}),
     ...(draft.kind === "device"
-      ? { linkedPowerIds: uniqueNonEmpty(draft.linkedPowerIds) }
+      ? {
+          linkedPowerIds: uniqueNonEmpty(draft.linkedPowerIds),
+          ...(draft.deviceRemovability === undefined
+            ? {}
+            : { deviceRemovability: draft.deviceRemovability }),
+          ...(draft.deviceIndestructible === undefined
+            ? {}
+            : { deviceIndestructible: draft.deviceIndestructible }),
+        }
       : {}),
     ...(profile !== undefined ? { profile } : {}),
     ...(alternateBaseAssetId
@@ -232,6 +242,12 @@ export function assetToDraft(asset: CharacterAsset): AssetDraft {
     descriptors: asset.descriptors?.join(", ") ?? "",
     notes: asset.notes ?? "",
     linkedPowerIds: [...(asset.linkedPowerIds ?? [])],
+    ...(asset.deviceRemovability === undefined
+      ? {}
+      : { deviceRemovability: asset.deviceRemovability }),
+    ...(asset.deviceIndestructible === undefined
+      ? {}
+      : { deviceIndestructible: asset.deviceIndestructible }),
     vehicleProfile,
     headquartersProfile,
     ...(preservedProfile !== undefined ? { preservedProfile } : {}),

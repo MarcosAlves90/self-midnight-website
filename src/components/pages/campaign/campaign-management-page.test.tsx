@@ -7,6 +7,18 @@ const source = readFileSync(
 );
 
 describe("campaign management interface", () => {
+  it("scopes remote control and selection of the GM's unstarted encounters per vehicle", () => {
+    const vehiclePanel = source.slice(
+      source.indexOf("function CampaignVehiclePanel("),
+      source.indexOf("export function CampaignManagementPage("),
+    );
+    expect(vehiclePanel).toContain('type: "set-remote-control"');
+    expect(vehiclePanel).toContain("onAvailableEncounters");
+    expect(vehiclePanel).toContain("encounter.adminId === currentUserId");
+    expect(vehiclePanel).toContain("!encounter.state.started");
+    expect(vehiclePanel).toContain("Revogar controle remoto");
+  });
+
   it("shows ownership and custody as separate vehicle relationships", () => {
     expect(source).toContain("Proprietário:");
     expect(source).toContain("Custódia:");
