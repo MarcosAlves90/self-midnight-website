@@ -1,7 +1,14 @@
+import type {
+  EncounterActionType,
+  EncounterActionNature,
+} from "../../encounter-state/domain/types";
+import { getSessionMovementRestriction } from "./session-movement-restriction";
 import type { SessionState } from "./types";
 import {
   isDazedCondition,
+  isEntrancedCondition,
   isIncapacitatingCondition,
+  isParalyzedCondition,
   isStunnedCondition,
   isSurprisedCondition,
 } from "./condition-implications";
@@ -21,6 +28,7 @@ export function getSessionActionRestriction(
     participant?.conditions.some(
       (condition) =>
         isStunnedCondition(condition.conditionId) ||
+        isEntrancedCondition(condition.conditionId) ||
         isSurprisedCondition(condition.conditionId) ||
         isAsleepCondition(condition.conditionId) ||
         isIncapacitatingCondition(condition.conditionId),
@@ -40,4 +48,49 @@ export function getSessionActionRestriction(
     return "dazed";
   }
   return "none";
+}
+
+export class SessionActionRestrictionError extends Error {}
+
+/** Shared condition gate for direct commands and higher-level combat actions. */
+export function assertSessionActionAllowed(
+  session: SessionState | undefined,
+  participantId: string,
+  actionType: EncounterActionType,
+  actionNature?: EncounterActionNature,
+): void {
+  if (session === undefined) return;
+
+  const restriction = getSessionActionRestriction(session, participantId);
+  if (restriction === "stunned") {
+    throw new SessionActionRestrictionError(
+      "stunned participant cannot take any action",
+    );
+  }
+  if (
+    restriction === "dazed" &&
+    (actionType === "move" || actionType === "full")
+  ) {
+    throw new SessionActionRestrictionError(
+      "dazed participant cannot take move or full action",
+    );
+  }
+  if (
+    actionNature === "physical" &&
+    session.participants[participantId]?.conditions.some((condition) =>
+      isParalyzedCondition(condition.conditionId),
+    )
+  ) {
+    throw new SessionActionRestrictionError(
+      "paralyzed participant cannot take physical action",
+    );
+  }
+  if (
+    actionType === "move" &&
+    getSessionMovementRestriction(session, participantId) === "immobile"
+  ) {
+    throw new SessionActionRestrictionError(
+      "immobile participant cannot take move action",
+    );
+  }
 }

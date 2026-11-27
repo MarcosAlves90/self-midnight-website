@@ -1,3 +1,5 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { finishProtectionTurn } from "@/modules/power-uses/domain/maintained-protection";
 import {
   applyEncounterEvent,
   isLineOfEffectBlocked,
@@ -1565,10 +1567,7 @@ export function advanceEncounterTurn(
   session: SessionState,
   options?: AdvanceEncounterTurnOptions,
 ): AdvanceEncounterTurnResult {
-  if (encounter.interposeWindow)
-    throw new Error(
-      "Resolva a Interposição pendente antes de avançar o turno.",
-    );
+  assertEncounterMutationAllowed(encounter);
   validateOptions(encounter, session, options);
 
   let encounterWithSchedule = encounter;
@@ -1913,7 +1912,10 @@ export function advanceEncounterTurn(
   let nextSession =
     endingParticipantId === null
       ? session
-      : advanceSessionTurnDurations(session, endingParticipantId);
+      : advanceSessionTurnDurations(
+          finishProtectionTurn(session, endingParticipantId, encounter.round),
+          endingParticipantId,
+        );
   let fatigueApplied = 0;
   let extraEffortFatigueRecovered = 0;
   if (

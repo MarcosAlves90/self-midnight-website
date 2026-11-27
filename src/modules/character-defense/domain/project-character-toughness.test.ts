@@ -1,3 +1,5 @@
+import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
+import { SESSION_EQUIPMENT_PRESETS } from "@/modules/character-assets/domain/session-equipment";
 import { describe, expect, it } from "vitest";
 
 import { applySessionEvent, createSessionState } from "../../session-state";
@@ -177,4 +179,73 @@ describe("projectCharacterToughness", () => {
     expect(projection.protection).toBe(0);
     expect(projection.total).toBe(4);
   });
+  it.each([
+    { rank: 2, powerLevel: 10, protection: 3, impervious: 0 },
+    { rank: 4, powerLevel: 10, protection: 4, impervious: 2 },
+    { rank: 2, powerLevel: 3, protection: 2, impervious: 2 },
+  ])(
+    "selects legal armor or maintained Protection without stacking ($rank / PL $powerLevel)",
+    ({ rank, powerLevel, protection, impervious }) => {
+      const participantId = "hero";
+      let session = applySessionEvent(createSessionState(), {
+        type: "register-participant",
+        participantId,
+        kind: "character",
+        equipmentAssets: [
+          {
+            id: "armor",
+            name: "Cota",
+            kind: "equipment",
+            pointCost: 3,
+            profile: SESSION_EQUIPMENT_PRESETS["chain-mail"].profile,
+          },
+        ],
+        protectionEffects: [
+          {
+            powerId: sustainedProtectionPower.id,
+            label: "Campo",
+            rank,
+            impervious: 2,
+            duration: "sustentado",
+            status: "inactive",
+          },
+        ],
+      }).state;
+      const participant = session.participants[participantId];
+      session = {
+        ...session,
+        participants: {
+          ...session.participants,
+          [participantId]: {
+            ...participant,
+            sessionEquipment: { equippedArmorId: "armor" },
+          },
+        },
+      };
+      session = executeProtectionCommand(
+        session,
+        { started: true, round: 1, activeParticipantId: participantId },
+        {
+          type: "manage-protection",
+          participantId,
+          powerId: sustainedProtectionPower.id,
+          operation: "activate",
+          round: 1,
+          requestId: "start",
+        },
+      );
+      const result = projectCharacterToughness({
+        ...baseInput,
+        powers: [sustainedProtectionPower],
+        session,
+        participantId,
+        powerLevel,
+      });
+      expect(result).toMatchObject({
+        protection,
+        impervious,
+        total: 4 + protection,
+      });
+    },
+  );
 });

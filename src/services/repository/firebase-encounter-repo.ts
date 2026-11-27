@@ -2,6 +2,11 @@
 
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 
+import type {
+  ComplicationProposal,
+  ComplicationProposalCommand,
+  ComplicationProposalInbox,
+} from "@/modules/encounter-session-state/application/complication-proposals";
 import {
   collection,
   onSnapshot,
@@ -122,6 +127,14 @@ function mapDocument(
       ? {}
       : { session: data.session as EncounterDocument["session"] }),
     status: data.status === "ended" ? "ended" : "active",
+    ...(data.vehicleCollisionLedger &&
+    typeof data.vehicleCollisionLedger === "object" &&
+    !Array.isArray(data.vehicleCollisionLedger)
+      ? {
+          vehicleCollisionLedger:
+            data.vehicleCollisionLedger as EncounterDocument["vehicleCollisionLedger"],
+        }
+      : {}),
     version: Number(data.version ?? 1),
     createdAt:
       createdAt && typeof createdAt === "object" && "toDate" in createdAt
@@ -269,6 +282,7 @@ function parseHeroPointGrantOccurrence(
     reason: grant.reason,
   };
 }
+
 
 export class FirebaseEncounterRepository implements EncounterRepository {
   constructor(
@@ -482,6 +496,25 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       summary:
         body.summary as EncounterNaturalDamageRecoveryExecution["summary"],
     };
+  }
+
+  async listComplicationProposals(encounterId: string): Promise<ComplicationProposalInbox> {
+    const { inbox } = await this.request<{ inbox: ComplicationProposalInbox }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/complication-proposals`, { method: "GET" },
+    );
+    if (!inbox || typeof inbox.canReview !== "boolean" || !Array.isArray(inbox.targets) || !Array.isArray(inbox.proposals)) {
+      throw new Error("Resposta de sugestões inválida.");
+    }
+    return inbox;
+  }
+
+  async applyComplicationProposal(encounterId: string, input: ComplicationProposalCommand): Promise<ComplicationProposal> {
+    const { proposal } = await this.request<{ proposal: ComplicationProposal }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/complication-proposals`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+    if (!proposal || proposal.id !== input.id) throw new Error("Resposta de sugestão inválida.");
+    return proposal;
   }
 
   async listComplicationOptions(

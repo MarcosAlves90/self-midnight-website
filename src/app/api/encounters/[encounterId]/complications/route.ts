@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -208,6 +212,7 @@ export async function POST(
           "complications",
         );
         assertAdministrator(current, user.uid);
+        assertEncounterMutationAllowed(current.state);
         const existing = current.session.complicationOccurrences?.find(
           (occurrence) => occurrence.id === input.occurrenceId,
         );
@@ -345,6 +350,9 @@ export async function POST(
       duplicate: execution.duplicate,
     });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     if (cause instanceof EncounterRouteHttpError) {
       return NextResponse.json(
         { message: cause.message },

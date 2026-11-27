@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -70,6 +74,9 @@ export async function POST(
           409,
           "O encontro mudou. Recarregue para responder.",
         );
+      if (command.command === "configure") {
+        assertEncounterMutationAllowed(current.state);
+      }
       let resolved;
       let captureArchive;
       try {
@@ -137,6 +144,9 @@ export async function POST(
     });
     return NextResponse.json({ encounter: result });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     if (cause instanceof InterposeHttpError)
       return NextResponse.json(
         { message: cause.message },

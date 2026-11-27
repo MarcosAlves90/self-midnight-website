@@ -1,3 +1,4 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state/domain/participant-identity";
 import type { CharacterDocument } from "@/lib/types/character";
 import type {
@@ -145,8 +146,7 @@ export function configureInterpose(
   state: EncounterState,
   command: Extract<InterposeCommand, { command: "configure" }>,
 ): EncounterState {
-  if (state.interposeWindow)
-    throw new Error("Resolva o ataque pendente antes de alterar as alianças.");
+  assertEncounterMutationAllowed(state);
   if (
     command.interposerId === command.allyId ||
     !state.participants[command.interposerId]?.characterId ||
@@ -235,6 +235,15 @@ function landing(
   )
     return;
   return point;
+}
+
+export function listConfiguredInterposers(
+  state: EncounterState,
+  targetId: string,
+): readonly string[] {
+  return (state.interposeAllies ?? [])
+    .filter((pair) => pair.allyId === targetId)
+    .map((pair) => pair.interposerId);
 }
 
 export function listInterposeCandidates(

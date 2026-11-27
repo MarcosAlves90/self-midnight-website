@@ -1,3 +1,4 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import {
   authorizeInterposeCommand,
@@ -8,8 +9,23 @@ import {
 } from "@/modules/encounter-session-state/application/interpose-damage";
 import {
   hasInterpose,
-  listInterposeCandidates,
+  listConfiguredInterposers,
 } from "@/modules/encounter-session-state/application/interpose-damage";
+import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
+import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
+import {
+  assertProposalAccess,
+  checkProposalReplay,
+  ComplicationProposalError,
+  getProposalParticipant,
+  makeComplicationProposal,
+  parseComplicationProposalCommand,
+  proposalTarget,
+  reviewComplicationProposal,
+  type ComplicationProposal,
+  type ComplicationProposalCommand,
+  type ComplicationProposalInbox,
+} from "@/modules/encounter-session-state/application/complication-proposals";
 import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
@@ -27,6 +43,7 @@ import {
   getNaturalDamageRecoveryStep,
   recoverNaturalDamage,
 } from "@/modules/session-state";
+import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { executeHeroPointRecovery } from "@/modules/hero-point-uses";
 import {
   advanceEncounterTurn,
@@ -189,7 +206,9 @@ import {
   type EncounterStandUpExecution,
 } from "./encounter-repo";
 
+
 const STORAGE_KEY = "midnight-local-encounters";
+const localProposals = new Map<string, readonly ComplicationProposal[]>();
 
 interface EncounterListener {
   userId: string;
@@ -228,26 +247,34 @@ function readStorage(): EncounterDocument[] {
       EncounterDocument & {
         createdAt: string;
         updatedAt: string;
+        complicationProposals?: ComplicationProposal[];
       }
     >;
-    return parsed.map((document) => ({
-      ...document,
-      status: document.status === "ended" ? "ended" : "active",
-      createdAt: new Date(document.createdAt),
-      updatedAt: new Date(document.updatedAt),
-    }));
+    return parsed.map(({ complicationProposals, ...document }) => {
+      if (Array.isArray(complicationProposals)) localProposals.set(document.id, complicationProposals);
+      return {
+        ...document,
+        status: document.status === "ended" ? "ended" : "active",
+        createdAt: new Date(document.createdAt),
+        updatedAt: new Date(document.updatedAt),
+      };
+    });
   } catch {
     return [];
   }
 }
 
+function serializeLocalEncounters(): string {
+  return JSON.stringify([...encountersById.values()].map((document) => ({
+    ...document,
+    complicationProposals: localProposals.get(document.id),
+  })));
+}
+
 function persist(): void {
   if (!canUseStorage()) return;
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify([...encountersById.values()]),
-    );
+    localStorage.setItem(STORAGE_KEY, serializeLocalEncounters());
   } catch {
     // A memória continua sendo a fonte local quando o storage está indisponível.
   }
@@ -287,6 +314,7 @@ function ensureStorageLoaded(): void {
       if (event.key !== STORAGE_KEY) return;
       storageLoaded = false;
       encountersById.clear();
+      localProposals.clear();
       ensureStorageLoaded();
       emit();
     });
@@ -621,6 +649,9 @@ export class LocalEncounterRepository implements EncounterRepository {
             label: participant.label,
             objectAttackModes: ["smash"] as const,
             heldByParticipantId: holderId,
+            ...(participant.objectAttachment === undefined
+              ? {}
+              : { objectAttachment: participant.objectAttachment }),
             holderLabel: holder.label,
           },
         ];
@@ -706,6 +737,19 @@ export class LocalEncounterRepository implements EncounterRepository {
         },
       ];
     });
+  }
+
+  private commitEncounterMutation(
+    encounterId: string,
+    updated: EncounterDocument,
+  ): void {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
+    if (updated.version !== current.version + 1) {
+      throw new Error("O encontro mudou. Recarregue antes de tentar novamente.");
+    }
+    encountersById.set(encounterId, updated);
   }
 
   async applyInterposeCommand(
@@ -805,7 +849,25 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterDamageExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
+    const bonusVersion =
+      "extraEffortBonusVersion" in input
+        ? input.extraEffortBonusVersion
+        : undefined;
+    if (bonusVersion !== undefined) {
+      if ("mode" in input)
+        throw new Error("Esforço Extra exige um ataque direto de Dano.");
+      if (
+        !Number.isSafeInteger(bonusVersion) ||
+        bonusVersion < 0 ||
+        current.version !== bonusVersion
+      ) {
+        throw new Error(
+          "O encontro mudou. Revise o ataque antes de usar Esforço Extra.",
+        );
+      }
+    }
 
     if ("mode" in input && input.mode === "area-perception") {
       const targetEntries = this.listAfflictionAreaTargets(current);
@@ -848,7 +910,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -896,7 +958,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -934,7 +996,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -977,7 +1039,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1015,7 +1077,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1058,7 +1120,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1101,7 +1163,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1132,7 +1194,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1184,7 +1246,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1229,7 +1291,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1258,7 +1320,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1303,7 +1365,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1320,7 +1382,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     ]);
     const eligibleIds = (
       await Promise.all(
-        listInterposeCandidates(current.state, session, actorId, targetId).map(
+        listConfiguredInterposers(current.state, targetId).map(
           async (id) => {
             try {
               return hasInterpose(
@@ -1350,6 +1412,12 @@ export class LocalEncounterRepository implements EncounterRepository {
           : { powerAttackPenalty: input.powerAttackPenalty }),
         actorCharacter,
         targetCharacter,
+        ...(bonusVersion === undefined
+          ? {}
+          : { extraEffortBonus: true as const }),
+        ...("chargeDestination" in input && input.chargeDestination !== undefined
+          ? { chargeDestination: input.chargeDestination }
+          : {}),
       },
       undefined,
       { id: String(current.version + 1), eligibleIds },
@@ -1362,7 +1430,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1516,6 +1584,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterCureExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
 
     if (input.mode === "resurrection") {
@@ -1548,7 +1617,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1597,7 +1666,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1642,7 +1711,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1691,7 +1760,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1736,7 +1805,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1842,7 +1911,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1881,6 +1950,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterNullifyAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
     const targetId = input.targetId.trim();
     if (!targetId || targetId === actorId) {
@@ -1924,7 +1994,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1961,6 +2031,15 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterNullifyAreaExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
+    const elevation =
+      input.geometry?.shape === "cylinder"
+        ? input.geometry.elevation
+        : undefined;
+    if (elevation && (!this.isAdministrator || current.adminId !== this.userId))
+      throw new Error("Somente o mestre pode confirmar elevação.");
+    if (elevation && current.version !== elevation.expectedVersion)
+      throw new Error("O encontro mudou; confirme as alturas novamente.");
     const { actorId, session } = this.getCombatActor(current);
     if (
       !Array.isArray(input.targets) ||
@@ -2010,6 +2089,11 @@ export class LocalEncounterRepository implements EncounterRepository {
         ),
       ),
     ]);
+    if (
+      elevation &&
+      encountersById.get(encounterId)?.version !== current.version
+    )
+      throw new Error("O encontro mudou; confirme as alturas novamente.");
     const result = executeCharacterNullifyArea(current.state, session, {
       actorId,
       powerId: input.powerId,
@@ -2030,7 +2114,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2070,6 +2154,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterNullifySimultaneousExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
     const targetId = input.targetId.trim();
     if (!targetId || targetId === actorId) {
@@ -2097,7 +2182,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2147,6 +2232,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterAfflictionAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
 
     if ("mode" in input && input.mode === "area-perception") {
@@ -2185,7 +2271,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2221,7 +2307,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2267,7 +2353,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2316,7 +2402,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2350,7 +2436,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2393,6 +2479,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterTeamDamageAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
     const targetId = input.targetId.trim();
     if (!targetId || targetId === actorId) {
@@ -2425,7 +2512,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2468,6 +2555,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterTeamWeakenAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
     const targetId = input.targetId.trim();
     if (!targetId || targetId === actorId) {
@@ -2500,7 +2588,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2546,6 +2634,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterTeamAfflictionAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
     const targetId = input.targetId.trim();
     if (!targetId || targetId === actorId) {
@@ -2583,7 +2672,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2617,6 +2706,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterWeakenAttackExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     const { actorId, session } = this.getCombatActor(current);
 
     if (input.mode === "multiattack" || input.mode === "split") {
@@ -2670,7 +2760,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2702,7 +2792,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2792,6 +2882,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterStandUpExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
 
     if (isEncounterConstructCommand(event)) {
       if (current.status !== "active")
@@ -2811,7 +2902,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      encountersById.set(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -2825,6 +2916,57 @@ export class LocalEncounterRepository implements EncounterRepository {
       state: current.state,
       event,
     });
+
+    if (event.type === "manage-protection") {
+      if (current.status !== "active" || !current.session)
+        throw new Error("O encontro não tem uma sessão ativa persistida.");
+      const session = executeProtectionCommand(
+        current.session,
+        current.state,
+        event,
+      );
+      if (session === current.session) return { encounter: clone(current) };
+      const updated = {
+        ...current,
+        session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "resolve-vehicle-collision") {
+      const updated = resolveEncounterVehicleCollision(current, event);
+      if (updated !== current) {
+        this.commitEncounterMutation(encounterId, updated);
+        persist();
+        emit();
+      }
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "use-extra-effort-action") {
+      const resolved = resolveEncounterExtraAction(
+        current.state,
+        current.session,
+        event.participantId,
+        event.round,
+      );
+      const updated = {
+        ...current,
+        state: resolved.encounter,
+        session: resolved.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     const heroPointRecovery =
       event.type === "recover-hero-point"
@@ -2974,7 +3116,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return {
@@ -2983,6 +3125,72 @@ export class LocalEncounterRepository implements EncounterRepository {
         ? {}
         : { check: postureExecution.check }),
     };
+  }
+
+  async listComplicationProposals(encounterId: string): Promise<ComplicationProposalInbox> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new ComplicationProposalError(404, "Encontro não encontrado.");
+    assertProposalAccess(current, this.userId);
+    const canReview = current.adminId === this.userId;
+    const targets = await Promise.all(Object.keys(current.state.participants).map(async (id) => {
+      const participant = getProposalParticipant(current, id, this.userId);
+      if (!participant) return null;
+      const character = await new LocalCharacterRepository(this.userId).getCharacter(participant.characterId!);
+      if (!character || character.id !== participant.characterId || character.userId !== this.userId) return null;
+      const target = proposalTarget(participant, character);
+      return target.complications.length > 0 ? target : null;
+    }));
+    return clone({
+      canReview,
+      targets: targets.filter((target) => target !== null),
+      proposals: (localProposals.get(encounterId) ?? []).filter((proposal) => canReview || proposal.proposerId === this.userId).slice().reverse(),
+    });
+  }
+
+  async applyComplicationProposal(encounterId: string, command: ComplicationProposalCommand): Promise<ComplicationProposal> {
+    const input = parseComplicationProposalCommand(command);
+    const initial = encountersById.get(encounterId);
+    if (!initial) throw new ComplicationProposalError(404, "Encontro não encontrado.");
+    assertProposalAccess(initial, this.userId, input.action === "review");
+    assertEncounterMutationAllowed(initial.state);
+    if (input.action === "propose") {
+      const target = getProposalParticipant(initial, input.participantId, this.userId);
+      if (!target) throw new ComplicationProposalError(403, "Você só pode sugerir complicações para seu personagem.");
+      const previous = (localProposals.get(encounterId) ?? []).find(({ id }) => id === input.id);
+      if (previous) return clone(checkProposalReplay(previous, input, this.userId));
+      const character = await this.loadEncounterCharacter(initial, input.participantId);
+
+      const current = encountersById.get(encounterId);
+      if (!current) throw new ComplicationProposalError(404, "Encontro não encontrado.");
+      assertProposalAccess(current, this.userId);
+      assertEncounterMutationAllowed(current.state);
+      const participant = getProposalParticipant(current, input.participantId, this.userId);
+      if (!participant || participant.characterId !== character.id) {
+        throw new ComplicationProposalError(409, "A ficha vinculada ao encontro mudou.");
+      }
+      const list = localProposals.get(encounterId) ?? [];
+      const existing = list.find(({ id }) => id === input.id);
+      if (existing) return clone(checkProposalReplay(existing, input, this.userId));
+      const created = makeComplicationProposal(input, this.userId, proposalTarget(participant, character), new Date().toISOString());
+      localProposals.set(encounterId, [...list, created]);
+      persist();
+      return clone(created);
+    }
+
+    const list = localProposals.get(encounterId) ?? [];
+    const existing = list.find(({ id }) => id === input.id);
+    if (!existing) throw new ComplicationProposalError(404, "Sugestão não encontrada.");
+    const now = new Date();
+    const result = reviewComplicationProposal(initial, existing, input, this.userId, now.toISOString());
+    if (!result.duplicate) {
+      localProposals.set(encounterId, list.map((proposal) => proposal.id === input.id ? result.proposal : proposal));
+      if (result.session !== initial.session) {
+        this.commitEncounterMutation(encounterId, { ...initial, session: result.session, updatedAt: now, version: initial.version + 1 });
+      }
+      persist();
+      if (result.session !== initial.session) emit();
+    }
+    return clone(result.proposal);
   }
 
   async listComplicationOptions(
@@ -3017,6 +3225,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     this.assertComplicationAdministrator(current);
     if (current.status !== "active") {
       throw new Error("o encontro não está ativo");
@@ -3097,7 +3306,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return {
@@ -3124,6 +3333,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     this.assertComplicationAdministrator(current);
     if (current.status !== "active") {
       throw new Error("o encontro não está ativo");
@@ -3164,7 +3374,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return {
@@ -3202,6 +3412,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+    assertEncounterMutationAllowed(current.state);
     this.assertNaturalDamageRecoveryAdministrator(current);
     if (current.status !== "active") {
       throw new Error("o encontro não está ativo");
@@ -3274,7 +3485,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(summary) };
@@ -3283,8 +3494,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
 export function resetLocalEncounterRepositoryForTests(): void {
   const persisted = canUseStorage() ? localStorage.getItem(STORAGE_KEY) : null;
-  const matchesMemory =
-    persisted === JSON.stringify([...encountersById.values()]);
+  const matchesMemory = persisted === serializeLocalEncounters();
   const hasActivePowerAttack = [...encountersById.values()].some((document) =>
     Object.values(document.state.participants).some(
       (participant) => participant.powerAttackManeuver !== undefined,
@@ -3293,6 +3503,7 @@ export function resetLocalEncounterRepositoryForTests(): void {
   // Preserve test-authored snapshots used to simulate a storage reload, including
   // snapshots containing a turn-scoped Power Attack posture.
   encountersById.clear();
+  localProposals.clear();
   listeners.clear();
   storageLoaded = false;
   if (

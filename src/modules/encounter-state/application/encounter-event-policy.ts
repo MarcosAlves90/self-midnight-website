@@ -1,3 +1,6 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
+import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
 import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
@@ -11,6 +14,7 @@ export type EncounterSessionEvent =
   | Extract<SessionEvent, { type: "repair-construct" }>
   | Extract<SessionEvent, { type: "adjudicate-object-damage" }>
   | Extract<SessionEvent, { type: "repair-object" }>
+  | Extract<SessionEvent, { type: "break-entrancement-threat" }>
   | Extract<SessionEvent, { type: "gm-adjudicate-skill-check" }>
   | Extract<SessionEvent, { type: "adjudicate-session-equipment" }>
   | EquipmentLifecycleEvent;
@@ -34,6 +38,11 @@ export interface EncounterStandUpCommand {
   participantId: string;
   method: EncounterStandUpMethod;
 }
+export interface ExtraEffortActionCommand {
+  type: "use-extra-effort-action";
+  participantId: string;
+  round: number;
+}
 export type EncounterConstructCommand =
   | {
       type: "set-construct-authority";
@@ -52,6 +61,8 @@ export function isEncounterConstructCommand(
 }
 
 export type EncounterEventCommand =
+  | EncounterVehicleCollisionCommand
+  | ExtraEffortActionCommand
   | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
@@ -59,6 +70,7 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string };
 
 export function isEncounterSessionEvent(
@@ -69,6 +81,7 @@ export function isEncounterSessionEvent(
     event.type === "repair-construct" ||
     event.type === "adjudicate-object-damage" ||
     event.type === "repair-object" ||
+    event.type === "break-entrancement-threat" ||
     event.type === "gm-adjudicate-skill-check" ||
     event.type === "adjudicate-session-equipment" ||
     event.type === "damage-equipment" ||
@@ -139,17 +152,49 @@ export function assertEncounterEventAuthorized({
   state,
   event,
 }: EncounterEventAuthorizationInput): void {
-  if (state.interposeWindow) {
-    throw new Error(
-      "Resolva a Interposição pendente antes de alterar o encontro.",
-    );
-  }
+  assertEncounterMutationAllowed(state);
 
+  if (event.type === "resolve-vehicle-collision") {
+    if (!isAdministrator || !actorId || actorId !== adminId) {
+      throw new Error(
+        "Somente o mestre deste encontro pode registrar a colisão.",
+      );
+    }
+    return;
+  }
   if (isEncounterConstructCommand(event)) {
     throw new Error("comando de Construct exige validação da sessão");
   }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "manage-protection") {
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      !participant.characterId ||
+      (!(isAdministrator && adminId === actorId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    ) {
+      throw new Error(
+        "Somente o titular da ficha ou o mestre deste encontro pode gerenciar sua Proteção.",
+      );
+    }
+    return;
+  }
+
+  if (event.type === "use-extra-effort-action") {
+    if (
+      !participantUserIds.includes(actorId) ||
+      getActiveEncounterParticipantIdForUser(state, actorId) !==
+        event.participantId
+    ) {
+      throw new Error("Só o dono do personagem ativo pode usar Esforço Extra.");
+    }
+    return;
   }
 
   if (event.type === "recover-hero-point") {
@@ -226,7 +271,9 @@ export function assertEncounterEventAuthorized({
                 ? "somente o administrador do encontro pode adjudicar o reparo do objeto"
                 : event.type === "gm-adjudicate-skill-check"
                   ? "somente o administrador do encontro pode adjudicar um teste de perícia"
-                  : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
+                  : event.type === "break-entrancement-threat"
+                    ? "somente o mestre pode confirmar ameaça óbvia ao personagem em transe"
+                    : "somente o administrador do encontro pode adjudicar o ciclo de vida do equipamento",
       );
     }
     if (event.type === "gm-adjudicate-skill-check") {

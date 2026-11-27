@@ -1,6 +1,10 @@
 import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import {
   hasInterpose,
-  listInterposeCandidates,
+  listConfiguredInterposers,
 } from "@/modules/encounter-session-state/application/interpose-damage";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
@@ -801,6 +805,8 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     "effectId",
     "targetId",
     "powerAttackPenalty",
+    "extraEffortBonusVersion",
+    "chargeDestination",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
@@ -825,10 +831,29 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     powerId,
     effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
+    ...parseExtraEffortBonusVersion(input.extraEffortBonusVersion),
+    ...(input.chargeDestination === undefined
+      ? {}
+      : {
+          chargeDestination: parseDamageAreaPosition(
+            input.chargeDestination,
+            "Destino da Investida inválido.",
+          ),
+        }),
     ...(input.powerAttackPenalty === undefined
       ? {}
       : { powerAttackPenalty: input.powerAttackPenalty }),
   };
+}
+
+function parseExtraEffortBonusVersion(value: unknown): {
+  extraEffortBonusVersion?: number;
+} {
+  if (value === undefined) return {};
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error("Versão do encontro inválida para Esforço Extra.");
+  }
+  return { extraEffortBonusVersion: value };
 }
 
 function isMultiattackInput(
@@ -993,6 +1018,9 @@ function getObjectTargetOptions(
           label: participant.label,
           objectAttackModes: ["smash"] as const,
           heldByParticipantId: holderId,
+          ...(participant.objectAttachment === undefined
+            ? {}
+            : { objectAttachment: participant.objectAttachment }),
           holderLabel: holder.label,
         },
       ];
@@ -1256,6 +1284,7 @@ export async function POST(
         "damage",
       );
       assertActionContext(current, user.uid);
+      assertEncounterMutationAllowed(current.state);
 
       const actorId = getActiveEncounterParticipantIdForUser(
         current.state,
@@ -1791,14 +1820,19 @@ export async function POST(
             fixedRoller(checkRolls),
           );
         } else {
+          if (
+            "extraEffortBonusVersion" in input &&
+            input.extraEffortBonusVersion !== undefined &&
+            current.version !== input.extraEffortBonusVersion
+          ) {
+            throw new EncounterDamageHttpError(
+              409,
+              "O encontro mudou. Revise o ataque antes de usar Esforço Extra.",
+            );
+          }
           const eligibleIds = (
             await Promise.all(
-              listInterposeCandidates(
-                current.state,
-                current.session,
-                actorId,
-                input.targetId,
-              ).map(async (id) => {
+              listConfiguredInterposers(current.state, input.targetId).map(async (id) => {
                 const member = current.state.participants[id];
                 if (!member?.characterId) return null;
                 const owner = getEncounterParticipantUserId(member);
@@ -1835,12 +1869,23 @@ export async function POST(
                 : { powerAttackPenalty: input.powerAttackPenalty }),
               actorCharacter,
               targetCharacter: targetCharacters[0],
+              ...("extraEffortBonusVersion" in input &&
+              input.extraEffortBonusVersion !== undefined
+                ? { extraEffortBonus: true as const }
+                : {}),
+              ...("chargeDestination" in input &&
+              input.chargeDestination !== undefined
+                ? {
+                    chargeDestination: input.chargeDestination,
+                  }
+                : {}),
             },
             stableDirectRoller(),
             { id: String(current.version + 1), eligibleIds },
           );
         }
       } catch (cause) {
+        if (cause instanceof EncounterDamageHttpError) throw cause;
         throw new EncounterDamageHttpError(
           400,
           cause instanceof Error ? cause.message : "Ataque de Dano inválido",
@@ -1869,6 +1914,9 @@ export async function POST(
       summary: execution.summary,
     });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     if (cause instanceof EncounterDamageHttpError) {
       return NextResponse.json(
         { message: cause.message },

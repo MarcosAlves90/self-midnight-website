@@ -1,0 +1,357 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { randomInt } from "node:crypto";
+import { NextResponse } from "next/server";
+import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import {
+  counteringConditions,
+  decideCountering,
+  listCounteringPowers,
+  prepareCountering,
+} from "@/modules/encounter-countering/countering";
+import type {
+  CounteringEffectRef,
+  CounteringInput,
+} from "@/modules/encounter-countering/countering-types";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { mapStoredEncounter } from "../../encounter-document";
+
+export const runtime = "nodejs";
+interface Context {
+  params: Promise<{ encounterId: string }>;
+}
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function record(value: unknown, fields: readonly string[]) {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new HttpError(400, "Entrada inválida.");
+  const result = value as Record<string, unknown>;
+  if (
+    Object.keys(result).length !== fields.length ||
+    fields.some((field) => !Object.hasOwn(result, field))
+  ) {
+    throw new HttpError(400, "Campos de contraposição inválidos.");
+  }
+  return result;
+}
+
+function readId(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > 300 ||
+    value.includes("/")
+  )
+    throw new HttpError(400, "Identificador inválido.");
+  return value.trim();
+}
+
+function readRef(value: unknown): CounteringEffectRef {
+  const entry = record(value, ["participantId", "powerId", "effectId"]);
+  return {
+    participantId: readId(entry.participantId),
+    powerId: readId(entry.powerId),
+    effectId: readId(entry.effectId),
+  };
+}
+
+function parseCounteringCommand(
+  value: unknown,
+):
+  | { action: "propose"; input: CounteringInput }
+  | { action: "approve" | "reject"; id: string } {
+  const action =
+    value && typeof value === "object" && "action" in value
+      ? value.action
+      : null;
+  if (action === "propose") {
+    const body = record(value, ["action", "input"]);
+    const input = record(body.input, ["id", "counter", "source", "subjectId"]);
+    return {
+      action,
+      input: {
+        id: readId(input.id),
+        counter: readRef(input.counter),
+        source: readRef(input.source),
+        subjectId: readId(input.subjectId),
+      },
+    };
+  }
+  if (action === "approve" || action === "reject") {
+    const body = record(value, ["action", "id"]);
+    return { action, id: readId(body.id) };
+  }
+  throw new HttpError(400, "Operação de contraposição inválida.");
+}
+
+async function requireUser(request: Request): Promise<string> {
+  const token = request.headers
+    .get("Authorization")
+    ?.match(/^Bearer (\S+)$/)?.[1];
+  if (token) {
+    try {
+      return (await verifyIdToken(token)).uid;
+    } catch {
+      /* invalid token */
+    }
+  }
+  throw new HttpError(401, "Autenticação necessária.");
+}
+
+function requireEncounter(
+  id: string,
+  snapshot: FirebaseFirestore.DocumentSnapshot,
+  uid: string,
+) {
+  if (!snapshot.exists) throw new HttpError(404, "Encontro não encontrado.");
+  const encounter = mapStoredEncounter(id, snapshot.data()!);
+  if (
+    encounter.adminId !== uid &&
+    !encounter.participantUserIds.includes(uid)
+  ) {
+    throw new HttpError(
+      403,
+      "Este encontro não está disponível para sua conta.",
+    );
+  }
+  if (!encounter.session || encounter.status !== "active")
+    throw new HttpError(409, "O encontro não tem sessão ativa.");
+  return { ...encounter, session: encounter.session };
+}
+
+function participantOwner(encounter: EncounterDocument, id: string) {
+  const participant = Object.hasOwn(encounter.state.participants, id)
+    ? encounter.state.participants[id]
+    : undefined;
+  const userId = participant && getEncounterParticipantUserId(participant);
+  return userId ? { userId, characterId: participant?.characterId } : null;
+}
+
+async function loadSheet(
+  db: FirebaseFirestore.Firestore,
+  encounter: EncounterDocument,
+  id: string,
+  transaction?: FirebaseFirestore.Transaction,
+) {
+  const owner = participantOwner(encounter, id);
+  if (!owner?.characterId) return null;
+  const ref = db
+    .collection("users")
+    .doc(owner.userId)
+    .collection("characters")
+    .doc(owner.characterId);
+  const snapshot = transaction ? await transaction.get(ref) : await ref.get();
+  if (!snapshot.exists) return null;
+  const character = mapFirestoreToCharacter(snapshot.id, snapshot.data()!);
+  return character.userId === owner.userId && character.id === owner.characterId
+    ? character
+    : null;
+}
+
+async function resolvePowers(
+  db: FirebaseFirestore.Firestore,
+  tx: FirebaseFirestore.Transaction,
+  encounter: EncounterDocument,
+  input: CounteringInput,
+) {
+  const [counter, source] = await Promise.all([
+    loadSheet(db, encounter, input.counter.participantId, tx),
+    loadSheet(db, encounter, input.source.participantId, tx),
+  ]);
+  const counterPower = counter?.powers.find(
+    (power) => power.id === input.counter.powerId,
+  );
+  const sourcePower = source?.powers.find(
+    (power) => power.id === input.source.powerId,
+  );
+  if (!counterPower || !sourcePower)
+    throw new HttpError(409, "Poder não encontrado na ficha vinculada.");
+  return { counter: counterPower, source: sourcePower };
+}
+
+function failure(cause: unknown) {
+  return NextResponse.json(
+    {
+      message:
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível aplicar contraposição.",
+    },
+    { status: cause instanceof HttpError ? cause.status : 409 },
+  );
+}
+
+export async function GET(request: Request, { params }: Context) {
+  try {
+    const uid = await requireUser(request);
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounter = requireEncounter(
+      encounterId,
+      await db.collection("encounters").doc(encounterId).get(),
+      uid,
+    );
+    const { activeParticipantId: actorId } = encounter.state;
+    if (!actorId || participantOwner(encounter, actorId)?.userId !== uid) {
+      return NextResponse.json({ actorId: null, counters: [], targets: [] });
+    }
+    const actorSheet = await loadSheet(db, encounter, actorId);
+    if (!actorSheet)
+      return NextResponse.json({ actorId: null, counters: [], targets: [] });
+    const potentialSubjects = Object.entries(
+      encounter.session.participants,
+    ).filter(([, entry]) =>
+      entry.conditions.some((condition) =>
+        condition.source?.endsWith(":effect:aflicao"),
+      ),
+    );
+    const sources =
+      potentialSubjects.length === 0
+        ? []
+        : await Promise.all(
+            Object.keys(encounter.state.participants)
+              .filter((id) => id !== actorId)
+              .map(async (id) => ({
+                id,
+                sheet: await loadSheet(db, encounter, id),
+              })),
+          );
+    const targets = sources.flatMap(({ id, sheet }) =>
+      listCounteringPowers(sheet?.powers ?? [], "source").flatMap((power) => {
+        const source = {
+          participantId: id,
+          powerId: power.powerId,
+          effectId: power.effectId,
+        };
+        return potentialSubjects
+          .filter(
+            ([subjectId]) =>
+              counteringConditions(
+                encounter.state,
+                encounter.session,
+                subjectId,
+                source,
+              ).length > 0,
+          )
+          .map(([subjectId]) => ({
+            source,
+            subjectId,
+            label: `${encounter.state.participants[subjectId]?.label ?? subjectId} · ${power.label} de ${encounter.state.participants[id].label}`,
+          }));
+      }),
+    );
+    return NextResponse.json({
+      actorId,
+      counters: listCounteringPowers(actorSheet.powers, "counter"),
+      targets,
+    });
+  } catch (cause) {
+    return failure(cause);
+  }
+}
+
+export async function POST(request: Request, { params }: Context) {
+  try {
+    const uid = await requireUser(request);
+    const command = parseCounteringCommand(
+      await request.json().catch(() => null),
+    );
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const ref = db.collection("encounters").doc(encounterId);
+    // Draw only for a new decision; reuse those draws if Firestore retries.
+    const rolls: number[] = [];
+    const result = await db.runTransaction(async (transaction) => {
+      const encounter = requireEncounter(
+        encounterId,
+        await transaction.get(ref),
+        uid,
+      );
+      assertEncounterMutationAllowed(encounter.state);
+      let state = encounter.state;
+      let session = encounter.session;
+      let result;
+      if (command.action === "propose") {
+        if (
+          participantOwner(encounter, command.input.counter.participantId)
+            ?.userId !== uid
+        ) {
+          throw new HttpError(
+            403,
+            "Só o titular pode propor contraposição por essa ficha.",
+          );
+        }
+        const known = session.counteringRecords?.some(
+          (entry) => entry.id === command.input.id,
+        );
+        const powers = known
+          ? null
+          : await resolvePowers(db, transaction, encounter, command.input);
+        ({ session, record: result } = prepareCountering(
+          state,
+          session,
+          command.input,
+          uid,
+          powers?.counter,
+          powers?.source,
+        ));
+      } else {
+        if (encounter.adminId !== uid)
+          throw new HttpError(
+            403,
+            "Só o GM deste encontro pode julgar contraposições.",
+          );
+        const pending = session.counteringRecords?.find(
+          (entry) => entry.id === command.id,
+        );
+        if (!pending) throw new HttpError(404, "Pedido não encontrado.");
+        const powers =
+          command.action === "approve" && pending.status === "pending"
+            ? await resolvePowers(db, transaction, encounter, pending)
+            : null;
+        let draw = 0;
+        ({
+          state,
+          session,
+          record: result,
+        } = decideCountering(
+          state,
+          session,
+          command.id,
+          command.action === "approve",
+          powers,
+          () => {
+            const index = draw++;
+            return (rolls[index] ??= randomInt(1, 21));
+          },
+        ));
+      }
+      if (state !== encounter.state || session !== encounter.session) {
+        transaction.update(ref, {
+          state,
+          session,
+          version: encounter.version + 1,
+          updatedAt: new Date(),
+        });
+      }
+      return result;
+    });
+    return NextResponse.json({ record: result });
+  } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
+    return failure(cause);
+  }
+}

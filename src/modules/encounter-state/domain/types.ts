@@ -197,7 +197,9 @@ export interface EncounterParticipant {
   /** Present for a campaign-linked NPC controlled by its GM. */
   npcCampaignId?: string;
   /** Character participant currently holding or wearing this object, when applicable. */
+  /** Bearer of a held or worn object. Legacy records default to held. */
   heldByParticipantId?: string;
+  objectAttachment?: "held" | "worn";
   /** Owning account for new character-backed participants; absent in legacy state. */
   userId?: string;
   label: string;
@@ -365,10 +367,20 @@ export interface EncounterConstructControlAudit {
   kind: "authority" | "order";
 }
 
+export interface EncounterChargeResolution {
+  actorId: string;
+  targetId: string;
+  from: EncounterPosition;
+  to: EncounterPosition;
+  round: number;
+  outcome: "hit" | "miss";
+}
+
 export interface EncounterState {
   interposeAllies?: readonly InterposeAlly[];
   interposeWindow?: InterposeWindow;
   interposeUsedRound?: Readonly<Record<string, number>>;
+  lastCharge?: EncounterChargeResolution;
   constructAuthorityById?: Readonly<
     Record<string, EncounterConstructAuthority>
   >;

@@ -1,9 +1,15 @@
-import { openInterposeWindow } from "./interpose-damage";
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { listInterposeCandidates, openInterposeWindow } from "./interpose-damage";
 import {
   listUsableSessionWeapons,
   SESSION_EQUIPMENT_PRESETS,
 } from "../../character-assets/domain/session-equipment";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
+import { prepareGroundCharge } from "./prepare-ground-charge";
+import type {
+  EncounterChargeResolution,
+  EncounterPosition,
+} from "@/modules/encounter-state/domain/types";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   hasPowerAttackAdvantage,
@@ -28,10 +34,13 @@ import {
 import {
   collectTemporaryModifiers,
   collectSessionAttackModifiers,
+  collectSessionAttackConditionModifiers,
   type ParticipantSessionState,
   type SessionState,
 } from "@/modules/session-state";
 import type { D20Roller } from "@/modules/check-resolution";
+
+import { resolveEncounterDamageExtraEffort } from "./resolve-encounter-damage-extra-effort";
 
 const ACCURATE_MODIFIER_ID = "acurado";
 const PENETRATING_MODIFIER_ID = "penetrante";
@@ -61,6 +70,8 @@ export interface ExecuteCharacterDamageAttackRequest {
   powerId: string;
   effectId: string;
   powerAttackPenalty?: number;
+  extraEffortBonus?: true;
+  chargeDestination?: EncounterPosition;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
 }
@@ -88,6 +99,8 @@ export interface EncounterDamageAttackSummary {
   };
   powerAttackPenalty?: number;
   effectiveDamageRank?: number;
+  extraEffortBonus?: number;
+  charge?: EncounterChargeResolution;
 }
 
 export interface ExecuteCharacterDamageAttackResult {
@@ -283,9 +296,7 @@ export function executeCharacterDamageAttack(
   rollD20?: D20Roller,
   interpose?: { id: string; eligibleIds: readonly string[] },
 ): ExecuteCharacterDamageAttackResult {
-  if (encounter.interposeWindow)
-    throw new Error("Resolva a Interposição pendente.");
-  const hold = (interpose?.eligibleIds.length ?? 0) > 0;
+  assertEncounterMutationAllowed(encounter);
   const actorId = normalizeRequiredString(
     request.actorId,
     "Damage attack actor is required",
@@ -339,8 +350,32 @@ export function executeCharacterDamageAttack(
     throw new Error("damage penetrating rank cannot exceed effect rank");
   }
   const isClose = profile.range === "perto";
+  if (request.extraEffortBonus && request.chargeDestination !== undefined) {
+    throw new Error("O Bônus de Esforço Extra não está disponível na Investida.");
+  }
+  if (request.chargeDestination !== undefined && !isClose) {
+    throw new Error(
+      "A Investida exige um ataque direto de Dano corpo a corpo.",
+    );
+  }
+  const charge =
+    request.chargeDestination === undefined
+      ? undefined
+      : prepareGroundCharge(
+          encounter,
+          session,
+          actorId,
+          targetId,
+          request.chargeDestination,
+        );
+  const positionedEncounter = charge?.encounter ?? encounter;
+  const eligibleIds = interpose
+    ? listInterposeCandidates(positionedEncounter, session, actorId, targetId)
+        .filter((id) => interpose.eligibleIds.includes(id))
+    : [];
+  const hold = eligibleIds.length > 0;
   const range = checkDirectDamageRange(
-    encounter.participants[actorId].position,
+    positionedEncounter.participants[actorId].position,
     encounter.participants[targetId].position,
     getDirectRangeProfile(power, profile),
   );
@@ -365,12 +400,16 @@ export function executeCharacterDamageAttack(
     });
   }
 
-  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+  const attackContext = {
     attackerId: actorId,
     targetId,
     range: isClose ? "close" : "ranged",
     ...(isClose ? { checkTrait: "fighting" as const } : {}),
-  });
+  } as const;
+  const sessionAttackModifiers = collectSessionAttackModifiers(
+    session,
+    attackContext,
+  );
   const aidAttackModifiers = collectTemporaryModifiers(
     session,
     actorId,
@@ -401,8 +440,12 @@ export function executeCharacterDamageAttack(
   });
   const attackEncounter =
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
-      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
-      : encounter;
+      ? declarePowerAttackManeuver(
+          positionedEncounter,
+          actorId,
+          tradeoff.attackPenalty,
+        )
+      : positionedEncounter;
   const effectivePower: Power =
     tradeoff.attackPenalty === 0
       ? power
@@ -423,6 +466,8 @@ export function executeCharacterDamageAttack(
     });
   }
 
+  if (charge) attackModifiers.push({ label: "Investida", value: -2 });
+
   if (range.attackPenalty !== 0) {
     attackModifiers.push({
       label: range.attackPenalty === -2 ? "Alcance médio" : "Alcance longo",
@@ -437,9 +482,19 @@ export function executeCharacterDamageAttack(
     participantId: targetId,
   });
 
+  const bonus =
+    request.extraEffortBonus === true
+      ? resolveEncounterDamageExtraEffort(encounter, session, actorId, [
+          ...collectSessionAttackConditionModifiers(session, attackContext),
+          ...aidAttackModifiers,
+          { label: "Alcance", value: range.attackPenalty },
+        ])
+      : undefined;
+  if (bonus) attackModifiers.push(bonus.modifier);
+
   const engine = executePowerAttackWithDamageResistance(
     attackEncounter,
-    session,
+    bonus?.session ?? session,
     {
       use: {
         power: effectivePower,
@@ -467,7 +522,19 @@ export function executeCharacterDamageAttack(
     throw new Error("Damage attack target session state was lost");
   }
 
+  const chargeResult: EncounterChargeResolution | undefined = charge
+    ? {
+        actorId,
+        targetId,
+        from: charge.from,
+        to: charge.to,
+        round: engine.encounter.round,
+        outcome: engine.attack.execution.resolution.outcome,
+      }
+    : undefined;
   const summary: EncounterDamageAttackSummary = {
+    ...(chargeResult ? { charge: chargeResult } : {}),
+    ...(bonus ? { extraEffortBonus: bonus.modifier.value } : {}),
     actorId,
     targetId,
     powerId,
@@ -494,16 +561,19 @@ export function executeCharacterDamageAttack(
     powerAttackPenalty: tradeoff.attackPenalty,
     effectiveDamageRank: tradeoff.effectRank,
   };
+  const withCharge = chargeResult
+    ? { ...engine.encounter, lastCharge: chargeResult }
+    : engine.encounter;
   const pending =
     interpose && hold && summary.outcome === "hit"
       ? openInterposeWindow(
-          engine.encounter,
+          withCharge,
           interpose.id,
           summary,
           engine.request.use,
-          interpose.eligibleIds,
+          eligibleIds,
         )
-      : engine.encounter;
+      : withCharge;
   return {
     encounter: pending,
     session: engine.session,
