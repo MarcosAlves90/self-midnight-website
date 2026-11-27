@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusHeader } from "@/components/ui/status-controls";
 import { useState, useCallback } from "react";
 import { Power } from "./types";
 import { PowerCard } from "./power-card";
@@ -76,77 +77,53 @@ export default function PowersSection() {
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Poderes</h2>
-
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {powers.length > 0 && (
-            <div
-              role="group"
-              aria-label="Exibição dos poderes"
-              className="flex items-center gap-1 rounded-md border p-1"
-            >
-              <button
-                type="button"
-                aria-pressed={viewMode === "blocos"}
-                onClick={() => handleViewModeChange("blocos")}
-                className={cn(
-                  "grid size-10 place-items-center rounded-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                  viewMode === "blocos"
-                    ? "bg-white/10 text-white"
-                    : "text-zinc-500 hover:text-zinc-300",
-                )}
-                title="Visão em Blocos"
+      <StatusHeader
+        className="mb-3"
+        title="Poderes"
+        actions={
+          <>
+            {powers.length > 0 && (
+              <div
+                role="group"
+                aria-label="Exibição dos poderes"
+                className="flex flex-wrap items-center gap-2"
               >
-                <LayoutGrid className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === "estendido"}
-                onClick={() => handleViewModeChange("estendido")}
-                className={cn(
-                  "grid size-10 place-items-center rounded-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                  viewMode === "estendido"
-                    ? "bg-white/10 text-white"
-                    : "text-zinc-500 hover:text-zinc-300",
-                )}
-                title="Visão Estendida"
-              >
-                <LayoutList className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === "lista"}
-                onClick={() => handleViewModeChange("lista")}
-                className={cn(
-                  "grid size-10 place-items-center rounded-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                  viewMode === "lista"
-                    ? "bg-white/10 text-white"
-                    : "text-zinc-500 hover:text-zinc-300",
-                )}
-                title="Visão em Lista"
-              >
-                <List className="h-4 w-4" />
-              </button>
-            </div>
-          )}
-
-          {isEditMode && (
-            <IconActionButton
-              icon={Pencil}
-              label="Adicionar poder"
-              onClick={() => setIsModalOpen(true)}
-              className="bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30"
+                <IconActionButton
+                  icon={LayoutGrid}
+                  label="Visão em blocos"
+                  aria-pressed={viewMode === "blocos"}
+                  onClick={() => handleViewModeChange("blocos")}
+                />
+                <IconActionButton
+                  icon={LayoutList}
+                  label="Visão estendida"
+                  aria-pressed={viewMode === "estendido"}
+                  onClick={() => handleViewModeChange("estendido")}
+                />
+                <IconActionButton
+                  icon={List}
+                  label="Visão em lista"
+                  aria-pressed={viewMode === "lista"}
+                  onClick={() => handleViewModeChange("lista")}
+                />
+              </div>
+            )}
+            {isEditMode && (
+              <IconActionButton
+                icon={Pencil}
+                label="Adicionar poder"
+                onClick={() => setIsModalOpen(true)}
+              />
+            )}
+            <EditToggle
+              isActive={isEditMode}
+              onToggle={toggleEditMode}
+              activeTitle="Desativar edição de poderes"
+              inactiveTitle="Editar poderes"
             />
-          )}
-          <EditToggle
-            isActive={isEditMode}
-            onToggle={toggleEditMode}
-            activeTitle="Desativar edição de poderes"
-            inactiveTitle="Editar poderes"
-          />
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {powersExceedingLimit.length > 0 && (
         <div

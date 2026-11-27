@@ -1,7 +1,9 @@
 "use client";
 
+import { STATUS_FIELD } from "@/components/ui/status-controls";
 import { useMemo, useState } from "react";
 import { Plus, Search, Star, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { RuleViolation } from "@/modules/character-build";
 import type { Skill } from "@/lib/types/character";
@@ -315,14 +317,14 @@ export default function AdvantageList({
               onChange={(event) => handleSearchChange(event.target.value)}
               placeholder="Buscar no catálogo…"
               aria-label="Buscar vantagens"
-              className="min-h-11 w-full rounded-md border border-input bg-background pl-8 pr-8 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              className={cn(STATUS_FIELD, "pl-8 pr-11")}
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => handleSearchChange("")}
                 aria-label="Limpar busca de vantagens"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-600 transition-colors hover:text-red-400"
+                className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -335,7 +337,7 @@ export default function AdvantageList({
               handleCategoryChange(event.target.value as CategoryFilter)
             }
             aria-label="Filtrar categoria"
-            className="min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+            className={STATUS_FIELD}
           >
             {categoryOptions.map((option) => (
               <option
@@ -360,7 +362,7 @@ export default function AdvantageList({
             value={visibleSelectedDefinitionId}
             onChange={(event) => setSelectedDefinitionId(event.target.value)}
             aria-label="Selecionar vantagem"
-            className="h-9 min-w-0 max-w-full w-full border border-white/5 bg-zinc-900/50 px-3 text-xs text-zinc-300 outline-none transition-colors focus:border-blue-500/50"
+            className={STATUS_FIELD}
           >
             {filteredDefinitions.map((definition) => (
               <option
@@ -377,7 +379,8 @@ export default function AdvantageList({
             type="button"
             onClick={handleAddAdvantage}
             disabled={!visibleSelectedDefinitionId}
-            className="h-9 rounded-none bg-blue-600/20 text-[10px] font-black uppercase tracking-widest text-blue-300 hover:bg-blue-600/30"
+            size="toolbar"
+            variant="outline"
           >
             <Plus className="h-3 w-3" />
             Adicionar

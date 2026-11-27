@@ -1,15 +1,15 @@
 "use client";
 
+import type { ComponentType, ComponentProps, SVGProps } from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { ComponentType, SVGProps } from "react";
 
 interface IconActionButtonProps extends Omit<
-  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  ComponentProps<"button">,
   "title"
 > {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   label: string;
-  className?: string;
 }
 
 export function IconActionButton({
@@ -19,18 +19,19 @@ export function IconActionButton({
   ...props
 }: IconActionButtonProps) {
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size="toolbar-icon"
       title={label}
       aria-label={label}
       className={cn(
-        "inline-flex items-center justify-center p-2 border transition-all duration-300 active:scale-90",
-        "bg-zinc-900/50 text-zinc-500 border-white/5 hover:border-white/10 hover:text-zinc-300",
+        "text-muted-foreground aria-pressed:border-primary/60 aria-pressed:bg-primary/10 aria-pressed:text-primary",
         className,
       )}
       {...props}
     >
-      <Icon className="w-4 h-4" />
-    </button>
+      <Icon className="size-4" aria-hidden="true" />
+    </Button>
   );
 }

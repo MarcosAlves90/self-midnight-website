@@ -1,5 +1,6 @@
 "use client";
 
+import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
 import React, { useState, useCallback, useMemo, useId } from "react";
 import { ChevronDown, Search, X, Pencil, Settings2 } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
@@ -148,7 +149,7 @@ function SkillsList({
   }, [skills, sortOption, searchTerm]);
 
   const renderEditButton = () => (
-    <div className="flex items-center gap-2">
+    <>
       <IconActionButton
         icon={Settings2}
         label="Configurações de Perícias"
@@ -225,11 +226,7 @@ function SkillsList({
       {isEditMode && (
         <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
           <DialogTrigger asChild>
-            <IconActionButton
-              icon={Pencil}
-              label="Adicionar Especialização"
-              className="bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30"
-            />
+            <IconActionButton icon={Pencil} label="Adicionar Especialização" />
           </DialogTrigger>
           <DialogContent className="sm:max-w-106.25">
             <DialogHeader>
@@ -280,10 +277,11 @@ function SkillsList({
       <EditToggle
         isActive={isEditMode}
         onToggle={toggleEditMode}
+        label="Editar perícias"
         activeTitle="Desativar modo de edição"
         inactiveTitle="Ativar modo de edição"
       />
-    </div>
+    </>
   );
 
   const renderSortDropdown = () => (
@@ -293,7 +291,7 @@ function SkillsList({
         name="skill-sort"
         value={sortOption}
         onChange={(e) => setSortOption(e.target.value as SortOption)}
-        className="min-h-11 w-full appearance-none rounded-md border border-input bg-background pl-3 pr-8 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+        className={cn(STATUS_FIELD, "appearance-none pr-8")}
         aria-label="Ordenar perícias"
       >
         <option value="name-asc" className="bg-zinc-950 text-zinc-400">
@@ -332,14 +330,14 @@ function SkillsList({
         placeholder="Buscar perícias…"
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
-        className="min-h-11 w-full rounded-md border border-input bg-background px-8 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        className={cn(STATUS_FIELD, "pl-8 pr-11")}
         aria-label="Buscar perícias"
       />
       {searchTerm && (
         <button
           type="button"
           onClick={() => setSearchTerm("")}
-          className="absolute right-2 top-1/2 transform -translate-y-1/2 p-1 hover:bg-zinc-800 text-zinc-600 hover:text-rose-500 rounded transition-all cursor-pointer"
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           aria-label="Limpar busca"
         >
           <X className="w-3 h-3" />
@@ -350,38 +348,36 @@ function SkillsList({
 
   return (
     <div className="min-w-0">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{heading}</h2>
-
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <ComparativeCheckDialog />
-          <button
-            onClick={() => setIsControlsOpen(!isControlsOpen)}
-            className={cn(
-              "grid min-h-10 min-w-10 place-items-center rounded-md border transition-colors",
-              isControlsOpen || searchTerm
-                ? "bg-blue-500/10 border-blue-500/50 text-blue-400"
-                : "bg-zinc-900/50 text-zinc-500 border-white/5 hover:border-white/10",
-            )}
-            type="button"
-            aria-label="Buscar e ordenar perícias"
-            aria-expanded={isControlsOpen}
-            aria-controls={controlsId}
-          >
-            <Search className="w-4 h-4" />
-          </button>
-          <TeamworkCheckDialog
-            key={selectedCharacter?.id}
-            skills={skills}
-            attributes={attributes}
-            leaderName={
-              selectedCharacter?.identity?.heroName ||
-              selectedCharacter?.identity?.name
-            }
-          />
-          {renderEditButton()}
-        </div>
-      </div>
+      <StatusHeader
+        className="mb-3"
+        title={heading}
+        actions={
+          <>
+            <ComparativeCheckDialog />
+            <TeamworkCheckDialog
+              key={selectedCharacter?.id}
+              skills={skills}
+              attributes={attributes}
+              leaderName={
+                selectedCharacter?.identity?.heroName ||
+                selectedCharacter?.identity?.name
+              }
+            />
+            <IconActionButton
+              icon={Search}
+              label="Buscar e ordenar perícias"
+              aria-expanded={isControlsOpen}
+              aria-controls={isControlsOpen ? controlsId : undefined}
+              className={cn(
+                (isControlsOpen || searchTerm) &&
+                  "border-primary/60 bg-primary/10 text-primary",
+              )}
+              onClick={() => setIsControlsOpen((open) => !open)}
+            />
+            {renderEditButton()}
+          </>
+        }
+      />
 
       {isControlsOpen && (
         <div id={controlsId} className="mb-3 flex min-w-0 flex-wrap gap-2">

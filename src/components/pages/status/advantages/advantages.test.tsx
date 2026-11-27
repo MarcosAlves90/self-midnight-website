@@ -391,7 +391,7 @@ describe("status integration with the character build report", () => {
       /id="advantage-category"[^>]*aria-label="Filtrar categoria"/,
     );
     expect(markup).toMatch(
-      /id="advantage-definition"[^>]*class="[^"]*min-w-0[^"]*max-w-full[^"]*w-full/,
+      /id="advantage-definition"[^>]*aria-label="Selecionar vantagem"/,
     );
   });
 

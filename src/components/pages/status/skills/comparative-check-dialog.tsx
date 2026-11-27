@@ -139,7 +139,7 @@ export function ComparativeCheckDialog() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" size="sm" variant="outline">
+        <Button type="button" size="toolbar" variant="outline">
           Teste comparativo
         </Button>
       </DialogTrigger>

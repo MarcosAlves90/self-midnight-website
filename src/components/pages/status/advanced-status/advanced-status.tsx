@@ -1,4 +1,5 @@
 "use client";
+import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
 import { useState, useCallback, useMemo } from "react";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
@@ -8,6 +9,7 @@ import { useDefenses } from "@/contexts/DefensesContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import { Shield, Star, Move, Zap, Plus, Minus, RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
@@ -387,15 +389,18 @@ export default function AdvancedStatus() {
 
   return (
     <div className="@container min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <h2 className="text-lg font-semibold">Progressão</h2>
-        <EditToggle
-          isActive={isEditMode}
-          onToggle={toggleEditMode}
-          activeTitle="Desativar modo de edição"
-          inactiveTitle="Ativar modo de edição"
-        />
-      </div>
+      <StatusHeader
+        title="Progressão"
+        actions={
+          <EditToggle
+            isActive={isEditMode}
+            onToggle={toggleEditMode}
+            label="Editar progressão"
+            activeTitle="Desativar modo de edição"
+            inactiveTitle="Ativar modo de edição"
+          />
+        }
+      />
       <div aria-live="polite" className="sr-only">
         {isEditMode ? "Modo de edição ativado" : "Modo de edição desativado"}
       </div>
@@ -436,7 +441,10 @@ export default function AdvancedStatus() {
             onBlur={nivelState.handleBlur}
             onKeyDown={nivelState.handleKeyDown}
             disabled={!isEditMode}
-            className="text-center text-sm font-mono bg-primary/10 rounded-md focus:bg-primary/15 border-0 outline-none transition-colors h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className={cn(
+              STATUS_FIELD,
+              "tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+            )}
           />
         </div>
 
@@ -460,7 +468,10 @@ export default function AdvancedStatus() {
             onBlur={deslocamentoState.handleBlur}
             onKeyDown={deslocamentoState.handleKeyDown}
             disabled={!isEditMode}
-            className="text-center text-sm font-mono bg-primary/10 rounded-md focus:bg-primary/15 border-0 outline-none transition-colors h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className={cn(
+              STATUS_FIELD,
+              "tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+            )}
           />
         </div>
       </div>
