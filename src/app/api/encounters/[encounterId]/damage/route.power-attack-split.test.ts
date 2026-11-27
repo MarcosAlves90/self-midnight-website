@@ -391,6 +391,16 @@ describe("Direct Damage Interpose transaction", () => {
     });
     expect(maintain.status).toBe(409);
     expect((await maintain.json()).message).toMatch(/Interposição pendente/);
+    const resistance = await specializedCommand(eventsPOST, "events", {
+      event: {
+        type: "extra-effort-affliction-resistance",
+        participantId: "actor-participant",
+        scheduleId: "ordinary-affliction",
+        expectedVersion: 3,
+      },
+    });
+    expect(resistance.status).toBe(409);
+    expect((await resistance.json()).message).toMatch(/Interposição pendente/);
     const allocation = await specializedCommand(
       dynamicArraysPOST,
       "dynamic-arrays",

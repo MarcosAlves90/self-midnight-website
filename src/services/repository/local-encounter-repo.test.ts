@@ -1648,6 +1648,14 @@ describe("local encounter Cloud persistence", () => {
           mode: "maintain",
         }),
       ).rejects.toThrow(/Interposição pendente/);
+      await expect(
+        player.applyEvent(created.id, {
+          type: "extra-effort-affliction-resistance",
+          participantId: offense,
+          scheduleId: "ordinary-affliction",
+          expectedVersion: attack.encounter.version,
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
       expect(storage.get("midnight-local-encounters")).toBe(pendingStorage);
       expect(random).toHaveBeenCalledTimes(1);
       const persisted = JSON.parse(pendingStorage!);
