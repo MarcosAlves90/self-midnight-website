@@ -22,6 +22,9 @@ vi.hoisted(() => {
 
 import { render, fireEvent, act, cleanup } from "@testing-library/react";
 import AttributesGrid from "./attributes-grid";
+import { rollDice } from "@/lib/dice-system";
+
+vi.mock("@/lib/dice-system", () => ({ rollDice: vi.fn() }));
 
 // Mutable ref used by both the mock factory and assertions so tests observe
 // live updates instead of a stale snapshot captured at module evaluation time.
@@ -32,6 +35,7 @@ const attrsRef = vi.hoisted(() => ({
     abbreviation: string;
     color: string;
     value: number;
+    bonus?: number;
     type: "attribute";
     description?: string;
   }[],
@@ -115,6 +119,25 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
         "0",
       );
     }
+  });
+
+  it("shows the actual roll modifier separately when a bonus changes the visible total", () => {
+    attrsRef.current[0] = { ...attrsRef.current[0], value: 3, bonus: 2 };
+    const { container, getByRole } = render(<AttributesGrid />);
+    const card = container.querySelector('[data-attribute-card="FOR"]');
+    expect(card?.querySelector("[data-attribute-total]")?.textContent).toBe(
+      "5",
+    );
+    const roll = getByRole("button", { name: "Rolar dado para Força" });
+    const details = document.getElementById(
+      roll.getAttribute("aria-describedby") ?? "",
+    );
+    expect(details?.textContent).toContain("Base da rolagem +3");
+    expect(details?.textContent).toContain("Bônus +2");
+    fireEvent.click(roll);
+    expect(rollDice).toHaveBeenCalledWith(
+      expect.objectContaining({ modifiers: [3] }),
+    );
   });
 
   it("ENABLE_EDIT_MODE: botão com título 'Ativar modo de edição' habilita inputs", () => {

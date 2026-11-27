@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState, useRef, useEffect } from "react";
+import { memo, useMemo, useState, useRef, useId, useEffect } from "react";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import { DiceIcon } from "../../../ui/icons/dice-icon";
 import { rollDice } from "../../../../lib/dice-system";
@@ -145,13 +145,20 @@ export const AttributeCard = memo(function AttributeCard({
       hasCandidateError ||
       lastPrecisionViolation != null);
 
+  const rollDetailsId = useId();
+  const rollModifier = baseValueState.value;
+  const showRollDetails =
+    type === "attribute" && !editable && bonusValueState.value !== 0;
+  const signed = (amount: number) =>
+    amount >= 0 ? "+" + amount : String(amount);
+
   const handleRollDice = () => {
     if (type !== "attribute") return;
     // Rola d20 + modificador da habilidade
     rollDice({
       count: 1,
       faces: 20,
-      modifiers: [baseValueState.value],
+      modifiers: [rollModifier],
       notify: true,
       color,
     });
@@ -240,6 +247,7 @@ export const AttributeCard = memo(function AttributeCard({
           <button
             type="button"
             onClick={handleRollDice}
+            aria-describedby={showRollDetails ? rollDetailsId : undefined}
             className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             aria-label={`Rolar dado para ${name}`}
           >
@@ -247,6 +255,20 @@ export const AttributeCard = memo(function AttributeCard({
           </button>
         )}
       </div>
+      {showRollDetails && (
+        <p
+          id={rollDetailsId}
+          className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground"
+        >
+          <span className="wrap-anywhere">
+            Base da rolagem{" "}
+            <strong className="text-foreground">{signed(rollModifier)}</strong>
+          </span>
+          <span className="wrap-anywhere">
+            Bônus {signed(bonusValueState.value)}
+          </span>
+        </p>
+      )}
       {editable &&
         (fields ? (
           <div className="min-w-0">{renderFields()}</div>
