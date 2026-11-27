@@ -11,7 +11,14 @@ import {
   type AbilityId,
 } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
-import { createAfflictionRecoverySchedule } from "@/modules/power-uses";
+import {
+  createAfflictionRecoverySchedule,
+  executePowerAfflictionConcentrationMaintenance,
+} from "@/modules/power-uses";
+import {
+  allocateDynamicArray,
+  projectDynamicPowers,
+} from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import {
   executeCharacterAfflictionAttack,
   listCharacterAfflictionAttackOptions,
@@ -222,6 +229,90 @@ describe("character Affliction encounter integration", () => {
       expect(d20).toHaveBeenCalledTimes(2);
     },
   );
+
+  it("freezes the dynamically allocated rank of the original Concentration hit", () => {
+    const concentration = "concentracao-aflicao";
+    const dynamic = "efeito-alternativo-dinamico";
+    const base = afflictionPower({
+      modifiers: [
+        {
+          id: "concentration",
+          modifierId: concentration,
+          modifier: {
+            id: concentration,
+            name: "Concentration",
+            type: "extra",
+            costPerRank: 1,
+            description: "",
+          },
+        },
+        {
+          id: "dynamic",
+          modifierId: dynamic,
+          modifier: {
+            id: dynamic,
+            name: "Dynamic",
+            type: "extra",
+            costPerRank: 2,
+            isFlat: true,
+            description: "",
+          },
+        },
+      ],
+    });
+    base.alternatives = [
+      afflictionPower({ id: "alternate", modifiers: [base.modifiers[1]] }),
+    ];
+    const actor = character("actor", base);
+    const target = character("target");
+    const initial = session();
+    const allocate = (
+      state: ReturnType<typeof startedEncounter>,
+      rank: number,
+    ) =>
+      allocateDynamicArray(state, initial, "actor", actor.powers, {
+        arrayId: base.id,
+        encounterVersion: 1,
+        entries: [{ powerId: base.id, effectId: "aflicao", rank }],
+      });
+
+    const projectedStart = allocate(startedEncounter(), 2);
+    const opened = executeCharacterAfflictionAttack(
+      projectedStart,
+      initial,
+      {
+        actorId: "actor",
+        targetId: "target",
+        actorCharacter: projectDynamicPowers(projectedStart, "actor", actor),
+        targetCharacter: target,
+        powerId: base.id,
+        effectId: "aflicao",
+        conditionInstanceIdPrefix: "dynamic-concentration",
+      },
+      vi.fn().mockReturnValueOnce(18).mockReturnValueOnce(20),
+    );
+    expect(opened.summary.effectiveAfflictionRank).toBe(2);
+    expect(opened.summary.resistance?.difficultyClass).toBe(12);
+    const next = [1, 2].reduce(
+      (state) => applyEncounterEvent(state, { type: "advance-turn" }).state,
+      opened.encounter,
+    );
+    const reallocated = allocate(next, 5);
+    expect(
+      projectDynamicPowers(reallocated, "actor", actor).powers[0].rank,
+    ).toBe(5);
+    const frozen = reallocated.concentrationAfflictions?.[0];
+    expect(frozen?.effectRank).toBe(2);
+    expect(
+      executePowerAfflictionConcentrationMaintenance(
+        reallocated,
+        opened.session,
+        frozen!,
+        () => 20,
+        target,
+      ).resistance.request.difficulty.value,
+    ).toBe(12);
+  });
 
   it("derives Dexterity, Accurate, Dodge and Will before persisting the selected Affliction stage", () => {
     const power = afflictionPower({

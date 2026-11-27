@@ -1,3 +1,4 @@
+import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { parseNullifyCylinderElevation } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
@@ -488,10 +489,10 @@ export async function GET(
         "Participante fora do encontro",
       );
     const actor = current.state.participants[actorId];
-    const actorCharacter = await loadCharacter(
-      db,
-      user.uid,
-      actor.characterId!,
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await loadCharacter(db, user.uid, actor.characterId!),
     );
     const targets = await Promise.all(
       getTargetParticipants(current, actorId).map(async (target) => {
@@ -645,9 +646,10 @@ export async function POST(
         );
       }
 
-      const actorCharacter = mapFirestoreToCharacter(
-        snapshots[0]!.id,
-        snapshots[0]!.data()!,
+      const actorCharacter = projectDynamicPowers(
+        current.state,
+        actorId,
+        mapFirestoreToCharacter(snapshots[0]!.id, snapshots[0]!.data()!),
       );
       const targetCharacters = Object.fromEntries(
         targetParticipants.map((participant, index) => {

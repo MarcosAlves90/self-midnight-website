@@ -13,8 +13,9 @@ import {
   EFFECT_SPECIFIC_EXTRAS,
   EFFECT_SPECIFIC_FLAWS,
 } from "@/lib/powers";
-import { calculatePowerCost, filterModifiers } from "@/modules/powers";
+import { filterModifiers } from "@/modules/powers";
 import {
+  calculateArrayPurchaseCost,
   getModifierEffectPricingDomain,
   REMOVABLE_MODIFIER_ID,
   isRemovableModifier,
@@ -211,14 +212,13 @@ export function usePowerBuilder(editingPower?: Power) {
   );
 
   const calculateCost = useCallback(() => {
-    const primaryCost = calculatePowerCost(
+    return calculateArrayPurchaseCost(
       selectedEffects,
       selectedModifierInstances,
       effectOptions,
       rank,
-      !alternatives?.length,
+      alternatives,
     );
-    return primaryCost + (alternatives?.length || 0);
   }, [
     selectedEffects,
     selectedModifierInstances,

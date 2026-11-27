@@ -1,3 +1,13 @@
+import type {
+  DynamicAllocationInput,
+  DynamicArrayOption,
+} from "@/modules/power-uses/domain/dynamic-alternate-effects";
+import {
+  allocateDynamicArray,
+  listDynamicArrays,
+  parseDynamicAllocation,
+  projectDynamicPowers,
+} from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
 import {
@@ -734,13 +744,70 @@ export class LocalEncounterRepository implements EncounterRepository {
     });
   }
 
+  async listDynamicArrayOptions(
+    encounterId: string,
+  ): Promise<{ version: number; arrays: DynamicArrayOption[] }> {
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("Encontro não encontrado.");
+    const { actorId, session } = this.getCombatActor(current);
+    const character = await this.loadEncounterCharacter(current, actorId);
+    return {
+      version: current.version,
+      arrays: listDynamicArrays(
+        current.state,
+        session,
+        actorId,
+        character.powers,
+      ),
+    };
+  }
+
+  async allocateDynamicArray(
+    encounterId: string,
+    raw: DynamicAllocationInput,
+  ): Promise<EncounterDocument> {
+    const input = parseDynamicAllocation(raw);
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("Encontro não encontrado.");
+    const { actorId, session } = this.getCombatActor(current);
+    const character = await this.loadEncounterCharacter(current, actorId);
+    if (
+      current.version !== input.encounterVersion ||
+      encountersById.get(encounterId) !== current
+    )
+      throw new Error(
+        "O encontro mudou. Recarregue antes de alocar novamente.",
+      );
+    const state = allocateDynamicArray(
+      current.state,
+      session,
+      actorId,
+      character.powers,
+      input,
+    );
+    const updated = {
+      ...current,
+      state,
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return clone(updated);
+  }
+
   async listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await this.loadEncounterCharacter(current, actorId),
+    );
     const activePowerAttackPenalty =
       current.state.participants[actorId]?.powerAttackManeuver?.penalty;
 
@@ -802,7 +869,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     if ("mode" in input && input.mode === "area-perception") {
       const targetEntries = this.listAfflictionAreaTargets(current);
       const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetEntries
             .filter(({ participantId }) => participantId !== actorId)
@@ -849,7 +918,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     if ("mode" in input && input.mode === "area-perception-line") {
       const targetEntries = this.listAfflictionAreaTargets(current);
       const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetEntries
             .filter(({ participantId }) => participantId !== actorId)
@@ -899,7 +970,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         ({ participantId }) => participantId !== actorId,
       );
       const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetEntries.map(
             async (entry) =>
@@ -937,7 +1010,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         ({ participantId }) => participantId !== actorId,
       );
       const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetEntries.map(
             async (entry) =>
@@ -981,7 +1056,9 @@ export class LocalEncounterRepository implements EncounterRepository {
           session.participants[participantId]?.kind !== "object",
       );
       const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetEntries.map(
             async (entry) =>
@@ -1019,7 +1096,9 @@ export class LocalEncounterRepository implements EncounterRepository {
           session.participants[participantId]?.kind !== "object",
       );
       const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetEntries.map(
             async (entry) =>
@@ -1062,7 +1141,9 @@ export class LocalEncounterRepository implements EncounterRepository {
           session.participants[participantId]?.kind !== "object",
       );
       const [actorCharacter, targetEntriesWithCharacters] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetEntries.map(
             async (entry) =>
@@ -1105,7 +1186,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("o alvo do Dano com Efeito Secundário é inválido");
       }
       const [actorCharacter, targetCharacter] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         this.loadEncounterCharacter(current, targetId),
       ]);
       const result = executeCharacterDamageSecondary(current.state, session, {
@@ -1145,7 +1228,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("as graduações do Dano Dividido são inválidas");
       }
       const [actorCharacter, targetEntries] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetIds.map(
             async (targetId) =>
@@ -1191,7 +1276,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("os alvos do Multiataque são inválidos");
       }
       const [actorCharacter, targetEntries] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetIds.map(
             async (targetId) =>
@@ -1307,7 +1394,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     const [actorCharacter, targetCharacter] = await Promise.all([
-      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, actorId).then((character) =>
+        projectDynamicPowers(current.state, actorId, character),
+      ),
       this.loadEncounterCharacter(current, targetId),
     ]);
     if (encountersById.get(encounterId) !== current) {
@@ -1350,7 +1439,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await this.loadEncounterCharacter(current, actorId),
+    );
     const options = listCharacterCureOptions(
       actorCharacter,
       this.listCureTargets(current),
@@ -1409,7 +1502,11 @@ export class LocalEncounterRepository implements EncounterRepository {
           try {
             return [
               participantId,
-              await this.loadEncounterCharacter(current, participantId),
+              projectDynamicPowers(
+                current.state,
+                participantId,
+                await this.loadEncounterCharacter(current, participantId),
+              ),
             ] as const;
           } catch {
             return null;
@@ -1506,7 +1603,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         );
       }
       const [actorCharacter, targetCharacter] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         this.loadEncounterCharacter(current, input.targetId),
       ]);
       const result = executeCharacterCureResurrection(current.state, session, {
@@ -1547,7 +1646,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       }
       const [actorCharacter, targetCharacter, afflictionSourceCharacter] =
         await Promise.all([
-          this.loadEncounterCharacter(current, actorId),
+          this.loadEncounterCharacter(current, actorId).then((character) =>
+            projectDynamicPowers(current.state, actorId, character),
+          ),
           this.loadEncounterCharacter(current, targetId),
           this.loadEncounterCharacter(current, sourceParticipantId),
         ]);
@@ -1593,7 +1694,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       }
       const targetIds = input.targetIds.map((targetId) => targetId.trim());
       const [actorCharacter, targetEntries] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetIds.map(
             async (targetId) =>
@@ -1638,7 +1741,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       }
       const targetIds = input.targetIds.map((targetId) => targetId.trim());
       const [actorCharacter, targetEntries] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetIds.map(
             async (targetId) =>
@@ -1687,7 +1792,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       }
       const targetIds = input.targetIds.map((targetId) => targetId.trim());
       const [actorCharacter, targetEntries] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetIds.map(
             async (targetId) =>
@@ -1726,7 +1833,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     const [actorCharacter, targetCharacter] = await Promise.all([
-      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, actorId).then((character) =>
+        projectDynamicPowers(current.state, actorId, character),
+      ),
       this.loadEncounterCharacter(current, targetId),
     ]);
     const result =
@@ -1832,7 +1941,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await this.loadEncounterCharacter(current, actorId),
+    );
     const targets = await Promise.all(
       this.listCombatTargets(current, actorId).map(async (target) => ({
         ...target,
@@ -1866,7 +1979,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     const [actorCharacter, targetCharacter] = await Promise.all([
-      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, actorId).then((character) =>
+        projectDynamicPowers(current.state, actorId, character),
+      ),
       this.loadEncounterCharacter(current, targetId),
     ]);
     const actorPower = actorCharacter.powers.find(
@@ -1914,7 +2029,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await this.loadEncounterCharacter(current, actorId),
+    );
     const targets = await Promise.all(
       this.listCombatTargets(current, actorId).map(async (target) => ({
         ...target,
@@ -1980,7 +2099,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     const [actorCharacter, targetEntries] = await Promise.all([
-      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, actorId).then((character) =>
+        projectDynamicPowers(current.state, actorId, character),
+      ),
       Promise.all(
         (input.geometry
           ? this.listCombatTargets(current, actorId).map(
@@ -2033,7 +2154,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await this.loadEncounterCharacter(current, actorId),
+    );
     const targets = await Promise.all(
       this.listCombatTargets(current, actorId).map(async (target) => ({
         ...target,
@@ -2068,7 +2193,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     const [actorCharacter, targetCharacter] = await Promise.all([
-      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, actorId).then((character) =>
+        projectDynamicPowers(current.state, actorId, character),
+      ),
       this.loadEncounterCharacter(current, targetId),
     ]);
     const result = executeCharacterNullifySimultaneous(current.state, session, {
@@ -2100,7 +2227,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await this.loadEncounterCharacter(current, actorId),
+    );
 
     return {
       actorId,
@@ -2188,7 +2319,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("o alvo da Aflição com Efeito Secundário é inválido");
       }
       const [actorCharacter, targetCharacter] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         this.loadEncounterCharacter(current, targetId),
       ]);
       const result = executeCharacterAfflictionSecondary(
@@ -2228,7 +2361,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("os alvos da Aflição Dividida são inválidos");
       }
       const [actorCharacter, targetEntries] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetIds.map(
             async (targetId) =>
@@ -2274,7 +2409,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("os alvos da Aflição Multiataque são inválidos");
       }
       const [actorCharacter, targetEntries] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetIds.map(
             async (targetId) =>
@@ -2319,7 +2456,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     const [actorCharacter, targetCharacter] = await Promise.all([
-      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, actorId).then((character) =>
+        projectDynamicPowers(current.state, actorId, character),
+      ),
       this.loadEncounterCharacter(current, targetId),
     ]);
     const result = executeCharacterAfflictionAttack(current.state, session, {
@@ -2364,7 +2503,11 @@ export class LocalEncounterRepository implements EncounterRepository {
         }
         return [
           participantId,
-          await this.loadEncounterCharacter(current, participantId),
+          projectDynamicPowers(
+            current.state,
+            participantId,
+            await this.loadEncounterCharacter(current, participantId),
+          ),
         ] as const;
       }),
     );
@@ -2439,7 +2582,11 @@ export class LocalEncounterRepository implements EncounterRepository {
         }
         return [
           participantId,
-          await this.loadEncounterCharacter(current, participantId),
+          projectDynamicPowers(
+            current.state,
+            participantId,
+            await this.loadEncounterCharacter(current, participantId),
+          ),
         ] as const;
       }),
     );
@@ -2514,7 +2661,11 @@ export class LocalEncounterRepository implements EncounterRepository {
         }
         return [
           participantId,
-          await this.loadEncounterCharacter(current, participantId),
+          projectDynamicPowers(
+            current.state,
+            participantId,
+            await this.loadEncounterCharacter(current, participantId),
+          ),
         ] as const;
       }),
     );
@@ -2586,7 +2737,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = await this.loadEncounterCharacter(current, actorId);
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await this.loadEncounterCharacter(current, actorId),
+    );
 
     return {
       actorId,
@@ -2620,7 +2775,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("os alvos múltiplos do Enfraquecer são inválidos");
       }
       const [actorCharacter, targetEntries] = await Promise.all([
-        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, actorId).then((character) =>
+          projectDynamicPowers(current.state, actorId, character),
+        ),
         Promise.all(
           targetIds.map(
             async (targetId) =>
@@ -2673,7 +2830,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     const [actorCharacter, targetCharacter] = await Promise.all([
-      this.loadEncounterCharacter(current, actorId),
+      this.loadEncounterCharacter(current, actorId).then((character) =>
+        projectDynamicPowers(current.state, actorId, character),
+      ),
       this.loadEncounterCharacter(current, targetId),
     ]);
     const result = executeCharacterWeakenAttack(current.state, session, {

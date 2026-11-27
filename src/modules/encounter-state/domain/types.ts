@@ -1,3 +1,4 @@
+import type { DynamicAllocationRecord } from "../../power-uses/domain/dynamic-alternate-effects";
 import type { InitiativeProfile, InitiativeTieBreak } from "./initiative";
 import type {
   SecondaryEffectSchedule,
@@ -392,6 +393,7 @@ export interface EncounterChargeResolution {
 }
 
 export interface EncounterState {
+  dynamicArrayHistory?: readonly DynamicAllocationRecord[];
   lastCharge?: EncounterChargeResolution;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastDisarm?: EncounterDisarmOutcome;
