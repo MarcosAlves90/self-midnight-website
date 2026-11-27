@@ -646,6 +646,17 @@ function getRegenerationStatuses(encounter: EncounterDocument) {
   );
 }
 
+function EncounterActionError({ message }: Readonly<{ message: string }>) {
+  return (
+    <p
+      role="alert"
+      className="break-words rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+    >
+      {message}
+    </p>
+  );
+}
+
 export function EncounterLiveConsole({
   currentUserId,
   encounter,
@@ -1019,6 +1030,11 @@ export function EncounterLiveConsole({
                     Troque de mapa ou ajuste as opções deste encontro.
                   </SheetDescription>
                 </SheetHeader>
+                {error && (
+                  <div className="sticky top-0 z-10 shrink-0 bg-background px-4 py-2">
+                    <EncounterActionError message={error} />
+                  </div>
+                )}
                 <div className="space-y-4 px-4 pb-6">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -1221,14 +1237,7 @@ export function EncounterLiveConsole({
           sem rolagem.
         </p>
       )}
-      {error && (
-        <p
-          role="alert"
-          className="break-words rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {error}
-        </p>
-      )}
+      {error && !sessionOpen && <EncounterActionError message={error} />}
       {onInterpose && encounter.state.interposeWindow && (
         <EncounterInterposePanel
           encounter={encounter}
