@@ -35,7 +35,7 @@ export const contextualSkillUses = [
     dc: 15,
     page: 123,
     guidance:
-      "O mestre identifica a evidência. Falhar não impede uma análise posterior, mas pode deixar a evidência contaminada. Não se aplica penalidade futura automaticamente.",
+      "O mestre identifica a evidência. A qualidade da coleta determina se a análise posterior é possível e se terá algum bônus ou penalidade.",
   },
   {
     id: "diagnose",
@@ -97,7 +97,18 @@ export function describeContextualSkillResult(
   }
   if (useId === "evaluate-mood" && outcome === "failure" && degree <= -2)
     return "O personagem pode interpretar mal a situação; o mestre descreve o que ele percebeu.";
-  if (useId === "gather-evidence" && outcome === "failure")
-    return "A análise posterior pode sofrer −5 pela contaminação; o mestre confirma o estado da evidência.";
+  if (useId === "gather-evidence") {
+    if (outcome === "success")
+      return degree >= 2
+        ? "A evidência pode ser analisada com bônus circunstancial de +2."
+        : "A evidência pode ser analisada sem modificador da coleta.";
+    return degree <= -2
+      ? "A evidência foi arruinada e não pode ser analisada."
+      : "A evidência ainda pode ser analisada, com penalidade circunstancial de −5.";
+  }
+  if (useId === "gather-local-rumors" && outcome === "failure")
+    return degree <= -2
+      ? "Você não encontra nada útil e alerta alguém que pode se interessar pelas suas perguntas. O mestre decide quem."
+      : "Você gasta o tempo da investigação sem encontrar nada útil.";
   return undefined;
 }
