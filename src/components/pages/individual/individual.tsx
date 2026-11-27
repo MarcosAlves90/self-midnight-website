@@ -119,15 +119,15 @@ export default function Individual() {
               />
             </div>
             <PersonalDataLazy />
+            <HistoryLazy />
           </div>
-          <div className="grid min-w-0 items-start gap-4 @min-[64rem]:grid-cols-2">
-            <BiometricDataLazy />
-            <ConfidentialFileLazy />
+          <div className="min-w-0 space-y-4">
+            <div className="grid min-w-0 items-start gap-4 @min-[64rem]:grid-cols-2">
+              <BiometricDataLazy />
+              <ConfidentialFileLazy />
+            </div>
+            <ComplicationsLazy />
           </div>
-        </div>
-        <div className="mt-4 grid min-w-0 items-start gap-4 @min-[39rem]:grid-cols-2">
-          <HistoryLazy />
-          <ComplicationsLazy />
         </div>
       </div>
       {exportIdentity && (

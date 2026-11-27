@@ -51,7 +51,10 @@ export function IdentityPortraitFrame({
   children,
 }: Pick<ComponentProps<"div">, "children">) {
   return (
-    <div className="relative aspect-[3/2] max-h-44 w-full overflow-hidden border-y border-white/10 bg-muted/40">
+    <div
+      data-character-portrait
+      className="relative aspect-square w-full overflow-hidden bg-muted/40 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-white/10"
+    >
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-2 z-10"

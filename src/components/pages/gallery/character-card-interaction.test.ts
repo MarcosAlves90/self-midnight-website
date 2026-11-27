@@ -14,7 +14,7 @@ describe("character card primary interaction", () => {
       characterCardSource.indexOf("function CharacterInfo"),
     );
     expect(portrait).toContain("pointer-events-none relative");
-    expect(portrait).toContain('? "aspect-[4/3]" : "h-16"');
+    expect(portrait).toContain("aspect-square");
     expect(characterCardSource).toContain(
       'className="p-3 sm:p-4 flex flex-col flex-1 gap-3 sm:gap-4 relative z-10 pointer-events-none"',
     );

@@ -224,10 +224,8 @@ function MugshotArea({
 }) {
   return (
     <div
-      className={cn(
-        "pointer-events-none relative w-full overflow-hidden border-b bg-muted/30",
-        character.identity.profileImage ? "aspect-[4/3]" : "h-16",
-      )}
+      data-character-portrait
+      className="pointer-events-none relative aspect-square w-full overflow-hidden bg-muted/30 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b"
     >
       <CharacterImage
         src={character.identity.profileImage}

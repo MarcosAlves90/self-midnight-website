@@ -19,6 +19,7 @@ describe("IdentityExportCard", () => {
     expect(markup).toContain("background-color:#3465b0");
     expect(markup).toContain("Sentinela");
     expect(markup).toContain("Ana Costa");
+    expect(markup).toContain("aspect-square");
     expect(markup).not.toMatch(/<(?:button|input)\b|Adicionar retrato/);
   });
 });
