@@ -1,3 +1,4 @@
+import { expireEncounterReady } from "./ready-maneuver";
 import { expireUnmaintainedGrab, hasValidGrabHold } from "./grab-maneuver";
 import { consumeEncounterFeint } from "./feint-maneuver";
 import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
@@ -1106,6 +1107,9 @@ function cloneParticipant(
     ...(participant.feintManeuver === undefined
       ? {}
       : { feintManeuver: { ...participant.feintManeuver } }),
+    ...(participant.readiedAction === undefined
+      ? {}
+      : { readiedAction: { ...participant.readiedAction } }),
     ...(participant.grabHold === undefined
       ? {}
       : { grabHold: { ...participant.grabHold } }),
@@ -2836,8 +2840,8 @@ export function applyEncounterEvent(
       assertNotStarted(state);
       assertEmptyPreStartActionBudgets(state);
       validateParticipant(event.participant);
-      if (event.participant.grabHold !== undefined)
-        throw new Error("participant cannot enter with a grab hold");
+      if (event.participant.grabHold !== undefined || event.participant.readiedAction !== undefined)
+        throw new Error("participant cannot enter with an active maneuver");
 
       if (hasOwnParticipant(state.participants, event.participant.id)) {
         throw new Error("participant id must be unique");
@@ -4113,7 +4117,7 @@ export function applyEncounterEvent(
         nextState.delayedTurnsByParticipant = delayedTurns;
       }
       return {
-        state: withoutAimParticipant(nextState, event.participantId),
+        state: expireEncounterReady(withoutAimParticipant(nextState, event.participantId), nextParticipantId),
         changed: true,
       };
     }
@@ -5687,7 +5691,7 @@ export function applyEncounterEvent(
       const activeId = state.initiativeOrder[activeIndex];
       const feint = state.participants[activeId]?.feintManeuver;
       const afterGrab = expireUnmaintainedGrab(
-        nextState,
+        expireEncounterReady(nextState, nextParticipantId),
         activeId,
         state.round,
         session,

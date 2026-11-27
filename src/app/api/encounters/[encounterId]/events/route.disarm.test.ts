@@ -207,4 +207,45 @@ describe("Versioned maneuver events", () => {
       dice.mockRestore();
     }
   });
+
+  it("allows the active owner to prepare and only the encounter GM to confirm a resolved trigger", async () => {
+    const declaration = {
+      type: "ready-maneuver", operation: "declare", actorId: "actor",
+      actionKind: "move", action: "Ir até a porta", trigger: "O alarme tocar",
+      expectedVersion: 3,
+    };
+    h.identity("actor");
+    expect((await request({ ...declaration, actionKind: "reaction" })).status).toBe(400);
+    const declared = await request(declaration);
+    expect(declared.status).toBe(200);
+    expect(await declared.json()).toMatchObject({ encounter: {
+      version: 4, state: {
+        actionsByParticipant: { actor: { standard: 0, move: 1 } },
+        participants: { actor: { readiedAction: { actionKind: "move", trigger: "O alarme tocar" } } },
+      },
+    } });
+    expect((await request(declaration)).status).toBe(409);
+    const doc = h.store.get("encounters/disarm-encounter")!;
+    h.store.set("encounters/disarm-encounter", { ...doc, state: {
+      ...(doc.state as object),
+      activeParticipantId: "holder",
+    } });
+    const confirm = {
+      type: "ready-maneuver", operation: "confirm-adjudicated", actorId: "actor",
+      activeId: "holder", expectedVersion: 4,
+    };
+    expect((await request(confirm)).status).toBe(403);
+    h.identity("gm");
+    const done = await request(confirm);
+    expect(done.status).toBe(200);
+    expect(await done.json()).toMatchObject({ encounter: {
+      version: 5,
+      state: {
+        activeParticipantId: "holder", lastReady: {
+          actorId: "actor", duringParticipantId: "holder", action: "Ir até a porta",
+        },
+      },
+    } });
+    expect((await request(confirm)).status).toBe(409);
+  });
 });

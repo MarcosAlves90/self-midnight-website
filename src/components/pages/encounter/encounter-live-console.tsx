@@ -103,6 +103,7 @@ import {
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterExtraAction } from "./encounter-extra-action";
 import { EncounterAimAction } from "./encounter-aim-action";
+import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterGrabAction } from "./encounter-grab-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
 import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
@@ -1296,6 +1297,14 @@ export function EncounterLiveConsole({
               />
               <EncounterGrabAction
                 key={`${encounter.id}:${activeParticipantId}:grab`}
+                encounter={encounter}
+                currentUserId={currentUserId}
+                isAdministrator={isAdministrator}
+                isApplying={isApplying}
+                onApply={onApplyEvent}
+              />
+              <EncounterReadyAction
+                key={`${encounter.id}:${activeParticipantId}:ready`}
                 encounter={encounter}
                 currentUserId={currentUserId}
                 isAdministrator={isAdministrator}

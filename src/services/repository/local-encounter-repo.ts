@@ -1,3 +1,4 @@
+import { executeReadyCommand, parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
 import { getGrabCommandTargetId, parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
@@ -3177,6 +3178,19 @@ export class LocalEncounterRepository implements EncounterRepository {
         event.expectedVersion !== current.version)
     )
       throw new Error("O encontro mudou. Recarregue e tente mirar novamente.");
+
+    if (event.type === "ready-maneuver") {
+      const { type: _type, ...fields } = event;
+      const input = parseReadyInput(fields);
+      if (current.status !== "active" || !current.session || input.expectedVersion !== current.version)
+        throw new Error("O encontro mudou. Recarregue antes de preparar.");
+      const state = executeReadyCommand(current.state, current.session, input);
+      const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     if (event.type === "grab-maneuver") {
       const { type: _type, ...fields } = event;

@@ -1,3 +1,4 @@
+import { executeReadyCommand } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { getGrabCommandTargetId } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
 import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
@@ -38,6 +39,7 @@ import {
   startEncounterStateWithInitiative,
   type EncounterEvent,
   type EncounterEventCommand,
+  type EncounterState,
 } from "@/modules/encounter-state";
 import {
   advanceEncounterTurn,
@@ -411,6 +413,7 @@ export async function POST(
           event.type === "drop-prone" ||
           event.type === "feint" ||
           event.type === "grab-maneuver" ||
+          event.type === "ready-maneuver" ||
           event.type === "begin-aim" ||
           event.type === "maintain-aim" ||
           event.type === "extra-effort-affliction-resistance"
@@ -444,6 +447,22 @@ export async function POST(
           409,
           "O encontro mudou. Recarregue e tente mirar novamente.",
         );
+
+      if (event.type === "ready-maneuver") {
+        if (current.status !== "active" || !current.session || event.expectedVersion !== current.version)
+          throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de preparar.");
+        let state: EncounterState;
+        try {
+          state = executeReadyCommand(current.state, current.session, event);
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Ação preparada indisponível.");
+        }
+        const data = { state, version: current.version + 1, updatedAt: new Date() };
+        const document = { ...current, ...data };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        transaction.update(reference, data);
+        return { document, cloudAreaResolutions: [] };
+      }
 
       if (event.type === "feint" || event.type === "grab-maneuver") {
         if (

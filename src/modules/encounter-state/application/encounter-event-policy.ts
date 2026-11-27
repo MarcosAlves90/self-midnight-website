@@ -1,4 +1,5 @@
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import type { ReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import type { GrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import type { ConcentrationAfflictionCommand } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
@@ -76,6 +77,7 @@ export type EncounterEventCommand =
   | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
   | ({ type: "grab-maneuver" } & GrabInput)
+  | ({ type: "ready-maneuver" } & ReadyInput)
   | {
       type: "feint";
       actorId: string;
@@ -210,7 +212,13 @@ export function assertEncounterEventAuthorized({
     throw new Error("o encontro exige um usuário autenticado");
   }
 
-  if (event.type === "feint" || event.type === "grab-maneuver") {
+  if (event.type === "ready-maneuver" && event.operation === "confirm-adjudicated") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Só o mestre do encontro pode registrar uma ação preparada resolvida.");
+    return;
+  }
+
+  if (event.type === "feint" || event.type === "grab-maneuver" || event.type === "ready-maneuver") {
     const participant = state.participants[event.actorId];
     if (
       !state.started ||

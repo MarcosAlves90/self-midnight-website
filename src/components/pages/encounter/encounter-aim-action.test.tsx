@@ -19,6 +19,8 @@ import { applyEncounterEvent } from "@/modules/encounter-state";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { changeEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import { setEncounterReady } from "@/modules/encounter-state/domain/ready-maneuver";
+import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterGrabAction } from "./encounter-grab-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
 import { EncounterAimAction } from "./encounter-aim-action";
@@ -165,6 +167,73 @@ it("submits only a versioned Grab and exposes Escape for the grabbed active play
     actorId: "holder",
     holderId: "actor",
     skill: "acrobatics",
+    expectedVersion: 4,
+  });
+});
+
+it("renders the declaration for the active owner and restricts manual confirmation to the encounter GM", () => {
+  const original = fixture();
+  const onApply = vi.fn().mockResolvedValue(undefined);
+  const view = (
+    encounter: EncounterDocument,
+    userId: string,
+    isAdministrator = false,
+  ) => (
+    <EncounterReadyAction
+      encounter={encounter}
+      onApply={onApply}
+      currentUserId={userId}
+      isAdministrator={isAdministrator}
+    />
+  );
+  const renderer = render(view(original, "actor"));
+  const details = screen.getByText("Preparar ação").closest("details");
+  if (details) details.open = true;
+  fireEvent.change(screen.getByLabelText("Tipo de ação"), {
+    target: { value: "move" },
+  });
+  fireEvent.change(screen.getByLabelText("O que você fará?"), {
+    target: { value: "Ir à porta" },
+  });
+  fireEvent.change(screen.getByLabelText("Quando?"), {
+    target: { value: "Ao ouvir o alarme" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Preparar" }));
+  expect(onApply).toHaveBeenLastCalledWith({
+    type: "ready-maneuver",
+    operation: "declare",
+    actorId: "actor",
+    actionKind: "move",
+    action: "Ir à porta",
+    trigger: "Ao ouvir o alarme",
+    expectedVersion: 3,
+  });
+
+  const next = {
+    ...original,
+    version: 4,
+    state: applyEncounterEvent(
+      setEncounterReady(original.state, "actor", {
+        actionKind: "move",
+        action: "Ir à porta",
+        trigger: "Ao ouvir o alarme",
+      }),
+      { type: "advance-turn" },
+    ).state,
+  };
+  renderer.rerender(view(next, "actor"));
+  expect(
+    screen.queryByRole("button", { name: "Registrar reação resolvida" }),
+  ).toBeNull();
+  renderer.rerender(view(next, "gm", true));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Registrar reação resolvida" }),
+  );
+  expect(onApply).toHaveBeenLastCalledWith({
+    type: "ready-maneuver",
+    operation: "confirm-adjudicated",
+    actorId: "actor",
+    activeId: "holder",
     expectedVersion: 4,
   });
 });
