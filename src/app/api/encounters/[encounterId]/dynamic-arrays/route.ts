@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { getActiveEncounterParticipantIdForUser } from "@/modules/encounter-state";
@@ -147,9 +148,17 @@ export async function POST(request: Request, context: Context) {
         );
       }
       const patch = { state, version: doc.version + 1, updatedAt: new Date() };
-      const encounter = serializeEncounter({ ...doc, ...patch });
+      const next = { ...doc, ...patch };
+      await captureEncounterArchiveOutcome(
+        db,
+        tx,
+        doc,
+        next,
+        uid,
+        "allocate-dynamic-array",
+      );
       tx.update(ref, patch);
-      return encounter;
+      return serializeEncounter(next);
     });
     return NextResponse.json({ encounter: updated });
   } catch (cause) {

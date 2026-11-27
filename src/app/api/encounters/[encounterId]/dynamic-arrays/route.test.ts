@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createEncounterState } from "@/modules/encounter-state";
+import { openEncounterArchive } from "@/lib/encounter-archive/archive";
+import { exportCurrentEncounterArchive } from "@/lib/encounter-archive/storage";
+import { getAdminDb } from "@/lib/firebaseAdmin";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 
 const mocks = vi.hoisted(() => ({
@@ -10,6 +16,8 @@ vi.mock("@/lib/firebaseAdmin", () => mocks);
 vi.mock("@/lib/mappers/character-mapper", () => ({
   mapFirestoreToCharacter: (_id: string, data: unknown) => data,
 }));
+import { mapStoredEncounter } from "../../encounter-document";
+import { POST as postEvent } from "../events/route";
 import { GET, POST } from "./route";
 
 const primary = {
@@ -54,8 +62,8 @@ const entry = (powerId: string, rank: number) => ({
   rank,
 });
 
-function fixture(conditionId?: string) {
-  const state = {
+function fixture(conditionId?: string, ownerOnly = false) {
+  let state = {
     ...createEncounterState("combat"),
     started: true,
     activeParticipantId: "hero",
@@ -70,7 +78,27 @@ function fixture(conditionId?: string) {
       },
     },
   };
-  const initialSession = createSessionState();
+  let initialSession = createSessionState();
+  if (ownerOnly) {
+    const setup = applyEncounterEvent(createEncounterState("combat"), {
+      type: "add-participant",
+      participant: state.participants.hero,
+    }).state;
+    const started = applyEncounterEvent(setup, {
+      type: "start-encounter",
+    }).state;
+    state = {
+      ...started,
+      round: 1,
+      activeParticipantId: "hero",
+      participants: { hero: state.participants.hero },
+    };
+    initialSession = applySessionEvent(initialSession, {
+      type: "register-participant",
+      participantId: "hero",
+      kind: "character",
+    }).state;
+  }
   const session =
     conditionId === undefined
       ? initialSession
@@ -89,32 +117,54 @@ function fixture(conditionId?: string) {
     session,
     version: 1,
     status: "active",
+    ...(ownerOnly ? { adminId: "player", participantUserIds: ["player"] } : {}),
     createdAt: new Date(0),
     updatedAt: new Date(0),
   };
   const getStored = () => ({ id: "combat", exists: true, data: () => data });
   const getSheet = () => ({ id: "sheet", exists: true, data: () => sheet });
+  let archive: { file: string } | undefined;
+  const archiveRef = { get: () => ({ data: () => archive }) };
   const collection = (name: string) => ({
     doc: () =>
       name === "encounters"
         ? { get: getStored }
-        : {
-            collection: () => ({ doc: () => ({ get: getSheet }) }),
-          },
+        : name === "encounterArchives"
+          ? archiveRef
+          : {
+              collection: () => ({ doc: () => ({ get: getSheet }) }),
+            },
   });
   const update = vi.fn((_ref: unknown, patch: Partial<typeof data>) => {
     data = { ...data, ...patch };
   });
-  const tx = { get: (ref: { get: () => unknown }) => ref.get(), update };
+  function transaction() {
+    let wrote = false;
+    return {
+      get: (ref: { get: () => unknown }) => {
+        if (wrote) throw new Error("Firestore reads must precede writes");
+        return ref.get();
+      },
+      update: (_ref: unknown, patch: Partial<typeof data>) => {
+        wrote = true;
+        update(_ref, patch);
+      },
+      set: (ref: unknown, record: { file: string }) => {
+        expect(ref).toBe(archiveRef);
+        wrote = true;
+        archive = record;
+      },
+    };
+  }
   let tail: Promise<unknown> = Promise.resolve();
   const runTransaction = (
-    work: (transaction: typeof tx) => Promise<unknown>,
+    work: (tx: ReturnType<typeof transaction>) => Promise<unknown>,
   ) => {
-    const scheduled = tail.then(() => work(tx));
+    const scheduled = tail.then(() => work(transaction()));
     tail = scheduled.catch(() => undefined);
     return scheduled;
   };
-  mocks.verifyIdToken.mockResolvedValue({ uid: "player" });
+  mocks.verifyIdToken.mockResolvedValue({ uid: "player", admin: ownerOnly });
   mocks.getAdminDb.mockReturnValue({ collection, runTransaction });
   return { update, getData: () => data };
 }
@@ -144,9 +194,77 @@ function get() {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("Dynamic Alternate Effects API", () => {
+  it("keeps owner-only signed history contiguous across an allocation and later turns", async () => {
+    const owner = "player";
+    const secret = "a 32-byte minimum test key for dynamic array archives";
+    vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", secret);
+    const { getData } = fixture(undefined, true);
+
+    async function advanceTurn() {
+      const response = await postEvent(
+        new Request("http://localhost/api/encounters/combat/events", {
+          method: "POST",
+          headers: { Authorization: "Bearer test" },
+          body: JSON.stringify({ event: { type: "advance-turn" } }),
+        }),
+        context,
+      );
+      expect(response.status, await response.text()).toBe(200);
+    }
+    async function exportHistory() {
+      const archive = await exportCurrentEncounterArchive(
+        getAdminDb(),
+        mapStoredEncounter("combat", getData()),
+        owner,
+        secret,
+      );
+      return openEncounterArchive(archive, owner, secret);
+    }
+
+    await advanceTurn();
+    const before = await exportHistory();
+    expect(before.archive.checkpoint.revision).toBe(1);
+    expect(before.current.revision).toBe(2);
+
+    const allocated = await post({
+      arrayId: "base",
+      encounterVersion: 2,
+      entries: [entry("alt", 3)],
+    });
+    expect(allocated.status, await allocated.text()).toBe(200);
+
+    const after = await exportHistory();
+    expect(after.archive.checkpoint).toEqual(before.archive.checkpoint);
+    expect(after.archive.events).toMatchObject([
+      { action: "advance-turn", frame: { revision: 2 } },
+      {
+        action: "allocate-dynamic-array",
+        frame: {
+          revision: 3,
+          author: owner,
+          state: {
+            dynamicArrayHistory: [
+              { actorId: "hero", entries: [entry("alt", 3)] },
+            ],
+          },
+        },
+      },
+    ]);
+
+    await advanceTurn();
+    const continued = await exportHistory();
+    expect(continued.archive.checkpoint).toEqual(before.archive.checkpoint);
+    expect(continued.archive.events).toMatchObject([
+      { action: "advance-turn", frame: { revision: 2 } },
+      { action: "allocate-dynamic-array", frame: { revision: 3 } },
+      { action: "advance-turn", frame: { revision: 4 } },
+    ]);
+  });
+
   it("rejects an over-budget allocation before RNG, actions or transaction update", async () => {
     const { update, getData } = fixture();
     const random = vi.spyOn(Math, "random");
