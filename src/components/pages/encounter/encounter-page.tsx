@@ -56,10 +56,14 @@ import {
 } from "@/components/ui/sheet";
 import { EncounterCounteringAction } from "./encounter-countering-action";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
+import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
+import { EncounterProtectionControls } from "./encounter-protection-controls";
 import { EncounterHeroPointAdjudications } from "./encounter-hero-point-adjudications";
 import { EncounterSkeleton } from "./encounter-skeleton";
+import { EncounterComplicationProposals } from "./encounter-complication-proposals";
+import type { ComplicationProposalCommand } from "@/modules/encounter-session-state/application/complication-proposals";
 
 function localUserProfile(user: User): UserProfile {
   return {
@@ -372,6 +376,23 @@ export function EncounterPage() {
       }
     },
     [activeEncounter, repository],
+  );
+
+  const proposalEncounterId = activeEncounter?.id;
+  const loadComplicationProposals = useCallback(async () => {
+    if (!repository || !proposalEncounterId) {
+      throw new Error("Encontro indisponível.");
+    }
+    return repository.listComplicationProposals(proposalEncounterId);
+  }, [repository, proposalEncounterId]);
+  const applyComplicationProposal = useCallback(
+    async (input: ComplicationProposalCommand) => {
+      if (!repository || !proposalEncounterId) {
+        throw new Error("Encontro indisponível.");
+      }
+      return repository.applyComplicationProposal(proposalEncounterId, input);
+    },
+    [repository, proposalEncounterId],
   );
 
   const loadComplicationOptions =
@@ -859,11 +880,27 @@ export function EncounterPage() {
           }
         />
       )}
+      <EncounterProtectionControls
+        encounter={activeEncounter}
+        userId={user.uid}
+        isAdmin={isAdmin}
+        isApplying={isApplying}
+        onApply={applyEvent}
+      />
       <EncounterLiveConsole
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
         availableMaps={encounters}
+        gmPrepPanel={
+          !isLocalMode && activeEncounter.adminId === user.uid ? (
+            <EncounterGmPrep
+              key={activeEncounter.id}
+              encounterId={activeEncounter.id}
+              getToken={() => user.getIdToken()}
+            />
+          ) : undefined
+        }
         counteringPanel={
           !isLocalMode && activeEncounter.state.started ? (
             <EncounterCounteringAction
@@ -888,6 +925,13 @@ export function EncounterPage() {
         onExecuteCure={executeCure}
         onLoadNaturalDamageRecoveryOptions={loadNaturalDamageRecoveryOptions}
         onExecuteNaturalDamageRecovery={executeNaturalDamageRecovery}
+        complicationProposals={activeEncounter.session && (
+          <EncounterComplicationProposals
+            key={`${activeEncounter.id}:${user.uid}`}
+            load={loadComplicationProposals}
+            apply={applyComplicationProposal}
+          />
+        )}
         onLoadComplicationOptions={loadComplicationOptions}
         onExecuteComplication={executeComplication}
         onExecuteHeroPointGrant={executeHeroPointGrant}

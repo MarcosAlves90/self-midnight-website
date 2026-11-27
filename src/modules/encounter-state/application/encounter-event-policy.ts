@@ -1,3 +1,5 @@
+import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
+import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
 import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
@@ -58,6 +60,7 @@ export function isEncounterConstructCommand(
 }
 
 export type EncounterEventCommand =
+  | EncounterVehicleCollisionCommand
   | ExtraEffortActionCommand
   | EncounterConstructCommand
   | EncounterEvent
@@ -66,6 +69,7 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
   | {
       type: "leap";
@@ -154,11 +158,36 @@ export function assertEncounterEventAuthorized({
   state,
   event,
 }: EncounterEventAuthorizationInput): void {
+  if (event.type === "resolve-vehicle-collision") {
+    if (!isAdministrator || !actorId || actorId !== adminId) {
+      throw new Error(
+        "Somente o mestre deste encontro pode registrar a colisão.",
+      );
+    }
+    return;
+  }
   if (isEncounterConstructCommand(event)) {
     throw new Error("comando de Construct exige validação da sessão");
   }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "manage-protection") {
+    const participant = state.participants[event.participantId];
+    if (
+      !participant ||
+      participant.kind === "object" ||
+      !participant.characterId ||
+      (!(isAdministrator && adminId === actorId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    ) {
+      throw new Error(
+        "Somente o titular da ficha ou o mestre deste encontro pode gerenciar sua Proteção.",
+      );
+    }
+    return;
   }
 
   if (event.type === "use-extra-effort-action") {

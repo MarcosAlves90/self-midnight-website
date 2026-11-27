@@ -1,3 +1,8 @@
+import {
+  PROTECTION_COMMANDS,
+  type ProtectionOperation,
+} from "@/modules/power-uses/domain/maintained-protection";
+import { parseVehicleCollisionCommand } from "@/modules/encounter-state/domain/vehicle-collision-types";
 import type {
   EncounterEventCommand,
   EncounterEvent,
@@ -29,6 +34,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-position",
   "set-vehicle-position",
   "move-vehicle",
+  "resolve-vehicle-collision",
   "deploy-alternate-vehicle",
   "vehicle-maneuver",
   "resolve-vehicle-pursuit",
@@ -49,6 +55,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-construct-authority",
   "issue-construct-order",
   "recover-hero-point",
+  "manage-protection",
   "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
@@ -584,6 +591,38 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     throw new Error("evento de encontro não permitido");
   }
 
+  if (eventType === "manage-protection") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "powerId", "operation", "round", "requestId"],
+      "evento de Proteção contém campos inválidos",
+    );
+    const operation = event.operation;
+    if (
+      typeof operation !== "string" ||
+      !PROTECTION_COMMANDS.includes(operation as ProtectionOperation) ||
+      typeof event.round !== "number" ||
+      !Number.isSafeInteger(event.round) ||
+      event.round < 1 ||
+      typeof event.requestId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,80}$/.test(event.requestId)
+    ) {
+      throw new Error("ação, rodada ou identificador de Proteção inválido");
+    }
+    return {
+      type: "manage-protection",
+      participantId: requiredString(
+        event.participantId,
+        "participante da Proteção",
+      ),
+      powerId: requiredString(event.powerId, "poder da Proteção"),
+      operation: operation as ProtectionOperation,
+      round: event.round,
+      requestId: event.requestId,
+    };
+  }
+
   if (eventType === "adjudicate-session-equipment") {
     const event = body.event;
     assertExactFields(
@@ -607,6 +646,9 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       assetId: requiredString(event.assetId, "equipamento"),
     };
   }
+
+  if (eventType === "resolve-vehicle-collision")
+    return parseVehicleCollisionCommand(body.event);
 
   if (eventType === "add-participant") {
     const event = body.event;

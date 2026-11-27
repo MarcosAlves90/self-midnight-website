@@ -1,15 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  Mail,
-  Shield,
-  AlertTriangle,
-  Download,
-  Copy,
-  Trash2,
-  Loader2,
-} from "lucide-react";
+import { Mail, Shield, Download, Copy, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/custom/password-input";
 import {
@@ -17,15 +9,6 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@/components/ui/tooltip";
-import {
-  Sheet,
-  SheetTrigger,
-  SheetContent,
-  SheetHeader,
-  SheetFooter,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
 import {
   Card,
   CardContent,
@@ -48,11 +31,11 @@ import {
   changeAccountPassword,
 } from "@/lib/account-password";
 import { isLocalMode } from "@/lib/runtime-mode";
+import { AccountErasurePreflight } from "./account-erasure-preflight";
 
 export default function AccountSettingsForm() {
   const { user, refreshUser } = useAuth();
   const { uploading: uploadingAvatar, uploadAvatar } = useAvatarUpload();
-  const mockTimersRef = React.useRef(new Set<ReturnType<typeof setTimeout>>());
 
   // Estados locais para formulário
   const [name, setName] = React.useState(user?.displayName || "");
@@ -73,10 +56,6 @@ export default function AccountSettingsForm() {
   const passwordRequestPending = React.useRef(false);
   const allowPasswordChange = !isLocalMode && canChangeAccountPassword(user);
 
-  // Deleção de conta
-  const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const [deleteConfirm, setDeleteConfirm] = React.useState("");
-
   const [sendingVerification, setSendingVerification] = React.useState(false);
   const [checkingVerification, setCheckingVerification] = React.useState(false);
 
@@ -87,22 +66,6 @@ export default function AccountSettingsForm() {
       setAvatarPreview(user.photoURL || null);
     }
   }, [user]);
-
-  const scheduleMockAction = React.useCallback((action: () => void) => {
-    const timer = setTimeout(() => {
-      mockTimersRef.current.delete(timer);
-      action();
-    }, 800);
-    mockTimersRef.current.add(timer);
-  }, []);
-
-  React.useEffect(() => {
-    const timers = mockTimersRef.current;
-    return () => {
-      timers.forEach((timer) => clearTimeout(timer));
-      timers.clear();
-    };
-  }, []);
 
   const sendVerificationEmail = React.useCallback(async () => {
     if (!user || !user.email) return authError("Usuário não autenticado");
@@ -296,14 +259,6 @@ export default function AccountSettingsForm() {
       const message = err instanceof Error ? err.message : String(err);
       authError("Erro ao baixar imagem: " + message);
     }
-  }
-
-  function confirmDelete() {
-    // mock delete
-    scheduleMockAction(() => {
-      setDeleteOpen(false);
-      authSuccess("Conta excluída (mock). Obrigado por testar.");
-    });
   }
 
   return (
@@ -642,60 +597,11 @@ export default function AccountSettingsForm() {
           )}
         </Card>
 
-        <Card className="border-0 shadow-none">
-          <CardHeader>
-            <CardTitle className="text-destructive flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5" /> Zona de Perigo
-            </CardTitle>
-            <CardDescription>
-              Ações irreversíveis para sua conta.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground mb-4">
-              Ao excluir sua conta, todos os seus dados, personagens e itens
-              serão permanentemente removidos.
-            </p>
-            <Sheet open={deleteOpen} onOpenChange={setDeleteOpen}>
-              <SheetTrigger asChild>
-                <Button variant="destructive">
-                  <Trash2 className="mr-2" />
-                  Excluir Conta
-                </Button>
-              </SheetTrigger>
-
-              <SheetContent side="right">
-                <SheetHeader>
-                  <SheetTitle>Confirmar exclusão da conta</SheetTitle>
-                  <SheetDescription>
-                    Digite &quot;EXCLUIR&quot; abaixo para confirmar. Esta ação
-                    não pode ser desfeita.
-                  </SheetDescription>
-                </SheetHeader>
-
-                <div className="p-4">
-                  <FormInput
-                    id="deleteConfirm"
-                    name="deleteConfirm"
-                    placeholder="Digite EXCLUIR para confirmar"
-                    value={deleteConfirm}
-                    onChange={(e) => setDeleteConfirm(e.target.value)}
-                  />
-                </div>
-
-                <SheetFooter>
-                  <Button
-                    variant="destructive"
-                    disabled={deleteConfirm !== "EXCLUIR"}
-                    onClick={confirmDelete}
-                  >
-                    Confirmar exclusão
-                  </Button>
-                </SheetFooter>
-              </SheetContent>
-            </Sheet>
-          </CardContent>
-        </Card>
+        <AccountErasurePreflight
+          key={user?.uid}
+          user={user}
+          local={isLocalMode}
+        />
       </div>
     </div>
   );
