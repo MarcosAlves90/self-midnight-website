@@ -1,5 +1,12 @@
+import {
+  consumeEncounterFeint,
+  isVulnerableToFeint,
+} from "@/modules/encounter-state/domain/feint-maneuver";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
-import { listInterposeCandidates, openInterposeWindow } from "./interpose-damage";
+import {
+  listInterposeCandidates,
+  openInterposeWindow,
+} from "./interpose-damage";
 import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   listUsableSessionWeapons,
@@ -510,7 +517,9 @@ export function executeCharacterDamageAttack(
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
-    encounterVulnerable: targetOnMap.aimManeuver !== undefined,
+    encounterVulnerable:
+      targetOnMap.aimManeuver !== undefined ||
+      isVulnerableToFeint(encounter, actorId, targetId),
   });
 
   const bonus =
@@ -524,7 +533,7 @@ export function executeCharacterDamageAttack(
   if (bonus) attackModifiers.push(bonus.modifier);
 
   const engine = executePowerAttackWithDamageResistance(
-    attackEncounter,
+    consumeEncounterFeint(attackEncounter, actorId),
     bonus?.session ?? session,
     {
       use: {

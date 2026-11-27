@@ -1,3 +1,7 @@
+import {
+  consumeEncounterFeint,
+  isVulnerableToFeint,
+} from "@/modules/encounter-state/domain/feint-maneuver";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -277,7 +281,8 @@ export function executeCharacterWeakenAttack(
     session,
     participantId: targetId,
     encounterVulnerable:
-      encounter.participants[targetId].aimManeuver !== undefined,
+      encounter.participants[targetId].aimManeuver !== undefined ||
+      isVulnerableToFeint(encounter, actorId, targetId),
   });
 
   const activePowerAttackPenalty =
@@ -358,7 +363,7 @@ export function executeCharacterWeakenAttack(
   if (aim) attackModifiers.push(aim);
 
   const engine = executePowerAttackWithWeakenOutcome(
-    attackEncounter,
+    consumeEncounterFeint(attackEncounter, actorId),
     session,
     {
       use: {

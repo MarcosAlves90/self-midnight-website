@@ -18,6 +18,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { EncounterFeintAction } from "./encounter-feint-action";
 import { EncounterAimAction } from "./encounter-aim-action";
 
 function fixture(): EncounterDocument {
@@ -82,4 +83,29 @@ it("does not offer the action to an unrelated user", () => {
     />,
   );
   expect(screen.queryByRole("button", { name: /mirar/i })).toBeNull();
+});
+
+it("submits Feint with target selected and the current version", () => {
+  const encounter = fixture();
+  const onApply = vi.fn().mockResolvedValue(undefined);
+  render(
+    <EncounterFeintAction
+      encounter={encounter}
+      onApply={onApply}
+      currentUserId="actor"
+      isAdministrator={false}
+    />,
+  );
+  const button = screen.getByRole("button", { name: "Fintar" });
+  expect(button).toHaveProperty("disabled", true);
+  fireEvent.change(screen.getByLabelText("Alvo da finta"), {
+    target: { value: "holder" },
+  });
+  fireEvent.click(button);
+  expect(onApply).toHaveBeenCalledWith({
+    type: "feint",
+    actorId: "actor",
+    targetId: "holder",
+    expectedVersion: 3,
+  });
 });

@@ -1,3 +1,4 @@
+import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -176,6 +177,7 @@ export async function POST(
     let extraEffortResistanceRoll: number | undefined;
     let concentrationDie: number | undefined;
     const disarmDice: number[] = [];
+    const feintDice: number[] = [];
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
@@ -405,6 +407,7 @@ export async function POST(
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
+          event.type === "feint" ||
           event.type === "begin-aim" ||
           event.type === "maintain-aim" ||
           event.type === "extra-effort-affliction-resistance"
@@ -438,6 +441,75 @@ export async function POST(
           409,
           "O encontro mudou. Recarregue e tente mirar novamente.",
         );
+
+      if (event.type === "feint") {
+        if (!current.session || event.expectedVersion !== current.version)
+          throw new EncounterHttpError(
+            409,
+            "O encontro mudou. Recarregue antes de fintar.",
+          );
+        const session = current.session;
+        try {
+          const [actor, target] = await Promise.all(
+            [event.actorId, event.targetId].map(async (id) => {
+              const participant = Object.hasOwn(current.state.participants, id)
+                ? current.state.participants[id]
+                : undefined;
+              const ownerId =
+                participant && getEncounterParticipantUserId(participant);
+              if (
+                !ownerId ||
+                !participant?.characterId ||
+                participant.kind === "object"
+              )
+                throw new Error("Ficha vinculada inválida.");
+              const sheet = await transaction.get(
+                db
+                  .collection("users")
+                  .doc(ownerId)
+                  .collection("characters")
+                  .doc(participant.characterId),
+              );
+              if (!sheet.exists)
+                throw new Error("Ficha vinculada não encontrada.");
+              return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+            }),
+          );
+          let diceIndex = 0;
+          const resolved = executeFeint(
+            current.state,
+            session,
+            event,
+            actor,
+            target,
+            () => {
+              const slot = diceIndex++;
+              return (feintDice[slot] ??= Math.floor(Math.random() * 20) + 1);
+            },
+          );
+          const data = {
+            state: { ...resolved.encounter, lastFeint: resolved.summary },
+            version: current.version + 1,
+            updatedAt: new Date(),
+          };
+          const document = { ...current, ...data };
+          await captureEncounterArchiveOutcome(
+            db,
+            transaction,
+            current,
+            document,
+            user.uid,
+            event.type,
+          );
+          transaction.update(reference, data);
+          return { document, cloudAreaResolutions: [] };
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error ? cause.message : "Finta indisponível.",
+          );
+        }
+      }
 
       if (event.type === "extra-effort-affliction-resistance") {
         if (

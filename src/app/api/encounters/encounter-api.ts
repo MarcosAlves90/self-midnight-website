@@ -49,6 +49,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "start-encounter",
   "spend-action",
   "begin-aim",
+  "feint",
   "maintain-aim",
   "delay-turn",
   "spend-team-attack",
@@ -883,6 +884,30 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       concentrationId: requiredString(input.concentrationId, "concentração"),
       turnKey: requiredString(input.turnKey, "turno"),
       mode: input.mode,
+    };
+  }
+
+  if (eventType === "feint") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "actorId", "targetId", "expectedVersion"],
+      "Fintar recebeu campos inválidos.",
+    );
+    if (
+      typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) ||
+      event.expectedVersion < 1
+    )
+      throw new Error("Fintar exige uma versão válida do encontro.");
+    const actorId = requiredString(event.actorId, "autor da finta");
+    const targetId = requiredString(event.targetId, "alvo da finta");
+    if (actorId === targetId) throw new Error("Escolha outro participante.");
+    return {
+      type: eventType,
+      actorId,
+      targetId,
+      expectedVersion: event.expectedVersion,
     };
   }
 

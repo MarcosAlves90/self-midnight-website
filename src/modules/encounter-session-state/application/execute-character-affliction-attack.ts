@@ -1,3 +1,7 @@
+import {
+  consumeEncounterFeint,
+  isVulnerableToFeint,
+} from "@/modules/encounter-state/domain/feint-maneuver";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import {
   calculateEquipmentPointBreakdown,
@@ -565,11 +569,12 @@ export function executeCharacterAfflictionAttack(
     session,
     participantId: targetId,
     encounterVulnerable:
-      encounter.participants[targetId].aimManeuver !== undefined,
+      encounter.participants[targetId].aimManeuver !== undefined ||
+      isVulnerableToFeint(encounter, actorId, targetId),
   });
 
   const engine = executePowerAttackWithAffliction(
-    attackEncounter,
+    consumeEncounterFeint(attackEncounter, actorId),
     session,
     {
       use: {

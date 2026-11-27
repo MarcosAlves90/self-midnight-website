@@ -1,3 +1,4 @@
+import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import {
@@ -3174,6 +3175,39 @@ export class LocalEncounterRepository implements EncounterRepository {
         event.expectedVersion !== current.version)
     )
       throw new Error("O encontro mudou. Recarregue e tente mirar novamente.");
+
+    if (event.type === "feint") {
+      if (
+        current.status !== "active" ||
+        !current.session ||
+        event.expectedVersion !== current.version
+      )
+        throw new Error("O encontro mudou. Recarregue antes de fintar.");
+      const [actor, target] = await Promise.all([
+        this.loadEncounterCharacter(current, event.actorId),
+        this.loadEncounterCharacter(current, event.targetId),
+      ]);
+      if (encountersById.get(encounterId)?.version !== current.version)
+        throw new Error("A versão do encontro mudou.");
+      const resolved = executeFeint(
+        current.state,
+        current.session,
+        event,
+        actor,
+        target,
+        () => Math.floor(Math.random() * 20) + 1,
+      );
+      const updated = {
+        ...current,
+        state: { ...resolved.encounter, lastFeint: resolved.summary },
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     if (event.type === "extra-effort-affliction-resistance") {
       if (

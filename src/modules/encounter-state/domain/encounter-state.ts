@@ -1,3 +1,4 @@
+import { consumeEncounterFeint } from "./feint-maneuver";
 import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
 import {
   compareInitiativeParticipants,
@@ -703,6 +704,21 @@ function validateParticipant(participant: EncounterParticipant): void {
       "remote operator character id is required",
     );
   }
+  if (participant.feintManeuver !== undefined) {
+    const feint = participant.feintManeuver;
+    if (
+      participant.kind === "object" ||
+      typeof feint !== "object" ||
+      feint === null ||
+      Array.isArray(feint) ||
+      typeof feint.targetId !== "string" ||
+      feint.targetId.trim() === "" ||
+      feint.targetId === participant.id ||
+      !Number.isSafeInteger(feint.expiresAfterRound) ||
+      feint.expiresAfterRound < 1
+    )
+      throw new Error("feint maneuver is invalid");
+  }
   if (participant.aimManeuver !== undefined) {
     const aim = participant.aimManeuver;
     if (
@@ -1081,6 +1097,9 @@ function cloneParticipant(
     ...(participant.remoteCampaignVehicle === undefined
       ? {}
       : { remoteCampaignVehicle: { ...participant.remoteCampaignVehicle } }),
+    ...(participant.feintManeuver === undefined
+      ? {}
+      : { feintManeuver: { ...participant.feintManeuver } }),
     ...(participant.aimManeuver === undefined
       ? {}
       : { aimManeuver: { ...participant.aimManeuver } }),
@@ -5655,14 +5674,19 @@ export function applyEncounterEvent(
         nextState.delayedTurnsByParticipant = delayedTurns;
       }
       const activeId = state.initiativeOrder[activeIndex];
+      const feint = state.participants[activeId]?.feintManeuver;
+      const afterFeint =
+        feint !== undefined && state.round >= feint.expiresAfterRound
+          ? consumeEncounterFeint(nextState, activeId)
+          : nextState;
       const aim = state.participants[activeId]?.aimManeuver;
       return {
         state:
           aim !== undefined &&
           aim.startedRound < state.round &&
           aim.maintainedRound !== state.round
-            ? withoutAimParticipant(nextState, activeId)
-            : nextState,
+            ? withoutAimParticipant(afterFeint, activeId)
+            : afterFeint,
         changed: true,
       };
     }

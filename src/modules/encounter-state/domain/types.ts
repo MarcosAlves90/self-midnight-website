@@ -251,6 +251,7 @@ export interface EncounterParticipant {
   /** Power Attack tradeoff that remains active until this participant's next turn. */
   powerAttackManeuver?: { penalty: number };
   aimManeuver?: { startedRound: number; maintainedRound?: number };
+  feintManeuver?: { targetId: string; expiresAfterRound: number };
   /** This participant went first automatically without an initiative check. */
   initiativeCheckSkipped?: boolean;
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
@@ -405,6 +406,16 @@ export interface EncounterState {
   lastCharge?: EncounterChargeResolution;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastDisarm?: EncounterDisarmOutcome;
+  lastFeint?: {
+    actorId: string;
+    targetId: string;
+    round: number;
+    outcome: "blocked" | "failed" | "success";
+    opposeWith?: "ENGANACAO" | "INTUICAO";
+    checkTotal?: number;
+    resistanceTotal?: number;
+    expiresAfterRound?: number;
+  };
   constructAuthorityById?: Readonly<
     Record<string, EncounterConstructAuthority>
   >;

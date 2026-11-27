@@ -71,7 +71,7 @@ function request(event: unknown) {
 }
 const doc = "encounters/disarm-encounter";
 
-describe("Disarm event auth and persistence", () => {
+describe("Versioned maneuver events", () => {
   beforeEach(() => {
     const { encounter, session, actor, holder } = disarmFixture();
     h.store.clear();
@@ -130,6 +130,44 @@ describe("Disarm event auth and persistence", () => {
       expect((await request(event)).status).toBe(409);
       expect(h.write).not.toHaveBeenCalled();
       expect(dice).not.toHaveBeenCalled();
+    } finally {
+      dice.mockRestore();
+    }
+  });
+  it("authorizes the active owner to feint once, with stable dice under transaction retry", async () => {
+    const dice = vi
+      .spyOn(Math, "random")
+      .mockReturnValueOnce(0.85)
+      .mockReturnValueOnce(0.15);
+    try {
+      const event = {
+        type: "feint",
+        actorId: "actor",
+        targetId: "holder",
+        expectedVersion: 3,
+      };
+      h.identity("stranger");
+      expect((await request(event)).status).toBe(403);
+      expect(dice).not.toHaveBeenCalled();
+      h.identity("actor");
+      h.replay(true);
+      const result = await request(event);
+      expect(result.status).toBe(200);
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect(dice).toHaveBeenCalledTimes(2);
+      const payload = await result.json();
+      expect(payload.encounter).toMatchObject({
+        version: 4,
+        state: {
+          lastFeint: {
+            actorId: "actor",
+            targetId: "holder",
+            outcome: "success",
+          },
+        },
+      });
+      expect((await request(event)).status).toBe(409);
+      expect(dice).toHaveBeenCalledTimes(2);
     } finally {
       dice.mockRestore();
     }

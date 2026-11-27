@@ -75,6 +75,12 @@ export type EncounterEventCommand =
   | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
   | {
+      type: "feint";
+      actorId: string;
+      targetId: string;
+      expectedVersion: number;
+    }
+  | {
       type: "extra-effort-affliction-resistance";
       participantId: string;
       scheduleId: string;
@@ -200,6 +206,23 @@ export function assertEncounterEventAuthorized({
   }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "feint") {
+    const participant = state.participants[event.actorId];
+    if (
+      !state.started ||
+      state.activeParticipantId !== event.actorId ||
+      !participant ||
+      participant.kind === "object" ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    )
+      throw new Error(
+        "Só o titular ativo ou o mestre do encontro pode fintar.",
+      );
+    return;
   }
 
   if (event.type === "begin-aim" || event.type === "maintain-aim") {

@@ -1131,3 +1131,42 @@ describe("Aim in direct character Damage", () => {
     },
   );
 });
+
+it("lowers defense only against the feinting actor and consumes the opening", () => {
+  const before = startedEncounter();
+  const encounter = {
+    ...before,
+    participants: {
+      ...before.participants,
+      actor: {
+        ...before.participants.actor,
+        feintManeuver: { targetId: "target", expiresAfterRound: 2 },
+      },
+    },
+  };
+  const request = {
+    actorId: "actor",
+    targetId: "target",
+    powerId: "blast",
+    effectId: "dano",
+    actorCharacter: character("actor"),
+    targetCharacter: character("target"),
+  };
+  expect(
+    executeCharacterDamageAttack(before, session(), request, () => 8).summary
+      .outcome,
+  ).toBe("miss");
+  const result = executeCharacterDamageAttack(
+    encounter,
+    session(),
+    request,
+    () => 8,
+  );
+  expect(result.summary).toMatchObject({ defenseClass: 12, outcome: "hit" });
+  expect(result.encounter.participants.actor.feintManeuver).toBeUndefined();
+  expect(
+    result.session.participants.target.conditions.some(
+      (entry) => entry.conditionId === "vulneravel",
+    ),
+  ).toBe(false);
+});
