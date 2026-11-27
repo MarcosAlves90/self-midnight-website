@@ -6,7 +6,6 @@ import NoCharacterSelected from "./no-character-selected";
 import { useSelectedCharacter } from "@/hooks/use-selected-character";
 import { IndividualSkeleton } from "@/components/pages/individual/individual-skeleton";
 import { StatusSkeleton } from "@/components/pages/status/status-skeleton";
-import { NotesGridSkeleton } from "@/components/pages/notes/notes-skeleton";
 import { InventorySkeleton } from "@/components/pages/inventory/inventory-skeleton";
 
 export function RequireCharacter({
@@ -32,11 +31,8 @@ export function RequireCharacter({
     if (pathname?.includes("/individual")) {
       return <IndividualSkeleton />;
     }
-    if (pathname?.includes("/status") || pathname?.includes("/skills")) {
+    if (pathname?.includes("/status")) {
       return <StatusSkeleton />;
-    }
-    if (pathname?.includes("/anotacoes")) {
-      return <NotesGridSkeleton />;
     }
     if (pathname?.includes("/inventario")) {
       return <InventorySkeleton />;
@@ -58,11 +54,8 @@ export function RequireCharacter({
     if (pathname?.includes("/individual")) {
       return <IndividualSkeleton />;
     }
-    if (pathname?.includes("/status") || pathname?.includes("/skills")) {
+    if (pathname?.includes("/status")) {
       return <StatusSkeleton />;
-    }
-    if (pathname?.includes("/anotacoes")) {
-      return <NotesGridSkeleton />;
     }
     if (pathname?.includes("/inventario")) {
       return <InventorySkeleton />;

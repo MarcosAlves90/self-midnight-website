@@ -22,6 +22,9 @@ vi.hoisted(() => {
 
 import { render, fireEvent, act, cleanup } from "@testing-library/react";
 import AttributesGrid from "./attributes-grid";
+import { rollDice } from "@/lib/dice-system";
+
+vi.mock("@/lib/dice-system", () => ({ rollDice: vi.fn() }));
 
 // Mutable ref used by both the mock factory and assertions so tests observe
 // live updates instead of a stale snapshot captured at module evaluation time.
@@ -32,6 +35,7 @@ const attrsRef = vi.hoisted(() => ({
     abbreviation: string;
     color: string;
     value: number;
+    bonus?: number;
     type: "attribute";
     description?: string;
   }[],
@@ -101,6 +105,40 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
     // base value input id is `${abb}-base`
     return document.querySelector(`input#${abb}-base`) as HTMLInputElement;
   }
+
+  it("shows a roll action for every attribute even when the value is zero", () => {
+    const { container, getByRole } = render(<AttributesGrid />);
+    for (const attribute of attrsRef.current) {
+      expect(
+        getByRole("button", { name: "Rolar dado para " + attribute.name }),
+      ).toBeTruthy();
+      const card = container.querySelector(
+        `[data-attribute-card="${attribute.abbreviation}"]`,
+      );
+      expect(card?.querySelector("[data-attribute-total]")?.textContent).toBe(
+        "0",
+      );
+    }
+  });
+
+  it("shows the actual roll modifier separately when a bonus changes the visible total", () => {
+    attrsRef.current[0] = { ...attrsRef.current[0], value: 3, bonus: 2 };
+    const { container, getByRole } = render(<AttributesGrid />);
+    const card = container.querySelector('[data-attribute-card="FOR"]');
+    expect(card?.querySelector("[data-attribute-total]")?.textContent).toBe(
+      "5",
+    );
+    const roll = getByRole("button", { name: "Rolar dado para Força" });
+    const details = document.getElementById(
+      roll.getAttribute("aria-describedby") ?? "",
+    );
+    expect(details?.textContent).toContain("Base da rolagem +3");
+    expect(details?.textContent).toContain("Bônus +2");
+    fireEvent.click(roll);
+    expect(rollDice).toHaveBeenCalledWith(
+      expect.objectContaining({ modifiers: [3] }),
+    );
+  });
 
   it("ENABLE_EDIT_MODE: botão com título 'Ativar modo de edição' habilita inputs", () => {
     const { container } = render(<AttributesGrid />);
@@ -299,8 +337,10 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
     expect(bonusInput.value).toBe("50");
 
     // Total must be 0 in DOM (base -50 + bonus 50)
-    const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
-    expect(totals[0]?.textContent?.trim()).toBe("0");
+    const total = container.querySelector(
+      '[data-attribute-card="FOR"] [data-attribute-total]',
+    );
+    expect(total?.textContent?.trim()).toBe("0");
 
     // Total is now 0 (in range), but warning must still show because base is out of range
     const warnings = container.querySelectorAll(
@@ -374,9 +414,10 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
     expect(forAttrBase.value).toBe(BASE_SAFE);
 
     // Total NÃO deve exibir valor arredondado por overflow
-    const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
-    const totalText = totals[0]?.textContent?.trim();
-    expect(totalText).not.toBe("9007199254740992");
+    const total = container.querySelector(
+      '[data-attribute-card="FOR"] [data-attribute-total]',
+    );
+    expect(total?.textContent?.trim()).toBe(String(BASE_SAFE));
 
     // Erro acessível de precisão deve ser mostrado
     const precisionErrors = container.querySelectorAll(

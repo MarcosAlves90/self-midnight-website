@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusHeader } from "@/components/ui/status-controls";
 import { memo, useCallback, useState } from "react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import { Tip } from "@/components/ui/tip";
@@ -37,7 +38,7 @@ const AttributesGrid = memo(function AttributesGrid({
   );
 
   const renderCards = (forceDisabled = false) => (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-2 @min-[16rem]:grid-cols-2 @min-[52rem]:grid-cols-4">
       {attributes.map((attr) => {
         const initialAttr = INITIAL_ATTRIBUTES.find((a) => a.id === attr.id);
         return (
@@ -70,33 +71,39 @@ const AttributesGrid = memo(function AttributesGrid({
   );
 
   return (
-    <div className="bg-muted/50 rounded-none p-6 border border-white/5">
-      <div className="flex items-center justify-between mb-4">
-        <Tip
-          content={
-            <div className="max-w-xs text-xs">
-              Todo mundo tem certas habilidades básicas, que dizem o quão forte,
-              rápido e esperto você é. Essas habilidades influenciavam a maioria
-              das coisas que você pode fazer. Personagens mais fortes podem
-              erguer mais peso, personagens mais ágeis se equilibram melhor,
-              personagens mais durões conseguem absorver mais dano e assim por
-              diante.
-            </div>
-          }
-          side="top"
-          align="start"
-        >
-          <h3 className="text-lg font-semibold cursor-help decoration-dotted underline underline-offset-2">
-            Atributos
-          </h3>
-        </Tip>
-        <EditToggle
-          isActive={isEditMode}
-          onToggle={toggleEditMode}
-          activeTitle="Desativar modo de edição"
-          inactiveTitle="Ativar modo de edição"
-        />
-      </div>
+    <div className="@container min-w-0 rounded-xl border bg-card p-3 sm:p-5">
+      <StatusHeader
+        className="mb-4"
+        title={
+          <Tip
+            content={
+              <div className="max-w-xs text-xs">
+                Todo mundo tem certas habilidades básicas, que dizem o quão
+                forte, rápido e esperto você é. Essas habilidades influenciavam
+                a maioria das coisas que você pode fazer. Personagens mais
+                fortes podem erguer mais peso, personagens mais ágeis se
+                equilibram melhor, personagens mais durões conseguem absorver
+                mais dano e assim por diante.
+              </div>
+            }
+            side="top"
+            align="start"
+          >
+            <span className="cursor-help decoration-dotted underline underline-offset-2">
+              Atributos
+            </span>
+          </Tip>
+        }
+        actions={
+          <EditToggle
+            isActive={isEditMode}
+            onToggle={toggleEditMode}
+            label="Editar atributos"
+            activeTitle="Desativar modo de edição"
+            inactiveTitle="Ativar modo de edição"
+          />
+        }
+      />
 
       {renderCards()}
     </div>

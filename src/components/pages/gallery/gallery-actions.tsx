@@ -41,7 +41,7 @@ export const GalleryActions = React.memo(function GalleryActions({
 }: GalleryActionsProps) {
   const isDisabled = isAdminMode && !targetUserId;
   const disabledClassName = cn(
-    "h-9 transition-all",
+    "min-h-11 transition-colors",
     isDisabled && "opacity-40 grayscale-[0.5] pointer-events-none",
   );
 

@@ -15,15 +15,17 @@ import { NoteFolder } from "@/lib/note-service";
 
 interface NewFolderDialogProps {
   open: boolean;
+  error?: string;
   onOpenChange: (open: boolean) => void;
-  onCreate: (name: string, parentId: string | null) => Promise<void>;
-  onUpdate?: (folderId: string, name: string) => Promise<void>;
+  onCreate: (name: string, parentId: string | null) => Promise<boolean>;
+  onUpdate?: (folderId: string, name: string) => Promise<boolean>;
   parentId: string | null;
   folderToEdit?: NoteFolder | null;
 }
 
 export function NewFolderDialog({
   open,
+  error,
   onOpenChange,
   onCreate,
   onUpdate,
@@ -47,11 +49,11 @@ export function NewFolderDialog({
 
     setIsSubmitting(true);
     try {
-      if (folderToEdit && onUpdate) {
-        await onUpdate(folderToEdit.id, name);
-      } else {
-        await onCreate(name, parentId);
-      }
+      const ok =
+        folderToEdit && onUpdate
+          ? await onUpdate(folderToEdit.id, name)
+          : await onCreate(name, parentId);
+      if (!ok) return;
       setName("");
       onOpenChange(false);
     } finally {
@@ -78,6 +80,11 @@ export function NewFolderDialog({
               autoFocus
             />
           </div>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
           <DialogFooter>
             <Button
               type="button"

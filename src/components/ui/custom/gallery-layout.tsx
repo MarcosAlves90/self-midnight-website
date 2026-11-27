@@ -1,5 +1,6 @@
 import React from "react";
 import { Search, Home, ChevronRight } from "lucide-react";
+import { PageHeading } from "@/components/ui/page-heading";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -36,27 +37,28 @@ export const GalleryLayout = React.memo(function GalleryLayout({
   onFolderClick,
   children,
   extraContent,
-  rootLabel = "RAIZ",
+  rootLabel = "Todas as pastas",
 }: GalleryLayoutProps) {
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight uppercase">
-            {title}
-          </h1>
-          <div className="text-muted-foreground">{description}</div>
-        </div>
-        <div className="flex items-center gap-2">{actions}</div>
-      </div>
+      <PageHeading
+        id="gallery-heading"
+        title={title}
+        description={description}
+        actions={actions}
+      />
 
       <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Search
+              aria-hidden="true"
+              className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
+            />
             <Input
               placeholder={searchPlaceholder}
-              className="pl-9"
+              aria-label="Buscar nesta galeria"
+              className="min-h-11 pl-9"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
             />
@@ -66,46 +68,56 @@ export const GalleryLayout = React.memo(function GalleryLayout({
       </div>
 
       {/* Breadcrumb Navigation */}
-      <div className="flex items-center gap-2 text-sm font-mono overflow-x-auto pb-2 scrollbar-hide uppercase">
+      <nav
+        aria-label="Pastas"
+        className="flex min-w-0 flex-wrap items-center gap-1 text-sm"
+      >
         <Button
           variant="ghost"
           size="sm"
           onClick={() => onFolderClick(null)}
+          aria-current={!currentFolderId ? "location" : undefined}
           className={cn(
-            "h-8 px-2 flex items-center gap-1.5 uppercase",
+            "h-auto min-h-10 min-w-0 max-w-full gap-1.5 whitespace-normal px-2",
             !currentFolderId
               ? "text-primary font-bold"
               : "text-muted-foreground",
           )}
         >
-          <Home className="w-3.5 h-3.5" />
-          {rootLabel.toUpperCase()}
+          <Home aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{rootLabel}</span>
         </Button>
 
         {folderPath.map((folder, index) => (
           <div
             key={`breadcrumb-${folder.id}`}
-            className="flex items-center gap-2"
+            className="flex min-w-0 max-w-full items-center gap-1"
           >
-            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/50" />
+            <ChevronRight
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
             <Button
               variant="ghost"
               size="sm"
               onClick={() => onFolderClick(folder.id)}
+              aria-current={
+                currentFolderId === folder.id ? "location" : undefined
+              }
               className={cn(
-                "h-8 px-2 flex items-center gap-1.5 uppercase",
+                "h-auto min-h-10 min-w-0 max-w-full gap-1.5 whitespace-normal px-2",
                 index === folderPath.length - 1
                   ? "text-primary font-bold"
                   : "text-muted-foreground",
               )}
             >
-              {folder.name.toUpperCase()}
+              <span className="min-w-0 wrap-anywhere">{folder.name}</span>
             </Button>
           </div>
         ))}
-      </div>
+      </nav>
 
-      <div className="space-y-6">{children}</div>
+      <div className="min-w-0 space-y-6">{children}</div>
     </div>
   );
 });

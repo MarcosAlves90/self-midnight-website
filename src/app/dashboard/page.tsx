@@ -59,7 +59,7 @@ export default function DashboardPage() {
 
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
         <section
-          className="min-w-0 space-y-4"
+          className="@container min-w-0 space-y-4"
           aria-labelledby="dashboard-recent"
         >
           <h2 id="dashboard-recent" className="text-lg font-semibold">
@@ -134,10 +134,16 @@ const RecentCharactersList = memo(function RecentCharactersList({
       <div
         aria-label="Carregando fichas"
         role="status"
-        className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3"
+        className="grid grid-cols-2 gap-4 @min-[32rem]:grid-cols-3"
       >
         {[1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-75 rounded-xl" />
+          <div key={i} className="overflow-hidden rounded-xl border">
+            <Skeleton className="aspect-square w-full rounded-none" />
+            <div className="space-y-3 p-3">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          </div>
         ))}
       </div>
     );
@@ -155,7 +161,7 @@ const RecentCharactersList = memo(function RecentCharactersList({
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+    <div className="grid grid-cols-2 gap-4 @min-[32rem]:grid-cols-3">
       {characters.map((char) => {
         const folderHidden = folderVisibility.isHidden(char.folderId ?? null);
         const isHiddenEffective = Boolean(char.adminHidden || folderHidden);

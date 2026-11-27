@@ -41,7 +41,6 @@ const navMain = [
         url: "/dashboard/personagem/status",
         characterScoped: true,
       },
-      { title: "Perícias", url: "/dashboard/personagem/skills" },
       {
         title: "Inventário",
         url: "/dashboard/personagem/inventario",

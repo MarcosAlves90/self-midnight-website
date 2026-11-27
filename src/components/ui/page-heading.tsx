@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 interface PageHeadingProps {
   id: string;
   title: string;
-  description: string;
+  description: ReactNode;
   status?: string;
   busy?: boolean;
   actions?: ReactNode;
@@ -29,9 +29,15 @@ export function PageHeading({
         >
           {title}
         </h1>
-        <p className="break-words text-sm text-muted-foreground">
-          {description}
-        </p>
+        {typeof description === "string" ? (
+          <p className="break-words text-sm text-muted-foreground">
+            {description}
+          </p>
+        ) : (
+          <div className="break-words text-sm text-muted-foreground">
+            {description}
+          </div>
+        )}
         <span role="status" className="sr-only">
           {busy ? "Salvando alterações…" : ""}
         </span>

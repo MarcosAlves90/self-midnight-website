@@ -165,7 +165,7 @@ const ComplicationsSectionInner: React.FC = () => {
   const approval = evaluateCharacterApproval(complications);
 
   return (
-    <div className="bg-muted/50 rounded-none p-4 border border-white/5">
+    <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
       <div className="flex items-center gap-2 mb-4 pb-2 border-b border-border/40">
         <AlertTriangle className="w-4 h-4 text-primary" aria-hidden="true" />
         <Tip
@@ -188,9 +188,9 @@ const ComplicationsSectionInner: React.FC = () => {
           side="top"
           align="start"
         >
-          <h3 className="text-sm font-bold uppercase tracking-wider cursor-help decoration-dotted underline underline-offset-2 w-fit">
+          <h2 className="text-base font-semibold cursor-help decoration-dotted underline underline-offset-2 w-fit">
             Complicações
-          </h3>
+          </h2>
         </Tip>
       </div>
 
@@ -232,9 +232,9 @@ const ComplicationsSectionInner: React.FC = () => {
         </div>
       </div>
 
-      <div className="space-y-3 mb-4 bg-muted/10 p-3 rounded-lg border border-border/20">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-4">
+      <div className="@container mb-4 space-y-3 rounded-lg border border-border/20 bg-muted/10 p-3">
+        <div className="grid min-w-0 gap-3 @min-[30rem]:grid-cols-[minmax(11rem,2fr)_minmax(0,3fr)]">
+          <div className="min-w-0">
             <label
               htmlFor="complication-type"
               className="text-[10px] font-medium text-muted-foreground uppercase mb-1 block"
@@ -244,7 +244,7 @@ const ComplicationsSectionInner: React.FC = () => {
             <select
               id="complication-type"
               name="complication-type"
-              className="w-full h-8 rounded-md border-transparent focus:bg-background bg-background/50 px-2 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="min-h-10 w-full rounded-md border-transparent focus:bg-background bg-background/50 px-2 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
             >
@@ -259,7 +259,7 @@ const ComplicationsSectionInner: React.FC = () => {
               ))}
             </select>
           </div>
-          <div className="md:col-span-8">
+          <div className="min-w-0">
             <label
               htmlFor="complication-description"
               className="text-[10px] font-medium text-muted-foreground uppercase mb-1 block"
@@ -276,7 +276,7 @@ const ComplicationsSectionInner: React.FC = () => {
                 COMPLICATION_PLACEHOLDERS[selectedType] ||
                 "Descreva a complicação..."
               }
-              className="h-8 text-xs bg-muted/20 border-transparent focus:bg-background"
+              className="min-h-10 text-sm bg-muted/20 border-transparent focus:bg-background"
             />
           </div>
         </div>

@@ -93,17 +93,14 @@ export function NoteCard({ note, onClick, onDelete }: NoteCardProps) {
 
       <div className="flex justify-between items-start relative z-10 gap-3">
         <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
-          <div className="p-2.5 sm:p-3 rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors duration-500 shrink-0">
-            <FileText className="w-5 h-5 sm:w-6 sm:h-6" />
+          <div className="p-2 rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors duration-500 shrink-0">
+            <FileText className="size-4" />
           </div>
 
           <div className="flex flex-col min-w-0 flex-1">
-            <span className="text-[9px] sm:text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70 truncate">
-              Anotação
-            </span>
             <Tooltip>
               <TooltipTrigger asChild>
-                <h3 className="font-semibold text-sm sm:text-base leading-tight truncate group-hover:text-primary transition-colors">
+                <h3 className="font-semibold text-sm sm:text-base leading-tight line-clamp-2 wrap-anywhere group-hover:text-primary transition-colors">
                   {noteTitle}
                 </h3>
               </TooltipTrigger>

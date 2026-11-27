@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useCallback, useMemo, useId } from "react";
+import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
+import React, { useRef, useState, useCallback, useMemo, useId } from "react";
 import { ChevronDown, Search, X, Pencil, Settings2 } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import { IconActionButton } from "@/components/ui/icon-action-button";
@@ -40,8 +41,10 @@ type SortOption =
 
 function SkillsList({
   isEditMode: initialIsEditMode = false,
+  heading = "Perícias",
 }: {
   isEditMode?: boolean;
+  heading?: string;
 }) {
   const { skills, updateSkill, addSpecialization, removeSkill } =
     useSkillsContext();
@@ -53,10 +56,19 @@ function SkillsList({
   );
   const [isEditMode, setIsEditMode] = useState(initialIsEditMode);
   const [isControlsOpen, setIsControlsOpen] = useState(false);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sortOption, setSortOption] = useState<SortOption>("name-asc");
   const [searchTerm, setSearchTerm] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase("pt-BR");
+  const clearSearch = () => {
+    setSearchTerm("");
+    (searchInputRef.current ?? searchToggleRef.current)?.focus();
+  };
   const rollModeDescriptionId = useId();
+  const controlsId = useId();
 
   // State for new specialization
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -113,12 +125,10 @@ function SkillsList({
     const filtered = skills.filter(
       (skill) =>
         !skill.isTemplate &&
-        (skill.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          skill.attribute.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (skill.name.toLowerCase().includes(normalizedSearch) ||
+          skill.attribute.toLowerCase().includes(normalizedSearch) ||
           (skill.abbreviation &&
-            skill.abbreviation
-              .toLowerCase()
-              .includes(searchTerm.toLowerCase()))),
+            skill.abbreviation.toLowerCase().includes(normalizedSearch))),
     );
 
     // Depois ordena
@@ -142,11 +152,14 @@ function SkillsList({
       default:
         return sorted;
     }
-  }, [skills, sortOption, searchTerm]);
+  }, [skills, sortOption, normalizedSearch]);
+
+  const totalSkills = skills.filter((skill) => !skill.isTemplate).length;
 
   const renderEditButton = () => (
-    <div className="flex items-center gap-2">
+    <>
       <IconActionButton
+        ref={settingsTriggerRef}
         icon={Settings2}
         label="Configurações de Perícias"
         onClick={() => setIsSettingsOpen(true)}
@@ -155,6 +168,7 @@ function SkillsList({
         open={isSettingsOpen}
         onOpenChange={setIsSettingsOpen}
         title="Configurações de Perícias"
+        triggerRef={settingsTriggerRef}
         description="Escolha como os testes de perícia devem iniciar."
       >
         <fieldset className="grid gap-3">
@@ -222,11 +236,7 @@ function SkillsList({
       {isEditMode && (
         <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
           <DialogTrigger asChild>
-            <IconActionButton
-              icon={Pencil}
-              label="Adicionar Especialização"
-              className="bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30"
-            />
+            <IconActionButton icon={Pencil} label="Adicionar Especialização" />
           </DialogTrigger>
           <DialogContent className="sm:max-w-106.25">
             <DialogHeader>
@@ -277,20 +287,21 @@ function SkillsList({
       <EditToggle
         isActive={isEditMode}
         onToggle={toggleEditMode}
+        label="Editar perícias"
         activeTitle="Desativar modo de edição"
         inactiveTitle="Ativar modo de edição"
       />
-    </div>
+    </>
   );
 
   const renderSortDropdown = () => (
-    <div className="relative group min-w-35">
+    <div className="relative min-w-0 flex-1 basis-36">
       <select
         id="skill-sort"
         name="skill-sort"
         value={sortOption}
         onChange={(e) => setSortOption(e.target.value as SortOption)}
-        className="w-full h-9 pl-3 pr-8 bg-zinc-900/50 border border-white/5 text-[10px] font-black uppercase tracking-widest text-zinc-400 appearance-none focus:outline-none focus:border-blue-500/50 focus:text-blue-400 transition-all cursor-pointer hover:border-white/10"
+        className={cn(STATUS_FIELD, "appearance-none pr-8")}
         aria-label="Ordenar perícias"
       >
         <option value="name-asc" className="bg-zinc-950 text-zinc-400">
@@ -320,22 +331,24 @@ function SkillsList({
   );
 
   const renderSearchInput = () => (
-    <div className="relative flex-1">
+    <div className="relative min-w-0 flex-1 basis-40">
       <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none z-10" />
       <input
+        ref={searchInputRef}
         id="skill-search"
         name="skill-search"
         type="text"
-        placeholder="RASTREAR PERÍCIA..."
+        placeholder="Buscar perícias…"
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
-        className="w-full h-9 pl-8 pr-8 bg-zinc-900/50 border border-white/5 text-[10px] font-black uppercase tracking-widest text-zinc-400 placeholder:text-zinc-700 focus:outline-none focus:border-blue-500/50 focus:text-blue-400 transition-all hover:border-white/10"
+        className={cn(STATUS_FIELD, "pl-8 pr-11")}
         aria-label="Buscar perícias"
       />
       {searchTerm && (
         <button
-          onClick={() => setSearchTerm("")}
-          className="absolute right-2 top-1/2 transform -translate-y-1/2 p-1 hover:bg-zinc-800 text-zinc-600 hover:text-rose-500 rounded transition-all cursor-pointer"
+          type="button"
+          onClick={clearSearch}
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           aria-label="Limpar busca"
         >
           <X className="w-3 h-3" />
@@ -345,52 +358,77 @@ function SkillsList({
   );
 
   return (
-    <div className="overflow-x-auto">
-      <div className="flex items-center justify-between mb-2 gap-3">
-        <h2 className="text-lg font-semibold">Perícias</h2>
-
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <ComparativeCheckDialog />
-          <button
-            onClick={() => setIsControlsOpen(!isControlsOpen)}
-            className={cn(
-              "p-2 border transition-all duration-300",
-              isControlsOpen || searchTerm
-                ? "bg-blue-500/10 border-blue-500/50 text-blue-400"
-                : "bg-zinc-900/50 text-zinc-500 border-white/5 hover:border-white/10",
-            )}
-            title="Filtrar e Buscar"
-          >
-            <Search className="w-4 h-4" />
-          </button>
-          <TeamworkCheckDialog
-            key={selectedCharacter?.id}
-            skills={skills}
-            attributes={attributes}
-            leaderName={selectedCharacter?.identity?.heroName || selectedCharacter?.identity?.name}
-          />
-          {renderEditButton()}
-        </div>
-      </div>
+    <div className="min-w-0">
+      <StatusHeader
+        className="mb-3"
+        title={heading}
+        actions={
+          <>
+            <ComparativeCheckDialog />
+            <TeamworkCheckDialog
+              key={selectedCharacter?.id}
+              skills={skills}
+              attributes={attributes}
+              leaderName={
+                selectedCharacter?.identity?.heroName ||
+                selectedCharacter?.identity?.name
+              }
+            />
+            <IconActionButton
+              ref={searchToggleRef}
+              icon={Search}
+              label="Buscar e ordenar perícias"
+              aria-expanded={isControlsOpen}
+              aria-controls={isControlsOpen ? controlsId : undefined}
+              className={cn(
+                (isControlsOpen || normalizedSearch) &&
+                  "border-primary/60 bg-primary/10 text-primary",
+              )}
+              onClick={() => setIsControlsOpen((open) => !open)}
+            />
+            {renderEditButton()}
+          </>
+        }
+      />
 
       {isControlsOpen && (
-        <div className="flex flex-col sm:flex-row gap-2 mb-2 animate-in fade-in slide-in-from-top-2 duration-300">
+        <div id={controlsId} className="mb-3 flex min-w-0 flex-wrap gap-2">
           {renderSearchInput()}
           {renderSortDropdown()}
         </div>
       )}
 
+      {normalizedSearch && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background/40 px-3 py-1">
+          <p
+            role="status"
+            className="min-w-0 wrap-anywhere text-sm text-muted-foreground"
+          >
+            {sortedSkills.length} de {totalSkills} perícias · “
+            {searchTerm.trim()}”
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="toolbar"
+            onClick={clearSearch}
+          >
+            Limpar filtro
+          </Button>
+        </div>
+      )}
+
       <table className="w-full table-fixed">
         <thead>
-          <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground border-b border-muted/20">
+          <tr className="text-left text-xs text-muted-foreground border-b border-muted/20">
             <th className="w-[50%] sm:w-[40%] px-2 py-1 font-medium">
               Perícia
             </th>
             <th className="hidden sm:table-cell sm:w-[20%] px-2 py-1 font-medium">
-              Attr
+              Atributo
             </th>
             <th className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
-              Grad
+              Graus
             </th>
             <th className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
               Outros

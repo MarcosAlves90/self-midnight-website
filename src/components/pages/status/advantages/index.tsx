@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusHeader } from "@/components/ui/status-controls";
 import { useCallback, useState } from "react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
@@ -35,17 +36,19 @@ export default function AdvantagesSection({
 
   return (
     <section aria-labelledby="advantages-heading" className="min-w-0 space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="advantages-heading" className="text-lg font-semibold">
-          Vantagens
-        </h2>
-        <EditToggle
-          isActive={isEditMode}
-          onToggle={() => setIsEditMode((previous) => !previous)}
-          activeTitle="Desativar modo de edição"
-          inactiveTitle="Ativar modo de edição"
-        />
-      </div>
+      <StatusHeader
+        id="advantages-heading"
+        title="Vantagens"
+        actions={
+          <EditToggle
+            isActive={isEditMode}
+            onToggle={() => setIsEditMode((previous) => !previous)}
+            label="Editar vantagens"
+            activeTitle="Desativar modo de edição"
+            inactiveTitle="Ativar modo de edição"
+          />
+        }
+      />
       <div aria-live="polite" className="sr-only">
         {isEditMode
           ? "Modo de edição de vantagens ativado"

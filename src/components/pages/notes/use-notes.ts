@@ -4,6 +4,19 @@ import { isLocalMode } from "@/lib/runtime-mode";
 
 type NoteService = typeof import("@/lib/note-service").noteService;
 type Unsubscribe = () => void;
+type NoteMutation =
+  | "createNote"
+  | "updateNote"
+  | "deleteNote"
+  | "createFolder"
+  | "updateFolder"
+  | "deleteFolder"
+  | "moveNote";
+type MutationError = {
+  operation: NoteMutation;
+  targetId: string | null;
+  message: string;
+};
 
 let noteServicePromise: Promise<NoteService> | null = null;
 
@@ -21,6 +34,7 @@ function getNoteService(): Promise<NoteService> {
 
 function subscribeToNotes(
   setup: (service: NoteService) => Unsubscribe,
+  onError: (error: unknown) => void,
 ): Unsubscribe {
   let active = true;
   let unsubscribe: Unsubscribe = () => {};
@@ -30,7 +44,7 @@ function subscribeToNotes(
       if (active) unsubscribe = setup(service);
     })
     .catch((error: unknown) => {
-      console.error("Erro ao inicializar serviço de anotações:", error);
+      if (active) onError(error);
     });
 
   return () => {
@@ -43,7 +57,8 @@ export function useNotesState() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [folders, setFolders] = useState<NoteFolder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [mutationErrors, setMutationErrors] = useState<MutationError[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
 
@@ -62,8 +77,10 @@ export function useNotesState() {
     setFolders,
     isLoading,
     setIsLoading,
-    error,
-    setError,
+    loadError,
+    setLoadError,
+    mutationErrors,
+    setMutationErrors,
     searchQuery,
     setSearchQuery,
     currentFolderId,
@@ -90,29 +107,54 @@ export function useNotesActions(
   characterId: string | null,
   state: ReturnType<typeof useNotesState>,
 ) {
-  const {
-    setError,
-    setNoteDialogOpen,
-    setFolderDialogOpen,
-    setEditorOpen,
-    setSelectedNote,
-  } = state;
+  const { setMutationErrors, setEditorOpen, setSelectedNote } = state;
+
+  const mutate = async (
+    operation: NoteMutation,
+    targetId: string | null,
+    message: string,
+    apply: (service: NoteService) => Promise<unknown>,
+  ): Promise<boolean> => {
+    const retainOtherErrors = (current: MutationError[]) =>
+      current.filter(
+        (error) => error.operation !== operation || error.targetId !== targetId,
+      );
+    try {
+      await apply(await getNoteService());
+      setMutationErrors(retainOtherErrors);
+      return true;
+    } catch (error) {
+      console.error(message, error);
+      setMutationErrors((current) => [
+        ...retainOtherErrors(current),
+        { operation, targetId, message },
+      ]);
+      return false;
+    }
+  };
 
   const listenToNotes = useCallback(
-    (callback: (notes: Note[]) => void) => {
+    (callback: (notes: Note[]) => void, onError: (error: unknown) => void) => {
       if (!userId || !characterId) return () => {};
-      return subscribeToNotes((service) =>
-        service.listenToNotes(userId, characterId, callback),
+      return subscribeToNotes(
+        (service) =>
+          service.listenToNotes(userId, characterId, callback, onError),
+        onError,
       );
     },
     [userId, characterId],
   );
 
   const listenToFolders = useCallback(
-    (callback: (folders: NoteFolder[]) => void) => {
+    (
+      callback: (folders: NoteFolder[]) => void,
+      onError: (error: unknown) => void,
+    ) => {
       if (!userId || !characterId) return () => {};
-      return subscribeToNotes((service) =>
-        service.listenToFolders(userId, characterId, callback),
+      return subscribeToNotes(
+        (service) =>
+          service.listenToFolders(userId, characterId, callback, onError),
+        onError,
       );
     },
     [userId, characterId],
@@ -123,88 +165,52 @@ export function useNotesActions(
     content: string,
     folderId: string | null,
   ) => {
-    if (!userId || !characterId) return;
-    try {
-      const service = await getNoteService();
-      await service.createNote(userId, characterId, {
-        title,
-        content,
-        folderId,
-      });
-      setNoteDialogOpen(false);
-    } catch (err) {
-      console.error("Erro ao criar nota:", err);
-      setError("Erro ao criar nota");
-    }
+    if (!userId || !characterId) return false;
+    return mutate("createNote", folderId, "Erro ao criar nota", (service) =>
+      service.createNote(userId, characterId, { title, content, folderId }),
+    );
   };
 
   const handleUpdateNote = async (noteId: string, updates: Partial<Note>) => {
-    if (!userId) return;
-    try {
-      const service = await getNoteService();
-      await service.updateNote(userId, noteId, updates);
-    } catch (err) {
-      console.error("Erro ao atualizar nota:", err);
-      setError("Erro ao atualizar nota");
-    }
+    if (!userId) return false;
+    return mutate("updateNote", noteId, "Erro ao atualizar nota", (service) =>
+      service.updateNote(userId, noteId, updates),
+    );
   };
 
   const handleDeleteNote = async (noteId: string) => {
-    if (!userId) return;
-    try {
-      const service = await getNoteService();
-      await service.deleteNote(userId, noteId);
-    } catch (err) {
-      console.error("Erro ao deletar nota:", err);
-      setError("Erro ao deletar nota");
-    }
+    if (!userId) return false;
+    return mutate("deleteNote", noteId, "Erro ao deletar nota", (service) =>
+      service.deleteNote(userId, noteId),
+    );
   };
 
   const handleCreateFolder = async (name: string, parentId: string | null) => {
-    if (!userId || !characterId) return;
-    try {
-      const service = await getNoteService();
-      await service.createFolder(userId, characterId, name, parentId);
-      setFolderDialogOpen(false);
-    } catch (err) {
-      console.error("Erro ao criar pasta:", err);
-      setError("Erro ao criar pasta");
-    }
+    if (!userId || !characterId) return false;
+    return mutate("createFolder", parentId, "Erro ao criar pasta", (service) =>
+      service.createFolder(userId, characterId, name, parentId),
+    );
   };
 
   const handleUpdateFolder = async (folderId: string, name: string) => {
-    if (!userId) return;
-    try {
-      const service = await getNoteService();
-      await service.updateFolder(userId, folderId, name);
-      state.setFolderToEdit(null);
-      setFolderDialogOpen(false);
-    } catch (err) {
-      console.error("Erro ao atualizar pasta:", err);
-      setError("Erro ao atualizar pasta");
-    }
+    if (!userId) return false;
+    return mutate("updateFolder", folderId, "Erro ao atualizar pasta", (service) =>
+      service.updateFolder(userId, folderId, name),
+    );
   };
 
   const handleDeleteFolder = async (folderId: string) => {
-    if (!userId) return;
-    try {
-      const service = await getNoteService();
-      await service.deleteFolder(userId, folderId);
-    } catch (err) {
-      console.error("Erro ao deletar pasta:", err);
-      setError("Erro ao deletar pasta");
-    }
+    if (!userId) return false;
+    return mutate("deleteFolder", folderId, "Erro ao deletar pasta", (service) =>
+      service.deleteFolder(userId, folderId),
+    );
   };
 
   const handleMoveNote = async (noteId: string, folderId: string | null) => {
-    if (!userId) return;
-    try {
-      const service = await getNoteService();
-      await service.moveNoteToFolder(userId, noteId, folderId);
-    } catch (err) {
-      console.error("Erro ao mover nota:", err);
-      setError("Erro ao mover nota");
-    }
+    if (!userId) return false;
+    return mutate("moveNote", noteId, "Erro ao mover nota", (service) =>
+      service.moveNoteToFolder(userId, noteId, folderId),
+    );
   };
 
   const openEditor = (note: Note) => {

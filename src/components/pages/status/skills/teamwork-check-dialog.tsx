@@ -317,7 +317,7 @@ export function TeamworkCheckDialog(props: Props) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline">
+        <Button type="button" size="toolbar" variant="outline">
           Teste de equipe
         </Button>
       </DialogTrigger>

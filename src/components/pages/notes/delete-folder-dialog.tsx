@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef, useState } from "react";
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,20 +15,35 @@ import {
 
 interface DeleteFolderDialogProps {
   open: boolean;
+  error?: string;
   onOpenChange: (open: boolean) => void;
-  onConfirm: () => Promise<void>;
+  onConfirm: () => Promise<boolean>;
   folderName: string;
 }
 
 export function DeleteFolderDialog({
   open,
+  error,
   onOpenChange,
   onConfirm,
   folderName,
 }: DeleteFolderDialogProps) {
+  const [isDeleting, setIsDeleting] = useState(false);
+  const pending = useRef(false);
+
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen || !pending.current) onOpenChange(nextOpen);
+      }}
+    >
+      <AlertDialogContent
+        aria-busy={isDeleting}
+        onEscapeKeyDown={(event) => {
+          if (pending.current) event.preventDefault();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="uppercase font-bold tracking-tighter">
             Excluir Pasta?
@@ -40,13 +57,30 @@ export function DeleteFolderDialog({
             pasta. Esta ação não pode ser desfeita.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogCancel disabled={isDeleting}>Cancelar</AlertDialogCancel>
           <AlertDialogAction
-            onClick={onConfirm}
+            disabled={isDeleting}
+            onClick={async (event) => {
+              event.preventDefault();
+              if (pending.current) return;
+              pending.current = true;
+              setIsDeleting(true);
+              try {
+                if (await onConfirm()) onOpenChange(false);
+              } finally {
+                pending.current = false;
+                setIsDeleting(false);
+              }
+            }}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            Excluir Pasta
+            {isDeleting ? "Excluindo..." : "Excluir Pasta"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

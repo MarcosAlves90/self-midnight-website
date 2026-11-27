@@ -1376,9 +1376,10 @@ describe("CharacterSheetProvider E2E precision overflow via AttributesGrid", () 
 
     // Input and total should show 4 (not the overflow value)
     expect(intInput!.value).toBe("4");
-    const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
-    // INT is the 4th attribute (FOR, VIG, AGI, INT) -> totals[3]
-    expect(totals[3]?.textContent?.trim()).toBe("4");
+    const total = container.querySelector(
+      '[data-attribute-card="INT"] [data-attribute-total]',
+    );
+    expect(total?.textContent?.trim()).toBe("4");
 
     // Accessible precision warning should exist (role="status" with precision text)
     const precisionWarnings = container.querySelectorAll(

@@ -17,10 +17,6 @@ const IndividualProviders = dynamic(
     ),
   { loading: () => <IndividualSkeleton /> },
 );
-const SkillsProviders = dynamic(
-  () => import("./SkillsProviders").then((module) => module.SkillsProviders),
-  { loading: () => <StatusSkeleton /> },
-);
 const StatusProviders = dynamic(
   () => import("./StatusProviders").then((module) => module.StatusProviders),
   { loading: () => <StatusSkeleton /> },
@@ -42,7 +38,6 @@ const providers: Record<
   base: BaseProviders,
   individual: IndividualProviders,
   status: StatusProviders,
-  skills: SkillsProviders,
   inventory: InventoryProviders,
   encounter: BaseProviders,
 };

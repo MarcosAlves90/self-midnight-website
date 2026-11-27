@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusHeader } from "@/components/ui/status-controls";
 import { useState, useCallback } from "react";
 import { Power } from "./types";
 import { PowerCard } from "./power-card";
@@ -76,79 +77,69 @@ export default function PowersSection() {
 
   return (
     <>
-      <div className="flex items-center justify-between mb-6 gap-3">
-        <h2 className="text-lg font-semibold">Poderes</h2>
-
-        <div className="flex items-center gap-2">
-          {/* View Mode Toggle */}
-          <div className="flex items-center bg-zinc-900/50 p-1 border border-white/5">
-            <button
-              onClick={() => handleViewModeChange("blocos")}
-              className={cn(
-                "p-1.5 transition-all",
-                viewMode === "blocos"
-                  ? "bg-white/10 text-white"
-                  : "text-zinc-500 hover:text-zinc-300",
-              )}
-              title="Visão em Blocos"
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => handleViewModeChange("estendido")}
-              className={cn(
-                "p-1.5 transition-all",
-                viewMode === "estendido"
-                  ? "bg-white/10 text-white"
-                  : "text-zinc-500 hover:text-zinc-300",
-              )}
-              title="Visão Estendida"
-            >
-              <LayoutList className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => handleViewModeChange("lista")}
-              className={cn(
-                "p-1.5 transition-all",
-                viewMode === "lista"
-                  ? "bg-white/10 text-white"
-                  : "text-zinc-500 hover:text-zinc-300",
-              )}
-              title="Visão em Lista"
-            >
-              <List className="h-4 w-4" />
-            </button>
-          </div>
-
-          {isEditMode && (
-            <IconActionButton
-              icon={Pencil}
-              label="Adicionar poder"
-              onClick={() => setIsModalOpen(true)}
-              className="bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/30"
+      <StatusHeader
+        className="mb-3"
+        title="Poderes"
+        actions={
+          <>
+            {powers.length > 0 && (
+              <div
+                role="group"
+                aria-label="Exibição dos poderes"
+                className="flex flex-wrap items-center gap-2"
+              >
+                <IconActionButton
+                  icon={LayoutGrid}
+                  label="Visão em blocos"
+                  aria-pressed={viewMode === "blocos"}
+                  onClick={() => handleViewModeChange("blocos")}
+                />
+                <IconActionButton
+                  icon={LayoutList}
+                  label="Visão estendida"
+                  aria-pressed={viewMode === "estendido"}
+                  onClick={() => handleViewModeChange("estendido")}
+                />
+                <IconActionButton
+                  icon={List}
+                  label="Visão em lista"
+                  aria-pressed={viewMode === "lista"}
+                  onClick={() => handleViewModeChange("lista")}
+                />
+              </div>
+            )}
+            {isEditMode && (
+              <IconActionButton
+                icon={Pencil}
+                label="Adicionar poder"
+                onClick={() => setIsModalOpen(true)}
+              />
+            )}
+            <EditToggle
+              isActive={isEditMode}
+              onToggle={toggleEditMode}
+              activeTitle="Desativar edição de poderes"
+              inactiveTitle="Editar poderes"
             />
-          )}
-          <EditToggle
-            isActive={isEditMode}
-            onToggle={toggleEditMode}
-            activeTitle="Trancar Modificações"
-            inactiveTitle="Hackear Poderes"
-          />
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {powersExceedingLimit.length > 0 && (
-        <div className="mb-6 p-3 bg-amber-500/5 border border-amber-500/20 rounded flex items-start gap-3">
+        <div
+          role="status"
+          className="mb-4 flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3"
+        >
           <div className="p-1 bg-amber-500/20 rounded">
             <AlertTriangle className="h-4 w-4 text-amber-500" />
           </div>
           <div className="space-y-1">
-            <p className="text-[10px] font-black uppercase tracking-widest text-amber-500/80">
-              Protocolo de Segurança Violado
+            <p className="text-sm font-medium text-amber-300">
+              Poderes acima do limite
             </p>
-            <p className="text-[11px] text-amber-200/60 leading-tight">
-              {powersExceedingLimit.length} entradas estão operando acima do
-              limite nominal (NP {powerLevel}).
+            <p className="text-sm text-muted-foreground">
+              {powersExceedingLimit.length} de {powers.length} acima do limite
+              do nível de poder {powerLevel}.
             </p>
           </div>
         </div>
@@ -157,17 +148,17 @@ export default function PowersSection() {
       <div
         className={cn(
           "grid gap-3",
-          viewMode === "blocos" && "grid-cols-2 md:grid-cols-3",
+          viewMode === "blocos" &&
+            powers.length > 0 &&
+            "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3",
           viewMode === "estendido" && "grid-cols-1",
           viewMode === "lista" && "grid-cols-1 gap-1",
         )}
       >
         {powers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 px-4 border border-dashed border-white/5 bg-zinc-900/20 backdrop-blur-sm rounded-lg">
-            <Sparkles className="h-8 w-8 text-zinc-700 mb-3" />
-            <p className="text-zinc-500 text-[10px] font-black uppercase tracking-[0.3em]">
-              Nenhuma Habilidade Detectada
-            </p>
+          <div className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
+            <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+            <p>Nenhum poder adicionado.</p>
           </div>
         ) : (
           powers.map((power, index) => (

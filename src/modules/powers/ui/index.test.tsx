@@ -66,7 +66,7 @@ describe("POWERS_BLOCK_ICON_ACTIONS", () => {
   it("icon-only add action opens the power builder", () => {
     installLocalStorageMock();
     render(<PowersSection />);
-    fireEvent.click(screen.getByTitle("Hackear Poderes"));
+    fireEvent.click(screen.getByRole("button", { name: "Editar poderes" }));
 
     const addButton = screen.getByRole("button", { name: "Adicionar poder" });
     expect(addButton.textContent?.trim()).toBe("");

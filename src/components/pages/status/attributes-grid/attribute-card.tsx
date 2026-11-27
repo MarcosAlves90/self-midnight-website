@@ -1,8 +1,7 @@
 "use client";
 
-import { memo, useMemo, useState, useRef, useEffect } from "react";
+import { memo, useMemo, useState, useRef, useId, useEffect } from "react";
 import { useEditableValue } from "@/hooks/use-editable-value";
-import { getColorClasses } from "../../../../lib/colors";
 import { DiceIcon } from "../../../ui/icons/dice-icon";
 import { rollDice } from "../../../../lib/dice-system";
 import { Tip } from "@/components/ui/tip";
@@ -128,8 +127,6 @@ export const AttributeCard = memo(function AttributeCard({
     }
   }, [lastPrecisionViolation, baseValueState, bonusValueState]);
 
-  const colorClasses = useMemo(() => getColorClasses(color), [color]);
-
   const total = useMemo(() => {
     if (type !== "attribute") return baseValueState.value;
     try {
@@ -148,13 +145,20 @@ export const AttributeCard = memo(function AttributeCard({
       hasCandidateError ||
       lastPrecisionViolation != null);
 
+  const rollDetailsId = useId();
+  const rollModifier = baseValueState.value;
+  const showRollDetails =
+    type === "attribute" && !editable && bonusValueState.value !== 0;
+  const signed = (amount: number) =>
+    amount >= 0 ? "+" + amount : String(amount);
+
   const handleRollDice = () => {
     if (type !== "attribute") return;
     // Rola d20 + modificador da habilidade
     rollDice({
       count: 1,
       faces: 20,
-      modifiers: [baseValueState.value],
+      modifiers: [rollModifier],
       notify: true,
       color,
     });
@@ -208,40 +212,70 @@ export const AttributeCard = memo(function AttributeCard({
 
   return (
     <div
-      className={`bg-muted/50 p-2 border-l-2 ${colorClasses.border} ${disabled ? "opacity-50 cursor-not-allowed" : ""} flex flex-col items-stretch gap-2`}
+      data-attribute-card={abbreviation}
+      className={`min-w-0 space-y-2 rounded-lg border border-border bg-background/40 p-2 sm:p-2.5 ${disabled ? "opacity-60" : ""}`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="flex flex-col min-w-12">
-            {description ? (
-              <Tip
-                content={<div className="max-w-xs text-xs">{description}</div>}
-                side="top"
-                align="start"
-              >
-                <h3 className="text-sm font-bold leading-none cursor-help decoration-dotted underline underline-offset-2 w-fit">
-                  {name}
-                </h3>
-              </Tip>
-            ) : (
-              <h3 className="text-sm font-bold leading-none">{name}</h3>
-            )}
-            <p className="text-[10px] text-muted-foreground leading-none mt-0.5">
-              {abbreviation}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div className="text-xl font-bold min-w-6 text-center">
-            {Number.isNaN(total) ? "—" : total}
-          </div>
-
-          {/* Renderização dinâmica dos campos, se fornecidos */}
-          {fields ? (
-            <div>{renderFields()}</div>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2">
+        <div className="min-w-0">
+          {description ? (
+            <Tip
+              content={<div className="max-w-xs text-xs">{description}</div>}
+              side="top"
+              align="start"
+            >
+              <h3 className="wrap-anywhere w-fit text-sm font-semibold leading-snug cursor-help decoration-dotted underline underline-offset-2">
+                {name}
+              </h3>
+            </Tip>
           ) : (
-            <div className="flex flex-col gap-1">
+            <h3 className="wrap-anywhere text-sm font-semibold leading-snug">
+              {name}
+            </h3>
+          )}
+          <p className="wrap-anywhere text-xs text-muted-foreground">
+            {abbreviation} <span aria-hidden="true">·</span>{" "}
+            <span className="sr-only">Total: </span>
+            <strong
+              className="font-semibold tabular-nums text-foreground"
+              data-attribute-total
+            >
+              {Number.isNaN(total) ? "—" : total}
+            </strong>
+          </p>
+        </div>
+        {type === "attribute" && !disabled && (
+          <button
+            type="button"
+            onClick={handleRollDice}
+            aria-describedby={showRollDetails ? rollDetailsId : undefined}
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            aria-label={`Rolar dado para ${name}`}
+          >
+            <DiceIcon className="size-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {showRollDetails && (
+        <p
+          id={rollDetailsId}
+          className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground"
+        >
+          <span className="wrap-anywhere">
+            Base da rolagem{" "}
+            <strong className="text-foreground">{signed(rollModifier)}</strong>
+          </span>
+          <span className="wrap-anywhere">
+            Bônus {signed(bonusValueState.value)}
+          </span>
+        </p>
+      )}
+      {editable &&
+        (fields ? (
+          <div className="min-w-0">{renderFields()}</div>
+        ) : (
+          <div className="grid min-w-0 grid-cols-2 gap-2">
+            <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+              Base
               <input
                 id={`${abbreviation}-base`}
                 name={`${abbreviation}-base`}
@@ -249,41 +283,27 @@ export const AttributeCard = memo(function AttributeCard({
                 onChange={(e) => baseValueState.handleChange(e.target.value)}
                 onBlur={baseValueState.handleBlur}
                 onKeyDown={baseValueState.handleKeyDown}
-                placeholder={baseValueState.value.toString()}
                 aria-label={`${name} valor base`}
-                disabled={disabled || !editable}
-                className="w-8 text-center text-[10px] font-medium h-4 bg-primary/10 rounded transition-colors duration-200 focus:bg-primary/15 border-0 outline-none disabled:opacity-50 disabled:cursor-not-allowed p-0"
+                disabled={disabled}
+                className="min-h-10 min-w-0 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
               />
-              {type === "attribute" && (
-                <input
-                  id={`${abbreviation}-bonus`}
-                  name={`${abbreviation}-bonus`}
-                  value={bonusValueState.inputValue}
-                  onChange={(e) => bonusValueState.handleChange(e.target.value)}
-                  onBlur={bonusValueState.handleBlur}
-                  onKeyDown={bonusValueState.handleKeyDown}
-                  placeholder={bonusValueState.value.toString()}
-                  aria-label={`${name} valor bônus`}
-                  disabled={disabled || !editable}
-                  className={`w-8 text-center text-[10px] font-medium h-4 ${colorClasses.bg} rounded transition-colors duration-200 ${colorClasses.focusBg} border-0 outline-none disabled:opacity-50 disabled:cursor-not-allowed p-0`}
-                />
-              )}
-            </div>
-          )}
-
-          {/* Botão de rolagem de dados só para atributos */}
-          {type === "attribute" && !disabled && (
-            <button
-              onClick={handleRollDice}
-              className="cursor-pointer p-1.5 hover:bg-muted/80 rounded transition-colors"
-              disabled={disabled}
-              aria-label={`Rolar dado para ${name}`}
-            >
-              <DiceIcon className="w-4 h-4 text-muted-foreground hover:text-foreground" />
-            </button>
-          )}
-        </div>
-      </div>
+            </label>
+            <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+              Bônus
+              <input
+                id={`${abbreviation}-bonus`}
+                name={`${abbreviation}-bonus`}
+                value={bonusValueState.inputValue}
+                onChange={(e) => bonusValueState.handleChange(e.target.value)}
+                onBlur={bonusValueState.handleBlur}
+                onKeyDown={bonusValueState.handleKeyDown}
+                aria-label={`${name} valor bônus`}
+                disabled={disabled}
+                className="min-h-10 min-w-0 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              />
+            </label>
+          </div>
+        ))}
       {/* Aviso acessível de precisão para combinações inseguras ou candidato rejeitado */}
       {hasPrecisionError && (
         <div

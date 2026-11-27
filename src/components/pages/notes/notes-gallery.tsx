@@ -2,16 +2,17 @@
 
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
+import NoCharacterSelected from "@/components/config/character/no-character-selected";
+import type { CharacterDocument } from "@/lib/types/character";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Search, FolderPlus, Plus, StickyNote } from "lucide-react";
 import { useNotesState, useNotesActions } from "./use-notes";
 import { useSelectedCharacter } from "@/hooks/use-selected-character";
 import { NoteCard } from "./note-card";
 import { FolderCard } from "@/components/ui/custom/folder-card";
 import { GalleryLayout } from "@/components/ui/custom/gallery-layout";
-import { NotesGridSkeleton } from "./notes-skeleton";
+import { NOTES_GRID_CLASS, NotesSkeleton } from "./notes-skeleton";
 
 const NewNoteDialog = dynamic(
   () => import("./new-note-dialog").then((module) => module.NewNoteDialog),
@@ -37,19 +38,33 @@ const NoteEditorDialog = dynamic(
 export default function NotesGallery() {
   const { user } = useAuth();
   const { character, isLoading: isCharLoading } = useSelectedCharacter();
-  const state = useNotesState();
+  if (!user?.uid || isCharLoading) return <NotesSkeleton />;
+  if (!character) return <NoCharacterSelected />;
 
-  // Determinamos o dono dos dados (dono da ficha ou usuário logado como fallback)
-  const characterId = character?.id || null;
-  const characterUserId = character?.userId || null;
-  const hasSelectedCharacter = Boolean(character);
-  const effectiveUserId = characterUserId || user?.uid || null;
+  const ownerId = character.userId || user.uid;
+  return (
+    <CharacterNotes
+      key={ownerId + ":" + character.id}
+      character={character}
+      ownerId={ownerId}
+    />
+  );
+}
+
+function CharacterNotes({
+  character,
+  ownerId,
+}: {
+  character: CharacterDocument;
+  ownerId: string;
+}) {
+  const state = useNotesState();
 
   const {
     setNotes,
     setFolders,
     setIsLoading,
-    setError,
+    setLoadError,
     searchQuery,
     setSearchQuery,
     currentFolderId,
@@ -77,53 +92,41 @@ export default function NotesGallery() {
     handleUpdateFolder,
     handleDeleteFolder,
     openEditor,
-  } = useNotesActions(effectiveUserId, characterId, state);
+  } = useNotesActions(ownerId, character.id, state);
 
   const { folderToEdit, setFolderToEdit } = state;
 
-  // Escuta mudanças em tempo real
   useEffect(() => {
-    if (!effectiveUserId || !characterId) {
-      if (!isCharLoading && !hasSelectedCharacter) {
-        setIsLoading(false);
-      }
-      return;
-    }
-
-    let unsubscribeNotes: (() => void) | undefined;
-    let unsubscribeFolders: (() => void) | undefined;
-
-    try {
-      setIsLoading(true);
-      unsubscribeNotes = listenToNotes((notes) => {
-        setNotes(notes);
-        setError(null);
-        setIsLoading(false);
-      });
-
-      unsubscribeFolders = listenToFolders((folders) => {
-        setFolders(folders);
-      });
-    } catch (err) {
-      console.error("Erro ao escutar mudanças:", err);
-      setError("Erro ao carregar anotações");
+    let loadedNotes = false;
+    let loadedFolders = false;
+    const finish = () => {
+      if (loadedNotes && loadedFolders) setIsLoading(false);
+    };
+    const fail = (error: unknown) => {
+      console.error("Erro ao carregar anotações:", error);
+      setLoadError("Não foi possível carregar todas as anotações.");
       setIsLoading(false);
-    }
-
+    };
+    const stopNotes = listenToNotes((notes) => {
+      setNotes(notes);
+      loadedNotes = true;
+      finish();
+    }, fail);
+    const stopFolders = listenToFolders((folders) => {
+      setFolders(folders);
+      loadedFolders = true;
+      finish();
+    }, fail);
     return () => {
-      if (unsubscribeNotes) unsubscribeNotes();
-      if (unsubscribeFolders) unsubscribeFolders();
+      stopNotes();
+      stopFolders();
     };
   }, [
-    effectiveUserId,
-    characterId,
-    hasSelectedCharacter,
-    isCharLoading,
     listenToNotes,
     listenToFolders,
     setNotes,
     setFolders,
-    setError,
+    setLoadError,
     setIsLoading,
   ]);
 
@@ -165,40 +168,46 @@ export default function NotesGallery() {
 
   const hasResults = filteredFolders.length > 0 || filteredNotes.length > 0;
 
-  if (!user) return null;
+  if (state.isLoading) return <NotesSkeleton />;
 
-  if (!character && !isCharLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-96 text-center space-y-4">
-        <StickyNote className="w-12 h-12 text-muted-foreground opacity-20" />
-        <h2 className="text-xl font-bold uppercase tracking-tighter">
-          Nenhum Personagem Selecionado
-        </h2>
-        <p className="text-muted-foreground max-w-xs">
-          Selecione um personagem no menu lateral para visualizar ou criar
-          anotações específicas para ele.
-        </p>
-      </div>
-    );
-  }
+  const noteCreationError = state.mutationErrors.find(
+    (error) =>
+      noteDialogOpen &&
+      error.operation === "createNote" &&
+      error.targetId === currentFolderId,
+  );
+  const folderEditorError = state.mutationErrors.find(
+    (error) =>
+      folderDialogOpen &&
+      error.operation === (folderToEdit ? "updateFolder" : "createFolder") &&
+      error.targetId === (folderToEdit?.id ?? currentFolderId),
+  );
+  const folderDeletionError = state.mutationErrors.find(
+    (error) =>
+      deleteFolderDialogOpen &&
+      error.operation === "deleteFolder" &&
+      error.targetId === folderToDelete?.id,
+  );
+  const noteEditorErrors = state.mutationErrors.filter(
+    (error) =>
+      editorOpen &&
+      (error.operation === "updateNote" || error.operation === "deleteNote") &&
+      error.targetId === selectedNote?.id,
+  );
+  const dialogErrors = new Set([
+    noteCreationError,
+    folderEditorError,
+    folderDeletionError,
+    ...noteEditorErrors,
+  ]);
+  const pageErrors = state.mutationErrors.filter(
+    (error) => !dialogErrors.has(error),
+  );
 
   return (
     <GalleryLayout
       title="Anotações"
-      description={
-        character ? (
-          <p>
-            Notas de{" "}
-            <span className="text-primary font-bold">
-              {character.identity.name}
-            </span>
-          </p>
-        ) : (
-          <div className="flex items-center gap-2">
-            Notas de <Skeleton className="h-4 w-32" />
-          </div>
-        )
-      }
+      description={`Notas de ${character.identity.name}`}
       searchPlaceholder="Pesquisar em notas..."
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
@@ -206,32 +215,25 @@ export default function NotesGallery() {
       folderPath={folderPath}
       onFolderClick={setCurrentFolderId}
       actions={
-        character ? (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setFolderDialogOpen(true)}
-              className="h-9"
-            >
-              <FolderPlus className="w-4 h-4 mr-2" />
-              Nova Pasta
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => setNoteDialogOpen(true)}
-              className="h-9"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Nova Nota
-            </Button>
-          </>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-9 w-28" />
-            <Skeleton className="h-9 w-24" />
-          </div>
-        )
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setFolderDialogOpen(true)}
+            className="min-h-11"
+          >
+            <FolderPlus className="mr-2 size-4" aria-hidden="true" />
+            Nova pasta
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => setNoteDialogOpen(true)}
+            className="min-h-11"
+          >
+            <Plus className="mr-2 size-4" aria-hidden="true" />
+            Nova nota
+          </Button>
+        </>
       }
     >
       {noteDialogOpen && (
@@ -239,6 +241,7 @@ export default function NotesGallery() {
           open
           onOpenChange={setNoteDialogOpen}
           onCreate={handleCreateNote}
+          error={noteCreationError?.message}
           currentFolderId={currentFolderId}
         />
       )}
@@ -254,6 +257,7 @@ export default function NotesGallery() {
           onUpdate={handleUpdateFolder}
           parentId={currentFolderId}
           folderToEdit={folderToEdit}
+          error={folderEditorError?.message}
         />
       )}
 
@@ -262,11 +266,13 @@ export default function NotesGallery() {
           open
           folderName={folderToDelete.name}
           onOpenChange={setDeleteFolderDialogOpen}
+          error={folderDeletionError?.message}
           onConfirm={async () => {
-            await handleDeleteFolder(folderToDelete.id);
+            if (!(await handleDeleteFolder(folderToDelete.id))) return false;
             if (currentFolderId === folderToDelete.id) {
               setCurrentFolderId(folderToDelete.parentId || null);
             }
+            return true;
           }}
         />
       )}
@@ -276,83 +282,94 @@ export default function NotesGallery() {
           note={selectedNote}
           open
           onOpenChange={setEditorOpen}
+          error={noteEditorErrors.at(-1)?.message}
           onSave={handleUpdateNote}
           onDelete={handleDeleteNote}
         />
       )}
 
-      {state.isLoading || isCharLoading ? (
-        <NotesGridSkeleton />
+      {state.loadError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          {state.loadError}
+        </div>
+      )}
+      {pageErrors.map((error) => (
+        <div
+          key={JSON.stringify([error.operation, error.targetId])}
+          role="alert"
+          className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          {error.message}
+        </div>
+      ))}
+
+      {state.notes.length === 0 && state.folders.length === 0 ? (
+        !state.loadError && (
+          <div className="text-center py-20 border-2 border-dashed rounded-lg bg-muted/10">
+            <StickyNote className="w-12 h-12 mx-auto text-muted-foreground opacity-20 mb-4" />
+            <h3 className="text-lg font-medium uppercase tracking-tighter">
+              Nenhuma anotação ainda
+            </h3>
+            <p className="text-muted-foreground mb-6">
+              Comece a organizar suas ideias agora mesmo.
+            </p>
+            <Button onClick={() => setNoteDialogOpen(true)}>
+              Criar minha primeira nota
+            </Button>
+          </div>
+        )
+      ) : !hasResults ? (
+        <div className="text-center py-12 border-2 border-dashed rounded-lg">
+          <Search className="w-12 h-12 mx-auto text-muted-foreground opacity-20 mb-4" />
+          <h3 className="text-lg font-medium">Nenhum item encontrado</h3>
+          <p className="text-muted-foreground">
+            Tente ajustar sua pesquisa ou filtro.
+          </p>
+          <Button
+            variant="link"
+            onClick={() => {
+              setSearchQuery("");
+              setCurrentFolderId(null);
+            }}
+          >
+            Limpar filtros
+          </Button>
+        </div>
       ) : (
-        <>
-          {state.error && (
-            <div className="p-4 border border-destructive/50 bg-destructive/10 text-destructive rounded-lg text-sm font-mono">
-              {state.error}
-            </div>
-          )}
+        <div className={NOTES_GRID_CLASS}>
+          {/* Render Folders */}
+          {filteredFolders.map((folder) => (
+            <FolderCard
+              key={folder.id}
+              folder={folder}
+              label="Acessar Notas"
+              onClick={() => setCurrentFolderId(folder.id)}
+              onDelete={() => {
+                setFolderToDelete(folder);
+                setDeleteFolderDialogOpen(true);
+              }}
+              onEdit={() => {
+                setFolderToEdit(folder);
+                setFolderDialogOpen(true);
+              }}
+            />
+          ))}
 
-          {state.notes.length === 0 && state.folders.length === 0 ? (
-            <div className="text-center py-20 border-2 border-dashed rounded-lg bg-muted/10">
-              <StickyNote className="w-12 h-12 mx-auto text-muted-foreground opacity-20 mb-4" />
-              <h3 className="text-lg font-medium uppercase tracking-tighter">
-                Nenhuma anotação ainda
-              </h3>
-              <p className="text-muted-foreground mb-6">
-                Comece a organizar suas ideias agora mesmo.
-              </p>
-              <Button onClick={() => setNoteDialogOpen(true)}>
-                Criar minha primeira nota
-              </Button>
-            </div>
-          ) : !hasResults ? (
-            <div className="text-center py-12 border-2 border-dashed rounded-lg">
-              <Search className="w-12 h-12 mx-auto text-muted-foreground opacity-20 mb-4" />
-              <h3 className="text-lg font-medium">Nenhum item encontrado</h3>
-              <p className="text-muted-foreground">
-                Tente ajustar sua pesquisa ou filtro.
-              </p>
-              <Button
-                variant="link"
-                onClick={() => {
-                  setSearchQuery("");
-                  setCurrentFolderId(null);
-                }}
-              >
-                Limpar filtros
-              </Button>
-            </div>
-          ) : (
-            <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-              {/* Render Folders */}
-              {filteredFolders.map((folder) => (
-                <FolderCard
-                  key={folder.id}
-                  folder={folder}
-                  label="Acessar Notas"
-                  onClick={() => setCurrentFolderId(folder.id)}
-                  onDelete={() => {
-                    setFolderToDelete(folder);
-                    setDeleteFolderDialogOpen(true);
-                  }}
-                  onEdit={() => {
-                    setFolderToEdit(folder);
-                    setFolderDialogOpen(true);
-                  }}
-                />
-              ))}
-
-              {/* Render Notes */}
-              {filteredNotes.map((note) => (
-                <NoteCard
-                  key={note.id}
-                  note={note}
-                  onClick={() => openEditor(note)}
-                  onDelete={() => handleDeleteNote(note.id)}
-                />
-              ))}
-            </div>
-          )}
-        </>
+          {/* Render Notes */}
+          {filteredNotes.map((note) => (
+            <NoteCard
+              key={note.id}
+              note={note}
+              onClick={() => openEditor(note)}
+              onDelete={() => {
+                void handleDeleteNote(note.id);
+              }}
+            />
+          ))}
+        </div>
       )}
     </GalleryLayout>
   );

@@ -24,8 +24,8 @@ describe("getDashboardPageKind", () => {
     ).toBe("status");
   });
 
-  it("selects the skills provider only for skills pages", () => {
-    expect(getDashboardPageKind("/dashboard/personagem/skills")).toBe("skills");
+  it("does not mount character providers for the retired skills path", () => {
+    expect(getDashboardPageKind("/dashboard/personagem/skills")).toBe("base");
   });
 
   it("selects the inventory provider for inventory character pages", () => {

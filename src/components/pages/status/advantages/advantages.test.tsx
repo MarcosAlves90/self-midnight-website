@@ -353,7 +353,7 @@ describe("advantage editor helpers", () => {
 });
 
 describe("status integration with the character build report", () => {
-  it("stacks advantages below powers in the status secondary column", () => {
+  it("keeps skills in Status and reads powers before advantages", () => {
     setSheetContext({
       advantages,
       report: buildReport({ advantages }),
@@ -371,7 +371,7 @@ describe("status integration with the character build report", () => {
     expect(powersIndex).toBeGreaterThan(-1);
     expect(advantagesIndex).toBeGreaterThan(-1);
     expect(powersIndex).toBeLessThan(advantagesIndex);
-    expect(markup).toContain("xl:grid-cols-2");
+    expect(markup.indexOf("Perícias")).toBeLessThan(powersIndex);
   });
 
   it("keeps advantage controls constrained to their card width", () => {
@@ -388,10 +388,10 @@ describe("status integration with the character build report", () => {
       /aria-label="Vantagem Ataque Preciso"[^>]*class="[^"]*min-w-0/,
     );
     expect(markup).toMatch(
-      /id="advantage-category"[^>]*class="[^"]*min-w-0[^"]*max-w-full[^"]*w-full/,
+      /id="advantage-category"[^>]*aria-label="Filtrar categoria"/,
     );
     expect(markup).toMatch(
-      /id="advantage-definition"[^>]*class="[^"]*min-w-0[^"]*max-w-full[^"]*w-full/,
+      /id="advantage-definition"[^>]*aria-label="Selecionar vantagem"/,
     );
   });
 

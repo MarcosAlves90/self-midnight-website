@@ -1,7 +1,14 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   const originalNavigator = globalThis.navigator;
@@ -95,6 +102,66 @@ beforeEach(() => {
     },
   });
   mocks.selectedCharacterId = "hero-1";
+});
+
+it("keeps a zero-rank skill available for a roll", () => {
+  const previous = mocks.skills;
+  mocks.skills = previous.map((skill) => ({ ...skill, value: 0, others: 0 }));
+  try {
+    render(<SkillsList />);
+    expect(
+      screen.getByRole("button", { name: "Rolar perícia Investigação" }),
+    ).toBeTruthy();
+  } finally {
+    mocks.skills = previous;
+  }
+});
+
+it("shows grades as text while locked and as inputs only in edit mode", () => {
+  render(<SkillsList />);
+  const table = within(screen.getByRole("table"));
+  expect(
+    table.queryByRole("textbox", { name: "Investigação valor" }),
+  ).toBeNull();
+  expect(table.getByRole("cell", { name: /^8$/ })).toBeTruthy();
+  expect(table.getByRole("cell", { name: /^2$/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Editar perícias" }));
+  expect(
+    table.getByRole("textbox", { name: "Investigação valor" }),
+  ).toBeTruthy();
+});
+
+it("keeps an active filter count and clear action visible with controls closed", () => {
+  render(<SkillsList />);
+  const toggle = screen.getByRole("button", {
+    name: "Buscar e ordenar perícias",
+  });
+  fireEvent.click(toggle);
+  fireEvent.change(screen.getByRole("textbox", { name: "Buscar perícias" }), {
+    target: { value: "zzz" },
+  });
+  fireEvent.click(toggle);
+  expect(screen.getByText(/0 de 1 perícias/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Limpar filtro" }));
+  expect(screen.queryByText(/0 de 1 perícias/)).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Rolar perícia Investigação" }),
+  ).toBeTruthy();
+  expect(document.activeElement).toBe(toggle);
+});
+
+it("restores keyboard focus to the settings trigger on close", async () => {
+  render(<SkillsList />);
+  const trigger = screen.getByRole("button", {
+    name: "Configurações de Perícias",
+  });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", {
+    name: "Configurações de Perícias",
+  });
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
 describe("teamwork checks from the skills block", () => {
@@ -226,14 +293,14 @@ describe("SKILL_ROLL_MODE_SETTINGS", () => {
     expect(
       Boolean(
         settings.compareDocumentPosition(addSpecialization) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
     const editToggle = screen.getByTitle("Desativar modo de edição");
     expect(
       Boolean(
         addSpecialization.compareDocumentPosition(editToggle) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
   });
@@ -245,7 +312,9 @@ describe("SKILL_ROLL_MODE_SETTINGS", () => {
     );
 
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Rolar diretamente" })).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "Rolar diretamente" }),
+    ).toBeTruthy();
   });
 
   it("roll modes explain behavior and expose styled radio choices", () => {

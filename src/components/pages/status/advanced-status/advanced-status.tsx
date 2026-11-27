@@ -1,4 +1,5 @@
 "use client";
+import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
 import { useState, useCallback, useMemo } from "react";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
@@ -8,6 +9,7 @@ import { useDefenses } from "@/contexts/DefensesContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import { Shield, Star, Move, Zap, Plus, Minus, RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
@@ -386,16 +388,19 @@ export default function AdvancedStatus() {
     defenseLimitWarnings.filter((warning) => warning.path.includes(defense));
 
   return (
-    <div className="bg-muted/50 rounded-none p-6 border border-white/5 space-y-4">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-lg font-semibold">Progressão</h2>
-        <EditToggle
-          isActive={isEditMode}
-          onToggle={toggleEditMode}
-          activeTitle="Desativar modo de edição"
-          inactiveTitle="Ativar modo de edição"
-        />
-      </div>
+    <div className="@container min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+      <StatusHeader
+        title="Progressão"
+        actions={
+          <EditToggle
+            isActive={isEditMode}
+            onToggle={toggleEditMode}
+            label="Editar progressão"
+            activeTitle="Desativar modo de edição"
+            inactiveTitle="Ativar modo de edição"
+          />
+        }
+      />
       <div aria-live="polite" className="sr-only">
         {isEditMode ? "Modo de edição ativado" : "Modo de edição desativado"}
       </div>
@@ -436,7 +441,10 @@ export default function AdvancedStatus() {
             onBlur={nivelState.handleBlur}
             onKeyDown={nivelState.handleKeyDown}
             disabled={!isEditMode}
-            className="text-center text-sm font-mono bg-primary/10 rounded-md focus:bg-primary/15 border-0 outline-none transition-colors h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className={cn(
+              STATUS_FIELD,
+              "tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+            )}
           />
         </div>
 
@@ -460,12 +468,15 @@ export default function AdvancedStatus() {
             onBlur={deslocamentoState.handleBlur}
             onKeyDown={deslocamentoState.handleKeyDown}
             disabled={!isEditMode}
-            className="text-center text-sm font-mono bg-primary/10 rounded-md focus:bg-primary/15 border-0 outline-none transition-colors h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className={cn(
+              STATUS_FIELD,
+              "tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+            )}
           />
         </div>
       </div>
 
-      <div className="bg-background/40 border border-muted/20 overflow-hidden relative">
+      <div className="relative overflow-hidden rounded-lg border bg-background/40">
         <div className="p-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <div
@@ -571,7 +582,7 @@ export default function AdvancedStatus() {
       {budget && !isBudgetUnavailable && (
         <div
           aria-label="Distribuição de pontos de poder"
-          className="grid grid-cols-2 gap-2 text-[10px] text-muted-foreground sm:grid-cols-5"
+          className="flex min-w-0 flex-wrap gap-2 text-xs text-muted-foreground"
         >
           <BudgetCategory
             label="Atributos"
@@ -740,9 +751,9 @@ export default function AdvancedStatus() {
 
 function BudgetCategory({ label, value }: { label: string; value: number }) {
   return (
-    <div className="border border-white/5 bg-background/25 px-2 py-1.5">
-      <span className="block uppercase tracking-widest">{label}</span>
-      <span className="font-mono text-sm font-bold text-foreground">
+    <div className="min-w-0 grow basis-[calc(33.333%-0.34rem)] rounded-md border bg-background/40 px-2.5 py-2 @min-[24rem]:basis-0">
+      <span className="block wrap-anywhere">{label}</span>
+      <span className="text-sm font-semibold tabular-nums text-foreground">
         {value}
       </span>
     </div>

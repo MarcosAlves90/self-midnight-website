@@ -18,14 +18,16 @@ import { cn } from "@/lib/utils";
 interface NoteEditorDialogProps {
   note: Note | null;
   open: boolean;
+  error?: string;
   onOpenChange: (open: boolean) => void;
-  onSave: (noteId: string, updates: Partial<Note>) => Promise<void>;
-  onDelete: (noteId: string) => Promise<void>;
+  onSave: (noteId: string, updates: Partial<Note>) => Promise<boolean>;
+  onDelete: (noteId: string) => Promise<boolean>;
 }
 
 export function NoteEditorDialog({
   note,
   open,
+  error,
   onOpenChange,
   onSave,
   onDelete,
@@ -45,7 +47,7 @@ export function NoteEditorDialog({
     if (!note || !title.trim()) return;
     setIsSaving(true);
     try {
-      await onSave(note.id, { title, content });
+      if (!(await onSave(note.id, { title, content }))) return;
       onOpenChange(false);
     } finally {
       setIsSaving(false);
@@ -55,8 +57,7 @@ export function NoteEditorDialog({
   const handleDelete = async () => {
     if (!note) return;
     if (confirm("Deseja permanentemente deletar este registro de memória?")) {
-      await onDelete(note.id);
-      onOpenChange(false);
+      if (await onDelete(note.id)) onOpenChange(false);
     }
   };
 
@@ -128,6 +129,12 @@ export function NoteEditorDialog({
             </Button>
           </div>
         </DialogHeader>
+
+        {error && (
+          <p role="alert" className="px-4 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
 
         {/* Status Bar */}
         <div className="px-6 py-1.5 border-b border-border/20 bg-muted/10 flex items-center justify-between text-[10px] uppercase font-mono tracking-widest text-muted-foreground/60">

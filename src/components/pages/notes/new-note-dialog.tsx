@@ -16,17 +16,19 @@ import { StickyNote, Plus } from "lucide-react";
 
 interface NewNoteDialogProps {
   open: boolean;
+  error?: string;
   onOpenChange: (open: boolean) => void;
   onCreate: (
     title: string,
     content: string,
     folderId: string | null,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   currentFolderId: string | null;
 }
 
 export function NewNoteDialog({
   open,
+  error,
   onOpenChange,
   onCreate,
   currentFolderId,
@@ -41,7 +43,7 @@ export function NewNoteDialog({
 
     setIsSubmitting(true);
     try {
-      await onCreate(title, content, currentFolderId);
+      if (!(await onCreate(title, content, currentFolderId))) return;
       setTitle("");
       setContent("");
       onOpenChange(false);
@@ -106,6 +108,11 @@ export function NewNoteDialog({
             />
           </div>
 
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
           <DialogFooter className="pt-2">
             <Button
               type="button"

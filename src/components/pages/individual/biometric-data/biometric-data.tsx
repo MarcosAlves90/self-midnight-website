@@ -18,15 +18,13 @@ function BiometricDataInner() {
   });
 
   return (
-    <div className="bg-muted/50 rounded-none p-4 border border-white/5">
-      <div className="flex items-center gap-2 mb-6 pb-2 border-b border-border/40">
+    <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+      <div className="flex items-center gap-2 mb-4 pb-3 border-b border-border/40">
         <Activity className="w-4 h-4 text-primary" aria-hidden="true" />
-        <h3 className="text-sm font-bold uppercase tracking-wider">
-          Dados Biométricos
-        </h3>
+        <h2 className="text-base font-semibold">Características físicas</h2>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+      <div className="grid min-w-0 grid-cols-2 gap-3">
         <StatField
           icon={<User className="w-3 h-3" aria-hidden="true" />}
           label="Gênero"

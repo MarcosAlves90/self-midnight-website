@@ -1,7 +1,7 @@
 "use client";
 
 import { Lock, LockOpen } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { IconActionButton } from "@/components/ui/icon-action-button";
 
 interface EditToggleProps {
   isActive: boolean;
@@ -9,6 +9,7 @@ interface EditToggleProps {
   activeTitle?: string;
   inactiveTitle?: string;
   className?: string;
+  label?: string;
 }
 
 export function EditToggle({
@@ -17,24 +18,16 @@ export function EditToggle({
   activeTitle = "Trancar Modificações",
   inactiveTitle = "Hackear Sistema",
   className,
+  label = inactiveTitle,
 }: EditToggleProps) {
   return (
-    <button
+    <IconActionButton
+      icon={isActive ? LockOpen : Lock}
+      label={isActive ? activeTitle : inactiveTitle}
+      aria-label={label}
+      aria-pressed={isActive}
       onClick={onToggle}
-      className={cn(
-        "p-2 border transition-all duration-300 active:scale-90",
-        isActive
-          ? "bg-blue-500 text-white border-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.5)]"
-          : "bg-zinc-900/50 text-zinc-500 border-white/5 hover:border-white/10",
-        className,
-      )}
-      title={isActive ? activeTitle : inactiveTitle}
-    >
-      {isActive ? (
-        <LockOpen className="w-4 h-4" />
-      ) : (
-        <Lock className="w-4 h-4" />
-      )}
-    </button>
+      className={className}
+    />
   );
 }
