@@ -1,0 +1,83 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
+import { applySessionEvent } from "@/modules/session-state";
+
+const mock = vi.hoisted(() => ({
+  verifyIdToken: vi.fn(),
+  getAdminDb: vi.fn(),
+}));
+vi.mock("@/lib/firebaseAdmin", () => mock);
+import { POST } from "./route";
+
+function fixture() {
+  vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
+  let stored = resistanceFixture();
+  stored = {
+    ...stored,
+    session: applySessionEvent(stored.session!, {
+      type: "use-extra-effort", participantId: "target", benefit: "save", turnKey: "1:target",
+    }).state,
+  };
+  const update = vi.fn((_: unknown, patch: Partial<typeof stored>) => {
+    stored = { ...stored, ...patch };
+  });
+  const reference = { id: stored.id };
+  const collection = (name: string) => {
+    if (name !== "encounters") throw new Error("Unexpected test collection");
+    return { doc: () => reference };
+  };
+  mock.getAdminDb.mockReturnValue({
+    collection,
+    runTransaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
+      get: (target: unknown) => {
+        if (target !== reference) throw new Error("Unexpected test document");
+        return { id: reference.id, exists: true, data: () => stored };
+      },
+      update,
+    }),
+  });
+  return { update, read: () => stored };
+}
+
+const preference = {
+  type: "set-extra-effort-fatigue-recovery",
+  participantId: "target",
+  enabled: true,
+  expectedVersion: 3,
+};
+
+function send(uid: string, event: object, admin = false) {
+  mock.verifyIdToken.mockResolvedValueOnce({ uid, admin });
+  return POST(new Request("http://test.invalid/api/encounters/encounter-1/events", {
+    method: "POST",
+    headers: { authorization: "Bearer test", "content-type": "application/json" },
+    body: JSON.stringify({ event }),
+  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+}
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe("Extra Effort fatigue recovery preference API", () => {
+  it("accepts only the owner and does not spend or write again on a stale retry", async () => {
+    const { update, read } = fixture();
+    expect((await send("admin", preference, true)).status).toBe(403);
+    expect((await send("caster-1", preference)).status).toBe(403);
+    expect(update).not.toHaveBeenCalled();
+    const saved = await send("owner-1", preference);
+    expect(saved.status, await saved.text()).toBe(200);
+    expect(read().session?.participants.target).toMatchObject({
+      heroPoints: 1, fatigue: 0,
+      extraEffort: { pendingFatigue: 1, useHeroPointForFatigue: true },
+    });
+    expect(read().version).toBe(4);
+    expect((await send("owner-1", preference)).status).toBe(409);
+    expect((await send("owner-1", { ...preference, expectedVersion: 4, heroPoints: 5 })).status).toBe(400);
+    expect(update).toHaveBeenCalledTimes(1);
+    const cancelled = await send("owner-1", { ...preference, enabled: false, expectedVersion: 4 });
+    expect(cancelled.status).toBe(200);
+    expect(read().session?.participants.target.extraEffort.useHeroPointForFatigue).toBeUndefined();
+  });
+});

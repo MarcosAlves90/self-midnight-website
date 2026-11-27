@@ -64,6 +64,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "disarm-unarmed",
   "drop-prone",
   "extra-effort-affliction-resistance",
+  "set-extra-effort-fatigue-recovery",
   "teleport",
   "leap",
   "adjudicate-object-damage",
@@ -795,6 +796,19 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         event.participantId,
         "participante de Tomar a Iniciativa",
       ),
+    };
+  }
+
+  if (eventType === "set-extra-effort-fatigue-recovery") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "enabled", "expectedVersion"], "Escolha de fadiga inválida");
+    if (typeof event.enabled !== "boolean" || typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) || event.expectedVersion < 1) throw new Error("Escolha de fadiga inválida");
+    return {
+      type: "set-extra-effort-fatigue-recovery",
+      participantId: requiredString(event.participantId, "participante para recuperação"),
+      enabled: event.enabled,
+      expectedVersion: event.expectedVersion,
     };
   }
 

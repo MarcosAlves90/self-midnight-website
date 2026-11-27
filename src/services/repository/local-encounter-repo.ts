@@ -3167,6 +3167,21 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
+    if (event.type === "set-extra-effort-fatigue-recovery") {
+      if (current.status !== "active" || current.version !== event.expectedVersion || !current.session) {
+        throw new Error("O encontro mudou. Recarregue e tente novamente.");
+      }
+      const result = applySessionEvent(current.session, event);
+      if (!result.changed) return { encounter: clone(current) };
+      const updated = {
+        ...current, session: result.state, version: current.version + 1, updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
     if (event.type === "extra-effort-affliction-resistance") {
       if (
         current.status !== "active" ||

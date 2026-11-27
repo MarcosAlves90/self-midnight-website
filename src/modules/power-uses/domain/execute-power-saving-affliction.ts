@@ -669,6 +669,7 @@ export function executePowerSavingThrowWithAffliction(
     use.execution.resolution,
     stages,
     {
+      resistanceDescriptors: request.use.power.descriptors,
       cumulative: hasPowerModifier(
         request.use.power,
         request.use.rule.effectId,
@@ -720,6 +721,7 @@ export function executePowerSavingThrowWithAfflictionOutcome(
     use.use.execution.resolution,
     stages,
     {
+      resistanceDescriptors: request.use.power.descriptors,
       cumulative: hasPowerModifier(
         request.use.power,
         request.use.rule.effectId,
@@ -1033,6 +1035,7 @@ export function executeProgressiveAfflictionSave(
 
   const application = applyAfflictionStage(nextSession, resolution, stages, {
     forcedFailureDegree: nextStage.failureDegree,
+    resistanceDescriptors: request.power.descriptors,
   });
   nextSession = application.state;
   events.push(...application.events);

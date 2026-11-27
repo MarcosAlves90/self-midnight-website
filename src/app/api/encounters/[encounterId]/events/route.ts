@@ -405,7 +405,8 @@ export async function POST(
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
-          event.type === "extra-effort-affliction-resistance"
+          event.type === "extra-effort-affliction-resistance" ||
+          event.type === "set-extra-effort-fatigue-recovery"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
                 current.state,
@@ -424,6 +425,24 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "set-extra-effort-fatigue-recovery") {
+        if (current.status !== "active" || current.version !== event.expectedVersion || !current.session) {
+          throw new EncounterHttpError(409, "O encontro mudou. Recarregue e tente novamente.");
+        }
+        let result;
+        try {
+          result = applySessionEvent(current.session, event);
+        } catch (error) {
+          throw new EncounterHttpError(409, error instanceof Error ? error.message : "Escolha indisponível.");
+        }
+        if (!result.changed) return { document: current, cloudAreaResolutions: [] };
+        const patch = { session: result.state, version: current.version + 1, updatedAt: new Date() };
+        const updated = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document: updated, cloudAreaResolutions: [] };
       }
 
       if (event.type === "extra-effort-affliction-resistance") {

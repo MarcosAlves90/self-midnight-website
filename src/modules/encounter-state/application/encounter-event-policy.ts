@@ -75,6 +75,12 @@ export type EncounterEventCommand =
   | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
   | {
+      type: "set-extra-effort-fatigue-recovery";
+      participantId: string;
+      enabled: boolean;
+      expectedVersion: number;
+    }
+  | {
       type: "extra-effort-affliction-resistance";
       participantId: string;
       scheduleId: string;
@@ -234,6 +240,15 @@ export function assertEncounterEventAuthorized({
         event.participantId
     ) {
       throw new Error("Só o dono do personagem ativo pode usar Esforço Extra.");
+    }
+    return;
+  }
+
+  if (event.type === "set-extra-effort-fatigue-recovery") {
+    const participant = state.participants[event.participantId];
+    if (!state.started || !participantUserIds.includes(actorId) || !participant?.characterId ||
+      participant.kind === "object" || getEncounterParticipantUserId(participant) !== actorId) {
+      throw new Error("Somente o titular pode escolher usar seu Ponto Heroico.");
     }
     return;
   }

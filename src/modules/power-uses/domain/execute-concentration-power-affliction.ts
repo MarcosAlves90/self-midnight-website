@@ -380,6 +380,7 @@ export function executePowerAfflictionConcentrationMaintenance(
     use.execution.resolution,
     stages,
     {
+      resistanceDescriptors: concentration.power.descriptors,
       cumulative: hasPowerModifier(
         concentration.power,
         concentration.effectId,

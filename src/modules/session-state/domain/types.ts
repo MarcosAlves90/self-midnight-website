@@ -1,3 +1,4 @@
+import type { DeferredResistanceFatigue } from "@/modules/extra-effort-uses/domain/deferred-resistance-fatigue";
 import type { DemoralizeOccurrence } from "./demoralize";
 import type { ContextualSkillUseId } from "../../skill-resolution/domain/contextual-skill-uses";
 import type { CounteringRecord } from "@/modules/encounter-countering/countering-types";
@@ -77,6 +78,15 @@ export interface RegenerationState extends RegenerationProfile {
   sourceAvailable?: boolean;
 }
 
+export interface ControlAfflictionResistance {
+  groupId: string;
+  actorId: string;
+  effectId: string;
+  save: "fortitude" | "vontade";
+  difficulty: number;
+  descriptors: readonly string[];
+}
+
 export interface ConditionInstance {
   id: string;
   participantId: string;
@@ -87,6 +97,7 @@ export interface ConditionInstance {
   effectSource?: string;
   incurable?: boolean;
   duration?: ConditionDuration;
+  controlAfflictionResistance?: ControlAfflictionResistance;
   stage?: number;
   failureDegrees?: number;
 }
@@ -144,6 +155,8 @@ export type ExtraEffortBenefit =
 export interface ExtraEffortState {
   usedTurnKey: string | null;
   pendingFatigue: number;
+  useHeroPointForFatigue?: true;
+  deferredResistance?: readonly DeferredResistanceFatigue[];
 }
 
 export interface TemporaryModifier {
@@ -382,7 +395,9 @@ export type SessionEvent =
       participantId: string;
       turnKey: string;
       benefit: ExtraEffortBenefit;
+      deferResistanceFatigueBySource?: string;
     }
+  | { type: "set-extra-effort-fatigue-recovery"; participantId: string; enabled: boolean }
   | { type: "cancel-extra-effort-fatigue"; participantId: string }
   | { type: "apply-extra-effort-fatigue"; participantId: string }
   | { type: "apply-temporary-modifier"; modifier: TemporaryModifier }

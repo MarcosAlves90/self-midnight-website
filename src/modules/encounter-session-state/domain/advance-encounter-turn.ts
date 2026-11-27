@@ -1,3 +1,4 @@
+import { startExtraEffortResistanceFatigue } from "@/modules/session-state";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { expireMissedAfflictionConcentration } from "../application/manage-affliction-concentration";
 import { finishProtectionTurn } from "@/modules/power-uses/domain/maintained-protection";
@@ -1922,20 +1923,34 @@ export function advanceEncounterTurn(
         );
   let fatigueApplied = 0;
   let extraEffortFatigueRecovered = 0;
-  if (
-    options?.recoverPendingExtraEffortFatigue === true &&
-    getPendingFatigue(nextSession, activeParticipantId) > 0
-  ) {
+  const normalFatigue = getPendingFatigue(nextSession, activeParticipantId);
+  const newDeferred = nextSession.participants[activeParticipantId]?.extraEffort
+    .deferredResistance?.some((entry) => !entry.due) === true;
+  const incoming = nextSession.participants[activeParticipantId];
+  const optedIn = incoming?.extraEffort.useHeroPointForFatigue === true;
+  if (optedIn) {
+    nextSession = applySessionEvent(nextSession, {
+      type: "set-extra-effort-fatigue-recovery", participantId: activeParticipantId, enabled: false,
+    }).state;
+  }
+  let recoverDeferred = false;
+  const requestedRecovery = options?.recoverPendingExtraEffortFatigue === true ||
+    (optedIn && incoming.heroPoints > 0);
+  if (requestedRecovery && (normalFatigue > 0 || newDeferred)) {
     nextSession = applySessionEvent(nextSession, {
       type: "spend-hero-point",
       participantId: activeParticipantId,
       purpose: "recovery",
     }).state;
-    nextSession = applySessionEvent(nextSession, {
-      type: "cancel-extra-effort-fatigue",
-      participantId: activeParticipantId,
-    }).state;
-    extraEffortFatigueRecovered = 1;
+    if (normalFatigue > 0) {
+      nextSession = applySessionEvent(nextSession, {
+        type: "cancel-extra-effort-fatigue",
+        participantId: activeParticipantId,
+      }).state;
+      extraEffortFatigueRecovered = 1;
+    } else {
+      recoverDeferred = true;
+    }
   }
 
   const pendingFatigue = getPendingFatigue(nextSession, activeParticipantId);
@@ -1946,6 +1961,11 @@ export function advanceEncounterTurn(
     }).state;
     fatigueApplied = pendingFatigue;
   }
+
+  const deferred = startExtraEffortResistanceFatigue(nextSession, activeParticipantId, recoverDeferred);
+  nextSession = deferred.state;
+  fatigueApplied += deferred.applied;
+  extraEffortFatigueRecovered += deferred.recovered;
 
   const roundAdvanced = nextEncounter.round > encounter.round;
   const regeneration: RegenerationAdvanceResult[] = [];

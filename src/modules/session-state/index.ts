@@ -12,6 +12,8 @@ export {
   getWeakenedTraitPoints,
   recoverSessionFatigue,
   recoverSessionState,
+  startExtraEffortResistanceFatigue,
+  settleDeferredResistanceFatigue,
 } from "./domain/session-state";
 export {
   DAMAGE_RESISTANCE_SOURCE,

@@ -1,3 +1,9 @@
+import {
+  doesControlSourceRemain,
+  releaseDeferredResistanceFatigue,
+  startDeferredResistanceFatigue,
+  type DeferredResistanceFatigue,
+} from "@/modules/extra-effort-uses/domain/deferred-resistance-fatigue";
 import { findContextualSkillUse } from "../../skill-resolution/domain/contextual-skill-uses";
 import { interruptUnavailableProtection } from "@/modules/power-uses/domain/maintained-protection";
 import type {
@@ -309,6 +315,19 @@ function validateCondition(condition: ConditionInstance): void {
     throw new Error("condition failure degrees must be a non-negative integer");
   }
 
+  const resistance = condition.controlAfflictionResistance;
+  if (resistance !== undefined) {
+    if (
+      !resistance || typeof resistance !== "object" || condition.stage !== 3 ||
+      typeof condition.source !== "string" || !condition.source.startsWith("power:") ||
+      !Number.isSafeInteger(resistance.difficulty) || resistance.difficulty < 1 ||
+      !["fortitude", "vontade"].includes(resistance.save) ||
+      !Array.isArray(resistance.descriptors) ||
+      resistance.descriptors.some((descriptor) => typeof descriptor !== "string")
+    ) throw new Error("third-degree control resistance snapshot is invalid");
+    for (const key of ["groupId", "actorId", "effectId"] as const)
+      assertNonEmpty(resistance[key], "third-degree control resistance identity is invalid");
+  }
   if (condition.duration !== undefined) {
     validateConditionDuration(condition.duration);
   }
@@ -359,6 +378,15 @@ function validateExtraEffortState(extraEffort: ExtraEffortState): void {
   ) {
     throw new Error("pending fatigue must be a non-negative integer");
   }
+  if (extraEffort.useHeroPointForFatigue !== undefined && extraEffort.useHeroPointForFatigue !== true)
+    throw new Error("invalid extra effort fatigue recovery choice");
+  const ledger = extraEffort.deferredResistance;
+  if (ledger !== undefined && (
+    !Array.isArray(ledger) || ledger.some((entry) =>
+      !entry || typeof entry.source !== "string" || entry.source.trim() === "" ||
+      typeof entry.due !== "boolean",
+    )
+  )) throw new Error("deferred resistance fatigue is invalid");
 }
 
 function validateCheckKind(
@@ -982,6 +1010,10 @@ function cloneExtraEffort(extraEffort: ExtraEffortState): ExtraEffortState {
   return {
     usedTurnKey: extraEffort.usedTurnKey,
     pendingFatigue: extraEffort.pendingFatigue,
+    ...(extraEffort.useHeroPointForFatigue ? { useHeroPointForFatigue: true } : {}),
+    ...(extraEffort.deferredResistance?.length ? {
+      deferredResistance: extraEffort.deferredResistance.map(({ source, due }) => ({ source, due })),
+    } : {}),
   };
 }
 
@@ -1000,6 +1032,12 @@ function cloneCondition(condition: ConditionInstance): ConditionInstance {
   const copy: ConditionInstance = {
     ...condition,
     components: [...condition.components],
+    ...(condition.controlAfflictionResistance ? {
+      controlAfflictionResistance: {
+        ...condition.controlAfflictionResistance,
+        descriptors: [...condition.controlAfflictionResistance.descriptors],
+      },
+    } : {}),
   };
 
   if (condition.duration !== undefined) {
@@ -1477,6 +1515,64 @@ function withParticipant(
   );
 }
 
+function withDeferredFatigueApplied(
+  participant: ParticipantSessionState,
+  participantId: string,
+  remaining: readonly DeferredResistanceFatigue[],
+  applied: number,
+): ParticipantSessionState {
+  const extraEffort = { ...participant.extraEffort };
+  if (remaining.length > 0) extraEffort.deferredResistance = remaining;
+  else delete extraEffort.deferredResistance;
+  return {
+    ...participant,
+    extraEffort,
+    fatigue: participant.fatigue + applied,
+    conditions: applied > 0
+      ? applyExtraEffortFatigueConditions(participant.conditions, participantId, applied)
+      : participant.conditions,
+  };
+}
+
+/** Called only after a control-ending transition has committed its final state. */
+export function settleDeferredResistanceFatigue(
+  state: SessionState,
+  participantId?: string,
+): SessionState {
+  let participants = state.participants;
+  for (const [id, participant] of Object.entries(state.participants)) {
+    if (participantId !== undefined && id !== participantId) continue;
+    const ledger = participant.extraEffort.deferredResistance;
+    if (!ledger?.length) continue;
+    const effect = releaseDeferredResistanceFatigue(ledger, participant.conditions);
+    if (effect.applied > 0) {
+      participants = {
+        ...participants,
+        [id]: withDeferredFatigueApplied(participant, id, effect.remaining, effect.applied),
+      };
+    }
+  }
+  return participants === state.participants ? state : { ...state, participants };
+}
+
+export function startExtraEffortResistanceFatigue(
+  state: SessionState,
+  participantId: string,
+  chooseRecovery: boolean,
+): { state: SessionState; applied: number; recovered: number } {
+  const participant = state.participants[participantId];
+  const ledger = participant?.extraEffort.deferredResistance;
+  if (!ledger?.length) return { state, applied: 0, recovered: 0 };
+  const result = startDeferredResistanceFatigue(ledger, participant.conditions, chooseRecovery);
+  return {
+    state: withParticipant(state, participantId, withDeferredFatigueApplied(
+      participant, participantId, result.remaining, result.applied,
+    )),
+    applied: result.applied,
+    recovered: result.recovered,
+  };
+}
+
 function hasOwnParticipant(
   state: SessionState,
   participantId: string,
@@ -1594,7 +1690,7 @@ export function advanceConditionDurations(
     participants[participantId] = nextParticipant;
   }
 
-  return withParticipantsAndEquipmentLifecycle(
+  return settleDeferredResistanceFatigue(withParticipantsAndEquipmentLifecycle(
     state,
     participants,
     state.equipmentLifecycle,
@@ -1603,7 +1699,7 @@ export function advanceConditionDurations(
     state.heroPointAdjudications,
     state.constructDamageHistory,
     state.demoralizeHistory,
-  );
+  ));
 }
 
 export function advanceSessionDurations(state: SessionState): SessionState {
@@ -1622,7 +1718,7 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return withParticipantsAndEquipmentLifecycle(
+  return settleDeferredResistanceFatigue(withParticipantsAndEquipmentLifecycle(
     state,
     participants,
     state.equipmentLifecycle,
@@ -1631,7 +1727,7 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     state.heroPointAdjudications,
     state.constructDamageHistory,
     state.demoralizeHistory,
-  );
+  ));
 }
 
 function updateHeroicFeatDuration(
@@ -1689,7 +1785,7 @@ export function advanceSessionTurnDurations(
     participants[participantId] = nextParticipant;
   }
 
-  return withParticipantsAndEquipmentLifecycle(
+  return settleDeferredResistanceFatigue(withParticipantsAndEquipmentLifecycle(
     state,
     participants,
     state.equipmentLifecycle,
@@ -1698,7 +1794,7 @@ export function advanceSessionTurnDurations(
     updateHeroicFeatDuration(state.heroPointAdjudications, endedParticipantId),
     state.constructDamageHistory,
     state.demoralizeHistory,
-  );
+  ));
 }
 
 export function endSessionScene(state: SessionState): SessionState {
@@ -1722,7 +1818,7 @@ export function endSessionScene(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return withParticipantsAndEquipmentLifecycle(
+  return settleDeferredResistanceFatigue(withParticipantsAndEquipmentLifecycle(
     state,
     participants,
     expireEquipmentLifecycleJuryRigs(state),
@@ -1731,7 +1827,7 @@ export function endSessionScene(state: SessionState): SessionState {
     updateHeroicFeatDuration(state.heroPointAdjudications, null),
     state.constructDamageHistory,
     state.demoralizeHistory,
-  );
+  ));
 }
 
 export function recoverSessionState(state: SessionState): SessionState {
@@ -1752,7 +1848,7 @@ export function recoverSessionState(state: SessionState): SessionState {
     participants[participantId] = nextParticipant;
   }
 
-  return withParticipantsAndEquipmentLifecycle(
+  return settleDeferredResistanceFatigue(withParticipantsAndEquipmentLifecycle(
     state,
     participants,
     state.equipmentLifecycle,
@@ -1761,7 +1857,7 @@ export function recoverSessionState(state: SessionState): SessionState {
     state.heroPointAdjudications,
     state.constructDamageHistory,
     state.demoralizeHistory,
-  );
+  ));
 }
 
 export function recoverSessionFatigue(
@@ -1824,10 +1920,14 @@ function applyEquipmentLifecycleSessionEvent(
 export function applySessionEvent(
   state: SessionState,
   event: SessionEvent,
+  context?: { replacingAfflictionConditions?: boolean },
 ): { state: SessionState; changed: boolean } {
   const result = applySessionEventTransition(state, event);
   let next = result.state;
   if (result.changed) {
+    if (event.type === "remove-condition" && !context?.replacingAfflictionConditions) {
+      next = settleDeferredResistanceFatigue(next, event.participantId);
+    }
     if (event.type === "record-damage") {
       next = appendConstructDamageMilestone(
         next,
@@ -2626,14 +2726,40 @@ function applySessionEventTransition(
       if (nextParticipant.extraEffort.usedTurnKey === event.turnKey) {
         throw new Error("extra effort already used this turn");
       }
+      const source = event.deferResistanceFatigueBySource;
+      if (source !== undefined && (
+        event.benefit !== "save" || typeof source !== "string" || !source.trim() ||
+        !doesControlSourceRemain(nextParticipant.conditions, source)
+      )) throw new Error("deferred fatigue requires an active control source and resistance benefit");
+
+      const extraEffort = nextParticipant.extraEffort;
       nextParticipant.extraEffort = {
+        ...extraEffort,
         usedTurnKey: event.turnKey,
-        pendingFatigue: nextParticipant.extraEffort.pendingFatigue + 1,
+        pendingFatigue: extraEffort.pendingFatigue + (source === undefined ? 1 : 0),
+        ...(source === undefined ? {} : {
+          deferredResistance: [...(extraEffort.deferredResistance ?? []), { source, due: false }],
+        }),
       };
       return {
         state: withParticipant(state, event.participantId, nextParticipant),
         changed: true,
       };
+    }
+
+    case "set-extra-effort-fatigue-recovery": {
+      if (typeof event.enabled !== "boolean" || !hasOwnParticipant(state, event.participantId))
+        throw new Error("Escolha de recuperação inválida.");
+      const participant = cloneParticipant(state.participants[event.participantId]);
+      if (participant.kind === "object") throw new Error("O participante não pode recuperar fadiga.");
+      const { extraEffort } = participant;
+      if (event.enabled && (participant.heroPoints < 1 || (
+        extraEffort.pendingFatigue === 0 && !extraEffort.deferredResistance?.some((entry) => !entry.due)
+      ))) throw new Error("Sem Ponto Heroico ou fadiga pendente para o próximo turno.");
+      if ((extraEffort.useHeroPointForFatigue === true) === event.enabled) return { state, changed: false };
+      if (event.enabled) extraEffort.useHeroPointForFatigue = true;
+      else delete extraEffort.useHeroPointForFatigue;
+      return { state: withParticipant(state, event.participantId, participant), changed: true };
     }
 
     case "cancel-extra-effort-fatigue": {
