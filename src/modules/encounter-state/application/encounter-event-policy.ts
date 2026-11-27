@@ -84,6 +84,13 @@ export type EncounterEventCommand =
       expectedVersion: number;
       heldConfirmed: true;
       catchOnSuccess: boolean;
+    }
+  | {
+      type: "leap";
+      participantId: string;
+      position: { x: number; y: number };
+      expectedVersion: number;
+      gmConfirmedGroundedPath: true;
     };
 
 export function isEncounterSessionEvent(
@@ -272,6 +279,12 @@ export function assertEncounterEventAuthorized({
     if (!state.started || state.activeParticipantId !== event.participantId) {
       throw new Error("O Esforço Extra só pode ser usado no próprio turno.");
     }
+    return;
+  }
+
+  if (event.type === "leap") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode adjudicar Salto.");
     return;
   }
 

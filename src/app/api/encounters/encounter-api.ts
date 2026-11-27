@@ -63,6 +63,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "disarm-unarmed",
   "drop-prone",
   "extra-effort-affliction-resistance",
+  "leap",
   "adjudicate-object-damage",
   "repair-object",
   "damage-equipment",
@@ -1007,6 +1008,41 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     return {
       type: "leave-vehicle",
       passengerId: requiredString(event.passengerId, "passageiro do veículo"),
+    };
+  }
+
+  if (eventType === "leap") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      [
+        "type",
+        "participantId",
+        "position",
+        "expectedVersion",
+        "gmConfirmedGroundedPath",
+      ],
+      "Salto recebeu campos inválidos",
+    );
+    const position = parseSpatialPosition(event.position);
+    if (
+      position === null ||
+      event.gmConfirmedGroundedPath !== true ||
+      typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) ||
+      event.expectedVersion < 0
+    ) {
+      throw new Error("Salto exige destino, versão e confirmação do mestre");
+    }
+    return {
+      type: "leap",
+      participantId: requiredString(
+        event.participantId,
+        "participante do Salto",
+      ),
+      position,
+      expectedVersion: event.expectedVersion,
+      gmConfirmedGroundedPath: true,
     };
   }
 

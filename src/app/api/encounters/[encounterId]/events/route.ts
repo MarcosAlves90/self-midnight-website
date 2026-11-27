@@ -3,11 +3,11 @@ import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-st
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
 import { NextResponse } from "next/server";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import {
   executeUnarmedDisarm,
   getUnarmedDisarmTarget,
 } from "@/modules/encounter-session-state/application/execute-unarmed-disarm";
-import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import {
   captureEncounterArchiveOutcome,
@@ -18,6 +18,7 @@ import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
   isEncounterSessionEvent,
   isEncounterConstructCommand,
   startEncounterStateWithInitiative,
@@ -26,6 +27,7 @@ import {
 } from "@/modules/encounter-state";
 import {
   advanceEncounterTurn,
+  advanceDemoralizeAfterDelay,
   executeAlternateVehicleDeployment,
   executeEncounterConstructCommand,
   ConstructCommandError,
@@ -383,6 +385,73 @@ export async function POST(
         return { document: updated, cloudAreaResolutions: [] };
       }
 
+      if (event.type === "leap") {
+        if (event.expectedVersion !== current.version) {
+          throw new EncounterHttpError(
+            409,
+            "O encontro mudou; confira o trajeto novamente.",
+          );
+        }
+        const actor = current.state.participants[event.participantId];
+        const ownerId = actor ? getEncounterParticipantUserId(actor) : null;
+        if (
+          !ownerId ||
+          !actor?.characterId ||
+          event.participantId !== current.state.activeParticipantId
+        )
+          throw new EncounterHttpError(
+            409,
+            "Salto exige uma ficha vinculada em seu turno.",
+          );
+        const characterSnapshot = await transaction.get(
+          db
+            .collection("users")
+            .doc(ownerId)
+            .collection("characters")
+            .doc(actor.characterId),
+        );
+        if (!characterSnapshot.exists)
+          throw new EncounterHttpError(
+            409,
+            "A ficha vinculada não está disponível.",
+          );
+        let state;
+        try {
+          state = executeCharacterLeap(
+            current.state,
+            current.session,
+            event,
+            mapFirestoreToCharacter(
+              characterSnapshot.id,
+              characterSnapshot.data() ?? {},
+            ),
+          );
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error
+              ? cause.message
+              : "Não foi possível executar Salto.",
+          );
+        }
+        const changes = {
+          state,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const document = { ...current, ...changes };
+        await captureEncounterArchiveOutcome(
+          db,
+          transaction,
+          current,
+          document,
+          user.uid,
+          event.type,
+        );
+        transaction.update(reference, changes);
+        return { document, cloudAreaResolutions: [] };
+      }
+
       if (event.type === "move-vehicle" || event.type === "vehicle-maneuver") {
         const participant = current.state.participants[event.participantId];
         if (participant?.remoteCampaignVehicle) {
@@ -713,12 +782,22 @@ export async function POST(
                     encounterEvent!,
                     current.session,
                   ).state);
+      const delayedSession =
+        event.type === "delay-turn"
+          ? advanceDemoralizeAfterDelay(
+              current.state,
+              nextState,
+              current.session,
+            )
+          : undefined;
       const sessionUpdate =
         sourceSession !== undefined
           ? { session: sourceSession }
-          : advanced === undefined
-            ? {}
-            : { session: advanced.session };
+          : advanced !== undefined
+            ? { session: advanced.session }
+            : delayedSession === undefined
+              ? {}
+              : { session: delayedSession };
       const failedStandUpCheck =
         postureExecution?.check?.outcome === "failure"
           ? postureExecution.check

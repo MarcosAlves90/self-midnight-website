@@ -79,6 +79,8 @@ import {
 } from "@/components/ui/sheet";
 import { EncounterTurnSidebar } from "./encounter-console";
 import { EncounterExtraEffortResistance } from "./encounter-extra-effort-resistance";
+import { EncounterDemoralizeAction } from "./encounter-demoralize-action";
+import type { DemoralizeInput } from "@/modules/encounter-session-state";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
@@ -144,6 +146,7 @@ export interface EncounterLiveConsoleProps {
   onExecuteNaturalDamageRecovery?: (
     input: ExecuteEncounterNaturalDamageRecoveryInput,
   ) => Promise<EncounterNaturalDamageRecoverySummary>;
+  onExecuteDemoralize?: (input: DemoralizeInput) => Promise<void>;
   complicationProposals?: React.ReactNode;
   onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
   onExecuteComplication: (
@@ -654,6 +657,7 @@ export function EncounterLiveConsole({
   onExecuteCure,
   onLoadNaturalDamageRecoveryOptions,
   onExecuteNaturalDamageRecovery,
+  onExecuteDemoralize,
   complicationProposals,
   onLoadComplicationOptions,
   onExecuteComplication,
@@ -1091,6 +1095,16 @@ export function EncounterLiveConsole({
               isApplying={isApplying}
               onApplyEvent={onApplyEvent}
             />
+            {isAdministrator &&
+              encounter.adminId === currentUserId &&
+              onExecuteDemoralize && (
+                <EncounterDemoralizeAction
+                  key={encounter.id}
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onExecute={onExecuteDemoralize}
+                />
+              )}
             {isAdministrator && (
               <>
                 <EncounterEquipmentLifecycle
