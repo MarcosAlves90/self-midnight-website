@@ -1,5 +1,8 @@
 import {
   getAdvantageDefinition,
+  getAdditionalLanguageCapacity,
+  getLanguageSelectionKey,
+  isLanguageSelectionList,
   getAdvantageRankLimit,
   validateAdvantageDefinition,
 } from "@/modules/advantages";
@@ -99,6 +102,63 @@ const validateIncompleteInput = (
     );
   }
 
+  return violations;
+};
+
+// Deluxe Hero's Handbook, p. 138. Keep legacy notes and report capacity
+// separately from the number of entries actually recorded.
+const validateLanguageChoices = (
+  advantage: CharacterBudgetInput["advantages"][number],
+  index: number,
+): RuleViolation[] => {
+  const path = `advantages[${index}].additionalLanguages`;
+  const { additionalLanguages: selections = [] } = advantage;
+  if (!isLanguageSelectionList(selections)) {
+    return [
+      makeViolation(
+        "advantage.languages-invalid",
+        path,
+        "error",
+        "Informe uma lista de nomes de idiomas não vazios.",
+      ),
+    ];
+  }
+
+  const violations: RuleViolation[] = [];
+  const limit = getAdditionalLanguageCapacity(advantage.ranks);
+  const distinct = new Set(selections.map(getLanguageSelectionKey)).size;
+  if (selections.length > distinct) {
+    violations.push(
+      makeViolation(
+        "advantage.languages-duplicate",
+        path,
+        "error",
+        "Cada idioma adicional deve aparecer apenas uma vez.",
+      ),
+    );
+  }
+  if (selections.length > limit) {
+    violations.push(
+      makeViolation(
+        "advantage.languages-excess",
+        path,
+        "error",
+        "A quantidade de idiomas adicionais excede a capacidade desta graduação.",
+        { actual: selections.length, limit },
+      ),
+    );
+  }
+  if (distinct < limit) {
+    violations.push(
+      makeViolation(
+        "advantage.languages-incomplete",
+        path,
+        "not-evaluable",
+        "Nem todos os idiomas adicionais foram registrados.",
+        { actual: distinct, ...(Number.isFinite(limit) ? { limit } : {}) },
+      ),
+    );
+  }
   return violations;
 };
 
@@ -255,6 +315,10 @@ const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
       violations.push(...validateSkillMasteryChoices(input, advantage, index));
     }
 
+    if (advantage.advantageId === "linguista") {
+      violations.push(...validateLanguageChoices(advantage, index));
+    }
+
     const rankLimit = getAdvantageRankLimit(definition, input.powerLevel);
     if (rankLimit !== undefined && advantage.ranks > rankLimit) {
       violations.push(
@@ -274,11 +338,14 @@ const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
 
 const validateSkills = (input: CharacterBudgetInput): RuleViolation[] => {
   const limit = input.powerLevel + 10;
+  const abilities = new Map(input.attributes.map(({ id, value }) => [id, value]));
 
   return input.skills.flatMap((skill, index) => {
     if (skill.isTemplate) return [];
 
-    const total = toNumber(skill.value) + toNumber(skill.others);
+    // Handbook p. 25: an ability contributes even when the skill has no ranks.
+    const ability = skill.attribute === undefined ? 0 : abilities.get(skill.attribute);
+    const total = toNumber(ability) + toNumber(skill.value) + toNumber(skill.others);
     if (total <= limit) return [];
 
     return [

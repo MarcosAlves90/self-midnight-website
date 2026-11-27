@@ -1,3 +1,5 @@
+import { isLanguageSelectionList } from "@/modules/advantages";
+import { serializeOpaqueExtensions } from "./opaque-extensions";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { Attribute, Skill } from "@/lib/types/character";
@@ -121,6 +123,17 @@ function validateAdvantages(
     }
     if (item.notes !== undefined && typeof item.notes !== "string")
       add(errors, `${itemPath}.notes`, "deve ser um texto");
+    if (
+      item.additionalLanguages !== undefined &&
+      (item.advantageId !== "linguista" ||
+        !isLanguageSelectionList(item.additionalLanguages))
+    ) {
+      add(
+        errors,
+        `${itemPath}.additionalLanguages`,
+        "deve ser uma lista de nomes de idiomas não vazios da vantagem Idiomas",
+      );
+    }
     if (item.masteredSkillIds !== undefined) {
       const masteredSkillIds = item.masteredSkillIds;
       const selectedIds = Array.isArray(masteredSkillIds)
@@ -427,7 +440,13 @@ function validatePower(
       } else if (
         typeof modifier.modifier.name !== "string" ||
         typeof modifier.modifier.description !== "string" ||
-        !isBoundedNumber(modifier.modifier.costPerRank) ||
+        (!isBoundedNumber(modifier.modifier.costPerRank) &&
+          !(
+            modifier.modifierId === "removivel" &&
+            modifier.modifier.costPerRank === -1 &&
+            modifier.modifier.type === "falha" &&
+            modifier.modifier.isFlat === true
+          )) ||
         !["extra", "falha"].includes(modifier.modifier.type as string)
       ) {
         add(
@@ -435,6 +454,36 @@ function validatePower(
           `${modifierPath}.modifier`,
           "deve ser um modificador válido",
         );
+      }
+      if (
+        isObject(modifier) &&
+        modifier.modifierId === "removivel" &&
+        modifier.options !== undefined
+      ) {
+        if (!isObject(modifier.options)) {
+          add(errors, `${modifierPath}.options`, "deve ser um objeto");
+        } else {
+          const { removableMode, indestructible } = modifier.options;
+          if (
+            removableMode !== undefined &&
+            removableMode !== "normal" &&
+            removableMode !== "easy"
+          )
+            add(
+              errors,
+              `${modifierPath}.options.removableMode`,
+              "deve ser normal ou easy",
+            );
+          if (
+            indestructible !== undefined &&
+            typeof indestructible !== "boolean"
+          )
+            add(
+              errors,
+              `${modifierPath}.options.indestructible`,
+              "deve ser verdadeiro ou falso",
+            );
+        }
       }
       if (isObject(modifier) && modifier.appliesTo !== undefined) {
         if (!Array.isArray(modifier.appliesTo))
@@ -490,6 +539,14 @@ export function validateCharacterPack(
   if (!Array.isArray(value.characters) || value.characters.length === 0)
     add(errors, "characters", "deve conter ao menos um personagem");
   if (errors.length > 0) return { ok: false, errors };
+
+  if (value.extensions !== undefined) {
+    try {
+      serializeOpaqueExtensions(value.extensions);
+    } catch (error) {
+      add(errors, "extensions", error instanceof Error ? error.message : "Extensões inválidas.");
+    }
+  }
 
   const folderKeys = new Set<string>();
   const folders = value.folders as unknown[];
@@ -856,6 +913,7 @@ export function validateCharacterPack(
 export function toCharacterImportPlan(
   pack: CharacterPack,
 ): CharacterImportPlan {
+  const packExtensionsJson = pack.extensions === undefined ? undefined : serializeOpaqueExtensions(pack.extensions);
   return {
     folders: pack.folders.map((folder) => ({
       key: folder.key,
@@ -866,7 +924,10 @@ export function toCharacterImportPlan(
       ...(character.folderKey === undefined
         ? {}
         : { folderKey: character.folderKey }),
-      data: toCharacterImportFields(character),
+      data: {
+        ...toCharacterImportFields(character),
+        ...(packExtensionsJson === undefined ? {} : { packExtensionsJson }),
+      },
     })),
   };
 }
@@ -886,6 +947,7 @@ function toCharacterImportFields(
     status: _status,
     defenses: _defenses,
     customDescriptors: _customDescriptors,
+    packExtensionsJson: _untrustedPackExtensions,
     ...unknownFields
   } = character;
   const attributes: Attribute[] = INITIAL_ATTRIBUTES.map((base) => ({

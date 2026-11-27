@@ -193,7 +193,9 @@ export interface EncounterParticipant {
   /** Present for a campaign-linked NPC controlled by its GM. */
   npcCampaignId?: string;
   /** Character participant currently holding or wearing this object, when applicable. */
+  /** Bearer of a held or worn object. Legacy records default to held. */
   heldByParticipantId?: string;
+  objectAttachment?: "held" | "worn";
   /** Owning account for new character-backed participants; absent in legacy state. */
   userId?: string;
   label: string;
@@ -348,7 +350,41 @@ export interface DelayedTurn {
   initiativeIndex: number;
 }
 
+export interface EncounterConstructAuthority {
+  mode: "automaton" | "immobile-intellect";
+  gmUserId: string;
+  ownerParticipantId: string | null;
+  lastOrder?: {
+    issuedBy: string;
+    text: string;
+    actionCost: "move";
+    interpretation: "literal" | "interpretive";
+  };
+}
+
+export interface EncounterConstructControlAudit {
+  participantId: string;
+  actorUserId: string | null;
+  round: number;
+  authority: EncounterConstructAuthority;
+  kind: "authority" | "order";
+}
+
+export interface EncounterChargeResolution {
+  actorId: string;
+  targetId: string;
+  from: EncounterPosition;
+  to: EncounterPosition;
+  round: number;
+  outcome: "hit" | "miss";
+}
+
 export interface EncounterState {
+  lastCharge?: EncounterChargeResolution;
+  constructAuthorityById?: Readonly<
+    Record<string, EncounterConstructAuthority>
+  >;
+  constructControlHistory?: readonly EncounterConstructControlAudit[];
   id: string;
   started: boolean;
   round: number;

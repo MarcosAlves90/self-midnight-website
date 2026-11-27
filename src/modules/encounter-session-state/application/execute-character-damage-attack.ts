@@ -1,4 +1,13 @@
+import {
+  listUsableSessionWeapons,
+  SESSION_EQUIPMENT_PRESETS,
+} from "../../character-assets/domain/session-equipment";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
+import { prepareGroundCharge } from "./prepare-ground-charge";
+import type {
+  EncounterChargeResolution,
+  EncounterPosition,
+} from "@/modules/encounter-state/domain/types";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   hasPowerAttackAdvantage,
@@ -23,10 +32,13 @@ import {
 import {
   collectTemporaryModifiers,
   collectSessionAttackModifiers,
+  collectSessionAttackConditionModifiers,
   type ParticipantSessionState,
   type SessionState,
 } from "@/modules/session-state";
 import type { D20Roller } from "@/modules/check-resolution";
+
+import { resolveEncounterDamageExtraEffort } from "./resolve-encounter-damage-extra-effort";
 
 const ACCURATE_MODIFIER_ID = "acurado";
 const PENETRATING_MODIFIER_ID = "penetrante";
@@ -56,6 +68,8 @@ export interface ExecuteCharacterDamageAttackRequest {
   powerId: string;
   effectId: string;
   powerAttackPenalty?: number;
+  extraEffortBonus?: true;
+  chargeDestination?: EncounterPosition;
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
 }
@@ -82,6 +96,8 @@ export interface EncounterDamageAttackSummary {
   };
   powerAttackPenalty?: number;
   effectiveDamageRank?: number;
+  extraEffortBonus?: number;
+  charge?: EncounterChargeResolution;
 }
 
 export interface ExecuteCharacterDamageAttackResult {
@@ -209,12 +225,45 @@ function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
   return power.name.trim() || profile.effect.name.trim() || "Dano";
 }
 
+const EQUIPMENT_WEAPON_POWER_PREFIX = "equipment-weapon:";
+
+function getEquipmentWeaponPowers(
+  session: SessionState,
+  actorId: string,
+): Power[] {
+  const preset = SESSION_EQUIPMENT_PRESETS["light-pistol"].profile;
+  if (preset.kind !== "weapon") throw new Error("Perfil de arma inválido.");
+  return listUsableSessionWeapons(session, actorId).map((asset) => ({
+    id: EQUIPMENT_WEAPON_POWER_PREFIX + asset.id,
+    name: "Equipamento: " + asset.name,
+    rank: preset.effect.rank,
+    descriptors: ["balístico"],
+    modifiers: [],
+    effects: [
+      {
+        id: "dano",
+        name: "Dano",
+        baseCost: 1,
+        description: "",
+        category: "ataque",
+        action: "padrao",
+        range: "distancia",
+        duration: "instantaneo",
+      },
+    ],
+  }));
+}
+
 export function listCharacterDamageAttackOptions(
   character: Pick<CharacterDocument, "powers">,
+  equipment?: { session: SessionState; actorId: string },
 ): EncounterDamageAttackOption[] {
   const options: EncounterDamageAttackOption[] = [];
 
-  for (const power of character.powers) {
+  const weaponPowers = equipment
+    ? getEquipmentWeaponPowers(equipment.session, equipment.actorId)
+    : [];
+  for (const power of [...character.powers, ...weaponPowers]) {
     for (const effect of power.effects) {
       if (effect.id !== "dano") continue;
       try {
@@ -273,11 +322,18 @@ export function executeCharacterDamageAttack(
     throw new Error("Damage attack participants must belong to the session");
   }
 
-  const power = request.actorCharacter.powers.find(
-    (candidate) => candidate.id === powerId,
-  );
-  if (!power)
-    throw new Error("Damage attack power was not found on the actor sheet");
+  const equipmentAttack = powerId.startsWith(EQUIPMENT_WEAPON_POWER_PREFIX);
+  const availablePowers = equipmentAttack
+    ? getEquipmentWeaponPowers(session, actorId)
+    : request.actorCharacter.powers;
+  const power = availablePowers.find((candidate) => candidate.id === powerId);
+  if (!power) {
+    throw new Error(
+      equipmentAttack
+        ? "A arma está indisponível, guardada ou sem munição."
+        : "Damage attack power was not found on the actor sheet",
+    );
+  }
   const profile = getSupportedDamageProfile(power, effectId);
   if (
     countModifierApplications(
@@ -289,8 +345,27 @@ export function executeCharacterDamageAttack(
     throw new Error("damage penetrating rank cannot exceed effect rank");
   }
   const isClose = profile.range === "perto";
+  if (request.extraEffortBonus && request.chargeDestination !== undefined) {
+    throw new Error("O Bônus de Esforço Extra não está disponível na Investida.");
+  }
+  if (request.chargeDestination !== undefined && !isClose) {
+    throw new Error(
+      "A Investida exige um ataque direto de Dano corpo a corpo.",
+    );
+  }
+  const charge =
+    request.chargeDestination === undefined
+      ? undefined
+      : prepareGroundCharge(
+          encounter,
+          session,
+          actorId,
+          targetId,
+          request.chargeDestination,
+        );
+  const positionedEncounter = charge?.encounter ?? encounter;
   const range = checkDirectDamageRange(
-    encounter.participants[actorId].position,
+    positionedEncounter.participants[actorId].position,
     encounter.participants[targetId].position,
     getDirectRangeProfile(power, profile),
   );
@@ -315,12 +390,16 @@ export function executeCharacterDamageAttack(
     });
   }
 
-  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+  const attackContext = {
     attackerId: actorId,
     targetId,
     range: isClose ? "close" : "ranged",
     ...(isClose ? { checkTrait: "fighting" as const } : {}),
-  });
+  } as const;
+  const sessionAttackModifiers = collectSessionAttackModifiers(
+    session,
+    attackContext,
+  );
   const aidAttackModifiers = collectTemporaryModifiers(
     session,
     actorId,
@@ -351,8 +430,12 @@ export function executeCharacterDamageAttack(
   });
   const attackEncounter =
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
-      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
-      : encounter;
+      ? declarePowerAttackManeuver(
+          positionedEncounter,
+          actorId,
+          tradeoff.attackPenalty,
+        )
+      : positionedEncounter;
   const effectivePower: Power =
     tradeoff.attackPenalty === 0
       ? power
@@ -373,6 +456,8 @@ export function executeCharacterDamageAttack(
     });
   }
 
+  if (charge) attackModifiers.push({ label: "Investida", value: -2 });
+
   if (range.attackPenalty !== 0) {
     attackModifiers.push({
       label: range.attackPenalty === -2 ? "Alcance médio" : "Alcance longo",
@@ -387,9 +472,19 @@ export function executeCharacterDamageAttack(
     participantId: targetId,
   });
 
+  const bonus =
+    request.extraEffortBonus === true
+      ? resolveEncounterDamageExtraEffort(encounter, session, actorId, [
+          ...collectSessionAttackConditionModifiers(session, attackContext),
+          ...aidAttackModifiers,
+          { label: "Alcance", value: range.attackPenalty },
+        ])
+      : undefined;
+  if (bonus) attackModifiers.push(bonus.modifier);
+
   const engine = executePowerAttackWithDamageResistance(
     attackEncounter,
-    session,
+    bonus?.session ?? session,
     {
       use: {
         power: effectivePower,
@@ -415,10 +510,23 @@ export function executeCharacterDamageAttack(
     throw new Error("Damage attack target session state was lost");
   }
 
+  const chargeResult: EncounterChargeResolution | undefined = charge
+    ? {
+        actorId,
+        targetId,
+        from: charge.from,
+        to: charge.to,
+        round: engine.encounter.round,
+        outcome: engine.attack.execution.resolution.outcome,
+      }
+    : undefined;
   return {
-    encounter: engine.encounter,
+    encounter: chargeResult
+      ? { ...engine.encounter, lastCharge: chargeResult }
+      : engine.encounter,
     session: engine.session,
     summary: {
+      ...(chargeResult ? { charge: chargeResult } : {}),
       actorId,
       targetId,
       powerId,
@@ -444,6 +552,7 @@ export function executeCharacterDamageAttack(
       },
       powerAttackPenalty: tradeoff.attackPenalty,
       effectiveDamageRank: tradeoff.effectRank,
+      ...(bonus ? { extraEffortBonus: bonus.modifier.value } : {}),
     },
     engine,
   };

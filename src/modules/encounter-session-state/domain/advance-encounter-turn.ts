@@ -1,3 +1,4 @@
+import { finishProtectionTurn } from "@/modules/power-uses/domain/maintained-protection";
 import {
   applyEncounterEvent,
   isLineOfEffectBlocked,
@@ -1909,7 +1910,10 @@ export function advanceEncounterTurn(
   let nextSession =
     endingParticipantId === null
       ? session
-      : advanceSessionTurnDurations(session, endingParticipantId);
+      : advanceSessionTurnDurations(
+          finishProtectionTurn(session, endingParticipantId, encounter.round),
+          endingParticipantId,
+        );
   let fatigueApplied = 0;
   let extraEffortFatigueRecovered = 0;
   if (

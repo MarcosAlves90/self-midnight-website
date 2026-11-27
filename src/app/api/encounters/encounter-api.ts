@@ -1,3 +1,8 @@
+import {
+  PROTECTION_COMMANDS,
+  type ProtectionOperation,
+} from "@/modules/power-uses/domain/maintained-protection";
+import { parseVehicleCollisionCommand } from "@/modules/encounter-state/domain/vehicle-collision-types";
 import type {
   EncounterEventCommand,
   EncounterEvent,
@@ -29,6 +34,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-position",
   "set-vehicle-position",
   "move-vehicle",
+  "resolve-vehicle-collision",
   "deploy-alternate-vehicle",
   "vehicle-maneuver",
   "resolve-vehicle-pursuit",
@@ -46,7 +52,11 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "advance-turn",
   "set-regeneration-source",
   "repair-construct",
+  "set-construct-authority",
+  "issue-construct-order",
   "recover-hero-point",
+  "manage-protection",
+  "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
   "drop-prone",
@@ -59,6 +69,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-equipment-condition",
   "restore-equipment",
   "gm-adjudicate-skill-check",
+  "break-entrancement-threat",
+  "adjudicate-session-equipment",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -385,6 +397,7 @@ export function parseCreateEncounterInput(body: unknown): {
         "tiebreaker",
         "objectProfile",
         "heldByParticipantId",
+        "objectAttachment",
       ]);
       if (fields.some((field) => !allowedFields.has(field))) {
         throw new Error("participante objeto contém campos inválidos");
@@ -404,6 +417,16 @@ export function parseCreateEncounterInput(body: unknown): {
           value.heldByParticipantId,
           "portador do objeto",
         );
+      }
+      if (value.objectAttachment !== undefined) {
+        if (
+          participant.heldByParticipantId === undefined ||
+          (value.objectAttachment !== "held" &&
+            value.objectAttachment !== "worn")
+        ) {
+          throw new Error("a posição do objeto exige portador e valor válido");
+        }
+        participant.objectAttachment = value.objectAttachment;
       }
       if (value.tiebreaker !== undefined) {
         participant.tiebreaker = integer(
@@ -567,6 +590,65 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     throw new Error("evento de encontro não permitido");
   }
 
+  if (eventType === "manage-protection") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "powerId", "operation", "round", "requestId"],
+      "evento de Proteção contém campos inválidos",
+    );
+    const operation = event.operation;
+    if (
+      typeof operation !== "string" ||
+      !PROTECTION_COMMANDS.includes(operation as ProtectionOperation) ||
+      typeof event.round !== "number" ||
+      !Number.isSafeInteger(event.round) ||
+      event.round < 1 ||
+      typeof event.requestId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,80}$/.test(event.requestId)
+    ) {
+      throw new Error("ação, rodada ou identificador de Proteção inválido");
+    }
+    return {
+      type: "manage-protection",
+      participantId: requiredString(
+        event.participantId,
+        "participante da Proteção",
+      ),
+      powerId: requiredString(event.powerId, "poder da Proteção"),
+      operation: operation as ProtectionOperation,
+      round: event.round,
+      requestId: event.requestId,
+    };
+  }
+
+  if (eventType === "adjudicate-session-equipment") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "mode"],
+      "comando de equipamento inválido",
+    );
+    const mode = event.mode;
+    if (
+      mode !== "ready" &&
+      mode !== "put-away" &&
+      mode !== "out-of-ammo" &&
+      mode !== "resupply"
+    ) {
+      throw new Error("operação de equipamento inválida");
+    }
+    return {
+      type: eventType,
+      mode,
+      participantId: requiredString(event.participantId, "participante"),
+      assetId: requiredString(event.assetId, "equipamento"),
+    };
+  }
+
+  if (eventType === "resolve-vehicle-collision")
+    return parseVehicleCollisionCommand(body.event);
+
   if (eventType === "add-participant") {
     const event = body.event;
     assertExactFields(
@@ -618,6 +700,41 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "set-construct-authority") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "ownerParticipantId"],
+      "campos inválidos da autoridade do Construct",
+    );
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "Construct"),
+      ownerParticipantId:
+        event.ownerParticipantId === null
+          ? null
+          : requiredString(
+              event.ownerParticipantId,
+              "participante controlador",
+            ),
+    };
+  }
+  if (eventType === "issue-construct-order") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "text"],
+      "campos inválidos da ordem do Construct",
+    );
+    const text = requiredString(event.text, "ordem");
+    if (text.length > 280)
+      throw new Error("A ordem deve ter até 280 caracteres.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "Construct"),
+      text,
+    };
+  }
   if (eventType === "repair-construct") {
     const event = body.event;
     assertExactFields(
@@ -672,6 +789,27 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         event.participantId,
         "participante de Tomar a Iniciativa",
       ),
+    };
+  }
+
+  if (eventType === "use-extra-effort-action") {
+    assertExactFields(
+      body.event,
+      ["type", "participantId", "round"],
+      "Campos de Esforço Extra inválidos",
+    );
+    const round = body.event.round;
+    if (
+      typeof round !== "number" ||
+      !Number.isSafeInteger(round) ||
+      round < 1
+    ) {
+      throw new Error("Rodada inválida para Esforço Extra.");
+    }
+    return {
+      type: eventType,
+      round,
+      participantId: requiredString(body.event.participantId, "personagem"),
     };
   }
 
@@ -1023,6 +1161,19 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "participante do bloqueador de percepção",
       ),
       sense: requiredString(event.sense, "sentido do bloqueador de percepção"),
+    };
+  }
+
+  if (eventType === "break-entrancement-threat") {
+    assertExactFields(
+      body.event,
+      ["type", "participantId", "conditionInstanceId"],
+      "A confirmação de ameaça aceita apenas personagem e condição.",
+    );
+    return {
+      type: eventType,
+      participantId: requiredString(body.event.participantId, "personagem"),
+      conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
   }
 

@@ -1,0 +1,192 @@
+import { openEncounterArchive } from "@/lib/encounter-archive/archive";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST } from "./route";
+import {
+  mapStoredEncounter,
+  serializeEncounter,
+} from "../../encounter-document";
+import {
+  applyEncounterEvent,
+  createCharacterEncounterParticipantId,
+  createEncounterState,
+  startEncounterStateWithInitiative,
+} from "@/modules/encounter-state";
+import { applySessionEvent, createSessionState } from "@/modules/session-state";
+
+const adminFirestore = vi.hoisted(() => {
+  let storedDocument: Record<string, unknown> = {};
+  let identity = { uid: "owner-1", admin: false };
+  const reference = { id: "encounter-1" };
+  const archiveReference = { id: reference.id, archive: true };
+  const transactionGet = vi.fn(async (requested: unknown) => ({
+    id: reference.id,
+    exists: true,
+    data: () => (requested === archiveReference ? undefined : storedDocument),
+  }));
+  const transactionUpdate = vi.fn();
+  const transactionSet = vi.fn();
+  const runTransaction = vi.fn(
+    async (callback: (transaction: unknown) => unknown) =>
+      callback({
+        get: transactionGet,
+        update: transactionUpdate,
+        set: transactionSet,
+      }),
+  );
+  const collection = vi.fn((name: string) => ({
+    doc: vi.fn(() =>
+      name === "encounterArchives" ? archiveReference : reference,
+    ),
+  }));
+  const db = { collection, runTransaction };
+  const getAdminDb = vi.fn(() => db);
+  const verifyIdToken = vi.fn(async (_token: string) => identity);
+
+  return {
+    collection,
+    db,
+    getAdminDb,
+    runTransaction,
+    setIdentity(value: { uid: string; admin: boolean }) {
+      identity = value;
+    },
+    setStoredDocument(value: Record<string, unknown>) {
+      storedDocument = value;
+    },
+    transactionGet,
+    transactionUpdate,
+    transactionSet,
+    verifyIdToken,
+    reset() {
+      storedDocument = {};
+      identity = { uid: "owner-1", admin: false };
+      collection.mockClear();
+      getAdminDb.mockClear();
+      runTransaction.mockClear();
+      transactionGet.mockClear();
+      transactionUpdate.mockClear();
+      transactionSet.mockClear();
+      verifyIdToken.mockClear();
+    },
+  };
+});
+
+vi.mock("@/lib/firebaseAdmin", () => ({
+  getAdminDb: adminFirestore.getAdminDb,
+  verifyIdToken: adminFirestore.verifyIdToken,
+}));
+
+
+beforeEach(() => adminFirestore.reset());
+afterEach(() => vi.unstubAllEnvs());
+
+describe("maintained Protection event", () => {
+  it("writes only authoritative session ranks, then ignores the same request after reload", async () => {
+    const archiveSecret = "protection archive integration test key";
+    vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", archiveSecret);
+    const participantId = createCharacterEncounterParticipantId(
+      "owner-1",
+      "hero-1",
+    );
+    const seed = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-1",
+        label: "Hero",
+        initiative: 10,
+      },
+    }).state;
+    const state = startEncounterStateWithInitiative(seed, () => 10).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+      protectionEffects: [
+        {
+          powerId: "force-field",
+          label: "Campo",
+          duration: "sustentado",
+          rank: 4,
+          impervious: 0,
+          status: "inactive",
+        },
+      ],
+    }).state;
+    const initial = {
+      adminId: "owner-1",
+      title: "Campo",
+      participantUserIds: ["owner-1"],
+      state,
+      session,
+      status: "active",
+      version: 7,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const call = () =>
+      POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer id-token",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            event: {
+              type: "manage-protection",
+              participantId,
+              powerId: "force-field",
+              operation: "activate",
+              round: state.round,
+              requestId: "stable-command",
+            },
+          }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+    adminFirestore.setStoredDocument(initial);
+    adminFirestore.setIdentity({ uid: "outsider", admin: true });
+    expect((await call()).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    const surprised = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "surprise",
+        participantId,
+        conditionId: "surpreso",
+        label: "Surpreso",
+        components: ["condition"],
+      },
+    }).state;
+    adminFirestore.setIdentity({ uid: "owner-1", admin: false });
+    adminFirestore.setStoredDocument({ ...initial, session: surprised });
+    expect((await call()).status).toBe(409);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    adminFirestore.setStoredDocument(initial);
+    adminFirestore.setIdentity({ uid: "owner-1", admin: false });
+    const response = await call();
+    expect(response.status).toBe(200);
+    const { encounter } = await response.json();
+    expect(encounter.version).toBe(8);
+    expect(
+      encounter.session.participants[participantId].protectionEffects[0],
+    ).toMatchObject({ status: "active", rank: 4 });
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+
+    expect(adminFirestore.transactionSet).toHaveBeenCalledOnce();
+    const file = adminFirestore.transactionSet.mock.lastCall?.[1].file;
+    const archived = openEncounterArchive(file, "owner-1", archiveSecret);
+    expect(archived.archive.events).toMatchObject([
+      { action: "manage-protection", frame: { revision: 8 } },
+    ]);
+    expect(archived.current.session).toEqual(encounter.session);
+    adminFirestore.setStoredDocument(encounter);
+    expect((await call()).status).toBe(200);
+    expect(adminFirestore.transactionSet).toHaveBeenCalledOnce();
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
+  });
+});

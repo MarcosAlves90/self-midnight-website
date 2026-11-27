@@ -106,15 +106,46 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // Private storage is owned by the server; Admin SDK bypasses these client rules.
+    match /encounterArchives/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /narrativeReviews/{review=**} {
+      allow read, write: if false;
+    }
+
     match /campaignHeadquarters/{document=**} {
       allow read, write: if false;
     }
 
-    // Admin fallback preserves reads, but explicit user/campaign rules own their writes.
+    match /gmCampaignPrep/{document=**} {
+      allow read, write: if false;
+    }
+    match /gmEncounterPrep/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /encounterComplicationProposals/{document=**} {
+      allow read, write: if false;
+    }
+
+    // Exclude all private collections from the overlapping admin fallback.
     match /{collectionName}/{document=**} {
-      allow read: if isAdmin() && collectionName != "campaignHeadquarters";
-      allow write: if isAdmin()
+      allow read: if isAdmin()
+        && collectionName != "narrativeReviews"
+        && collectionName != "encounterArchives"
         && collectionName != "campaignHeadquarters"
+        && collectionName != "gmCampaignPrep"
+        && collectionName != "gmEncounterPrep"
+        && collectionName != "encounterComplicationProposals";
+      allow write: if isAdmin()
+        && collectionName != "narrativeReviews"
+        && collectionName != "encounterArchives"
+        && collectionName != "campaignHeadquarters"
+        && collectionName != "gmCampaignPrep"
+        && collectionName != "gmEncounterPrep"
+        && collectionName != "encounterComplicationProposals"
         && collectionName != "users"
         && collectionName != "campaigns";
     }

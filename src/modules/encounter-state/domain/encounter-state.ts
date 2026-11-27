@@ -1,3 +1,4 @@
+import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
 import {
   compareInitiativeParticipants,
   startEncounterWithInitiative as resolveStartInitiative,
@@ -730,6 +731,16 @@ function validateParticipant(participant: EncounterParticipant): void {
     ) {
       throw new Error("object participant cannot have an account or character");
     }
+    if (
+      participant.objectAttachment !== undefined &&
+      (participant.heldByParticipantId === undefined ||
+        (participant.objectAttachment !== "held" &&
+          participant.objectAttachment !== "worn"))
+    ) {
+      throw new Error(
+        "Object attachment requires a bearer and a valid attachment",
+      );
+    }
     if (participant.heldByParticipantId !== undefined) {
       assertNonEmpty(
         participant.heldByParticipantId,
@@ -739,7 +750,10 @@ function validateParticipant(participant: EncounterParticipant): void {
         throw new Error("object cannot hold itself");
       }
     }
-  } else if (participant.heldByParticipantId !== undefined) {
+  } else if (
+    participant.heldByParticipantId !== undefined ||
+    participant.objectAttachment !== undefined
+  ) {
     throw new Error("only an object participant can have a holder");
   }
   const hasVehicleAssetId = participant.vehicleAssetId !== undefined;
@@ -2853,11 +2867,36 @@ export function applyEncounterEvent(
       const remainingPerceptionBlockers = state.perceptionBlockers?.filter(
         (blocker) => blocker.participantId !== event.participantId,
       );
+      const authority = state.constructAuthorityById
+        ? { ...state.constructAuthorityById }
+        : undefined;
+      const history = [...(state.constructControlHistory ?? [])];
+      if (authority) {
+        delete authority[event.participantId];
+        for (const [participantId, control] of Object.entries(authority)) {
+          if (control.ownerParticipantId !== event.participantId) continue;
+          const revoked = { ...control, ownerParticipantId: null };
+          authority[participantId] = revoked;
+          history.push({
+            kind: "authority",
+            participantId,
+            actorUserId: null,
+            round: state.round,
+            authority: revoked,
+          });
+        }
+      }
       const nextState: EncounterState = {
         ...state,
         participants,
         initiativeOrder: sortParticipantIds(participants),
         actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+        ...(authority === undefined
+          ? {}
+          : { constructAuthorityById: authority }),
+        ...(history.length === 0
+          ? {}
+          : { constructControlHistory: history.slice(-100) }),
       };
       if (
         remainingPerceptionBlockers === undefined ||
@@ -3040,6 +3079,8 @@ export function applyEncounterEvent(
         throw new Error("only the active participant can move a vehicle");
       }
 
+      assertSessionActionAllowed(session, event.participantId, "move");
+
       const participant = state.participants[event.participantId];
       if (
         typeof participant.vehicleAssetId !== "string" ||
@@ -3135,6 +3176,8 @@ export function applyEncounterEvent(
       if (state.activeParticipantId !== event.participantId) {
         throw new Error("only the active participant can maneuver a vehicle");
       }
+
+      assertSessionActionAllowed(session, event.participantId, "move");
 
       const participant = state.participants[event.participantId];
       if (
@@ -3299,6 +3342,8 @@ export function applyEncounterEvent(
       if (state.activeParticipantId !== event.pursuerParticipantId) {
         throw new Error("only the active participant can start a pursuit");
       }
+
+      assertSessionActionAllowed(session, event.pursuerParticipantId, "move");
 
       const pursuer = state.participants[event.pursuerParticipantId];
       const pursued = state.participants[event.pursuedParticipantId];
@@ -3518,6 +3563,13 @@ export function applyEncounterEvent(
         throw new Error("only the active participant can board a vehicle");
       }
 
+      assertSessionActionAllowed(
+        session,
+        event.passengerId,
+        "move",
+        "physical",
+      );
+
       const passenger = state.participants[event.passengerId];
       const vehicle = state.participants[event.vehicleParticipantId];
       if (
@@ -3597,6 +3649,13 @@ export function applyEncounterEvent(
       if (state.activeParticipantId !== event.passengerId) {
         throw new Error("only the active participant can leave a vehicle");
       }
+      assertSessionActionAllowed(
+        session,
+        event.passengerId,
+        "move",
+        "physical",
+      );
+
       const passenger = state.participants[event.passengerId];
       if (
         passenger === undefined ||
@@ -3800,6 +3859,12 @@ export function applyEncounterEvent(
       if (!hasOwnParticipant(state.participants, event.participantId)) {
         throw new Error("participant was not found");
       }
+      assertSessionActionAllowed(
+        session,
+        event.participantId,
+        event.actionType,
+        event.actionNature,
+      );
       if (event.actionType === "reaction") {
         if (event.reactionTrigger === undefined) {
           throw new Error("reaction trigger is required");
@@ -3970,6 +4035,8 @@ export function applyEncounterEvent(
       if (state.activeParticipantId !== event.participantId) {
         throw new Error("only the active participant can convert an action");
       }
+
+      assertSessionActionAllowed(session, event.participantId, "standard");
 
       const currentActionsByParticipant = getValidActionBudgets(state);
       if (

@@ -1,3 +1,5 @@
+import { isRemovableModifier } from "@/modules/powers/domain/power-cost";
+import { mergeOpaqueExtensions } from "./opaque-extensions";
 import type { CharacterDocument, Folder, Skill } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
 import {
@@ -85,8 +87,10 @@ export function exportCharacterPack(
     modifierInstance: 0,
   };
 
+  const extensions = mergeOpaqueExtensions(selection.characters.map((item) => item.packExtensionsJson));
   return {
     format: CHARACTER_PACK_FORMAT,
+    ...(extensions === undefined ? {} : { extensions }),
     version: CURRENT_CHARACTER_PACK_VERSION,
     folders: selectedFolders.map(
       (folder): PortableFolder => ({
@@ -191,7 +195,9 @@ function rekeyPower(
     return { ...effect, id: key };
   });
   clonedPower.modifiers = clonedPower.modifiers.map((modifier) => {
-    const key = `modifier-${++counters.modifier}`;
+    const key = isRemovableModifier(modifier)
+      ? modifier.modifierId
+      : `modifier-${++counters.modifier}`;
     return {
       ...modifier,
       id: `modifier-instance-${++counters.modifierInstance}`,

@@ -7,6 +7,42 @@ import type {
   Power,
 } from "./types";
 
+export const REMOVABLE_MODIFIER_ID = "removivel";
+
+export const isRemovableModifier = (instance: ModifierInstance): boolean =>
+  instance.modifierId === REMOVABLE_MODIFIER_ID;
+
+export const hasSupportedRemovableScope = (
+  effects: Effect[],
+  instance: ModifierInstance,
+): boolean => {
+  const targets = instance.appliesTo ?? instance.modifier.appliesTo;
+  if (targets === undefined || targets.length === 0) return true;
+  // Compatible with legacy entries selected from the only effect's card.
+  return (
+    effects.length === 1 && targets.length === 1 && targets[0] === effects[0].id
+  );
+};
+
+export const calculateRemovableDiscount = (
+  gross: number,
+  modifier: ModifierInstance,
+): number => {
+  if (!Number.isSafeInteger(gross) || gross < 1) return 0;
+  const mode = modifier.options?.removableMode;
+  const indestructible = modifier.options?.indestructible;
+  if (
+    (mode !== undefined && mode !== "normal" && mode !== "easy") ||
+    (indestructible !== undefined && typeof indestructible !== "boolean")
+  )
+    return 0;
+  const perBlock = mode === "easy" ? 2 : 1;
+  return Math.max(
+    0,
+    Math.ceil(gross / 5) * perBlock - (indestructible ? 1 : 0),
+  );
+};
+
 export interface ResolvedModifierEffectPricing {
   costPerRank: number;
   isFlat: boolean;
@@ -96,16 +132,20 @@ export const calculatePowerCostDomain = (
   selectedModifierInstances: ModifierInstance[],
   effectOptions: Record<string, EffectOptions>,
   fallbackRank: number = 1,
+  allowRemovable: boolean = true,
 ): number => {
   if (selectedEffects.length === 0) return 0;
 
+  const normalModifiers = selectedModifierInstances.filter(
+    (instance) => !isRemovableModifier(instance),
+  );
   const effectsCost = selectedEffects.reduce((acc, effect) => {
     const opts = effectOptions[effect.id] || {};
     const effectRank = opts.rank ?? fallbackRank;
     const effectBaseCost =
       typeof opts.ppCost === "number" ? opts.ppCost : effect.baseCost;
 
-    const modifiersTotal = selectedModifierInstances
+    const modifiersTotal = normalModifiers
       .filter((inst) => {
         return (
           !getPowerModifierIsFlatDomain(effect, inst) &&
@@ -138,7 +178,7 @@ export const calculatePowerCostDomain = (
     return acc + effectBaseTotal + modifiersTotal;
   }, 0);
 
-  const flatModifiersTotal = selectedModifierInstances
+  const flatModifiersTotal = normalModifiers
     .flatMap((inst) => {
       const effect = selectedEffects.find(
         (candidate) =>
@@ -156,7 +196,15 @@ export const calculatePowerCostDomain = (
     })
     .reduce((sum, cost) => sum + cost, 0);
 
-  return Math.max(1, effectsCost + flatModifiersTotal);
+  const gross = Math.max(1, effectsCost + flatModifiersTotal);
+  const removable = selectedModifierInstances.filter(isRemovableModifier);
+  if (
+    !allowRemovable ||
+    removable.length !== 1 ||
+    !hasSupportedRemovableScope(selectedEffects, removable[0])
+  )
+    return gross;
+  return Math.max(1, gross - calculateRemovableDiscount(gross, removable[0]));
 };
 
 export const calculatePowerTotalCostDomain = (power: Power): number => {
@@ -165,6 +213,7 @@ export const calculatePowerTotalCostDomain = (power: Power): number => {
     power.modifiers,
     power.effectOptions || {},
     power.rank,
+    !power.alternatives?.length,
   );
 
   const alternativesCost = power.alternatives?.length || 0;

@@ -81,6 +81,81 @@ firestoreRulesDescribe("Firestore security rules", () => {
     return serverDb;
   }
 
+  it("keeps private GM prep inaccessible to ordinary and site-admin clients", async () => {
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    for (const path of [
+      "gmCampaignPrep/series/npcTemplates/template",
+      "gmEncounterPrep/scene",
+    ]) {
+      const server = adminServer().doc(path);
+      await server.set({ value: "server-only" });
+      for (const client of [player, adminClient()]) {
+        const reference = doc(client, path);
+        await assertFails(getDoc(reference));
+        await assertFails(updateDoc(reference, { value: "client edit" }));
+        await assertFails(deleteDoc(reference));
+        await assertFails(
+          setDoc(doc(client, path + "-new"), { value: "forged" }),
+        );
+      }
+      expect((await server.get()).data()).toEqual({ value: "server-only" });
+    }
+  });
+
+  it("keeps complication proposals readable and writable only through the server", async () => {
+    const path = "encounterComplicationProposals/scene/items/proposal-a";
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    const serverReference = adminServer().doc(path);
+    await serverReference.set({ proposerId: "player", status: "pending" });
+    for (const db of [player, adminClient()]) {
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(updateDoc(doc(db, path), { status: "confirmed" }));
+      await assertFails(
+        setDoc(doc(db, "encounterComplicationProposals/scene/items/proposal-b"), {
+          proposerId: "player",
+          status: "confirmed",
+        }),
+      );
+    }
+    expect((await serverReference.get()).data()?.status).toBe("pending");
+  });
+
+  it("keeps narrative review history accessible only to the authenticated server", async () => {
+    if (!testEnvironment)
+      throw new Error("Rules test environment is not ready.");
+    const historyPath = "narrativeReviews/review/history/1";
+    const decision = { kind: "approved", actorId: "gm" };
+    await adminServer().doc(historyPath).create(decision);
+
+    for (const db of [
+      adminClient(),
+      testEnvironment.authenticatedContext("player").firestore(),
+    ]) {
+      const record = doc(db, historyPath);
+      await assertFails(getDoc(record));
+      await assertFails(updateDoc(record, { kind: "revoked" }));
+      await assertFails(deleteDoc(record));
+      await assertFails(
+        setDoc(doc(db, "narrativeReviews/review/history/2"), decision),
+      );
+    }
+    expect((await adminServer().doc(historyPath).get()).data()).toEqual(
+      decision,
+    );
+  });
+
+  it("keeps signed encounter history private to Admin SDK", async () => {
+    const path = "encounterArchives/private-encounter";
+    await adminServer().doc(path).set({ file: "signed checkpoint" });
+    const reference = doc(adminClient(), path);
+    await assertFails(getDoc(reference));
+    await assertFails(setDoc(reference, { file: "replacement" }));
+    await assertFails(deleteDoc(reference));
+    expect((await adminServer().doc(path).get()).data()).toEqual({
+      file: "signed checkpoint",
+    });
+  });
+
   it("blocks raw Headquarters history access and client writes, even with site-admin claims", async () => {
     if (!testEnvironment)
       throw new Error("Rules test environment is not ready.");

@@ -17,12 +17,14 @@ export const calculatePowerCost = (
   selectedModifierInstances: ModifierInstance[],
   effectOptions: Record<string, EffectOptions>,
   fallbackRank: number = 1,
+  allowRemovable: boolean = true,
 ): number => {
   return calculatePowerCostDomain(
     selectedEffects,
     selectedModifierInstances,
     effectOptions,
     fallbackRank,
+    allowRemovable,
   );
 };
 

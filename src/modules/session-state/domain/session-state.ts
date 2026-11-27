@@ -1,3 +1,4 @@
+import { interruptUnavailableProtection } from "@/modules/power-uses/domain/maintained-protection";
 import type {
   ComplicationOccurrence,
   ConditionDuration,
@@ -5,6 +6,7 @@ import type {
   ExtraEffortBenefit,
   ExtraEffortState,
   GmSkillAdjudication,
+  HeroPointAdjudication,
   HeroPointGrantOccurrence,
   HeroPointGrantSource,
   HeroPointPurpose,
@@ -20,6 +22,7 @@ import type {
   WeakenedTrait,
 } from "./types";
 import type { CharacterAsset } from "../../character-assets";
+import { adjudicateSessionEquipment } from "../../character-assets/domain/session-equipment";
 import { getCharacterAssetValidationViolations } from "../../character-assets";
 import {
   applyEquipmentLifecycleEvent,
@@ -38,6 +41,7 @@ import type {
 } from "../../check-resolution/domain/types";
 import { isCheckTrait } from "../../check-resolution/domain/types";
 import {
+  isEntrancedCondition,
   isExhaustedCondition,
   isFatiguedCondition,
   isIncapacitatingCondition,
@@ -54,6 +58,7 @@ import {
 } from "./session-absent-ability";
 import { recoverNaturalDamage } from "./damage-recovery";
 import { repairConstruct } from "./construct-damage-repair";
+import { appendConstructDamageMilestone } from "./construct-damage-history";
 import {
   adjudicateInanimateObjectDamage,
   cloneInanimateObjectDamageState,
@@ -72,6 +77,8 @@ const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
   "inspiration",
   "edit-scene",
+  "heroic-feat",
+  "instant-counter",
   "negate-effect",
   "recovery",
   "equipment-on-hand",
@@ -604,17 +611,26 @@ function withEquipmentLifecycle(
 }
 
 function withParticipantsAndEquipmentLifecycle(
+  state: SessionState,
   participants: Readonly<Record<string, ParticipantSessionState>>,
   lifecycle: Readonly<Record<string, EquipmentLifecycleState>> | undefined,
   complicationOccurrences: readonly ComplicationOccurrence[] | undefined,
   gmSkillAdjudications: readonly GmSkillAdjudication[] | undefined,
+  heroPointAdjudications: readonly HeroPointAdjudication[] | undefined,
+  constructDamageHistory: SessionState["constructDamageHistory"],
 ): SessionState {
   const clonedLifecycle = cloneEquipmentLifecycleMap(lifecycle);
   const clonedComplicationOccurrences = cloneComplicationOccurrences(
-    complicationOccurrences,
+    state.complicationOccurrences,
   );
-  const clonedAdjudications = cloneGmSkillAdjudications(gmSkillAdjudications);
+  const clonedAdjudications = cloneGmSkillAdjudications(
+    state.gmSkillAdjudications,
+  );
+  const rest = { ...state };
+  delete rest.equipmentLifecycle;
+  // Participant updates must preserve encounter-wide session history.
   return {
+    ...rest,
     participants,
     ...(clonedLifecycle === undefined
       ? {}
@@ -625,6 +641,15 @@ function withParticipantsAndEquipmentLifecycle(
     ...(clonedAdjudications === undefined
       ? {}
       : { gmSkillAdjudications: clonedAdjudications }),
+    ...(heroPointAdjudications === undefined ? {} : { heroPointAdjudications }),
+    ...(constructDamageHistory === undefined
+      ? {}
+      : {
+          constructDamageHistory: constructDamageHistory.map((entry) => ({
+            ...entry,
+            conditions: [...entry.conditions],
+          })),
+        }),
   };
 }
 
@@ -1430,16 +1455,13 @@ function withParticipant(
   participant: ParticipantSessionState,
 ): SessionState {
   return withParticipantsAndEquipmentLifecycle(
-    {
-      ...state,
-      participants: {
-        ...state.participants,
-        [participantId]: participant,
-      },
-    }.participants,
+    state,
+    { ...state.participants, [participantId]: participant },
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.heroPointAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1557,10 +1579,13 @@ export function advanceConditionDurations(state: SessionState): SessionState {
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.heroPointAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1581,11 +1606,44 @@ export function advanceSessionDurations(state: SessionState): SessionState {
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.heroPointAdjudications,
+    state.constructDamageHistory,
   );
+}
+
+function updateHeroicFeatDuration(
+  entries: readonly HeroPointAdjudication[] | undefined,
+  endedParticipantId: string | null,
+): readonly HeroPointAdjudication[] | undefined {
+  return entries?.map((entry) => {
+    const decision = entry.decision;
+    const feat = decision?.feat;
+    if (
+      !decision ||
+      !feat ||
+      feat.turnsRemaining < 1 ||
+      (endedParticipantId !== null &&
+        entry.participantId !== endedParticipantId)
+    )
+      return entry;
+
+    return {
+      ...entry,
+      decision: {
+        ...decision,
+        feat: {
+          ...feat,
+          turnsRemaining:
+            endedParticipantId === null ? 0 : feat.turnsRemaining - 1,
+        },
+      },
+    };
+  });
 }
 
 export function advanceSessionTurnDurations(
@@ -1614,10 +1672,13 @@ export function advanceSessionTurnDurations(
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    updateHeroicFeatDuration(state.heroPointAdjudications, endedParticipantId),
+    state.constructDamageHistory,
   );
 }
 
@@ -1643,10 +1704,13 @@ export function endSessionScene(state: SessionState): SessionState {
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     expireEquipmentLifecycleJuryRigs(state),
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    updateHeroicFeatDuration(state.heroPointAdjudications, null),
+    state.constructDamageHistory,
   );
 }
 
@@ -1669,10 +1733,13 @@ export function recoverSessionState(state: SessionState): SessionState {
   }
 
   return withParticipantsAndEquipmentLifecycle(
+    state,
     participants,
     state.equipmentLifecycle,
     state.complicationOccurrences,
     state.gmSkillAdjudications,
+    state.heroPointAdjudications,
+    state.constructDamageHistory,
   );
 }
 
@@ -1734,6 +1801,66 @@ function applyEquipmentLifecycleSessionEvent(
 }
 
 export function applySessionEvent(
+  state: SessionState,
+  event: SessionEvent,
+): { state: SessionState; changed: boolean } {
+  const result = applySessionEventTransition(state, event);
+  let next = result.state;
+  if (result.changed) {
+    if (event.type === "record-damage") {
+      next = appendConstructDamageMilestone(
+        next,
+        event.participantId,
+        "damage",
+      );
+    }
+    if (
+      event.type === "apply-condition" &&
+      event.condition.source === "damage-resistance"
+    ) {
+      next = appendConstructDamageMilestone(
+        next,
+        event.condition.participantId,
+        "damage",
+      );
+    }
+    if (
+      event.type === "apply-temporary-modifier" &&
+      event.modifier.source === "damage-resistance"
+    ) {
+      next = appendConstructDamageMilestone(
+        next,
+        event.modifier.participantId,
+        "damage",
+      );
+    }
+    if (event.type === "repair-construct") {
+      next = appendConstructDamageMilestone(
+        next,
+        event.participantId,
+        "repair",
+      );
+    }
+  }
+  if (
+    event.type === "register-participant" &&
+    event.kind === "character" &&
+    event.protectionEffects?.length &&
+    !next.participants[event.participantId]?.protectionEffects
+  ) {
+    next = withParticipant(next, event.participantId, {
+      ...next.participants[event.participantId],
+      protectionEffects: event.protectionEffects.map((effect) => ({
+        ...effect,
+        status: "inactive",
+      })),
+    });
+  }
+  next = interruptUnavailableProtection(next);
+  return { state: next, changed: result.changed || next !== result.state };
+}
+
+function applySessionEventTransition(
   state: SessionState,
   event: SessionEvent,
 ): { state: SessionState; changed: boolean } {
@@ -2021,6 +2148,30 @@ export function applySessionEvent(
       return repairInanimateObject(state, event.participantId, event.check);
     }
 
+    case "adjudicate-session-equipment": {
+      const { participantId, assetId, mode } = event;
+      const participant = state.participants[participantId];
+      const sessionEquipment = adjudicateSessionEquipment(
+        state,
+        participantId,
+        assetId,
+        mode,
+      );
+      if (
+        JSON.stringify(participant.sessionEquipment ?? {}) ===
+        JSON.stringify(sessionEquipment)
+      ) {
+        return { state, changed: false };
+      }
+      return {
+        state: withParticipant(state, participantId, {
+          ...cloneParticipant(participant),
+          sessionEquipment,
+        }),
+        changed: true,
+      };
+    }
+
     case "damage-equipment":
     case "repair-equipment":
     case "jury-rig-equipment":
@@ -2057,6 +2208,23 @@ export function applySessionEvent(
         ),
         changed: true,
       };
+    }
+
+    case "break-entrancement-threat": {
+      assertNonEmpty(event.participantId, "participant id must not be empty");
+      assertNonEmpty(event.conditionInstanceId, "condition instance id must not be empty");
+      const participant = hasOwnParticipant(state, event.participantId)
+        ? state.participants[event.participantId]
+        : undefined;
+      const trance = participant?.conditions.find(({ id }) => id === event.conditionInstanceId);
+      if (!trance || !isEntrancedCondition(trance.conditionId)) {
+        return { state, changed: false };
+      }
+      return applySessionEvent(state, {
+        type: "remove-condition",
+        participantId: event.participantId,
+        conditionInstanceId: event.conditionInstanceId,
+      });
     }
 
     case "remove-condition": {

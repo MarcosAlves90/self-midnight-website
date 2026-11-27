@@ -37,6 +37,7 @@ export type CharacterDefenseProjection = Readonly<
 >;
 
 export interface CharacterToughnessProjectionInput extends CharacterDefenseProjectionInput {
+  powerLevel?: number;
   powers?: readonly Power[];
   advantages?: readonly AdvantageInstance[];
 }

@@ -1,3 +1,4 @@
+import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -796,6 +797,8 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     "effectId",
     "targetId",
     "powerAttackPenalty",
+    "extraEffortBonusVersion",
+    "chargeDestination",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
@@ -820,10 +823,29 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     powerId,
     effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
+    ...parseExtraEffortBonusVersion(input.extraEffortBonusVersion),
+    ...(input.chargeDestination === undefined
+      ? {}
+      : {
+          chargeDestination: parseDamageAreaPosition(
+            input.chargeDestination,
+            "Destino da Investida inválido.",
+          ),
+        }),
     ...(input.powerAttackPenalty === undefined
       ? {}
       : { powerAttackPenalty: input.powerAttackPenalty }),
   };
+}
+
+function parseExtraEffortBonusVersion(value: unknown): {
+  extraEffortBonusVersion?: number;
+} {
+  if (value === undefined) return {};
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error("Versão do encontro inválida para Esforço Extra.");
+  }
+  return { extraEffortBonusVersion: value };
 }
 
 function isMultiattackInput(
@@ -988,6 +1010,9 @@ function getObjectTargetOptions(
           label: participant.label,
           objectAttackModes: ["smash"] as const,
           heldByParticipantId: holderId,
+          ...(participant.objectAttachment === undefined
+            ? {}
+            : { objectAttachment: participant.objectAttachment }),
           holderLabel: holder.label,
         },
       ];
@@ -1144,7 +1169,10 @@ export async function GET(
       ...(actor.powerAttackManeuver === undefined
         ? {}
         : { activePowerAttackPenalty: actor.powerAttackManeuver.penalty }),
-      attacks: listCharacterDamageAttackOptions(character),
+      attacks: listCharacterDamageAttackOptions(
+        character,
+        current.session ? { session: current.session, actorId } : undefined,
+      ),
       areaBursts: listCharacterDamageAreaOptions(character),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(character),
       areaCloseLines: listCharacterDamageCloseLineAreaOptions(character),
@@ -1239,6 +1267,13 @@ export async function POST(
       const current = mapStoredEncounter(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
+      );
+      const captureArchive = await prepareEncounterArchiveCapture(
+        db,
+        transaction,
+        current,
+        user.uid,
+        "damage",
       );
       assertActionContext(current, user.uid);
 
@@ -1374,6 +1409,7 @@ export async function POST(
           version: current.version + 1,
           updatedAt: new Date(),
         };
+        captureArchive(updated);
         transaction.update(encounterReference, {
           state: updated.state,
           session: updated.session,
@@ -1460,6 +1496,7 @@ export async function POST(
           version: current.version + 1,
           updatedAt: new Date(),
         };
+        captureArchive(updated);
         transaction.update(encounterReference, {
           state: updated.state,
           session: updated.session,
@@ -1774,6 +1811,16 @@ export async function POST(
             fixedRoller(checkRolls),
           );
         } else {
+          if (
+            "extraEffortBonusVersion" in input &&
+            input.extraEffortBonusVersion !== undefined &&
+            current.version !== input.extraEffortBonusVersion
+          ) {
+            throw new EncounterDamageHttpError(
+              409,
+              "O encontro mudou. Revise o ataque antes de usar Esforço Extra.",
+            );
+          }
           result = executeCharacterDamageAttack(
             current.state,
             current.session,
@@ -1787,11 +1834,22 @@ export async function POST(
                 : { powerAttackPenalty: input.powerAttackPenalty }),
               actorCharacter,
               targetCharacter: targetCharacters[0],
+              ...("extraEffortBonusVersion" in input &&
+              input.extraEffortBonusVersion !== undefined
+                ? { extraEffortBonus: true as const }
+                : {}),
+              ...("chargeDestination" in input &&
+              input.chargeDestination !== undefined
+                ? {
+                    chargeDestination: input.chargeDestination,
+                  }
+                : {}),
             },
             stableDirectRoller(),
           );
         }
       } catch (cause) {
+        if (cause instanceof EncounterDamageHttpError) throw cause;
         throw new EncounterDamageHttpError(
           400,
           cause instanceof Error ? cause.message : "Ataque de Dano inválido",
@@ -1805,6 +1863,7 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      captureArchive(updated);
       transaction.update(encounterReference, {
         state: updated.state,
         session: updated.session,

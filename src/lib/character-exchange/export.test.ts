@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { CharacterDocument, Folder } from "@/lib/types/character";
+import { remapImportedPowers } from "./import";
 import { calculatePowerCostDomain } from "@/modules/powers/domain/power-cost";
 import { exportCharacterPack } from "./export";
+import { listOmittedPowerImages } from "./export-media";
+
+it("lists omitted nested power images without exposing their URLs or modifying source", () => {
+  const child = { id: "a", name: "Alternativo", effects: [], modifiers: [], rank: 1, descriptors: [],
+    image: { url: "file:///private.png", publicId: "private" } };
+  const character = { ...fixtureCharacter, powers: [{ ...child, id: "p", name: "Poder", image: undefined, alternatives: [child] }] };
+  expect(listOmittedPowerImages([character])).toEqual(["Mulher-Maravilha › Poder › Alternativo"]);
+  const exported = exportCharacterPack({ characters: [character], folders: [] });
+  expect(JSON.stringify(exported)).not.toContain("file:///private.png");
+  expect(child.image.url).toBe("file:///private.png");
+  expect(listOmittedPowerImages([])).toEqual([]);
+});
+
 import { parseCharacterPack } from "./parse";
 import { serializeCharacterPack } from "./serialize";
 
@@ -362,4 +376,30 @@ describe("character pack export", () => {
       fixtureCharacter.advantages,
     );
   });
+});
+
+it("keeps catalog Removable pricing when exporting, parsing and importing a device power", () => {
+  const power = structuredClone(fixtureCharacter.powers[0]);
+  power.alternatives = [];
+  power.effects = [{ ...power.effects[0], baseCost: 1 }];
+  const sourceEffectId = power.effects[0].id;
+  power.effectOptions = {[sourceEffectId]: {rank: 11}};
+  power.modifiers = [{
+    id: "removable-instance",
+    modifierId: "removivel",
+    modifier: {id: "removivel", name: "Removível", description: "Device", type: "falha", costPerRank: -1, isFlat: true},
+    options: {removableMode: "easy", indestructible: true}
+  }];
+  const pack = exportCharacterPack({characters: [{...fixtureCharacter, skills: [], powers: [power]}], folders: []});
+  const fresh = parseCharacterPack(serializeCharacterPack(pack));
+  if (!fresh.ok) throw Error(JSON.stringify(fresh.errors));
+  let counter = 0;
+  const [pawn] = remapImportedPowers(fresh.pack.characters[0].powers, (kind) => `${kind}-new-${++counter}`);
+  expect(pawn.effects[0].id).not.toBe(sourceEffectId);
+  expect(pawn.modifiers[0].id).not.toBe("removable-instance");
+  expect(pawn.modifiers[0].modifierId).toBe("removivel");
+  expect(pawn.modifiers[0].options).toEqual({removableMode: "easy", indestructible: true});
+  expect(calculatePowerCostDomain(pawn.effects, pawn.modifiers, pawn.effectOptions ?? {}, pawn.rank)).toBe(6);
+  pack.characters[0].powers[0].modifiers[0].options = { removableMode: "forged", indestructible: true };
+  expect(parseCharacterPack(serializeCharacterPack(pack)).ok).toBe(false);
 });
