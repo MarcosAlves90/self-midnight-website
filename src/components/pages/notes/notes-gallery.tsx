@@ -64,7 +64,7 @@ function CharacterNotes({
     setNotes,
     setFolders,
     setIsLoading,
-    setError,
+    setLoadError,
     searchQuery,
     setSearchQuery,
     currentFolderId,
@@ -104,7 +104,7 @@ function CharacterNotes({
     };
     const fail = (error: unknown) => {
       console.error("Erro ao carregar anotações:", error);
-      setError("Não foi possível carregar todas as anotações.");
+      setLoadError("Não foi possível carregar todas as anotações.");
       setIsLoading(false);
     };
     const stopNotes = listenToNotes((notes) => {
@@ -126,7 +126,7 @@ function CharacterNotes({
     listenToFolders,
     setNotes,
     setFolders,
-    setError,
+    setLoadError,
     setIsLoading,
   ]);
 
@@ -170,6 +170,17 @@ function CharacterNotes({
 
   if (state.isLoading) return <NotesSkeleton />;
 
+  const mutation = state.mutationError;
+  const errorInDialog =
+    (noteDialogOpen && mutation?.operation === "createNote") ||
+    (folderDialogOpen &&
+      mutation?.operation ===
+        (folderToEdit ? "updateFolder" : "createFolder")) ||
+    (deleteFolderDialogOpen && mutation?.operation === "deleteFolder") ||
+    (editorOpen &&
+      (mutation?.operation === "updateNote" ||
+        mutation?.operation === "deleteNote"));
+
   return (
     <GalleryLayout
       title="Anotações"
@@ -207,6 +218,9 @@ function CharacterNotes({
           open
           onOpenChange={setNoteDialogOpen}
           onCreate={handleCreateNote}
+          error={
+            mutation?.operation === "createNote" ? mutation.message : undefined
+          }
           currentFolderId={currentFolderId}
         />
       )}
@@ -222,6 +236,12 @@ function CharacterNotes({
           onUpdate={handleUpdateFolder}
           parentId={currentFolderId}
           folderToEdit={folderToEdit}
+          error={
+            mutation?.operation ===
+            (folderToEdit ? "updateFolder" : "createFolder")
+              ? mutation.message
+              : undefined
+          }
         />
       )}
 
@@ -230,11 +250,17 @@ function CharacterNotes({
           open
           folderName={folderToDelete.name}
           onOpenChange={setDeleteFolderDialogOpen}
+          error={
+            mutation?.operation === "deleteFolder"
+              ? mutation.message
+              : undefined
+          }
           onConfirm={async () => {
-            await handleDeleteFolder(folderToDelete.id);
+            if (!(await handleDeleteFolder(folderToDelete.id))) return false;
             if (currentFolderId === folderToDelete.id) {
               setCurrentFolderId(folderToDelete.parentId || null);
             }
+            return true;
           }}
         />
       )}
@@ -244,22 +270,31 @@ function CharacterNotes({
           note={selectedNote}
           open
           onOpenChange={setEditorOpen}
+          error={
+            mutation?.operation === "updateNote" ||
+            mutation?.operation === "deleteNote"
+              ? mutation.message
+              : undefined
+          }
           onSave={handleUpdateNote}
           onDelete={handleDeleteNote}
         />
       )}
 
-      {state.error && (
-        <div
-          role="alert"
-          className="p-4 border border-destructive/50 bg-destructive/10 text-destructive rounded-lg text-sm"
-        >
-          {state.error}
-        </div>
-      )}
+      {[state.loadError, !errorInDialog && mutation?.message]
+        .filter(Boolean)
+        .map((error) => (
+          <div
+            key={error || undefined}
+            role="alert"
+            className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
+          >
+            {error}
+          </div>
+        ))}
 
       {state.notes.length === 0 && state.folders.length === 0 ? (
-        !state.error && (
+        !state.loadError && (
           <div className="text-center py-20 border-2 border-dashed rounded-lg bg-muted/10">
             <StickyNote className="w-12 h-12 mx-auto text-muted-foreground opacity-20 mb-4" />
             <h3 className="text-lg font-medium uppercase tracking-tighter">
@@ -316,7 +351,9 @@ function CharacterNotes({
               key={note.id}
               note={note}
               onClick={() => openEditor(note)}
-              onDelete={() => handleDeleteNote(note.id)}
+              onDelete={() => {
+                void handleDeleteNote(note.id);
+              }}
             />
           ))}
         </div>
