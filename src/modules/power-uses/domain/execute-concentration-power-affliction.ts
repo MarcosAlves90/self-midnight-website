@@ -31,7 +31,6 @@ export interface PowerConcentrationAfflictionSeed {
   effectRank: number;
   conditionInstanceIdPrefix: string;
   resistanceModifiers: readonly CheckModifier[];
-  targetCharacter?: CharacterSavingThrowModifierRequest["character"];
 }
 
 export interface PowerConcentrationAffliction extends PowerConcentrationAfflictionSeed {
@@ -144,22 +143,6 @@ function validateSeed(seed: PowerConcentrationAfflictionSeed): void {
     seed.resistanceModifiers,
     "affliction concentration resistance modifiers",
   );
-  if (
-    !Object.prototype.hasOwnProperty.call(seed, "targetCharacter") &&
-    "targetCharacter" in seed
-  ) {
-    throw new Error(
-      "affliction concentration seed fields must be own properties",
-    );
-  }
-  if (
-    seed.targetCharacter !== undefined &&
-    (typeof seed.targetCharacter !== "object" || seed.targetCharacter === null)
-  ) {
-    throw new Error(
-      "affliction concentration target character must be an object",
-    );
-  }
 }
 
 function validateConcentrationToken(
@@ -231,6 +214,7 @@ function getHighestAfflictionStage(
 function createMaintenanceRequest(
   concentration: PowerConcentrationAffliction,
   save: AfflictionResistance,
+  targetCharacter: CharacterSavingThrowModifierRequest["character"] | undefined,
 ): Parameters<typeof executePowerSavingThrowWithSession>[2] {
   return {
     power: concentration.power,
@@ -247,9 +231,9 @@ function createMaintenanceRequest(
       value: concentration.effectRank + 10,
       kind: "cd",
     },
-    ...(concentration.targetCharacter === undefined
+    ...(targetCharacter === undefined
       ? {}
-      : { targetCharacter: concentration.targetCharacter }),
+      : { targetCharacter: targetCharacter }),
   };
 }
 
@@ -281,7 +265,12 @@ export function createPowerConcentrationAffliction(
     );
   }
   const concentration: PowerConcentrationAffliction = {
-    ...seed,
+    actorId: seed.actorId,
+    targetId: seed.targetId,
+    power: seed.power,
+    effectId: seed.effectId,
+    effectRank: seed.effectRank,
+    conditionInstanceIdPrefix: seed.conditionInstanceIdPrefix,
     encounterId: encounter.id,
     lastMaintainedTurnKey: initialTurnKey,
     nextMaintenanceTurnKey: getNextTurnKey(encounter, seed.actorId),
@@ -327,6 +316,7 @@ export function executePowerAfflictionConcentrationMaintenance(
   session: SessionState,
   concentration: PowerConcentrationAffliction,
   rollD20?: D20Roller,
+  targetCharacter?: CharacterSavingThrowModifierRequest["character"],
 ): PowerConcentrationAfflictionMaintenanceResult {
   validateConcentrationToken(concentration);
   if (encounter.id !== concentration.encounterId) {
@@ -363,7 +353,7 @@ export function executePowerAfflictionConcentrationMaintenance(
   const use = executePowerSavingThrowWithSession(
     encounter,
     session,
-    createMaintenanceRequest(concentration, save),
+    createMaintenanceRequest(concentration, save, targetCharacter),
     rollD20,
   );
   if (use.execution.resolution.outcome === "resisted") {

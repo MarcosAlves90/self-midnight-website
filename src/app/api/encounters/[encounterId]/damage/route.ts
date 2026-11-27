@@ -797,6 +797,8 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     "effectId",
     "targetId",
     "powerAttackPenalty",
+    "extraEffortBonusVersion",
+    "chargeDestination",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
@@ -821,10 +823,29 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     powerId,
     effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
+    ...parseExtraEffortBonusVersion(input.extraEffortBonusVersion),
+    ...(input.chargeDestination === undefined
+      ? {}
+      : {
+          chargeDestination: parseDamageAreaPosition(
+            input.chargeDestination,
+            "Destino da Investida inválido.",
+          ),
+        }),
     ...(input.powerAttackPenalty === undefined
       ? {}
       : { powerAttackPenalty: input.powerAttackPenalty }),
   };
+}
+
+function parseExtraEffortBonusVersion(value: unknown): {
+  extraEffortBonusVersion?: number;
+} {
+  if (value === undefined) return {};
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error("Versão do encontro inválida para Esforço Extra.");
+  }
+  return { extraEffortBonusVersion: value };
 }
 
 function isMultiattackInput(
@@ -989,6 +1010,9 @@ function getObjectTargetOptions(
           label: participant.label,
           objectAttackModes: ["smash"] as const,
           heldByParticipantId: holderId,
+          ...(participant.objectAttachment === undefined
+            ? {}
+            : { objectAttachment: participant.objectAttachment }),
           holderLabel: holder.label,
         },
       ];
@@ -1787,6 +1811,16 @@ export async function POST(
             fixedRoller(checkRolls),
           );
         } else {
+          if (
+            "extraEffortBonusVersion" in input &&
+            input.extraEffortBonusVersion !== undefined &&
+            current.version !== input.extraEffortBonusVersion
+          ) {
+            throw new EncounterDamageHttpError(
+              409,
+              "O encontro mudou. Revise o ataque antes de usar Esforço Extra.",
+            );
+          }
           result = executeCharacterDamageAttack(
             current.state,
             current.session,
@@ -1800,11 +1834,22 @@ export async function POST(
                 : { powerAttackPenalty: input.powerAttackPenalty }),
               actorCharacter,
               targetCharacter: targetCharacters[0],
+              ...("extraEffortBonusVersion" in input &&
+              input.extraEffortBonusVersion !== undefined
+                ? { extraEffortBonus: true as const }
+                : {}),
+              ...("chargeDestination" in input &&
+              input.chargeDestination !== undefined
+                ? {
+                    chargeDestination: input.chargeDestination,
+                  }
+                : {}),
             },
             stableDirectRoller(),
           );
         }
       } catch (cause) {
+        if (cause instanceof EncounterDamageHttpError) throw cause;
         throw new EncounterDamageHttpError(
           400,
           cause instanceof Error ? cause.message : "Ataque de Dano inválido",

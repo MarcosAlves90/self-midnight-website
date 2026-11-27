@@ -610,7 +610,6 @@ export function executeCharacterAfflictionAttack(
         }).state;
       }
     }
-    const target = request.targetCharacter;
     const token = createPowerConcentrationAffliction(
       encounterWithRecovery,
       {
@@ -621,14 +620,6 @@ export function executeCharacterAfflictionAttack(
         effectRank: tradeoff.effectRank,
         conditionInstanceIdPrefix,
         resistanceModifiers: [],
-        targetCharacter: {
-          attributes: target.attributes,
-          ...(target.defenses === undefined
-            ? {}
-            : { defenses: target.defenses }),
-          powers: target.powers,
-          advantages: target.advantages,
-        },
       },
       `${encounterWithRecovery.round}:${actorId}`,
     );

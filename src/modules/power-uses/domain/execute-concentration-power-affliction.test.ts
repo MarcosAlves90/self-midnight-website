@@ -160,7 +160,7 @@ describe("executePowerAfflictionConcentrationMaintenance", () => {
     ]);
   });
 
-  it("reuses the target snapshot and consumes one temporary save modifier", () => {
+  it("uses the transient target character and consumes one temporary save modifier", () => {
     const initial = executePowerAttackWithAffliction(
       createStartedEncounter(),
       createSessionState(),
@@ -185,6 +185,7 @@ describe("executePowerAfflictionConcentrationMaintenance", () => {
       session,
       initial.concentration as PowerConcentrationAffliction,
       () => 5,
+      targetCharacter,
     );
 
     expect(result.resistance.check.total).toBe(11);

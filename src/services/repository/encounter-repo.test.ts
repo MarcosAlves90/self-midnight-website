@@ -471,6 +471,55 @@ describe("LocalEncounterRepository", () => {
     ).toEqual({ structuralState: "intact" });
   });
 
+  it("keeps worn attachment and bearer across creation, reload and duplication", () => {
+    const holderId = getResolvedEncounterParticipantId({
+      userId: "holder-user",
+      characterId: "holder-character",
+    });
+    const object = {
+      kind: "object" as const,
+      participantId: "object-helmet",
+      label: "Capacete",
+      initiative: 0,
+      heldByParticipantId: holderId,
+      objectAttachment: "worn" as const,
+      objectProfile: {
+        material: "steel" as const,
+        baseToughness: 9,
+        thicknessRankAdjustment: 0,
+      },
+    };
+    const holder = {
+      userId: "holder-user",
+      characterId: "holder-character",
+      label: "Portador",
+      initiative: 10,
+    };
+    const doc = createEncounterDocument(
+      { title: "Armadura", participants: [holder, object] },
+      "encounter-worn",
+      "admin-1",
+    );
+    const reloaded = JSON.parse(JSON.stringify(doc)) as typeof doc;
+    for (const record of [
+      reloaded,
+      duplicateEncounterDocument(reloaded, "worn-copy", { title: "Copy" }),
+    ]) {
+      expect(record.state.participants[object.participantId]).toMatchObject({
+        objectAttachment: "worn",
+        heldByParticipantId: holderId,
+      });
+    }
+    const unbound = { ...object, heldByParticipantId: undefined };
+    expect(() =>
+      createEncounterDocument(
+        { title: "Armadura", participants: [holder, unbound] },
+        "encounter-unbound",
+        "admin-1",
+      ),
+    ).toThrow(/attachment requires a bearer/i);
+  });
+
   it("persists an object holder relation and rejects unknown or object holders", () => {
     const holderId = getResolvedEncounterParticipantId({
       userId: "holder-user",
@@ -554,93 +603,107 @@ describe("LocalEncounterRepository", () => {
     ).toThrow(/portador|personagem/i);
   });
 
-  it("lists object targets separately and executes Smash through the local repository", async () => {
-    const actorUserId = "object-attacker-user";
-    const actorCharacterId = "object-attacker-character";
-    const holderUserId = "object-holder-user";
-    const holderCharacterId = "object-holder-character";
-    await new LocalCharacterRepository(actorUserId).saveCharacter(
-      { ...character(actorUserId, actorCharacterId), powers: [damagePower()] },
-      actorCharacterId,
-    );
-    await new LocalCharacterRepository(holderUserId).saveCharacter(
-      {
-        ...character(holderUserId, holderCharacterId),
-        powers: [damagePower()],
-      },
-      holderCharacterId,
-    );
-
-    const admin = new LocalEncounterRepository("object-attack-admin", true);
-    const actorRepository = new LocalEncounterRepository(actorUserId, false);
-    const holderId = getResolvedEncounterParticipantId({
-      userId: holderUserId,
-      characterId: holderCharacterId,
-    });
-    let created = await admin.createEncounter({
-      title: "Smash local",
-      participants: [
-        { userId: actorUserId, characterId: actorCharacterId },
-        { userId: holderUserId, characterId: holderCharacterId },
+  it.each([undefined, "worn"] as const)(
+    "lists and executes local Smash for attachment %s",
+    async (attachment) => {
+      const actorUserId = "object-attacker-user";
+      const actorCharacterId = "object-attacker-character";
+      const holderUserId = "object-holder-user";
+      const holderCharacterId = "object-holder-character";
+      await new LocalCharacterRepository(actorUserId).saveCharacter(
         {
-          kind: "object",
+          ...character(actorUserId, actorCharacterId),
+          powers: [damagePower()],
+        },
+        actorCharacterId,
+      );
+      await new LocalCharacterRepository(holderUserId).saveCharacter(
+        {
+          ...character(holderUserId, holderCharacterId),
+          powers: [damagePower()],
+        },
+        holderCharacterId,
+      );
+
+      const admin = new LocalEncounterRepository("object-attack-admin", true);
+      const actorRepository = new LocalEncounterRepository(actorUserId, false);
+      const holderId = getResolvedEncounterParticipantId({
+        userId: holderUserId,
+        characterId: holderCharacterId,
+      });
+      let created = await admin.createEncounter({
+        title: "Smash local",
+        participants: [
+          { userId: actorUserId, characterId: actorCharacterId },
+          { userId: holderUserId, characterId: holderCharacterId },
+          {
+            kind: "object",
+            participantId: "object-shield",
+            label: "Escudo",
+            initiative: 0,
+            heldByParticipantId: holderId,
+            ...(attachment === undefined
+              ? {}
+              : { objectAttachment: attachment }),
+            objectProfile: {
+              material: "steel",
+              baseToughness: 9,
+              thicknessRankAdjustment: 0,
+            },
+          },
+        ],
+      });
+      const actorId = getResolvedEncounterParticipantId({
+        userId: actorUserId,
+        characterId: actorCharacterId,
+      });
+      for (
+        let attempts = 0;
+        created.state.activeParticipantId !== actorId && attempts < 4;
+        attempts += 1
+      ) {
+        created = await admin.applyEvent(created.id, { type: "advance-turn" });
+      }
+      expect(created.state.activeParticipantId).toBe(actorId);
+
+      const options = await actorRepository.listDamageAttackOptions(created.id);
+      expect(options.targets).toEqual(
+        expect.arrayContaining([
+          { participantId: holderId, label: holderCharacterId },
+        ]),
+      );
+      expect(options.objectTargets).toEqual([
+        {
           participantId: "object-shield",
           label: "Escudo",
-          initiative: 0,
+          objectAttackModes: ["smash"],
           heldByParticipantId: holderId,
-          objectProfile: {
-            material: "steel",
-            baseToughness: 9,
-            thicknessRankAdjustment: 0,
-          },
+          ...(attachment === undefined ? {} : { objectAttachment: attachment }),
+          holderLabel: holderCharacterId,
         },
-      ],
-    });
-    const actorId = getResolvedEncounterParticipantId({
-      userId: actorUserId,
-      characterId: actorCharacterId,
-    });
-    for (
-      let attempts = 0;
-      created.state.activeParticipantId !== actorId && attempts < 4;
-      attempts += 1
-    ) {
-      created = await admin.applyEvent(created.id, { type: "advance-turn" });
-    }
-    expect(created.state.activeParticipantId).toBe(actorId);
+      ]);
 
-    const options = await actorRepository.listDamageAttackOptions(created.id);
-    expect(options.targets).toEqual(
-      expect.arrayContaining([
-        { participantId: holderId, label: holderCharacterId },
-      ]),
-    );
-    expect(options.objectTargets).toEqual([
-      {
-        participantId: "object-shield",
-        label: "Escudo",
-        objectAttackModes: ["smash"],
-        heldByParticipantId: holderId,
-        holderLabel: holderCharacterId,
-      },
-    ]);
-
-    const execution = await actorRepository.executeDamageAttack(created.id, {
-      powerId: "object-blast",
-      effectId: "dano",
-      targetId: "object-shield",
-      mode: "object",
-      objectAttackMode: "smash",
-      intent: "damage",
-    });
-    expect(execution.summary).toMatchObject({
-      targetId: "object-shield",
-      object: { attackMode: "smash", holderParticipantId: holderId },
-    });
-    expect(
-      execution.encounter.state.actionsByParticipant[actorId].standard,
-    ).toBe(0);
-  });
+      const execution = await actorRepository.executeDamageAttack(created.id, {
+        powerId: "object-blast",
+        effectId: "dano",
+        targetId: "object-shield",
+        mode: "object",
+        objectAttackMode: "smash",
+        intent: "damage",
+      });
+      expect(execution.summary).toMatchObject({
+        targetId: "object-shield",
+        object: {
+          attackMode: "smash",
+          holderParticipantId: holderId,
+          attackPenalty: attachment === "worn" ? 0 : -5,
+        },
+      });
+      expect(
+        execution.encounter.state.actionsByParticipant[actorId].standard,
+      ).toBe(0);
+    },
+  );
 
   it("lists and damages the same vehicle asset after remote movement", async () => {
     const actorUserId = "vehicle-attacker-user";
@@ -2132,4 +2195,95 @@ it("selects a linked NPC through the local repository without another account", 
     resetLocalEncounterRepositoryForTests();
     vi.unstubAllGlobals();
   }
+});
+
+describe("Local Direct Damage Extra Effort Bonus", () => {
+  it("permits one owner request under a concurrent replay and applies fatigue on the next own turn", async () => {
+    const gm = new LocalEncounterRepository("effort-gm", true);
+    const actorUser = "effort-actor-owner";
+    const targetUser = "effort-target-owner";
+    const a = { userId: actorUser, characterId: "effort-a" };
+    const b = { userId: targetUser, characterId: "effort-b" };
+    const actor = new LocalEncounterRepository(actorUser, false);
+    const power = damagePower();
+    for (const entry of [a, b]) {
+      await new LocalCharacterRepository(entry.userId).saveCharacter(
+        { ...character(entry.userId, entry.characterId), powers: [power] },
+        entry.characterId,
+      );
+    }
+    let encounter = await gm.createEncounter({
+      title: "Effort",
+      participants: [a, b],
+    });
+    const actorId = getResolvedEncounterParticipantId(a);
+    const targetId = getResolvedEncounterParticipantId(b);
+    for (
+      let i = 0;
+      encounter.state.activeParticipantId !== actorId && i < 2;
+      i++
+    ) {
+      encounter = await gm.applyEvent(encounter.id, { type: "advance-turn" });
+    }
+    expect(encounter.state.activeParticipantId).toBe(actorId);
+    for (const [index, participantId] of [actorId, targetId].entries()) {
+      encounter = await gm.applyEvent(encounter.id, {
+        type: "set-position",
+        participantId,
+        position: { x: index * 5, y: 0 },
+      });
+    }
+    const input = {
+      targetId,
+      powerId: power.id,
+      effectId: "dano",
+      extraEffortBonusVersion: encounter.version,
+    };
+    await expect(
+      new LocalEncounterRepository(targetUser, false).executeDamageAttack(
+        encounter.id,
+        input,
+      ),
+    ).rejects.toThrow();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.1);
+    const raced = await Promise.allSettled([
+      actor.executeDamageAttack(encounter.id, input),
+      actor.executeDamageAttack(encounter.id, input),
+    ]);
+    expect(raced.map((entry) => entry.status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ]);
+    const success = raced.find((entry) => entry.status === "fulfilled")!;
+    expect(success.value.summary).toMatchObject({
+      outcome: "miss",
+      extraEffortBonus: 2,
+    });
+    expect(success.value.encounter.version).toBe(encounter.version + 1);
+    expect(
+      success.value.encounter.session?.participants[actorId].extraEffort
+        .pendingFatigue,
+    ).toBe(1);
+    expect(random).toHaveBeenCalledTimes(1);
+    const reopened = new LocalEncounterRepository(actorUser, false);
+    await expect(
+      reopened.executeDamageAttack(encounter.id, input),
+    ).rejects.toThrow(/mudou/);
+    random.mockRestore();
+    let next = await gm.applyEvent(encounter.id, { type: "advance-turn" });
+    expect(next.session?.participants[actorId].extraEffort.pendingFatigue).toBe(
+      1,
+    );
+    next = await gm.applyEvent(encounter.id, { type: "advance-turn" });
+    expect(next.state.activeParticipantId).toBe(actorId);
+    expect(next.session?.participants[actorId].extraEffort.pendingFatigue).toBe(
+      0,
+    );
+    expect(next.session?.participants[actorId].conditions).toContainEqual(
+      expect.objectContaining({
+        conditionId: "fatigado",
+        source: "extra-effort",
+      }),
+    );
+  });
 });

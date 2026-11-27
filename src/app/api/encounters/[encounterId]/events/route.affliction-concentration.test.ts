@@ -19,6 +19,7 @@ const mock = vi.hoisted(() => ({
   roll: vi.fn(() => 20),
   write: vi.fn(),
   archive: vi.fn(),
+  readSheet: vi.fn(),
 }));
 vi.mock("node:crypto", async (original) => ({
   ...(await original<typeof import("node:crypto")>()),
@@ -27,26 +28,37 @@ vi.mock("node:crypto", async (original) => ({
 vi.mock("@/lib/encounter-archive/storage", () => ({
   captureEncounterArchiveOutcome: mock.archive,
 }));
+function collection(path: string) {
+  return {
+    doc: (id: string) => ({
+      path: `${path}/${id}`,
+      collection: (nested: string) => collection(`${path}/${id}/${nested}`),
+    }),
+  };
+}
 vi.mock("@/lib/firebaseAdmin", () => ({
   verifyIdToken: async (token: string) => ({
     uid: token,
     admin: token === "gm",
   }),
   getAdminDb: () => ({
-    collection: () => ({ doc: () => "ref" }),
+    collection,
     runTransaction: (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
-        get: async () => ({
-          id: "encounter",
-          exists: true,
-          data: () => mock.doc,
-        }),
+        get: async (ref: { path: string }) =>
+          ref.path === "encounters/encounter"
+            ? { id: "encounter", exists: true, data: () => mock.doc }
+            : mock.readSheet(ref.path),
         update: mock.write,
       }),
   }),
 }));
 
 import { POST } from "./route";
+import {
+  mapStoredEncounter,
+  serializeEncounter,
+} from "../../encounter-document";
 
 function fixture() {
   let state = createEncounterState("encounter");
@@ -57,7 +69,13 @@ function fixture() {
   ] as const) {
     state = applyEncounterEvent(state, {
       type: "add-participant",
-      participant: { id, label: id, userId, initiative },
+      participant: {
+        id,
+        label: id,
+        userId,
+        initiative,
+        characterId: `${id}-sheet`,
+      },
     }).state;
     session = applySessionEvent(session, {
       type: "register-participant",
@@ -171,7 +189,21 @@ function send(userId: string, event: unknown) {
   );
 }
 
+const targetSheet = {
+  id: "target-sheet",
+  userId: "other",
+  attributes: [],
+  powers: [{ id: "unrelated-private-power", name: "Private power" }],
+  advantages: [{ id: "unrelated-private-advantage" }],
+};
+
 beforeEach(() => {
+  mock.readSheet.mockReset().mockImplementation((path: string) => {
+    if (path !== "users/other/characters/target-sheet") {
+      throw new Error("Unexpected character path");
+    }
+    return { id: targetSheet.id, exists: true, data: () => targetSheet };
+  });
   mock.roll.mockClear();
   mock.archive.mockClear();
   mock.write.mockReset().mockImplementation((_ref, patch) => {
@@ -202,6 +234,7 @@ describe("Direct Concentration Affliction persistence", () => {
     expect((await send("owner", maintain)).status).toBe(403);
     expect(mock.roll).not.toHaveBeenCalled();
     expect(mock.write).not.toHaveBeenCalled();
+    expect(mock.readSheet).not.toHaveBeenCalled();
     mock.doc = document;
     expect((await send("owner", { ...maintain, d20: 20 })).status).toBe(400);
     const response = await send("owner", maintain);
@@ -217,6 +250,16 @@ describe("Direct Concentration Affliction persistence", () => {
     expect(mock.roll).toHaveBeenCalledTimes(1);
     expect(mock.write).toHaveBeenCalledTimes(1);
     expect(mock.archive).toHaveBeenCalledTimes(1);
+    expect(mock.readSheet).toHaveBeenCalledTimes(1);
+    expect(mock.readSheet).toHaveBeenCalledWith(
+      "users/other/characters/target-sheet",
+    );
+    for (const output of [encounter, mock.doc, mock.archive.mock.calls]) {
+      const serialized = JSON.stringify(output);
+      expect(serialized).not.toContain("unrelated-private-power");
+      expect(serialized).not.toContain("unrelated-private-advantage");
+      expect(serialized).not.toContain("targetCharacter");
+    }
     expect((await send("owner", maintain)).status).toBe(200);
     expect(mock.roll).toHaveBeenCalledTimes(1);
     expect(mock.write).toHaveBeenCalledTimes(1);
@@ -225,6 +268,38 @@ describe("Direct Concentration Affliction persistence", () => {
     expect((await send("owner", end)).status).toBe(200);
     expect(mock.write).toHaveBeenCalledTimes(2);
     expect(mock.roll).toHaveBeenCalledTimes(1);
+  });
+
+  it("limits even legacy tokens to the public encounter fields", () => {
+    const { document } = fixture();
+    const legacy = {
+      ...document,
+      state: {
+        ...document.state,
+        concentrationAfflictions: document.state.concentrationAfflictions?.map(
+          (token) => ({ ...token, targetCharacter: targetSheet }),
+        ),
+      },
+    };
+    const mapped = mapStoredEncounter(document.id, legacy);
+    const response = serializeEncounter(mapped);
+    expect(response.state.concentrationAfflictions).toEqual(
+      document.state.concentrationAfflictions,
+    );
+    expect(JSON.stringify(response)).not.toContain("unrelated-private-power");
+    expect(JSON.stringify(response)).not.toContain("targetCharacter");
+  });
+
+  it("does not roll or mutate if the bound target sheet is unavailable", async () => {
+    const { document, maintain } = fixture();
+    mock.doc = document;
+    mock.readSheet.mockReturnValue({ exists: false });
+
+    expect((await send("owner", maintain)).status).toBe(409);
+    expect(mock.roll).not.toHaveBeenCalled();
+    expect(mock.write).not.toHaveBeenCalled();
+    expect(mock.archive).not.toHaveBeenCalled();
+    expect(mock.doc).toBe(document);
   });
 
   it("expires omitted maintenance, preserving prior conditions, and ends without rolling if the actor cannot act", async () => {
@@ -295,12 +370,18 @@ describe("Direct Concentration Affliction persistence", () => {
     vi.stubGlobal("window", { addEventListener: () => undefined });
     resetLocalEncounterRepositoryForTests();
     storage.set(key, JSON.stringify([document]));
+    storage.set(
+      "midnight-local-characters:other",
+      JSON.stringify([targetSheet]),
+    );
     try {
       const rng = vi.spyOn(Math, "random").mockReturnValue(0.95);
       const local = new LocalEncounterRepository("owner", false);
       const first = await local.applyEvent("encounter", maintain);
       expect(first.state.actionsByParticipant.hero.standard).toBe(0);
       const stored = storage.get(key)!;
+      expect(stored).not.toContain("unrelated-private-power");
+      expect(stored).not.toContain("targetCharacter");
       resetLocalEncounterRepositoryForTests();
       storage.set(key, stored);
       const resumed = new LocalEncounterRepository("owner", false);

@@ -1,3 +1,4 @@
+import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import {
   applyEncounterEvent,
@@ -83,7 +84,7 @@ export function expireMissedAfflictionConcentration(
   return result;
 }
 
-export function manageAfflictionConcentration(input: {
+export async function manageAfflictionConcentration(input: {
   state: EncounterState;
   session: SessionState;
   event: ConcentrationAfflictionCommand;
@@ -91,6 +92,7 @@ export function manageAfflictionConcentration(input: {
   adminId: string;
   isAdministrator: boolean;
   roller: D20Roller;
+  loadTargetCharacter: (participantId: string) => Promise<CharacterDocument>;
 }) {
   const { state, session, userId, adminId, event, isAdministrator, roller } =
     input;
@@ -147,12 +149,24 @@ export function manageAfflictionConcentration(input: {
     };
   }
 
+  if (
+    state.activeParticipantId !== actor.id ||
+    token.nextMaintenanceTurnKey !== turnKey
+  ) {
+    throw new ConcentrationAfflictionError(
+      409,
+      "A manutenção exige o turno devido do personagem.",
+    );
+  }
+
   try {
+    const targetCharacter = await input.loadTargetCharacter(token.targetId);
     const result = executePowerAfflictionConcentrationMaintenance(
       state,
       session,
       token,
       roller,
+      targetCharacter,
     );
     let nextState = result.concentration
       ? applyEncounterEvent(result.encounter, {
