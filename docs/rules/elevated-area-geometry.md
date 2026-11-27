@@ -21,7 +21,7 @@ Os ranks extras que o motor já aplica continuam determinando as
 dimensões. A origem usa o alcance curto no espaço, inclusive Z. O servidor
 e a prévia testam a mesma geometria inclusiva com pés inteiros. X/Y
 continuam vindo das posições salvas; o mestre confirma alturas e não
-pode informar raio ou volume arbitrário.
+pode informar raio ou volume arbitrário. O lançamento guarda um registro\ncom a seleção derivada para replay.
 
 Cobertura e ocultação são distintas (Handbook pp. 245–246). Na projeção
 2D, o motor mantém as barreiras da linha de efeito. Na elevada, como as

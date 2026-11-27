@@ -1,3 +1,4 @@
+import type { ElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
 import type { ElevatedCloudReview } from "../../encounter-session-state/application/elevated-cloud-review";
 import type {
   InterposeAlly,
@@ -438,6 +439,7 @@ export interface EncounterState {
   progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
   progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
   /** Optional for legacy encounters; stores the server-owned one-round Cloud linger. */
+  lastElevatedArea?: ElevatedAreaReceipt;
   cloudAreaSchedule?: CloudAreaScheduleState;
   /** Optional append-only audit of Cloud re-evaluations. */
   cloudAreaResolutions?: readonly CloudAreaResolutionRecord[];
@@ -716,4 +718,5 @@ export type EncounterEvent =
       actionType: EncounterGrantableActionType;
       source: "extra-effort";
     }
+  | { type: "record-elevated-area"; receipt: ElevatedAreaReceipt }
   | { type: "advance-turn"; cloudReview?: ElevatedCloudReview };

@@ -1,7 +1,5 @@
-import {
-  isWithinCylinderArea,
-  type EncounterPosition,
-} from "@/modules/encounter-state";
+import { isWithinCylinderArea } from "@/modules/encounter-state/domain/area-geometry";
+import type { EncounterPosition } from "@/modules/encounter-state/domain/types";
 
 export interface NullifyCylinderElevation {
   mode: "elevated-v1";
@@ -145,4 +143,32 @@ export function isWithinElevatedArea(
     return isWithinElevatedCylinder(origin, originZ, position, targetZ, radiusFeet);
   if (groundSurface && targetZ < originZ) return false;
   return isWithinElevatedNullifyRange(origin, originZ, position, targetZ, radiusFeet);
+}
+
+export interface ElevatedAreaReceipt {
+  actorId: string;
+  round: number;
+  shape: ElevatedAreaShape;
+  origin: EncounterPosition;
+  radiusFeet: number;
+  elevation: NullifyAreaElevation;
+  selectedTargetIds: readonly string[];
+}
+
+export function cloneElevatedAreaReceipt(receipt: ElevatedAreaReceipt): ElevatedAreaReceipt {
+  if (!receipt.actorId || !Number.isSafeInteger(receipt.round) || receipt.round < 1 ||
+      !isElevatableAreaShape(receipt.shape) || !Number.isSafeInteger(receipt.radiusFeet) || receipt.radiusFeet < 1 ||
+      !Number.isSafeInteger(receipt.origin?.x) || !Number.isSafeInteger(receipt.origin?.y) ||
+      !Array.isArray(receipt.selectedTargetIds)) throw new Error("Registro de Área elevada inválido.");
+  const elevation = parseNullifyAreaElevation(receipt.shape, receipt.elevation);
+  const targetIds = new Set(elevation.targets.map((row) => row.participantId));
+  if (new Set(receipt.selectedTargetIds).size !== receipt.selectedTargetIds.length ||
+      receipt.selectedTargetIds.some((id) => !targetIds.has(id)))
+    throw new Error("O registro de Área selecionou um alvo sem confirmação.");
+  return {
+    actorId: receipt.actorId, round: receipt.round, shape: receipt.shape,
+    origin: { x: receipt.origin.x, y: receipt.origin.y },
+    radiusFeet: receipt.radiusFeet, elevation,
+    selectedTargetIds: [...receipt.selectedTargetIds],
+  };
 }

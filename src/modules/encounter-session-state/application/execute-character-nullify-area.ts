@@ -1609,6 +1609,16 @@ export function executeCharacterNullifyArea(
     session,
   );
   let nextEncounter = engine.encounter;
+  if (geometry && elevation && isElevatableAreaShape(geometry.shape)) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "record-elevated-area",
+      receipt: {
+        actorId, round: encounter.round, shape: geometry.shape,
+        origin: geometry.origin, radiusFeet: areaRadiusFeet!, elevation,
+        selectedTargetIds: selectedTargetIds ?? [],
+      },
+    }).state;
+  }
   if (areaShape === "cloud" && geometry?.shape === "cloud") {
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "enqueue-cloud-area-schedules",

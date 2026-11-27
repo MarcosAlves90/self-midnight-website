@@ -1,3 +1,4 @@
+import { replayEncounterEventJournal } from "@/modules/encounter-state/domain/encounter-event-journal";
 import { advanceEncounterTurn } from "../domain/advance-encounter-turn";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -1265,6 +1266,15 @@ describe("character Nullify Area", () => {
       targets: targetInputs(), actorCharacter: character("actor", [power]), targetCharacters: targetCharacters(),
     }, () => 10);
     expect(result.summary.geometry).toMatchObject({ shape: "cloud", projection: "elevated-v1" });
+    const receipt = result.encounter.lastElevatedArea;
+    expect(receipt).toMatchObject({ shape: "cloud", radiusFeet: 15, selectedTargetIds: ["target-a"] });
+    if (!receipt) throw new Error("missing elevated area audit receipt");
+    const replayed = replayEncounterEventJournal({ version: 1, records: [{
+      eventId: "elevation", recordedAt: 1, revision: 1, source: "server",
+      event: { type: "record-elevated-area", receipt },
+    }] }, encounter);
+    expect(replayed.lastElevatedArea).toEqual(receipt);
+    expect(replayed.lastElevatedArea).not.toBe(receipt);
     expect(result.summary.targets[0]?.outcome).not.toBe("not-selected");
     expect(result.summary.targets[1]?.outcome).toBe("not-selected");
     expect(result.encounter.cloudAreaSchedule?.pending).toHaveLength(2);
