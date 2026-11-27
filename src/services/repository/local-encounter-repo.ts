@@ -1,3 +1,4 @@
+import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import {
@@ -890,8 +891,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -1547,8 +1549,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2050,8 +2053,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2139,8 +2143,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2265,8 +2270,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2339,8 +2345,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2616,8 +2623,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         }
         return [
           participantId,
-          projectDynamicPowers(
+          projectEncounterPowerOptions(
             current.state,
+            current.session,
             participantId,
             await this.loadEncounterCharacter(current, participantId),
           ),
@@ -2696,8 +2704,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         }
         return [
           participantId,
-          projectDynamicPowers(
+          projectEncounterPowerOptions(
             current.state,
+            current.session,
             participantId,
             await this.loadEncounterCharacter(current, participantId),
           ),
@@ -2776,8 +2785,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         }
         return [
           participantId,
-          projectDynamicPowers(
+          projectEncounterPowerOptions(
             current.state,
+            current.session,
             participantId,
             await this.loadEncounterCharacter(current, participantId),
           ),
@@ -2853,8 +2863,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );

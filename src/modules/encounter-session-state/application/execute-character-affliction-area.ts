@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { D20Roller } from "@/modules/check-resolution";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterSavingThrowModifier } from "@/modules/combat-resolution";
@@ -428,6 +429,7 @@ export function executeCharacterAfflictionArea(
     request.powerId,
     "Affliction Area power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Affliction Area effect is required",

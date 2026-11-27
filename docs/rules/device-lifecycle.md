@@ -27,12 +27,23 @@ característica já aprovada na ficha.
   no comando. Nenhuma mutação modifica a ficha original. A máquina de
   estados de Equipment é reutilizada, mas seus comandos comuns continuam
   restritos a Equipment.
-- O Dano direto suportado não lista nem rola poderes vinculados a um Device
-  indisponível. A recuperação restaura o mesmo ID. O pacote de personagem
-  mantém metadados e remapeia links junto com os poderes, mas não importa
-  autoridade da sessão, perda ou estado em outro encontro.
-- Não cobre empréstimo/transferência, uso temporário por terceiros, custos
-  excepcionais, Complicação de Device indestrutível, toda forma de Dano
-  nem todos os demais consumidores (por exemplo, Affliction e efeitos
-  passivos). Historicamente os Devices sem metadado são Removable comum,
-  não Easily Removable.
+- O Encontro não oferece nem executa um poder vinculado a um Device indisponível
+  nas rotas de Dano, Aflição, Cura, Enfraquecer e Nulificar, incluindo variantes
+  e ataques de equipe existentes. Contraposição verifica o poder de quem\n  tenta contrapor, sem remover os efeitos que já estavam no alvo. A mesma\n  checagem se aplica a um efeito
+  alternativo dinâmico atualmente alocado ao grupo vinculado e impede uma nova
+  alocação indisponível. A recusa ocorre antes de rolagem ou gasto de ação.
+- Proteção permanente deixa de contribuir enquanto o Device estiver indisponível.
+  Uma Proteção sustentada ou contínua ativa é interrompida, e precisa ser
+  ativada de novo após a recuperação. A Regeneração registrada pausa sem perder
+  o progresso. Aflição por Concentração do Device deixa de repetir testes; a
+  condição já aplicada ao alvo segue sua própria regra de recuperação.
+- A recuperação libera os mesmos IDs, sem reativar manutenção ou restaurar
+  automaticamente condições. O pacote de personagem mantém metadados e
+  remapeia vínculos junto com os poderes, mas não importa autoridade da sessão,
+  perda ou estado em outro encontro.
+- Empréstimo e uso temporário por terceiros continuam decisões do mestre
+  (pp. 209–210); não implicam duplicar a ficha ou transferir PP. Complicações
+  excepcionais, substituição de poderes/PP e efeitos sem consumidor dedicado
+  não são automatizados. Isso não amplia o recorte de Salto e Teleporte
+  simples, que só executam perfis independentes. Devices antigos sem metadado
+  continuam Removable comum, não Easily Removable.
