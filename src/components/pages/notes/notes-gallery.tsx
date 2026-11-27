@@ -170,16 +170,39 @@ function CharacterNotes({
 
   if (state.isLoading) return <NotesSkeleton />;
 
-  const mutation = state.mutationError;
-  const errorInDialog =
-    (noteDialogOpen && mutation?.operation === "createNote") ||
-    (folderDialogOpen &&
-      mutation?.operation ===
-        (folderToEdit ? "updateFolder" : "createFolder")) ||
-    (deleteFolderDialogOpen && mutation?.operation === "deleteFolder") ||
-    (editorOpen &&
-      (mutation?.operation === "updateNote" ||
-        mutation?.operation === "deleteNote"));
+  const noteCreationError = state.mutationErrors.find(
+    (error) =>
+      noteDialogOpen &&
+      error.operation === "createNote" &&
+      error.targetId === currentFolderId,
+  );
+  const folderEditorError = state.mutationErrors.find(
+    (error) =>
+      folderDialogOpen &&
+      error.operation === (folderToEdit ? "updateFolder" : "createFolder") &&
+      error.targetId === (folderToEdit?.id ?? currentFolderId),
+  );
+  const folderDeletionError = state.mutationErrors.find(
+    (error) =>
+      deleteFolderDialogOpen &&
+      error.operation === "deleteFolder" &&
+      error.targetId === folderToDelete?.id,
+  );
+  const noteEditorErrors = state.mutationErrors.filter(
+    (error) =>
+      editorOpen &&
+      (error.operation === "updateNote" || error.operation === "deleteNote") &&
+      error.targetId === selectedNote?.id,
+  );
+  const dialogErrors = new Set([
+    noteCreationError,
+    folderEditorError,
+    folderDeletionError,
+    ...noteEditorErrors,
+  ]);
+  const pageErrors = state.mutationErrors.filter(
+    (error) => !dialogErrors.has(error),
+  );
 
   return (
     <GalleryLayout
@@ -218,9 +241,7 @@ function CharacterNotes({
           open
           onOpenChange={setNoteDialogOpen}
           onCreate={handleCreateNote}
-          error={
-            mutation?.operation === "createNote" ? mutation.message : undefined
-          }
+          error={noteCreationError?.message}
           currentFolderId={currentFolderId}
         />
       )}
@@ -236,12 +257,7 @@ function CharacterNotes({
           onUpdate={handleUpdateFolder}
           parentId={currentFolderId}
           folderToEdit={folderToEdit}
-          error={
-            mutation?.operation ===
-            (folderToEdit ? "updateFolder" : "createFolder")
-              ? mutation.message
-              : undefined
-          }
+          error={folderEditorError?.message}
         />
       )}
 
@@ -250,11 +266,7 @@ function CharacterNotes({
           open
           folderName={folderToDelete.name}
           onOpenChange={setDeleteFolderDialogOpen}
-          error={
-            mutation?.operation === "deleteFolder"
-              ? mutation.message
-              : undefined
-          }
+          error={folderDeletionError?.message}
           onConfirm={async () => {
             if (!(await handleDeleteFolder(folderToDelete.id))) return false;
             if (currentFolderId === folderToDelete.id) {
@@ -270,28 +282,29 @@ function CharacterNotes({
           note={selectedNote}
           open
           onOpenChange={setEditorOpen}
-          error={
-            mutation?.operation === "updateNote" ||
-            mutation?.operation === "deleteNote"
-              ? mutation.message
-              : undefined
-          }
+          error={noteEditorErrors.at(-1)?.message}
           onSave={handleUpdateNote}
           onDelete={handleDeleteNote}
         />
       )}
 
-      {[state.loadError, !errorInDialog && mutation?.message]
-        .filter(Boolean)
-        .map((error) => (
-          <div
-            key={error || undefined}
-            role="alert"
-            className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
-          >
-            {error}
-          </div>
-        ))}
+      {state.loadError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          {state.loadError}
+        </div>
+      )}
+      {pageErrors.map((error) => (
+        <div
+          key={JSON.stringify([error.operation, error.targetId])}
+          role="alert"
+          className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          {error.message}
+        </div>
+      ))}
 
       {state.notes.length === 0 && state.folders.length === 0 ? (
         !state.loadError && (

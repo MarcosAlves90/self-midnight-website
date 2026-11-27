@@ -12,7 +12,11 @@ type NoteMutation =
   | "updateFolder"
   | "deleteFolder"
   | "moveNote";
-type MutationError = { operation: NoteMutation; message: string };
+type MutationError = {
+  operation: NoteMutation;
+  targetId: string | null;
+  message: string;
+};
 
 let noteServicePromise: Promise<NoteService> | null = null;
 
@@ -54,9 +58,7 @@ export function useNotesState() {
   const [folders, setFolders] = useState<NoteFolder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [mutationError, setMutationError] = useState<MutationError | null>(
-    null,
-  );
+  const [mutationErrors, setMutationErrors] = useState<MutationError[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
 
@@ -77,8 +79,8 @@ export function useNotesState() {
     setIsLoading,
     loadError,
     setLoadError,
-    mutationError,
-    setMutationError,
+    mutationErrors,
+    setMutationErrors,
     searchQuery,
     setSearchQuery,
     currentFolderId,
@@ -105,22 +107,28 @@ export function useNotesActions(
   characterId: string | null,
   state: ReturnType<typeof useNotesState>,
 ) {
-  const { setMutationError, setEditorOpen, setSelectedNote } = state;
+  const { setMutationErrors, setEditorOpen, setSelectedNote } = state;
 
   const mutate = async (
     operation: NoteMutation,
+    targetId: string | null,
     message: string,
     apply: (service: NoteService) => Promise<unknown>,
   ): Promise<boolean> => {
+    const retainOtherErrors = (current: MutationError[]) =>
+      current.filter(
+        (error) => error.operation !== operation || error.targetId !== targetId,
+      );
     try {
       await apply(await getNoteService());
-      setMutationError((current) =>
-        current?.operation === operation ? null : current,
-      );
+      setMutationErrors(retainOtherErrors);
       return true;
     } catch (error) {
       console.error(message, error);
-      setMutationError({ operation, message });
+      setMutationErrors((current) => [
+        ...retainOtherErrors(current),
+        { operation, targetId, message },
+      ]);
       return false;
     }
   };
@@ -158,49 +166,49 @@ export function useNotesActions(
     folderId: string | null,
   ) => {
     if (!userId || !characterId) return false;
-    return mutate("createNote", "Erro ao criar nota", (service) =>
+    return mutate("createNote", folderId, "Erro ao criar nota", (service) =>
       service.createNote(userId, characterId, { title, content, folderId }),
     );
   };
 
   const handleUpdateNote = async (noteId: string, updates: Partial<Note>) => {
     if (!userId) return false;
-    return mutate("updateNote", "Erro ao atualizar nota", (service) =>
+    return mutate("updateNote", noteId, "Erro ao atualizar nota", (service) =>
       service.updateNote(userId, noteId, updates),
     );
   };
 
   const handleDeleteNote = async (noteId: string) => {
     if (!userId) return false;
-    return mutate("deleteNote", "Erro ao deletar nota", (service) =>
+    return mutate("deleteNote", noteId, "Erro ao deletar nota", (service) =>
       service.deleteNote(userId, noteId),
     );
   };
 
   const handleCreateFolder = async (name: string, parentId: string | null) => {
     if (!userId || !characterId) return false;
-    return mutate("createFolder", "Erro ao criar pasta", (service) =>
+    return mutate("createFolder", parentId, "Erro ao criar pasta", (service) =>
       service.createFolder(userId, characterId, name, parentId),
     );
   };
 
   const handleUpdateFolder = async (folderId: string, name: string) => {
     if (!userId) return false;
-    return mutate("updateFolder", "Erro ao atualizar pasta", (service) =>
+    return mutate("updateFolder", folderId, "Erro ao atualizar pasta", (service) =>
       service.updateFolder(userId, folderId, name),
     );
   };
 
   const handleDeleteFolder = async (folderId: string) => {
     if (!userId) return false;
-    return mutate("deleteFolder", "Erro ao deletar pasta", (service) =>
+    return mutate("deleteFolder", folderId, "Erro ao deletar pasta", (service) =>
       service.deleteFolder(userId, folderId),
     );
   };
 
   const handleMoveNote = async (noteId: string, folderId: string | null) => {
     if (!userId) return false;
-    return mutate("moveNote", "Erro ao mover nota", (service) =>
+    return mutate("moveNote", noteId, "Erro ao mover nota", (service) =>
       service.moveNoteToFolder(userId, noteId, folderId),
     );
   };

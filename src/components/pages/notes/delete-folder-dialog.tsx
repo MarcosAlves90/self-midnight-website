@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   AlertDialog,
@@ -29,9 +29,21 @@ export function DeleteFolderDialog({
   folderName,
 }: DeleteFolderDialogProps) {
   const [isDeleting, setIsDeleting] = useState(false);
+  const pending = useRef(false);
+
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen || !pending.current) onOpenChange(nextOpen);
+      }}
+    >
+      <AlertDialogContent
+        aria-busy={isDeleting}
+        onEscapeKeyDown={(event) => {
+          if (pending.current) event.preventDefault();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="uppercase font-bold tracking-tighter">
             Excluir Pasta?
@@ -51,22 +63,24 @@ export function DeleteFolderDialog({
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogCancel disabled={isDeleting}>Cancelar</AlertDialogCancel>
           <AlertDialogAction
             disabled={isDeleting}
             onClick={async (event) => {
               event.preventDefault();
-              if (isDeleting) return;
+              if (pending.current) return;
+              pending.current = true;
               setIsDeleting(true);
               try {
                 if (await onConfirm()) onOpenChange(false);
               } finally {
+                pending.current = false;
                 setIsDeleting(false);
               }
             }}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            Excluir Pasta
+            {isDeleting ? "Excluindo..." : "Excluir Pasta"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
