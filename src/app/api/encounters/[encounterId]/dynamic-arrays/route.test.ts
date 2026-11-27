@@ -62,7 +62,11 @@ const entry = (powerId: string, rank: number) => ({
   rank,
 });
 
-function fixture(conditionId?: string, ownerOnly = false, character = sheet) {
+function fixture(
+  conditionId?: string,
+  ownerOnly = false,
+  character: { id: string; userId: string; powers: readonly unknown[] } = sheet,
+) {
   let state = {
     ...createEncounterState("combat"),
     started: true,
