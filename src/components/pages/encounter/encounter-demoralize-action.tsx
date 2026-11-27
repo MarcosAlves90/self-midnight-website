@@ -1,0 +1,168 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import type { DemoralizeInput } from "@/modules/encounter-session-state";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+
+const outcomeLabels = {
+  blocked: "Sem efeito: interação impossível ou imunidade",
+  failed: "A oposição venceu",
+  impaired: "Alvo Prejudicado (−2)",
+  disabled: "Alvo Desabilitado (−5)",
+};
+
+export function EncounterDemoralizeAction({
+  encounter,
+  isApplying,
+  onExecute,
+}: {
+  encounter: EncounterDocument;
+  isApplying?: boolean;
+  onExecute: (input: DemoralizeInput) => Promise<void>;
+}) {
+  const [targetId, setTargetId] = useState("");
+  const [method, setMethod] =
+    useState<DemoralizeInput["method"]>("intimidation");
+  const [interaction, setInteraction] = useState<
+    DemoralizeInput["interaction"] | ""
+  >("");
+  const [leverage, setLeverage] = useState<DemoralizeInput["leverage"]>(0);
+  const [error, setError] = useState("");
+  const actorId = encounter.state.activeParticipantId;
+  const actor = actorId && encounter.state.participants[actorId];
+  const targets = Object.values(encounter.state.participants).filter(
+    ({ id, kind, characterId }) =>
+      id !== actorId &&
+      kind !== "object" &&
+      characterId &&
+      encounter.session?.participants[id],
+  );
+  const ready =
+    encounter.status === "active" &&
+    actorId &&
+    actor &&
+    actor.kind !== "object" &&
+    actor.characterId &&
+    (encounter.state.actionsByParticipant[actorId]?.standard ?? 0) > 0 &&
+    targets.some(({ id }) => id === targetId) &&
+    interaction !== "";
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!ready || !actorId || !interaction || isApplying) return;
+    setError("");
+    try {
+      await onExecute({
+        expectedVersion: encounter.version,
+        actorId,
+        targetId,
+        interaction,
+        method,
+        leverage,
+      });
+      setInteraction("");
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível desmoralizar.",
+      );
+    }
+  };
+  const history = encounter.session?.demoralizeHistory ?? [];
+  const last = history[history.length - 1];
+  return (
+    <details className="rounded-lg border border-border bg-card p-4">
+      <summary className="cursor-pointer font-medium">
+        Desmoralizar (GM)
+      </summary>
+      <form className="mt-3 space-y-2" onSubmit={(event) => void submit(event)}>
+        <p className="text-sm text-muted-foreground">
+          Ação padrão de {actor ? actor.label : "quem estiver no turno"}. O GM
+          confirma a interação e o sistema rola a oposição. A tentativa usa a
+          ação mesmo sem efeito e não muda a atitude do alvo.
+        </p>
+        <Label htmlFor="demoralize-target">Alvo</Label>
+        <select
+          id="demoralize-target"
+          className="block rounded border bg-background p-2"
+          value={targetId}
+          onChange={(event) => setTargetId(event.target.value)}
+        >
+          <option value="">Selecione outro personagem</option>
+          {targets.map(({ id, label }) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <Label htmlFor="demoralize-method">Perícia</Label>
+        <select
+          id="demoralize-method"
+          className="block rounded border bg-background p-2"
+          value={method}
+          onChange={(event) =>
+            setMethod(event.target.value === "taunt" ? "taunt" : "intimidation")
+          }
+        >
+          <option value="intimidation">Intimidação</option>
+          <option value="taunt">Enganação (requer Provocar)</option>
+        </select>
+        <Label htmlFor="demoralize-interaction">Condições da interação</Label>
+        <select
+          id="demoralize-interaction"
+          className="block rounded border bg-background p-2"
+          value={interaction}
+          onChange={(event) =>
+            setInteraction(event.target.value as typeof interaction)
+          }
+        >
+          <option value="">O GM precisa confirmar</option>
+          <option value="understands">Alvo percebe e compreende</option>
+          <option value="cannot-understand">
+            Percebe, mas não ouve ou não compreende (−5)
+          </option>
+          <option value="unaware">Não percebe o autor</option>
+          <option value="immune">Imune a esta interação</option>
+        </select>
+        <Label htmlFor="demoralize-leverage">Circunstância adicional</Label>
+        <select
+          id="demoralize-leverage"
+          className="block rounded border bg-background p-2"
+          value={leverage}
+          onChange={(event) =>
+            setLeverage(Number(event.target.value) as typeof leverage)
+          }
+        >
+          <option value={-5}>Desvantagem maior (−5)</option>
+          <option value={-2}>Desvantagem menor (−2)</option>
+          <option value={0}>Nenhuma</option>
+          <option value={2}>Vantagem menor (+2)</option>
+          <option value={5}>Vantagem maior (+5)</option>
+        </select>
+        <Button type="submit" disabled={!ready || isApplying}>
+          Resolver desmoralização
+        </Button>
+      </form>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {last && (
+        <p role="status" className="mt-3 text-sm">
+          Rodada {last.round}:{" "}
+          {encounter.state.participants[last.actorId]?.label ?? last.actorId}
+          {" → "}
+          {encounter.state.participants[last.targetId]?.label ??
+            last.targetId}. {outcomeLabels[last.outcome]}
+          {last.checkTotal !== undefined
+            ? ` (${last.checkTotal} × ${last.resistanceTotal})`
+            : ""}
+          .
+        </p>
+      )}
+    </details>
+  );
+}

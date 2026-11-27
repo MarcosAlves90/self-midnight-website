@@ -619,6 +619,7 @@ function withParticipantsAndEquipmentLifecycle(
   gmSkillAdjudications: readonly GmSkillAdjudication[] | undefined,
   heroPointAdjudications: readonly HeroPointAdjudication[] | undefined,
   constructDamageHistory: SessionState["constructDamageHistory"],
+  demoralizeHistory: SessionState["demoralizeHistory"],
 ): SessionState {
   const clonedLifecycle = cloneEquipmentLifecycleMap(lifecycle);
   const clonedComplicationOccurrences = cloneComplicationOccurrences(
@@ -642,6 +643,11 @@ function withParticipantsAndEquipmentLifecycle(
     ...(clonedAdjudications === undefined
       ? {}
       : { gmSkillAdjudications: clonedAdjudications }),
+    ...(demoralizeHistory === undefined
+      ? {}
+      : {
+          demoralizeHistory: demoralizeHistory.map((entry) => ({ ...entry })),
+        }),
     ...(heroPointAdjudications === undefined ? {} : { heroPointAdjudications }),
     ...(constructDamageHistory === undefined
       ? {}
@@ -1258,8 +1264,12 @@ function applyExtraEffortFatigueConditions(
 
 function advanceConditionList(
   conditions: readonly ConditionInstance[],
+  source?: string,
 ): ConditionInstance[] {
   return conditions.flatMap((condition) => {
+    if (source !== undefined && condition.source !== source) {
+      return [cloneCondition(condition)];
+    }
     const duration = advanceDuration(condition.duration);
     if (!duration.keep) return [];
     return [
@@ -1463,6 +1473,7 @@ function withParticipant(
     state.gmSkillAdjudications,
     state.heroPointAdjudications,
     state.constructDamageHistory,
+    state.demoralizeHistory,
   );
 }
 
@@ -1566,7 +1577,10 @@ export function getSessionParticipantKind(
   return state.participants[participantId]?.kind ?? "character";
 }
 
-export function advanceConditionDurations(state: SessionState): SessionState {
+export function advanceConditionDurations(
+  state: SessionState,
+  source?: string,
+): SessionState {
   const participants: Record<string, ParticipantSessionState> = {};
 
   for (const [participantId, participant] of Object.entries(
@@ -1575,6 +1589,7 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     const nextParticipant = cloneParticipant(participant);
     nextParticipant.conditions = advanceConditionList(
       nextParticipant.conditions,
+      source,
     );
     participants[participantId] = nextParticipant;
   }
@@ -1587,6 +1602,7 @@ export function advanceConditionDurations(state: SessionState): SessionState {
     state.gmSkillAdjudications,
     state.heroPointAdjudications,
     state.constructDamageHistory,
+    state.demoralizeHistory,
   );
 }
 
@@ -1614,6 +1630,7 @@ export function advanceSessionDurations(state: SessionState): SessionState {
     state.gmSkillAdjudications,
     state.heroPointAdjudications,
     state.constructDamageHistory,
+    state.demoralizeHistory,
   );
 }
 
@@ -1680,6 +1697,7 @@ export function advanceSessionTurnDurations(
     state.gmSkillAdjudications,
     updateHeroicFeatDuration(state.heroPointAdjudications, endedParticipantId),
     state.constructDamageHistory,
+    state.demoralizeHistory,
   );
 }
 
@@ -1712,6 +1730,7 @@ export function endSessionScene(state: SessionState): SessionState {
     state.gmSkillAdjudications,
     updateHeroicFeatDuration(state.heroPointAdjudications, null),
     state.constructDamageHistory,
+    state.demoralizeHistory,
   );
 }
 
@@ -1741,6 +1760,7 @@ export function recoverSessionState(state: SessionState): SessionState {
     state.gmSkillAdjudications,
     state.heroPointAdjudications,
     state.constructDamageHistory,
+    state.demoralizeHistory,
   );
 }
 

@@ -24,6 +24,12 @@ import {
   type ComplicationProposalInbox,
 } from "@/modules/encounter-session-state/application/complication-proposals";
 import {
+  advanceDemoralizeAfterDelay,
+  executeDemoralize,
+  parseDemoralizeInput,
+  type DemoralizeInput,
+} from "@/modules/encounter-session-state";
+import {
   executeUnarmedDisarm,
   getUnarmedDisarmTarget,
 } from "@/modules/encounter-session-state/application/execute-unarmed-disarm";
@@ -3200,12 +3206,18 @@ export class LocalEncounterRepository implements EncounterRepository {
                   encounterEvent!,
                   current.session,
                 ).state);
+    const delayedSession =
+      event.type === "delay-turn"
+        ? advanceDemoralizeAfterDelay(current.state, nextState, current.session)
+        : undefined;
     const sessionUpdate =
       sourceSession !== undefined
         ? { session: sourceSession }
-        : advanced === undefined
-          ? {}
-          : { session: advanced.session };
+        : advanced !== undefined
+          ? { session: advanced.session }
+          : delayedSession === undefined
+            ? {}
+            : { session: delayedSession };
     const updated: EncounterDocument = {
       ...current,
       state: nextState,
@@ -3301,6 +3313,62 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("este encontro não possui estado de combate persistido");
     }
     return { targets: clone(await this.getComplicationTargets(current)) };
+  }
+
+  async executeDemoralize(
+    encounterId: string,
+    input: DemoralizeInput,
+  ): Promise<EncounterDocument> {
+    const parsed = parseDemoralizeInput(input);
+    const current = encountersById.get(encounterId);
+    if (!current) throw new Error("Encontro não encontrado.");
+    if (!this.isAdministrator || current.adminId !== this.userId) {
+      throw new Error(
+        "Somente o administrador do encontro pode adjudicar desmoralização.",
+      );
+    }
+    if (
+      !current.session ||
+      current.status !== "active" ||
+      current.version !== parsed.expectedVersion
+    ) {
+      throw new Error("O encontro mudou; recarregue antes de desmoralizar.");
+    }
+    if (current.state.activeParticipantId !== parsed.actorId)
+      throw new Error("O autor não está no turno.");
+    const [actor, target] = await Promise.all([
+      this.loadEncounterCharacter(current, parsed.actorId),
+      this.loadEncounterCharacter(current, parsed.targetId),
+    ]);
+    if (encountersById.get(encounterId)?.version !== parsed.expectedVersion) {
+      throw new Error("O encontro mudou; recarregue antes de desmoralizar.");
+    }
+    const result = executeDemoralize(
+      current.state,
+      current.session,
+      parsed,
+      actor,
+      target,
+      this.userId,
+      () => Math.floor(Math.random() * 20) + 1,
+    );
+    const updated: EncounterDocument = {
+      ...current,
+      state: result.encounter,
+      session: {
+        ...result.session,
+        demoralizeHistory: [
+          ...(current.session.demoralizeHistory ?? []),
+          result.occurrence,
+        ],
+      },
+      version: current.version + 1,
+      updatedAt: new Date(),
+    };
+    encountersById.set(encounterId, updated);
+    persist();
+    emit();
+    return clone(updated);
   }
 
   async executeComplication(

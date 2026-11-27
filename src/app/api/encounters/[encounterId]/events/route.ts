@@ -26,6 +26,7 @@ import {
 } from "@/modules/encounter-state";
 import {
   advanceEncounterTurn,
+  advanceDemoralizeAfterDelay,
   executeAlternateVehicleDeployment,
   executeEncounterConstructCommand,
   ConstructCommandError,
@@ -642,12 +643,22 @@ export async function POST(
                     encounterEvent!,
                     current.session,
                   ).state);
+      const delayedSession =
+        event.type === "delay-turn"
+          ? advanceDemoralizeAfterDelay(
+              current.state,
+              nextState,
+              current.session,
+            )
+          : undefined;
       const sessionUpdate =
         sourceSession !== undefined
           ? { session: sourceSession }
-          : advanced === undefined
-            ? {}
-            : { session: advanced.session };
+          : advanced !== undefined
+            ? { session: advanced.session }
+            : delayedSession === undefined
+              ? {}
+              : { session: delayedSession };
       const failedStandUpCheck =
         postureExecution?.check?.outcome === "failure"
           ? postureExecution.check
