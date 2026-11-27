@@ -190,7 +190,9 @@ export function EncounterVehicleMoveAction({
           disabled={isExecuting}
           className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
         >
-          <option value="attached">Anexado ao personagem</option>
+          {!participant.remoteCampaignVehicle && (
+            <option value="attached">Anexado ao personagem</option>
+          )}
           {canUseRemoteControl && (
             <option value="remote">Remoto · Remote Control</option>
           )}

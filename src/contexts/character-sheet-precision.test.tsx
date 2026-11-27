@@ -304,7 +304,7 @@ describe("CharacterSheetProvider precision overflow", () => {
       );
     });
 
-    expect(latestProbe).toBeDefined();
+    await waitFor(() => expect(latestProbe?.isReady).toBe(true));
     expect(latestProbe!.state).not.toBeNull();
 
     // -50 is valid per Handbook (negative ranks allowed down to -5, but implementation allows -50 with warning)
@@ -315,6 +315,14 @@ describe("CharacterSheetProvider precision overflow", () => {
 
     await act(async () => {
       latestProbe!.actions.updateAttributes(updatedAttributes);
+    });
+
+    // Both the edited value and its dirty marker must be committed.
+    await waitFor(() => {
+      expect(latestProbe!.dirtyFields).toContain("attributes");
+      expect(
+        latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value,
+      ).toBe(-50);
     });
 
     // Autosave MUST be called for valid negative values
@@ -785,7 +793,7 @@ describe("CharacterSheetProvider precision overflow", () => {
       );
     });
 
-    expect(latestProbe).toBeDefined();
+    await waitFor(() => expect(latestProbe?.isReady).toBe(true));
     expect(latestProbe!.state).not.toBeNull();
 
     // Initial budget should be OK (no budget.exceeded)
@@ -803,6 +811,14 @@ describe("CharacterSheetProvider precision overflow", () => {
 
     await act(async () => {
       latestProbe!.actions.updateAttributes(updatedAttributes);
+    });
+
+    // Both the edited value and its dirty marker must be committed.
+    await waitFor(() => {
+      expect(latestProbe!.dirtyFields).toContain("attributes");
+      expect(
+        latestProbe!.state!.attributes.find((a) => a.id === "FOR")?.value,
+      ).toBe(40);
     });
 
     // Autosave MUST be called (non-blocking violation)

@@ -1,3 +1,4 @@
+import { getDeviceCondition } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   findCharacterAsset,
   type CharacterAsset,
@@ -67,7 +68,14 @@ export function getCharacterAssetAvailability(
   const asset = findCharacterAsset(assets, request.assetId);
   const onHandAssetIds = getOnHandAssetIds(session, request.participantId);
   if (asset.kind === "device") {
-    return { status: "available", reason: "device", asset };
+    const condition = getDeviceCondition(
+      session,
+      request.participantId,
+      asset.id,
+    );
+    return condition === "intact"
+      ? { status: "available", reason: "device", asset }
+      : { status: "device-unavailable", condition, asset };
   }
 
   return onHandAssetIds.includes(asset.id)

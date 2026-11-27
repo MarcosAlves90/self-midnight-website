@@ -54,6 +54,14 @@ function assertAdministratorOrCustodian(
   }
 }
 
+function withoutRemoteControl(
+  record: CampaignVehicleRecord,
+): CampaignVehicleRecord {
+  const next = { ...record };
+  delete next.remoteControl;
+  return next;
+}
+
 function assertNoActiveLoan(record: CampaignVehicleRecord): void {
   if (record.custody.kind === "member") {
     throw new Error(
@@ -181,7 +189,7 @@ export function lendCampaignVehicle(
     throw new Error("Escolha outro membro para receber o veículo emprestado.");
   }
   return {
-    ...record,
+    ...withoutRemoteControl(record),
     custody: { kind: "member", ...custodian, since: now },
     version: record.version + 1,
     updatedAt: now,
@@ -283,7 +291,7 @@ export function acceptVehicleTransfer(
     },
   ];
   return {
-    ...record,
+    ...withoutRemoteControl(record),
     owner: {
       userId: offer.recipientUserId,
       characterId: offer.recipientCharacterId,
