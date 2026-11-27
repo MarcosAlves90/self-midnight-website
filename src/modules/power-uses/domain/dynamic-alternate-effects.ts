@@ -1,3 +1,4 @@
+import { projectStaticArrayPowers } from "./static-alternate-effects";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
 import type { SessionState } from "@/modules/session-state";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -298,12 +299,13 @@ export function projectDynamicPowers(
   actorId: string,
   character: CharacterDocument,
 ): CharacterDocument {
+  const projectedCharacter = projectStaticArrayPowers(state, actorId, character);
   if (!state.dynamicArrayHistory?.some((record) => record.actorId === actorId))
-    return character;
-  const arrays = dynamicArrays(character.powers);
+    return projectedCharacter;
+  const arrays = dynamicArrays(projectedCharacter.powers);
   return {
-    ...character,
-    powers: character.powers.flatMap((power) => {
+    ...projectedCharacter,
+    powers: projectedCharacter.powers.flatMap((power) => {
       const last = previous(state, actorId, power.id);
       if (!last) return [power];
       const array = arrays.find(({ base }) => base === power);

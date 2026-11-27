@@ -62,7 +62,7 @@ const entry = (powerId: string, rank: number) => ({
   rank,
 });
 
-function fixture(conditionId?: string, ownerOnly = false) {
+function fixture(conditionId?: string, ownerOnly = false, character = sheet) {
   let state = {
     ...createEncounterState("combat"),
     started: true,
@@ -122,7 +122,7 @@ function fixture(conditionId?: string, ownerOnly = false) {
     updatedAt: new Date(0),
   };
   const getStored = () => ({ id: "combat", exists: true, data: () => data });
-  const getSheet = () => ({ id: "sheet", exists: true, data: () => sheet });
+  const getSheet = () => ({ id: "sheet", exists: true, data: () => character });
   let archive: { file: string } | undefined;
   const archiveRef = { get: () => ({ data: () => archive }) };
   const collection = (name: string) => ({
@@ -349,6 +349,69 @@ describe("Dynamic Alternate Effects API", () => {
       arrays: [
         { entries: record.entries, spent: record.points, canChange: false },
       ],
+    });
+  });
+});
+
+describe("Static Alternate Effects API", () => {
+  it("persists one versioned free switch and rejects a stale write", async () => {
+    const base = { ...primary, descriptors: ["energy"], modifiers: [] };
+    const character = { ...sheet, powers: [
+      { ...base, alternatives: [{ ...base, id: "alt", name: "Pulso", rank: 4 }] },
+    ] };
+    const { update, getData } = fixture(undefined, false, character);
+    const before = await get();
+    expect(before.status).toBe(200);
+    expect(await before.json()).toMatchObject({
+      version: 1, arrays: [],
+      staticArrays: [{ activeMemberId: "base", canSelect: true }],
+    });
+    const input = { mode: "static", arrayId: "base", memberId: "alt", encounterVersion: 1 };
+    const [first, retry] = await Promise.all([post(input), post(input)]);
+    expect([first.status, retry.status].sort()).toEqual([200, 409]);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(getData().state).toMatchObject({
+      staticArraySelections: [{ actorId: "hero", arrayId: "base", memberId: "alt", round: 1 }],
+    });
+    const latest = await get();
+    expect(await latest.json()).toMatchObject({
+      version: 2, staticArrays: [{ activeMemberId: "alt", canSelect: false }],
+    });
+    const noop = await post({ ...input, encounterVersion: 2 });
+    expect(noop.status).toBe(200);
+    expect((await noop.json()).encounter.version).toBe(2);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Static array archive", () => {
+  it("replays the selected member across a later turn in an authenticated archive", async () => {
+    const secret = "a 32-byte minimum test key for static array archives";
+    vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", secret);
+    const base = { ...primary, descriptors: ["energy"], modifiers: [] };
+    const { getData } = fixture(undefined, true, { ...sheet, powers: [
+      { ...base, alternatives: [{ ...base, id: "alt", name: "Pulso", rank: 4 }] },
+    ] });
+    const switched = await post({ mode: "static", arrayId: "base", memberId: "alt", encounterVersion: 1 });
+    expect(switched.status, await switched.text()).toBe(200);
+    const advance = await postEvent(
+      new Request("http://localhost/api/encounters/combat/events", {
+        method: "POST",
+        headers: { Authorization: "Bearer test" },
+        body: JSON.stringify({ event: { type: "advance-turn" } }),
+      }),
+      context,
+    );
+    expect(advance.status, await advance.text()).toBe(200);
+    const archive = await exportCurrentEncounterArchive(
+      getAdminDb(), mapStoredEncounter("combat", getData()), "player", secret,
+    );
+    const replayed = openEncounterArchive(archive, "player", secret);
+    expect(replayed.archive.events.map((event) => event.action)).toEqual([
+      "select-static-array", "advance-turn",
+    ]);
+    expect(replayed.current.state).toMatchObject({
+      staticArraySelections: [{ actorId: "hero", memberId: "alt", round: 1 }],
     });
   });
 });

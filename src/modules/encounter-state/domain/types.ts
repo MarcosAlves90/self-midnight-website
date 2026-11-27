@@ -1,3 +1,4 @@
+import type { StaticArraySelection } from "../../power-uses/domain/static-alternate-effects";
 import type {
   InterposeAlly,
   InterposeWindow,
@@ -401,6 +402,7 @@ export interface EncounterState {
   interposeWindow?: InterposeWindow;
   interposeUsedRound?: Readonly<Record<string, number>>;
   dynamicArrayHistory?: readonly DynamicAllocationRecord[];
+  staticArraySelections?: readonly StaticArraySelection[];
   lastCharge?: EncounterChargeResolution;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastDisarm?: EncounterDisarmOutcome;

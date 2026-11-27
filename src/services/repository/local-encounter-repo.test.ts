@@ -1701,6 +1701,67 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
+  it("switches a verified static array, persists one active member, and executes its rank", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.85);
+    try {
+      const ownerId = "static-owner";
+      const foeId = "static-foe";
+      const actor = complicationCharacterData(ownerId);
+      actor.attributes = actor.attributes.map((stat) => ({
+        ...stat, value: ["AGI", "LUT"].includes(stat.id) ? 8 : stat.value,
+      }));
+      const effect = {
+        id: "dano", name: "Dano", baseCost: 1, description: "",
+        category: "ataque" as const, range: "perto" as const,
+        duration: "instantaneo" as const, action: "padrao" as const,
+      };
+      const power = { id: "base", name: "Pancada", rank: 6, effects: [effect], descriptors: ["energia"], modifiers: [] };
+      actor.powers = [{ ...power, alternatives: [{ ...power, id: "alt", name: "Corte", rank: 4 }] }];
+      const actorSheet = await new LocalCharacterRepository(ownerId).saveCharacter(actor);
+      const foeSheet = await new LocalCharacterRepository(foeId).saveCharacter(complicationCharacterData(foeId));
+      const admin = new LocalEncounterRepository("static-admin", true);
+      const created = await admin.createEncounter({ title: "Arranjo local", participants: [
+        { userId: ownerId, characterId: actorSheet }, { userId: foeId, characterId: foeSheet },
+      ] });
+      let current = await admin.applyEvent(created.id, { type: "start-encounter" });
+      const foe = current.state.initiativeOrder.find((id) => current.state.participants[id]?.userId === foeId)!;
+      current = await admin.applyEvent(created.id, { type: "set-position", participantId: current.state.activeParticipantId!, position: { x: 0, y: 0 } });
+      current = await admin.applyEvent(created.id, { type: "set-position", participantId: foe, position: { x: 3, y: 4 } });
+      const owner = new LocalEncounterRepository(ownerId, false);
+      const input = { mode: "static" as const, arrayId: "base", memberId: "alt", encounterVersion: current.version };
+      expect((await owner.listDamageAttackOptions(created.id)).attacks.map(({powerId}) => powerId)).toEqual(["base"]);
+      await expect(new LocalEncounterRepository(foeId, false).allocateDynamicArray(created.id, input)).rejects.toThrow();
+      await expect(owner.allocateDynamicArray(created.id, { ...input, encounterVersion: current.version - 1 })).rejects.toThrow(/mudou/);
+      const saved = await owner.allocateDynamicArray(created.id, input);
+      const same = await owner.allocateDynamicArray(created.id, { ...input, encounterVersion: saved.version });
+      expect(same.version).toBe(saved.version);
+      const storageKey = "midnight-local-encounters";
+      const persisted = JSON.parse(storage.get(storageKey)!);
+      storage.set(storageKey, JSON.stringify(persisted, null, 2));
+      resetLocalEncounterRepositoryForTests();
+      const reopened = new LocalEncounterRepository(ownerId, false);
+      expect((await reopened.listDynamicArrayOptions(created.id)).staticArrays[0]).toMatchObject({ activeMemberId: "alt", canSelect: false });
+      expect((await reopened.listDamageAttackOptions(created.id)).attacks).toEqual([
+        expect.objectContaining({ powerId: "alt", rank: 4 }),
+      ]);
+      await expect(reopened.executeDamageAttack(created.id, { targetId: foe, powerId: "base", effectId: "dano" })).rejects.toThrow();
+      const resolved = await reopened.executeDamageAttack(created.id, { targetId: foe, powerId: "alt", effectId: "dano" });
+      expect(resolved.summary).toMatchObject({ outcome: "hit", resistance: { difficultyClass: 19 } });
+      expect(resolved.encounter.state.staticArraySelections?.[0]?.memberId).toBe("alt");
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("commits one local Dynamic allocation, preserves it through reload and executes the allocated rank", async () => {
     const storage = new Map<string, string>();
     vi.stubGlobal("window", { addEventListener: () => undefined });

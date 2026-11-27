@@ -1,12 +1,9 @@
+import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 "use client";
 
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 
-import type {
-  DynamicAllocationInput,
-  DynamicArrayOption,
-} from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import type {
   ComplicationProposal,
   ComplicationProposalCommand,
@@ -663,7 +660,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async listDynamicArrayOptions(
     encounterId: string,
-  ): Promise<{ version: number; arrays: DynamicArrayOption[] }> {
+  ): Promise<EncounterArrayOptions> {
     return this.request(
       `/api/encounters/${encodeURIComponent(encounterId)}/dynamic-arrays`,
       { method: "GET" },
@@ -672,7 +669,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
 
   async allocateDynamicArray(
     encounterId: string,
-    input: DynamicAllocationInput,
+    input: EncounterArrayInput,
   ): Promise<EncounterDocument> {
     const body = await this.request<{ encounter: unknown }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/dynamic-arrays`,
