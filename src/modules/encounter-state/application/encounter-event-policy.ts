@@ -74,6 +74,12 @@ export type EncounterEventCommand =
   | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
   | {
+      type: "extra-effort-affliction-resistance";
+      participantId: string;
+      scheduleId: string;
+      expectedVersion: number;
+    }
+  | {
       type: "disarm-unarmed";
       participantId: string;
       objectId: string;
@@ -263,6 +269,27 @@ export function assertEncounterEventAuthorized({
     }
     if (participant.canSeizeInitiative !== true) {
       throw new Error("a ficha não possui Tomar a Iniciativa");
+    }
+    return;
+  }
+
+  if (event.type === "extra-effort-affliction-resistance") {
+    const participant = Object.prototype.hasOwnProperty.call(
+      state.participants,
+      event.participantId,
+    )
+      ? state.participants[event.participantId]
+      : undefined;
+    if (
+      !participant?.characterId ||
+      participant.kind === "object" ||
+      !participantUserIds.includes(actorId) ||
+      getEncounterParticipantUserId(participant) !== actorId
+    ) {
+      throw new Error("Somente o dono da ficha pode usar este Esforço Extra.");
+    }
+    if (!state.started || state.activeParticipantId !== event.participantId) {
+      throw new Error("O Esforço Extra só pode ser usado no próprio turno.");
     }
     return;
   }

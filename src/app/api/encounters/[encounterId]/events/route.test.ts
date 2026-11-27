@@ -1,3 +1,8 @@
+import {
+  resistanceCommand,
+  resistanceFixture,
+  resistanceCharacter,
+} from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
 import { createEntrancedVehicleFixture } from "@/test/fixtures/entranced-encounter";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,6 +60,11 @@ const adminFirestore = vi.hoisted(() => {
     runTransaction,
     setIdentity(value: { uid: string; admin: boolean }) {
       identity = value;
+    },
+    setSheet(value?: Record<string, unknown>) {
+      const key = "users/owner-1/characters/char-target";
+      if (value) characterDocuments.set(key, value);
+      else characterDocuments.delete(key);
     },
     setStoredDocument(value: Record<string, unknown>) {
       storedDocument = value;
@@ -1419,6 +1429,117 @@ describe("GM skill adjudication route", () => {
 
     expect(response.status).toBe(403);
     expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("affliction resistance by Extra Effort", () => {
+  const send = (event: object, token = true) =>
+    POST(
+      new Request("http://localhost/api/encounters/encounter-1/events", {
+        method: "POST",
+        headers: token ? { Authorization: "Bearer token" } : {},
+        body: JSON.stringify({ event }),
+      }),
+      { params: Promise.resolve({ encounterId: "encounter-1" }) },
+    );
+
+  it("uses one die across Firestore retries and rejects stale replay without writing again", async () => {
+    adminFirestore.setStoredDocument({ ...resistanceFixture() });
+    adminFirestore.setSheet({ ...resistanceCharacter(2) });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      type Callback = Parameters<typeof adminFirestore.runTransaction>[0];
+      adminFirestore.runTransaction.mockImplementationOnce(
+        async (callback: Callback) => {
+          await callback({
+            get: adminFirestore.transactionGet,
+            update: vi.fn(),
+          });
+          return callback({
+            get: adminFirestore.transactionGet,
+            update: adminFirestore.transactionUpdate,
+          });
+        },
+      );
+      const response = await send(resistanceCommand);
+      expect(response.status).toBe(200);
+      expect(random).toHaveBeenCalledTimes(1);
+      const patch = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+      expect(patch).toMatchObject({
+        version: 4,
+        state: { afflictionRecoverySchedule: { pending: [] } },
+        session: {
+          participants: {
+            target: {
+              extraEffort: { usedTurnKey: "1:target", pendingFatigue: 1 },
+            },
+          },
+        },
+      });
+      adminFirestore.setStoredDocument({ ...resistanceFixture(), ...patch });
+      expect((await send(resistanceCommand)).status).toBe(409);
+      expect(random).toHaveBeenCalledTimes(1);
+      expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it("shares the once-per-turn ledger with the existing Extra Action in either order", async () => {
+    const fixture = resistanceFixture(false, false);
+    const action = { type: "use-extra-effort-action", participantId: "target", round: fixture.state.round };
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      for (const [first, second] of [
+        [action, { ...resistanceCommand, expectedVersion: 4 }],
+        [resistanceCommand, action],
+      ] as const) {
+        adminFirestore.transactionUpdate.mockClear();
+        random.mockClear();
+        adminFirestore.setStoredDocument({ ...fixture });
+        adminFirestore.setSheet({ ...resistanceCharacter(2) });
+        expect((await send(first)).status).toBe(200);
+        const patch = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+        expect(patch).toMatchObject({
+          version: 4, session: { participants: { target: { extraEffort: {
+            usedTurnKey: "1:target", pendingFatigue: 1,
+          } } } },
+        });
+        adminFirestore.setStoredDocument({ ...fixture, ...patch });
+        expect((await send(second)).status).toBe(409);
+        expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+        expect(random).toHaveBeenCalledTimes(first.type === "use-extra-effort-action" ? 0 : 1);
+      }
+    } finally { random.mockRestore(); }
+  });
+
+  it("rejects forged roll/type, unauthorized caller and unavailable target before a roll/write", async () => {
+    adminFirestore.setStoredDocument({ ...resistanceFixture() });
+    adminFirestore.setSheet({ ...resistanceCharacter(2) });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      expect((await send(resistanceCommand, false)).status).toBe(401);
+      expect((await send({ ...resistanceCommand, difficulty: 1 })).status).toBe(
+        400,
+      );
+      expect(
+        (await send({ ...resistanceCommand, expectedVersion: 3.1 })).status,
+      ).toBe(400);
+      adminFirestore.setIdentity({ uid: "admin", admin: true });
+      expect((await send(resistanceCommand)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "owner-1", admin: false });
+      expect(
+        (await send({ ...resistanceCommand, scheduleId: "forged" })).status,
+      ).toBe(409);
+      adminFirestore.setSheet();
+      expect((await send(resistanceCommand)).status).toBe(409);
+      adminFirestore.setSheet({ ...resistanceCharacter(), userId: "unlinked" });
+      expect((await send(resistanceCommand)).status).toBe(409);
+      expect(random).not.toHaveBeenCalled();
+      expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    } finally {
+      random.mockRestore();
+    }
   });
 });
 

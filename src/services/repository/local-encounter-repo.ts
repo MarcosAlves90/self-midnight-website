@@ -1,3 +1,4 @@
+import { executeExtraEffortAfflictionResistance } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
 import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import type {
@@ -3056,6 +3057,44 @@ export class LocalEncounterRepository implements EncounterRepository {
       state: current.state,
       event,
     });
+
+    if (event.type === "extra-effort-affliction-resistance") {
+      if (
+        current.status !== "active" ||
+        current.version !== event.expectedVersion ||
+        current.session === undefined
+      ) {
+        throw new Error(
+          "O encontro mudou ou não tem estado de combate. Recarregue e tente novamente.",
+        );
+      }
+      const character = await this.loadEncounterCharacter(
+        current,
+        event.participantId,
+      );
+      if (encountersById.get(encounterId) !== current) {
+        throw new Error(
+          "O encontro mudou enquanto a ficha era carregada. Recarregue e tente novamente.",
+        );
+      }
+      const result = executeExtraEffortAfflictionResistance(
+        current.state,
+        current.session,
+        event,
+        character,
+      );
+      const updated = {
+        ...current,
+        state: result.encounter,
+        session: result.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     if (event.type === "teleport") {
       if (

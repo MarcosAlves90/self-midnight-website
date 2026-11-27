@@ -63,6 +63,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "manage-affliction-concentration",
   "disarm-unarmed",
   "drop-prone",
+  "extra-effort-affliction-resistance",
   "teleport",
   "leap",
   "adjudicate-object-damage",
@@ -794,6 +795,31 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         event.participantId,
         "participante de Tomar a Iniciativa",
       ),
+    };
+  }
+
+  if (eventType === "extra-effort-affliction-resistance") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "scheduleId", "expectedVersion"],
+      "evento de Resistência por Esforço Extra contém campos inválidos",
+    );
+    if (
+      typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) ||
+      event.expectedVersion < 1
+    ) {
+      throw new Error("versão de encontro inválida");
+    }
+    return {
+      type: "extra-effort-affliction-resistance",
+      participantId: requiredString(
+        event.participantId,
+        "participante para Resistência",
+      ),
+      scheduleId: requiredString(event.scheduleId, "Aflição para Resistência"),
+      expectedVersion: event.expectedVersion,
     };
   }
 
