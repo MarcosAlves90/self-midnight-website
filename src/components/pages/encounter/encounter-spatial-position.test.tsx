@@ -8,7 +8,7 @@ const source = readFileSync(
 
 describe("EncounterSpatialPosition", () => {
   it("exposes readable legacy and coordinate states", () => {
-    expect(source).toContain("Coordenadas espaciais");
+    expect(source).toContain("Área interativa do mapa");
     expect(source).toContain("pés · y");
     expect(source).toContain("posição não definida");
     expect(source).toContain("Salvar posição");
@@ -16,12 +16,11 @@ describe("EncounterSpatialPosition", () => {
   });
 
   it("renders square cells and square tokens with hover details", () => {
-    expect(source).toContain(
-      "absolute bottom-16 left-3 max-w-[calc(100%-1.5rem)] text-slate-400",
-    );
+    expect(source).toContain('aria-label="Controles do mapa"');
+    expect(source).not.toContain("células\n            visíveis");
     expect(source).not.toContain("Crosshair");
     expect(source).not.toContain("border-primary/25 bg-slate-950/85 px-3 py-2");
-    expect(source).toContain('data-map-cell="true"');
+    expect(source).toContain('data-map-grid="true"');
     expect(source).toContain("aspect-square");
     expect(source).toContain("getTokenFootprint");
     expect(source).toContain("sizeRank");
@@ -49,8 +48,8 @@ describe("EncounterSpatialPosition", () => {
   });
 
   it("lets the administrator drag a free token with smooth cell snapping", () => {
-    expect(source).toContain('role="grid"');
-    expect(source).toContain('role="gridcell"');
+    expect(source).not.toContain('role="gridcell"');
+    expect(source).toContain("onKeyDown={handleMapKeyDown}");
     expect(source).toContain("handleTokenPointerDown");
     expect(source).toContain(
       "canDrag && !isApplying && passengerCarrierLabel === undefined",
@@ -69,7 +68,7 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("dataTransfer");
     expect(source).not.toContain("draggable={canDrag");
     expect(source).not.toContain("onDrop=");
-    expect(source).toContain("Arraste tokens livres diretamente");
+    expect(source).toContain("Arraste um personagem para outra casa.");
     expect(source).not.toContain("moveSelectedParticipant");
   });
 
@@ -84,13 +83,15 @@ describe("EncounterSpatialPosition", () => {
 
   it("windows the infinite canvas and keeps navigation local to the camera", () => {
     expect(source).toContain("getVisibleSquareMap");
-    expect(source).toContain("visibleMap.cells.map");
+    expect(source).not.toContain("visibleMap.cells.map");
     expect(source).toContain("onPointerMove={handlePointerMove}");
-    expect(source).toContain("onWheel={handleWheel}");
+    expect(source).toContain(
+      'addEventListener("wheel", handleWheel, { passive: false })',
+    );
     expect(source).toContain("ResizeObserver");
     expect(source).toContain("MIN_ZOOM");
     expect(source).toContain("MAX_ZOOM");
-    expect(source).toContain("event.ctrlKey || event.metaKey");
+    expect(source).toContain("!event.ctrlKey && !event.metaKey");
     expect(source).not.toContain("MAP_ROWS");
   });
 
