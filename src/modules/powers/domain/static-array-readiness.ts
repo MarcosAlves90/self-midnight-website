@@ -154,6 +154,18 @@ export function reviewStaticDamageArray(power: Power): StaticArrayReview {
       reason: "Arranjo dinâmico exige validação e reserva próprias.",
     };
   }
+  if (
+    power.alternatives.some(
+      (member) =>
+        member.alternatives !== undefined &&
+        !Array.isArray(member.alternatives),
+    )
+  ) {
+    return {
+      status: "not-evaluable",
+      reason: "Estrutura de arranjo não reconhecida.",
+    };
+  }
   if (power.alternatives.some((member) => member.alternatives?.length)) {
     return {
       status: "not-evaluable",
