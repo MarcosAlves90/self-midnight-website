@@ -1,0 +1,167 @@
+import { NextResponse } from "next/server";
+import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
+import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { getActiveEncounterParticipantIdForUser } from "@/modules/encounter-state";
+import {
+  allocateDynamicArray,
+  listDynamicArrays,
+  parseDynamicAllocation,
+} from "@/modules/power-uses/domain/dynamic-alternate-effects";
+import {
+  mapStoredEncounter,
+  serializeEncounter,
+} from "../../encounter-document";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+
+export const runtime = "nodejs";
+type Context = { params: Promise<{ encounterId: string }> };
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+function actorFor(doc: EncounterDocument, uid: string) {
+  const id = getActiveEncounterParticipantIdForUser(doc.state, uid);
+  if (doc.status !== "active" || !doc.state.started || !doc.session || !id) {
+    throw new HttpError(
+      403,
+      "Apenas o participante ativo pode acessar seus grupos dinâmicos.",
+    );
+  }
+  const characterId = doc.state.participants[id]?.characterId;
+  if (!characterId) throw new HttpError(409, "Ficha vinculada indisponível.");
+  return { id, characterId, session: doc.session };
+}
+function reply(cause: unknown) {
+  if (cause instanceof HttpError)
+    return NextResponse.json(
+      { message: cause.message },
+      { status: cause.status },
+    );
+  console.error("[DynamicArrays]", cause);
+  return NextResponse.json(
+    { message: "Operação do grupo dinâmico indisponível." },
+    { status: 500 },
+  );
+}
+async function authorize(request: Request) {
+  const token = /^Bearer (.+)$/i.exec(
+    request.headers.get("Authorization") ?? "",
+  )?.[1];
+  if (!token) throw new HttpError(401, "Sessão inválida.");
+  try {
+    return (await verifyIdToken(token)).uid;
+  } catch {
+    throw new HttpError(401, "Sessão inválida.");
+  }
+}
+
+export async function GET(request: Request, context: Context) {
+  try {
+    const uid = await authorize(request);
+    const { encounterId } = await context.params;
+    const db = getAdminDb();
+    const stored = await db.collection("encounters").doc(encounterId).get();
+    if (!stored.exists) throw new HttpError(404, "Encontro não encontrado.");
+    const doc = mapStoredEncounter(stored.id, stored.data() ?? {});
+    const actor = actorFor(doc, uid);
+    const snapshot = await db
+      .collection("users")
+      .doc(uid)
+      .collection("characters")
+      .doc(actor.characterId)
+      .get();
+    if (!snapshot.exists) throw new HttpError(404, "Ficha não encontrada.");
+    const character = mapFirestoreToCharacter(
+      snapshot.id,
+      snapshot.data() ?? {},
+    );
+    if (character.id !== actor.characterId || character.userId !== uid)
+      throw new HttpError(409, "Ficha vinculada inválida.");
+    return NextResponse.json({
+      version: doc.version,
+      arrays: listDynamicArrays(
+        doc.state,
+        actor.session,
+        actor.id,
+        character.powers,
+      ),
+    });
+  } catch (cause) {
+    return reply(cause);
+  }
+}
+
+export async function POST(request: Request, context: Context) {
+  try {
+    const uid = await authorize(request);
+    let input;
+    try {
+      input = parseDynamicAllocation(await request.json());
+    } catch {
+      throw new HttpError(400, "Alocação dinâmica inválida.");
+    }
+    const { encounterId } = await context.params;
+    const db = getAdminDb();
+    const ref = db.collection("encounters").doc(encounterId);
+    const updated = await db.runTransaction(async (tx) => {
+      const stored = await tx.get(ref);
+      if (!stored.exists) throw new HttpError(404, "Encontro não encontrado.");
+      const doc = mapStoredEncounter(stored.id, stored.data() ?? {});
+      const actor = actorFor(doc, uid);
+      if (doc.version !== input.encounterVersion)
+        throw new HttpError(
+          409,
+          "O encontro mudou. Recarregue antes de alocar novamente.",
+        );
+      const snapshot = await tx.get(
+        db
+          .collection("users")
+          .doc(uid)
+          .collection("characters")
+          .doc(actor.characterId),
+      );
+      if (!snapshot.exists) throw new HttpError(404, "Ficha não encontrada.");
+      const character = mapFirestoreToCharacter(
+        snapshot.id,
+        snapshot.data() ?? {},
+      );
+      if (character.id !== actor.characterId || character.userId !== uid)
+        throw new HttpError(409, "Ficha vinculada inválida.");
+      let state;
+      try {
+        state = allocateDynamicArray(
+          doc.state,
+          actor.session,
+          actor.id,
+          character.powers,
+          input,
+        );
+      } catch (cause) {
+        throw new HttpError(
+          400,
+          cause instanceof Error ? cause.message : "Alocação inválida.",
+        );
+      }
+      const patch = { state, version: doc.version + 1, updatedAt: new Date() };
+      const next = { ...doc, ...patch };
+      await captureEncounterArchiveOutcome(
+        db,
+        tx,
+        doc,
+        next,
+        uid,
+        "allocate-dynamic-array",
+      );
+      tx.update(ref, patch);
+      return serializeEncounter(next);
+    });
+    return NextResponse.json({ encounter: updated });
+  } catch (cause) {
+    return reply(cause);
+  }
+}

@@ -1,3 +1,4 @@
+import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -1150,9 +1151,10 @@ export async function GET(
         "Ficha do participante não encontrada",
       );
     }
-    const character = mapFirestoreToCharacter(
-      characterSnapshot.id,
-      characterSnapshot.data()!,
+    const character = projectDynamicPowers(
+      current.state,
+      actorId,
+      mapFirestoreToCharacter(characterSnapshot.id, characterSnapshot.data()!),
     );
     if (character.id !== characterId || character.userId !== user.uid) {
       throw new EncounterDamageHttpError(
@@ -1350,9 +1352,13 @@ export async function POST(
           );
         }
 
-        const actorCharacter = mapFirestoreToCharacter(
-          actorCharacterSnapshot.id,
-          actorCharacterSnapshot.data()!,
+        const actorCharacter = projectDynamicPowers(
+          current.state,
+          actorId,
+          mapFirestoreToCharacter(
+            actorCharacterSnapshot.id,
+            actorCharacterSnapshot.data()!,
+          ),
         );
         const holderCharacter =
           holderCharacterReference === undefined ||
@@ -1450,9 +1456,13 @@ export async function POST(
             "A ficha vinculada ao ataque não foi encontrada",
           );
         }
-        const actorCharacter = mapFirestoreToCharacter(
-          actorCharacterSnapshot.id,
-          actorCharacterSnapshot.data()!,
+        const actorCharacter = projectDynamicPowers(
+          current.state,
+          actorId,
+          mapFirestoreToCharacter(
+            actorCharacterSnapshot.id,
+            actorCharacterSnapshot.data()!,
+          ),
         );
         if (
           actorCharacter.id !== actor.characterId ||
@@ -1581,9 +1591,13 @@ export async function POST(
         );
       }
 
-      const actorCharacter = mapFirestoreToCharacter(
-        actorCharacterSnapshot.id,
-        actorCharacterSnapshot.data()!,
+      const actorCharacter = projectDynamicPowers(
+        current.state,
+        actorId,
+        mapFirestoreToCharacter(
+          actorCharacterSnapshot.id,
+          actorCharacterSnapshot.data()!,
+        ),
       );
       const targetCharacters = targetCharacterSnapshots.map((snapshot) =>
         mapFirestoreToCharacter(snapshot.id, snapshot.data()!),

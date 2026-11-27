@@ -1,4 +1,8 @@
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
+import type {
+  DynamicAllocationInput,
+  DynamicArrayOption,
+} from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import type { ComplicationProposalCommand } from "@/modules/encounter-session-state/application/complication-proposals";
 import { isLocalMode } from "@/lib/runtime-mode";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
@@ -178,6 +182,22 @@ export class LazyEncounterRepository implements EncounterRepository {
     input: ExecuteEncounterHeroPointGrantInput,
   ): Promise<EncounterHeroPointGrantExecution> {
     return (await this.getRepository()).executeHeroPointGrant(
+      encounterId,
+      input,
+    );
+  }
+
+  async listDynamicArrayOptions(
+    encounterId: string,
+  ): Promise<{ version: number; arrays: DynamicArrayOption[] }> {
+    return (await this.getRepository()).listDynamicArrayOptions(encounterId);
+  }
+
+  async allocateDynamicArray(
+    encounterId: string,
+    input: DynamicAllocationInput,
+  ): Promise<EncounterDocument> {
+    return (await this.getRepository()).allocateDynamicArray(
       encounterId,
       input,
     );
