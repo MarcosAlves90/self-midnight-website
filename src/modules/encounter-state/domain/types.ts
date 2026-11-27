@@ -415,11 +415,13 @@ export interface EncounterState {
     action: string;
     trigger: string;
     actionKind: import("./ready-maneuver").ReadyActionKind;
+    destination?: EncounterPosition;
   };
   lastGrab?: {
     actorId: string;
     participantId?: string;
     round: number;
+    fastDamage?: "grab-damage-immune" | "grab-damage-resisted" | "grab-damage-applied";
     outcome: "missed" | "holding" | "resisted" | "escaped" | "stayed" | "maintained" | "released" | "dragged" | "drag-resisted" | "grab-damage-immune" | "grab-damage-resisted" | "grab-damage-applied";
   };
   lastFeint?: {

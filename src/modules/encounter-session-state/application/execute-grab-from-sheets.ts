@@ -1,18 +1,20 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
+import { resolvePowerAttackTarget } from "@/modules/power-uses/domain/resolve-power-attack-target";
+import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { CharacterDocument } from "@/lib/types/character";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import type { D20Roller } from "@/modules/check-resolution";
-import {
-  createCharacterDefenseTarget,
-  resolveAttack,
-} from "@/modules/combat-resolution";
+import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import {
   getEncounterParticipantUserId,
   isLineOfEffectBlocked,
   isValidEncounterPosition,
   type EncounterState,
 } from "@/modules/encounter-state";
-import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
+import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
+import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
   collectSessionAttackModifiers,
@@ -23,7 +25,10 @@ import {
 import { getWeakenedAbilityRankLoss } from "@/modules/session-state/domain/weakened-ability-rank-loss";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
-import { executeHeldStrengthDamage } from "./execute-held-strength-damage";
+import {
+  applyGrabStrengthDamage,
+  executeHeldStrengthDamage,
+} from "./execute-held-strength-damage";
 import { executeResolvedGrabAction } from "./execute-resolved-grab-action";
 import { getGrabCommandTargetId, type GrabInput } from "./parse-grab-input";
 import { unarmedSkill } from "./execute-unarmed-disarm";
@@ -120,7 +125,7 @@ export function executeGrabFromSheets(
     const modifiers = getCharacterSkillCheckModifiers({
       attributes: actorSheet.attributes,
       participantId: actorId,
-      session,
+      session: withGrabCheckConditions(encounter, session, actorId, "pericia"),
       skill,
     });
     return executeResolvedGrabAction(
@@ -143,8 +148,17 @@ export function executeGrabFromSheets(
     );
   }
 
-  if (kind !== "grab" || !targetSheet)
+  if ((kind !== "grab" && kind !== "fast-grab") || !targetSheet)
     throw new Error("Selecione um alvo válido.");
+  const fast = kind === "fast-grab";
+  if (
+    fast &&
+    (!hasPositiveAdvantage(actorSheet.advantages, "agarrar_rapido") ||
+      findEncounterGrabHold(encounter, actorId))
+  )
+    throw new Error(
+      "Agarrar Rápido exige a vantagem e mãos livres para o ataque.",
+    );
   const target = assertSheet(command.targetId, targetSheet);
   const range = checkDirectDamageRange(actor.position, target.position, {
     range: "close",
@@ -185,15 +199,23 @@ export function executeGrabFromSheets(
   )
     throw new Error("O atacante não pode realizar Agarrar desarmado.");
 
-  const defense = getEncounterGrabDefense(encounter, target.id);
-  return executeResolvedGrabAction(
+  const aim = resolveMaintainedAimBonus(
     encounter,
+    actorId,
+    target.id,
+    "close",
+    actorSheet.advantages,
+  );
+  const strength = rank(actorSheet, actorId, "FOR");
+  let damage: ReturnType<typeof applyGrabStrengthDamage> | undefined;
+  const result = executeResolvedGrabAction(
+    consumeEncounterFeint(encounter, actorId),
     session,
     {
-      kind,
+      kind: "grab",
       actorId,
       targetId: target.id,
-      rank: rank(actorSheet, actorId, "FOR"),
+      rank: strength,
       strength: rank(targetSheet, target.id, "FOR"),
       dodge:
         rank(targetSheet, target.id, "AGI") +
@@ -206,41 +228,81 @@ export function executeGrabFromSheets(
         actorSheet.advantages,
         "imobilizacao_aprimorada",
       ),
-      attackHit: () =>
-        resolveAttack(
+      attackHit: () => {
+        const attack = resolvePowerAttackTarget(
           {
             attackerId: actorId,
             targetId: target.id,
-            effectId: "grab-unarmed",
+            effectId: fast ? "fast-grab-unarmed" : "grab-unarmed",
             checkTrait: "fighting",
             targetDefense: createCharacterDefenseTarget({
               character: targetSheet,
               defense: "aparar",
               session,
               participantId: target.id,
-              encounterDefenseless: defense === "defenseless",
-              encounterVulnerable:
-                defense === "vulnerable" || target.aimManeuver !== undefined,
+              ...getEncounterManeuverDefenseFlags(
+                encounter,
+                actorId,
+                target.id,
+              ),
             }),
             modifiers: [
+              ...(aim ? [aim] : []),
               { label: "Luta", value: rank(actorSheet, actorId, "LUT") },
               {
                 label: "Combate corpo a corpo desarmado",
                 value: unarmedSkill(actorSheet, session, actorId),
               },
-              ...collectSessionAttackModifiers(session, {
-                attackerId: actorId,
-                targetId: target.id,
-                range: "close",
-                checkTrait: "fighting",
-              }),
+              ...collectSessionAttackModifiers(
+                withGrabCheckConditions(
+                  encounter,
+                  session,
+                  actorId,
+                  "ataque",
+                  "fighting",
+                ),
+                {
+                  attackerId: actorId,
+                  targetId: target.id,
+                  range: "close",
+                  checkTrait: "fighting",
+                },
+              ),
             ],
           },
           roll,
-        ).outcome === "hit",
+        );
+        const hit = attack.resolution.outcome === "hit";
+        if (hit && fast)
+          damage = applyGrabStrengthDamage(
+            encounter,
+            session,
+            {
+              actorId,
+              targetId: target.id,
+              targetCharacter: targetSheet,
+              strength,
+              criticalHit: attack.criticalHit,
+            },
+            roll,
+          );
+        return hit;
+      },
     },
     roll,
   );
+  const strengthDamage = damage as
+    | ReturnType<typeof applyGrabStrengthDamage>
+    | undefined;
+  return {
+    ...result,
+    ...(strengthDamage === undefined
+      ? {}
+      : {
+          session: strengthDamage.session,
+          fastDamage: strengthDamage.outcome,
+        }),
+  };
 }
 
 export function resolveGrabCommandState(
@@ -250,6 +312,7 @@ export function resolveGrabCommandState(
   const [encounter, session, command] = args;
   const participantId =
     command.kind === "grab" ||
+    command.kind === "fast-grab" ||
     command.kind === "drag" ||
     command.kind === "damage"
       ? getGrabCommandTargetId(encounter, command)
@@ -264,6 +327,9 @@ export function resolveGrabCommandState(
         ...(participantId === undefined ? {} : { participantId }),
         round: encounter.round,
         outcome: resolved.outcome,
+        ...("fastDamage" in resolved && resolved.fastDamage !== undefined
+          ? { fastDamage: resolved.fastDamage }
+          : {}),
       },
     },
     session: "session" in resolved ? (resolved.session ?? session) : session,

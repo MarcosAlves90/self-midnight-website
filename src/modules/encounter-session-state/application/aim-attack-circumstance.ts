@@ -71,3 +71,27 @@ export function resolveMaintainedAimBonus(
       ) ?? false,
   });
 }
+
+export function resolveSplitAimBonus(
+  encounter: EncounterState,
+  actorId: string,
+  targetIds: readonly string[],
+  range: "close" | "ranged",
+  advantages: CharacterDocument["advantages"] | undefined,
+): AimAttackCircumstance | undefined {
+  let smallest: AimAttackCircumstance | undefined;
+  // Split uses one shared attack roll. The adjacent value cannot be used as
+  // the common bonus if another target qualifies only for the distant value.
+  for (const targetId of targetIds) {
+    const next = resolveMaintainedAimBonus(
+      encounter,
+      actorId,
+      targetId,
+      range,
+      advantages,
+    );
+    if (!next) return undefined;
+    if (!smallest || next.value < smallest.value) smallest = next;
+  }
+  return smallest;
+}

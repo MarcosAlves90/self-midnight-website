@@ -1,4 +1,4 @@
-import type { EncounterState } from "./types";
+import type { EncounterPosition, EncounterState } from "./types";
 
 export type ReadyActionKind = "standard" | "move" | "free";
 export interface EncounterReadyAction {
@@ -6,6 +6,7 @@ export interface EncounterReadyAction {
   action: string;
   trigger: string;
   declaredRound: number;
+  destination?: EncounterPosition;
 }
 
 export function expireEncounterReady(
@@ -61,6 +62,9 @@ export function setEncounterReady(
           action,
           trigger,
           declaredRound: encounter.round,
+          ...(declaration.destination
+            ? { destination: { ...declaration.destination } }
+            : {}),
         },
       },
     },

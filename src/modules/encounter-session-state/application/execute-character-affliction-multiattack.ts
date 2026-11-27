@@ -1,3 +1,7 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
+import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
+import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   hasPowerAttackAdvantage,
@@ -434,7 +438,7 @@ export function executeCharacterAfflictionMultiattack(
   for (const targetId of targetIds) {
     const checkSession = sessionAfterAttackModifiers;
     const checkTrait = isClose ? "fighting" : undefined;
-    const sessionModifiers = collectSessionAttackModifiers(checkSession, {
+    const sessionModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, checkSession, actorId, "ataque", isClose ? "fighting" : undefined), {
       attackerId: actorId,
       targetId,
       range: isClose ? "close" : "ranged",
@@ -496,6 +500,9 @@ export function executeCharacterAfflictionMultiattack(
     });
   }
 
+  const aim = resolveMaintainedAimBonus(
+    encounter, actorId, targetIds[0], isClose ? "close" : "ranged", request.actorCharacter.advantages,
+  );
   const targets = targetEntries.map(({ targetId, targetCharacter }, index) => ({
     targetId,
     targetDefense: createCharacterDefenseTarget({
@@ -503,15 +510,19 @@ export function executeCharacterAfflictionMultiattack(
       defense: isClose ? "aparar" : "esquiva",
       session: sessionAfterAttackModifiers,
       participantId: targetId,
+          ...getEncounterManeuverDefenseFlags(encounter, actorId, targetId, targetId === targetIds[0]),
     }),
     resistanceModifiers: [],
     conditionInstanceIdPrefix: `${conditionInstanceIdPrefix}:${index + 1}:${targetId}`,
     targetCharacter,
-    modifiers: targetAttackModifiers.get(targetId) ?? [],
+    modifiers: [
+          ...(targetAttackModifiers.get(targetId) ?? []),
+          ...(targetId === targetIds[0] && aim ? [aim] : []),
+        ],
   }));
 
   const outcome = executePowerMultiattackWithAfflictionOutcome(
-    attackEncounter,
+    consumeEncounterFeint(attackEncounter, actorId),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,

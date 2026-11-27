@@ -1,3 +1,4 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
 import {
   consumeEncounterFeint,
@@ -308,7 +309,7 @@ export function executeCharacterWeakenAttack(
   }
   // Eligibility uses the same modifiers the engine adds to the roll. Do not
   // consume or inject them here: the engine owns their actual application.
-  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+  const sessionAttackModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
     targetId,
     range: isClose ? "close" : "ranged",

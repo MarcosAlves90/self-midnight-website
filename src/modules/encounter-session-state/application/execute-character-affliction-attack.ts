@@ -1,3 +1,4 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
 import {
   consumeEncounterFeint,
@@ -476,7 +477,7 @@ export function executeCharacterAfflictionAttack(
   ) {
     throw new Error("Power Attack cannot be changed before the next turn");
   }
-  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+  const sessionAttackModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
     targetId,
     range: isClose ? "close" : "ranged",

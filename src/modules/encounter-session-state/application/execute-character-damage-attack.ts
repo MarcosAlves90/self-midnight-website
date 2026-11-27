@@ -1,3 +1,4 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
 import {
   consumeEncounterFeint,
@@ -432,7 +433,7 @@ export function executeCharacterDamageAttack(
     ...(isClose ? { checkTrait: "fighting" as const } : {}),
   } as const;
   const sessionAttackModifiers = collectSessionAttackModifiers(
-    session,
+    withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined),
     attackContext,
   );
   const aidAttackModifiers = collectTemporaryModifiers(
@@ -529,7 +530,7 @@ export function executeCharacterDamageAttack(
   const bonus =
     request.extraEffortBonus === true
       ? resolveEncounterDamageExtraEffort(encounter, session, actorId, [
-          ...collectSessionAttackConditionModifiers(session, attackContext),
+          ...collectSessionAttackConditionModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), attackContext),
           ...aidAttackModifiers,
           { label: "Alcance", value: range.attackPenalty },
         ])

@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { executeGrabFromSheets } from "./execute-grab-from-sheets";
+import { getDamageResistancePenalty } from "./execute-character-damage-attack";
+import {
+  executeGrabFromSheets,
+  resolveGrabCommandState,
+} from "./execute-grab-from-sheets";
 import { parseGrabInput } from "./parse-grab-input";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
 
@@ -59,4 +63,66 @@ describe("Agarrar uses authoritative attack and resistance facts", () => {
     expect(() => parseGrabInput({ ...input, actorId: " actor " })).toThrow();
     expect(parseGrabInput(input)).toEqual(input);
   });
+});
+
+it("uses one standard action for an authoritative Fast Grab: attack, ordinary Damage, then hold resistance", () => {
+  const { encounter, session, actor, holder } = disarmFixture();
+  const dice = vi
+    .fn()
+    .mockReturnValueOnce(13)
+    .mockReturnValueOnce(3)
+    .mockReturnValueOnce(11);
+  const fast = { ...input, kind: "fast-grab" } as const;
+  expect(() =>
+    executeGrabFromSheets(encounter, session, fast, actor, holder, dice),
+  ).toThrow(/vantagem/);
+  expect(dice).not.toHaveBeenCalled();
+  const trained = {
+    ...actor,
+    advantages: [{ id: "adv-fast", advantageId: "agarrar_rapido", ranks: 1 }],
+  };
+  const result = resolveGrabCommandState(
+    encounter,
+    session,
+    fast,
+    trained,
+    holder,
+    dice,
+  );
+  expect(dice).toHaveBeenCalledTimes(3);
+  expect(result.state.actionsByParticipant.actor).toMatchObject({
+    standard: 0,
+    move: 1,
+  });
+  expect(result.state.participants.actor.grabHold?.targetId).toBe("holder");
+  expect(getDamageResistancePenalty(result.session.participants.holder)).toBe(
+    -1,
+  );
+});
+
+it("retains the unarmed Damage when the target resists a Fast Grab", () => {
+  const { encounter, session, actor, holder } = disarmFixture();
+  const dice = vi
+    .fn()
+    .mockReturnValueOnce(13)
+    .mockReturnValueOnce(3)
+    .mockReturnValueOnce(12);
+  const fast = { ...input, kind: "fast-grab" } as const;
+  const trained = {
+    ...actor,
+    advantages: [{ id: "adv-fast", advantageId: "agarrar_rapido", ranks: 1 }],
+  };
+  const result = resolveGrabCommandState(
+    encounter,
+    session,
+    fast,
+    trained,
+    holder,
+    dice,
+  );
+  expect(result.state.lastGrab?.outcome).toBe("resisted");
+  expect(result.state.participants.actor.grabHold).toBeUndefined();
+  expect(getDamageResistancePenalty(result.session.participants.holder)).toBe(
+    -1,
+  );
 });

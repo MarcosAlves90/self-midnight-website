@@ -284,6 +284,31 @@ export function EncounterGrabAction({
             >
               Agarrar
             </Button>
+            <details className="sm:col-span-2">
+              <summary className="cursor-pointer text-xs text-muted-foreground">
+                Com a vantagem Agarrar Rápido
+              </summary>
+              <p className="my-2 text-xs text-muted-foreground">
+                Faça um ataque desarmado. Se acertar, cause Dano e tente agarrar
+                sem gastar outra ação.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                disabled={disabled || !grabTarget || !budget?.standard}
+                onClick={() => {
+                  if (grabTarget)
+                    submit({
+                      ...commandBase,
+                      kind: "fast-grab",
+                      targetId: grabTarget,
+                    });
+                }}
+              >
+                Atacar e agarrar
+              </Button>
+            </details>
           </form>
         )}
         {holderId && (
@@ -372,6 +397,7 @@ export function EncounterGrabAction({
         )}
         {last && (
           <p className="text-xs" role="status">
+            {last.fastDamage ? `${outcomeLabels[last.fastDamage]} ` : null}
             {outcomeLabels[last.outcome]}
           </p>
         )}

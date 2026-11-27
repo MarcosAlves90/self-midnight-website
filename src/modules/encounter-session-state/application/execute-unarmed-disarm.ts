@@ -1,3 +1,6 @@
+import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
+import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import type { CharacterDocument } from "@/lib/types/character";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
@@ -178,7 +181,7 @@ export function executeUnarmedDisarm(
     "physical",
   );
   const spent = applyEncounterEvent(
-    encounter,
+    consumeEncounterFeint(encounter, actor.id),
     {
       type: "spend-action",
       participantId: actor.id,
@@ -188,11 +191,13 @@ export function executeUnarmedDisarm(
     session,
   ).state;
 
+  const aim = resolveMaintainedAimBonus(encounter, actor.id, holder.id, "close", actorCharacter.advantages);
   const targetDefense = createCharacterDefenseTarget({
     character: holderCharacter,
     defense: "aparar",
     session,
     participantId: holder.id,
+    ...getEncounterManeuverDefenseFlags(encounter, actor.id, holder.id),
   });
   const improved = hasPositiveAdvantage(
     actorCharacter.advantages,
@@ -215,6 +220,7 @@ export function executeUnarmedDisarm(
       checkTrait: "fighting",
       targetDefense,
       modifiers: [
+        ...(aim ? [aim] : []),
         {
           label: "Luta",
           value: ability(actorCharacter, session, actor.id, "LUT"),

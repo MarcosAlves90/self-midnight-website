@@ -4,7 +4,7 @@ import type {
 } from "@/modules/encounter-state/domain/types";
 import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 export type GrabInput = { actorId: string; expectedVersion: number } & (
-  | { kind: "grab"; targetId: string }
+  | { kind: "grab" | "fast-grab"; targetId: string }
   | { kind: "drag"; destination: EncounterPosition }
   | { kind: "maintain" | "release" }
   | { kind: "damage" }
@@ -33,6 +33,7 @@ export function parseGrabInput(raw: unknown): GrabInput {
   const fields = ["kind", "actorId", "expectedVersion"];
   switch (kind) {
     case "grab":
+    case "fast-grab":
       fields.push("targetId");
       break;
     case "drag":
@@ -60,7 +61,7 @@ export function parseGrabInput(raw: unknown): GrabInput {
     throw new Error("Campos do comando de agarrão inválidos.");
 
   const base = { actorId, expectedVersion };
-  if (kind === "grab") {
+  if (kind === "grab" || kind === "fast-grab") {
     if (!isId(input.targetId) || input.targetId === actorId)
       throw new Error("Selecione outro personagem para agarrar.");
     return { ...base, kind, targetId: input.targetId };
@@ -97,7 +98,8 @@ export function getGrabCommandTargetId(
   state: EncounterState,
   command: GrabInput,
 ): string | undefined {
-  if (command.kind === "grab") return command.targetId;
+  if (command.kind === "grab" || command.kind === "fast-grab")
+    return command.targetId;
   if (command.kind === "drag" || command.kind === "damage")
     return findEncounterGrabHold(state, command.actorId)?.targetId;
   return undefined;

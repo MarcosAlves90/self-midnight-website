@@ -1109,7 +1109,12 @@ function cloneParticipant(
       : { feintManeuver: { ...participant.feintManeuver } }),
     ...(participant.readiedAction === undefined
       ? {}
-      : { readiedAction: { ...participant.readiedAction } }),
+      : { readiedAction: {
+          ...participant.readiedAction,
+          ...(participant.readiedAction.destination
+            ? { destination: { ...participant.readiedAction.destination } }
+            : {}),
+        } }),
     ...(participant.grabHold === undefined
       ? {}
       : { grabHold: { ...participant.grabHold } }),

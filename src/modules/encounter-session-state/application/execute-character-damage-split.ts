@@ -1,3 +1,7 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
+import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
+import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveSplitAimBonus } from "./aim-attack-circumstance";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import {
@@ -400,7 +404,7 @@ export function executeCharacterDamageSplit(
   if (firstTargetId === undefined) {
     throw new Error("Split Damage requires at least two targets");
   }
-  const sessionModifiers = collectSessionAttackModifiers(session, {
+  const sessionModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
     targetId: firstTargetId,
     range: isClose ? "close" : "ranged",
@@ -495,6 +499,7 @@ export function executeCharacterDamageSplit(
         defense: isClose ? "aparar" : "esquiva",
         session,
         participantId: targetId,
+          ...getEncounterManeuverDefenseFlags(encounter, actorId, targetId),
       }),
       resistanceModifiers: [],
       targetCharacter,
@@ -505,8 +510,12 @@ export function executeCharacterDamageSplit(
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
       ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
       : encounter;
+  const aim = resolveSplitAimBonus(
+    encounter, actorId, targetIds, isClose ? "close" : "ranged", request.actorCharacter.advantages,
+  );
+  if (aim) attackModifiers.push(aim);
   const resolvedEngine = executePowerSplitWithDamageResistance(
-    attackEncounter,
+    consumeEncounterFeint(attackEncounter, actorId),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,

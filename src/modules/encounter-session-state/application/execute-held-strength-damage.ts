@@ -58,23 +58,45 @@ export function executeHeldStrengthDamage(
         : "standard",
     actionNature: "physical",
   }).state;
+  return applyGrabStrengthDamage(
+    spent,
+    session,
+    { actorId, targetId: hold.targetId, targetCharacter, strength },
+    roll,
+  );
+}
+
+export function applyGrabStrengthDamage(
+  encounter: EncounterState,
+  session: SessionState,
+  input: {
+    actorId: string;
+    targetId: string;
+    targetCharacter: CharacterDocument;
+    strength: number;
+    criticalHit?: boolean;
+  },
+  roll: D20Roller,
+) {
+  const { actorId, targetId, targetCharacter, strength, criticalHit } = input;
   const rank = getDamageResistanceRank(
     strength,
-    getTargetImpervious(targetCharacter, session, hold.targetId),
+    getTargetImpervious(targetCharacter, session, targetId),
     0,
   );
   if (rank === null)
     return {
-      encounter: spent,
+      encounter,
       session,
       outcome: "grab-damage-immune" as const,
     };
   const resolved = resolvePowerDamageResistance({
-    encounter: spent,
+    encounter,
     session,
     rank: Math.max(0, rank),
     resistanceDifficultyBonus: Math.min(0, rank),
-    criticalHit: false,
+    criticalHit: criticalHit === true,
+    criticalEffect: "increased-effect",
     activeParticipantId: actorId,
     rollD20: roll,
     request: {
@@ -88,7 +110,7 @@ export function executeHeldStrengthDamage(
           modifiers: [],
         },
         actorId,
-        targetId: hold.targetId,
+        targetId: targetId,
         rule: { effectId: "grab-strength-damage", actionType: "standard" },
         modifiers: [],
         targetDefense: { label: "Agarrado", value: 0, kind: "defesa" },

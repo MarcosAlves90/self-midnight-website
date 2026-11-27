@@ -2,7 +2,13 @@ import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/co
 import {
   applyEncounterEvent,
   type EncounterState,
+  type EncounterPosition,
 } from "@/modules/encounter-state";
+import {
+  findEncounterGrabHold,
+  projectEncounterGrabMovement,
+} from "@/modules/encounter-state/domain/grab-maneuver";
+import { assertGrabMovementPath } from "./grab-movement";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
   commitEncounterReadyReaction,
@@ -11,6 +17,8 @@ import {
 } from "@/modules/encounter-state/domain/ready-maneuver";
 import {
   getSessionActionRestriction,
+  isParalyzedCondition,
+  isProneCondition,
   type SessionState,
 } from "@/modules/session-state";
 
@@ -20,6 +28,7 @@ export type ReadyInput = { actorId: string; expectedVersion: number } & (
       actionKind: ReadyActionKind;
       action: string;
       trigger: string;
+      destination?: EncounterPosition;
     }
   | { operation: "confirm-adjudicated"; activeId: string }
 );
@@ -49,7 +58,16 @@ export function parseReadyInput(raw: unknown): ReadyInput {
     );
   };
   const base = { actorId, expectedVersion };
-  if (operation === "declare" && exact("actionKind", "action", "trigger")) {
+  const hasDestination = Object.hasOwn(input, "destination");
+  if (
+    operation === "declare" &&
+    exact(
+      "actionKind",
+      "action",
+      "trigger",
+      ...(hasDestination ? ["destination"] : []),
+    )
+  ) {
     const { action, trigger, actionKind } = input;
     if (
       typeof action === "string" &&
@@ -62,10 +80,30 @@ export function parseReadyInput(raw: unknown): ReadyInput {
         actionKind === "move" ||
         actionKind === "free")
     ) {
+      let destination: EncounterPosition | undefined;
+      if (hasDestination) {
+        const data = input.destination as Partial<EncounterPosition> | null;
+        if (
+          actionKind !== "move" ||
+          !data ||
+          typeof data !== "object" ||
+          Array.isArray(data) ||
+          Object.keys(data).length !== 2 ||
+          !Object.hasOwn(data, "x") ||
+          !Object.hasOwn(data, "y") ||
+          typeof data.x !== "number" ||
+          typeof data.y !== "number" ||
+          !Number.isSafeInteger(data.x) ||
+          !Number.isSafeInteger(data.y)
+        )
+          throw new Error("Apenas movimento no mapa aceita um destino válido.");
+        destination = { x: data.x, y: data.y };
+      }
       return {
         ...base,
         operation,
         actionKind,
+        ...(destination === undefined ? {} : { destination }),
         action: action.trim(),
         trigger: trigger.trim(),
       };
@@ -93,6 +131,8 @@ export function executeReadyCommand(
     throw new Error("O personagem não está disponível na sessão.");
 
   if (input.operation === "declare") {
+    if (input.destination)
+      assertReadyMovement(encounter, session, actorId, input.destination);
     assertEncounterActionAllowed(encounter, actorId, "standard", session);
     const spent = applyEncounterEvent(encounter, {
       type: "spend-action",
@@ -111,13 +151,26 @@ export function executeReadyCommand(
   // at the table. It cannot bypass a dedicated damage or movement endpoint.
   if (getSessionActionRestriction(session, actorId) === "stunned")
     throw new Error("O personagem não pode realizar a reação.");
+  if (action.destination)
+    assertReadyMovement(encounter, session, actorId, action.destination);
   const reacted = commitEncounterReadyReaction(
     encounter,
     actorId,
     input.activeId,
   );
+  const final = action.destination
+    ? applyEncounterEvent(
+        reacted,
+        {
+          type: "set-position",
+          participantId: actorId,
+          position: action.destination,
+        },
+        session,
+      ).state
+    : reacted;
   return {
-    ...reacted,
+    ...final,
     lastReady: {
       actorId,
       duringParticipantId: input.activeId,
@@ -125,6 +178,41 @@ export function executeReadyCommand(
       action: action.action,
       trigger: action.trigger,
       actionKind: action.actionKind,
+      ...(action.destination === undefined
+        ? {}
+        : { destination: { ...action.destination } }),
     },
   };
+}
+
+function assertReadyMovement(
+  encounter: EncounterState,
+  session: SessionState,
+  participantId: string,
+  destination: EncounterPosition,
+) {
+  const actor = encounter.participants[participantId];
+  const movement = projectEncounterGrabMovement(
+    encounter,
+    session,
+    participantId,
+  );
+  if (
+    !actor ||
+    actor.ridingVehicleParticipantId ||
+    actor.vehicleAssetId ||
+    movement === "immobile" ||
+    findEncounterGrabHold(encounter, participantId) ||
+    session.participants[participantId]?.conditions.some(
+      ({ conditionId }) =>
+        isProneCondition(conditionId) || isParalyzedCondition(conditionId),
+    )
+  )
+    throw new Error("O personagem não pode se deslocar no mapa.");
+  assertGrabMovementPath(
+    encounter,
+    actor.position,
+    destination,
+    movement === "hindered" ? 15 : 30,
+  );
 }

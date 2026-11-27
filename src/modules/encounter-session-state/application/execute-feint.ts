@@ -1,3 +1,4 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -139,8 +140,9 @@ export function executeFeint(
       summary: { ...base, outcome: "blocked" as const },
     };
 
-  const deception = modifiers(DECEPTION, targetSheet, targetId, session);
-  const insight = modifiers(INSIGHT, targetSheet, targetId, session);
+  const defensiveCheckSession = withGrabCheckConditions(encounter, session, targetId, "pericia");
+  const deception = modifiers(DECEPTION, targetSheet, targetId, defensiveCheckSession);
+  const insight = modifiers(INSIGHT, targetSheet, targetId, defensiveCheckSession);
   const total = (items: typeof deception) =>
     items.reduce((sum, x) => sum + x.value, 0);
   const opposeWith: FeintSkill =
@@ -151,7 +153,8 @@ export function executeFeint(
       ? intellect.effectiveRank
       : targetSheet.attributes.find((attribute) => attribute.id === "INT")
           ?.value;
-  const offense = [...modifiers(DECEPTION, actorSheet, actorId, session)];
+  const offensiveCheckSession = withGrabCheckConditions(encounter, session, actorId, "pericia");
+  const offense = [...modifiers(DECEPTION, actorSheet, actorId, offensiveCheckSession)];
   if (intellectRank === -5)
     offense.push({ label: "Intelecto do alvo", value: -5 });
   const result = resolveOpposedCheck(

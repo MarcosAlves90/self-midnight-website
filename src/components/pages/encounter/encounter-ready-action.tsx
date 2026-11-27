@@ -30,6 +30,11 @@ export function EncounterReadyAction({
   const [kind, setKind] = useState<ReadyActionKind>("standard");
   const [action, setAction] = useState("");
   const [trigger, setTrigger] = useState("");
+  const [moveOnMap, setMoveOnMap] = useState(false);
+  const [x, setX] = useState("");
+  const [y, setY] = useState("");
+  const xId = useId();
+  const yId = useId();
   const kindId = useId();
   const actionId = useId();
   const triggerId = useId();
@@ -49,6 +54,15 @@ export function EncounterReadyAction({
   const last = state.lastReady?.round === state.round ? state.lastReady : null;
   if (!canDeclare && pending.length === 0 && !last) return null;
   const disabled = !!isApplying || !!state.interposeWindow;
+  const usesDestination = moveOnMap && kind === "move";
+  const destination =
+    usesDestination &&
+    x.trim() &&
+    y.trim() &&
+    Number.isSafeInteger(Number(x)) &&
+    Number.isSafeInteger(Number(y))
+      ? { x: Number(x), y: Number(y) }
+      : undefined;
   const declareDisabled =
     disabled ||
     !state.actionsByParticipant[activeId]?.standard ||
@@ -79,7 +93,11 @@ export function EncounterReadyAction({
                     <strong>{participant.label}</strong> ·{" "}
                     {labels[ready.actionKind]}
                   </p>
-                  <p className="break-words">{ready.action}</p>
+                  <p className="break-words">
+                    {ready.action}
+                    {ready.destination &&
+                      ` (X: ${ready.destination.x}, Y: ${ready.destination.y})`}
+                  </p>
                   <p className="break-words text-muted-foreground">
                     Quando: {ready.trigger}
                   </p>
@@ -102,7 +120,9 @@ export function EncounterReadyAction({
                         })
                       }
                     >
-                      Registrar reação resolvida
+                      {ready.destination
+                        ? "Executar movimento preparado"
+                        : "Registrar reação resolvida"}
                     </Button>
                   )}
                 </li>
@@ -115,7 +135,12 @@ export function EncounterReadyAction({
             className="grid min-w-0 gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!declareDisabled && action.trim() && trigger.trim())
+              if (
+                !declareDisabled &&
+                action.trim() &&
+                trigger.trim() &&
+                (!usesDestination || destination)
+              )
                 void onApply({
                   type: "ready-maneuver",
                   actorId: activeId,
@@ -123,6 +148,7 @@ export function EncounterReadyAction({
                   actionKind: kind,
                   action: action.trim(),
                   trigger: trigger.trim(),
+                  ...(destination ? { destination } : {}),
                   expectedVersion: encounter.version,
                 }).then(() => {
                   setAction("");
@@ -148,6 +174,46 @@ export function EncounterReadyAction({
                 ))}
               </select>
             </div>
+            {kind === "move" && (
+              <div className="grid min-w-0 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  aria-pressed={moveOnMap}
+                  disabled={declareDisabled}
+                  onClick={() => setMoveOnMap(!moveOnMap)}
+                >
+                  {moveOnMap ? "Não mover no mapa" : "Mover no mapa ao reagir"}
+                </Button>
+                {usesDestination && (
+                  <div className="grid min-w-0 grid-cols-2 gap-2">
+                    <div className="grid min-w-0 gap-1">
+                      <Label htmlFor={xId}>Destino X (pés)</Label>
+                      <Input
+                        id={xId}
+                        type="number"
+                        className="min-h-11"
+                        value={x}
+                        disabled={declareDisabled}
+                        onChange={(e) => setX(e.target.value)}
+                      />
+                    </div>
+                    <div className="grid min-w-0 gap-1">
+                      <Label htmlFor={yId}>Destino Y (pés)</Label>
+                      <Input
+                        id={yId}
+                        type="number"
+                        className="min-h-11"
+                        value={y}
+                        disabled={declareDisabled}
+                        onChange={(e) => setY(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor={actionId}>O que você fará?</Label>
               <Input
@@ -173,7 +239,12 @@ export function EncounterReadyAction({
             <Button
               className="min-h-11"
               variant="outline"
-              disabled={declareDisabled || !action.trim() || !trigger.trim()}
+              disabled={
+                declareDisabled ||
+                !action.trim() ||
+                !trigger.trim() ||
+                (usesDestination && !destination)
+              }
             >
               Preparar
             </Button>
