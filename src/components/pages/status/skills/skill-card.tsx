@@ -223,7 +223,7 @@ function SkillCard({
               onClick={handleRollSkill}
               aria-label={`Rolar perícia ${name}`}
               type="button"
-              className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer"
+              className="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer"
             >
               <DiceIcon className="w-3.5 h-3.5 text-muted-foreground hover:text-foreground" />
             </button>
@@ -317,7 +317,7 @@ function SkillCard({
         </div>
       </td>
 
-      <td className="hidden sm:table-cell px-2 py-1 align-middle text-[10px] text-muted-foreground font-mono">
+      <td className="hidden px-2 py-1 align-middle text-xs text-muted-foreground sm:table-cell">
         {attribute}
       </td>
 
@@ -353,35 +353,47 @@ function SkillCard({
               sem crédito de PP
             </span>
           )}
-          <FormInput
-            id={`${id}-value`}
-            name={`${id}-value`}
-            value={valueState.inputValue}
-            onChange={(e) => valueState.handleChange(e.target.value)}
-            onBlur={valueState.handleBlur}
-            onKeyDown={valueState.handleKeyDown}
-            aria-label={`${name} valor`}
-            aria-describedby={
-              valueState.value < 0 ? `${id}-value-negative-warning` : undefined
-            }
-            disabled={disabled}
-            className="w-8 h-5 mx-auto text-center text-[10px] font-medium px-0 bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none p-0"
-          />
+          {disabled ? (
+            <span className="wrap-anywhere text-sm font-medium tabular-nums text-foreground">
+              {valueState.value}
+            </span>
+          ) : (
+            <FormInput
+              id={`${id}-value`}
+              name={`${id}-value`}
+              value={valueState.inputValue}
+              onChange={(e) => valueState.handleChange(e.target.value)}
+              onBlur={valueState.handleBlur}
+              onKeyDown={valueState.handleKeyDown}
+              aria-label={`${name} valor`}
+              aria-describedby={
+                valueState.value < 0
+                  ? `${id}-value-negative-warning`
+                  : undefined
+              }
+              className="h-10 min-w-0 w-full max-w-20 px-1 text-center tabular-nums"
+            />
+          )}
         </div>
       </td>
 
       <td className="px-1 py-1 align-middle text-center">
-        <FormInput
-          id={`${id}-others`}
-          name={`${id}-others`}
-          value={othersState.inputValue}
-          onChange={(e) => othersState.handleChange(e.target.value)}
-          onBlur={othersState.handleBlur}
-          onKeyDown={othersState.handleKeyDown}
-          aria-label={`${name} outros`}
-          disabled={disabled}
-          className={`w-8 h-5 mx-auto text-center text-[10px] font-medium px-0 ${colorClasses.bg} rounded ${colorClasses.focusBg} border-0 outline-none p-0`}
-        />
+        {disabled ? (
+          <span className="wrap-anywhere text-sm font-medium tabular-nums text-foreground">
+            {othersState.value}
+          </span>
+        ) : (
+          <FormInput
+            id={`${id}-others`}
+            name={`${id}-others`}
+            value={othersState.inputValue}
+            onChange={(e) => othersState.handleChange(e.target.value)}
+            onBlur={othersState.handleBlur}
+            onKeyDown={othersState.handleKeyDown}
+            aria-label={`${name} outros`}
+            className="h-10 min-w-0 w-full max-w-20 px-1 text-center tabular-nums"
+          />
+        )}
       </td>
     </tr>
   );

@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useRef, useCallback } from "react";
+import React, { useRef, useCallback, useState } from "react";
+import { flushSync } from "react-dom";
+import { toast } from "@/lib/toast";
+import { IdentityExportCard } from "./identity-card/identity-export-card";
 import { useIdentityContext } from "@/contexts/IdentityContext";
 import { useCharacter } from "@/contexts/CharacterContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
@@ -25,7 +28,11 @@ export default function Individual() {
   const error =
     !selectedCharacter && !contextLoading ? "Nenhuma ficha selecionada" : null;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const cardRef = useRef<HTMLDivElement | null>(null);
+  const exportCardRef = useRef<HTMLDivElement>(null);
+  const exportInProgress = useRef(false);
+  const [exportIdentity, setExportIdentity] = useState<typeof identity | null>(
+    null,
+  );
 
   const { uploadImage, uploading } = useCharacterUpload();
 
@@ -52,22 +59,15 @@ export default function Individual() {
   }, []);
 
   const handleSaveImage = useCallback(async () => {
-    if (!cardRef.current) return;
+    if (exportInProgress.current) return;
+    exportInProgress.current = true;
     try {
+      flushSync(() => setExportIdentity(identity));
+      const card = exportCardRef.current;
+      if (!card) throw new Error("Cartão indisponível");
+      await card.querySelector("img")?.decode();
       const { captureElementAsPng } = await import("@/lib/image-utils");
-      // Use idle-friendly capture helper
-      const dataUrl = await captureElementAsPng(cardRef.current, {
-        cacheBust: true,
-        pixelRatio: 2,
-        backgroundColor: "transparent",
-        style: { transform: "none" },
-        filter: (node: Node) => {
-          if (node instanceof HTMLElement) {
-            return !node.classList.contains("hide-on-capture");
-          }
-          return true;
-        },
-      });
+      const dataUrl = await captureElementAsPng(card, { pixelRatio: 2 });
 
       const link = document.createElement("a");
       link.download = "identity-card.png";
@@ -75,8 +75,12 @@ export default function Individual() {
       link.click();
     } catch (error) {
       console.error("Erro ao salvar imagem:", error);
+      toast.error("Não foi possível baixar o cartão. Tente novamente.");
+    } finally {
+      setExportIdentity(null);
+      exportInProgress.current = false;
     }
-  }, []);
+  }, [identity]);
 
   if (isLoading) {
     return <IndividualSkeleton />;
@@ -107,7 +111,6 @@ export default function Individual() {
           <div className="min-w-0 space-y-4">
             <div className="mx-auto w-full max-w-[320px]">
               <IdentityCard
-                cardRef={cardRef}
                 fileInputRef={fileInputRef}
                 onImageUpload={triggerImageUpload}
                 onFileSelect={handleImageUpload}
@@ -118,17 +121,18 @@ export default function Individual() {
             <PersonalDataLazy />
           </div>
           <div className="grid min-w-0 items-start gap-4 @min-[64rem]:grid-cols-2">
-            <div className="min-w-0 space-y-4">
-              <BiometricDataLazy />
-              <HistoryLazy />
-            </div>
-            <div className="min-w-0 space-y-4">
-              <ConfidentialFileLazy />
-              <ComplicationsLazy />
-            </div>
+            <BiometricDataLazy />
+            <ConfidentialFileLazy />
           </div>
         </div>
+        <div className="mt-4 grid min-w-0 items-start gap-4 @min-[39rem]:grid-cols-2">
+          <HistoryLazy />
+          <ComplicationsLazy />
+        </div>
       </div>
+      {exportIdentity && (
+        <IdentityExportCard identity={exportIdentity} cardRef={exportCardRef} />
+      )}
     </div>
   );
 }

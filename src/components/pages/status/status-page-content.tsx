@@ -6,6 +6,7 @@ import AttributesGrid from "@/components/pages/status/attributes-grid";
 import AdvancedStatus from "@/components/pages/status/advanced-status";
 import SkillsList from "@/components/pages/status/skills";
 import AdvantagesSection from "@/components/pages/status/advantages";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeading } from "@/components/ui/page-heading";
@@ -65,16 +66,30 @@ export default function StatusPageContent() {
         id="status-heading"
         title="Status"
         description="Acompanhe os atributos, as defesas e as capacidades do personagem."
+        actions={
+          <Button
+            asChild
+            variant="outline"
+            size="toolbar"
+            className="@min-[55rem]:hidden"
+          >
+            <a href="#pericias">Ir para Perícias</a>
+          </Button>
+        }
       />
       <AttributesGrid />
-      <div className="grid min-w-0 items-start gap-4 @min-[55rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <Card className="min-w-0 p-3 sm:p-5">
-          <SkillsList />
-        </Card>
+      <div className="grid min-w-0 items-start gap-4 @min-[55rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
         <div className="min-w-0 space-y-4">
           <AdvancedStatus />
           <CharacterAdvancement />
         </div>
+        <Card
+          id="pericias"
+          tabIndex={-1}
+          className="min-w-0 scroll-mt-4 p-3 focus-visible:outline-2 focus-visible:outline-ring sm:p-5"
+        >
+          <SkillsList />
+        </Card>
       </div>
       <Card className="min-w-0 p-3 sm:p-5">
         <DeferredPowersSection />

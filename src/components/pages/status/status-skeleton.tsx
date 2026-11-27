@@ -14,7 +14,7 @@ function PanelSkeleton({
       <div
         className={
           cards
-            ? "grid gap-2 @min-[22rem]:grid-cols-2 @min-[54rem]:grid-cols-4"
+            ? "grid gap-2 @min-[18rem]:grid-cols-2 @min-[54rem]:grid-cols-4"
             : "grid gap-2"
         }
       >
@@ -33,11 +33,17 @@ export function StatusSkeleton() {
         id="status-heading"
         title="Status"
         description="Acompanhe os atributos, as defesas e as capacidades do personagem."
+        actions={
+          <Skeleton
+            className="h-11 w-36 @min-[55rem]:hidden"
+            aria-hidden="true"
+          />
+        }
       />
       <div role="status" aria-label="Carregando status">
         <div className="space-y-4" aria-hidden="true">
           <PanelSkeleton rows={8} cards />
-          <div className="grid items-start gap-4 @min-[55rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <div className="grid items-start gap-4 @min-[55rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
             <PanelSkeleton rows={6} />
             <PanelSkeleton rows={5} />
           </div>

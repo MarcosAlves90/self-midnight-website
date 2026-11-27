@@ -85,7 +85,7 @@ describe("identity portrait actions", () => {
     expect(move.tagName).toBe("BUTTON");
     expect(move.parentElement?.closest("button")).toBeNull();
     fireEvent.click(move);
-    expect(updateIdentity).toHaveBeenCalledWith("imagePosition", 55);
+    expect(updateIdentity).toHaveBeenCalledWith("imagePosition", 45);
     expect(onImageUpload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Trocar retrato" }));
     expect(onImageUpload).toHaveBeenCalledOnce();
@@ -98,12 +98,12 @@ describe("identity portrait actions", () => {
     expect(
       (
         screen.getByRole("button", {
-          name: "Mover retrato para cima",
+          name: "Mover retrato para baixo",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
     fireEvent.click(
-      screen.getByRole("button", { name: "Mover retrato para cima" }),
+      screen.getByRole("button", { name: "Mover retrato para baixo" }),
     );
     expect(updateIdentity).not.toHaveBeenCalled();
     expect(onImageUpload).not.toHaveBeenCalled();

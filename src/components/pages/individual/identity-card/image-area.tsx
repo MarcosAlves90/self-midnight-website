@@ -3,6 +3,7 @@ import { Camera, ChevronDown, ChevronUp, Loader2, Upload } from "lucide-react";
 import { useIdentityActions } from "@/contexts/IdentityContext";
 import { useIdentityField } from "@/hooks/use-identity-field";
 import { Button } from "@/components/ui/button";
+import { IdentityPortraitFrame } from "./identity-card-frame";
 import { CharacterImage } from "@/components/ui/custom/character-image";
 
 interface ImageAreaProps {
@@ -30,16 +31,7 @@ export const ImageArea = React.memo(function ImageArea({
 
   return (
     <div role="region" aria-label="Retrato do personagem">
-      <div className="relative aspect-[3/2] max-h-44 w-full overflow-hidden border-y border-white/10 bg-muted/40">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-2 z-10"
-        >
-          <div className="absolute left-0 top-0 size-4 border-l border-t border-foreground/30" />
-          <div className="absolute right-0 top-0 size-4 border-r border-t border-foreground/30" />
-          <div className="absolute bottom-0 left-0 size-4 border-b border-l border-foreground/30" />
-          <div className="absolute bottom-0 right-0 size-4 border-b border-r border-foreground/30" />
-        </div>
+      <IdentityPortraitFrame>
         {profileImage ? (
           <CharacterImage
             src={profileImage}
@@ -55,12 +47,12 @@ export const ImageArea = React.memo(function ImageArea({
             type="button"
             disabled={isUploading}
             onClick={onImageUpload}
-            className="absolute inset-0 flex w-full cursor-pointer flex-col items-center justify-center gap-2 p-4 text-sm font-medium text-muted-foreground hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-wait"
+            className="hide-on-capture absolute inset-0 flex w-full cursor-pointer flex-col items-center justify-center gap-2 p-4 text-sm font-medium text-muted-foreground hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-wait"
           >
             <Camera className="size-5" aria-hidden="true" /> Adicionar retrato
           </button>
         )}
-      </div>
+      </IdentityPortraitFrame>
       {profileImage && (
         <div className="hide-on-capture flex flex-wrap items-center gap-1 border-b px-3 py-1">
           <Button
@@ -78,8 +70,8 @@ export const ImageArea = React.memo(function ImageArea({
             size="icon"
             className="size-11"
             aria-label="Mover retrato para cima"
-            disabled={imagePosition <= 0 || isUploading}
-            onClick={() => moveImage(-5)}
+            disabled={imagePosition >= 100 || isUploading}
+            onClick={() => moveImage(5)}
           >
             <ChevronUp aria-hidden="true" />
           </Button>
@@ -89,8 +81,8 @@ export const ImageArea = React.memo(function ImageArea({
             size="icon"
             className="size-11"
             aria-label="Mover retrato para baixo"
-            disabled={imagePosition >= 100 || isUploading}
-            onClick={() => moveImage(5)}
+            disabled={imagePosition <= 0 || isUploading}
+            onClick={() => moveImage(-5)}
           >
             <ChevronDown aria-hidden="true" />
           </Button>

@@ -223,7 +223,12 @@ function MugshotArea({
   heroName: string;
 }) {
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden border-b bg-muted/30 pointer-events-none">
+    <div
+      className={cn(
+        "pointer-events-none relative w-full overflow-hidden border-b bg-muted/30",
+        character.identity.profileImage ? "aspect-[4/3]" : "h-16",
+      )}
+    >
       <CharacterImage
         src={character.identity.profileImage}
         alt={heroName}

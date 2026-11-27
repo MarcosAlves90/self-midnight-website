@@ -206,9 +206,9 @@ export const AttributeCard = memo(function AttributeCard({
   return (
     <div
       data-attribute-card={abbreviation}
-      className={`min-w-0 space-y-2 rounded-lg border border-border bg-background/40 p-2.5 ${disabled ? "opacity-60" : ""}`}
+      className={`min-w-0 space-y-2 rounded-lg border border-border bg-background/40 p-2 sm:p-2.5 ${disabled ? "opacity-60" : ""}`}
     >
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2">
         <div className="min-w-0">
           {description ? (
             <Tip

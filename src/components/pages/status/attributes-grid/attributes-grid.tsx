@@ -38,7 +38,7 @@ const AttributesGrid = memo(function AttributesGrid({
   );
 
   const renderCards = (forceDisabled = false) => (
-    <div className="grid grid-cols-1 gap-2 @min-[20rem]:grid-cols-2 @min-[52rem]:grid-cols-4">
+    <div className="grid grid-cols-1 gap-2 @min-[16rem]:grid-cols-2 @min-[52rem]:grid-cols-4">
       {attributes.map((attr) => {
         const initialAttr = INITIAL_ATTRIBUTES.find((a) => a.id === attr.id);
         return (

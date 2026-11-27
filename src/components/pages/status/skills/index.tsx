@@ -1,7 +1,7 @@
 "use client";
 
 import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
-import React, { useState, useCallback, useMemo, useId } from "react";
+import React, { useRef, useState, useCallback, useMemo, useId } from "react";
 import { ChevronDown, Search, X, Pencil, Settings2 } from "lucide-react";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import { IconActionButton } from "@/components/ui/icon-action-button";
@@ -56,9 +56,17 @@ function SkillsList({
   );
   const [isEditMode, setIsEditMode] = useState(initialIsEditMode);
   const [isControlsOpen, setIsControlsOpen] = useState(false);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sortOption, setSortOption] = useState<SortOption>("name-asc");
   const [searchTerm, setSearchTerm] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase("pt-BR");
+  const clearSearch = () => {
+    setSearchTerm("");
+    (searchInputRef.current ?? searchToggleRef.current)?.focus();
+  };
   const rollModeDescriptionId = useId();
   const controlsId = useId();
 
@@ -117,12 +125,10 @@ function SkillsList({
     const filtered = skills.filter(
       (skill) =>
         !skill.isTemplate &&
-        (skill.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          skill.attribute.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (skill.name.toLowerCase().includes(normalizedSearch) ||
+          skill.attribute.toLowerCase().includes(normalizedSearch) ||
           (skill.abbreviation &&
-            skill.abbreviation
-              .toLowerCase()
-              .includes(searchTerm.toLowerCase()))),
+            skill.abbreviation.toLowerCase().includes(normalizedSearch))),
     );
 
     // Depois ordena
@@ -146,11 +152,14 @@ function SkillsList({
       default:
         return sorted;
     }
-  }, [skills, sortOption, searchTerm]);
+  }, [skills, sortOption, normalizedSearch]);
+
+  const totalSkills = skills.filter((skill) => !skill.isTemplate).length;
 
   const renderEditButton = () => (
     <>
       <IconActionButton
+        ref={settingsTriggerRef}
         icon={Settings2}
         label="Configurações de Perícias"
         onClick={() => setIsSettingsOpen(true)}
@@ -159,6 +168,7 @@ function SkillsList({
         open={isSettingsOpen}
         onOpenChange={setIsSettingsOpen}
         title="Configurações de Perícias"
+        triggerRef={settingsTriggerRef}
         description="Escolha como os testes de perícia devem iniciar."
       >
         <fieldset className="grid gap-3">
@@ -324,6 +334,7 @@ function SkillsList({
     <div className="relative min-w-0 flex-1 basis-40">
       <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none z-10" />
       <input
+        ref={searchInputRef}
         id="skill-search"
         name="skill-search"
         type="text"
@@ -336,7 +347,7 @@ function SkillsList({
       {searchTerm && (
         <button
           type="button"
-          onClick={() => setSearchTerm("")}
+          onClick={clearSearch}
           className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           aria-label="Limpar busca"
         >
@@ -364,12 +375,13 @@ function SkillsList({
               }
             />
             <IconActionButton
+              ref={searchToggleRef}
               icon={Search}
               label="Buscar e ordenar perícias"
               aria-expanded={isControlsOpen}
               aria-controls={isControlsOpen ? controlsId : undefined}
               className={cn(
-                (isControlsOpen || searchTerm) &&
+                (isControlsOpen || normalizedSearch) &&
                   "border-primary/60 bg-primary/10 text-primary",
               )}
               onClick={() => setIsControlsOpen((open) => !open)}
@@ -383,6 +395,26 @@ function SkillsList({
         <div id={controlsId} className="mb-3 flex min-w-0 flex-wrap gap-2">
           {renderSearchInput()}
           {renderSortDropdown()}
+        </div>
+      )}
+
+      {normalizedSearch && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background/40 px-3 py-1">
+          <p
+            role="status"
+            className="min-w-0 wrap-anywhere text-sm text-muted-foreground"
+          >
+            {sortedSkills.length} de {totalSkills} perícias · “
+            {searchTerm.trim()}”
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="toolbar"
+            onClick={clearSearch}
+          >
+            Limpar filtro
+          </Button>
         </div>
       )}
 

@@ -10,12 +10,22 @@ export function NotesSkeleton() {
       <PageHeading
         id="gallery-heading"
         title="Anotações"
-        description="Consulte as notas do personagem."
+        description={
+          <Skeleton className="h-5 w-48 max-w-full" aria-hidden="true" />
+        }
+        actions={
+          <>
+            <Skeleton className="h-11 w-[123px]" aria-hidden="true" />
+            <Skeleton className="h-11 w-[116px]" aria-hidden="true" />
+          </>
+        }
       />
       <div role="status" aria-label="Carregando anotações">
-        <div aria-hidden="true" className="space-y-4">
+        <div aria-hidden="true" className="space-y-6">
           <Skeleton className="h-11 w-full" />
-          <Skeleton className="h-8 w-28" />
+          <div className="flex h-10 items-center">
+            <Skeleton className="h-5 w-28" />
+          </div>
           <div className={NOTES_GRID_CLASS}>
             {Array.from({ length: 4 }, (_, index) => (
               <div
