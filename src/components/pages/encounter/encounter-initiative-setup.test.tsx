@@ -16,7 +16,7 @@ describe("EncounterInitiativeSetup", () => {
   });
 
   it("shows balances and previously elected participants", () => {
-    expect(source).toContain("Hero Points disponíveis:");
+    expect(source).toContain("Pontos Heroicos disponíveis:");
     expect(source).toContain("Usou Tomar a Iniciativa");
     expect(source).toContain("Aguardando a escolha do titular da ficha.");
   });

@@ -31,20 +31,17 @@ export function EncounterInitiativeSetup({
   return (
     <section
       aria-label="Preparação da iniciativa"
-      className="pointer-events-auto absolute left-1/2 top-14 z-40 max-h-[min(60vh,34rem)] w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur sm:top-16 sm:p-4"
+      className="min-w-0 space-y-3 rounded-xl border bg-card p-4 text-card-foreground"
     >
-      <div className="border-b border-slate-800 pb-3">
-        <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-primary">
-          Preparação da iniciativa
-        </h2>
-        <p className="mt-1 text-xs leading-5 text-slate-300/80">
-          Cada titular pode gastar um Hero Point da própria ficha antes do
-          combate. Com um uso, o personagem age primeiro sem rolar; com vários,
-          os usuários rolam e agem antes dos demais.
+      <div className="space-y-1">
+        <h2 className="text-base font-semibold">Preparação da iniciativa</h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+          Confira a ordem e quem pode gastar um Ponto Heroico para agir
+          primeiro.
         </p>
       </div>
 
-      <ul className="mt-3 space-y-2">
+      <ul className="max-h-56 space-y-2 overflow-y-auto">
         {participants.map(({ participantId, participant }) => {
           const sessionParticipant =
             encounter.session?.participants[participantId];
@@ -60,33 +57,33 @@ export function EncounterInitiativeSetup({
           return (
             <li
               key={participantId}
-              className="flex flex-col gap-2 rounded-lg border border-slate-800 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 rounded-lg border px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">
+                <p className="break-words text-sm font-medium">
                   {participant.label}
                   {participant.npcCampaignId && (
-                    <span className="ml-2 text-xs text-slate-400">
-                      NPC (GM)
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      Personagem do mestre
                     </span>
                   )}
                 </p>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   {participant.kind === "object" || participant.npcCampaignId
-                    ? "Sem Hero Points"
-                    : `Hero Points disponíveis: ${heroPoints}`}
+                    ? "Sem Pontos Heroicos"
+                    : `Pontos Heroicos disponíveis: ${heroPoints}`}
                 </p>
                 {participant.seizeInitiativeUsed === true && (
-                  <p className="mt-1 text-xs text-emerald-300">
+                  <p className="mt-1 text-xs text-foreground">
                     Usou Tomar a Iniciativa
                   </p>
                 )}
                 {isEligible && participant.seizeInitiativeUsed !== true && (
-                  <p className="mt-1 text-xs text-amber-200/90">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     {isOwner
                       ? heroPoints > 0
                         ? "Você pode escolher antes do início."
-                        : "Sem Hero Points para esta escolha."
+                        : "Sem Pontos Heroicos para esta escolha."
                       : "Aguardando a escolha do titular da ficha."}
                   </p>
                 )}
@@ -95,7 +92,7 @@ export function EncounterInitiativeSetup({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  className="min-h-11 whitespace-normal"
                   disabled={isApplying}
                   onClick={() =>
                     void onApplyEvent({
@@ -113,7 +110,7 @@ export function EncounterInitiativeSetup({
       </ul>
 
       {isAdministrator && (
-        <div className="mt-3 flex justify-end border-t border-slate-800 pt-3">
+        <div className="mt-3 flex justify-end border-t border-border pt-3">
           <Button
             type="button"
             disabled={isApplying || participants.length === 0}

@@ -16,9 +16,8 @@ describe("EncounterSpatialPosition", () => {
   });
 
   it("renders square cells and square tokens with hover details", () => {
-    expect(source).toContain(
-      "absolute bottom-16 left-3 max-w-[calc(100%-1.5rem)] text-slate-400",
-    );
+    expect(source).toContain('aria-label="Controles do mapa"');
+    expect(source).not.toContain("células\n            visíveis");
     expect(source).not.toContain("Crosshair");
     expect(source).not.toContain("border-primary/25 bg-slate-950/85 px-3 py-2");
     expect(source).toContain('data-map-cell="true"');
@@ -69,7 +68,7 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("dataTransfer");
     expect(source).not.toContain("draggable={canDrag");
     expect(source).not.toContain("onDrop=");
-    expect(source).toContain("Arraste tokens livres diretamente");
+    expect(source).toContain("Arraste um personagem para outra casa.");
     expect(source).not.toContain("moveSelectedParticipant");
   });
 

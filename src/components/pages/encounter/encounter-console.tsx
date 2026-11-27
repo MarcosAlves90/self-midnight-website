@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { PageHeading } from "@/components/ui/page-heading";
+import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Clock3,
@@ -63,6 +64,7 @@ export interface EncounterTurnViewProps {
 }
 
 export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
+  extraActions?: ReactNode;
   encounterVersion?: number;
 }
 
@@ -164,7 +166,7 @@ export function EncounterConsole({
           userId,
           characterId,
         ),
-        label: `${getUserDisplayName(user)} · ${character?.label ?? characterId}`,
+        label: `${getUserDisplayName(user)} · ${character?.label ?? "Ficha"}`,
       };
     });
   });
@@ -396,28 +398,18 @@ export function EncounterConsole({
 
   return (
     <section className="space-y-6" aria-labelledby="encounter-setup-title">
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-primary">
-            <Swords className="size-5" aria-hidden="true" />
-            <p className="text-xs font-mono uppercase tracking-[0.2em]">
-              Controle administrativo
-            </p>
-          </div>
-          {onCancel && (
+      <PageHeading
+        id="encounter-setup-title"
+        title="Configurar e publicar encontro"
+        description="Dê um nome ao encontro e escolha quem vai participar."
+        actions={
+          onCancel && (
             <Button type="button" variant="outline" onClick={onCancel}>
               Voltar ao mapa
             </Button>
-          )}
-        </div>
-        <h1 id="encounter-setup-title" className="text-2xl font-semibold">
-          Configurar e publicar encontro
-        </h1>
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Apenas administradores podem criar a sessão. Depois de publicada, a
-          ordem e os turnos aparecem em tempo real para os usuários escolhidos.
-        </p>
-      </div>
+          )
+        }
+      />
 
       {(error || formError) && (
         <p
@@ -433,8 +425,8 @@ export function EncounterConsole({
           <CardTitle className="text-base">Dados do encontro</CardTitle>
           <p className="text-sm text-muted-foreground">
             {characterMode
-              ? "Selecione uma ficha real para cada participante. A iniciativa e os critérios de desempate são derivados e rolados pelo motor ao publicar."
-              : "A iniciativa é informada pelo administrador nesta configuração legada."}
+              ? "A iniciativa é calculada a partir das fichas escolhidas."
+              : "Informe a iniciativa de cada participante."}
           </p>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -456,7 +448,7 @@ export function EncounterConsole({
               <h2 className="font-medium">Participantes</h2>
               <p className="text-sm text-muted-foreground">
                 {characterMode
-                  ? "Selecione as contas e uma ou mais fichas que cada uma usará no encontro."
+                  ? "Marque os participantes e escolha as fichas que vão usar."
                   : "Selecione as contas que receberão este encontro."}
               </p>
             </div>
@@ -495,31 +487,27 @@ export function EncounterConsole({
                         type="checkbox"
                         checked={selected}
                         onChange={() => toggleUser(user.id)}
-                        className="mt-1 size-4 accent-primary"
+                        className="mt-1 size-4 shrink-0 accent-primary"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">
+                        <span className="block break-words font-medium">
                           {getUserDisplayName(user)}
                         </span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {user.email ?? user.id}
+                        <span className="block break-all text-xs text-muted-foreground">
+                          {user.email ?? ""}
                           {isCurrentAdmin ? " · administrador" : ""}
                         </span>
                       </span>
                     </label>
 
                     {selected && characterMode && (
-                      <div className="mt-4 space-y-2">
-                        <Label htmlFor={characterId}>
-                          Fichas do personagem
-                        </Label>
-                        {user.id === currentUserId && (
-                          <p className="text-xs text-muted-foreground">
-                            Para preparar um NPC, crie a ficha na sua conta e
-                            vincule-a em Campanhas. Depois selecione a ficha e
-                            escolha o papel NPC (GM) para a campanha.
-                          </p>
-                        )}
+                      <fieldset
+                        id={characterId}
+                        className="mt-4 min-w-0 space-y-2"
+                      >
+                        <legend className="text-sm font-medium">
+                          Fichas dos personagens
+                        </legend>
                         {characterStatus === "loading" && (
                           <p
                             className="text-sm text-muted-foreground"
@@ -554,144 +542,165 @@ export function EncounterConsole({
                           )}
                         {characterStatus === "ready" &&
                           characterOptions.length > 0 && (
-                            <select
-                              id={characterId}
-                              multiple
-                              size={Math.min(
-                                Math.max(characterOptions.length, 2),
-                                6,
-                              )}
-                              value={selectedCharacterIds[user.id] ?? []}
-                              onChange={(event) => {
-                                const characterIds = Array.from(
-                                  event.target.selectedOptions,
-                                  (option) => option.value,
-                                ).filter(Boolean);
-                                setSelectedCharacterIds((current) => ({
-                                  ...current,
-                                  [user.id]: characterIds,
-                                }));
-                                const selected = new Set(characterIds);
-                                const prefix = `${user.id}:`;
-                                setSelectedVehicleAssetIds((current) =>
-                                  Object.fromEntries(
-                                    Object.entries(current).filter(
-                                      ([key]) =>
-                                        !key.startsWith(prefix) ||
-                                        selected.has(key.slice(prefix.length)),
-                                    ),
-                                  ),
-                                );
-                                setFormError(null);
-                              }}
-                              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                              aria-label={`Ficha de ${getUserDisplayName(user)}`}
-                            >
+                            <div className="grid gap-1">
                               {characterOptions.map((option) => (
-                                <option key={option.id} value={option.id}>
-                                  {option.label}
-                                </option>
+                                <label
+                                  key={option.id}
+                                  className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-muted"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="size-4 shrink-0 accent-primary"
+                                    checked={(
+                                      selectedCharacterIds[user.id] ?? []
+                                    ).includes(option.id)}
+                                    onChange={(event) => {
+                                      const checked =
+                                        event.currentTarget.checked;
+                                      setSelectedCharacterIds((current) => {
+                                        const selected = current[user.id] ?? [];
+                                        return {
+                                          ...current,
+                                          [user.id]: checked
+                                            ? characterOptions
+                                                .filter(
+                                                  (item) =>
+                                                    item.id === option.id ||
+                                                    selected.includes(item.id),
+                                                )
+                                                .map((item) => item.id)
+                                            : selected.filter(
+                                                (id) => id !== option.id,
+                                              ),
+                                        };
+                                      });
+                                      if (!checked) {
+                                        const key = vehicleSelectionKey(
+                                          user.id,
+                                          option.id,
+                                        );
+                                        setSelectedVehicleAssetIds((current) =>
+                                          Object.fromEntries(
+                                            Object.entries(current).filter(
+                                              ([id]) => id !== key,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                      setFormError(null);
+                                    }}
+                                  />
+                                  <span className="min-w-0 break-words">
+                                    {option.label}
+                                  </span>
+                                </label>
                               ))}
-                            </select>
+                            </div>
                           )}
                         {selectedCharacterOptions.map((option) => {
                           const selectionKey = vehicleSelectionKey(
                             user.id,
                             option.id,
                           );
+                          const canChooseNpcRole =
+                            user.id === currentUserId &&
+                            Boolean(option.npcCampaigns?.length);
+                          if (!canChooseNpcRole && option.vehicles.length === 0)
+                            return null;
                           const vehicleSelectId = `encounter-vehicle-${user.id}-${option.id}`;
                           return (
                             <div
                               key={selectionKey}
                               className="space-y-2 rounded-md border border-primary/20 bg-background/60 p-3"
                             >
-                              {user.id === currentUserId &&
-                                !!option.npcCampaigns?.length && (
-                                  <div className="space-y-2">
-                                    <Label
-                                      htmlFor={`encounter-role-${selectionKey}`}
-                                    >
-                                      Papel de {option.label}
-                                    </Label>
-                                    <select
-                                      id={`encounter-role-${selectionKey}`}
-                                      value={
-                                        selectedNpcCampaignIds[selectionKey] ??
-                                        ""
-                                      }
-                                      onChange={(event) => {
-                                        const campaignId =
-                                          event.currentTarget.value;
-                                        setSelectedNpcCampaignIds(
-                                          (current) => ({
-                                            ...current,
-                                            [selectionKey]: campaignId,
-                                          }),
-                                        );
-                                        setFormError(null);
-                                      }}
-                                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
-                                    >
-                                      <option value="">
-                                        Personagem de usuário
-                                      </option>
-                                      {option.npcCampaigns.map((campaign) => (
-                                        <option
-                                          key={campaign.id}
-                                          value={campaign.id}
-                                        >
-                                          NPC (GM) · {campaign.name}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                )}
-                              <Label htmlFor={vehicleSelectId}>
-                                Veículo operado por {option.label}
-                              </Label>
-                              <select
-                                id={vehicleSelectId}
-                                value={
-                                  selectedVehicleAssetIds[selectionKey] ?? ""
-                                }
-                                onChange={(event) => {
-                                  const vehicleAssetId = event.target.value;
-                                  setSelectedVehicleAssetIds((current) => {
-                                    const next = { ...current };
-                                    if (vehicleAssetId === "") {
-                                      delete next[selectionKey];
-                                    } else {
-                                      next[selectionKey] = vehicleAssetId;
-                                    }
-                                    return next;
-                                  });
-                                  setFormError(null);
-                                }}
-                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                <option value="">Sem veículo</option>
-                                {option.vehicles.map((vehicle) => (
-                                  <option
-                                    key={vehicleSelectionValue(vehicle)}
-                                    value={vehicleSelectionValue(vehicle)}
+                              {canChooseNpcRole && (
+                                <div className="space-y-2">
+                                  <Label
+                                    htmlFor={`encounter-role-${selectionKey}`}
                                   >
-                                    {vehicle.campaignId
-                                      ? "Campanha · "
-                                      : "Pessoal · "}
-                                    {vehicle.label} · {vehicle.profile.size}
-                                  </option>
-                                ))}
-                              </select>
-                              <p className="text-xs text-muted-foreground">
-                                Este personagem será o operador. O perfil ficará
-                                congelado no encontro e as manobras consumirão a
-                                ação dele. Selecione novamente em cada encontro
-                                para alternar veículos.
-                              </p>
+                                    Papel de {option.label}
+                                  </Label>
+                                  <select
+                                    id={`encounter-role-${selectionKey}`}
+                                    value={
+                                      selectedNpcCampaignIds[selectionKey] ?? ""
+                                    }
+                                    onChange={(event) => {
+                                      const campaignId =
+                                        event.currentTarget.value;
+                                      setSelectedNpcCampaignIds((current) => ({
+                                        ...current,
+                                        [selectionKey]: campaignId,
+                                      }));
+                                      setFormError(null);
+                                    }}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                                  >
+                                    <option value="">
+                                      Personagem de usuário
+                                    </option>
+                                    {option.npcCampaigns?.map((campaign) => (
+                                      <option
+                                        key={campaign.id}
+                                        value={campaign.id}
+                                      >
+                                        NPC (GM) · {campaign.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                              {option.vehicles.length > 0 && (
+                                <div className="space-y-2">
+                                  <Label htmlFor={vehicleSelectId}>
+                                    Veículo operado por {option.label}
+                                  </Label>
+                                  <select
+                                    id={vehicleSelectId}
+                                    value={
+                                      selectedVehicleAssetIds[selectionKey] ??
+                                      ""
+                                    }
+                                    onChange={(event) => {
+                                      const vehicleAssetId = event.target.value;
+                                      setSelectedVehicleAssetIds((current) => {
+                                        const next = { ...current };
+                                        if (vehicleAssetId === "") {
+                                          delete next[selectionKey];
+                                        } else {
+                                          next[selectionKey] = vehicleAssetId;
+                                        }
+                                        return next;
+                                      });
+                                      setFormError(null);
+                                    }}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  >
+                                    <option value="">Sem veículo</option>
+                                    {option.vehicles.map((vehicle) => (
+                                      <option
+                                        key={vehicleSelectionValue(vehicle)}
+                                        value={vehicleSelectionValue(vehicle)}
+                                      >
+                                        {vehicle.campaignId
+                                          ? "Campanha · "
+                                          : "Pessoal · "}
+                                        {vehicle.label} · {vehicle.profile.size}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <p className="text-xs text-muted-foreground">
+                                    Este personagem será o operador. O perfil
+                                    ficará congelado no encontro e as manobras
+                                    consumirão a ação dele. Selecione novamente
+                                    em cada encontro para alternar veículos.
+                                  </p>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
-                      </div>
+                      </fieldset>
                     )}
 
                     {selected && !characterMode && (
@@ -717,7 +726,7 @@ export function EncounterConsole({
                 );
               })}
             </div>
-            <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-4">
+            <div className="rounded-lg border p-4">
               <label className="flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
@@ -733,16 +742,23 @@ export function EncounterConsole({
                     Adicionar objeto inanimado
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    Objetos não recebem conta proprietária e ficam sob
-                    adjudicação do administrador.
+                    Adicione um objeto ao mapa para o mestre controlar.
                   </span>
                 </span>
               </label>
               {objectEnabled && (
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
+                    <Label htmlFor="encounter-object-label">Nome</Label>
+                    <Input
+                      id="encounter-object-label"
+                      value={objectLabel}
+                      onChange={(event) => setObjectLabel(event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
                     <Label htmlFor="encounter-object-id">
-                      Identificador estável
+                      Código do objeto
                     </Label>
                     <Input
                       id="encounter-object-id"
@@ -750,14 +766,6 @@ export function EncounterConsole({
                       onChange={(event) =>
                         setObjectParticipantId(event.target.value)
                       }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="encounter-object-label">Nome</Label>
-                    <Input
-                      id="encounter-object-label"
-                      value={objectLabel}
-                      onChange={(event) => setObjectLabel(event.target.value)}
                     />
                   </div>
                   <div className="space-y-2">
@@ -898,8 +906,7 @@ export function EncounterConsole({
         </CardContent>
         <div className="flex flex-col gap-3 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
-            Usuários fora da seleção não terão acesso ao encontro; objetos
-            permanecem sob controle administrativo.
+            Apenas os participantes selecionados terão acesso ao encontro.
           </p>
           <Button
             type="button"
@@ -1189,6 +1196,7 @@ export function EncounterTurnSidebar({
   onReset,
   onSpendAction,
   encounterVersion,
+  extraActions,
 }: EncounterTurnSidebarProps) {
   const [openPanel, setOpenPanel] = useState<"initiative" | "actions" | null>(
     null,
@@ -1216,19 +1224,16 @@ export function EncounterTurnSidebar({
   };
 
   return (
-    <aside
-      className="pointer-events-auto absolute left-3 top-1/2 z-40 -translate-y-1/2 sm:left-4"
-      aria-label="Controles do turno"
-    >
-      <nav className="flex w-11 shrink-0 flex-col gap-1 rounded-2xl border border-slate-700 bg-slate-950/90 p-1 shadow-xl backdrop-blur sm:w-12">
+    <aside className="min-w-0 space-y-3" aria-label="Controles do turno">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <span className="sr-only">
           Turno de {activeParticipant?.label ?? "participante"} · Rodada{" "}
           {encounter.round}
         </span>
         <Button
           type="button"
-          variant="ghost"
-          size="icon"
+          variant="outline"
+          className="min-h-11 min-w-0 px-2"
           data-turn-control="true"
           title="Ordem de iniciativa"
           aria-label="Mostrar ordem de iniciativa"
@@ -1237,11 +1242,12 @@ export function EncounterTurnSidebar({
           onClick={() => togglePanel("initiative")}
         >
           <ListOrdered className="size-4" aria-hidden="true" />
+          Iniciativa
         </Button>
         <Button
           type="button"
-          variant="ghost"
-          size="icon"
+          variant="outline"
+          className="min-h-11 min-w-0 px-2"
           data-turn-control="true"
           title="Ações do turno"
           aria-label="Mostrar ações do turno"
@@ -1250,11 +1256,12 @@ export function EncounterTurnSidebar({
           onClick={() => togglePanel("actions")}
         >
           <Swords className="size-4" aria-hidden="true" />
+          Ações
         </Button>
         <Button
           type="button"
-          variant="ghost"
-          size="icon"
+          variant="outline"
+          className="min-h-11 min-w-0 px-2"
           data-turn-control="true"
           title="Adiar turno"
           aria-label="Adiar turno"
@@ -1262,11 +1269,11 @@ export function EncounterTurnSidebar({
           onClick={onDelay}
         >
           <Clock3 className="size-4" aria-hidden="true" />
+          Adiar turno
         </Button>
         <Button
           type="button"
-          variant="ghost"
-          size="icon"
+          className="min-h-11 min-w-0 px-2"
           data-turn-control="true"
           title="Próximo turno"
           aria-label="Próximo turno"
@@ -1274,33 +1281,33 @@ export function EncounterTurnSidebar({
           onClick={onAdvance}
         >
           <ArrowRight className="size-4" aria-hidden="true" />
+          Próximo turno
         </Button>
         {onReset && (
           <Button
             type="button"
-            variant="ghost"
-            size="icon"
+            variant="outline"
+            className="min-h-11"
             data-turn-control="true"
             title="Configurar outro encontro"
             aria-label="Configurar outro encontro"
             onClick={onReset}
           >
             <RotateCcw className="size-4" aria-hidden="true" />
+            Novo encontro
           </Button>
         )}
-      </nav>
+      </div>
 
       {openPanel === "initiative" && (
         <section
           id="encounter-turn-initiative"
-          className="absolute left-full top-1/2 ml-2 max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-5rem))] -translate-y-1/2 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur sm:p-4"
+          className="max-h-72 overflow-y-auto rounded-xl border bg-card p-3 text-card-foreground sm:p-4"
           aria-label="Ordem de iniciativa"
         >
-          <div className="border-b border-slate-800 pb-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-              Ordem de iniciativa
-            </p>
-            <p className="mt-1 text-xs text-slate-300/80">
+          <div className="border-b border-border pb-3">
+            <p className="text-sm font-semibold">Ordem de iniciativa</p>
+            <p className="mt-1 text-xs text-muted-foreground">
               Rodada {encounter.round} · Turno de{" "}
               {activeParticipant?.label ?? "participante"}
             </p>
@@ -1318,10 +1325,10 @@ export function EncounterTurnSidebar({
                   className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-sm ${
                     isActive
                       ? "border-primary/50 bg-primary/10"
-                      : "border-slate-800"
+                      : "border-border"
                   }`}
                 >
-                  <span className="w-5 text-center font-mono text-xs text-slate-400">
+                  <span className="w-5 text-center font-mono text-xs text-muted-foreground">
                     {index + 1}
                   </span>
                   <span className="min-w-0 flex-1">
@@ -1329,19 +1336,19 @@ export function EncounterTurnSidebar({
                       {participant?.label ?? participantId}
                       {participant?.npcCampaignId ? " · NPC (GM)" : ""}
                     </span>
-                    <span className="block truncate text-xs text-slate-400">
+                    <span className="block truncate text-xs text-muted-foreground">
                       Iniciativa {participant?.initiative ?? "—"}
                       {delayed ? " · aguardando ação" : ""}
                     </span>
                     {participant?.vehicleProfile &&
                       participant.vehicleLabel && (
-                        <span className="block truncate text-[11px] text-slate-400">
+                        <span className="block truncate text-[11px] text-muted-foreground">
                           Veículo: {participant.vehicleLabel} ·{" "}
                           {vehicleSummary(participant.vehicleProfile)}
                         </span>
                       )}
                     {participant?.vehicleProfile && (
-                      <span className="block truncate text-[11px] text-slate-400">
+                      <span className="block truncate text-[11px] text-muted-foreground">
                         {vehicleContextSummary(participant)}
                       </span>
                     )}
@@ -1355,7 +1362,7 @@ export function EncounterTurnSidebar({
               );
             })}
           </ol>
-          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-800 pt-3 text-xs text-slate-400">
+          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
             <span>Participantes</span>
             <span className="text-right font-mono text-slate-100">
               {encounter.initiativeOrder.length}
@@ -1371,17 +1378,15 @@ export function EncounterTurnSidebar({
       {openPanel === "actions" && (
         <section
           id="encounter-turn-actions-sidebar"
-          className="absolute left-full top-1/2 ml-2 max-h-[min(70vh,32rem)] w-[min(22rem,calc(100vw-5rem))] -translate-y-1/2 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur sm:p-4"
+          className="max-h-72 overflow-y-auto rounded-xl border bg-card p-3 text-card-foreground sm:p-4"
           aria-label="Ações do turno"
         >
-          <div className="mb-3 border-b border-slate-800 pb-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-              Ações do turno
-            </p>
-            <p className="mt-1 text-xs text-slate-300/80">
+          <div className="mb-3 border-b border-border pb-3">
+            <p className="text-sm font-semibold">Ações do turno</p>
+            <p className="mt-1 text-xs text-muted-foreground">
               {canControlTurn
-                ? "O motor controla o saldo do participante ativo."
-                : "Aguarde o turno da sua conta."}
+                ? "Veja as ações disponíveis neste turno."
+                : "Aguarde a vez do seu personagem."}
             </p>
           </div>
           <TurnActionControls
@@ -1392,6 +1397,9 @@ export function EncounterTurnSidebar({
             onDelay={onDelay}
             onSpendAction={onSpendAction}
           />
+          {extraActions && (
+            <div className="mt-3 grid gap-2">{extraActions}</div>
+          )}
         </section>
       )}
     </aside>

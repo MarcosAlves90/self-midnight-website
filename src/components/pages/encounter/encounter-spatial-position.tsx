@@ -15,6 +15,7 @@ import {
   HeartPulse,
   LocateFixed,
   Move,
+  SlidersHorizontal,
   Swords,
   Users,
   WandSparkles,
@@ -529,11 +530,7 @@ function EncounterToken({
           aria-label={
             passengerCarrierLabel
               ? `${participant.label}, a bordo de ${passengerCarrierLabel}; abrir ações disponíveis`
-              : "Mover " +
-                participant.label +
-                " pelo mapa; rank de tamanho " +
-                footprint.sizeRank +
-                "; informações disponíveis ao passar o cursor"
+              : "Mover " + participant.label + " pelo mapa"
           }
           aria-pressed={isSelected}
           draggable={false}
@@ -1462,22 +1459,16 @@ export function EncounterSpatialPosition({
       </div>
 
       <div className="pointer-events-none absolute inset-0">
-        <div className="pointer-events-none absolute bottom-16 left-3 max-w-[calc(100%-1.5rem)] text-slate-400">
-          <p className="text-[10px]">
-            {Math.round(camera.zoom * 100)}% · {visibleMap.cells.length} células
-            visíveis · {MAP_CELL_FEET} pés
-          </p>
-        </div>
-
         <div
           className="pointer-events-auto absolute bottom-3 left-3 flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur"
           role="group"
-          aria-label="Controles do canvas"
+          aria-label="Controles do mapa"
         >
           <Button
             type="button"
             variant="ghost"
             size="icon"
+            className="size-11"
             data-map-control="true"
             aria-label="Aumentar zoom"
             onClick={() => zoomBy(1.1)}
@@ -1488,6 +1479,7 @@ export function EncounterSpatialPosition({
             type="button"
             variant="ghost"
             size="icon"
+            className="size-11"
             data-map-control="true"
             aria-label="Reduzir zoom"
             onClick={() => zoomBy(0.9)}
@@ -1498,8 +1490,9 @@ export function EncounterSpatialPosition({
             type="button"
             variant="ghost"
             size="icon"
+            className="size-11"
             data-map-control="true"
-            aria-label="Centralizar canvas"
+            aria-label="Centralizar mapa"
             onClick={resetCamera}
           >
             <LocateFixed className="size-4" aria-hidden="true" />
@@ -1510,16 +1503,12 @@ export function EncounterSpatialPosition({
           </span>
         </div>
 
-        <details className="pointer-events-auto absolute right-3 top-3 z-30 w-[min(25rem,calc(100%-1.5rem))] rounded-lg border border-border/70 bg-slate-950/95 shadow-2xl backdrop-blur">
-          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium text-slate-100">
-            <span className="flex items-center justify-between gap-3">
-              <span>Ferramentas do mapa</span>
-              <span className="text-[10px] uppercase tracking-[0.14em] text-primary">
-                {isAdministrator ? "administrador" : "visualização"}
-              </span>
-            </span>
+        <details className="pointer-events-auto absolute right-3 top-3 z-40 w-max max-w-[calc(100%-1.5rem)] open:w-[25rem] rounded-lg border border-border/70 bg-slate-950/95 shadow-2xl backdrop-blur">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-slate-100 focus-visible:outline-2 focus-visible:outline-primary">
+            <SlidersHorizontal className="size-4" aria-hidden="true" />
+            Ferramentas do mapa
           </summary>
-          <div className="max-h-[min(70vh,42rem)] space-y-4 overflow-y-auto border-t border-border/60 p-3">
+          <div className="max-h-[min(40svh,28rem)] space-y-4 overflow-y-auto border-t border-border/60 p-3">
             {validationError && (
               <p
                 role="alert"
@@ -1531,7 +1520,7 @@ export function EncounterSpatialPosition({
 
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-                Inspetor do token
+                Personagem selecionado
               </p>
               {selectedParticipant ? (
                 <div className="space-y-3 rounded-md border border-border/60 bg-background/30 p-3">
@@ -1543,11 +1532,7 @@ export function EncounterSpatialPosition({
                       {formatPosition(selectedParticipant.position)}
                     </p>
                   </div>
-                  {selectedParticipant.characterId && (
-                    <p className="text-xs text-slate-400">
-                      Ficha: {selectedParticipant.characterId}
-                    </p>
-                  )}
+
                   <div className="space-y-2 border-t border-border/60 pt-3">
                     <div className="flex items-center justify-between gap-3">
                       <div>
@@ -1814,8 +1799,8 @@ export function EncounterSpatialPosition({
                   )}
                   <p className="text-xs text-slate-400">
                     {isAdministrator
-                      ? "Arraste tokens livres diretamente para uma célula. Passageiros a bordo acompanham o veículo e podem abrir suas próprias ações."
-                      : "A visualização é compartilhada; somente o administrador pode arrastar ou alterar posições."}
+                      ? "Arraste um personagem para outra casa. Quem estiver a bordo acompanha o veículo."
+                      : "Apenas o mestre pode mudar a posição dos personagens."}
                   </p>
                 </div>
               ) : (
@@ -1829,11 +1814,11 @@ export function EncounterSpatialPosition({
               <div className="space-y-2 border-t border-border/60 pt-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-                    Fichas em espera
+                    Personagens fora do mapa
                   </p>
                   <p className="text-xs text-slate-400">
-                    Arraste uma ficha diretamente para qualquer célula do
-                    canvas.
+                    Selecione um personagem para definir a posição ou arraste-o
+                    para o mapa.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1855,7 +1840,7 @@ export function EncounterSpatialPosition({
             {positionedParticipants.length > visibleParticipantIds.length && (
               <p className="border-t border-border/60 pt-3 text-xs text-slate-400">
                 {positionedParticipants.length - visibleParticipantIds.length}{" "}
-                token(s) fora da viewport atual. Navegue pelo canvas para
+                personagem(ns) fora da área visível. Mova o mapa para
                 encontrá-los.
               </p>
             )}

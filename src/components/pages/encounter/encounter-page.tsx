@@ -61,6 +61,7 @@ import { EncounterArchivePanel } from "./encounter-archive-panel";
 import { EncounterDevicePanel } from "./encounter-device-panel";
 import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterLuck } from "./encounter-luck";
+import { PageHeading } from "@/components/ui/page-heading";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -864,22 +865,33 @@ export function EncounterPage() {
 
   if (!isAdmin && !activeEncounter) {
     return (
-      <Card>
-        <CardContent className="space-y-2 p-6">
-          <h1 className="text-lg font-semibold">Nenhum encontro publicado</h1>
-          <p className="text-sm text-muted-foreground">
-            Quando um administrador incluir sua conta em uma sessão, ela
-            aparecerá aqui automaticamente.
-          </p>
-        </CardContent>
-      </Card>
+      <section
+        className="min-w-0 space-y-4"
+        aria-labelledby="encounters-empty-title"
+      >
+        <PageHeading
+          id="encounters-empty-title"
+          title="Encontros"
+          description="Veja os encontros em que você participa."
+        />
+        <Card>
+          <CardContent className="space-y-2 p-6">
+            <h2 className="text-base font-semibold">
+              Nenhum encontro disponível
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Assim que o mestre adicionar você a um encontro, ele aparecerá
+              aqui.
+            </p>
+          </CardContent>
+        </Card>
+      </section>
     );
   }
 
   if (isAdmin && !activeEncounter) {
     return (
       <>
-        {!isLocalMode && <EncounterArchivePanel key={user.uid} user={user} />}
         <EncounterConsole
           users={participantUsers}
           currentUserId={user.uid}
@@ -887,8 +899,8 @@ export function EncounterPage() {
           isCreating={isCreating}
           onCreate={createEncounter}
           onLoadCharacters={loadEncounterCharacters}
-          onCancel={activeEncounter ? () => setIsConfiguring(false) : undefined}
         />
+        {!isLocalMode && <EncounterArchivePanel key={user.uid} user={user} />}
       </>
     );
   }
@@ -1007,13 +1019,15 @@ export function EncounterPage() {
         onExecuteCure={executeCure}
         onLoadNaturalDamageRecoveryOptions={loadNaturalDamageRecoveryOptions}
         onExecuteNaturalDamageRecovery={executeNaturalDamageRecovery}
-        complicationProposals={activeEncounter.session && (
-          <EncounterComplicationProposals
-            key={`${activeEncounter.id}:${user.uid}`}
-            load={loadComplicationProposals}
-            apply={applyComplicationProposal}
-          />
-        )}
+        complicationProposals={
+          activeEncounter.session && (
+            <EncounterComplicationProposals
+              key={`${activeEncounter.id}:${user.uid}`}
+              load={loadComplicationProposals}
+              apply={applyComplicationProposal}
+            />
+          )
+        }
         onLoadComplicationOptions={loadComplicationOptions}
         onExecuteDemoralize={executeDemoralize}
         onExecuteComplication={executeComplication}

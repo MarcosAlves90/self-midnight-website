@@ -42,7 +42,9 @@ describe("EncounterConsole", () => {
       "utf8",
     );
 
-    expect(source).toContain("multiple");
+    expect(source).toContain("<fieldset");
+    expect(source).toContain(".includes(option.id)");
+    expect(source).toContain("(id) => id !== option.id,");
     expect(source).toContain("Record<string, string[]>");
     expect(source).toContain("characterIds.map");
   });
@@ -203,14 +205,12 @@ describe("EncounterConsole", () => {
     expect(markup).toContain('aria-label="Mostrar ações do turno"');
     expect(markup).toContain('aria-label="Adiar turno"');
     expect(markup).toContain('aria-label="Próximo turno"');
-    expect(markup).toContain("left-3");
-    expect(markup).toContain("w-11");
-    expect(source).toContain("sm:w-12");
-    expect(source).toContain("w-[min(22rem,calc(100vw-5rem))]");
-    expect(source).toContain("max-h-[min(70vh,32rem)]");
-    expect(source).toContain(
-      "absolute left-full top-1/2 ml-2 max-h-[min(70vh,32rem)]",
-    );
+    expect(markup).toContain("grid-cols-2");
+    expect(markup).toContain("sm:flex-wrap");
+    expect(source).toContain("max-h-72");
+    expect(markup).toMatch(/>\s*Iniciativa<\/button>/);
+    expect(markup).toMatch(/>\s*Ações<\/button>/);
+    expect(source).not.toContain("absolute left-full top-1/2");
     expect(source).not.toContain("flex max-h-[calc(100%-6rem)]");
   });
 

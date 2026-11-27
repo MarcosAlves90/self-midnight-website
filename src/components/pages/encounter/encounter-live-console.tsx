@@ -72,6 +72,8 @@ import type {
   ExecuteEncounterTeamWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
+import { Layers } from "lucide-react";
+import { PageHeading } from "@/components/ui/page-heading";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -80,6 +82,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  SheetTrigger,
 } from "@/components/ui/sheet";
 import { EncounterTurnSidebar } from "./encounter-console";
 import { EncounterExtraEffortResistance } from "./encounter-extra-effort-resistance";
@@ -267,7 +270,7 @@ function EncounterStandUpAction({
       return null;
     }
     return (
-      <div className="pointer-events-auto absolute left-16 top-1/2 z-40 -translate-y-1/2 sm:left-20">
+      <div className="min-w-0">
         <Button
           type="button"
           variant="outline"
@@ -314,13 +317,13 @@ function EncounterStandUpAction({
   return (
     <section
       aria-label="Levantar-se de Caído"
-      className="pointer-events-auto absolute left-16 top-1/2 z-40 w-[min(20rem,calc(100vw-5rem))] -translate-y-1/2 rounded-xl border border-amber-300/30 bg-slate-950/95 p-3 text-slate-100 shadow-xl backdrop-blur sm:left-20 sm:p-4"
+      className="min-w-0 rounded-lg border bg-background p-3 text-foreground"
     >
       <h2 className="text-sm font-semibold">Levantar-se</h2>
-      <p className="mt-1 text-xs text-slate-300">
+      <p className="mt-1 text-xs text-muted-foreground">
         {participant.label} está Caído. Escolha uma opção:
       </p>
-      <div className="mt-3 flex flex-col gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Button
           type="button"
           variant="outline"
@@ -354,13 +357,13 @@ function EncounterStandUpAction({
         )}
       </div>
       {moveActions < 1 && (
-        <p className="mt-2 text-xs text-amber-200" role="status">
+        <p className="mt-2 text-xs text-muted-foreground" role="status">
           Sem ação de movimento disponível neste turno.
         </p>
       )}
       {checkResult?.version === encounter.version && (
         <p
-          className="mt-2 text-xs text-slate-200"
+          className="mt-2 text-xs text-foreground"
           role="status"
           aria-live="polite"
         >
@@ -688,6 +691,7 @@ export function EncounterLiveConsole({
   onDuplicateMap,
   onConfigureAnother,
 }: EncounterLiveConsoleProps) {
+  const [sessionOpen, setSessionOpen] = useState(false);
   const [openAction, setOpenAction] = useState<EncounterActionPanel | null>(
     null,
   );
@@ -700,11 +704,17 @@ export function EncounterLiveConsole({
     void onApplyEvent(event);
   };
   const activeParticipantId = encounter.state.activeParticipantId;
-  const trances = Object.entries(encounter.session?.participants ?? {}).flatMap(([participantId, participant]) =>
-    encounter.state.participants[participantId]
-      ? participant.conditions.filter(({ conditionId }) => isEntrancedCondition(conditionId))
-        .map(({ id }) => ({ id, participantId, label: encounter.state.participants[participantId].label }))
-      : [],
+  const trances = Object.entries(encounter.session?.participants ?? {}).flatMap(
+    ([participantId, participant]) =>
+      encounter.state.participants[participantId]
+        ? participant.conditions
+            .filter(({ conditionId }) => isEntrancedCondition(conditionId))
+            .map(({ id }) => ({
+              id,
+              participantId,
+              label: encounter.state.participants[participantId].label,
+            }))
+        : [],
   );
   const hasAlternateVehicleDeployments =
     getEncounterAlternateVehicleDeploymentCandidates(
@@ -940,363 +950,422 @@ export function EncounterLiveConsole({
     }
   };
 
+  const actor = activeParticipantId
+    ? encounter.state.participants[activeParticipantId]
+    : undefined;
+
   return (
-    <div
-      className="relative -mx-4 -mb-4 flex h-[calc(100svh-4rem)] min-h-[28rem] min-w-0 flex-1 overflow-hidden bg-slate-950/95"
-      data-encounter-canvas="true"
+    <section
+      className="min-w-0 space-y-4"
+      aria-labelledby="encounter-title-heading"
     >
-      {onInterpose && (
-        <div className="absolute left-3 top-16 z-30 max-w-sm bg-background">
-          <EncounterInterposePanel
-            encounter={encounter}
-            uid={currentUserId}
-            isAdministrator={isAdministrator}
-            apply={onInterpose}
-          />
-        </div>
-      )}
-
-      <EncounterSpatialPosition
-        key={encounter.id}
-        encounter={encounter}
-        currentUserId={currentUserId}
-        isAdministrator={isAdministrator}
-        isApplying={isApplying}
-        onApplyEvent={onApplyEvent}
-        onSelectParticipant={setSelectedParticipantId}
-        onOpenAction={setOpenAction}
+      <PageHeading
+        id="encounter-title-heading"
+        title={encounter.title}
+        description={
+          encounter.state.started
+            ? actor
+              ? "Vez de " + actor.label
+              : "Encontro em andamento"
+            : "Organize a iniciativa antes de começar."
+        }
+        status={
+          encounter.state.started
+            ? "Rodada " + encounter.state.round
+            : "Em preparação"
+        }
+        busy={isApplying}
+        actions={
+          <>
+            <Sheet open={sessionOpen} onOpenChange={setSessionOpen}>
+              <SheetTrigger asChild>
+                <Button type="button" variant="outline" className="min-h-11">
+                  <Layers aria-hidden="true" />
+                  Mapas e sessão
+                </Button>
+              </SheetTrigger>
+              <SheetContent
+                side="right"
+                className="w-full max-w-full overflow-y-auto sm:max-w-lg"
+              >
+                <SheetHeader className="pr-14">
+                  <SheetTitle>Mapas e sessão</SheetTitle>
+                  <SheetDescription>
+                    Troque de mapa ou ajuste as opções deste encontro.
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="space-y-4 px-4 pb-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-base font-semibold">Mapas salvos</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Escolha qual encontro mostrar no mapa.
+                      </p>
+                    </div>
+                    {onConfigureAnother && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11"
+                        onClick={() => {
+                          setSessionOpen(false);
+                          onConfigureAnother();
+                        }}
+                      >
+                        Novo mapa
+                      </Button>
+                    )}
+                  </div>
+                  {onDuplicateMap && (
+                    <form
+                      className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
+                      onSubmit={submitDuplicate}
+                    >
+                      <label htmlFor="duplicate-map-title" className="sr-only">
+                        Nome do mapa duplicado
+                      </label>
+                      <Input
+                        id="duplicate-map-title"
+                        value={duplicateTitle}
+                        onChange={(event) =>
+                          setDuplicateTitle(event.target.value)
+                        }
+                        placeholder={`${encounter.title} — cópia`}
+                        disabled={isDuplicating}
+                        className="min-h-11 min-w-0 flex-1"
+                      />
+                      <Button
+                        type="submit"
+                        variant="outline"
+                        className="min-h-11"
+                        disabled={isDuplicating}
+                      >
+                        {isDuplicating ? "Duplicando…" : "Duplicar mapa"}
+                      </Button>
+                    </form>
+                  )}
+                  <div
+                    className="grid gap-2 sm:grid-cols-2"
+                    role="group"
+                    aria-label="Selecionar mapa salvo"
+                  >
+                    {maps.map((map) => {
+                      const isCurrent = map.id === encounter.id;
+                      return (
+                        <button
+                          key={map.id}
+                          type="button"
+                          aria-pressed={isCurrent}
+                          className={
+                            "min-h-11 min-w-0 rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+                            (isCurrent
+                              ? "border-primary bg-primary/10"
+                              : "border-border hover:border-primary/50")
+                          }
+                          onClick={() => {
+                            if (!isCurrent) onSelectMap?.(map.id);
+                            setSessionOpen(false);
+                          }}
+                        >
+                          <span className="block break-words text-sm font-medium">
+                            {map.title}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {map.state.initiativeOrder.length}{" "}
+                            {map.state.initiativeOrder.length === 1
+                              ? "participante"
+                              : "participantes"}{" "}
+                            ·{" "}
+                            {map.state.started
+                              ? "Rodada " + map.state.round
+                              : "Em preparação"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <details className="rounded-lg border">
+                    <summary className="cursor-pointer px-3 py-3 text-sm font-medium">
+                      Regras e ajustes da sessão
+                    </summary>
+                    <div className="space-y-3 border-t p-3">
+                      {gmPrepPanel}
+                      {luckPanel}
+                      {counteringPanel}
+                      <EncounterConcentrationControls
+                        encounter={encounter}
+                        userId={currentUserId}
+                        isAdministrator={isAdministrator}
+                        isApplying={isApplying}
+                        onApply={onApplyEvent}
+                      />
+                      {onInterpose && !encounter.state.interposeWindow && (
+                        <EncounterInterposePanel
+                          encounter={encounter}
+                          uid={currentUserId}
+                          isAdministrator={isAdministrator}
+                          apply={onInterpose}
+                        />
+                      )}
+                      <EncounterConstructLifecycle
+                        encounter={encounter}
+                        currentUserId={currentUserId}
+                        isAdministrator={isAdministrator}
+                        isApplying={isApplying}
+                        onApplyEvent={onApplyEvent}
+                      />
+                      {isAdministrator &&
+                        encounter.adminId === currentUserId &&
+                        onExecuteDemoralize && (
+                          <EncounterDemoralizeAction
+                            key={encounter.id}
+                            encounter={encounter}
+                            isApplying={isApplying}
+                            onExecute={onExecuteDemoralize}
+                          />
+                        )}
+                      {isAdministrator && (
+                        <>
+                          <EncounterEquipmentLifecycle
+                            encounter={encounter}
+                            isApplying={isApplying}
+                            onApplyEvent={onApplyEvent}
+                          />
+                          {currentUserId === encounter.adminId && (
+                            <EncounterDisarmAction
+                              encounter={encounter}
+                              isApplying={isApplying}
+                              onApplyEvent={onApplyEvent}
+                            />
+                          )}
+                          <EncounterInanimateObjectLifecycle
+                            encounter={encounter}
+                            isApplying={isApplying}
+                            onApplyEvent={onApplyEvent}
+                          />
+                        </>
+                      )}
+                    </div>
+                  </details>
+                </div>
+              </SheetContent>
+            </Sheet>
+            {(hasAlternateVehicleDeployments ||
+              hasEncounterVehicleParticipants) && (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                disabled={isApplying}
+                onClick={() => setOpenAction("vehicle-move")}
+              >
+                Veículos
+              </Button>
+            )}
+          </>
+        }
       />
-
-      {!encounter.state.started && (
-        <EncounterInitiativeSetup
+      {encounter.state.round === 1 && automaticFirstParticipant && (
+        <p className="break-words text-sm text-muted-foreground">
+          {automaticFirstParticipant.label} age primeiro por Tomar a Iniciativa,
+          sem rolagem.
+        </p>
+      )}
+      {error && (
+        <p
+          role="alert"
+          className="break-words rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      )}
+      {onInterpose && encounter.state.interposeWindow && (
+        <EncounterInterposePanel
           encounter={encounter}
-          currentUserId={currentUserId}
+          uid={currentUserId}
           isAdministrator={isAdministrator}
-          isApplying={isApplying}
-          onApplyEvent={onApplyEvent}
+          apply={onInterpose}
         />
       )}
-
-      <div className="pointer-events-none absolute inset-0 z-30">
-        <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-16 sm:top-3 sm:px-24">
-          <p className="max-w-[min(80vw,40rem)] truncate text-center text-[11px] leading-5 text-slate-400">
-            <span className="font-mono uppercase tracking-[0.16em] text-primary">
-              {encounter.title}
-            </span>
-            <span aria-hidden="true"> · </span>
-            <span>sessão compartilhada · tempo real</span>
-            <span aria-hidden="true"> · </span>
-            <span>
-              {encounter.state.round > 0
-                ? "Rodada " + encounter.state.round
-                : "Pré-encontro"}
-            </span>
-            {isApplying && (
-              <span className="text-slate-300" aria-live="polite">
-                {" · Sincronizando…"}
-              </span>
-            )}
-          </p>
-          {encounter.state.round === 1 && automaticFirstParticipant && (
-            <p className="mt-1 max-w-[min(80vw,40rem)] truncate text-center text-xs text-emerald-300">
-              {automaticFirstParticipant.label} age primeiro por Tomar a
-              Iniciativa, sem rolagem.
-            </p>
-          )}
-        </div>
-
-        {(hasAlternateVehicleDeployments ||
-          hasEncounterVehicleParticipants) && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="pointer-events-auto absolute right-3 top-3 z-40 sm:right-4"
-            disabled={isApplying}
-            onClick={() => setOpenAction("vehicle-move")}
-          >
-            Veículos
-          </Button>
-        )}
-
-        <details className="pointer-events-auto absolute left-3 top-3 z-40 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-xl backdrop-blur sm:left-4">
-          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4">
-            Mapas e sessão
-          </summary>
-          <div className="max-h-[min(70vh,38rem)] overflow-y-auto border-t border-slate-800 p-3 sm:p-4">
-            {gmPrepPanel}
-            {luckPanel}
-            {counteringPanel}
-            <EncounterConcentrationControls
-              encounter={encounter}
-              userId={currentUserId}
-              isAdministrator={isAdministrator}
-              isApplying={isApplying}
-              onApply={onApplyEvent}
-            />
-            <div className="mt-3 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                  Mapas salvos
-                </p>
-                <p className="mt-1 text-xs text-slate-300/80">
-                  Troque de sessão sem reduzir a área útil do canvas.
-                </p>
-              </div>
-              {onConfigureAnother && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onConfigureAnother}
-                >
-                  Novo mapa
-                </Button>
-              )}
-            </div>
-            {onDuplicateMap && (
-              <form
-                className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
-                onSubmit={submitDuplicate}
-              >
-                <label htmlFor="duplicate-map-title" className="sr-only">
-                  Nome do mapa duplicado
-                </label>
-                <Input
-                  id="duplicate-map-title"
-                  value={duplicateTitle}
-                  onChange={(event) => setDuplicateTitle(event.target.value)}
-                  placeholder={`${encounter.title} — cópia`}
-                  disabled={isDuplicating}
-                  className="border-slate-700 bg-slate-900/80 sm:max-w-sm"
-                />
-                <Button
-                  type="submit"
-                  variant="outline"
-                  size="sm"
-                  disabled={isDuplicating}
-                >
-                  {isDuplicating ? "Duplicando…" : "Duplicar mapa"}
-                </Button>
-              </form>
-            )}
-            <div
-              className="mt-3 grid gap-2 sm:grid-cols-2"
-              role="tablist"
-              aria-label="Selecionar mapa salvo"
-            >
-              {maps.map((map) => {
-                const isCurrent = map.id === encounter.id;
-                return (
-                  <button
-                    key={map.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isCurrent}
-                    className={
-                      "rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
-                      (isCurrent
-                        ? "border-primary bg-primary/10"
-                        : "border-slate-700 hover:border-primary/50")
-                    }
-                    onClick={() => onSelectMap?.(map.id)}
-                  >
-                    <span className="block truncate text-sm font-medium">
-                      {map.title}
-                    </span>
-                    <span className="block text-xs text-slate-300/70">
-                      {map.state.initiativeOrder.length} participantes · rodada{" "}
-                      {map.state.round}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <EncounterConstructLifecycle
+      {encounter.state.started && (
+        <EncounterTurnSidebar
+          encounter={encounter.state}
+          currentUserId={currentUserId}
+          isAdministrator={isAdministrator}
+          encounterVersion={encounter.version}
+          onAdvance={() => apply({ type: "advance-turn" })}
+          onDelay={() => {
+            if (activeParticipantId)
+              apply({ type: "delay-turn", participantId: activeParticipantId });
+          }}
+          extraActions={
+            <>
+              {activeParticipantId &&
+                getEncounterParticipantUserId(
+                  encounter.state.participants[activeParticipantId],
+                ) === currentUserId &&
+                canUseEncounterExtraAction(
+                  encounter.state,
+                  encounter.session,
+                  activeParticipantId,
+                ) && (
+                  <EncounterExtraAction
+                    key={`${encounter.state.round}:${activeParticipantId}`}
+                    participantId={activeParticipantId}
+                    round={encounter.state.round}
+                    disabled={isApplying}
+                    apply={onApplyEvent}
+                  />
+                )}
+              <EncounterStandUpAction
+                encounter={encounter}
+                currentUserId={currentUserId}
+                isAdministrator={isAdministrator}
+                isApplying={isApplying}
+                onApplyEvent={onApplyEventWithResult}
+              />
+            </>
+          }
+          onSpendAction={(actionType) => {
+            if (activeParticipantId)
+              apply({
+                type: "spend-action",
+                participantId: activeParticipantId,
+                actionType,
+              });
+          }}
+        />
+      )}
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_auto]">
+        {!encounter.state.started && (
+          <div className="min-w-0 xl:order-last xl:w-72">
+            <EncounterInitiativeSetup
               encounter={encounter}
               currentUserId={currentUserId}
               isAdministrator={isAdministrator}
               isApplying={isApplying}
               onApplyEvent={onApplyEvent}
             />
-            {isAdministrator &&
-              encounter.adminId === currentUserId &&
-              onExecuteDemoralize && (
-                <EncounterDemoralizeAction
-                  key={encounter.id}
-                  encounter={encounter}
-                  isApplying={isApplying}
-                  onExecute={onExecuteDemoralize}
-                />
-              )}
-            {isAdministrator && (
-              <>
-                <EncounterEquipmentLifecycle
-                  encounter={encounter}
-                  isApplying={isApplying}
-                  onApplyEvent={onApplyEvent}
-                />
-                {currentUserId === encounter.adminId && (
-                  <EncounterDisarmAction
-                    encounter={encounter}
-                    isApplying={isApplying}
-                    onApplyEvent={onApplyEvent}
-                  />
-                )}
-                <EncounterInanimateObjectLifecycle
-                  encounter={encounter}
-                  isApplying={isApplying}
-                  onApplyEvent={onApplyEvent}
-                />
-              </>
-            )}
           </div>
-        </details>
+        )}
+        <section
+          aria-label="Mapa do encontro"
+          className="relative isolate h-[clamp(24rem,68svh,56rem)] min-w-0 overflow-hidden rounded-xl border bg-slate-950 text-slate-100"
+          data-encounter-canvas="true"
+        >
+          <EncounterSpatialPosition
+            key={encounter.id}
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isAdministrator={isAdministrator}
+            isApplying={isApplying}
+            onApplyEvent={onApplyEvent}
+            onSelectParticipant={setSelectedParticipantId}
+            onOpenAction={setOpenAction}
+          />
+        </section>
+      </div>
 
-        {error && (
-          <p
-            role="alert"
-            className="pointer-events-auto absolute right-3 top-20 max-w-[min(28rem,calc(100vw-1.5rem))] rounded-md border border-destructive/40 bg-destructive/90 px-3 py-2 text-sm text-destructive-foreground shadow-lg sm:right-4"
-          >
-            {error}
+      {regenerationStatuses.length > 0 && (
+        <section
+          aria-label="Regeneração automática"
+          className="rounded-lg border bg-card p-4 text-foreground"
+        >
+          <p className="text-sm font-semibold">Regeneração automática</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Aplica-se no fim de cada rodada de ação; 10 rodadas de ação
+            representam 1 minuto.
           </p>
-        )}
-
-        {regenerationStatuses.length > 0 && (
-          <section
-            aria-label="Regeneração automática"
-            className="pointer-events-auto absolute bottom-3 right-3 z-30 w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-emerald-400/30 bg-slate-950/90 p-3 text-slate-100 shadow-xl backdrop-blur sm:right-4 sm:p-4"
-          >
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-300">
-              Regeneração automática
-            </p>
-            <p className="mt-1 text-xs text-slate-300/80">
-              Aplica-se no fim de cada rodada de ação; 10 rodadas de ação
-              representam 1 minuto.
-            </p>
-            <ul className="mt-3 space-y-2">
-              {regenerationStatuses.map((status) => (
-                <li
-                  key={status.participantId}
-                  className="rounded-lg border border-slate-800 px-2.5 py-2"
-                >
-                  <span className="block truncate text-sm font-medium">
-                    {status.label}
+          <ul className="mt-3 space-y-2">
+            {regenerationStatuses.map((status) => (
+              <li
+                key={status.participantId}
+                className="rounded-lg border px-2.5 py-2"
+              >
+                <span className="block truncate text-sm font-medium">
+                  {status.label}
+                </span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Graduação {status.rank} · progresso de penalidade{" "}
+                  {status.penaltyProgress}/10 · progresso de condição{" "}
+                  {status.conditionProgress}/10
+                  {status.persistent ? " · Persistente: inclui Incurável" : ""}
+                </span>
+                {status.source !== undefined && (
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    Fonte: {status.source} ·{" "}
+                    {status.sourceAvailable
+                      ? "acesso disponível"
+                      : "acesso indisponível"}
                   </span>
-                  <span className="mt-1 block text-xs text-slate-400">
-                    Graduação {status.rank} · progresso de penalidade{" "}
-                    {status.penaltyProgress}/10 · progresso de condição{" "}
-                    {status.conditionProgress}/10
-                    {status.persistent
-                      ? " · Persistente: inclui Incurável"
-                      : ""}
-                  </span>
-                  {status.source !== undefined && (
-                    <span className="mt-1 block text-xs text-amber-200/90">
-                      Fonte: {status.source} ·{" "}
-                      {status.sourceAvailable
-                        ? "acesso disponível"
-                        : "acesso indisponível"}
-                    </span>
-                  )}
-                  {status.source !== undefined && isAdministrator && (
-                    <button
-                      type="button"
-                      className="mt-2 rounded-md border border-amber-300/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-amber-100 transition hover:bg-amber-300/10 disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={isApplying}
-                      aria-pressed={status.sourceAvailable}
-                      onClick={() =>
-                        apply({
-                          type: "set-regeneration-source",
-                          participantId: status.participantId,
-                          available: !status.sourceAvailable,
-                        })
-                      }
-                    >
-                      {status.sourceAvailable
-                        ? "Bloquear fonte"
-                        : "Liberar fonte"}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+                )}
+                {status.source !== undefined && isAdministrator && (
+                  <button
+                    type="button"
+                    className="mt-2 min-h-10 rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    disabled={isApplying}
+                    aria-pressed={status.sourceAvailable}
+                    onClick={() =>
+                      apply({
+                        type: "set-regeneration-source",
+                        participantId: status.participantId,
+                        available: !status.sourceAvailable,
+                      })
+                    }
+                  >
+                    {status.sourceAvailable
+                      ? "Bloquear fonte"
+                      : "Liberar fonte"}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-        {complicationProposals}
+      {complicationProposals}
 
-        {encounter.state.started && (
-          <>
-            {activeParticipantId &&
-              getEncounterParticipantUserId(encounter.state.participants[activeParticipantId]) === currentUserId &&
-              canUseEncounterExtraAction(encounter.state, encounter.session, activeParticipantId) && (
-                <EncounterExtraAction
-                  key={`${encounter.state.round}:${activeParticipantId}`}
-                  participantId={activeParticipantId}
-                  round={encounter.state.round}
-                  disabled={isApplying}
-                  apply={onApplyEvent}
-                />
-              )}
-            <EncounterStandUpAction
-              encounter={encounter}
-              currentUserId={currentUserId}
-              isAdministrator={isAdministrator}
-              isApplying={isApplying}
-              onApplyEvent={onApplyEventWithResult}
-            />
-            <EncounterExtraEffortResistance
-              key={`resistance:${encounter.id}:${encounter.state.round}:${activeParticipantId}`}
-              encounter={encounter}
-              currentUserId={currentUserId}
-              isApplying={isApplying}
-              onApplyEvent={onApplyEventWithResult}
-            />
-            {isAdministrator && currentUserId === encounter.adminId && trances.length > 0 && (
-              <section aria-label="Personagens em transe" className="space-y-2 rounded-md border p-3">
-                <p className="text-sm">Uma ameaça óbvia encerra o transe, sem rolagem.</p>
+      {encounter.state.started && (
+        <>
+          <EncounterExtraEffortResistance
+            key={`resistance:${encounter.id}:${encounter.state.round}:${activeParticipantId}`}
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isApplying={isApplying}
+            onApplyEvent={onApplyEventWithResult}
+          />
+          {isAdministrator &&
+            currentUserId === encounter.adminId &&
+            trances.length > 0 && (
+              <section
+                aria-label="Personagens em transe"
+                className="space-y-2 rounded-md border p-3"
+              >
+                <p className="text-sm">
+                  Uma ameaça óbvia encerra o transe, sem rolagem.
+                </p>
                 {trances.map(({ id, participantId, label }) => (
                   <button
                     key={`${participantId}:${id}`}
                     type="button"
                     className="block rounded-md border px-3 py-1 text-sm"
                     disabled={isApplying}
-                    onClick={() => apply({ type: "break-entrancement-threat", participantId, conditionInstanceId: id })}
+                    onClick={() =>
+                      apply({
+                        type: "break-entrancement-threat",
+                        participantId,
+                        conditionInstanceId: id,
+                      })
+                    }
                   >
                     Confirmar ameaça óbvia a {label}
                   </button>
                 ))}
               </section>
             )}
-            <EncounterTurnSidebar
-              encounter={encounter.state}
-              currentUserId={currentUserId}
-              isAdministrator={isAdministrator}
-              encounterVersion={encounter.version}
-              onAdvance={() => apply({ type: "advance-turn" })}
-              onDelay={() => {
-                if (activeParticipantId) {
-                  apply({
-                    type: "delay-turn",
-                    participantId: activeParticipantId,
-                  });
-                }
-              }}
-              onReset={onConfigureAnother}
-              onSpendAction={(actionType) => {
-                if (activeParticipantId) {
-                  apply({
-                    type: "spend-action",
-                    participantId: activeParticipantId,
-                    actionType,
-                  });
-                }
-              }}
-            />
-          </>
-        )}
-      </div>
+        </>
+      )}
 
       <Sheet
         open={openAction !== null}
@@ -1317,8 +1386,7 @@ export function EncounterLiveConsole({
                   : "Ação"}
             </SheetTitle>
             <SheetDescription>
-              Ação aberta a partir do contexto visual do mapa. As regras e
-              autorizações permanecem no domínio do encontro.
+              Escolha as opções da ação para aplicá-la no encontro.
             </SheetDescription>
           </SheetHeader>
           {dynamicArrayHandlers &&
@@ -1337,6 +1405,6 @@ export function EncounterLiveConsole({
           <div className="px-4 pb-6">{renderActionPanel()}</div>
         </SheetContent>
       </Sheet>
-    </div>
+    </section>
   );
 }
