@@ -3167,6 +3167,14 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
+    if (
+      (event.type === "begin-aim" || event.type === "maintain-aim") &&
+      (current.status !== "active" ||
+        !current.session ||
+        event.expectedVersion !== current.version)
+    )
+      throw new Error("O encontro mudou. Recarregue e tente mirar novamente.");
+
     if (event.type === "extra-effort-affliction-resistance") {
       if (
         current.status !== "active" ||

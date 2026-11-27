@@ -1001,3 +1001,133 @@ describe("Direct Damage with Extra Effort Bonus", () => {
     expect(roller).not.toHaveBeenCalled();
   });
 });
+
+describe("Aim in direct character Damage", () => {
+  const advance = { type: "advance-turn" } as const;
+  function aimed(maintained = true) {
+    let state = applyEncounterEvent(startedEncounter(), {
+      type: "begin-aim",
+      participantId: "actor",
+    }).state;
+    for (const step of [advance, advance])
+      state = applyEncounterEvent(state, step).state;
+    return maintained
+      ? applyEncounterEvent(state, {
+          type: "maintain-aim",
+          participantId: "actor",
+        }).state
+      : state;
+  }
+  function request() {
+    return {
+      actorId: "actor",
+      targetId: "target",
+      powerId: "blast",
+      effectId: "dano",
+      actorCharacter: character("actor"),
+      targetCharacter: character("target"),
+    };
+  }
+
+  it("adds the maintained bonus once and leaves resistance unchanged", () => {
+    const state = aimed();
+    const result = executeCharacterDamageAttack(
+      state,
+      session(),
+      request(),
+      () => 10,
+    );
+    expect(result.summary).toMatchObject({
+      attackTotal: 19,
+      resistance: { difficultyClass: 20 },
+    });
+    expect(result.encounter.participants.actor.aimManeuver).toBeUndefined();
+    expect(state.participants.actor.aimManeuver).toBeDefined();
+  });
+
+  it("uses +5 for Improved Aim outside adjacency, even at short power range", () => {
+    const base = aimed();
+    const state = {
+      ...base,
+      participants: {
+        ...base.participants,
+        target: { ...base.participants.target, position: { x: 10, y: 0 } },
+      },
+    };
+    const attack = request();
+    attack.actorCharacter.advantages = [
+      { id: "aim-adv", advantageId: "mira_aprimorada", ranks: 1 },
+    ];
+    const result = executeCharacterDamageAttack(
+      state,
+      session(),
+      attack,
+      () => 10,
+    );
+    expect(result.summary.attackTotal).toBe(19);
+  });
+
+  it.each([true, false])(
+    "consumes the aim even on a miss, maintained=%s",
+    (maintained) => {
+      const result = executeCharacterDamageAttack(
+        aimed(maintained),
+        session(),
+        request(),
+        () => 1,
+      );
+      expect(result.summary).toMatchObject({
+        outcome: "miss",
+        attackTotal: maintained ? 10 : 5,
+      });
+      expect(result.encounter.participants.actor.aimManeuver).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["vulneravel", 12],
+    ["indefeso", 10],
+  ] as const)(
+    "adds the defender's vulnerability without stacking or overriding %s",
+    (conditionId, expected) => {
+      let encounter = applyEncounterEvent(startedEncounter(), advance).state;
+      encounter = applyEncounterEvent(encounter, {
+        type: "begin-aim",
+        participantId: "target",
+      }).state;
+      encounter = applyEncounterEvent(encounter, advance).state;
+
+      const normalSession = session();
+      expect(
+        executeCharacterDamageAttack(
+          encounter,
+          normalSession,
+          request(),
+          () => 9,
+        ).summary.defenseClass,
+      ).toBe(12);
+      const withAnotherSource = applySessionEvent(normalSession, {
+        type: "apply-condition",
+        condition: {
+          id: "other",
+          participantId: "target",
+          conditionId,
+          label: conditionId,
+          components: ["defense"],
+        },
+      }).state;
+      const result = executeCharacterDamageAttack(
+        encounter,
+        withAnotherSource,
+        request(),
+        () => 9,
+      );
+      expect(result.summary.defenseClass).toBe(expected);
+      expect(
+        result.session.participants.target.conditions.some(
+          (c) => c.id === "other",
+        ),
+      ).toBe(true);
+    },
+  );
+});

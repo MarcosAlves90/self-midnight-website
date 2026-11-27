@@ -25,6 +25,7 @@ export interface CharacterDefenseTargetRequest {
   defense: CharacterDefenseId;
   session?: SessionState;
   participantId?: string;
+  encounterVulnerable?: boolean;
 }
 
 function isDefenseId(value: unknown): value is CharacterDefenseId {
@@ -52,6 +53,7 @@ export function createCharacterDefenseTarget(
     defenses: request.character.defenses,
     session: request.session,
     participantId: request.participantId,
+    encounterVulnerable: request.encounterVulnerable,
   });
   const isActiveDefense =
     request.defense === "aparar" || request.defense === "esquiva";

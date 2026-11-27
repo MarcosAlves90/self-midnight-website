@@ -202,6 +202,21 @@ export function assertEncounterEventAuthorized({
     throw new Error("o encontro exige um usuário autenticado");
   }
 
+  if (event.type === "begin-aim" || event.type === "maintain-aim") {
+    const participant = state.participants[event.participantId];
+    if (
+      !state.started ||
+      state.activeParticipantId !== event.participantId ||
+      !participant ||
+      participant.kind === "object" ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    )
+      throw new Error("Só o titular ativo ou o mestre do encontro pode mirar.");
+    return;
+  }
+
   if (event.type === "disarm-unarmed") {
     if (actorId !== adminId)
       throw new Error(

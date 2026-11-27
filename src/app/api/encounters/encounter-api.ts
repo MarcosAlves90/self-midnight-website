@@ -48,6 +48,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "remove-perception-blocker",
   "start-encounter",
   "spend-action",
+  "begin-aim",
+  "maintain-aim",
   "delay-turn",
   "spend-team-attack",
   "advance-turn",
@@ -881,6 +883,29 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       concentrationId: requiredString(input.concentrationId, "concentração"),
       turnKey: requiredString(input.turnKey, "turno"),
       mode: input.mode,
+    };
+  }
+
+  if (eventType === "begin-aim" || eventType === "maintain-aim") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "expectedVersion"],
+      "Mirar recebeu campos inválidos",
+    );
+    if (
+      typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) ||
+      event.expectedVersion < 1
+    )
+      throw new Error("Mirar exige uma versão válida do encontro.");
+    return {
+      type: eventType,
+      participantId: requiredString(
+        event.participantId,
+        "participante que mira",
+      ),
+      expectedVersion: event.expectedVersion,
     };
   }
 

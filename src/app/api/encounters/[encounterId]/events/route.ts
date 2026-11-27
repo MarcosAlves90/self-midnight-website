@@ -405,6 +405,8 @@ export async function POST(
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
+          event.type === "begin-aim" ||
+          event.type === "maintain-aim" ||
           event.type === "extra-effort-affliction-resistance"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
@@ -425,6 +427,17 @@ export async function POST(
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
       }
+
+      if (
+        (event.type === "begin-aim" || event.type === "maintain-aim") &&
+        (current.status !== "active" ||
+          !current.session ||
+          event.expectedVersion !== current.version)
+      )
+        throw new EncounterHttpError(
+          409,
+          "O encontro mudou. Recarregue e tente mirar novamente.",
+        );
 
       if (event.type === "extra-effort-affliction-resistance") {
         if (

@@ -7,6 +7,7 @@ import {
 } from "../../character-assets/domain/session-equipment";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
 import { prepareGroundCharge } from "./prepare-ground-charge";
+import { resolveAimAttackCircumstance } from "./aim-attack-circumstance";
 import type {
   EncounterChargeResolution,
   EncounterPosition,
@@ -484,6 +485,26 @@ export function executeCharacterDamageAttack(
 
   if (charge) attackModifiers.push({ label: "Investida", value: -2 });
 
+  const actorState = positionedEncounter.participants[actorId];
+  const targetOnMap = positionedEncounter.participants[targetId];
+  const aim =
+    !charge &&
+    request.extraEffortBonus !== true &&
+    actorState.aimManeuver?.maintainedRound === encounter.round
+      ? resolveAimAttackCircumstance({
+          attackRange: isClose ? "close" : "ranged",
+          actorPosition: actorState.position,
+          targetPosition: targetOnMap.position,
+          improved:
+            request.actorCharacter.advantages?.some(
+              (advantage) =>
+                advantage.advantageId === "mira_aprimorada" &&
+                advantage.ranks === 1,
+            ) ?? false,
+        })
+      : undefined;
+  if (aim) attackModifiers.push(aim);
+
   if (range.attackPenalty !== 0) {
     attackModifiers.push({
       label: range.attackPenalty === -2 ? "Alcance médio" : "Alcance longo",
@@ -496,6 +517,7 @@ export function executeCharacterDamageAttack(
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterVulnerable: targetOnMap.aimManeuver !== undefined,
   });
 
   const bonus =

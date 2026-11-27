@@ -19,6 +19,7 @@ export interface CharacterDefenseProjectionInput {
   advantages?: readonly AdvantageInstance[];
   session?: SessionState;
   participantId?: string;
+  encounterVulnerable?: boolean;
 }
 
 export interface ProjectedCharacterDefense {

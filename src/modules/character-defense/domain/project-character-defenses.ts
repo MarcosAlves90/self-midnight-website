@@ -214,10 +214,15 @@ export function projectCharacterDefenses(
     }
   }
   assertSessionPair(input.session, input.participantId);
-  const activeDefenseCondition = getActiveDefenseCondition(
+  const sessionDefenseCondition = getActiveDefenseCondition(
     input.session,
     input.participantId,
   );
+
+  const activeDefenseCondition =
+    input.encounterVulnerable === true && sessionDefenseCondition === "normal"
+      ? "vulneravel"
+      : sessionDefenseCondition;
 
   const projection = Object.fromEntries(
     CHARACTER_DEFENSE_IDS.map((id) => {

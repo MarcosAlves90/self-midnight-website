@@ -525,8 +525,8 @@ export type EncounterEvent =
       actionNature?: EncounterActionNature;
       reactionTrigger?: EncounterReactionTrigger;
     }
-  | { type: "begin-aim"; participantId: string }
-  | { type: "maintain-aim"; participantId: string }
+  | { type: "begin-aim"; participantId: string; expectedVersion?: number }
+  | { type: "maintain-aim"; participantId: string; expectedVersion?: number }
   | { type: "delay-turn"; participantId: string }
   | {
       type: "spend-team-attack";
