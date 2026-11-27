@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAdmin } from "@/contexts/AdminContext";
 import { useCharacterPersistence } from "@/hooks/use-character-persistence";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Loader2, User, Fingerprint, AlertCircle } from "lucide-react";
+import { AlertCircle, ImagePlus, Loader2 } from "lucide-react";
 import type { CharacterData } from "@/lib/types/character";
-import { cn } from "@/lib/utils";
+import { Label } from "@/components/ui/label";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { useCharacterUpload } from "@/hooks/use-character-upload";
@@ -27,6 +27,7 @@ export function NewCharacterForm({
   const router = useRouter();
   const { activeContextId } = useAdmin();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const field = useId();
 
   // Usamos activeContextId para garantir que a ficha seja criada no contexto correto (Admin ou Próprio)
   const { createCharacter, selectCharacter } =
@@ -67,17 +68,19 @@ export function NewCharacterForm({
     e.preventDefault();
 
     if (!activeContextId) {
-      setError("Contexto de usuário não identificado");
+      setError(
+        "Não foi possível identificar a conta. Recarregue a página e tente de novo.",
+      );
       return;
     }
 
     if (!formData.name.trim()) {
-      setError("Nome do indivíduo é obrigatório");
+      setError("Informe o nome do personagem.");
       return;
     }
 
     if (!formData.heroName.trim()) {
-      setError("Codinome é obrigatório");
+      setError("Informe um codinome.");
       return;
     }
 
@@ -163,143 +166,98 @@ export function NewCharacterForm({
       }
     } catch (err) {
       console.error("[NewCharacterForm] Erro ao criar:", err);
-      setError(err instanceof Error ? err.message : "Erro ao criar dossier");
+      setError(
+        err instanceof Error ? err.message : "Não foi possível criar a ficha.",
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      {/* Mugshot Placeholder */}
-      <div className="relative w-full h-48 bg-muted/30 rounded border-2 border-dashed border-primary/20 overflow-hidden flex items-center justify-center group">
-        {/* Height Scale Visual Effect */}
-        <div className="absolute inset-0 opacity-20 pointer-events-none flex flex-col justify-between py-2 px-1 font-mono">
-          {[...Array(8)].map((_, i) => (
-            <div
-              key={i}
-              className="w-full border-t border-foreground/50 flex justify-end"
-            >
-              <span className="text-[6px] leading-none pr-0.5">
-                {180 - i * 10}
-              </span>
-            </div>
-          ))}
-        </div>
+    <form onSubmit={handleSubmit} className="grid min-w-0 gap-4">
+      <div className="grid gap-2">
+        <Label htmlFor={field + "-name"}>Nome do personagem</Label>
+        <Input
+          id={field + "-name"}
+          value={formData.name}
+          onChange={(event) => handleInputChange("name", event.target.value)}
+          placeholder="Ex.: Ana Costa"
+          required
+          className="min-h-11"
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={field + "-alias"}>Codinome</Label>
+        <Input
+          id={field + "-alias"}
+          value={formData.heroName}
+          onChange={(event) =>
+            handleInputChange("heroName", event.target.value)
+          }
+          placeholder="Ex.: Sentinela"
+          required
+          className="min-h-11"
+        />
+      </div>
 
-        <button
+      <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border px-3 py-2">
+        {imagePreview && (
+          <div
+            aria-hidden="true"
+            className="size-11 shrink-0 rounded-md bg-cover bg-center"
+            style={{ backgroundImage: 'url("' + imagePreview + '")' }}
+          />
+        )}
+        <Button
           type="button"
+          variant="ghost"
+          className="min-h-11 h-auto min-w-0 justify-start whitespace-normal text-left"
           onClick={() => fileInputRef.current?.click()}
-          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          aria-label="Adicionar imagem do personagem"
+          disabled={isLoading || uploading}
         >
-          {imagePreview ? (
-            <>
-              <div
-                className="absolute inset-0 bg-cover bg-center"
-                style={{ backgroundImage: `url("${imagePreview}")` }}
-                aria-hidden="true"
-              />
-              <span className="relative rounded bg-background/80 px-3 py-1 text-[10px] font-mono uppercase tracking-widest">
-                Trocar Imagem
-              </span>
-            </>
-          ) : (
-            <>
-              <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center border border-border">
-                <User className="w-8 h-8 opacity-20" />
-              </div>
-              <span className="text-[10px] font-mono uppercase tracking-widest">
-                Aguardando Imagem
-              </span>
-            </>
-          )}
-        </button>
-
+          <ImagePlus aria-hidden="true" />
+          {imagePreview ? "Trocar imagem" : "Adicionar imagem (opcional)"}
+        </Button>
         <input
           ref={fileInputRef}
           type="file"
           accept="image/*"
           onChange={handleImageChange}
-          className="sr-only"
-          aria-label="Imagem do personagem (opcional)"
+          hidden
         />
-
-        {/* Corner accents */}
-        <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-primary/30" />
-        <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-primary/30" />
-        <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-primary/30" />
-        <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-primary/30" />
       </div>
 
-      <div className="space-y-4">
-        <div className="grid gap-4">
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-bold font-mono uppercase tracking-widest text-primary/70 flex items-center gap-1.5">
-              <Fingerprint className="w-3 h-3" />
-              Nome Civil do Indivíduo
-            </label>
-            <Input
-              placeholder="EX: JOHN DOE"
-              value={formData.name}
-              onChange={(e) => handleInputChange("name", e.target.value)}
-              className={cn(
-                "bg-muted/20 border-primary/10 font-mono uppercase placeholder:opacity-30 focus-visible:ring-primary/30",
-                error && !formData.name && "border-destructive/50",
-              )}
-              autoFocus
-            />
-          </div>
+      {error && (
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          {error}
+        </p>
+      )}
 
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-bold font-mono uppercase tracking-widest text-primary/70 flex items-center gap-1.5">
-              <User className="w-3 h-3" />
-              Codinome / Identidade Secreta
-            </label>
-            <Input
-              placeholder="EX: SENTINELA"
-              value={formData.heroName}
-              onChange={(e) => handleInputChange("heroName", e.target.value)}
-              className={cn(
-                "bg-muted/20 border-primary/10 font-mono uppercase placeholder:opacity-30 focus-visible:ring-primary/30",
-                error && !formData.heroName && "border-destructive/50",
-              )}
-            />
-          </div>
-        </div>
-
-        {error && (
-          <div className="flex items-center gap-2 p-3 rounded bg-destructive/10 border border-destructive/20 text-destructive text-xs font-mono uppercase">
-            <AlertCircle className="w-4 h-4" />
-            {error}
-          </div>
-        )}
-
-        <div className="pt-4 flex gap-3">
+      <div className="grid grid-cols-2 gap-2 border-t pt-4">
+        {onCancel && (
           <Button
             type="button"
             variant="outline"
             onClick={onCancel}
             disabled={isLoading || uploading}
-            className="flex-1 font-mono text-[10px] uppercase tracking-widest border-primary/10 hover:bg-primary/5"
+            className="min-h-11"
           >
-            Abortar
+            Cancelar
           </Button>
-          <Button
-            type="submit"
-            disabled={isLoading || uploading}
-            className="flex-1 font-mono text-[10px] uppercase tracking-widest bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_15px_rgba(var(--primary),0.3)]"
-          >
-            {isLoading ? (
-              <>
-                <Loader2 className="mr-2 h-3 w-3 animate-spin" />
-                Processando...
-              </>
-            ) : (
-              "Registrar"
-            )}
-          </Button>
-        </div>
+        )}
+        <Button
+          type="submit"
+          disabled={isLoading || uploading}
+          className="min-h-11"
+        >
+          {isLoading && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {isLoading ? "Criando…" : "Criar ficha"}
+        </Button>
       </div>
     </form>
   );
