@@ -129,7 +129,7 @@ it("submits only a versioned Grab and exposes Escape for the grabbed active play
   fireEvent.change(screen.getByLabelText("Alvo próximo"), {
     target: { value: "holder" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Agarrar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Agarrar" }));
   expect(onApply).toHaveBeenLastCalledWith({
     type: "grab-maneuver",
     kind: "grab",

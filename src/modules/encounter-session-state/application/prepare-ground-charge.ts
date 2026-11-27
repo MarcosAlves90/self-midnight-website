@@ -5,8 +5,8 @@ import {
   type EncounterPosition,
   type EncounterState,
 } from "@/modules/encounter-state";
+import { projectEncounterGrabMovement, findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 import {
-  getSessionMovementRestriction,
   isParalyzedCondition,
   isProneCondition,
   type SessionState,
@@ -40,7 +40,9 @@ export function prepareGroundCharge(
   ) {
     throw new Error("O modo disponível de Investida é a pé, sem veículo.");
   }
-  const movement = getSessionMovementRestriction(session, actorId);
+  const movement = projectEncounterGrabMovement(encounter, session, actorId);
+  if (findEncounterGrabHold(encounter, actorId))
+    throw new Error("Solte o alvo antes de fazer uma Investida.");
   if (
     movement === "immobile" ||
     session.participants[actorId]?.conditions.some(

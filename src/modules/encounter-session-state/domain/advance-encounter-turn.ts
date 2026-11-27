@@ -1769,9 +1769,11 @@ export function advanceEncounterTurn(
     };
   const queuedCloudAreaSchedule =
     encounterWithSchedule.cloudAreaSchedule ?? createCloudAreaScheduleState();
-  const encounterTransition = applyEncounterEvent(encounterWithSchedule, {
-    type: "advance-turn",
-  });
+  const encounterTransition = applyEncounterEvent(
+    encounterWithSchedule,
+    { type: "advance-turn" },
+    session,
+  );
   let nextEncounter = expireMissedAfflictionConcentration(
     encounter,
     encounterTransition.state,

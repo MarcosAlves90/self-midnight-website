@@ -24,7 +24,7 @@ import { getWeakenedAbilityRankLoss } from "@/modules/session-state/domain/weake
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
 import { executeResolvedGrabAction } from "./execute-resolved-grab-action";
-import type { GrabInput } from "./parse-grab-input";
+import { getGrabCommandTargetId, type GrabInput } from "./parse-grab-input";
 import { unarmedSkill } from "./execute-unarmed-disarm";
 
 export function executeGrabFromSheets(
@@ -64,6 +64,25 @@ export function executeGrabFromSheets(
       roll,
     );
 
+  if (kind === "drag") {
+    const targetId = getGrabCommandTargetId(encounter, command);
+    if (!targetId || !targetSheet)
+      throw new Error("O alvo do agarrão não está disponível.");
+    assertSheet(targetId, targetSheet);
+    return executeResolvedGrabAction(
+      encounter,
+      session,
+      {
+        kind,
+        actorId,
+        destination: command.destination,
+        holderStrength: rank(actorSheet, actorId, "FOR"),
+        targetStrength: rank(targetSheet, targetId, "FOR"),
+      },
+      roll,
+    );
+  }
+
   if (kind === "escape") {
     const id = command.skill === "athletics" ? "ATLETISMO" : "ACRO";
     const skill =
@@ -94,6 +113,9 @@ export function executeGrabFromSheets(
         actorId,
         holderId: command.holderId,
         skill: command.skill,
+        ...(command.destination === undefined
+          ? {}
+          : { destination: command.destination }),
         skillBonus: modifiers.reduce(
           (sum, modifier) => sum + modifier.value,
           0,
@@ -209,8 +231,8 @@ export function resolveGrabCommandState(
   const resolved = executeGrabFromSheets(...args);
   const [encounter, , command] = args;
   const participantId =
-    command.kind === "grab"
-      ? command.targetId
+    command.kind === "grab" || command.kind === "drag"
+      ? getGrabCommandTargetId(encounter, command)
       : command.kind === "escape"
         ? command.holderId
         : undefined;

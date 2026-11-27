@@ -1,5 +1,5 @@
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
-import { parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
+import { getGrabCommandTargetId, parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
@@ -3186,11 +3186,12 @@ export class LocalEncounterRepository implements EncounterRepository {
         !current.session ||
         input.expectedVersion !== current.version
       ) throw new Error("O encontro mudou. Recarregue antes de repetir a manobra.");
+      const targetId = getGrabCommandTargetId(current.state, input);
       const [actor, target] = await Promise.all([
         this.loadEncounterCharacter(current, input.actorId),
-        input.kind === "grab"
-          ? this.loadEncounterCharacter(current, input.targetId)
-          : undefined,
+        targetId === undefined
+          ? undefined
+          : this.loadEncounterCharacter(current, targetId),
       ]);
       if (encountersById.get(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");

@@ -1,9 +1,14 @@
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
 import type { D20Roller } from "@/modules/check-resolution";
-import { applyEncounterEvent } from "@/modules/encounter-state";
+import {
+  applyEncounterEvent,
+  isValidEncounterPosition,
+  type EncounterPosition,
+} from "@/modules/encounter-state";
 import {
   changeEncounterGrabHold,
   findEncounterGrabHold,
+  projectEncounterGrabMovement,
 } from "@/modules/encounter-state/domain/grab-maneuver";
 import type { EncounterState } from "@/modules/encounter-state/domain/types";
 import {
@@ -11,6 +16,10 @@ import {
   type SessionState,
 } from "@/modules/session-state";
 import { resolveGrabEscape, resolveGrabResistance } from "./grab-checks";
+import {
+  assertGrabMovementPath,
+  resolveGrabDragResistance,
+} from "./grab-movement";
 
 // This is an application-internal command. The API must resolve attack and
 // trait facts from the authoritative participant sheets, not accept them.
@@ -28,11 +37,19 @@ export type ResolvedGrabAction =
     }
   | { kind: "maintain" | "release"; actorId: string }
   | {
+      kind: "drag";
+      actorId: string;
+      destination: EncounterPosition;
+      holderStrength: number;
+      targetStrength: number;
+    }
+  | {
       kind: "escape";
       actorId: string;
       holderId: string;
       skill: "athletics" | "acrobatics";
       skillBonus: number;
+      destination?: EncounterPosition;
     };
 
 export function executeResolvedGrabAction(
@@ -111,6 +128,9 @@ export function executeResolvedGrabAction(
             maintainedRound: encounter.round,
             improvedGrab: action.improvedGrab,
             improvedHold: action.improvedHold,
+            ...(previous?.dragBlockedRound === undefined
+              ? {}
+              : { dragBlockedRound: previous.dragBlockedRound }),
           };
     return {
       encounter: changeEncounterGrabHold(after, actorId, hold),
@@ -119,10 +139,105 @@ export function executeResolvedGrabAction(
     };
   }
 
+  if (kind === "drag") {
+    const hold = findEncounterGrabHold(encounter, actorId);
+    if (!hold) throw new Error("O personagem não está segurando ninguém.");
+    const target = encounter.participants[hold.targetId];
+    if (
+      projectEncounterGrabMovement(encounter, session, actorId) === "immobile"
+    )
+      throw new Error("O personagem não pode se mover.");
+    if (!isValidEncounterPosition(target.position))
+      throw new Error("O alvo precisa estar posicionado no mapa.");
+    const heldBySomeoneElse = Object.keys(encounter.participants).some(
+      (id) =>
+        id !== actorId &&
+        findEncounterGrabHold(encounter, id)?.targetId === target.id,
+    );
+    if (heldBySomeoneElse || findEncounterGrabHold(encounter, target.id))
+      throw new Error("Solte os outros agarrões antes de arrastar o alvo.");
+    const delta = assertGrabMovementPath(
+      encounter,
+      participant.position,
+      action.destination,
+      15,
+    );
+    const targetDestination = {
+      x: target.position.x + delta.dx,
+      y: target.position.y + delta.dy,
+    };
+    assertGrabMovementPath(encounter, target.position, targetDestination, 15);
+    const after = applyEncounterEvent(
+      encounter,
+      {
+        type: "spend-action",
+        participantId: actorId,
+        actionType: "move",
+        actionNature: "physical",
+      },
+      session,
+    ).state;
+    const result = resolveGrabDragResistance({
+      holderStrength: action.holderStrength,
+      targetStrength: action.targetStrength,
+      roll: roll(),
+    });
+    if (result.resists) {
+      const blocked = { ...hold, dragBlockedRound: encounter.round };
+      return {
+        encounter: changeEncounterGrabHold(after, actorId, blocked),
+        outcome: "drag-resisted" as const,
+        result,
+      };
+    }
+    const moved = applyEncounterEvent(
+      after,
+      {
+        type: "set-position",
+        participantId: actorId,
+        position: action.destination,
+      },
+      session,
+    ).state;
+    return {
+      encounter: applyEncounterEvent(
+        moved,
+        {
+          type: "set-position",
+          participantId: target.id,
+          position: targetDestination,
+        },
+        session,
+      ).state,
+      outcome: "dragged" as const,
+      result,
+    };
+  }
+
   if (kind === "escape") {
     const hold = findEncounterGrabHold(encounter, action.holderId);
     if (!hold || hold.targetId !== actorId)
       throw new Error("Este participante não está segurando o personagem.");
+    if (action.destination) {
+      const wouldRelease = changeEncounterGrabHold(
+        encounter,
+        action.holderId,
+        null,
+      );
+      const movement = projectEncounterGrabMovement(
+        wouldRelease,
+        session,
+        actorId,
+      );
+      if (movement === "immobile")
+        throw new Error("Não é possível recuar enquanto estiver imóvel.");
+      assertGrabMovementPath(
+        encounter,
+        participant.position,
+        action.destination,
+        movement === "hindered" ? 7 : 15,
+      );
+    }
     const after = applyEncounterEvent(
       encounter,
       {
@@ -140,10 +255,23 @@ export function executeResolvedGrabAction(
       improvedHold: hold.improvedHold,
       roll: roll(),
     });
+    const released = result.escaped
+      ? changeEncounterGrabHold(after, action.holderId, null)
+      : after;
+    const final =
+      result.escaped && action.destination
+        ? applyEncounterEvent(
+            released,
+            {
+              type: "set-position",
+              participantId: actorId,
+              position: action.destination,
+            },
+            session,
+          ).state
+        : released;
     return {
-      encounter: result.escaped
-        ? changeEncounterGrabHold(after, action.holderId, null)
-        : after,
+      encounter: final,
       outcome: result.escaped ? ("escaped" as const) : ("stayed" as const),
       result,
     };

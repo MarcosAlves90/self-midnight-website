@@ -411,7 +411,7 @@ export interface EncounterState {
     actorId: string;
     participantId?: string;
     round: number;
-    outcome: "missed" | "holding" | "resisted" | "escaped" | "stayed" | "maintained" | "released";
+    outcome: "missed" | "holding" | "resisted" | "escaped" | "stayed" | "maintained" | "released" | "dragged" | "drag-resisted";
   };
   lastFeint?: {
     actorId: string;

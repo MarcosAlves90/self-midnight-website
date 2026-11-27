@@ -1,3 +1,4 @@
+import { getGrabCommandTargetId } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
 import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
 import {
@@ -457,9 +458,9 @@ export async function POST(
         const session = current.session;
         try {
           const targetId =
-            event.type === "feint" || event.kind === "grab"
+            event.type === "feint"
               ? event.targetId
-              : undefined;
+              : getGrabCommandTargetId(current.state, event);
           const [actor, target] = await Promise.all(
             [event.actorId, targetId].map(async (id) => {
               if (id === undefined) return undefined;

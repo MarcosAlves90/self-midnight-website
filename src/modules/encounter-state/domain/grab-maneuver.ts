@@ -1,3 +1,9 @@
+import type { SessionState } from "../../session-state";
+import { getSessionMovementRestriction } from "../../session-state/domain/session-movement-restriction";
+import {
+  assertSessionActionAllowed,
+  SessionActionRestrictionError,
+} from "../../session-state/domain/session-action-restriction";
 import type { EncounterParticipant, EncounterState } from "./types";
 
 export interface EncounterGrabHold {
@@ -8,6 +14,7 @@ export interface EncounterGrabHold {
   maintainedRound: number;
   improvedGrab: boolean;
   improvedHold: boolean;
+  dragBlockedRound?: number;
 }
 
 export function hasValidGrabHold(
@@ -29,7 +36,10 @@ export function hasValidGrabHold(
     Number.isSafeInteger(hold.maintainedRound) &&
     hold.maintainedRound >= hold.startedRound &&
     typeof hold.improvedGrab === "boolean" &&
-    typeof hold.improvedHold === "boolean"
+    typeof hold.improvedHold === "boolean" &&
+    (hold.dragBlockedRound === undefined ||
+      (Number.isSafeInteger(hold.dragBlockedRound) &&
+        hold.dragBlockedRound >= hold.startedRound))
   );
 }
 
@@ -65,7 +75,8 @@ export function changeEncounterGrabHold(
       !target ||
       target.kind === "object" ||
       !hasValidGrabHold(holder, hold) ||
-      hold.maintainedRound > encounter.round
+      hold.maintainedRound > encounter.round ||
+      (hold.dragBlockedRound ?? 0) > encounter.round
     )
       throw new Error("grab hold is invalid");
   }
@@ -105,11 +116,46 @@ export function expireUnmaintainedGrab(
   encounter: EncounterState,
   holderId: string,
   endingRound: number,
+  session?: SessionState,
 ): EncounterState {
   const hold = findEncounterGrabHold(encounter, holderId);
-  return hold && hold.maintainedRound < endingRound
-    ? changeEncounterGrabHold(encounter, holderId, null)
-    : encounter;
+  if (!hold) return encounter;
+  if (hold.maintainedRound < endingRound)
+    return changeEncounterGrabHold(encounter, holderId, null);
+  try {
+    assertSessionActionAllowed(session, holderId, "free", "physical");
+  } catch (error) {
+    if (error instanceof SessionActionRestrictionError)
+      return changeEncounterGrabHold(encounter, holderId, null);
+    throw error;
+  }
+  return encounter;
+}
+
+export function projectEncounterGrabMovement(
+  encounter: EncounterState,
+  session: SessionState,
+  participantId: string,
+): "normal" | "hindered" | "immobile" {
+  const sessionRestriction = getSessionMovementRestriction(
+    session,
+    participantId,
+  );
+  const grabConditions = projectEncounterGrabConditions(
+    encounter,
+    participantId,
+  );
+  if (
+    sessionRestriction === "immobile" ||
+    findEncounterGrabHold(encounter, participantId)?.dragBlockedRound ===
+      encounter.round ||
+    grabConditions.has("restrained") ||
+    grabConditions.has("bound")
+  )
+    return "immobile";
+  if (sessionRestriction === "hindered" || grabConditions.has("hindered"))
+    return "hindered";
+  return "normal";
 }
 
 export function getEncounterGrabDefense(

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { applyEncounterEvent } from "@/modules/encounter-state";
-import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import { applySessionEvent } from "@/modules/session-state";
+import {
+  projectEncounterGrabMovement,
+  findEncounterGrabHold,
+} from "@/modules/encounter-state/domain/grab-maneuver";
 import { executeResolvedGrabAction } from "./execute-resolved-grab-action";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
 
@@ -111,5 +115,127 @@ describe("resolved grab action economy", () => {
     );
     expect(released.outcome).toBe("released");
     expect(findEncounterGrabHold(released.encounter, "actor")).toBeUndefined();
+  });
+
+  it("moves both participants together on a failed resistance or holds the mover still", () => {
+    const { encounter, session } = disarmFixture();
+    const held = executeResolvedGrabAction(
+      encounter,
+      session,
+      action,
+      () => 13,
+    ).encounter;
+    const move = {
+      kind: "drag",
+      actorId: "actor",
+      destination: { x: 12, y: 0 },
+      holderStrength: 6,
+      targetStrength: 2,
+    } as const;
+    expect(() =>
+      executeResolvedGrabAction(
+        held,
+        session,
+        { ...move, destination: { x: 16, y: 0 } },
+        () => 1,
+      ),
+    ).toThrow(/15 pés/);
+    const success = executeResolvedGrabAction(held, session, move, () => 1);
+    expect(success.outcome).toBe("dragged");
+    expect(success.encounter.participants.actor.position).toEqual({
+      x: 12,
+      y: 0,
+    });
+    expect(success.encounter.participants.holder.position).toEqual({
+      x: 15,
+      y: 4,
+    });
+    const resisted = executeResolvedGrabAction(held, session, move, () => 20);
+    expect(resisted.outcome).toBe("drag-resisted");
+    expect(resisted.encounter.participants.actor.position).toEqual({
+      x: 0,
+      y: 0,
+    });
+    expect(
+      projectEncounterGrabMovement(resisted.encounter, session, "actor"),
+    ).toBe("immobile");
+    const { encounter: released } = executeResolvedGrabAction(
+      resisted.encounter,
+      session,
+      { kind: "release", actorId: "actor" },
+      () => 1,
+    );
+    expect(projectEncounterGrabMovement(released, session, "actor")).toBe(
+      "normal",
+    );
+  });
+
+  it("takes the optional retreat only on a successful escape and rejects an out-of-range destination before rolling", () => {
+    const { encounter, session } = disarmFixture();
+    const held = executeResolvedGrabAction(
+      encounter,
+      session,
+      action,
+      () => 13,
+    ).encounter;
+    const turn = advance(held);
+    expect(projectEncounterGrabMovement(turn, session, "holder")).toBe(
+      "immobile",
+    );
+    const escape = {
+      kind: "escape",
+      actorId: "holder",
+      holderId: "actor",
+      skill: "athletics",
+      skillBonus: 7,
+      destination: { x: 12, y: 4 },
+    } as const;
+    const dice = vi.fn();
+    expect(() =>
+      executeResolvedGrabAction(
+        turn,
+        session,
+        { ...escape, destination: { x: 20, y: 4 } },
+        dice,
+      ),
+    ).toThrow(/15 pés/);
+    expect(dice).not.toHaveBeenCalled();
+    const failed = executeResolvedGrabAction(turn, session, escape, () => 1);
+    const success = executeResolvedGrabAction(turn, session, escape, () => 20);
+    expect(failed.encounter.participants.holder.position).toEqual({
+      x: 3,
+      y: 4,
+    });
+    expect(success.encounter.participants.holder.position).toEqual({
+      x: 12,
+      y: 4,
+    });
+    expect(success.encounter.actionsByParticipant.holder.move).toBe(0);
+  });
+
+  it("ends a hold when the holder is unable to take physical free actions", () => {
+    const { encounter, session } = disarmFixture();
+    const held = executeResolvedGrabAction(
+      encounter,
+      session,
+      action,
+      () => 13,
+    ).encounter;
+    const stunned = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "stunned",
+        participantId: "actor",
+        conditionId: "atordoado",
+        label: "Atordoado",
+        components: ["action"],
+      },
+    }).state;
+    const next = applyEncounterEvent(
+      held,
+      { type: "advance-turn" },
+      stunned,
+    ).state;
+    expect(findEncounterGrabHold(next, "actor")).toBeUndefined();
   });
 });

@@ -5690,6 +5690,7 @@ export function applyEncounterEvent(
         nextState,
         activeId,
         state.round,
+        session,
       );
       const afterFeint =
         feint !== undefined && state.round >= feint.expiresAfterRound

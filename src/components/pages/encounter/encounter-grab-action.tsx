@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
@@ -16,6 +17,8 @@ const outcomeLabels = {
   stayed: "O personagem continua agarrado.",
   maintained: "O agarrão continua ativo.",
   released: "O alvo foi solto.",
+  dragged: "O alvo foi arrastado.",
+  "drag-resisted": "O alvo resistiu. Solte-o para se mover neste turno.",
 } as const;
 
 export function EncounterGrabAction({
@@ -34,7 +37,12 @@ export function EncounterGrabAction({
   const [selected, setSelected] = useState("");
   const [selectedHolder, setSelectedHolder] = useState("");
   const [skill, setSkill] = useState<"athletics" | "acrobatics">("athletics");
+  const [movement, setMovement] = useState<"drag" | "retreat" | null>(null);
+  const [x, setX] = useState("");
+  const [y, setY] = useState("");
   const targetLabelId = useId();
+  const destinationXId = useId();
+  const destinationYId = useId();
   const holderLabelId = useId();
   const skillLabelId = useId();
   const { state, session } = encounter;
@@ -85,6 +93,56 @@ export function EncounterGrabAction({
     expectedVersion: encounter.version,
   } as const;
   const budget = state.actionsByParticipant[actorId];
+  const moveDisabled =
+    disabled ||
+    !budget?.move ||
+    getSessionActionRestriction(session, actorId) === "dazed";
+  const destination =
+    x.trim() &&
+    y.trim() &&
+    Number.isSafeInteger(Number(x)) &&
+    Number.isSafeInteger(Number(y))
+      ? { x: Number(x), y: Number(y) }
+      : undefined;
+  const showMovement = (mode: "drag" | "retreat") => {
+    setX("");
+    setY("");
+    setMovement(movement === mode ? null : mode);
+  };
+  const destinationFields = movement && (
+    <fieldset className="grid min-w-0 gap-2">
+      <legend className="text-xs font-medium">
+        {movement === "drag" ? "Destino do arrasto" : "Destino após escapar"}
+      </legend>
+      <p className="text-xs text-muted-foreground">
+        Use as coordenadas do mapa, até 15 pés.
+      </p>
+      <div className="grid min-w-0 grid-cols-2 gap-2">
+        <div className="grid min-w-0 gap-1">
+          <Label htmlFor={destinationXId}>X (pés)</Label>
+          <Input
+            id={destinationXId}
+            type="number"
+            className="min-h-11 min-w-0"
+            value={x}
+            onChange={(event) => setX(event.target.value)}
+            disabled={moveDisabled}
+          />
+        </div>
+        <div className="grid min-w-0 gap-1">
+          <Label htmlFor={destinationYId}>Y (pés)</Label>
+          <Input
+            id={destinationYId}
+            type="number"
+            className="min-h-11 min-w-0"
+            value={y}
+            onChange={(event) => setY(event.target.value)}
+            disabled={moveDisabled}
+          />
+        </div>
+      </div>
+    </fieldset>
+  );
   const selectClass =
     "border-input bg-transparent min-h-11 w-full min-w-0 rounded-md border px-2 text-sm";
   return (
@@ -138,7 +196,41 @@ export function EncounterGrabAction({
                 >
                   Apertar agarrão
                 </Button>
+                {actor.position &&
+                  state.participants[hold.targetId].position && (
+                    <Button
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={
+                        moveDisabled || hold.dragBlockedRound === state.round
+                      }
+                      aria-expanded={movement === "drag"}
+                      onClick={() => showMovement("drag")}
+                    >
+                      Arrastar
+                    </Button>
+                  )}
               </div>
+            )}
+            {canControl && movement === "drag" && (
+              <>
+                {destinationFields}
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={
+                    moveDisabled ||
+                    !destination ||
+                    hold.dragBlockedRound === state.round
+                  }
+                  onClick={() => {
+                    if (destination)
+                      submit({ ...commandBase, kind: "drag", destination });
+                  }}
+                >
+                  Confirmar arrasto
+                </Button>
+              </>
             )}
           </div>
         )}
@@ -224,16 +316,36 @@ export function EncounterGrabAction({
                     <option value="acrobatics">Acrobacia</option>
                   </select>
                 </div>
+                {actor.position && holders.length === 1 && (
+                  <Button
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={moveDisabled}
+                    aria-expanded={movement === "retreat"}
+                    onClick={() => showMovement("retreat")}
+                  >
+                    {movement === "retreat"
+                      ? "Não recuar"
+                      : "Recuar se escapar"}
+                  </Button>
+                )}
+                {movement === "retreat" && destinationFields}
                 <Button
                   variant="outline"
                   className="min-h-11"
                   disabled={
-                    disabled ||
-                    !budget?.move ||
-                    getSessionActionRestriction(session, actorId) === "dazed"
+                    moveDisabled || (movement === "retreat" && !destination)
                   }
                   onClick={() =>
-                    submit({ ...commandBase, kind: "escape", holderId, skill })
+                    submit({
+                      ...commandBase,
+                      kind: "escape",
+                      holderId,
+                      skill,
+                      ...(movement === "retreat" && destination
+                        ? { destination }
+                        : {}),
+                    })
                   }
                 >
                   Escapar
