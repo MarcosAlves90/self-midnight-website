@@ -30,10 +30,13 @@ describe("encounter event authorization policy", () => {
   it.each(["begin-aim", "maintain-aim"] as const)(
     "restricts %s to the active character owner or this encounter's GM",
     (type) => {
-      const state = activeState();
-      state.participants["user-1"] = {
-        ...state.participants["user-1"],
-        userId: "owner",
+      const initial = activeState();
+      const state = {
+        ...initial,
+        participants: {
+          ...initial.participants,
+          "user-1": { ...initial.participants["user-1"], userId: "owner" },
+        },
       };
       const allowed = (
         actorId: string,
