@@ -321,7 +321,10 @@ describe("Direct Damage Interpose transaction", () => {
     const pendingSnapshot = structuredClone(data);
     transaction.update.mockClear();
     const specializedCommand = (
-      route: typeof recoverDamagePOST,
+      route: (
+        request: Request,
+        context: { params: Promise<{ encounterId: string }> },
+      ) => Promise<Response>,
       path: string,
       body: object,
     ) =>
