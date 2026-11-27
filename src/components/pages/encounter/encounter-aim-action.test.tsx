@@ -18,6 +18,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { changeEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import { EncounterGrabAction } from "./encounter-grab-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
 import { EncounterAimAction } from "./encounter-aim-action";
 
@@ -107,5 +109,62 @@ it("submits Feint with target selected and the current version", () => {
     actorId: "actor",
     targetId: "holder",
     expectedVersion: 3,
+  });
+});
+
+it("submits only a versioned Grab and exposes Escape for the grabbed active player", () => {
+  const original = fixture();
+  const onApply = vi.fn().mockResolvedValue(undefined);
+  const view = (encounter: EncounterDocument, currentUserId: string) => (
+    <EncounterGrabAction
+      encounter={encounter}
+      onApply={onApply}
+      currentUserId={currentUserId}
+      isAdministrator={false}
+    />
+  );
+  const renderer = render(view(original, "actor"));
+  const details = screen.getByText("Agarrar e escapar").closest("details");
+  if (details) details.open = true;
+  fireEvent.change(screen.getByLabelText("Alvo próximo"), {
+    target: { value: "holder" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Agarrar", exact: true }));
+  expect(onApply).toHaveBeenLastCalledWith({
+    type: "grab-maneuver",
+    kind: "grab",
+    actorId: "actor",
+    targetId: "holder",
+    expectedVersion: 3,
+  });
+
+  const held = changeEncounterGrabHold(original.state, "actor", {
+    targetId: "holder",
+    rank: 3,
+    degree: 1,
+    startedRound: 1,
+    maintainedRound: 1,
+    improvedGrab: false,
+    improvedHold: false,
+  });
+  const next = {
+    ...original,
+    version: 4,
+    state: applyEncounterEvent(held, { type: "advance-turn" }).state,
+  };
+  renderer.rerender(view(next, "stranger"));
+  expect(screen.queryByRole("button", { name: "Escapar" })).toBeNull();
+  renderer.rerender(view(next, "holder"));
+  fireEvent.change(screen.getByLabelText("Perícia para escapar"), {
+    target: { value: "acrobatics" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Escapar" }));
+  expect(onApply).toHaveBeenLastCalledWith({
+    type: "grab-maneuver",
+    kind: "escape",
+    actorId: "holder",
+    holderId: "actor",
+    skill: "acrobatics",
+    expectedVersion: 4,
   });
 });

@@ -172,4 +172,39 @@ describe("Versioned maneuver events", () => {
       dice.mockRestore();
     }
   });
+
+  it("commits an owner-authorized grab once with stable dice and rejects forged input and stale resends", async () => {
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.6).mockReturnValueOnce(0.5);
+    try {
+      const event = {
+        type: "grab-maneuver",
+        kind: "grab",
+        actorId: "actor",
+        targetId: "holder",
+        expectedVersion: 3,
+      };
+      h.identity("stranger");
+      expect((await request(event)).status).toBe(403);
+      h.identity("actor");
+      expect((await request({ ...event, rank: 20 })).status).toBe(400);
+      expect(dice).not.toHaveBeenCalled();
+      h.replay(true);
+      const response = await request(event);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        encounter: {
+          version: 4,
+          state: {
+            lastGrab: { actorId: "actor", participantId: "holder", outcome: "holding" },
+            participants: { actor: { grabHold: { targetId: "holder", rank: 4, degree: 1 } } },
+          },
+        },
+      });
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect((await request(event)).status).toBe(409);
+      expect(dice).toHaveBeenCalledTimes(2);
+    } finally {
+      dice.mockRestore();
+    }
+  });
 });

@@ -26,6 +26,7 @@ export interface CharacterDefenseTargetRequest {
   session?: SessionState;
   participantId?: string;
   encounterVulnerable?: boolean;
+  encounterDefenseless?: boolean;
 }
 
 function isDefenseId(value: unknown): value is CharacterDefenseId {
@@ -54,13 +55,15 @@ export function createCharacterDefenseTarget(
     session: request.session,
     participantId: request.participantId,
     encounterVulnerable: request.encounterVulnerable,
+    encounterDefenseless: request.encounterDefenseless,
   });
   const isActiveDefense =
     request.defense === "aparar" || request.defense === "esquiva";
   const defenseless =
     isActiveDefense &&
-    getActiveDefenseCondition(request.session, request.participantId) ===
-      "indefeso";
+    (request.encounterDefenseless === true ||
+      getActiveDefenseCondition(request.session, request.participantId) ===
+        "indefeso");
   return {
     label: DEFENSE_LABELS[request.defense],
     value: getDefenseClass(projection[request.defense].total),

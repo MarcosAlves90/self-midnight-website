@@ -1,3 +1,4 @@
+import { expireUnmaintainedGrab, hasValidGrabHold } from "./grab-maneuver";
 import { consumeEncounterFeint } from "./feint-maneuver";
 import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
 import {
@@ -719,6 +720,11 @@ function validateParticipant(participant: EncounterParticipant): void {
     )
       throw new Error("feint maneuver is invalid");
   }
+  if (
+    participant.grabHold !== undefined &&
+    !hasValidGrabHold(participant, participant.grabHold)
+  )
+    throw new Error("grab hold is invalid");
   if (participant.aimManeuver !== undefined) {
     const aim = participant.aimManeuver;
     if (
@@ -1100,6 +1106,9 @@ function cloneParticipant(
     ...(participant.feintManeuver === undefined
       ? {}
       : { feintManeuver: { ...participant.feintManeuver } }),
+    ...(participant.grabHold === undefined
+      ? {}
+      : { grabHold: { ...participant.grabHold } }),
     ...(participant.aimManeuver === undefined
       ? {}
       : { aimManeuver: { ...participant.aimManeuver } }),
@@ -2827,6 +2836,8 @@ export function applyEncounterEvent(
       assertNotStarted(state);
       assertEmptyPreStartActionBudgets(state);
       validateParticipant(event.participant);
+      if (event.participant.grabHold !== undefined)
+        throw new Error("participant cannot enter with a grab hold");
 
       if (hasOwnParticipant(state.participants, event.participant.id)) {
         throw new Error("participant id must be unique");
@@ -5675,10 +5686,15 @@ export function applyEncounterEvent(
       }
       const activeId = state.initiativeOrder[activeIndex];
       const feint = state.participants[activeId]?.feintManeuver;
+      const afterGrab = expireUnmaintainedGrab(
+        nextState,
+        activeId,
+        state.round,
+      );
       const afterFeint =
         feint !== undefined && state.round >= feint.expiresAfterRound
-          ? consumeEncounterFeint(nextState, activeId)
-          : nextState;
+          ? consumeEncounterFeint(afterGrab, activeId)
+          : afterGrab;
       const aim = state.participants[activeId]?.aimManeuver;
       return {
         state:

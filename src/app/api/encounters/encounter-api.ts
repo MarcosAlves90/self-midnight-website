@@ -1,3 +1,4 @@
+import { parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { findContextualSkillUse } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import {
   PROTECTION_COMMANDS,
@@ -50,6 +51,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "spend-action",
   "begin-aim",
   "feint",
+  "grab-maneuver",
   "maintain-aim",
   "delay-turn",
   "spend-team-attack",
@@ -597,6 +599,11 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     !REMOTE_EVENT_TYPES.has(eventType as EncounterEventCommand["type"])
   ) {
     throw new Error("evento de encontro não permitido");
+  }
+
+  if (eventType === "grab-maneuver") {
+    const { type: _type, ...input } = body.event;
+    return { type: eventType, ...parseGrabInput(input) };
   }
 
   if (eventType === "manage-protection") {

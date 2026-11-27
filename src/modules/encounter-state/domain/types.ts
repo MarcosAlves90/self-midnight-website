@@ -250,6 +250,7 @@ export interface EncounterParticipant {
   seizeInitiativeUsed?: boolean;
   /** Power Attack tradeoff that remains active until this participant's next turn. */
   powerAttackManeuver?: { penalty: number };
+  grabHold?: import("./grab-maneuver").EncounterGrabHold;
   aimManeuver?: { startedRound: number; maintainedRound?: number };
   feintManeuver?: { targetId: string; expiresAfterRound: number };
   /** This participant went first automatically without an initiative check. */
@@ -406,6 +407,12 @@ export interface EncounterState {
   lastCharge?: EncounterChargeResolution;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastDisarm?: EncounterDisarmOutcome;
+  lastGrab?: {
+    actorId: string;
+    participantId?: string;
+    round: number;
+    outcome: "missed" | "holding" | "resisted" | "escaped" | "stayed" | "maintained" | "released";
+  };
   lastFeint?: {
     actorId: string;
     targetId: string;

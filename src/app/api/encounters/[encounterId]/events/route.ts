@@ -1,3 +1,4 @@
+import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
 import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
 import {
   assertEncounterMutationAllowed,
@@ -177,7 +178,7 @@ export async function POST(
     let extraEffortResistanceRoll: number | undefined;
     let concentrationDie: number | undefined;
     const disarmDice: number[] = [];
-    const feintDice: number[] = [];
+    const combatManeuverDice: number[] = [];
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
@@ -408,6 +409,7 @@ export async function POST(
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
           event.type === "feint" ||
+          event.type === "grab-maneuver" ||
           event.type === "begin-aim" ||
           event.type === "maintain-aim" ||
           event.type === "extra-effort-affliction-resistance"
@@ -442,16 +444,25 @@ export async function POST(
           "O encontro mudou. Recarregue e tente mirar novamente.",
         );
 
-      if (event.type === "feint") {
-        if (!current.session || event.expectedVersion !== current.version)
+      if (event.type === "feint" || event.type === "grab-maneuver") {
+        if (
+          current.status !== "active" ||
+          !current.session ||
+          event.expectedVersion !== current.version
+        )
           throw new EncounterHttpError(
             409,
-            "O encontro mudou. Recarregue antes de fintar.",
+            "O encontro mudou. Recarregue antes de repetir a manobra.",
           );
         const session = current.session;
         try {
+          const targetId =
+            event.type === "feint" || event.kind === "grab"
+              ? event.targetId
+              : undefined;
           const [actor, target] = await Promise.all(
-            [event.actorId, event.targetId].map(async (id) => {
+            [event.actorId, targetId].map(async (id) => {
+              if (id === undefined) return undefined;
               const participant = Object.hasOwn(current.state.participants, id)
                 ? current.state.participants[id]
                 : undefined;
@@ -476,19 +487,25 @@ export async function POST(
             }),
           );
           let diceIndex = 0;
-          const resolved = executeFeint(
-            current.state,
-            session,
-            event,
-            actor,
-            target,
-            () => {
-              const slot = diceIndex++;
-              return (feintDice[slot] ??= Math.floor(Math.random() * 20) + 1);
-            },
-          );
+          if (!actor) throw new Error("Ficha do autor não encontrada.");
+          const roll = () => {
+            const slot = diceIndex++;
+            return (combatManeuverDice[slot] ??= Math.floor(Math.random() * 20) + 1);
+          };
+          const state = (() => {
+            if (event.type === "grab-maneuver") {
+              return resolveGrabCommandState(
+                current.state, session, event, actor, target, roll,
+              );
+            }
+            if (!target) throw new Error("Ficha do alvo não encontrada.");
+            const resolved = executeFeint(
+              current.state, session, event, actor, target, roll,
+            );
+            return { ...resolved.encounter, lastFeint: resolved.summary };
+          })();
           const data = {
-            state: { ...resolved.encounter, lastFeint: resolved.summary },
+            state,
             version: current.version + 1,
             updatedAt: new Date(),
           };
@@ -506,7 +523,7 @@ export async function POST(
         } catch (cause) {
           throw new EncounterHttpError(
             409,
-            cause instanceof Error ? cause.message : "Finta indisponível.",
+            cause instanceof Error ? cause.message : "Manobra indisponível.",
           );
         }
       }

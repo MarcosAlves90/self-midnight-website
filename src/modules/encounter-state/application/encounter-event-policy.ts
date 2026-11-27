@@ -1,4 +1,5 @@
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import type { GrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import type { ConcentrationAfflictionCommand } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
@@ -74,6 +75,7 @@ export type EncounterEventCommand =
   | ConcentrationAfflictionCommand
   | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
+  | ({ type: "grab-maneuver" } & GrabInput)
   | {
       type: "feint";
       actorId: string;
@@ -208,7 +210,7 @@ export function assertEncounterEventAuthorized({
     throw new Error("o encontro exige um usuário autenticado");
   }
 
-  if (event.type === "feint") {
+  if (event.type === "feint" || event.type === "grab-maneuver") {
     const participant = state.participants[event.actorId];
     if (
       !state.started ||
@@ -220,7 +222,9 @@ export function assertEncounterEventAuthorized({
           getEncounterParticipantUserId(participant) !== actorId))
     )
       throw new Error(
-        "Só o titular ativo ou o mestre do encontro pode fintar.",
+        event.type === "feint"
+          ? "Só o titular ativo ou o mestre do encontro pode fintar."
+          : "Só o titular ativo ou o mestre do encontro pode executar esta manobra.",
       );
     return;
   }

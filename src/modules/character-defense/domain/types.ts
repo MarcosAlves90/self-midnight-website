@@ -20,6 +20,7 @@ export interface CharacterDefenseProjectionInput {
   session?: SessionState;
   participantId?: string;
   encounterVulnerable?: boolean;
+  encounterDefenseless?: boolean;
 }
 
 export interface ProjectedCharacterDefense {

@@ -20,7 +20,6 @@ export function resolveGrabResistance({
   const usesStrength = strength >= dodge;
   const check = resolveCheck({
     kind: "salvamento",
-    label: "Resistir a Agarrar",
     d20: roll,
     modifiers: [
       {
@@ -50,22 +49,26 @@ export function resolveGrabEscape({
   grabRank,
   skill,
   skillBonus,
+  improvedHold = false,
   roll,
 }: {
   grabRank: number;
   skill: "athletics" | "acrobatics";
   skillBonus: number;
+  improvedHold?: boolean;
   roll: number;
 }) {
   const check = resolveCheck({
     kind: "pericia",
-    label: "Escapar",
     d20: roll,
     modifiers: [
       {
         label: skill === "athletics" ? "Atletismo" : "Acrobacia",
         value: skillBonus,
       },
+      ...(improvedHold
+        ? [{ label: "Imobiliza\u00e7\u00e3o Aprimorada", value: -5 }]
+        : []),
     ],
     target: { kind: "cd", label: "Rotina do agarrão", value: 10 + grabRank },
   });

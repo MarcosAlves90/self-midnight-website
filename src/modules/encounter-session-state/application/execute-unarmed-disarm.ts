@@ -88,7 +88,7 @@ function ability(
   );
 }
 
-function unarmedSkill(
+export function unarmedSkill(
   character: CharacterDocument,
   session: SessionState,
   participantId: string,

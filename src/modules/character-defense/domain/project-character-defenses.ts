@@ -220,9 +220,11 @@ export function projectCharacterDefenses(
   );
 
   const activeDefenseCondition =
-    input.encounterVulnerable === true && sessionDefenseCondition === "normal"
-      ? "vulneravel"
-      : sessionDefenseCondition;
+    input.encounterDefenseless === true
+      ? "indefeso"
+      : input.encounterVulnerable === true && sessionDefenseCondition === "normal"
+        ? "vulneravel"
+        : sessionDefenseCondition;
 
   const projection = Object.fromEntries(
     CHARACTER_DEFENSE_IDS.map((id) => {

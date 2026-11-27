@@ -1,3 +1,4 @@
+import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
 import {
   consumeEncounterFeint,
   isVulnerableToFeint,
@@ -275,12 +276,15 @@ export function executeCharacterWeakenAttack(
     });
   }
 
+  const grabDefense = getEncounterGrabDefense(encounter, targetId);
   const targetDefense = createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterDefenseless: grabDefense === "defenseless",
     encounterVulnerable:
+      grabDefense === "vulnerable" ||
       encounter.participants[targetId].aimManeuver !== undefined ||
       isVulnerableToFeint(encounter, actorId, targetId),
   });

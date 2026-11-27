@@ -1,0 +1,253 @@
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
+import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import { getEncounterParticipantUserId } from "@/modules/encounter-state/domain/participant-identity";
+import { getSessionActionRestriction } from "@/modules/session-state";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+
+type GrabCommand = Extract<EncounterEventCommand, { type: "grab-maneuver" }>;
+const outcomeLabels = {
+  missed: "O ataque errou.",
+  holding: "O alvo foi agarrado.",
+  resisted: "O alvo resistiu ao agarrão.",
+  escaped: "O personagem escapou.",
+  stayed: "O personagem continua agarrado.",
+  maintained: "O agarrão continua ativo.",
+  released: "O alvo foi solto.",
+} as const;
+
+export function EncounterGrabAction({
+  encounter,
+  currentUserId,
+  isAdministrator,
+  isApplying,
+  onApply,
+}: {
+  encounter: EncounterDocument;
+  currentUserId: string;
+  isAdministrator: boolean;
+  isApplying?: boolean;
+  onApply: (event: EncounterEventCommand) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState("");
+  const [selectedHolder, setSelectedHolder] = useState("");
+  const [skill, setSkill] = useState<"athletics" | "acrobatics">("athletics");
+  const targetLabelId = useId();
+  const holderLabelId = useId();
+  const skillLabelId = useId();
+  const { state, session } = encounter;
+  const actorId = state.activeParticipantId;
+  const actor = actorId ? state.participants[actorId] : undefined;
+  if (
+    !actorId ||
+    !actor?.characterId ||
+    !session ||
+    encounter.status !== "active"
+  )
+    return null;
+  const canControl =
+    (isAdministrator && encounter.adminId === currentUserId) ||
+    (encounter.participantUserIds.includes(currentUserId) &&
+      getEncounterParticipantUserId(actor) === currentUserId);
+  const hold = findEncounterGrabHold(state, actorId);
+  const holders = Object.values(state.participants).filter(
+    (participant) =>
+      findEncounterGrabHold(state, participant.id)?.targetId === actorId,
+  );
+  const targets = Object.values(state.participants).filter(
+    (participant) =>
+      participant.id !== actorId &&
+      participant.kind !== "object" &&
+      !!participant.characterId,
+  );
+  const grabTarget =
+    targets.find((candidate) => candidate.id === selected)?.id ?? "";
+  const holderId =
+    holders.find((candidate) => candidate.id === selectedHolder)?.id ??
+    holders[0]?.id;
+  const last =
+    state.lastGrab?.actorId === actorId && state.lastGrab.round === state.round
+      ? state.lastGrab
+      : null;
+  if (!canControl && !hold && holders.length === 0 && !last) return null;
+  const disabled =
+    !!isApplying ||
+    !!state.interposeWindow ||
+    getSessionActionRestriction(session, actorId) === "stunned";
+  const submit = (command: GrabCommand) => {
+    if (!disabled) void onApply(command);
+  };
+  const commandBase = {
+    type: "grab-maneuver",
+    actorId,
+    expectedVersion: encounter.version,
+  } as const;
+  const budget = state.actionsByParticipant[actorId];
+  const selectClass =
+    "border-input bg-transparent min-h-11 w-full min-w-0 rounded-md border px-2 text-sm";
+  return (
+    <details
+      className="min-w-0 rounded-lg border p-3"
+      open={hold || holderId || last ? true : undefined}
+    >
+      <summary className="cursor-pointer text-sm font-medium">
+        Agarrar e escapar
+      </summary>
+      <div className="mt-2 grid min-w-0 gap-3">
+        {hold && (
+          <div className="grid min-w-0 gap-2">
+            <p className="text-xs break-words">
+              Segurando {state.participants[hold.targetId].label} (
+              {hold.degree === 2 ? "amarrado" : "restringido"}).
+            </p>
+            {canControl && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={disabled || hold.maintainedRound === state.round}
+                  onClick={() => submit({ ...commandBase, kind: "maintain" })}
+                >
+                  Manter
+                </Button>
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={disabled}
+                  onClick={() => submit({ ...commandBase, kind: "release" })}
+                >
+                  Soltar
+                </Button>
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={
+                    disabled ||
+                    !budget?.standard ||
+                    hold.startedRound === state.round
+                  }
+                  onClick={() =>
+                    submit({
+                      ...commandBase,
+                      kind: "grab",
+                      targetId: hold.targetId,
+                    })
+                  }
+                >
+                  Apertar agarrão
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        {canControl && !hold && targets.length > 0 && (
+          <form
+            className="grid min-w-0 gap-2 sm:grid-cols-[1fr_auto] sm:items-end"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (grabTarget && budget?.standard)
+                submit({ ...commandBase, kind: "grab", targetId: grabTarget });
+            }}
+          >
+            <div className="grid min-w-0 gap-1.5">
+              <Label htmlFor={targetLabelId}>Alvo próximo</Label>
+              <select
+                id={targetLabelId}
+                className={selectClass}
+                disabled={disabled}
+                value={grabTarget}
+                onChange={(event) => setSelected(event.target.value)}
+              >
+                <option value="">Selecione um personagem</option>
+                {targets.map(({ id, label }) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button
+              type="submit"
+              variant="outline"
+              className="min-h-11"
+              disabled={disabled || !grabTarget || !budget?.standard}
+            >
+              Agarrar
+            </Button>
+          </form>
+        )}
+        {holderId && (
+          <div className="grid min-w-0 gap-2">
+            <p className="text-xs break-words">
+              Agarrado por {holders.map(({ label }) => label).join(", ")}.
+            </p>
+            {canControl && (
+              <>
+                {holders.length > 1 && (
+                  <div className="grid min-w-0 gap-1.5">
+                    <Label htmlFor={holderLabelId}>Escapar de</Label>
+                    <select
+                      id={holderLabelId}
+                      className={selectClass}
+                      disabled={disabled}
+                      value={holderId}
+                      onChange={(event) =>
+                        setSelectedHolder(event.target.value)
+                      }
+                    >
+                      {holders.map(({ id, label }) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="grid min-w-0 gap-1.5">
+                  <Label htmlFor={skillLabelId}>Perícia para escapar</Label>
+                  <select
+                    id={skillLabelId}
+                    className={selectClass}
+                    disabled={disabled}
+                    value={skill}
+                    onChange={(event) =>
+                      setSkill(
+                        event.target.value === "acrobatics"
+                          ? "acrobatics"
+                          : "athletics",
+                      )
+                    }
+                  >
+                    <option value="athletics">Atletismo</option>
+                    <option value="acrobatics">Acrobacia</option>
+                  </select>
+                </div>
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={
+                    disabled ||
+                    !budget?.move ||
+                    getSessionActionRestriction(session, actorId) === "dazed"
+                  }
+                  onClick={() =>
+                    submit({ ...commandBase, kind: "escape", holderId, skill })
+                  }
+                >
+                  Escapar
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+        {last && (
+          <p className="text-xs" role="status">
+            {outcomeLabels[last.outcome]}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
