@@ -13,13 +13,9 @@ import { getCurrentTurnKey, getNextTurnKey } from "./execute-power-attack";
 import {
   createAfflictionStages,
   getAfflictionConditions,
-  removeAfflictionRecoveryConditions,
   type AfflictionResistance,
 } from "./execute-power-saving-affliction";
-import {
-  executePowerSavingThrowWithSession,
-  type PowerSavingThrowWithSessionResult,
-} from "./execute-power-saving-throw-with-session";
+import { executePowerSavingThrowWithSession } from "./execute-power-saving-throw-with-session";
 import { hasPowerModifier } from "./power-object-target";
 import type { Power } from "../../powers";
 import type { SessionEvent, SessionState } from "../../session-state";
@@ -35,7 +31,6 @@ export interface PowerConcentrationAfflictionSeed {
   effectRank: number;
   conditionInstanceIdPrefix: string;
   resistanceModifiers: readonly CheckModifier[];
-  targetCharacter?: CharacterSavingThrowModifierRequest["character"];
 }
 
 export interface PowerConcentrationAffliction extends PowerConcentrationAfflictionSeed {
@@ -148,22 +143,6 @@ function validateSeed(seed: PowerConcentrationAfflictionSeed): void {
     seed.resistanceModifiers,
     "affliction concentration resistance modifiers",
   );
-  if (
-    !Object.prototype.hasOwnProperty.call(seed, "targetCharacter") &&
-    "targetCharacter" in seed
-  ) {
-    throw new Error(
-      "affliction concentration seed fields must be own properties",
-    );
-  }
-  if (
-    seed.targetCharacter !== undefined &&
-    (typeof seed.targetCharacter !== "object" || seed.targetCharacter === null)
-  ) {
-    throw new Error(
-      "affliction concentration target character must be an object",
-    );
-  }
 }
 
 function validateConcentrationToken(
@@ -235,6 +214,7 @@ function getHighestAfflictionStage(
 function createMaintenanceRequest(
   concentration: PowerConcentrationAffliction,
   save: AfflictionResistance,
+  targetCharacter: CharacterSavingThrowModifierRequest["character"] | undefined,
 ): Parameters<typeof executePowerSavingThrowWithSession>[2] {
   return {
     power: concentration.power,
@@ -251,9 +231,9 @@ function createMaintenanceRequest(
       value: concentration.effectRank + 10,
       kind: "cd",
     },
-    ...(concentration.targetCharacter === undefined
+    ...(targetCharacter === undefined
       ? {}
-      : { targetCharacter: concentration.targetCharacter }),
+      : { targetCharacter: targetCharacter }),
   };
 }
 
@@ -266,27 +246,6 @@ function createMaintainedToken(
     ...concentration,
     lastMaintainedTurnKey: turnKey,
     nextMaintenanceTurnKey: getNextTurnKey(encounter, concentration.actorId),
-  };
-}
-
-function createEndedResult(
-  concentration: PowerConcentrationAffliction,
-  use: PowerSavingThrowWithSessionResult,
-  session: SessionState,
-  events: readonly SessionEvent[],
-  application: AfflictionStageResult | null,
-): PowerConcentrationAfflictionMaintenanceResult {
-  return {
-    request: concentration,
-    resistance: use.execution.resolution,
-    stage: application?.stage ?? null,
-    application,
-    concentration: null,
-    status: "ended",
-    encounter: use.execution.encounter,
-    session,
-    action: use.execution.action,
-    events,
   };
 }
 
@@ -306,7 +265,12 @@ export function createPowerConcentrationAffliction(
     );
   }
   const concentration: PowerConcentrationAffliction = {
-    ...seed,
+    actorId: seed.actorId,
+    targetId: seed.targetId,
+    power: seed.power,
+    effectId: seed.effectId,
+    effectRank: seed.effectRank,
+    conditionInstanceIdPrefix: seed.conditionInstanceIdPrefix,
     encounterId: encounter.id,
     lastMaintainedTurnKey: initialTurnKey,
     nextMaintenanceTurnKey: getNextTurnKey(encounter, seed.actorId),
@@ -352,6 +316,7 @@ export function executePowerAfflictionConcentrationMaintenance(
   session: SessionState,
   concentration: PowerConcentrationAffliction,
   rollD20?: D20Roller,
+  targetCharacter?: CharacterSavingThrowModifierRequest["character"],
 ): PowerConcentrationAfflictionMaintenanceResult {
   validateConcentrationToken(concentration);
   if (encounter.id !== concentration.encounterId) {
@@ -385,40 +350,31 @@ export function executePowerAfflictionConcentrationMaintenance(
     concentration.targetId,
     concentration.conditionInstanceIdPrefix,
   );
-  const source = stages[0]?.condition.source;
-  const relatedConditions = getAfflictionConditions(
-    session,
-    concentration.targetId,
-    source,
-  );
-  if (relatedConditions.length === 0) {
-    throw new Error("affliction concentration target has no active condition");
-  }
-  if (getHighestAfflictionStage(session, concentration.targetId, source) >= 3) {
-    throw new Error("affliction concentration cannot maintain third degree");
-  }
-
   const use = executePowerSavingThrowWithSession(
     encounter,
     session,
-    createMaintenanceRequest(concentration, save),
+    createMaintenanceRequest(concentration, save, targetCharacter),
     rollD20,
   );
   if (use.execution.resolution.outcome === "resisted") {
-    const removed = removeAfflictionRecoveryConditions(
-      use.session,
-      concentration.targetId,
-      relatedConditions,
-    );
-    return createEndedResult(
-      concentration,
-      use,
-      removed.session,
-      [...use.events, ...removed.events],
-      null,
-    );
+    // This is a new application save, not the target's recovery check (p.149).
+    return {
+      request: concentration,
+      resistance: use.execution.resolution,
+      stage: null,
+      application: null,
+      concentration: createMaintainedToken(
+        concentration,
+        use.execution.encounter,
+        turnKey,
+      ),
+      status: "maintained",
+      encounter: use.execution.encounter,
+      session: use.session,
+      action: use.execution.action,
+      events: use.events,
+    };
   }
-
   const application = applyAfflictionStage(
     use.session,
     use.execution.resolution,
@@ -431,21 +387,7 @@ export function executePowerAfflictionConcentrationMaintenance(
       ),
     },
   );
-  const highestStage = getHighestAfflictionStage(
-    application.state,
-    concentration.targetId,
-    source,
-  );
   const events = [...use.events, ...application.events];
-  if (highestStage >= 3) {
-    return createEndedResult(
-      concentration,
-      use,
-      application.state,
-      events,
-      application,
-    );
-  }
 
   return {
     request: concentration,

@@ -1,4 +1,5 @@
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import type { ConcentrationAfflictionCommand } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
 import type { EncounterEvent, EncounterState } from "../domain/types";
@@ -70,6 +71,7 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | ConcentrationAfflictionCommand
   | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
   | {
@@ -79,6 +81,13 @@ export type EncounterEventCommand =
       expectedVersion: number;
       heldConfirmed: true;
       catchOnSuccess: boolean;
+    }
+  | {
+      type: "teleport";
+      participantId: string;
+      position: { x: number; y: number };
+      expectedVersion: number;
+      gmConfirmedTeleportDestination: true;
     }
   | {
       type: "leap";
@@ -169,6 +178,9 @@ export function assertEncounterEventAuthorized({
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
 
+  if (event.type === "manage-affliction-concentration") {
+    throw new Error("Concentração de Aflição exige validação da sessão.");
+  }
   if (event.type === "resolve-vehicle-collision") {
     if (!isAdministrator || !actorId || actorId !== adminId) {
       throw new Error(
@@ -255,6 +267,14 @@ export function assertEncounterEventAuthorized({
     if (participant.canSeizeInitiative !== true) {
       throw new Error("a ficha não possui Tomar a Iniciativa");
     }
+    return;
+  }
+
+  if (event.type === "teleport") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error(
+        "Somente o mestre deste encontro pode adjudicar Teleporte.",
+      );
     return;
   }
 

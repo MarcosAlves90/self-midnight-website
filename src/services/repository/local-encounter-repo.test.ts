@@ -73,6 +73,75 @@ describe("local encounter Cloud persistence", () => {
     resetLocalEncounterRepositoryForTests();
   });
 
+  it("serializes competing GM teleports, debiting movement without granting a player control", async () => {
+    const userId = "owner-teleporting";
+    const characters = new LocalCharacterRepository(userId);
+    const data = complicationCharacterData(userId);
+    data.powers = [
+      {
+        id: "teleport",
+        name: "Teleporte",
+        rank: 1,
+        modifiers: [],
+        descriptors: [],
+        effects: [EFFECTS.find(({ id }) => id === "teleporte")!],
+      },
+    ];
+    const characterId = await characters.saveCharacter(data);
+    const gm = new LocalEncounterRepository("gm-teleporting", true);
+    const created = await gm.createEncounter({
+      title: "Teleport",
+      participants: [{ userId, characterId }],
+    });
+    const participantId = created.state.initiativeOrder[0]!;
+    await gm.applyEvent(created.id, {
+      type: "set-position",
+      participantId,
+      position: { x: 0, y: 0 },
+    });
+    const started = await gm.applyEvent(created.id, {
+      type: "start-encounter",
+    });
+    const event = {
+      type: "teleport",
+      participantId,
+      position: { x: 15, y: 0 },
+      expectedVersion: started.version,
+      gmConfirmedTeleportDestination: true,
+    } as const;
+    const owner = new LocalEncounterRepository(userId, false);
+    await expect(owner.applyEvent(created.id, event)).rejects.toThrow(/mestre/);
+    const [one, two] = await Promise.allSettled([
+      gm.applyEvent(created.id, event),
+      gm.applyEvent(created.id, { ...event, position: { x: -15, y: 0 } }),
+    ]);
+    expect([one.status, two.status].sort()).toEqual(["fulfilled", "rejected"]);
+    const result =
+      one.status === "fulfilled"
+        ? one.value
+        : two.status === "fulfilled"
+          ? two.value
+          : undefined;
+    expect(result?.version).toBe(started.version + 1);
+    expect(result?.state.actionsByParticipant[participantId]).toMatchObject({
+      standard: 1,
+      move: 0,
+    });
+    await expect(
+      new LocalEncounterRepository("gm-teleporting", true).applyEvent(
+        created.id,
+        {
+          ...event,
+          position: { x: 0, y: 0 },
+          expectedVersion: result!.version,
+        },
+      ),
+    ).rejects.toThrow(/move action/);
+    expect(
+      Math.abs(result!.state.participants[participantId].position!.x),
+    ).toBe(15);
+  });
+
   it("serializes competing GM leaps, without debiting move/standard or granting a player control", async () => {
     const userId = "owner-leaping";
     const characters = new LocalCharacterRepository(userId);
@@ -1559,6 +1628,24 @@ describe("local encounter Cloud persistence", () => {
           method: "intimidation",
           interaction: "understands",
           leverage: 0,
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
+      await expect(
+        gm.applyEvent(created.id, {
+          type: "teleport",
+          participantId: offense,
+          position: { x: 4, y: 4 },
+          expectedVersion: attack.encounter.version,
+          gmConfirmedTeleportDestination: true,
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
+      await expect(
+        player.applyEvent(created.id, {
+          type: "manage-affliction-concentration",
+          participantId: offense,
+          concentrationId: "active-concentration",
+          turnKey: String(attack.encounter.state.round) + ":" + offense,
+          mode: "maintain",
         }),
       ).rejects.toThrow(/Interposição pendente/);
       expect(storage.get("midnight-local-encounters")).toBe(pendingStorage);

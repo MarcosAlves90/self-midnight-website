@@ -94,7 +94,7 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("MAP_ROWS");
   });
 
-  it("sends only administrator set-position events", () => {
+  it("keeps ordinary administrator position changes", () => {
     expect(source).toContain('type: "set-position"');
     expect(source).toContain("position: { x, y }");
     expect(source).toContain("position: null");
@@ -103,6 +103,14 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("Math.random");
     expect(source).not.toContain("geometry");
     expect(source).not.toContain("radius");
+  });
+
+  it("submits a separate GM-confirmed versioned Teleport command", () => {
+    expect(source).toContain("Usar Teleporte simples");
+    expect(source).toContain('type: "teleport"');
+    expect(source).toContain("gmConfirmedTeleportDestination: true");
+    expect(source).toContain("expectedVersion: encounter.version");
+    expect(source).toContain("currentUserId === encounter.adminId");
   });
 
   it("shows remote vehicles separately and configures them through the encounter event boundary", () => {

@@ -1,4 +1,5 @@
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { expireMissedAfflictionConcentration } from "../application/manage-affliction-concentration";
 import { finishProtectionTurn } from "@/modules/power-uses/domain/maintained-protection";
 import {
   applyEncounterEvent,
@@ -1771,7 +1772,10 @@ export function advanceEncounterTurn(
   const encounterTransition = applyEncounterEvent(encounterWithSchedule, {
     type: "advance-turn",
   });
-  let nextEncounter = encounterTransition.state;
+  let nextEncounter = expireMissedAfflictionConcentration(
+    encounter,
+    encounterTransition.state,
+  );
   const activeParticipantId = nextEncounter.activeParticipantId;
 
   if (activeParticipantId === null) {

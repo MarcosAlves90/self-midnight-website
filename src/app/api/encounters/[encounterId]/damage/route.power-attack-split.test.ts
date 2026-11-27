@@ -1,3 +1,4 @@
+import { POST as eventsPOST } from "../events/route";
 import { POST as demoralizePOST } from "../demoralize/route";
 import { POST as dynamicArraysPOST } from "../dynamic-arrays/route";
 import { POST as devicesPOST } from "../devices/route";
@@ -367,7 +368,29 @@ describe("Direct Damage Interpose transaction", () => {
     });
     expect(demoralize.status).toBe(409);
     expect((await demoralize.json()).message).toMatch(/Interposição pendente/);
+    const teleport = await specializedCommand(eventsPOST, "events", {
+      event: {
+        type: "teleport",
+        participantId: "actor-participant",
+        position: { x: 4, y: 4 },
+        expectedVersion: 3,
+        gmConfirmedTeleportDestination: true,
+      },
+    });
+    expect(teleport.status).toBe(409);
+    expect((await teleport.json()).message).toMatch(/Interposição pendente/);
     mocks.verifyIdToken.mockResolvedValue({ uid: "actor-owner" });
+    const maintain = await specializedCommand(eventsPOST, "events", {
+      event: {
+        type: "manage-affliction-concentration",
+        participantId: "actor-participant",
+        concentrationId: "active-concentration",
+        turnKey: String(data.state.round) + ":actor-participant",
+        mode: "maintain",
+      },
+    });
+    expect(maintain.status).toBe(409);
+    expect((await maintain.json()).message).toMatch(/Interposição pendente/);
     const allocation = await specializedCommand(
       dynamicArraysPOST,
       "dynamic-arrays",

@@ -576,9 +576,6 @@ export function executePowerAttackWithAffliction(
       effectRank: request.effectRank ?? attack.effect.rank,
       conditionInstanceIdPrefix: request.conditionInstanceIdPrefix,
       resistanceModifiers: request.resistanceModifiers,
-      ...(request.targetCharacter === undefined
-        ? {}
-        : { targetCharacter: request.targetCharacter }),
     },
     resolution.application,
   );
