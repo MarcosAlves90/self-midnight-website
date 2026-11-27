@@ -1,3 +1,5 @@
+import type { EncounterState } from "@/modules/encounter-state";
+import type { CharacterDocument } from "@/lib/types/character";
 import { isValidEncounterPosition } from "@/modules/encounter-state/domain/area-geometry";
 
 const ADJACENT_FEET = 5;
@@ -40,4 +42,32 @@ export function resolveAimAttackCircumstance({
   return improved
     ? { label: "Mira Aprimorada", value: near ? 10 : 5 }
     : { label: "Mirar", value: near ? 5 : 2 };
+}
+
+export function resolveMaintainedAimBonus(
+  encounter: EncounterState,
+  actorId: string,
+  targetId: string,
+  range: "close" | "ranged",
+  advantages: CharacterDocument["advantages"] | undefined,
+): AimAttackCircumstance | undefined {
+  const actor = encounter.participants[actorId];
+  const target = encounter.participants[targetId];
+  if (
+    !encounter.started ||
+    encounter.activeParticipantId !== actorId ||
+    actor?.aimManeuver?.maintainedRound !== encounter.round ||
+    !target
+  )
+    return undefined;
+  return resolveAimAttackCircumstance({
+    attackRange: range,
+    actorPosition: actor.position,
+    targetPosition: target.position,
+    improved:
+      advantages?.some(
+        (advantage) =>
+          advantage.advantageId === "mira_aprimorada" && advantage.ranks === 1,
+      ) ?? false,
+  });
 }

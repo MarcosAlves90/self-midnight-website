@@ -1,3 +1,4 @@
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import {
   calculateEquipmentPointBreakdown,
   getMountedAfflictionVehicleCost,
@@ -549,11 +550,22 @@ export function executeCharacterAfflictionAttack(
     );
   }
 
+  const aim = resolveMaintainedAimBonus(
+    encounter,
+    actorId,
+    targetId,
+    isClose ? "close" : "ranged",
+    request.actorCharacter.advantages,
+  );
+  if (aim) attackModifiers.push(aim);
+
   const targetDefense = createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterVulnerable:
+      encounter.participants[targetId].aimManeuver !== undefined,
   });
 
   const engine = executePowerAttackWithAffliction(

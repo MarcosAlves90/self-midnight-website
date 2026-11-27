@@ -1,3 +1,4 @@
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   hasPowerAttackAdvantage,
@@ -275,6 +276,8 @@ export function executeCharacterWeakenAttack(
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterVulnerable:
+      encounter.participants[targetId].aimManeuver !== undefined,
   });
 
   const activePowerAttackPenalty =
@@ -344,6 +347,15 @@ export function executeCharacterWeakenAttack(
       value: -tradeoff.attackPenalty,
     });
   }
+
+  const aim = resolveMaintainedAimBonus(
+    encounter,
+    actorId,
+    targetId,
+    isClose ? "close" : "ranged",
+    request.actorCharacter.advantages,
+  );
+  if (aim) attackModifiers.push(aim);
 
   const engine = executePowerAttackWithWeakenOutcome(
     attackEncounter,
