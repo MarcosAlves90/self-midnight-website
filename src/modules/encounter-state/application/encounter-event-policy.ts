@@ -85,6 +85,13 @@ export type EncounterEventCommand =
       position: { x: number; y: number };
       expectedVersion: number;
       gmConfirmedTeleportDestination: true;
+    }
+  | {
+      type: "leap";
+      participantId: string;
+      position: { x: number; y: number };
+      expectedVersion: number;
+      gmConfirmedGroundedPath: true;
     };
 
 export function isEncounterSessionEvent(
@@ -260,6 +267,12 @@ export function assertEncounterEventAuthorized({
       throw new Error(
         "Somente o mestre deste encontro pode adjudicar Teleporte.",
       );
+    return;
+  }
+
+  if (event.type === "leap") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode adjudicar Salto.");
     return;
   }
 

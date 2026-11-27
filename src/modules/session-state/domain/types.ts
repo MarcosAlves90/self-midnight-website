@@ -1,3 +1,4 @@
+import type { DemoralizeOccurrence } from "./demoralize";
 import type { ContextualSkillUseId } from "../../skill-resolution/domain/contextual-skill-uses";
 import type { CounteringRecord } from "@/modules/encounter-countering/countering-types";
 import type {
@@ -269,6 +270,7 @@ export interface ConstructDamageMilestone {
 }
 
 export interface SessionState {
+  demoralizeHistory?: readonly DemoralizeOccurrence[];
   counteringRecords?: readonly CounteringRecord[];
   /** Latest server-derived damage/repair transitions for Constructs. */
   constructDamageHistory?: readonly ConstructDamageMilestone[];
