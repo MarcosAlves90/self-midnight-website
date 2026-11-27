@@ -1,6 +1,6 @@
-import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 "use client";
 
+import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 
