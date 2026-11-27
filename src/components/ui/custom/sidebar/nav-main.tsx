@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, type LucideIcon } from "lucide-react";
@@ -79,69 +80,117 @@ export function NavMain({
                   );
                 }
                 return (
-                  <Collapsible
+                  <NavSection
                     key={item.url}
-                    asChild
-                    defaultOpen
-                    className="group/collapsible"
-                  >
-                    <SidebarMenuItem>
-                      <CollapsibleTrigger asChild>
-                        <SidebarMenuButton
-                          tooltip={item.title}
-                          className="min-h-10 group-data-[collapsible=icon]:min-h-0"
-                          onClick={(event) => {
-                            if (!isMobile && state === "collapsed") {
-                              event.preventDefault();
-                              setOpen(true);
-                            }
-                          }}
-                        >
-                          {Icon && <Icon aria-hidden="true" />}
-                          <span>{item.title}</span>
-                          <ChevronRight
-                            className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-90"
-                            aria-hidden="true"
-                          />
-                        </SidebarMenuButton>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <SidebarMenuSub>
-                          {item.items.map((child) => {
-                            const href =
-                              child.characterScoped && selectedCharacter
-                                ? child.url + "/" + selectedCharacter.id
-                                : child.url;
-                            const active =
-                              pathname === child.url ||
-                              (child.characterScoped &&
-                                pathname.startsWith(child.url + "/"));
-                            return (
-                              <SidebarMenuSubItem key={child.url}>
-                                <SidebarMenuSubButton
-                                  asChild
-                                  isActive={active}
-                                  className="min-h-10"
-                                >
-                                  <Link
-                                    href={href}
-                                    aria-current={active ? "page" : undefined}
-                                    onNavigate={closeMobileMenu}
-                                  >
-                                    <span>{child.title}</span>
-                                  </Link>
-                                </SidebarMenuSubButton>
-                              </SidebarMenuSubItem>
-                            );
-                          })}
-                        </SidebarMenuSub>
-                      </CollapsibleContent>
-                    </SidebarMenuItem>
-                  </Collapsible>
+                    item={item}
+                    childrenItems={item.items}
+                    pathname={pathname}
+                    characterId={selectedCharacter?.id}
+                    compact={!isMobile && state === "collapsed"}
+                    expandSidebar={() => setOpen(true)}
+                    onNavigate={closeMobileMenu}
+                  />
                 );
               })}
         </SidebarMenu>
       </nav>
     </SidebarGroup>
+  );
+}
+
+type NavigationChild = NonNullable<NavigationEntry["items"]>[number];
+
+function isCurrentChild(pathname: string, child: NavigationChild) {
+  return (
+    pathname === child.url ||
+    (child.characterScoped === true && pathname.startsWith(child.url + "/"))
+  );
+}
+
+function NavSection({
+  item,
+  childrenItems,
+  pathname,
+  characterId,
+  compact,
+  expandSidebar,
+  onNavigate,
+}: {
+  item: NavigationEntry;
+  childrenItems: NavigationChild[];
+  pathname: string;
+  characterId?: string;
+  compact: boolean;
+  expandSidebar: () => void;
+  onNavigate: () => void;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const { icon: Icon, title } = item;
+  const submenuVisible = expanded && !compact;
+  const showSectionActive =
+    !submenuVisible &&
+    childrenItems.some((child) => isCurrentChild(pathname, child));
+
+  return (
+    <Collapsible
+      asChild
+      open={submenuVisible}
+      onOpenChange={setExpanded}
+      className="group/collapsible"
+    >
+      <SidebarMenuItem>
+        <CollapsibleTrigger asChild>
+          <SidebarMenuButton
+            tooltip={title}
+            isActive={showSectionActive}
+            aria-label={
+              showSectionActive ? title + " (seção atual)" : undefined
+            }
+            className="min-h-10 group-data-[collapsible=icon]:min-h-0"
+            onClick={(event) => {
+              if (compact) {
+                event.preventDefault();
+                expandSidebar();
+              }
+            }}
+          >
+            {Icon && <Icon aria-hidden="true" />}
+            <span>{title}</span>
+            <ChevronRight
+              className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-90"
+              aria-hidden="true"
+            />
+          </SidebarMenuButton>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {childrenItems.map((child) => {
+              const href =
+                child.characterScoped && characterId
+                  ? child.url + "/" + characterId
+                  : child.url;
+              const active = isCurrentChild(pathname, child);
+              return (
+                <SidebarMenuSubItem key={child.url}>
+                  <SidebarMenuSubButton
+                    asChild
+                    isActive={active}
+                    className="min-h-10"
+                  >
+                    <Link
+                      href={href}
+                      aria-current={active ? "page" : undefined}
+                      onNavigate={onNavigate}
+                    >
+                      <span>{child.title}</span>
+                    </Link>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              );
+            })}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
   );
 }
