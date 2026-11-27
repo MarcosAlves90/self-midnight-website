@@ -80,6 +80,13 @@ export type EncounterEventCommand =
       catchOnSuccess: boolean;
     }
   | {
+      type: "teleport";
+      participantId: string;
+      position: { x: number; y: number };
+      expectedVersion: number;
+      gmConfirmedTeleportDestination: true;
+    }
+  | {
       type: "leap";
       participantId: string;
       position: { x: number; y: number };
@@ -252,6 +259,14 @@ export function assertEncounterEventAuthorized({
     if (participant.canSeizeInitiative !== true) {
       throw new Error("a ficha não possui Tomar a Iniciativa");
     }
+    return;
+  }
+
+  if (event.type === "teleport") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error(
+        "Somente o mestre deste encontro pode adjudicar Teleporte.",
+      );
     return;
   }
 

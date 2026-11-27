@@ -1005,6 +1005,38 @@ export function EncounterSpatialPosition({
     moveParticipant(participantId, x, y);
   };
 
+  const teleportToDraft = (participantId: string) => {
+    if (
+      !isAdministrator ||
+      currentUserId !== encounter.adminId ||
+      isApplying ||
+      !encounter.state.started ||
+      encounter.state.activeParticipantId !== participantId
+    )
+      return;
+    const draft = drafts[participantId];
+    const x = parseSafeCoordinate(draft?.x.trim() ?? "");
+    const y = parseSafeCoordinate(draft?.y.trim() ?? "");
+    if (x === null || y === null) {
+      setValidationError("Informe o destino do Teleporte em pés.");
+      return;
+    }
+    if (
+      !window.confirm(
+        "Confirma que o personagem está no solo, conhece bem ou percebe com precisão o destino livre no mesmo plano e não leva passageiros nem carga adicional?",
+      )
+    )
+      return;
+    setValidationError(null);
+    void onApplyEvent({
+      type: "teleport",
+      participantId,
+      position: { x, y },
+      expectedVersion: encounter.version,
+      gmConfirmedTeleportDestination: true,
+    });
+  };
+
   const leapToDraft = (participantId: string) => {
     if (
       !isAdministrator ||
@@ -1743,16 +1775,28 @@ export function EncounterSpatialPosition({
                           selectedParticipant.position &&
                           !selectedParticipant.ridingVehicleParticipantId &&
                           !selectedParticipant.vehicleProfile && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={isApplying}
-                              onClick={() =>
-                                leapToDraft(selectedParticipant.id)
-                              }
-                            >
-                              Usar Salto simples
-                            </Button>
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={isApplying}
+                                onClick={() =>
+                                  leapToDraft(selectedParticipant.id)
+                                }
+                              >
+                                Usar Salto simples
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={isApplying}
+                                onClick={() =>
+                                  teleportToDraft(selectedParticipant.id)
+                                }
+                              >
+                                Usar Teleporte simples
+                              </Button>
+                            </>
                           )}
                         <Button
                           type="button"

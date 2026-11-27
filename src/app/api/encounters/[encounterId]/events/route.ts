@@ -3,6 +3,7 @@ import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-st
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
 import { NextResponse } from "next/server";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import {
   executeUnarmedDisarm,
@@ -312,6 +313,73 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "teleport") {
+        if (event.expectedVersion !== current.version) {
+          throw new EncounterHttpError(
+            409,
+            "O encontro mudou; confira o destino novamente.",
+          );
+        }
+        const actor = current.state.participants[event.participantId];
+        const ownerId = actor ? getEncounterParticipantUserId(actor) : null;
+        if (
+          !ownerId ||
+          !actor?.characterId ||
+          event.participantId !== current.state.activeParticipantId
+        )
+          throw new EncounterHttpError(
+            409,
+            "Teleporte exige uma ficha vinculada em seu turno.",
+          );
+        const characterSnapshot = await transaction.get(
+          db
+            .collection("users")
+            .doc(ownerId)
+            .collection("characters")
+            .doc(actor.characterId),
+        );
+        if (!characterSnapshot.exists)
+          throw new EncounterHttpError(
+            409,
+            "A ficha vinculada não está disponível.",
+          );
+        let state;
+        try {
+          state = executeCharacterTeleport(
+            current.state,
+            current.session,
+            event,
+            mapFirestoreToCharacter(
+              characterSnapshot.id,
+              characterSnapshot.data() ?? {},
+            ),
+          );
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error
+              ? cause.message
+              : "Não foi possível executar Teleporte.",
+          );
+        }
+        const changes = {
+          state,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const document = { ...current, ...changes };
+        await captureEncounterArchiveOutcome(
+          db,
+          transaction,
+          current,
+          document,
+          user.uid,
+          event.type,
+        );
+        transaction.update(reference, changes);
+        return { document, cloudAreaResolutions: [] };
       }
 
       if (event.type === "leap") {

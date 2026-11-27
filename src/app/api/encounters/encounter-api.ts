@@ -62,6 +62,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "stand-up",
   "disarm-unarmed",
   "drop-prone",
+  "teleport",
   "leap",
   "adjudicate-object-damage",
   "repair-object",
@@ -982,6 +983,43 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     return {
       type: "leave-vehicle",
       passengerId: requiredString(event.passengerId, "passageiro do veículo"),
+    };
+  }
+
+  if (eventType === "teleport") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      [
+        "type",
+        "participantId",
+        "position",
+        "expectedVersion",
+        "gmConfirmedTeleportDestination",
+      ],
+      "Teleporte recebeu campos inválidos",
+    );
+    const position = parseSpatialPosition(event.position);
+    if (
+      position === null ||
+      event.gmConfirmedTeleportDestination !== true ||
+      typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) ||
+      event.expectedVersion < 0
+    ) {
+      throw new Error(
+        "Teleporte exige destino, versão e confirmação do mestre",
+      );
+    }
+    return {
+      type: "teleport",
+      participantId: requiredString(
+        event.participantId,
+        "participante do Teleporte",
+      ),
+      position,
+      expectedVersion: event.expectedVersion,
+      gmConfirmedTeleportDestination: true,
     };
   }
 

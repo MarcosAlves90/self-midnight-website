@@ -1528,3 +1528,134 @@ describe("GM-authenticated grounded Leaping", () => {
     );
   });
 });
+
+describe("GM-authenticated basic Teleport", () => {
+  it("uses owned Firestore power, rejects bad/stale/unauthorized commands, and persists the destination once", async () => {
+    const participantId = "hero";
+    let state = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: {
+        id: participantId,
+        userId: "owner-1",
+        characterId: "hero-sheet",
+        label: "Hero",
+        initiative: 10,
+        position: { x: 0, y: 0 },
+      },
+    }).state;
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId,
+      kind: "character",
+    }).state;
+    adminFirestore.setStoredDocument({
+      adminId: "admin-1",
+      title: "Teleporting",
+      status: "active",
+      participantUserIds: ["admin-1", "owner-1"],
+      version: 3,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      state,
+      session,
+    });
+    const powers = [
+      {
+        id: "teleport",
+        name: "Teleporte",
+        rank: 1,
+        modifiers: [],
+        descriptors: [],
+        effects: [EFFECTS.find(({ id }) => id === "teleporte")!],
+      },
+    ];
+    const event = {
+      type: "teleport",
+      participantId,
+      position: { x: 36, y: 48 },
+      expectedVersion: 3,
+      gmConfirmedTeleportDestination: true,
+    };
+    const submit = (changes: Record<string, unknown> = {}) =>
+      POST(
+        new Request("http://localhost/api/encounters/encounter-1/events", {
+          method: "POST",
+          headers: { Authorization: "Bearer test" },
+          body: JSON.stringify({ event: { ...event, ...changes } }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+    expect((await submit()).status).toBe(403);
+    adminFirestore.setIdentity({ uid: "another-admin", admin: true });
+    expect((await submit()).status).toBe(403);
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+    expect((await submit({ rank: 20 })).status).toBe(400);
+    // Sharing a map dialog must not make the two confirmation contracts interchangeable.
+    expect(
+      (
+        await submit({
+          gmConfirmedTeleportDestination: undefined,
+          gmConfirmedGroundedPath: true,
+        })
+      ).status,
+    ).toBe(400);
+    expect((await submit({ type: "leap" })).status).toBe(400);
+    expect((await submit({ expectedVersion: 2 })).status).toBe(409);
+    expect(adminFirestore.collection).not.toHaveBeenCalledWith("users");
+    // The same character ID in a different user's collection is not a fallback.
+    adminFirestore.setCharacterDocument("not-owner", "hero-sheet", {
+      userId: "not-owner",
+      powers,
+    });
+    expect((await submit()).status).toBe(409);
+    adminFirestore.setCharacterDocument("owner-1", "hero-sheet", {
+      userId: "not-owner",
+      powers,
+    });
+    expect((await submit()).status).toBe(409);
+    adminFirestore.setCharacterDocument("owner-1", "hero-sheet", {
+      userId: "owner-1",
+      powers,
+    });
+    expect((await submit({ position: { x: 37, y: 48 } })).status).toBe(409);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    const response = await submit();
+    expect(adminFirestore.transactionGet).toHaveBeenCalledWith({
+      id: "hero-sheet",
+      path: "users/owner-1/characters/hero-sheet",
+    });
+    expect(adminFirestore.collection).not.toHaveBeenCalledWith("characters");
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.encounter.version).toBe(4);
+    expect(result.encounter.state.participants.hero.position).toEqual(
+      event.position,
+    );
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledWith(
+      { id: "encounter-1" },
+      expect.objectContaining({
+        version: 4,
+        state: expect.objectContaining({
+          actionsByParticipant: {
+            ...state.actionsByParticipant,
+            [participantId]: {
+              ...state.actionsByParticipant[participantId],
+              standard: 1,
+              move: 0,
+            },
+          },
+        }),
+      }),
+    );
+    adminFirestore.setStoredDocument({
+      ...result.encounter,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    expect((await submit()).status).toBe(409);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+  });
+});
