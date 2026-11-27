@@ -53,6 +53,26 @@ describe("contextual skill uses", () => {
     });
   });
 
+  it("derives advice, not an NPC mutation, from confirmed degree thresholds", () => {
+    expect(
+      describeContextualSkillResult("influence-attitude", "success", 1),
+    ).toContain("1 passo");
+    expect(
+      describeContextualSkillResult("influence-attitude", "success", 3),
+    ).toContain("2 passo");
+    expect(
+      describeContextualSkillResult("influence-attitude", "failure", -1),
+    ).toMatch(/não indica mudança/);
+    expect(
+      describeContextualSkillResult("influence-attitude", "failure", -2),
+    ).toMatch(/piorar um passo/);
+    expect(
+      describeContextualSkillResult("evaluate-mood", "failure", -2),
+    ).toMatch(/mestre/);
+  });
+});
+
+describe("contextual evidence analysis", () => {
   it("passes analysis DC and collection quality to the existing skill resolver", () => {
     const context = buildContextualSkillTarget(
       "INVESTIGACAO",
@@ -76,23 +96,5 @@ describe("contextual skill uses", () => {
     expect(
       describeContextualSkillResult("analyze-evidence", "failure", -2),
     ).toContain("enganosa");
-  });
-
-  it("derives advice, not an NPC mutation, from confirmed degree thresholds", () => {
-    expect(
-      describeContextualSkillResult("influence-attitude", "success", 1),
-    ).toContain("1 passo");
-    expect(
-      describeContextualSkillResult("influence-attitude", "success", 3),
-    ).toContain("2 passo");
-    expect(
-      describeContextualSkillResult("influence-attitude", "failure", -1),
-    ).toMatch(/não indica mudança/);
-    expect(
-      describeContextualSkillResult("influence-attitude", "failure", -2),
-    ).toMatch(/piorar um passo/);
-    expect(
-      describeContextualSkillResult("evaluate-mood", "failure", -2),
-    ).toMatch(/mestre/);
   });
 });
