@@ -14,6 +14,7 @@ import {
   ComplicationsLazy,
 } from "@/components/pages/individual/lazy-sections";
 import { NoCharacterSelected } from "@/components/config/character";
+import { PageHeading } from "@/components/ui/page-heading";
 import { IndividualSkeleton } from "./individual-skeleton";
 
 export default function Individual() {
@@ -32,6 +33,7 @@ export default function Individual() {
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      e.currentTarget.value = "";
       try {
         const previous = identity.profileImage ?? null;
         const res = await uploadImage(file, previous);
@@ -94,10 +96,15 @@ export default function Individual() {
   }
 
   return (
-    <div className="pb-10">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-5 xl:col-span-4 2xl:col-span-3">
-          <div className="lg:sticky lg:top-6">
+    <div className="min-w-0 space-y-6 pb-8">
+      <PageHeading
+        id="identity-heading"
+        title="Identidade"
+        description="Edite o retrato, os dados e a história do personagem."
+      />
+      <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+        <div className="min-w-0">
+          <div className="mx-auto w-full max-w-lg md:max-w-none lg:sticky lg:top-6">
             <IdentityCard
               cardRef={cardRef}
               fileInputRef={fileInputRef}
@@ -109,8 +116,8 @@ export default function Individual() {
           </div>
         </div>
 
-        <div className="lg:col-span-7 xl:col-span-8 2xl:col-span-9 space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="min-w-0">
+          <div className="grid min-w-0 gap-4 xl:grid-cols-2">
             <div className="space-y-4">
               <BiometricDataLazy />
               <PersonalDataLazy />
@@ -123,7 +130,7 @@ export default function Individual() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4 items-start">
+      <div className="grid min-w-0 gap-4 xl:grid-cols-2 mt-4 items-start">
         <ComplicationsLazy />
         <HistoryLazy />
       </div>

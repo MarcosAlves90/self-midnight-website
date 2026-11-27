@@ -7,7 +7,10 @@ import { GalleryLayout } from "@/components/ui/custom/gallery-layout";
 import { GalleryDialogBoundary } from "./gallery-dialog-boundary";
 import { ExportMediaDialog } from "./export-media-dialog";
 import { listOmittedPowerImages } from "@/lib/character-exchange/export-media";
-import type { CharacterPack, CharacterPackExportSelection } from "@/lib/character-exchange";
+import type {
+  CharacterPack,
+  CharacterPackExportSelection,
+} from "@/lib/character-exchange";
 // Keep secondary dialogs out of the gallery's initial bundle.
 const NewFolderDialog = lazy(() =>
   import("./new-folder-dialog").then((m) => ({ default: m.NewFolderDialog })),
@@ -293,21 +296,31 @@ const CharacterGallery = React.memo(function CharacterGallery() {
   ]);
 
   const exportScope = JSON.stringify([user?.uid, isAdminMode, targetUserId]);
-  const startExport = useCallback((selection: CharacterPackExportSelection, filename: string) => {
-    const omitted = listOmittedPowerImages(selection.characters);
-    const pack = exportCharacterPack(selection);
-    if (omitted.length === 0) {
-      downloadCharacterPack(pack, filename);
-      return;
-    }
-    setPendingExport({ pack, omitted, filename, scope: exportScope, selection: selection.characters });
-  }, [exportScope]);
+  const startExport = useCallback(
+    (selection: CharacterPackExportSelection, filename: string) => {
+      const omitted = listOmittedPowerImages(selection.characters);
+      const pack = exportCharacterPack(selection);
+      if (omitted.length === 0) {
+        downloadCharacterPack(pack, filename);
+        return;
+      }
+      setPendingExport({
+        pack,
+        omitted,
+        filename,
+        scope: exportScope,
+        selection: selection.characters,
+      });
+    },
+    [exportScope],
+  );
 
   const handleExportCharacter = useCallback(
-    (character: CharacterDocument) => startExport(
-      { characters: [character], folders: visibleGalleryData.folders },
-      `midnight-ficha-${character.id}.json`,
-    ),
+    (character: CharacterDocument) =>
+      startExport(
+        { characters: [character], folders: visibleGalleryData.folders },
+        `midnight-ficha-${character.id}.json`,
+      ),
     [startExport, visibleGalleryData.folders],
   );
   const handleExportGallery = useCallback(() => {
@@ -321,13 +334,18 @@ const CharacterGallery = React.memo(function CharacterGallery() {
     );
   }, [startExport, visibleGalleryData]);
 
-  const visiblePendingExport = pendingExport?.scope === exportScope &&
+  const visiblePendingExport =
+    pendingExport?.scope === exportScope &&
     pendingExport.selection.every((selected) =>
-      visibleGalleryData.characters.some((character) =>
-        character.id === selected.id && character.userId === selected.userId &&
-        character.version === selected.version,
+      visibleGalleryData.characters.some(
+        (character) =>
+          character.id === selected.id &&
+          character.userId === selected.userId &&
+          character.version === selected.version,
       ),
-    ) ? pendingExport : undefined;
+    )
+      ? pendingExport
+      : undefined;
 
   const handleUserClick = useCallback(
     (userId: string) => {
@@ -347,15 +365,15 @@ const CharacterGallery = React.memo(function CharacterGallery() {
 
   return (
     <GalleryLayout
-      title="Minhas Fichas"
-      description="Gerencie e organize seus personagens"
+      title="Galeria de fichas"
+      description="Abra uma ficha ou organize seus personagens em pastas."
       searchPlaceholder="Pesquisar por nome ou codinome..."
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
       currentFolderId={currentFolderId}
       folderPath={folderPath}
       onFolderClick={handleFolderClick}
-      rootLabel={isAdminMode ? "CONTAS" : "RAIZ"}
+      rootLabel={isAdminMode ? "Contas" : "Todas as fichas"}
       actions={
         <GalleryActions
           isAdminMode={isAdminMode}
@@ -373,7 +391,10 @@ const CharacterGallery = React.memo(function CharacterGallery() {
           omitted={visiblePendingExport.omitted}
           onCancel={() => setPendingExport(undefined)}
           onConfirm={() => {
-            downloadCharacterPack(visiblePendingExport.pack, visiblePendingExport.filename);
+            downloadCharacterPack(
+              visiblePendingExport.pack,
+              visiblePendingExport.filename,
+            );
             toast.success("Pacote exportado sem imagens de poderes.");
           }}
         />
@@ -424,7 +445,9 @@ const CharacterGallery = React.memo(function CharacterGallery() {
         >
           {isAdminMode ? (
             <div className="flex flex-col items-center gap-2">
-              <p className="text-lg font-bold uppercase">Galeria Vazia</p>
+              <p className="text-base font-semibold">
+                Nenhuma ficha nesta pasta
+              </p>
               <p className="text-sm text-muted-foreground">
                 Este usuário não possui fichas nesta pasta.
               </p>

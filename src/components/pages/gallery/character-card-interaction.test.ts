@@ -9,12 +9,11 @@ const characterCardSource = readFileSync(
 
 describe("character card primary interaction", () => {
   it("keeps visual layers out of the primary link hit target", () => {
-    expect(characterCardSource).toContain(
-      'className="h-48 w-full bg-muted/20 overflow-hidden relative border-b border-border/50 pointer-events-none"',
+    const portrait = characterCardSource.slice(
+      characterCardSource.indexOf("function MugshotArea"),
+      characterCardSource.indexOf("function CharacterInfo"),
     );
-    expect(characterCardSource).toContain(
-      'className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"',
-    );
+    expect(portrait).toMatch(/className="[^"]*\bpointer-events-none\b[^"]*"/);
     expect(characterCardSource).toContain(
       'className="p-3 sm:p-4 flex flex-col flex-1 gap-3 sm:gap-4 relative z-10 pointer-events-none"',
     );

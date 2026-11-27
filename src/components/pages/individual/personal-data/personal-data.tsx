@@ -9,12 +9,10 @@ function PersonalDataInner() {
   const { updateIdentity } = useIdentityActions();
 
   return (
-    <div className="bg-muted/50 rounded-none p-4 border border-white/5">
-      <div className="flex items-center gap-2 mb-6 pb-2 border-b border-border/40">
+    <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+      <div className="flex items-center gap-2 mb-4 pb-3 border-b border-border/40">
         <FileText className="w-4 h-4 text-primary" aria-hidden="true" />
-        <h3 className="text-sm font-bold uppercase tracking-wider">
-          Dados Pessoais
-        </h3>
+        <h2 className="text-base font-semibold">Dados pessoais</h2>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

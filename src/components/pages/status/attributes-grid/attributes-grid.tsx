@@ -70,8 +70,8 @@ const AttributesGrid = memo(function AttributesGrid({
   );
 
   return (
-    <div className="bg-muted/50 rounded-none p-6 border border-white/5">
-      <div className="flex items-center justify-between mb-4">
+    <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <Tip
           content={
             <div className="max-w-xs text-xs">

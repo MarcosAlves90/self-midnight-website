@@ -25,12 +25,10 @@ function HistorySectionInner() {
   });
 
   return (
-    <div className="bg-muted/50 rounded-none p-4 border border-white/5">
-      <div className="flex items-center gap-2 mb-6 pb-2 border-b border-border/40">
+    <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+      <div className="flex items-center gap-2 mb-4 pb-3 border-b border-border/40">
         <BookOpen className="w-4 h-4 text-primary" aria-hidden="true" />
-        <h3 className="text-sm font-bold uppercase tracking-wider">
-          Análise de Monitoramento
-        </h3>
+        <h2 className="text-base font-semibold">História</h2>
       </div>
 
       <div className="space-y-1.5">

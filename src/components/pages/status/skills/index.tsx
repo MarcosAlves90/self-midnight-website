@@ -40,8 +40,10 @@ type SortOption =
 
 function SkillsList({
   isEditMode: initialIsEditMode = false,
+  heading = "Perícias",
 }: {
   isEditMode?: boolean;
+  heading?: string;
 }) {
   const { skills, updateSkill, addSpecialization, removeSkill } =
     useSkillsContext();
@@ -57,6 +59,7 @@ function SkillsList({
   const [sortOption, setSortOption] = useState<SortOption>("name-asc");
   const [searchTerm, setSearchTerm] = useState("");
   const rollModeDescriptionId = useId();
+  const controlsId = useId();
 
   // State for new specialization
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -284,13 +287,13 @@ function SkillsList({
   );
 
   const renderSortDropdown = () => (
-    <div className="relative group min-w-35">
+    <div className="relative min-w-0 flex-1 basis-36">
       <select
         id="skill-sort"
         name="skill-sort"
         value={sortOption}
         onChange={(e) => setSortOption(e.target.value as SortOption)}
-        className="w-full h-9 pl-3 pr-8 bg-zinc-900/50 border border-white/5 text-[10px] font-black uppercase tracking-widest text-zinc-400 appearance-none focus:outline-none focus:border-blue-500/50 focus:text-blue-400 transition-all cursor-pointer hover:border-white/10"
+        className="min-h-11 w-full appearance-none rounded-md border border-input bg-background pl-3 pr-8 text-sm focus-visible:outline-2 focus-visible:outline-ring"
         aria-label="Ordenar perícias"
       >
         <option value="name-asc" className="bg-zinc-950 text-zinc-400">
@@ -320,20 +323,21 @@ function SkillsList({
   );
 
   const renderSearchInput = () => (
-    <div className="relative flex-1">
+    <div className="relative min-w-0 flex-1 basis-40">
       <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none z-10" />
       <input
         id="skill-search"
         name="skill-search"
         type="text"
-        placeholder="RASTREAR PERÍCIA..."
+        placeholder="Buscar perícias…"
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
-        className="w-full h-9 pl-8 pr-8 bg-zinc-900/50 border border-white/5 text-[10px] font-black uppercase tracking-widest text-zinc-400 placeholder:text-zinc-700 focus:outline-none focus:border-blue-500/50 focus:text-blue-400 transition-all hover:border-white/10"
+        className="min-h-11 w-full rounded-md border border-input bg-background px-8 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
         aria-label="Buscar perícias"
       />
       {searchTerm && (
         <button
+          type="button"
           onClick={() => setSearchTerm("")}
           className="absolute right-2 top-1/2 transform -translate-y-1/2 p-1 hover:bg-zinc-800 text-zinc-600 hover:text-rose-500 rounded transition-all cursor-pointer"
           aria-label="Limpar busca"
@@ -346,20 +350,23 @@ function SkillsList({
 
   return (
     <div className="overflow-x-auto">
-      <div className="flex items-center justify-between mb-2 gap-3">
-        <h2 className="text-lg font-semibold">Perícias</h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">{heading}</h2>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ComparativeCheckDialog />
           <button
             onClick={() => setIsControlsOpen(!isControlsOpen)}
             className={cn(
-              "p-2 border transition-all duration-300",
+              "grid min-h-10 min-w-10 place-items-center rounded-md border transition-colors",
               isControlsOpen || searchTerm
                 ? "bg-blue-500/10 border-blue-500/50 text-blue-400"
                 : "bg-zinc-900/50 text-zinc-500 border-white/5 hover:border-white/10",
             )}
-            title="Filtrar e Buscar"
+            type="button"
+            aria-label="Buscar e ordenar perícias"
+            aria-expanded={isControlsOpen}
+            aria-controls={controlsId}
           >
             <Search className="w-4 h-4" />
           </button>
@@ -367,14 +374,17 @@ function SkillsList({
             key={selectedCharacter?.id}
             skills={skills}
             attributes={attributes}
-            leaderName={selectedCharacter?.identity?.heroName || selectedCharacter?.identity?.name}
+            leaderName={
+              selectedCharacter?.identity?.heroName ||
+              selectedCharacter?.identity?.name
+            }
           />
           {renderEditButton()}
         </div>
       </div>
 
       {isControlsOpen && (
-        <div className="flex flex-col sm:flex-row gap-2 mb-2 animate-in fade-in slide-in-from-top-2 duration-300">
+        <div id={controlsId} className="mb-3 flex min-w-0 flex-wrap gap-2">
           {renderSearchInput()}
           {renderSortDropdown()}
         </div>
@@ -387,10 +397,10 @@ function SkillsList({
               Perícia
             </th>
             <th className="hidden sm:table-cell sm:w-[20%] px-2 py-1 font-medium">
-              Attr
+              Atributo
             </th>
             <th className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
-              Grad
+              Graus
             </th>
             <th className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
               Outros

@@ -6,6 +6,8 @@ import AttributesGrid from "@/components/pages/status/attributes-grid";
 import AdvancedStatus from "@/components/pages/status/advanced-status";
 import SkillsList from "@/components/pages/status/skills";
 import AdvantagesSection from "@/components/pages/status/advantages";
+import { Card } from "@/components/ui/card";
+import { PageHeading } from "@/components/ui/page-heading";
 import { CharacterAdvancement } from "./character-advancement";
 
 const PowersSection = dynamic(() => import("@/modules/powers/ui"), {
@@ -54,25 +56,29 @@ function DeferredPowersSection() {
 
 export default function StatusPageContent() {
   return (
-    <div className="flex flex-col gap-6">
-      {/* Main Grid */}
-      <div className="flex flex-1 gap-4 pt-0 max-xl:flex-col">
-        <div className="flex flex-col gap-4 xl:max-w-120">
+    <div className="min-w-0 space-y-6 pb-8">
+      <PageHeading
+        id="status-heading"
+        title="Status"
+        description="Acompanhe os atributos, as defesas e as capacidades do personagem."
+      />
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(18rem,1fr)_minmax(0,2fr)]">
+        <div className="min-w-0 space-y-4">
           <AttributesGrid />
           <AdvancedStatus />
           <CharacterAdvancement />
         </div>
-        <div className="grid min-w-0 flex-1 gap-4 xl:grid-cols-2">
-          <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">
+        <div className="grid min-w-0 items-start gap-4 2xl:grid-cols-2">
+          <Card className="min-w-0 p-3 sm:p-5">
             <SkillsList />
-          </div>
+          </Card>
           <div className="min-w-0 space-y-4">
-            <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">
+            <Card className="min-w-0 p-3 sm:p-5">
               <DeferredPowersSection />
-            </div>
-            <div className="bg-muted/50 min-w-0 rounded-none p-6 h-fit border border-white/5">
+            </Card>
+            <Card className="min-w-0 p-3 sm:p-5">
               <AdvantagesSection />
-            </div>
+            </Card>
           </div>
         </div>
       </div>

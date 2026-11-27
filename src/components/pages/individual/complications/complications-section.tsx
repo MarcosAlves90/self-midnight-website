@@ -165,7 +165,7 @@ const ComplicationsSectionInner: React.FC = () => {
   const approval = evaluateCharacterApproval(complications);
 
   return (
-    <div className="bg-muted/50 rounded-none p-4 border border-white/5">
+    <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
       <div className="flex items-center gap-2 mb-4 pb-2 border-b border-border/40">
         <AlertTriangle className="w-4 h-4 text-primary" aria-hidden="true" />
         <Tip
@@ -188,9 +188,9 @@ const ComplicationsSectionInner: React.FC = () => {
           side="top"
           align="start"
         >
-          <h3 className="text-sm font-bold uppercase tracking-wider cursor-help decoration-dotted underline underline-offset-2 w-fit">
+          <h2 className="text-base font-semibold cursor-help decoration-dotted underline underline-offset-2 w-fit">
             Complicações
-          </h3>
+          </h2>
         </Tip>
       </div>
 

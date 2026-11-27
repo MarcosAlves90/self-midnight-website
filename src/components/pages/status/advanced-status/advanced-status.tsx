@@ -386,8 +386,8 @@ export default function AdvancedStatus() {
     defenseLimitWarnings.filter((warning) => warning.path.includes(defense));
 
   return (
-    <div className="bg-muted/50 rounded-none p-6 border border-white/5 space-y-4">
-      <div className="flex items-center justify-between mb-3">
+    <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h2 className="text-lg font-semibold">Progressão</h2>
         <EditToggle
           isActive={isEditMode}
