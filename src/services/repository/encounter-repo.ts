@@ -1,3 +1,5 @@
+import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
+import { createNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 import type {
@@ -1837,6 +1839,19 @@ export function duplicateEncounterDocument(
     state: {
       ...duplicate.state,
       id,
+      ...(duplicate.state.concentrationAfflictions === undefined ? {} : {
+        concentrationAfflictions: duplicate.state.concentrationAfflictions.map((record) => ({
+          ...record, encounterId: id,
+        })),
+      }),
+      ...(duplicate.state.concentrationWeakens === undefined ? {} : {
+        concentrationWeakens: duplicate.state.concentrationWeakens.map((record) =>
+          createConcentrationWeakenRecord(id, record.lastMaintainedRound, record.request)),
+      }),
+      ...(duplicate.state.nullifySuppressions === undefined ? {} : {
+        nullifySuppressions: duplicate.state.nullifySuppressions.map((entry) =>
+          createNullifySuppression(entry.targetPowerId, entry.targetPowerLabel, { ...entry.token, encounterId: id })),
+      }),
     },
     status: "active",
     version: 1,

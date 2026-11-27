@@ -279,6 +279,7 @@ export async function GET(
       }),
     );
     const derived = listCharacterNullifyOptions(actorCharacter, targets, {
+      session: current.session,
       allowBroad: current.adminId.trim() !== "",
     });
     const options: EncounterNullifyAttackOptions = {

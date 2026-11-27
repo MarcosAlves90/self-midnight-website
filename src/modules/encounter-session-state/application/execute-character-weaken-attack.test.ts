@@ -1,3 +1,5 @@
+import { replayEncounterEventJournal } from "@/modules/encounter-state/domain/encounter-event-journal";
+import { manageWeakenConcentration, pruneConcentrationWeaken } from "./manage-weaken-concentration";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -239,6 +241,55 @@ describe("character Weaken encounter integration", () => {
 });
 
 describe("direct Weaken Power Attack", () => {
+  it("persists a resisted initial hit, resolves upkeep once after reload, then expires on omission", async () => {
+    const power = weakenPower({ modifiers: [{
+      id: "maintained", modifierId: "concentracao-enfraquecer",
+      modifier: { id: "concentracao-enfraquecer", name: "Concentração", type: "extra", costPerRank: 1, description: "" },
+    }] });
+    expect(listCharacterWeakenAttackOptions(character([power]))).toHaveLength(1);
+    const initial = executeCharacterWeakenAttack(startedEncounter(), session(), request(undefined, power),
+      vi.fn().mockReturnValueOnce(18).mockReturnValueOnce(20));
+    expect(initial.summary.resistance?.outcome).toBe("resisted");
+    expect(initial.summary.lostPoints).toBe(0);
+    const token = initial.encounter.concentrationWeakens?.[0];
+    expect(token).toMatchObject({ lastMaintainedRound: 1, nextMaintenanceRound: 2 });
+    if (!token) throw new Error("missing concentration");
+    const recorded = {
+      eventId: "hit", recordedAt: 1, revision: 1, source: "server",
+      event: { type: "upsert-concentration-weaken" as const, concentration: token },
+    };
+    const replayed = replayEncounterEventJournal({ version: 1, records: [recorded] }, startedEncounter());
+    expect(replayed.concentrationWeakens).toEqual([token]);
+    expect(replayed.concentrationWeakens?.[0]).not.toBe(token);
+    const ended = replayEncounterEventJournal({ version: 1, records: [recorded, {
+      eventId: "end", recordedAt: 2, revision: 2, source: "server",
+      event: { type: "remove-concentration-weaken", concentrationId: token.id },
+    }] }, startedEncounter());
+    expect(ended.concentrationWeakens).toEqual([]);
+    const advance = (state: ReturnType<typeof startedEncounter>) =>
+      applyEncounterEvent(state, { type: "advance-turn" }).state;
+    const state = JSON.parse(JSON.stringify(advance(advance(initial.encounter)))) as ReturnType<typeof startedEncounter>;
+    const roller = vi.fn(() => 1);
+    const loadTargetCharacter = vi.fn(async () => character([]));
+    const input = {
+      state, session: initial.session, userId: "actor", adminId: "gm", isAdministrator: false, roller, loadTargetCharacter,
+      event: { type: "manage-weaken-concentration" as const, participantId: "actor",
+        concentrationId: token.id, turnKey: "2:actor", mode: "maintain" as const },
+    };
+    await expect(manageWeakenConcentration({ ...input, userId: "unrelated" })).rejects.toMatchObject({ status: 403 });
+    expect(loadTargetCharacter).not.toHaveBeenCalled();
+    const result = await manageWeakenConcentration(input);
+    expect(result.state.actionsByParticipant.actor.standard).toBe(0);
+    expect(result.session.participants.target.weakenedTraits?.[0]).toMatchObject({ traitId: "forca", points: 5 });
+    expect(result.state.concentrationWeakens?.[0]).toMatchObject({ lastMaintainedRound: 2, nextMaintenanceRound: 3 });
+    expect(await manageWeakenConcentration({ ...input, ...result })).toEqual(result);
+    expect(roller).toHaveBeenCalledTimes(1);
+    const due = advance(advance(result.state));
+    const omitted = pruneConcentrationWeaken(advance(due), due);
+    expect(omitted.concentrationWeakens).toEqual([]);
+    expect(result.session.participants.target.weakenedTraits).toHaveLength(1);
+  });
+
   function request(penalty?: number, power: Power = weakenPower()) {
     return {
       actorId: "actor",
@@ -855,7 +906,6 @@ describe("direct Weaken Power Attack", () => {
     "efeito-secundario",
     "multiataque",
     "progressiva",
-    "concentracao-enfraquecer",
     "dividido",
   ])("keeps %s outside the direct flow", (id) => {
     const power = weakenPower({

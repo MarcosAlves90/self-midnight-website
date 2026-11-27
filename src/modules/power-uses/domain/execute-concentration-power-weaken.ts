@@ -5,7 +5,7 @@ import {
 } from "../../combat-actions";
 import type { SavingThrowKind } from "../../combat-resolution";
 import type { EncounterEvent, EncounterState } from "../../encounter-state";
-import type { Power } from "../../powers";
+import { getPowerEffectProfile, type Power } from "../../powers";
 import {
   applySessionEvent,
   clampSessionWeakenLoss,
@@ -13,6 +13,7 @@ import {
   type SessionEvent,
   type SessionState,
   type WeakenedTrait,
+  type WeakenedTraitRecoveryPolicy,
 } from "../../session-state";
 import {
   assertPowerTargetCanBeUsedOnObject,
@@ -25,6 +26,7 @@ import {
   getWeakenedTraitId,
   getWeakenLoss,
   getWeakenResistance,
+  INCURABLE_MODIFIER_ID,
   WEAKEN_EFFECT_ID,
 } from "./weaken-resolution";
 import type {
@@ -40,14 +42,17 @@ export interface ConcentrationPowerWeakenRequest {
   traitId: string;
   resistanceModifiers: readonly CheckModifier[];
   targetIsInsubstantial?: boolean;
+  /** Present only in a continuation built by the resolver of an initial hit. */
+  confirmedHitRank?: number;
+  recoveryPolicy?: WeakenedTraitRecoveryPolicy;
 }
 
-export type ConcentrationPowerWeakenStatus = "ended" | "maintained" | "capped";
+export type ConcentrationPowerWeakenStatus = "resisted" | "maintained" | "capped";
 
 export interface ConcentrationPowerWeakenResult {
   request: ConcentrationPowerWeakenRequest;
   resistance: SavingThrowExecutionResult["resolution"];
-  weakenedTrait: WeakenedTrait;
+  weakenedTrait: WeakenedTrait | null;
   lostPoints: number;
   status: ConcentrationPowerWeakenStatus;
   encounter: EncounterState;
@@ -62,11 +67,14 @@ export function createConcentrationPowerWeakenRequest(
     PowerWeakenResolution,
     "status" | "lostPoints" | "weakenedTrait"
   >,
+  options: { confirmedInitialHit?: boolean } = {},
 ): ConcentrationPowerWeakenRequest | undefined {
   if (
-    resolution.status !== "weakened" ||
-    resolution.lostPoints <= 0 ||
-    resolution.weakenedTrait?.concentration !== true
+    resolution.status === "miss" ||
+    (!options.confirmedInitialHit &&
+      (resolution.status !== "weakened" || resolution.lostPoints <= 0 ||
+        resolution.weakenedTrait?.concentration !== true)) ||
+    !hasPowerModifier(request.use.power, request.use.rule.effectId, CONCENTRATION_WEAKEN_MODIFIER_ID)
   ) {
     return undefined;
   }
@@ -77,6 +85,15 @@ export function createConcentrationPowerWeakenRequest(
     targetId: request.use.targetId,
     effectId: request.use.rule.effectId,
     traitId: request.traitId,
+    ...(options.confirmedInitialHit ? {
+      confirmedHitRank: resolution.weakenedTrait?.maximum ?? getWeakenEffectiveRank(
+        request.use.power,
+        request.use.rule.effectId,
+        request.effectRank ?? getPowerEffectProfile(request.use.power, request.use.rule.effectId).rank,
+        request.targetIsInsubstantial,
+      ),
+    } : {}),
+    ...(request.recoveryPolicy === undefined ? {} : { recoveryPolicy: request.recoveryPolicy }),
     resistanceModifiers: [...request.resistanceModifiers],
     ...(request.targetIsInsubstantial === undefined
       ? {}
@@ -241,9 +258,12 @@ export function executeConcentrationPowerWeaken(
     request.traitId,
   );
   const current = getCurrentTrait(session, request.targetId, weakenedTraitId);
-  if (current === undefined || !current.concentration) {
+  const effectiveRank = request.confirmedHitRank ?? current?.maximum;
+  if (request.confirmedHitRank === undefined && !current?.concentration) {
     throw new Error("concentration weaken target has no active effect");
   }
+  if (effectiveRank === undefined || !Number.isSafeInteger(effectiveRank) || effectiveRank < 1)
+    throw new Error("concentration weaken requires a valid initial hit rank");
 
   const temporary = consumeTemporaryModifiersForCheck(
     session,
@@ -257,28 +277,22 @@ export function executeConcentrationPowerWeaken(
     request,
     [...request.resistanceModifiers, ...temporary.modifiers],
     resistanceSave,
-    current.maximum,
+    effectiveRank,
     rollD20,
   );
   const resistance = execution.resolution;
 
   if (resistance.outcome === "resisted") {
-    const { concentration: _concentration, ...stoppedTrait } = current;
-    const event: SessionEvent = {
-      type: "apply-weakened-trait",
-      weakenedTrait: stoppedTrait,
-    };
-    const applied = applySessionEvent(temporary.state, event);
     return {
       request,
       resistance,
-      weakenedTrait: stoppedTrait,
+      weakenedTrait: current ?? null,
       lostPoints: 0,
-      status: "ended",
+      status: "resisted",
       encounter: execution.encounter,
-      session: applied.state,
+      session: temporary.state,
       action: execution.action,
-      events: [...temporary.events, event],
+      events: temporary.events,
     };
   }
 
@@ -289,15 +303,15 @@ export function executeConcentrationPowerWeaken(
     getWeakenLoss(
       resistance.check.request.target.value,
       resistance.check.total,
-      current.maximum,
-      current.points,
+      effectiveRank,
+      current?.points ?? 0,
     ),
   );
   if (loss === 0) {
     return {
       request,
       resistance,
-      weakenedTrait: current,
+      weakenedTrait: current ?? null,
       lostPoints: 0,
       status: "capped",
       encounter: execution.encounter,
@@ -308,8 +322,17 @@ export function executeConcentrationPowerWeaken(
   }
 
   const weakenedTrait: WeakenedTrait = {
-    ...current,
-    points: current.points + loss,
+    ...(current ?? {
+      id: weakenedTraitId,
+      participantId: request.targetId,
+      traitId: request.traitId,
+      source: "power:" + request.power.id + ":effect:" + request.effectId,
+      descriptors: [...request.power.descriptors],
+      ...(hasPowerModifier(request.power, request.effectId, INCURABLE_MODIFIER_ID) ? { incurable: true } : {}),
+      ...(request.recoveryPolicy === undefined ? {} : { recoveryPolicy: request.recoveryPolicy }),
+    }),
+    maximum: Math.max(effectiveRank, current?.maximum ?? 0),
+    points: (current?.points ?? 0) + loss,
     concentration: true,
   };
   const event: SessionEvent = {

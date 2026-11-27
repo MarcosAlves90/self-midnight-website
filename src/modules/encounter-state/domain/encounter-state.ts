@@ -1,3 +1,5 @@
+import { cloneNullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
+import { cloneConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
 import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
 import {
   compareInitiativeParticipants,
@@ -2344,6 +2346,12 @@ function cloneState(state: EncounterState): EncounterState {
             state.concentrationAfflictions,
           ),
         }),
+    ...(state.concentrationWeakens === undefined
+      ? {}
+      : { concentrationWeakens: state.concentrationWeakens.map(cloneConcentrationWeakenRecord) }),
+    ...(state.nullifySuppressions === undefined
+      ? {}
+      : { nullifySuppressions: state.nullifySuppressions.map(cloneNullifySuppression) }),
     ...(state.afflictionRecoverySchedule === undefined
       ? {}
       : {
@@ -4744,6 +4752,49 @@ export function applyEncounterEvent(
         },
         changed: true,
       };
+    }
+
+    case "upsert-concentration-weaken": {
+      const token = cloneConcentrationWeakenRecord(event.concentration);
+      const { actorId, targetId } = token.request;
+      if (!state.started || !Object.hasOwn(state.participants, actorId) || !Object.hasOwn(state.participants, targetId))
+        throw new Error("A concentração exige fonte e alvo no encontro ativo.");
+      const prior = state.concentrationWeakens ?? [];
+      const entry = prior.find((item) => item.id === token.id);
+      if (entry && entry.lastMaintainedRound >= token.lastMaintainedRound) return { state, changed: false };
+      return {
+        state: { ...state, concentrationWeakens: [...prior.filter((item) => item.id !== token.id), token] },
+        changed: true,
+      };
+    }
+
+    case "remove-concentration-weaken": {
+      const prior = state.concentrationWeakens ?? [];
+      const remaining = prior.filter((token) => token.id !== event.concentrationId);
+      if (remaining.length === prior.length) return { state, changed: false };
+      return { state: { ...state, concentrationWeakens: remaining }, changed: true };
+    }
+
+    case "upsert-nullify-suppression": {
+      const suppression = cloneNullifySuppression(event.suppression);
+      const { nullifierId, targetId, encounterId } = suppression.token;
+      if (!state.started || state.id !== encounterId || !Object.hasOwn(state.participants, nullifierId) ||
+          !Object.hasOwn(state.participants, targetId))
+        throw new Error("A supressão exige fonte e alvo no encontro ativo.");
+      const prior = state.nullifySuppressions ?? [];
+      if (prior.some((entry) => entry.id === suppression.id &&
+          entry.token.lastMaintainedTurnKey === suppression.token.lastMaintainedTurnKey))
+        return { state, changed: false };
+      return { state: { ...state, nullifySuppressions: [
+        ...prior.filter((entry) => entry.id !== suppression.id), suppression,
+      ] }, changed: true };
+    }
+
+    case "remove-nullify-suppression": {
+      const prior = state.nullifySuppressions ?? [];
+      const remaining = prior.filter((entry) => entry.id !== event.suppressionId);
+      if (remaining.length === prior.length) return { state, changed: false };
+      return { state: { ...state, nullifySuppressions: remaining }, changed: true };
     }
 
     case "enqueue-affliction-recovery-schedules": {

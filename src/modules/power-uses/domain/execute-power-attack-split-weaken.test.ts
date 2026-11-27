@@ -327,7 +327,7 @@ describe("executePowerSplitWithWeaken", () => {
       kind: "cd",
     });
     expect(maintenance.status).toBe("maintained");
-    expect(maintenance.weakenedTrait.maximum).toBe(2);
+    expect(maintenance.weakenedTrait?.maximum).toBe(2);
   });
 
   it("schedules Progressive Weaken at each target's allocated rank", () => {

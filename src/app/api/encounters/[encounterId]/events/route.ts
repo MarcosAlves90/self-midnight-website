@@ -1,3 +1,5 @@
+import { manageNullifyConcentration, pruneNullifySuppression } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
+import { manageWeakenConcentration, pruneConcentrationWeaken } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -174,7 +176,7 @@ export async function POST(
           ] as const)
         : undefined;
     let extraEffortResistanceRoll: number | undefined;
-    let concentrationDie: number | undefined;
+    const concentrationDice: number[] = [];
     const disarmDice: number[] = [];
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
@@ -194,22 +196,25 @@ export async function POST(
         assertEncounterMutationAllowed(current.state);
       }
 
-      if (event.type === "manage-affliction-concentration") {
+      if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
         if (!current.session)
           throw new EncounterHttpError(
             409,
             "Este encontro não possui estado de combate persistido.",
           );
         try {
-          const result = await manageAfflictionConcentration({
+          let draw = 0;
+          const concentrationInput = {
             state: current.state,
             session: current.session,
-            event,
             userId: user.uid,
             adminId: current.adminId,
             isAdministrator: user.isAdministrator,
-            roller: () => (concentrationDie ??= randomInt(1, 21)),
-            loadTargetCharacter: async (participantId) => {
+            roller: () => {
+              const index = draw++;
+              return (concentrationDice[index] ??= randomInt(1, 21));
+            },
+            loadTargetCharacter: async (participantId: string) => {
               const target = Object.hasOwn(
                 current.state.participants,
                 participantId,
@@ -251,7 +256,12 @@ export async function POST(
               }
               return character;
             },
-          });
+          };
+          const result = event.type === "manage-nullify-concentration"
+            ? manageNullifyConcentration({ ...concentrationInput, event })
+            : event.type === "manage-weaken-concentration"
+              ? await manageWeakenConcentration({ ...concentrationInput, event })
+              : await manageAfflictionConcentration({ ...concentrationInput, event });
           const document =
             result.state === current.state && result.session === current.session
               ? current
@@ -960,7 +970,7 @@ export async function POST(
                   ).state);
       const nextState =
         event.type === "remove-participant"
-          ? pruneAbsentAfflictionConcentration(reducedState)
+          ? pruneNullifySuppression(pruneConcentrationWeaken(pruneAbsentAfflictionConcentration(reducedState)))
           : reducedState;
       const delayedSession =
         event.type === "delay-turn"

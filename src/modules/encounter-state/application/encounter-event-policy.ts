@@ -1,3 +1,5 @@
+import type { ConcentrationNullifyCommand } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
+import type { ConcentrationWeakenCommand } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { ConcentrationAfflictionCommand } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
@@ -72,6 +74,8 @@ export type EncounterEventCommand =
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
   | ConcentrationAfflictionCommand
+  | ConcentrationWeakenCommand
+  | ConcentrationNullifyCommand
   | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
   | {
@@ -184,7 +188,7 @@ export function assertEncounterEventAuthorized({
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
 
-  if (event.type === "manage-affliction-concentration") {
+  if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
     throw new Error("Concentração de Aflição exige validação da sessão.");
   }
   if (event.type === "resolve-vehicle-collision") {

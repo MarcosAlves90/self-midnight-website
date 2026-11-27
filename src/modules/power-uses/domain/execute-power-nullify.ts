@@ -1881,6 +1881,7 @@ function validateConcentrationToken(
 export function executePowerNullifyConcentrationMaintenance(
   encounter: EncounterState,
   concentration: PowerNullifyConcentration,
+  session?: SessionState,
 ): PowerNullifyConcentrationMaintenanceResult {
   validateConcentrationToken(concentration);
   if (encounter.id !== concentration.encounterId) {
@@ -1903,7 +1904,7 @@ export function executePowerNullifyConcentrationMaintenance(
     participantId: concentration.nullifierId,
     actionType,
   };
-  const applied = applyEncounterEvent(encounter, action);
+  const applied = applyEncounterEvent(encounter, action, session);
   return {
     concentration: {
       ...concentration,

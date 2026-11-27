@@ -1,3 +1,5 @@
+import { pruneNullifySuppression } from "../application/manage-nullify-concentration";
+import { pruneConcentrationWeaken } from "../application/manage-weaken-concentration";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { expireMissedAfflictionConcentration } from "../application/manage-affliction-concentration";
 import { finishProtectionTurn } from "@/modules/power-uses/domain/maintained-protection";
@@ -1772,9 +1774,9 @@ export function advanceEncounterTurn(
   const encounterTransition = applyEncounterEvent(encounterWithSchedule, {
     type: "advance-turn",
   });
-  let nextEncounter = expireMissedAfflictionConcentration(
+  let nextEncounter = pruneNullifySuppression(
+    pruneConcentrationWeaken(expireMissedAfflictionConcentration(encounter, encounterTransition.state), encounter),
     encounter,
-    encounterTransition.state,
   );
   const activeParticipantId = nextEncounter.activeParticipantId;
 

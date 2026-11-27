@@ -1,3 +1,6 @@
+import { createNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
+import { interruptProtectionPower } from "@/modules/power-uses/domain/maintained-protection";
+import { applyEncounterEvent } from "@/modules/encounter-state";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import type { EncounterState } from "@/modules/encounter-state";
@@ -27,8 +30,6 @@ const UNSUPPORTED_NULLIFY_MODIFIER_IDS = [
   "seletivo",
   "simultaneo",
   "preciso-nulificar",
-  "concentracao-nulificar",
-  "sustentado-nulificar",
   "randomizar-nulificar",
   "efeito-colateral",
   "incontrolavel",
@@ -74,6 +75,7 @@ export interface EncounterNullifyOptions {
 
 export interface EncounterNullifyOptionsContext {
   allowBroad?: boolean;
+  session?: SessionState;
 }
 
 export interface EncounterNullifyTargetCharacterInput {
@@ -234,6 +236,10 @@ function getSupportedNullifyProfile(
     throw new Error("Nullify attack requires a descriptor");
   }
   getNullifyResistance(power, effectId);
+  const concentration = countModifierApplications(power.modifiers, effectId, "concentracao-nulificar");
+  const sustained = countModifierApplications(power.modifiers, effectId, "sustentado-nulificar");
+  if (concentration > 1 || sustained > 1 || (sustained > 0 && concentration !== 1))
+    throw new Error("Nulificar Sustentado exige uma única Concentração.");
   const unsupportedModifier = UNSUPPORTED_NULLIFY_MODIFIER_IDS.find(
     (modifierId) => modifierAppliesToEffect(power, effectId, modifierId),
   );
@@ -306,6 +312,7 @@ function listCompatibleTargetEffects(
   }>,
   targetCharacter: CharacterDocument,
   allowBroad: boolean,
+  activeProtectionIds: ReadonlySet<string>,
 ): EncounterNullifyTargetEffectOption[] {
   const effects: EncounterNullifyTargetEffectOption[] = [];
   for (const targetPower of targetCharacter.powers) {
@@ -319,13 +326,17 @@ function listCompatibleTargetEffects(
       ) {
         continue;
       }
-      const compatiblePowerIds = nullifyPowers
+      const eligible = nullifyPowers.filter(({ power, profile }) =>
+        !modifierAppliesToEffect(power, profile.effectId, "concentracao-nulificar") ||
+        (targetEffect.id === "protecao" && activeProtectionIds.has(targetPower.id)),
+      );
+      const compatiblePowerIds = eligible
         .filter(({ power }) =>
           matchesPowerDescriptors(power.descriptors, targetPower.descriptors),
         )
         .map(({ power }) => power.id);
       const broadCompatiblePowerIds = allowBroad
-        ? nullifyPowers
+        ? eligible
             .filter(
               ({ power, profile }) =>
                 power.descriptors.length === 1 &&
@@ -362,7 +373,24 @@ export function listCharacterNullifyOptions(
   context: EncounterNullifyOptionsContext = {},
 ): EncounterNullifyOptions {
   const ordinaryPowers = listOrdinaryNullifyPowers(character);
+  const compatibleTargets = targets.map((target) => ({
+    participantId: target.participantId,
+    label: target.label,
+    effects: listCompatibleTargetEffects(
+      ordinaryPowers,
+      target.character,
+      context.allowBroad === true,
+      new Set(context.session?.participants[target.participantId]?.protectionEffects
+        ?.filter((effect) => effect.status === "active").map((effect) => effect.powerId) ?? []),
+    ),
+  })).filter((target) => target.effects.length > 0);
   const attacks = ordinaryPowers
+    .filter(({power, profile}) =>
+      !modifierAppliesToEffect(power, profile.effectId, "concentracao-nulificar") ||
+      compatibleTargets.some(({ effects }) => effects.some((effect) =>
+        effect.compatiblePowerIds.includes(power.id) || effect.broadCompatiblePowerIds.includes(power.id),
+      )),
+    )
     .map(({ power, profile }) => ({
       powerId: power.id,
       effectId: profile.effectId,
@@ -373,22 +401,7 @@ export function listCharacterNullifyOptions(
       descriptors: [...power.descriptors],
     }))
     .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
-
-  return {
-    actorId: "",
-    attacks,
-    targets: targets
-      .map((target) => ({
-        participantId: target.participantId,
-        label: target.label,
-        effects: listCompatibleTargetEffects(
-          ordinaryPowers,
-          target.character,
-          context.allowBroad === true,
-        ),
-      }))
-      .filter((target) => target.effects.length > 0),
-  };
+  return { actorId: "", attacks, targets: compatibleTargets };
 }
 
 function findPower(
@@ -485,6 +498,13 @@ export function executeCharacterNullify(
     targetPowerId,
     "selected target power was not found on the target sheet",
   );
+  const activeProtection = targetEffectId === "protecao" &&
+    session.participants[targetId].protectionEffects?.some((effect) =>
+      effect.powerId === targetPowerId && effect.status === "active",
+    ) === true;
+  const concentration = modifierAppliesToEffect(power, effectId, "concentracao-nulificar");
+  if (concentration && !activeProtection)
+    throw new Error("Este fluxo de Nulificar por Concentração exige uma Proteção ativa e controlável.");
   const targetProfile = assertTargetEffectCompatibility(
     power,
     targetPower,
@@ -559,9 +579,20 @@ export function executeCharacterNullify(
     session,
   );
 
+  let effectEncounter = engine.attack.execution.encounter;
+  const effectSession = engine.outcome === "nullified" && activeProtection
+    ? interruptProtectionPower(session, targetId, targetPowerId)
+    : session;
+  if (activeProtection && engine.concentration) {
+    effectEncounter = applyEncounterEvent(effectEncounter, {
+      type: "upsert-nullify-suppression",
+      suppression: createNullifySuppression(targetPowerId, targetPower.name.trim() || "Proteção", engine.concentration),
+    }).state;
+  }
+
   return {
-    encounter: engine.attack.execution.encounter,
-    session,
+    encounter: effectEncounter,
+    session: effectSession,
     summary: {
       actorId,
       targetId,
