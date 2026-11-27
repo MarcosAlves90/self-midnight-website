@@ -6,8 +6,12 @@ import type {
   EffectOptions,
   Modifier,
   ModifierInstance,
+  Power,
 } from "./types";
-import { calculatePowerCostDomain } from "./power-cost";
+import {
+  calculatePowerCostDomain,
+  calculatePowerTotalCostDomain,
+} from "./power-cost";
 
 const reactionModifier = {
   id: "reacao",
@@ -205,6 +209,37 @@ describe("Removable power point pricing", () => {
         3,
       ),
     ).toBe(3);
+  });
+
+  it("preserves both alternate-array fees and the standalone-only Removable discount", () => {
+    const base: Power = {
+      id: "primary",
+      name: "Primary",
+      rank: 6,
+      effects: [first],
+      descriptors: [],
+      modifiers: [makeInstance(removable)],
+    };
+    const dynamic = makeInstance({
+      ...normalModifier,
+      id: "efeito-alternativo-dinamico",
+    });
+    const member: Power = {
+      ...base,
+      id: "alternate",
+      modifiers: [dynamic],
+    };
+    expect(calculatePowerTotalCostDomain(base)).toBe(4);
+    expect(
+      calculatePowerTotalCostDomain({ ...base, alternatives: [member] }),
+    ).toBe(8);
+    expect(
+      calculatePowerTotalCostDomain({
+        ...base,
+        modifiers: [...base.modifiers, dynamic],
+        alternatives: [member],
+      }),
+    ).toBe(9);
   });
 
   it("supports only unambiguous legacy target scope, no guessed discount or duplicates", () => {
