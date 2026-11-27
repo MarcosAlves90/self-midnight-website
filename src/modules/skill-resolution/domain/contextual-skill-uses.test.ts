@@ -53,6 +53,31 @@ describe("contextual skill uses", () => {
     });
   });
 
+  it.each([
+    ["success", 1, "sem modificador"],
+    ["success", 2, "+2"],
+    ["success", 5, "+2"],
+    ["failure", -1, "−5"],
+    ["failure", -2, "não pode ser analisada"],
+    ["failure", -5, "não pode ser analisada"],
+  ] as const)(
+    "distinguishes evidence that can be analyzed (%s, %i)",
+    (outcome, degree, message) => {
+      expect(
+        describeContextualSkillResult("gather-evidence", outcome, degree),
+      ).toContain(message);
+    },
+  );
+
+  it("warns that inquiries attract attention only at two or more degrees of failure", () => {
+    expect(
+      describeContextualSkillResult("gather-local-rumors", "failure", -1),
+    ).not.toContain("alerta");
+    expect(
+      describeContextualSkillResult("gather-local-rumors", "failure", -2),
+    ).toContain("alerta alguém");
+  });
+
   it("derives advice, not an NPC mutation, from confirmed degree thresholds", () => {
     expect(
       describeContextualSkillResult("influence-attitude", "success", 1),
