@@ -703,6 +703,21 @@ function validateParticipant(participant: EncounterParticipant): void {
       "remote operator character id is required",
     );
   }
+  if (participant.aimManeuver !== undefined) {
+    const aim = participant.aimManeuver;
+    if (
+      participant.kind === "object" ||
+      typeof aim !== "object" ||
+      aim === null ||
+      Array.isArray(aim) ||
+      !Number.isSafeInteger(aim.startedRound) ||
+      aim.startedRound < 1 ||
+      (aim.maintainedRound !== undefined &&
+        (!Number.isSafeInteger(aim.maintainedRound) ||
+          aim.maintainedRound < aim.startedRound))
+    )
+      throw new Error("aim maneuver is invalid");
+  }
   if (participant.powerAttackManeuver !== undefined) {
     const maneuver: unknown = participant.powerAttackManeuver;
     if (
@@ -1066,6 +1081,9 @@ function cloneParticipant(
     ...(participant.remoteCampaignVehicle === undefined
       ? {}
       : { remoteCampaignVehicle: { ...participant.remoteCampaignVehicle } }),
+    ...(participant.aimManeuver === undefined
+      ? {}
+      : { aimManeuver: { ...participant.aimManeuver } }),
     ...(participant.powerAttackManeuver === undefined
       ? {}
       : { powerAttackManeuver: { ...participant.powerAttackManeuver } }),
@@ -2740,6 +2758,20 @@ function applyEncounterEvents(
   return { state: nextState, changed };
 }
 
+function withoutAimParticipant(
+  state: EncounterState,
+  participantId: string,
+): EncounterState {
+  const current = state.participants[participantId];
+  if (!current?.aimManeuver) return state;
+  const participant = { ...current };
+  delete participant.aimManeuver;
+  return {
+    ...state,
+    participants: { ...state.participants, [participantId]: participant },
+  };
+}
+
 export function applyEncounterEvent(
   state: EncounterState,
   event: EncounterEvent,
@@ -3848,6 +3880,72 @@ export function applyEncounterEvent(
       return { state: nextState, changed: true };
     }
 
+    case "begin-aim":
+    case "maintain-aim": {
+      const participant = state.participants[event.participantId];
+      if (
+        !state.started ||
+        state.activeParticipantId !== event.participantId ||
+        !participant ||
+        participant.kind === "object"
+      ) {
+        throw new Error("only an active combatant can aim");
+      }
+
+      if (event.type === "maintain-aim") {
+        assertSessionActionAllowed(
+          session,
+          event.participantId,
+          "free",
+          "physical",
+        );
+        const aim = participant.aimManeuver;
+        if (!aim) throw new Error("there is no aim to maintain");
+        if (aim.maintainedRound === state.round)
+          return { state, changed: false };
+        return {
+          state: {
+            ...state,
+            participants: {
+              ...state.participants,
+              [event.participantId]: {
+                ...participant,
+                aimManeuver: { ...aim, maintainedRound: state.round },
+              },
+            },
+          },
+          changed: true,
+        };
+      }
+
+      if (participant.aimManeuver)
+        throw new Error("participant is already aiming");
+
+      const spent = applyEncounterEvent(
+        state,
+        {
+          type: "spend-action",
+          participantId: event.participantId,
+          actionType: "standard",
+          actionNature: "physical",
+        },
+        session,
+      );
+      return {
+        state: {
+          ...spent.state,
+          participants: {
+            ...spent.state.participants,
+            [event.participantId]: {
+              ...participant,
+              aimManeuver: { startedRound: state.round },
+            },
+          },
+        },
+        changed: true,
+      };
+    }
+
     case "spend-action": {
       if (!state.started) {
         throw new Error("encounter must be started before spending an action");
@@ -3874,7 +3972,8 @@ export function applyEncounterEvent(
         }
         validateEncounterReactionTrigger(event.reactionTrigger);
         assertEncounterReactionTriggerRecorded(state, event.reactionTrigger);
-        return { state, changed: false };
+        const nextState = withoutAimParticipant(state, event.participantId);
+        return { state: nextState, changed: nextState !== state };
       }
       if (event.reactionTrigger !== undefined) {
         throw new Error("reaction trigger is only valid for reaction actions");
@@ -3897,7 +3996,8 @@ export function applyEncounterEvent(
         throw new Error("action budget was not found");
       }
       if (event.actionType === "free") {
-        return { state, changed: false };
+        const nextState = withoutAimParticipant(state, event.participantId);
+        return { state: nextState, changed: nextState !== state };
       }
       if (
         event.actionType === "full" &&
@@ -3924,10 +4024,10 @@ export function applyEncounterEvent(
           (event.actionType === "move" || event.actionType === "full" ? 1 : 0),
       };
       return {
-        state: {
-          ...state,
-          actionsByParticipant,
-        },
+        state: withoutAimParticipant(
+          { ...state, actionsByParticipant },
+          event.participantId,
+        ),
         changed: true,
       };
     }
@@ -3982,7 +4082,10 @@ export function applyEncounterEvent(
       } else {
         nextState.delayedTurnsByParticipant = delayedTurns;
       }
-      return { state: nextState, changed: true };
+      return {
+        state: withoutAimParticipant(nextState, event.participantId),
+        changed: true,
+      };
     }
 
     case "spend-team-attack": {
@@ -4017,7 +4120,10 @@ export function applyEncounterEvent(
       } else {
         nextState.delayedTurnsByParticipant = delayedTurns;
       }
-      return { state: nextState, changed: true };
+      return {
+        state: event.participantIds.reduce(withoutAimParticipant, nextState),
+        changed: true,
+      };
     }
 
     case "convert-action": {
@@ -5548,7 +5654,17 @@ export function applyEncounterEvent(
       } else {
         nextState.delayedTurnsByParticipant = delayedTurns;
       }
-      return { state: nextState, changed: true };
+      const activeId = state.initiativeOrder[activeIndex];
+      const aim = state.participants[activeId]?.aimManeuver;
+      return {
+        state:
+          aim !== undefined &&
+          aim.startedRound < state.round &&
+          aim.maintainedRound !== state.round
+            ? withoutAimParticipant(nextState, activeId)
+            : nextState,
+        changed: true,
+      };
     }
 
     default:

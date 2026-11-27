@@ -250,6 +250,7 @@ export interface EncounterParticipant {
   seizeInitiativeUsed?: boolean;
   /** Power Attack tradeoff that remains active until this participant's next turn. */
   powerAttackManeuver?: { penalty: number };
+  aimManeuver?: { startedRound: number; maintainedRound?: number };
   /** This participant went first automatically without an initiative check. */
   initiativeCheckSkipped?: boolean;
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
@@ -524,6 +525,8 @@ export type EncounterEvent =
       actionNature?: EncounterActionNature;
       reactionTrigger?: EncounterReactionTrigger;
     }
+  | { type: "begin-aim"; participantId: string }
+  | { type: "maintain-aim"; participantId: string }
   | { type: "delay-turn"; participantId: string }
   | {
       type: "spend-team-attack";
