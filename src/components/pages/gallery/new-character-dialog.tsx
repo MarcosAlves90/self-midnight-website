@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   Dialog,
@@ -9,8 +10,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { NewCharacterForm } from "@/components/pages/gallery/new-character-form";
-import { Shield } from "lucide-react";
-import { useStableId } from "@/hooks/use-stable-id";
 
 interface NewCharacterDialogProps {
   open: boolean;
@@ -24,9 +23,11 @@ export function NewCharacterDialog({
   onCharacterCreated,
 }: NewCharacterDialogProps) {
   const router = useRouter();
-  const referenceId = useStableId(4);
+  const opener = useRef<HTMLElement | null>(null);
+  const created = useRef(false);
 
   const handleSuccess = (characterId: string) => {
+    created.current = true;
     onOpenChange(false);
     onCharacterCreated?.();
     router.push(`/dashboard/personagem/individual/${characterId}`);
@@ -39,41 +40,27 @@ export function NewCharacterDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-112.5 p-0 overflow-hidden border-primary/20 bg-card"
-        onCloseAutoFocus={(e) => e.preventDefault()}
+        className="max-h-[calc(100dvh-1.5rem)] gap-5 overflow-y-auto overscroll-contain bg-card p-4 sm:max-w-md sm:p-6"
+        onOpenAutoFocus={() => {
+          created.current = false;
+          opener.current =
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (!created.current && opener.current?.isConnected)
+            opener.current.focus();
+        }}
       >
-        <div className="absolute top-0 left-0 w-full h-1 bg-primary/50" />
-
-        <DialogHeader className="p-6 pb-0">
-          <div className="flex items-center gap-2 mb-2">
-            <div className="p-1.5 rounded bg-primary/10 text-primary">
-              <Shield className="w-4 h-4" />
-            </div>
-            <span className="text-[10px] font-bold tracking-[0.2em] text-muted-foreground uppercase">
-              Departamento de Registro de Super-Humanos
-            </span>
-          </div>
-          <DialogTitle className="text-2xl font-black tracking-tighter uppercase italic">
-            Novo Dossiê
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            Iniciando processo de catalogação de novo indivíduo.
+        <DialogHeader className="pr-8 text-left">
+          <DialogTitle>Nova ficha</DialogTitle>
+          <DialogDescription>
+            Informe o nome e o codinome. Você pode completar a ficha depois.
           </DialogDescription>
         </DialogHeader>
-
-        <div className="p-6 pt-4">
-          <NewCharacterForm onSuccess={handleSuccess} onCancel={handleCancel} />
-        </div>
-
-        {/* Decorative footer */}
-        <div className="px-6 py-3 border-t border-primary/5 flex justify-between items-center opacity-30 bg-muted/10">
-          <span className="text-[8px] font-mono uppercase tracking-tighter">
-            Status: Aguardando Entrada de Dados
-          </span>
-          <span className="text-[8px] font-mono uppercase tracking-tighter">
-            Ref: REG-{referenceId}
-          </span>
-        </div>
+        <NewCharacterForm onSuccess={handleSuccess} onCancel={handleCancel} />
       </DialogContent>
     </Dialog>
   );

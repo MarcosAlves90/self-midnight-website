@@ -22,15 +22,18 @@ export interface BreadcrumbConfig {
 
 // Mapeamento padrão de rotas para títulos legíveis
 const defaultRouteLabels: Record<string, string> = {
-  dashboard: "Dashboard",
+  dashboard: "Visão geral",
   personagem: "Personagem",
-  individual: "Individual",
+  individual: "Identidade",
   caracteristicas: "Características",
   status: "Status",
-  skills: "Skills",
+  skills: "Perícias",
   inventario: "Inventário",
   anotacoes: "Anotações",
   loja: "Loja",
+  encontro: "Encontros",
+  galeria: "Galeria",
+  conta: "Conta",
   "deep-web": "Deep Web",
   "taverna-animada": "Taverna Animada",
   "barco-musiquinho": "Barco do Musiquinho",
@@ -93,52 +96,40 @@ function getRouteLabel(
   );
 }
 
+const CHARACTER_DETAIL_PAGES = new Set(["individual", "status", "inventario"]);
+
+export function buildBreadcrumb(
+  pathname: string,
+  config?: BreadcrumbConfig,
+): BreadcrumbItem[] {
+  const segments = pathname.split("/").filter(Boolean);
+  const isCharacterDetail =
+    segments.length === 4 &&
+    segments[0] === "dashboard" &&
+    segments[1] === "personagem" &&
+    CHARACTER_DETAIL_PAGES.has(segments[2]);
+  const visibleSegments = isCharacterDetail ? segments.slice(0, 3) : segments;
+
+  const items: BreadcrumbItem[] = config?.showHome
+    ? [{ label: "Início", href: "/", isCurrentPage: false }]
+    : [];
+  let currentPath = "";
+
+  for (const [index, segment] of visibleSegments.entries()) {
+    currentPath += "/" + segment;
+    if (config?.excludeSegments?.includes(segment)) continue;
+    items.push({
+      label: getRouteLabel(segment, index, visibleSegments, config),
+      href: isCharacterDetail && index === 2 ? pathname : currentPath,
+      isCurrentPage: false,
+    });
+  }
+  const current = items.at(-1);
+  if (current) current.isCurrentPage = true;
+  return items;
+}
+
 export function useBreadcrumb(config?: BreadcrumbConfig): BreadcrumbItem[] {
   const pathname = usePathname();
-
-  return useMemo(() => {
-    // Remove barras duplas e divide o pathname em segmentos
-    const segments = pathname.split("/").filter(Boolean);
-
-    // Filtra segmentos excluídos se especificado na config
-    const filteredSegments = config?.excludeSegments
-      ? segments.filter((segment) => !config.excludeSegments!.includes(segment))
-      : segments;
-
-    // Se estivermos na raiz do dashboard, retorna apenas o Dashboard
-    if (filteredSegments.length <= 1) {
-      const homeItem = {
-        label: config?.showHome ? "Home" : "Dashboard",
-        href: "/dashboard",
-        isCurrentPage: true,
-      };
-      return [homeItem];
-    }
-
-    // Constrói o breadcrumb baseado nos segmentos da URL
-    const breadcrumbItems: BreadcrumbItem[] = [];
-    let currentPath = "";
-
-    // Adiciona item Home se configurado
-    if (config?.showHome && filteredSegments.length > 0) {
-      breadcrumbItems.push({
-        label: "Home",
-        href: "/",
-        isCurrentPage: false,
-      });
-    }
-
-    filteredSegments.forEach((segment, index) => {
-      currentPath += `/${segment}`;
-      const isCurrentPage = index === filteredSegments.length - 1;
-
-      breadcrumbItems.push({
-        label: getRouteLabel(segment, index, filteredSegments, config),
-        href: currentPath,
-        isCurrentPage,
-      });
-    });
-
-    return breadcrumbItems;
-  }, [pathname, config]);
+  return useMemo(() => buildBreadcrumb(pathname, config), [pathname, config]);
 }

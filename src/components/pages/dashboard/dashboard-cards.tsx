@@ -20,22 +20,23 @@ export const QuickActionLink = React.memo(function QuickActionLink({
   return (
     <Link
       href={href}
-      className="flex items-center gap-3 p-3 rounded-xl border border-primary/10 bg-muted/10 backdrop-blur-sm hover:bg-primary/5 hover:border-primary/40 transition-all group shadow-lg shadow-slate-900/5"
+      className="group flex min-h-16 min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <div className="p-2.5 rounded-lg bg-primary/5 border border-primary/10 group-hover:bg-primary/10 group-hover:text-primary group-hover:border-primary/30 transition-all">
+      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-foreground [&>svg]:size-4">
         {icon}
-      </div>
-      <div className="flex-1">
-        <p className="font-bold uppercase tracking-tighter text-xs group-hover:text-primary transition-colors">
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block break-words text-sm font-medium text-foreground">
           {title}
-        </p>
-        <p className="text-[9px] text-muted-foreground/70 uppercase tracking-wide font-mono">
+        </span>
+        <span className="block break-words text-xs leading-relaxed text-muted-foreground">
           {description}
-        </p>
-      </div>
-      <div className="p-1 rounded-full bg-primary/5 group-hover:bg-primary/20 transition-all">
-        <ChevronRight className="h-3 w-3 text-muted-foreground group-hover:text-primary transition-all group-hover:translate-x-0.5" />
-      </div>
+        </span>
+      </span>
+      <ChevronRight
+        className="size-4 shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
     </Link>
   );
 });

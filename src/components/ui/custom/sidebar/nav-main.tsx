@@ -1,10 +1,10 @@
 "use client";
 
-import * as React from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-
 import {
   Collapsible,
   CollapsibleContent,
@@ -19,141 +19,178 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
-
 import { useCharacter } from "@/contexts/CharacterContext";
 
-export const NavMain = React.memo(function NavMain({
+interface NavigationEntry {
+  title: string;
+  url: string;
+  icon?: LucideIcon;
+  items?: { title: string; url: string; characterScoped?: boolean }[];
+}
+
+export function NavMain({
   items,
   isLoading,
 }: {
-  items: {
-    title: string;
-    url: string;
-    icon?: LucideIcon;
-    isActive?: boolean;
-    items?: {
-      title: string;
-      url: string;
-    }[];
-  }[];
+  items: NavigationEntry[];
   isLoading?: boolean;
 }) {
+  const pathname = usePathname();
   const { selectedCharacter } = useCharacter();
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Manter estado de abertura dos itens para evitar reset na navegação
-  const [openItems, setOpenItems] = React.useState<Record<string, boolean>>(
-    () => {
-      const initial: Record<string, boolean> = {};
-      items.forEach((item) => {
-        if (item.isActive) {
-          initial[item.title] = true;
-        }
-      });
-      return initial;
-    },
-  );
-
-  const handleOpenChange = React.useCallback(
-    (title: string, isOpen: boolean) => {
-      setOpenItems((prev) => ({ ...prev, [title]: isOpen }));
-    },
-    [],
-  );
-
-  if (isLoading) {
-    return (
-      <SidebarGroup>
-        <SidebarMenu>
-          {[1, 2, 3, 4].map((i) => (
-            <SidebarMenuItem key={i}>
-              <div className="flex items-center gap-3 p-2">
-                <Skeleton className="h-4 w-4 rounded" />
-                <Skeleton className="h-4 flex-1" />
-              </div>
-            </SidebarMenuItem>
-          ))}
-        </SidebarMenu>
-      </SidebarGroup>
-    );
-  }
+  const { isMobile, setOpenMobile, state, setOpen } = useSidebar();
+  const closeMobileMenu = () => {
+    if (isMobile) setOpenMobile(false);
+  };
 
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>Ficha</SidebarGroupLabel>
-      <SidebarMenu>
-        {items.map((item, idx) => {
-          const slug = item.title
-            .toLowerCase()
-            .replace(/\s+/g, "-")
-            .replace(/[^a-z0-9\-]/g, "");
-          const contentId = `nav-${slug}-${idx}`;
-
-          if (!mounted) {
-            return (
-              <SidebarMenuItem key={item.title}>
-                <SidebarMenuButton>
-                  {item.icon && <item.icon />}
-                  <span>{item.title}</span>
-                  <ChevronRight className="ml-auto transition-transform duration-200" />
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            );
-          }
-
-          return (
-            <Collapsible
-              key={item.title}
-              asChild
-              open={openItems[item.title] ?? false}
-              onOpenChange={(isOpen) => handleOpenChange(item.title, isOpen)}
-              className="group/collapsible"
-            >
-              <SidebarMenuItem>
-                <CollapsibleTrigger asChild>
-                  <SidebarMenuButton
-                    tooltip={item.title}
-                    aria-controls={contentId}
-                    aria-expanded={openItems[item.title] ?? false}
-                  >
-                    {item.icon && <item.icon />}
-                    <span>{item.title}</span>
-                    <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
-                  </SidebarMenuButton>
-                </CollapsibleTrigger>
-                <CollapsibleContent id={contentId}>
-                  <SidebarMenuSub>
-                    {item.items?.map((subItem) => {
-                      const isIndividual =
-                        subItem.url === "/dashboard/personagem/individual";
-                      const isStatus =
-                        subItem.url === "/dashboard/personagem/status";
-                      const href =
-                        (isIndividual || isStatus) && selectedCharacter
-                          ? `${subItem.url}/${selectedCharacter.id}`
-                          : subItem.url;
-                      return (
-                        <SidebarMenuSubItem key={subItem.title}>
-                          <SidebarMenuSubButton asChild>
-                            <Link href={href}>
-                              <span>{subItem.title}</span>
-                            </Link>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      );
-                    })}
-                  </SidebarMenuSub>
-                </CollapsibleContent>
-              </SidebarMenuItem>
-            </Collapsible>
-          );
-        })}
-      </SidebarMenu>
+      <SidebarGroupLabel>Navegação</SidebarGroupLabel>
+      <nav aria-label="Navegação principal">
+        <SidebarMenu>
+          {isLoading
+            ? [1, 2, 3, 4].map((key) => (
+                <SidebarMenuItem key={key}>
+                  <Skeleton className="h-9 w-full" />
+                </SidebarMenuItem>
+              ))
+            : items.map((item) => {
+                const Icon = item.icon;
+                if (!item.items?.length) {
+                  const active = pathname === item.url;
+                  return (
+                    <SidebarMenuItem key={item.url}>
+                      <SidebarMenuButton
+                        asChild
+                        tooltip={item.title}
+                        isActive={active}
+                        className="min-h-10 group-data-[collapsible=icon]:min-h-0"
+                      >
+                        <Link
+                          href={item.url}
+                          aria-current={active ? "page" : undefined}
+                          onNavigate={closeMobileMenu}
+                        >
+                          {Icon && <Icon aria-hidden="true" />}
+                          <span>{item.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                }
+                return (
+                  <NavSection
+                    key={item.url}
+                    item={item}
+                    childrenItems={item.items}
+                    pathname={pathname}
+                    characterId={selectedCharacter?.id}
+                    compact={!isMobile && state === "collapsed"}
+                    expandSidebar={() => setOpen(true)}
+                    onNavigate={closeMobileMenu}
+                  />
+                );
+              })}
+        </SidebarMenu>
+      </nav>
     </SidebarGroup>
   );
-});
+}
+
+type NavigationChild = NonNullable<NavigationEntry["items"]>[number];
+
+function isCurrentChild(pathname: string, child: NavigationChild) {
+  return (
+    pathname === child.url ||
+    (child.characterScoped === true && pathname.startsWith(child.url + "/"))
+  );
+}
+
+function NavSection({
+  item,
+  childrenItems,
+  pathname,
+  characterId,
+  compact,
+  expandSidebar,
+  onNavigate,
+}: {
+  item: NavigationEntry;
+  childrenItems: NavigationChild[];
+  pathname: string;
+  characterId?: string;
+  compact: boolean;
+  expandSidebar: () => void;
+  onNavigate: () => void;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const { icon: Icon, title } = item;
+  const submenuVisible = expanded && !compact;
+  const showSectionActive =
+    !submenuVisible &&
+    childrenItems.some((child) => isCurrentChild(pathname, child));
+
+  return (
+    <Collapsible
+      asChild
+      open={submenuVisible}
+      onOpenChange={setExpanded}
+      className="group/collapsible"
+    >
+      <SidebarMenuItem>
+        <CollapsibleTrigger asChild>
+          <SidebarMenuButton
+            tooltip={title}
+            isActive={showSectionActive}
+            aria-label={
+              showSectionActive ? title + " (seção atual)" : undefined
+            }
+            className="min-h-10 group-data-[collapsible=icon]:min-h-0"
+            onClick={(event) => {
+              if (compact) {
+                event.preventDefault();
+                expandSidebar();
+              }
+            }}
+          >
+            {Icon && <Icon aria-hidden="true" />}
+            <span>{title}</span>
+            <ChevronRight
+              className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-90"
+              aria-hidden="true"
+            />
+          </SidebarMenuButton>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {childrenItems.map((child) => {
+              const href =
+                child.characterScoped && characterId
+                  ? child.url + "/" + characterId
+                  : child.url;
+              const active = isCurrentChild(pathname, child);
+              return (
+                <SidebarMenuSubItem key={child.url}>
+                  <SidebarMenuSubButton
+                    asChild
+                    isActive={active}
+                    className="min-h-10"
+                  >
+                    <Link
+                      href={href}
+                      aria-current={active ? "page" : undefined}
+                      onNavigate={onNavigate}
+                    >
+                      <span>{child.title}</span>
+                    </Link>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              );
+            })}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+}

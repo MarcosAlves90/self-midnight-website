@@ -35,22 +35,35 @@ vi.mock("@/components/ui/dialog", () => ({
 import { NewCharacterDialog } from "./new-character-dialog";
 
 describe("NewCharacterDialog", () => {
-  it("offers an optional character image in the mugshot area", () => {
+  it("offers an optional character image and associates the required fields with their labels", () => {
     const markup = renderToStaticMarkup(
       <NewCharacterDialog open onOpenChange={vi.fn()} />,
     );
 
-    expect(markup).toContain('type="file"');
-    expect(markup).toContain('accept="image/*"');
-    expect(markup).toContain("Aguardando Imagem");
+    expect(markup).toContain("Adicionar imagem (opcional)");
+    expect(markup).toMatch(
+      /<input\b(?=[^>]*type="file")(?=[^>]*accept="image\/\*")(?![^>]*\brequired\b)[^>]*>/,
+    );
+    for (const label of ["Nome do personagem", "Codinome"]) {
+      const id = [
+        ...markup.matchAll(/<label\b[^>]*for="([^"]+)"[^>]*>([^<]+)<\/label>/g),
+      ].find((match) => match[2] === label)?.[1];
+      expect(id).toBeTruthy();
+      const field = [...markup.matchAll(/<input\b[^>]*>/g)].find((match) =>
+        match[0].includes(`id="${id}"`),
+      );
+      expect(field?.[0]).toMatch(/\brequired\b/);
+    }
   });
 
-  it("renders the status and reference footer only once", () => {
+  it("offers a single submit action without the fake status and reference footer", () => {
     const markup = renderToStaticMarkup(
       <NewCharacterDialog open onOpenChange={vi.fn()} />,
     );
 
-    expect(markup.match(/Status:/g)).toHaveLength(1);
-    expect(markup.match(/Ref:/g)).toHaveLength(1);
+    expect(markup.match(/type="submit"/g)).toHaveLength(1);
+    expect(markup).toContain("Criar ficha");
+    expect(markup).not.toContain("Status:");
+    expect(markup).not.toContain("Ref:");
   });
 });
