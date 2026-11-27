@@ -6,7 +6,8 @@ import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-man
 export type GrabInput = { actorId: string; expectedVersion: number } & (
   | { kind: "grab"; targetId: string }
   | { kind: "drag"; destination: EncounterPosition }
-  | { kind: "maintain" | "release" | "damage" }
+  | { kind: "maintain" | "release" }
+  | { kind: "damage" }
   | {
       kind: "escape";
       holderId: string;
@@ -88,6 +89,7 @@ export function parseGrabInput(raw: unknown): GrabInput {
       ...(destination === undefined ? {} : { destination }),
     };
   }
+  if (kind === "damage") return { ...base, kind };
   return { ...base, kind };
 }
 
