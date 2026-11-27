@@ -28,7 +28,16 @@ export interface VehicleTransferRecord {
   transferredAt: Date;
 }
 
+export interface CampaignVehicleRemoteControl {
+  sessionId: string;
+  vehicleAssetId: string;
+  operatorUserId: string;
+  operatorCharacterId: string;
+}
+
 export interface CampaignVehicleRecord {
+  /** Current campaign-level control assignment, independent of encounter roster. */
+  remoteControl?: CampaignVehicleRemoteControl;
   campaignId: string;
   /** Stable id of the canonical vehicle asset on its owner's character. */
   assetId: string;

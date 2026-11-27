@@ -427,6 +427,51 @@ export default function Inventory() {
                 {errors.name && <FieldError message={errors.name} />}
               </div>
 
+              {draft.kind === "device" && (
+                <div className="space-y-2">
+                  <Label htmlFor="asset-device-removability">
+                    Removibilidade da sessão
+                  </Label>
+                  <select
+                    id="asset-device-removability"
+                    value={draft.deviceRemovability ?? "removable"}
+                    className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+                    onChange={(event) => {
+                      const mode =
+                        event.target.value === "easily-removable"
+                          ? "easily-removable"
+                          : "removable";
+                      setDraft((previous) => ({
+                        ...previous,
+                        deviceRemovability: mode,
+                      }));
+                    }}
+                  >
+                    <option value="removable">Removível</option>
+                    <option value="easily-removable">
+                      Facilmente removível
+                    </option>
+                  </select>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={draft.deviceIndestructible === true}
+                      onChange={(event) =>
+                        setDraft((previous) => ({
+                          ...previous,
+                          deviceIndestructible: event.target.checked,
+                        }))
+                      }
+                    />
+                    Indestrutível contra dano normal
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Registre as características já pagas nos poderes vinculados.
+                    Esta ficha de Device não recalcula o custo em PP.
+                  </p>
+                </div>
+              )}
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="asset-kind">Tipo</Label>

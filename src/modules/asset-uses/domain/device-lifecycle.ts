@@ -1,0 +1,199 @@
+import type { CharacterAsset } from "@/modules/character-assets/domain/types";
+import {
+  applyEquipmentLifecycleEvent,
+  createEquipmentLifecycleState,
+  getEquipmentCondition,
+  type EquipmentLifecycleState,
+} from "@/modules/equipment-lifecycle";
+import { getActiveDefenseCondition } from "@/modules/character-defense/domain/project-character-defenses";
+import { getSessionActionRestriction } from "@/modules/session-state/domain/session-action-restriction";
+import type { SessionState } from "@/modules/session-state/domain/types";
+
+export interface SessionDeviceLifecycle {
+  /** Frozen identity/links, independent of subsequent character sheet edits. */
+  assets: readonly CharacterAsset[];
+  lifecycle: EquipmentLifecycleState;
+}
+
+export const DEVICE_OPERATIONS = [
+  "disarm-or-grab",
+  "off-action-loss",
+  "defeated-removal",
+  "disabling-damage",
+  "destroyed",
+  "recover",
+  "repair-or-replace",
+] as const;
+export type DeviceOperation = (typeof DEVICE_OPERATIONS)[number];
+export interface DeviceLifecycleCommand {
+  participantId: string;
+  assetId: string;
+  operation: DeviceOperation;
+}
+
+function snapshotDevice(asset: CharacterAsset): CharacterAsset {
+  if (
+    asset.kind !== "device" ||
+    !asset.linkedPowerIds?.length ||
+    asset.linkedPowerIds.some((id) => typeof id !== "string" || !id.trim()) ||
+    new Set(asset.linkedPowerIds).size !== asset.linkedPowerIds.length
+  ) {
+    throw new Error("Device deve estar vinculado a poderes válidos da ficha.");
+  }
+  if (
+    asset.deviceRemovability !== undefined &&
+    asset.deviceRemovability !== "removable" &&
+    asset.deviceRemovability !== "easily-removable"
+  )
+    throw new Error("Removibilidade do Device inválida.");
+  if (
+    asset.deviceIndestructible !== undefined &&
+    typeof asset.deviceIndestructible !== "boolean"
+  )
+    throw new Error("Indestrutibilidade do Device inválida.");
+  return {
+    id: asset.id,
+    kind: "device",
+    name: asset.name,
+    pointCost: asset.pointCost,
+    linkedPowerIds: [...asset.linkedPowerIds],
+    deviceRemovability: asset.deviceRemovability ?? "removable",
+    ...(asset.deviceIndestructible === true
+      ? { deviceIndestructible: true }
+      : {}),
+  };
+}
+
+export function getDeviceCondition(
+  session: SessionState,
+  participantId: string,
+  assetId: string,
+) {
+  const state = session.participants[participantId]?.deviceLifecycle?.lifecycle;
+  return state
+    ? getEquipmentCondition(state, participantId, assetId)
+    : "intact";
+}
+
+export function isSessionDevicePowerAvailable(
+  session: SessionState,
+  participantId: string,
+  powerId: string,
+): boolean {
+  const devices = session.participants[participantId]?.deviceLifecycle;
+  return !devices?.assets.some(
+    (asset) =>
+      asset.linkedPowerIds?.includes(powerId) &&
+      getDeviceCondition(session, participantId, asset.id) !== "intact",
+  );
+}
+
+/** GM-adjudicated outcome only; does not execute Disarm, Grab, repair rolls or transfer ownership. */
+export function adjudicateDeviceLifecycle(
+  session: SessionState,
+  sheetAssets: readonly CharacterAsset[],
+  sheetPowerIds: ReadonlySet<string>,
+  command: DeviceLifecycleCommand,
+): SessionState {
+  const participant = session.participants[command.participantId];
+  if (!participant || participant.kind === "object")
+    throw new Error("Participante inválido para Device.");
+  const existing = participant.deviceLifecycle;
+  const frozen = existing?.assets.find((entry) => entry.id === command.assetId);
+  const currentAsset =
+    frozen ??
+    sheetAssets.find(
+      (entry) => entry.id === command.assetId && entry.kind === "device",
+    );
+  if (!currentAsset)
+    throw new Error("Device não encontrado na ficha vinculada.");
+  const asset = snapshotDevice(currentAsset);
+  if (!frozen && asset.linkedPowerIds!.some((id) => !sheetPowerIds.has(id)))
+    throw new Error("O Device referencia poderes que não pertencem à ficha.");
+
+  const state = existing?.lifecycle ?? createEquipmentLifecycleState();
+  const identity = {
+    participantId: command.participantId,
+    assetId: command.assetId,
+  };
+  const condition = getEquipmentCondition(
+    state,
+    identity.participantId,
+    identity.assetId,
+  );
+  if (
+    command.operation === "disarm-or-grab" &&
+    asset.deviceRemovability !== "easily-removable"
+  )
+    throw new Error(
+      "Somente um Device facilmente removível pode ser tomado dessa forma.",
+    );
+  if (
+    command.operation === "defeated-removal" &&
+    (getSessionActionRestriction(session, identity.participantId) !==
+      "stunned" ||
+      getActiveDefenseCondition(session, identity.participantId) !== "indefeso")
+  )
+    throw new Error(
+      "A remoção de um Device após a derrota exige que o titular esteja atordoado e indefeso.",
+    );
+  if (
+    (command.operation === "disabling-damage" ||
+      command.operation === "destroyed") &&
+    asset.deviceIndestructible
+  )
+    throw new Error(
+      "Dano normal não pode desabilitar um Device indestrutível.",
+    );
+
+  const restoring =
+    command.operation === "recover" ||
+    command.operation === "repair-or-replace";
+  if (restoring && condition === "intact") return session;
+  if (command.operation === "recover" && condition !== "lost")
+    throw new Error(
+      "Somente um Device perdido pode ser recuperado dessa forma.",
+    );
+
+  const desired =
+    command.operation === "disabling-damage"
+      ? "damaged"
+      : command.operation === "destroyed"
+        ? "destroyed"
+        : "lost";
+  if (
+    !restoring &&
+    condition !== "intact" &&
+    condition !== desired &&
+    !(condition === "damaged" && desired === "destroyed")
+  )
+    throw new Error("O estado atual impede esse resultado para o Device.");
+
+  const assets = frozen
+    ? existing!.assets
+    : [...(existing?.assets ?? []), asset];
+  const applied = applyEquipmentLifecycleEvent(
+    state,
+    assets,
+    restoring
+      ? { ...identity, type: "restore-equipment", source: "time-and-resources" }
+      : {
+          ...identity,
+          type: "set-equipment-condition",
+          condition: desired,
+          source: "gm-adjudication",
+        },
+    "device",
+  );
+  if (!applied.changed) return session;
+  return {
+    ...session,
+    participants: {
+      ...session.participants,
+      [identity.participantId]: {
+        ...participant,
+        deviceLifecycle: { assets, lifecycle: applied.state },
+      },
+    },
+  };
+}

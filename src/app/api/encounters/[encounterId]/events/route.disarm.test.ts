@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
+import { POST } from "./route";
+
+const h = vi.hoisted(() => {
+  let identity = "gm";
+  let replayTransaction = false;
+  const store = new Map<string, Record<string, unknown>>();
+  const write = vi.fn((ref: string, next: Record<string, unknown>) =>
+    store.set(ref, { ...store.get(ref), ...next }),
+  );
+  const collection = (path: string) => ({
+    doc(id: string) {
+      const ref = path + "/" + id;
+      return {
+        path: ref,
+        collection: (name: string) => collection(ref + "/" + name),
+      };
+    },
+  });
+  return {
+    write,
+    store,
+    identity: (id: string) => {
+      identity = id;
+    },
+    replay: (enabled: boolean) => {
+      replayTransaction = enabled;
+    },
+    verify: () => ({ uid: identity, admin: true }),
+    db: {
+      collection,
+      runTransaction: async (
+        work: (transaction: unknown) => Promise<unknown>,
+      ) => {
+        const get = async (ref: { path: string }) => ({
+          id: ref.path.split("/").at(-1),
+          exists: store.has(ref.path),
+          data: () => store.get(ref.path),
+        });
+        if (replayTransaction) await work({ get, update: () => undefined });
+        return work({
+          get,
+          update: (ref: { path: string }, data: Record<string, unknown>) =>
+            write(ref.path, data),
+        });
+      },
+    },
+  };
+});
+vi.mock("@/lib/firebaseAdmin", () => ({
+  getAdminDb: () => h.db,
+  verifyIdToken: h.verify,
+}));
+vi.mock("@/lib/encounter-archive/storage", () => ({
+  captureEncounterArchiveOutcome: vi.fn(),
+}));
+vi.mock("@/lib/mappers/character-mapper", () => ({
+  mapFirestoreToCharacter: (_id: string, data: unknown) => data,
+}));
+
+function request(event: unknown) {
+  return POST(
+    new Request("http://localhost/api/encounters/disarm-encounter/events", {
+      method: "POST",
+      headers: { Authorization: "Bearer test" },
+      body: JSON.stringify({ event }),
+    }),
+    { params: Promise.resolve({ encounterId: "disarm-encounter" }) },
+  );
+}
+const doc = "encounters/disarm-encounter";
+
+describe("Disarm event auth and persistence", () => {
+  beforeEach(() => {
+    const { encounter, session, actor, holder } = disarmFixture();
+    h.store.clear();
+    h.write.mockClear();
+    h.identity("gm");
+    h.replay(false);
+    h.store.set(doc, {
+      state: encounter,
+      session,
+      status: "active",
+      adminId: "gm",
+      participantUserIds: ["actor", "holder"],
+      version: 3,
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+    });
+    h.store.set("users/actor/characters/char-actor", { ...actor });
+    h.store.set("users/holder/characters/char-holder", { ...holder });
+  });
+  it("writes one outcome and movement on retried commit, and rejects delayed resends before rolling", async () => {
+    const dice = vi
+      .spyOn(Math, "random")
+      .mockReturnValueOnce(0.6)
+      .mockReturnValueOnce(0.9)
+      .mockReturnValueOnce(0.1);
+    try {
+      h.replay(true);
+      const { event } = disarmFixture();
+      const result = await request(event);
+      expect(result.status).toBe(200);
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect(dice).toHaveBeenCalledTimes(3);
+      const body = await result.json();
+      expect(body.encounter).toMatchObject({
+        version: 4,
+        state: { lastDisarm: { outcome: "dropped" } },
+      });
+      expect(
+        body.encounter.state.participants.object.heldByParticipantId,
+      ).toBeUndefined();
+      expect((await request(event)).status).toBe(409);
+      expect(dice).toHaveBeenCalledTimes(3);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+  it("rejects other admins, client-supplied dice, and a fake linked holder without rolling", async () => {
+    const dice = vi.spyOn(Math, "random");
+    try {
+      const { event } = disarmFixture();
+      h.identity("other");
+      expect((await request(event)).status).toBe(403);
+      h.identity("gm");
+      expect((await request({ ...event, d20: 20 })).status).toBe(400);
+      h.store.delete("users/holder/characters/char-holder");
+      expect((await request(event)).status).toBe(409);
+      expect(h.write).not.toHaveBeenCalled();
+      expect(dice).not.toHaveBeenCalled();
+    } finally {
+      dice.mockRestore();
+    }
+  });
+});

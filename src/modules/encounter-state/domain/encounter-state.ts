@@ -675,6 +675,34 @@ function validateParticipant(participant: EncounterParticipant): void {
   if (participant.kind !== undefined && participant.kind !== "object") {
     throw new Error("participant kind is invalid");
   }
+  if (participant.remoteCampaignVehicle !== undefined) {
+    const remote = participant.remoteCampaignVehicle;
+    if (
+      !remote ||
+      participant.kind === "object" ||
+      participant.position !== undefined ||
+      participant.characterId !== undefined ||
+      participant.userId !== undefined ||
+      participant.vehicleControlMode !== "remote" ||
+      participant.vehiclePosition === undefined ||
+      participant.vehicleAssetId === undefined
+    ) {
+      throw new Error("campaign remote vehicle must not deploy the operator");
+    }
+    assertNonEmpty(remote.campaignId, "remote campaign id is required");
+    assertNonEmpty(
+      remote.registryAssetId,
+      "remote vehicle registry id is required",
+    );
+    assertNonEmpty(
+      remote.operatorUserId,
+      "remote operator user id is required",
+    );
+    assertNonEmpty(
+      remote.operatorCharacterId,
+      "remote operator character id is required",
+    );
+  }
   if (participant.powerAttackManeuver !== undefined) {
     const maneuver: unknown = participant.powerAttackManeuver;
     if (
@@ -746,7 +774,8 @@ function validateParticipant(participant: EncounterParticipant): void {
   if (hasVehicleAssetId || hasVehicleLabel || hasVehicleProfile) {
     if (
       participant.kind === "object" ||
-      participant.characterId === undefined ||
+      (participant.characterId === undefined &&
+        !participant.remoteCampaignVehicle) ||
       !hasVehicleAssetId ||
       !hasVehicleLabel ||
       !hasVehicleProfile
@@ -786,7 +815,8 @@ function validateParticipant(participant: EncounterParticipant): void {
   if (participant.vehicleOperator !== undefined) {
     if (
       participant.kind === "object" ||
-      participant.characterId === undefined
+      (participant.characterId === undefined &&
+        !participant.remoteCampaignVehicle)
     ) {
       throw new Error(
         "vehicle operator snapshot requires a character participant",
@@ -1033,6 +1063,9 @@ function cloneParticipant(
 ): EncounterParticipant {
   return {
     ...participant,
+    ...(participant.remoteCampaignVehicle === undefined
+      ? {}
+      : { remoteCampaignVehicle: { ...participant.remoteCampaignVehicle } }),
     ...(participant.powerAttackManeuver === undefined
       ? {}
       : { powerAttackManeuver: { ...participant.powerAttackManeuver } }),
@@ -2301,6 +2334,9 @@ function cloneState(state: EncounterState): EncounterState {
               state.homingMultiTargetWeakenSchedule,
             ),
         }),
+    ...(state.lastDisarm === undefined
+      ? {}
+      : { lastDisarm: { ...state.lastDisarm } }),
     ...(state.concentrationAfflictions === undefined
       ? {}
       : {
@@ -2713,6 +2749,27 @@ export function applyEncounterEvent(
     throw new Error("encounter event must be an object");
   }
   validateVehiclePassengerRelationships(state.participants);
+
+  if (
+    "participantId" in event &&
+    state.participants[event.participantId]?.remoteCampaignVehicle &&
+    event.type !== "move-vehicle" &&
+    event.type !== "vehicle-maneuver" &&
+    event.type !== "remove-participant"
+  ) {
+    throw new Error(
+      "this action would require an operator deployed in the encounter",
+    );
+  }
+  if (
+    event.type === "resolve-vehicle-pursuit" &&
+    (state.participants[event.pursuerParticipantId]?.remoteCampaignVehicle ||
+      state.participants[event.pursuedParticipantId]?.remoteCampaignVehicle)
+  ) {
+    throw new Error(
+      "resolve the campaign remote vehicle with its movement or maneuver action",
+    );
+  }
 
   switch (event.type) {
     case "add-participant": {

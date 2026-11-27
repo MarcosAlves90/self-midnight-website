@@ -167,6 +167,37 @@ describe("character asset exchange", () => {
     expect(character.assets).toEqual(sourceAssets);
   });
 
+  it("preserves edited Device operational metadata and remaps the linked power", () => {
+    const edited = {
+      ...character,
+      assets: character.assets?.map((asset) =>
+        asset.id === "device-source"
+          ? {
+              ...asset,
+              deviceRemovability: "easily-removable" as const,
+              deviceIndestructible: true,
+            }
+          : asset,
+      ),
+    };
+    const exported = exportCharacterPack({ characters: [edited], folders: [] });
+    const parsed = parseCharacterPack(JSON.stringify(exported));
+    if (!parsed.ok) throw new Error("expected Device pack to parse");
+    const items = parsed.plan.characters[0].data.assets;
+    const imported = remapImportedAssets(
+      items,
+      new Map([["power-1", "runtime-power"]]),
+    );
+    expect(
+      imported?.find((asset) => asset.id === "device-source"),
+    ).toMatchObject({
+      deviceRemovability: "easily-removable",
+      deviceIndestructible: true,
+      linkedPowerIds: ["runtime-power"],
+    });
+    expect(items?.[0].linkedPowerIds).toEqual(["power-1"]);
+  });
+
   it("preserves a weapon or armor profile in an export/import round trip", () => {
     const pack = exportCharacterPack({ characters: [character], folders: [] });
     const parsed = parseCharacterPack(JSON.stringify(pack));
