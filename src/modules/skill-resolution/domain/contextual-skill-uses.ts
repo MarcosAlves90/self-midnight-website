@@ -1,4 +1,8 @@
 import type { CheckModifier, CheckTarget } from "../../check-resolution";
+import {
+  resolveEvidenceAnalysis,
+  type EvidenceAnalysisOptions,
+} from "./analyze-evidence";
 
 export const contextualSkillUses = [
   {
@@ -38,6 +42,15 @@ export const contextualSkillUses = [
       "O mestre identifica a evidência. A qualidade da coleta determina se a análise posterior é possível e se terá algum bônus ou penalidade.",
   },
   {
+    id: "analyze-evidence",
+    skillId: "INVESTIGACAO",
+    label: "Analisar uma evidência",
+    dc: 15,
+    page: 123,
+    guidance:
+      "Use uma evidência que ainda pode ser analisada. O mestre determina quais informações a pista permite obter.",
+  },
+  {
     id: "diagnose",
     skillId: "TRATAMENTO",
     label: "Diagnosticar outro personagem",
@@ -69,10 +82,18 @@ export function listContextualSkillUses(
 export function buildContextualSkillTarget(
   skillId: string,
   useId: string,
-  options: { withoutSupplies?: boolean } = {},
+  options: {
+    withoutSupplies?: boolean;
+    evidenceAnalysis?: EvidenceAnalysisOptions;
+  } = {},
 ): { target: CheckTarget; modifiers: CheckModifier[] } {
   const use = findContextualSkillUse(skillId, useId);
   if (!use) throw new Error("Este uso não pertence à perícia escolhida.");
+
+  if (use.id === "analyze-evidence") {
+    const { dc, modifiers } = resolveEvidenceAnalysis(options.evidenceAnalysis);
+    return { target: { label: use.label, value: dc, kind: "cd" }, modifiers };
+  }
 
   const modifiers: CheckModifier[] = [];
   if (use.id === "diagnose" && options.withoutSupplies) {
@@ -86,6 +107,13 @@ export function describeContextualSkillResult(
   outcome: "success" | "failure",
   degree: number,
 ): string | undefined {
+  if (useId === "analyze-evidence") {
+    if (outcome === "success")
+      return "O mestre decide o que a análise revela com base na pista.";
+    return degree <= -2
+      ? "A análise não revela informação confiável. A critério do mestre, pode levar a uma conclusão enganosa."
+      : "A análise não produz informação útil.";
+  }
   if (useId === "influence-attitude") {
     if (outcome === "success") {
       const steps = 1 + Math.floor((degree - 1) / 2);

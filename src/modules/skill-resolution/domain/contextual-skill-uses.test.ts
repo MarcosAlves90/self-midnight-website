@@ -10,7 +10,7 @@ import { resolveCharacterSkillCheckOutcome } from "./resolve-character-skill";
 describe("contextual skill uses", () => {
   it("lists distinct task-specific DCs without assigning a preset to Expertise or attack skills", () => {
     expect(listContextualSkillUses("INVESTIGACAO").map(({ dc }) => dc)).toEqual(
-      [10, 15],
+      [10, 15, 15],
     );
     expect(listContextualSkillUses("ESPECIALIDADE")).toEqual([]);
     expect(listContextualSkillUses("COMBATE_CORPO_A_CORPO")).toEqual([]);
@@ -94,5 +94,32 @@ describe("contextual skill uses", () => {
     expect(
       describeContextualSkillResult("evaluate-mood", "failure", -2),
     ).toMatch(/mestre/);
+  });
+});
+
+describe("contextual evidence analysis", () => {
+  it("passes analysis DC and collection quality to the existing skill resolver", () => {
+    const context = buildContextualSkillTarget(
+      "INVESTIGACAO",
+      "analyze-evidence",
+      {
+        evidenceAnalysis: {
+          daysSinceEvent: 2,
+          outdoors: true,
+          disturbance: "disturbed",
+          collection: "well-collected",
+        },
+      },
+    );
+    expect(context).toEqual({
+      target: { kind: "cd", label: "Analisar uma evidência", value: 26 },
+      modifiers: [{ value: 2, label: "Evidência bem coletada" }],
+    });
+    expect(
+      describeContextualSkillResult("analyze-evidence", "failure", -1),
+    ).not.toContain("enganosa");
+    expect(
+      describeContextualSkillResult("analyze-evidence", "failure", -2),
+    ).toContain("enganosa");
   });
 });

@@ -1227,6 +1227,22 @@ describe("alternate vehicle event parsing", () => {
 });
 
 describe("GM skill adjudication parsing", () => {
+  it("accepts evidence analysis only for Investigation as a narrative record", () => {
+    const event = {
+      type: "gm-adjudicate-skill-check",
+      participantId: "hero",
+      skillId: "INVESTIGACAO",
+      contextualUseId: "analyze-evidence",
+      taskContext: "Pista encontrada na cena",
+      resultSummary: "Dois graus de falha",
+      gmDecision: "Resultado inconclusivo",
+    };
+    expect(parseEncounterEvent({ event })).toEqual(event);
+    expect(() =>
+      parseEncounterEvent({ event: { ...event, skillId: "PERCEPCAO" } }),
+    ).toThrow(/uso contextual/);
+  });
+
   it("validates a contextual use against the adjudicated skill", () => {
     const event = {
       type: "gm-adjudicate-skill-check",
