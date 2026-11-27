@@ -31,6 +31,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { defaultEvidenceAnalysisOptions } from "@/modules/skill-resolution/domain/analyze-evidence";
+import { EvidenceAnalysisFields } from "./evidence-analysis-fields";
 
 export interface SkillCheckDialogProps {
   open: boolean;
@@ -208,6 +210,9 @@ export function SkillCheckDialog({
   const contextualUseId = useId();
   const [contextId, setContextId] = useState("");
   const [withoutSupplies, setWithoutSupplies] = useState(false);
+  const [evidenceAnalysis, setEvidenceAnalysis] = useState(
+    defaultEvidenceAnalysisOptions,
+  );
   const expertiseTaskContextId = useId();
   const expertiseGmApprovalId = useId();
   const opponentLabelId = useId();
@@ -242,6 +247,7 @@ export function SkillCheckDialog({
     selectedContext &&
     buildContextualSkillTarget(skill.id, selectedContext.id, {
       withoutSupplies,
+      evidenceAnalysis,
     });
   function clearResult() {
     setError(null);
@@ -443,6 +449,7 @@ export function SkillCheckDialog({
       setExpertiseGmApproved(false);
       setContextId("");
       setWithoutSupplies(false);
+      setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
     }
     onOpenChange(nextOpen);
   };
@@ -558,6 +565,7 @@ export function SkillCheckDialog({
                 onChange={(event) => {
                   setContextId(event.target.value);
                   setWithoutSupplies(false);
+                  setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
                   clearResult();
                 }}
               >
@@ -570,9 +578,18 @@ export function SkillCheckDialog({
               </select>
               {selectedContext && (
                 <p className="text-xs text-muted-foreground">
-                  CD {selectedContext.dc} · Handbook, p. {selectedContext.page}.{" "}
-                  {selectedContext.guidance}
+                  CD {contextTarget?.target.value} · Handbook, p.{" "}
+                  {selectedContext.page}. {selectedContext.guidance}
                 </p>
+              )}
+              {selectedContext?.id === "analyze-evidence" && (
+                <EvidenceAnalysisFields
+                  value={evidenceAnalysis}
+                  onChange={(value) => {
+                    setEvidenceAnalysis(value);
+                    clearResult();
+                  }}
+                />
               )}
               {selectedContext?.id === "diagnose" && (
                 <div className="grid gap-2 text-xs">
