@@ -1,9 +1,20 @@
+import { clonePowerConcentrationAfflictions } from "@/modules/power-uses/domain/concentration-affliction-ledger";
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
 import type {
   EncounterDocument,
   EncounterNaturalDamageRecoverySummary,
 } from "@/services/repository/encounter-repo";
+
+function serializePublicEncounterState(state: EncounterState): EncounterState {
+  if (state?.concentrationAfflictions === undefined) return state;
+  return {
+    ...state,
+    concentrationAfflictions: clonePowerConcentrationAfflictions(
+      state.concentrationAfflictions,
+    ),
+  };
+}
 
 function toDate(value: unknown): Date {
   if (
@@ -30,7 +41,7 @@ export function mapStoredEncounter(
           (value): value is string => typeof value === "string",
         )
       : [],
-    state: data.state as EncounterState,
+    state: serializePublicEncounterState(data.state as EncounterState),
     ...(data.session === undefined
       ? {}
       : { session: data.session as SessionState }),
@@ -65,6 +76,7 @@ export function serializeEncounter(document: EncounterDocument) {
   delete serialized.naturalDamageRecoveryLedger;
   return {
     ...serialized,
+    state: serializePublicEncounterState(serialized.state),
     createdAt: serialized.createdAt.toISOString(),
     updatedAt: serialized.updatedAt.toISOString(),
   };

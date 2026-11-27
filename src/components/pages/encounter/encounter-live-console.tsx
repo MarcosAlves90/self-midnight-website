@@ -4,6 +4,8 @@ import {
   DynamicArrayPanel,
   type DynamicArrayPanelHandlers,
 } from "./dynamic-array-panel";
+import { EncounterConcentrationControls } from "./encounter-concentration-controls";
+
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
 import { useState, type FormEvent } from "react";
@@ -1010,6 +1012,13 @@ export function EncounterLiveConsole({
             {gmPrepPanel}
             {luckPanel}
             {counteringPanel}
+            <EncounterConcentrationControls
+              encounter={encounter}
+              userId={currentUserId}
+              isAdministrator={isAdministrator}
+              isApplying={isApplying}
+              onApply={onApplyEvent}
+            />
             <div className="mt-3 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">

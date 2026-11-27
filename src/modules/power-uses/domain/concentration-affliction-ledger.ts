@@ -48,7 +48,32 @@ export function clonePowerConcentrationAffliction(
   concentration: PowerConcentrationAffliction,
 ): PowerConcentrationAffliction {
   validatePowerConcentrationAffliction(concentration);
-  return structuredClone(concentration);
+  // Only transport fields of the public token; never propagate private or
+  // unexpected properties that may exist on an older stored token.
+  const {
+    actorId,
+    targetId,
+    power,
+    effectId,
+    effectRank,
+    conditionInstanceIdPrefix,
+    resistanceModifiers,
+    encounterId,
+    lastMaintainedTurnKey,
+    nextMaintenanceTurnKey,
+  } = concentration;
+  return structuredClone({
+    actorId,
+    targetId,
+    power,
+    effectId,
+    effectRank,
+    conditionInstanceIdPrefix,
+    resistanceModifiers,
+    encounterId,
+    lastMaintainedTurnKey,
+    nextMaintenanceTurnKey,
+  });
 }
 
 export function clonePowerConcentrationAfflictions(
