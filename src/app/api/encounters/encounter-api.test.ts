@@ -1227,6 +1227,25 @@ describe("alternate vehicle event parsing", () => {
 });
 
 describe("GM skill adjudication parsing", () => {
+  it("validates a contextual use against the adjudicated skill", () => {
+    const event = {
+      type: "gm-adjudicate-skill-check",
+      participantId: "hero",
+      skillId: "PERSUASAO",
+      contextualUseId: "influence-attitude",
+      taskContext: "At the gate",
+      resultSummary: "Three degrees",
+      gmDecision: "The guide offers directions, not access",
+    };
+    expect(parseEncounterEvent({ event })).toEqual(event);
+    expect(() =>
+      parseEncounterEvent({ event: { ...event, skillId: "INTUICAO" } }),
+    ).toThrow(/uso contextual/);
+    expect(() =>
+      parseEncounterEvent({ event: { ...event, contextualUseId: "unknown" } }),
+    ).toThrow(/uso contextual/);
+  });
+
   it("accepts a full GM skill adjudication and preserves texts", () => {
     const payload = {
       type: "gm-adjudicate-skill-check",
