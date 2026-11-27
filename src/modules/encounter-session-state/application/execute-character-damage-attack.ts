@@ -1,3 +1,5 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { listInterposeCandidates, openInterposeWindow } from "./interpose-damage";
 import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   listUsableSessionWeapons,
@@ -81,6 +83,7 @@ export interface EncounterDamageAttackSummary {
   powerId: string;
   effectId: string;
   outcome: "hit" | "miss";
+  interposeWindowId?: string;
   attackTotal: number;
   defenseClass: number;
   criticalHit: boolean;
@@ -301,7 +304,9 @@ export function executeCharacterDamageAttack(
   session: SessionState,
   request: ExecuteCharacterDamageAttackRequest,
   rollD20?: D20Roller,
+  interpose?: { id: string; eligibleIds: readonly string[] },
 ): ExecuteCharacterDamageAttackResult {
+  assertEncounterMutationAllowed(encounter);
   const actorId = normalizeRequiredString(
     request.actorId,
     "Damage attack actor is required",
@@ -380,6 +385,11 @@ export function executeCharacterDamageAttack(
           request.chargeDestination,
         );
   const positionedEncounter = charge?.encounter ?? encounter;
+  const eligibleIds = interpose
+    ? listInterposeCandidates(positionedEncounter, session, actorId, targetId)
+        .filter((id) => interpose.eligibleIds.includes(id))
+    : [];
+  const hold = eligibleIds.length > 0;
   const range = checkDirectDamageRange(
     positionedEncounter.participants[actorId].position,
     encounter.participants[targetId].position,
@@ -519,6 +529,8 @@ export function executeCharacterDamageAttack(
       targetCharacter: request.targetCharacter,
     },
     rollD20,
+    undefined,
+    hold,
   );
 
   const targetState = engine.session.participants[targetId];
@@ -536,39 +548,56 @@ export function executeCharacterDamageAttack(
         outcome: engine.attack.execution.resolution.outcome,
       }
     : undefined;
+  const summary: EncounterDamageAttackSummary = {
+    ...(chargeResult ? { charge: chargeResult } : {}),
+    ...(bonus ? { extraEffortBonus: bonus.modifier.value } : {}),
+    actorId,
+    targetId,
+    powerId,
+    effectId,
+    outcome: engine.attack.execution.resolution.outcome,
+    attackTotal: engine.attack.execution.resolution.check.total,
+    defenseClass: targetDefense.value,
+    criticalHit: engine.attack.execution.criticalHit,
+    ...(engine.resistance === null
+      ? {}
+      : {
+          resistance: {
+            outcome: engine.resistance.outcome,
+            total: engine.resistance.check.total,
+            difficultyClass: engine.resistance.request.difficulty.value,
+            degree: engine.resistance.check.degree,
+          },
+        }),
+    target: {
+      damage: targetState.damage,
+      damageResistancePenalty: getDamageResistancePenalty(targetState),
+      conditions: targetState.conditions.map((condition) => condition.label),
+    },
+    powerAttackPenalty: tradeoff.attackPenalty,
+    effectiveDamageRank: tradeoff.effectRank,
+  };
+  const withCharge = chargeResult
+    ? { ...engine.encounter, lastCharge: chargeResult }
+    : engine.encounter;
+  const pending =
+    interpose && hold && summary.outcome === "hit"
+      ? openInterposeWindow(
+          withCharge,
+          interpose.id,
+          summary,
+          engine.request.use,
+          eligibleIds,
+        )
+      : withCharge;
   return {
-    encounter: chargeResult
-      ? { ...engine.encounter, lastCharge: chargeResult }
-      : engine.encounter,
+    encounter: pending,
     session: engine.session,
     summary: {
-      ...(chargeResult ? { charge: chargeResult } : {}),
-      actorId,
-      targetId,
-      powerId,
-      effectId,
-      outcome: engine.attack.execution.resolution.outcome,
-      attackTotal: engine.attack.execution.resolution.check.total,
-      defenseClass: targetDefense.value,
-      criticalHit: engine.attack.execution.criticalHit,
-      ...(engine.resistance === null
-        ? {}
-        : {
-            resistance: {
-              outcome: engine.resistance.outcome,
-              total: engine.resistance.check.total,
-              difficultyClass: engine.resistance.request.difficulty.value,
-              degree: engine.resistance.check.degree,
-            },
-          }),
-      target: {
-        damage: targetState.damage,
-        damageResistancePenalty: getDamageResistancePenalty(targetState),
-        conditions: targetState.conditions.map((condition) => condition.label),
-      },
-      powerAttackPenalty: tradeoff.attackPenalty,
-      effectiveDamageRank: tradeoff.effectRank,
-      ...(bonus ? { extraEffortBonus: bonus.modifier.value } : {}),
+      ...summary,
+      ...(pending.interposeWindow
+        ? { interposeWindowId: pending.interposeWindow.id }
+        : {}),
     },
     engine,
   };

@@ -469,6 +469,7 @@ export function executePowerAttackWithDamageResistance(
   request: PowerAttackWithDamageResistanceRequest,
   rollD20?: D20Roller,
   rollMoribundFortitude?: D20Roller,
+  holdSuccessfulDirectAttack = false,
 ): PowerAttackWithDamageResistanceResult {
   validateRequest(request);
   validateMoribundFortitudeRoller(rollMoribundFortitude);
@@ -496,6 +497,19 @@ export function executePowerAttackWithDamageResistance(
       session,
       events: [],
       ...(homing === undefined ? {} : { homing }),
+    };
+  }
+
+  if (holdSuccessfulDirectAttack) {
+    return {
+      request,
+      attack,
+      resistance: null,
+      consequence: null,
+      moribundFortitude: null,
+      encounter: attack.execution.encounter,
+      session,
+      events: [],
     };
   }
 

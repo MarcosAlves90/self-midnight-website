@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -143,6 +147,7 @@ export async function POST(request: Request, { params }: Params) {
     const proposal = await db.runTransaction(async (transaction) => {
       const encounter = readEncounter(await transaction.get(encounterRef));
       assertProposalAccess(encounter, user.uid, input.action === "review");
+      assertEncounterMutationAllowed(encounter.state);
       const snapshot = await transaction.get(proposalRef);
       const existing = snapshot.exists
         ? (snapshot.data() as ComplicationProposal)
@@ -204,6 +209,9 @@ export async function POST(request: Request, { params }: Params) {
     });
     return NextResponse.json({ proposal });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     return errorResponse(cause);
   }
 }

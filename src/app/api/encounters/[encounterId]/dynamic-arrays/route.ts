@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { NextResponse } from "next/server";
 import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -113,6 +117,7 @@ export async function POST(request: Request, context: Context) {
       if (!stored.exists) throw new HttpError(404, "Encontro não encontrado.");
       const doc = mapStoredEncounter(stored.id, stored.data() ?? {});
       const actor = actorFor(doc, uid);
+      assertEncounterMutationAllowed(doc.state);
       if (doc.version !== input.encounterVersion)
         throw new HttpError(
           409,
@@ -162,6 +167,9 @@ export async function POST(request: Request, context: Context) {
     });
     return NextResponse.json({ encounter: updated });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     return reply(cause);
   }
 }

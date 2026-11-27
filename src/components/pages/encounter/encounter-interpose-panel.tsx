@@ -1,0 +1,199 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { getEncounterParticipantUserId } from "@/modules/encounter-state/domain/participant-identity";
+import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
+
+export function EncounterInterposePanel({
+  encounter,
+  uid,
+  isAdministrator,
+  apply,
+}: {
+  encounter: EncounterDocument;
+  uid: string;
+  isAdministrator: boolean;
+  apply: (command: InterposeCommand) => Promise<void>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [interposerId, setInterposerId] = useState("");
+  const [allyId, setAllyId] = useState("");
+  const [movement, setMovement] = useState(30);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const state = encounter.state;
+  const gm = isAdministrator && encounter.adminId === uid;
+  const pending = state.interposeWindow;
+  const eligible =
+    pending?.eligibleIds.filter((id) => {
+      const participant = state.participants[id];
+      return participant && getEncounterParticipantUserId(participant) === uid;
+    }) ?? [];
+  const roster = Object.values(state.participants).filter((participant) =>
+    Boolean(participant.characterId),
+  );
+  if (!gm && !pending) return null;
+  async function send(command: InterposeCommand) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await apply(command);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível aplicar Interposição.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const label = (id: string) => state.participants[id]?.label ?? id;
+  return (
+    <section
+      className="space-y-2 rounded-lg border p-3"
+      aria-label="Interposição"
+    >
+      {pending && (
+        <div className="space-y-2">
+          <p>
+            Interposição: {label(pending.hit.actorId)} acertou{" "}
+            {label(pending.hit.targetId)} (ataque {pending.hit.attackTotal}). A
+            resistência está pendente.
+          </p>
+          {eligible.map((id) => (
+            <Button
+              key={id}
+              disabled={busy}
+              onClick={() =>
+                void send({
+                  command: "claim",
+                  version: encounter.version,
+                  windowId: pending.id,
+                  interposerId: id,
+                })
+              }
+            >
+              Interpor com {label(id)}
+            </Button>
+          ))}
+          {gm && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                void send({
+                  command: "finish",
+                  version: encounter.version,
+                  windowId: pending.id,
+                })
+              }
+            >
+              Resolver no alvo original
+            </Button>
+          )}
+        </div>
+      )}
+      {gm && !pending && (
+        <>
+          <Button variant="outline" onClick={() => setExpanded(!expanded)}>
+            Configurar aliados para Interposição
+          </Button>
+          {expanded && (
+            <div className="space-y-2">
+              <p>
+                Confirme o aliado e o deslocamento normal do personagem neste
+                mapa. Sem um par confirmado, Dano direto não abre janela.
+              </p>
+              <label className="block">
+                Quem pode se interpor
+                <select
+                  value={interposerId}
+                  onChange={(event) => setInterposerId(event.target.value)}
+                >
+                  <option value="">Selecione</option>
+                  {roster.map((participant) => (
+                    <option key={participant.id} value={participant.id}>
+                      {participant.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                Aliado protegido
+                <select
+                  value={allyId}
+                  onChange={(event) => setAllyId(event.target.value)}
+                >
+                  <option value="">Selecione</option>
+                  {roster.map((participant) => (
+                    <option key={participant.id} value={participant.id}>
+                      {participant.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                Deslocamento normal (pés)
+                <input
+                  aria-label="Deslocamento normal em pés"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={movement}
+                  onChange={(event) => setMovement(Number(event.target.value))}
+                />
+              </label>
+              <Button
+                disabled={
+                  busy ||
+                  !interposerId ||
+                  !allyId ||
+                  interposerId === allyId ||
+                  !Number.isSafeInteger(movement) ||
+                  movement < 1
+                }
+                onClick={() =>
+                  void send({
+                    command: "configure",
+                    version: encounter.version,
+                    interposerId,
+                    allyId,
+                    movementFeet: movement,
+                  })
+                }
+              >
+                Confirmar aliados
+              </Button>
+              {(state.interposeAllies ?? []).map((pair) => (
+                <p key={JSON.stringify([pair.interposerId, pair.allyId])}>
+                  {label(pair.interposerId)} protege {label(pair.allyId)} (
+                  {pair.movementFeet} pés){" "}
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      void send({
+                        command: "configure",
+                        version: encounter.version,
+                        interposerId: pair.interposerId,
+                        allyId: pair.allyId,
+                        movementFeet: null,
+                      })
+                    }
+                  >
+                    Remover
+                  </Button>
+                </p>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}

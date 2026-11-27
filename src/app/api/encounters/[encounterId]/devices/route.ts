@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -196,6 +200,7 @@ export async function POST(
         throw new EncounterRouteHttpError(404, "Encontro não encontrado");
       const current = mapStoredEncounter(stored.id, raw);
       assertAdministrator(current, actor.uid, "adjudicar Devices");
+      assertEncounterMutationAllowed(current.state);
       if (current.version !== command.expectedVersion)
         throw new EncounterRouteHttpError(
           409,
@@ -260,6 +265,9 @@ export async function POST(
     });
     return NextResponse.json({ encounter: serializeEncounter(encounter) });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     if (cause instanceof EncounterRouteHttpError) {
       return NextResponse.json(
         { message: cause.message },

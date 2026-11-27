@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { parseNullifyCylinderElevation } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
@@ -590,6 +594,7 @@ export async function POST(
         "nullify-area",
       );
       assertActionContext(current, user.uid);
+      assertEncounterMutationAllowed(current.state);
 
       const actorId = getActiveEncounterParticipantIdForUser(
         current.state,
@@ -732,6 +737,9 @@ export async function POST(
       summary: execution.summary,
     });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     if (cause instanceof EncounterNullifyAreaHttpError) {
       return NextResponse.json(
         { message: cause.message },

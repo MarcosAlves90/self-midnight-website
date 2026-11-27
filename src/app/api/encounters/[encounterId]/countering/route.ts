@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -274,6 +278,7 @@ export async function POST(request: Request, { params }: Context) {
         await transaction.get(ref),
         uid,
       );
+      assertEncounterMutationAllowed(encounter.state);
       let state = encounter.state;
       let session = encounter.session;
       let result;
@@ -344,6 +349,9 @@ export async function POST(request: Request, { params }: Context) {
     });
     return NextResponse.json({ record: result });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     return failure(cause);
   }
 }

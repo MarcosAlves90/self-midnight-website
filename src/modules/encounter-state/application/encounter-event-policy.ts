@@ -1,3 +1,4 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { ConcentrationAfflictionCommand } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
@@ -181,6 +182,8 @@ export function assertEncounterEventAuthorized({
   state,
   event,
 }: EncounterEventAuthorizationInput): void {
+  assertEncounterMutationAllowed(state);
+
   if (event.type === "manage-affliction-concentration") {
     throw new Error("Concentração de Aflição exige validação da sessão.");
   }

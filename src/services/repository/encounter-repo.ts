@@ -1,3 +1,4 @@
+import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 import type {
   DynamicAllocationInput,
@@ -1057,6 +1058,10 @@ export interface EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterHeroPointGrantInput,
   ): Promise<EncounterHeroPointGrantExecution>;
+  applyInterposeCommand(
+    encounterId: string,
+    command: InterposeCommand,
+  ): Promise<EncounterDocument>;
   listDynamicArrayOptions(
     encounterId: string,
   ): Promise<{ version: number; arrays: DynamicArrayOption[] }>;

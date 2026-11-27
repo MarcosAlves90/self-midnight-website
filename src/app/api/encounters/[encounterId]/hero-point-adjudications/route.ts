@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -109,6 +113,7 @@ export async function POST(
           403,
           "Somente o mestre pode julgar o pedido.",
         );
+      assertEncounterMutationAllowed(current.state);
       const session = current.session;
       if (current.status !== "active" || !session)
         throw new EncounterRouteHttpError(409, "Encontro sem sessão ativa.");
@@ -243,6 +248,9 @@ export async function POST(
     });
     return NextResponse.json({ ok: true });
   } catch (error) {
+    if (error instanceof InterposePendingError) {
+      return NextResponse.json({ message: error.message }, { status: 409 });
+    }
     if (error instanceof EncounterRouteHttpError)
       return NextResponse.json(
         { message: error.message },

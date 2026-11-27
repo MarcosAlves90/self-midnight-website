@@ -1,3 +1,11 @@
+import { POST as eventsPOST } from "../events/route";
+import { POST as demoralizePOST } from "../demoralize/route";
+import { POST as dynamicArraysPOST } from "../dynamic-arrays/route";
+import { POST as devicesPOST } from "../devices/route";
+import { POST as afflictionPOST } from "../affliction/route";
+import { POST as recoverDamagePOST } from "../recover-damage/route";
+import { listInterposeCandidates } from "@/modules/encounter-session-state/application/interpose-damage";
+import { POST as interposePOST } from "../interpose/route";
 import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -228,6 +236,321 @@ beforeEach(() => {
   mocks.mapFirestoreToCharacter.mockReset();
 });
 afterEach(() => vi.restoreAllMocks());
+
+function grantSecondInterpose() {
+  mocks.mapFirestoreToCharacter.mockImplementation(
+    (_id: string, stored: CharacterDocument) =>
+      stored.id === "second-sheet"
+        ? {
+            ...stored,
+            defenses: { ...stored.defenses!, esquiva: 17 },
+            advantages: [
+              { id: "hero-interpose", advantageId: "interpor", ranks: 1 },
+            ],
+          }
+        : stored,
+  );
+}
+
+function interposeCommand(command: object) {
+  return interposePOST(
+    new Request("http://localhost/api/encounters/split-api/interpose", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer test",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(command),
+    }),
+    { params: Promise.resolve({ encounterId: "split-api" }) },
+  );
+}
+
+describe("Direct Damage Interpose transaction", () => {
+  it("reopens a saved hit without reroll, then one concurrent authorized reaction takes the hit", async () => {
+    const { data, transaction, database } = fixture(undefined, true);
+    // Use the same mutable store as the Firestore test fixture and serialize its held state.
+    Object.assign(data, { createdAt: new Date(0), updatedAt: new Date(0) });
+    data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+    data.state.participants["first-participant"].position = { x: 10, y: 0 };
+    data.state.participants["second-participant"].position = { x: 5, y: 3 };
+    grantSecondInterpose();
+    transaction.update.mockImplementation((_, patch) =>
+      Object.assign(data, structuredClone(patch)),
+    );
+    let tail = Promise.resolve<unknown>(undefined);
+    database.runTransaction.mockImplementation((callback) => {
+      const result = tail.then(() => callback(transaction));
+      tail = result.catch(() => undefined);
+      return result;
+    });
+    const configure = {
+      command: "configure",
+      version: 1,
+      interposerId: "second-participant",
+      allyId: "first-participant",
+      movementFeet: 30,
+    };
+    expect((await interposeCommand(configure)).status).toBe(403);
+    mocks.verifyIdToken.mockResolvedValue({ uid: "admin", admin: true });
+    expect((await interposeCommand(configure)).status).toBe(200);
+    expect(data.version).toBe(2);
+
+    mocks.verifyIdToken.mockResolvedValue({ uid: "actor-owner" });
+    const random = vi
+      .spyOn(Math, "random")
+      .mockReturnValueOnce(0.9)
+      .mockReturnValueOnce(0.72);
+    const attack = await execute({
+      powerId: payload.powerId,
+      effectId: payload.effectId,
+      targetId: "first-participant",
+    });
+    expect(attack.status).toBe(200);
+    const hit = (await attack.json()).summary;
+    expect(hit).toMatchObject({
+      outcome: "hit",
+      attackTotal: 23,
+      interposeWindowId: "3",
+    });
+    expect(hit).not.toHaveProperty("resistance");
+    expect(random).toHaveBeenCalledTimes(1);
+    expect(data.state.actionsByParticipant["actor-participant"].standard).toBe(
+      0,
+    );
+    expect(
+      data.session.participants["first-participant"].temporaryModifiers,
+    ).toEqual([]);
+    data.state = JSON.parse(JSON.stringify(data.state));
+    const pendingSnapshot = structuredClone(data);
+    transaction.update.mockClear();
+    const specializedCommand = (
+      route: (
+        request: Request,
+        context: { params: Promise<{ encounterId: string }> },
+      ) => Promise<Response>,
+      path: string,
+      body: object,
+    ) =>
+      route(
+        new Request("http://localhost/api/encounters/split-api/" + path, {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer test",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        }),
+        { params: Promise.resolve({ encounterId: "split-api" }) },
+      );
+    mocks.verifyIdToken.mockResolvedValue({ uid: "admin", admin: true });
+    const recovery = await specializedCommand(recoverDamagePOST, "recover-damage", {
+      targetId: "first-participant",
+      idempotencyKey: "held-hit",
+    });
+    expect(recovery.status).toBe(409);
+    expect((await recovery.json()).message).toMatch(/Interposição pendente/);
+    const device = await specializedCommand(devicesPOST, "devices", {
+      participantId: "first-participant",
+      assetId: "device",
+      operation: "off-action-loss",
+      expectedVersion: 3,
+    });
+    expect(device.status).toBe(409);
+    expect((await device.json()).message).toMatch(/Interposição pendente/);
+    const demoralize = await specializedCommand(demoralizePOST, "demoralize", {
+      expectedVersion: 3,
+      actorId: "actor-participant",
+      targetId: "first-participant",
+      method: "intimidation",
+      interaction: "understands",
+      leverage: 0,
+    });
+    expect(demoralize.status).toBe(409);
+    expect((await demoralize.json()).message).toMatch(/Interposição pendente/);
+    const teleport = await specializedCommand(eventsPOST, "events", {
+      event: {
+        type: "teleport",
+        participantId: "actor-participant",
+        position: { x: 4, y: 4 },
+        expectedVersion: 3,
+        gmConfirmedTeleportDestination: true,
+      },
+    });
+    expect(teleport.status).toBe(409);
+    expect((await teleport.json()).message).toMatch(/Interposição pendente/);
+    mocks.verifyIdToken.mockResolvedValue({ uid: "actor-owner" });
+    const maintain = await specializedCommand(eventsPOST, "events", {
+      event: {
+        type: "manage-affliction-concentration",
+        participantId: "actor-participant",
+        concentrationId: "active-concentration",
+        turnKey: String(data.state.round) + ":actor-participant",
+        mode: "maintain",
+      },
+    });
+    expect(maintain.status).toBe(409);
+    expect((await maintain.json()).message).toMatch(/Interposição pendente/);
+    const resistance = await specializedCommand(eventsPOST, "events", {
+      event: {
+        type: "extra-effort-affliction-resistance",
+        participantId: "actor-participant",
+        scheduleId: "ordinary-affliction",
+        expectedVersion: 3,
+      },
+    });
+    expect(resistance.status).toBe(409);
+    expect((await resistance.json()).message).toMatch(/Interposição pendente/);
+    const allocation = await specializedCommand(
+      dynamicArraysPOST,
+      "dynamic-arrays",
+      {
+        arrayId: "array",
+        encounterVersion: 3,
+        entries: [{ powerId: "ray", effectId: "dano", rank: 3 }],
+      },
+    );
+    expect(allocation.status).toBe(409);
+    expect((await allocation.json()).message).toMatch(/Interposição pendente/);
+    const affliction = await specializedCommand(afflictionPOST, "affliction", {
+      powerId: "affliction-power",
+      effectId: "aflicao",
+      targetId: "first-participant",
+    });
+    expect(affliction.status).toBe(409);
+    expect((await affliction.json()).message).toMatch(/Interposição pendente/);
+    expect(transaction.update).not.toHaveBeenCalled();
+    expect(data).toEqual(pendingSnapshot);
+    expect(random).toHaveBeenCalledTimes(1);
+    const claim = {
+      command: "claim",
+      version: 3,
+      windowId: "3",
+      interposerId: "second-participant",
+    };
+    mocks.verifyIdToken.mockResolvedValue({ uid: "first-owner" });
+    expect((await interposeCommand(claim)).status).toBe(403);
+    mocks.verifyIdToken.mockResolvedValue({ uid: "second-owner" });
+    transaction.update.mockClear();
+    const results = await Promise.all([
+      interposeCommand(claim),
+      interposeCommand(claim),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(transaction.update).toHaveBeenCalledTimes(1);
+    expect(random).toHaveBeenCalledTimes(2);
+    expect(data.state.interposeWindow).toBeUndefined();
+    expect(data.state.interposeUsedRound?.["second-participant"]).toBe(
+      data.state.round,
+    );
+    expect(data.state.participants["second-participant"].position).toEqual({
+      x: 5,
+      y: 0,
+    });
+    expect(data.state.actionsByParticipant["actor-participant"].standard).toBe(
+      0,
+    );
+    expect(
+      data.session.participants["first-participant"].temporaryModifiers,
+    ).toEqual([]);
+    expect(
+      data.session.participants["second-participant"].temporaryModifiers,
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ value: -1 })]));
+    expect(
+      listInterposeCandidates(
+        data.state,
+        data.session,
+        "actor-participant",
+        "first-participant",
+      ),
+    ).toEqual([]);
+    expect(
+      listInterposeCandidates(
+        { ...data.state, round: data.state.round + 1 },
+        data.session,
+        "actor-participant",
+        "first-participant",
+      ),
+    ).toEqual(["second-participant"]);
+    // Neither a stale retry nor an attempt to reopen a completed hit spends dice or state.
+    expect((await interposeCommand({ ...claim, version: 4 })).status).toBe(400);
+    expect(random).toHaveBeenCalledTimes(2);
+    expect(transaction.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the immediate attack and resistance path with no GM-confirmed ally in reach", async () => {
+    const { data, transaction } = fixture(undefined, true);
+    data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+    data.state.participants["first-participant"].position = { x: 10, y: 0 };
+    data.state.participants["second-participant"].position = { x: 100, y: 0 };
+    data.state.interposeAllies = [
+      {
+        interposerId: "second-participant",
+        allyId: "first-participant",
+        movementFeet: 30,
+      },
+    ];
+    grantSecondInterpose();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+    const response = await execute({
+      powerId: payload.powerId,
+      effectId: payload.effectId,
+      targetId: "first-participant",
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json()).summary).toHaveProperty("resistance");
+    expect(
+      transaction.update.mock.calls[0][1].state.interposeWindow,
+    ).toBeUndefined();
+    expect(random).toHaveBeenCalledTimes(2);
+  });
+  it("lets only the GM finish an unclaimed hit on the original target", async () => {
+    const { data, transaction } = fixture(undefined, true);
+    Object.assign(data, { createdAt: new Date(0), updatedAt: new Date(0) });
+    data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+    data.state.participants["first-participant"].position = { x: 10, y: 0 };
+    data.state.participants["second-participant"].position = { x: 5, y: 3 };
+    data.state.interposeAllies = [
+      {
+        interposerId: "second-participant",
+        allyId: "first-participant",
+        movementFeet: 30,
+      },
+    ];
+    grantSecondInterpose();
+    transaction.update.mockImplementation((_, patch) =>
+      Object.assign(data, structuredClone(patch)),
+    );
+    const random = vi
+      .spyOn(Math, "random")
+      .mockReturnValueOnce(0.9)
+      .mockReturnValueOnce(0.72);
+    const opened = await execute({
+      powerId: payload.powerId,
+      effectId: payload.effectId,
+      targetId: "first-participant",
+    });
+    expect(opened.status).toBe(200);
+    const finish = { command: "finish", version: 2, windowId: "2" };
+    expect((await interposeCommand(finish)).status).toBe(403);
+    expect(random).toHaveBeenCalledTimes(1);
+    mocks.verifyIdToken.mockResolvedValue({ uid: "admin", admin: true });
+    expect((await interposeCommand(finish)).status).toBe(200);
+    expect(data.state.interposeWindow).toBeUndefined();
+    expect(data.state.interposeUsedRound).toBeUndefined();
+    expect(data.state.participants["second-participant"].position).toEqual({
+      x: 5,
+      y: 3,
+    });
+    expect(
+      data.session.participants["first-participant"].temporaryModifiers,
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ value: -1 })]));
+    expect(
+      data.session.participants["second-participant"].temporaryModifiers,
+    ).toEqual([]);
+    expect(random).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("authenticated Split Power Attack POST runtime", () => {
   it("executes the real domain and transaction with the effective allocation", async () => {

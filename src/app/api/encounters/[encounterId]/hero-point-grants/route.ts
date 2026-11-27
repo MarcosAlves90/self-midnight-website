@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -39,6 +43,7 @@ async function executeNarrativeHeroPointGrant(
       "hero-point-grants",
     );
     assertAdministrator(current, userId, "conceder Hero Points");
+    assertEncounterMutationAllowed(current.state);
 
     const existingComplication = current.session.complicationOccurrences?.find(
       (occurrence) => occurrence.id === input.occurrenceId,
@@ -159,6 +164,9 @@ export async function POST(
       duplicate: execution.duplicate,
     });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     if (cause instanceof EncounterRouteHttpError) {
       return NextResponse.json(
         { message: cause.message },

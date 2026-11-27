@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { randomInt } from "node:crypto";
 import {
   ConcentrationAfflictionError,
@@ -181,6 +185,13 @@ export async function POST(
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       if (current.status !== "active") {
         throw new EncounterHttpError(409, "O encontro não está ativo");
+      }
+
+      if (
+        current.adminId === user.uid ||
+        current.participantUserIds.includes(user.uid)
+      ) {
+        assertEncounterMutationAllowed(current.state);
       }
 
       if (event.type === "manage-affliction-concentration") {
@@ -1016,6 +1027,9 @@ export async function POST(
       ...(standUpCheck === undefined ? {} : { standUpCheck }),
     });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     if (cause instanceof EncounterHttpError) {
       return NextResponse.json(
         { message: cause.message },

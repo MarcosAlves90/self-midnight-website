@@ -1,3 +1,7 @@
+import type {
+  InterposeAlly,
+  InterposeWindow,
+} from "../../encounter-session-state/application/interpose-damage";
 import type { DynamicAllocationRecord } from "../../power-uses/domain/dynamic-alternate-effects";
 import type { InitiativeProfile, InitiativeTieBreak } from "./initiative";
 import type {
@@ -393,6 +397,9 @@ export interface EncounterChargeResolution {
 }
 
 export interface EncounterState {
+  interposeAllies?: readonly InterposeAlly[];
+  interposeWindow?: InterposeWindow;
+  interposeUsedRound?: Readonly<Record<string, number>>;
   dynamicArrayHistory?: readonly DynamicAllocationRecord[];
   lastCharge?: EncounterChargeResolution;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */

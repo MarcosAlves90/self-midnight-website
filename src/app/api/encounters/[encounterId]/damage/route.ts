@@ -1,3 +1,11 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import {
+  hasInterpose,
+  listConfiguredInterposers,
+} from "@/modules/encounter-session-state/application/interpose-damage";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
@@ -1278,6 +1286,7 @@ export async function POST(
         "damage",
       );
       assertActionContext(current, user.uid);
+      assertEncounterMutationAllowed(current.state);
 
       const actorId = getActiveEncounterParticipantIdForUser(
         current.state,
@@ -1835,6 +1844,32 @@ export async function POST(
               "O encontro mudou. Revise o ataque antes de usar Esforço Extra.",
             );
           }
+          const eligibleIds = (
+            await Promise.all(
+              listConfiguredInterposers(current.state, input.targetId).map(async (id) => {
+                const member = current.state.participants[id];
+                if (!member?.characterId) return null;
+                const owner = getEncounterParticipantUserId(member);
+                const snapshot = await transaction.get(
+                  db
+                    .collection("users")
+                    .doc(owner)
+                    .collection("characters")
+                    .doc(member.characterId),
+                );
+                if (!snapshot.exists) return null;
+                const character = mapFirestoreToCharacter(
+                  snapshot.id,
+                  snapshot.data() ?? {},
+                );
+                return character.id === member.characterId &&
+                  character.userId === owner &&
+                  hasInterpose(character)
+                  ? id
+                  : null;
+              }),
+            )
+          ).filter((id): id is string => id !== null);
           result = executeCharacterDamageAttack(
             current.state,
             current.session,
@@ -1860,6 +1895,7 @@ export async function POST(
                 : {}),
             },
             stableDirectRoller(),
+            { id: String(current.version + 1), eligibleIds },
           );
         }
       } catch (cause) {
@@ -1892,6 +1928,9 @@ export async function POST(
       summary: execution.summary,
     });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     if (cause instanceof EncounterDamageHttpError) {
       return NextResponse.json(
         { message: cause.message },

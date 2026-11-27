@@ -1,3 +1,4 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { expireMissedAfflictionConcentration } from "../application/manage-affliction-concentration";
 import { finishProtectionTurn } from "@/modules/power-uses/domain/maintained-protection";
 import {
@@ -1567,6 +1568,7 @@ export function advanceEncounterTurn(
   session: SessionState,
   options?: AdvanceEncounterTurnOptions,
 ): AdvanceEncounterTurnResult {
+  assertEncounterMutationAllowed(encounter);
   validateOptions(encounter, session, options);
 
   let encounterWithSchedule = encounter;

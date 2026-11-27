@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
@@ -379,6 +383,7 @@ export async function POST(
         "team-damage",
       );
       assertActionContext(current, user.uid);
+      assertEncounterMutationAllowed(current.state);
       const actorId = getActiveEncounterParticipantIdForUser(
         current.state,
         user.uid,
@@ -505,6 +510,9 @@ export async function POST(
       summary: execution.summary,
     });
   } catch (cause) {
+    if (cause instanceof InterposePendingError) {
+      return NextResponse.json({ message: cause.message }, { status: 409 });
+    }
     if (cause instanceof EncounterTeamDamageHttpError) {
       return NextResponse.json(
         { message: cause.message },

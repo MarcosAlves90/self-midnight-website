@@ -1,3 +1,7 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { NextResponse } from "next/server";
 import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -53,6 +57,7 @@ export async function POST(
         throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       assertAdministrator(current, user.uid, "adjudicar desmoralização");
+      assertEncounterMutationAllowed(current.state);
       if (
         input.expectedVersion !== current.version ||
         input.actorId !== current.state.activeParticipantId
@@ -154,6 +159,9 @@ export async function POST(
     });
     return NextResponse.json({ encounter: serializeEncounter(updated) });
   } catch (error) {
+    if (error instanceof InterposePendingError) {
+      return NextResponse.json({ message: error.message }, { status: 409 });
+    }
     if (error instanceof EncounterRouteHttpError) {
       return NextResponse.json(
         { message: error.message },

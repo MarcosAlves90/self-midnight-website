@@ -1484,6 +1484,223 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
+  it("persists a Direct Damage Interpose claim locally after rehydrating the held hit", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+    try {
+      const attackerId = "interpose-offense";
+      const allyId = "interpose-ally";
+      const heroId = "interpose-reaction";
+      const attacker = complicationCharacterData(attackerId);
+      attacker.attributes = attacker.attributes.map((a) => ({
+        ...a,
+        value: a.id === "AGI" ? 8 : a.value,
+      }));
+      attacker.powers = [
+        {
+          id: "ray",
+          name: "Rajada",
+          rank: 5,
+          descriptors: [],
+          modifiers: [],
+          effects: [
+            {
+              id: "dano",
+              name: "Dano",
+              baseCost: 1,
+              description: "",
+              category: "ataque",
+              range: "distancia",
+              action: "padrao",
+              duration: "instantaneo",
+            },
+          ],
+        },
+      ];
+      const hero = complicationCharacterData(heroId);
+      hero.attributes = hero.attributes.map((attribute) => ({
+        ...attribute,
+        value: attribute.id === "AGI" ? 1 : attribute.value,
+      }));
+      const allySheet = complicationCharacterData(allyId);
+      allySheet.attributes = allySheet.attributes.map((attribute) => ({
+        ...attribute,
+        value: attribute.id === "AGI" ? 2 : attribute.value,
+      }));
+      hero.advantages = [
+        { id: "interpose", advantageId: "interpor", ranks: 1 },
+      ];
+      const roster = [
+        [attackerId, attacker],
+        [allyId, allySheet],
+        [heroId, hero],
+      ] as const;
+      const participants = await Promise.all(
+        roster.map(async ([userId, sheet]) => ({
+          userId,
+          characterId: await new LocalCharacterRepository(userId).saveCharacter(
+            sheet,
+          ),
+        })),
+      );
+      const gm = new LocalEncounterRepository("interpose-gm", true);
+      const created = await gm.createEncounter({
+        title: "Interposição local",
+        participants,
+      });
+      let current = await gm.applyEvent(created.id, {
+        type: "start-encounter",
+      });
+      const find = (userId: string) =>
+        current.state.initiativeOrder.find(
+          (id) => current.state.participants[id].userId === userId,
+        )!;
+      const offense = find(attackerId);
+      const ally = find(allyId);
+      const interposer = find(heroId);
+      expect(current.state.activeParticipantId).toBe(offense);
+      for (const [participantId, position] of [
+        [offense, { x: 0, y: 0 }],
+        [ally, { x: 10, y: 0 }],
+        [interposer, { x: 5, y: 3 }],
+      ] as const) {
+        current = await gm.applyEvent(created.id, {
+          type: "set-position",
+          participantId,
+          position,
+        });
+      }
+      current = await gm.applyInterposeCommand(created.id, {
+        command: "configure",
+        version: current.version,
+        interposerId: interposer,
+        allyId: ally,
+        movementFeet: 30,
+      });
+      random.mockClear().mockReturnValueOnce(0.9).mockReturnValueOnce(0.5);
+      const player = new LocalEncounterRepository(attackerId, false);
+      const attack = await player.executeDamageAttack(created.id, {
+        powerId: "ray",
+        effectId: "dano",
+        targetId: ally,
+      });
+      const window = attack.encounter.state.interposeWindow!;
+      expect(window.hit.targetId).toBe(ally);
+      expect(
+        attack.encounter.state.actionsByParticipant[offense].standard,
+      ).toBe(0);
+      expect(random).toHaveBeenCalledTimes(1);
+      await expect(
+        gm.applyEvent(created.id, { type: "advance-turn" }),
+      ).rejects.toThrow(/Interposição pendente/);
+      const pendingStorage = storage.get("midnight-local-encounters");
+      await expect(
+        gm.executeNaturalDamageRecovery(created.id, {
+          targetId: ally,
+          idempotencyKey: "held-hit",
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
+      await expect(
+        player.executeAfflictionAttack(created.id, {
+          targetId: ally,
+          powerId: "affliction-power",
+          effectId: "aflicao",
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
+      await expect(
+        player.allocateDynamicArray(created.id, {
+          arrayId: "array",
+          encounterVersion: attack.encounter.version,
+          entries: [{ powerId: "ray", effectId: "dano", rank: 3 }],
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
+      await expect(
+        gm.executeDemoralize(created.id, {
+          expectedVersion: attack.encounter.version,
+          actorId: offense,
+          targetId: ally,
+          method: "intimidation",
+          interaction: "understands",
+          leverage: 0,
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
+      await expect(
+        gm.applyEvent(created.id, {
+          type: "teleport",
+          participantId: offense,
+          position: { x: 4, y: 4 },
+          expectedVersion: attack.encounter.version,
+          gmConfirmedTeleportDestination: true,
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
+      await expect(
+        player.applyEvent(created.id, {
+          type: "manage-affliction-concentration",
+          participantId: offense,
+          concentrationId: "active-concentration",
+          turnKey: String(attack.encounter.state.round) + ":" + offense,
+          mode: "maintain",
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
+      await expect(
+        player.applyEvent(created.id, {
+          type: "extra-effort-affliction-resistance",
+          participantId: offense,
+          scheduleId: "ordinary-affliction",
+          expectedVersion: attack.encounter.version,
+        }),
+      ).rejects.toThrow(/Interposição pendente/);
+      expect(storage.get("midnight-local-encounters")).toBe(pendingStorage);
+      expect(random).toHaveBeenCalledTimes(1);
+      const persisted = JSON.parse(pendingStorage!);
+      storage.set(
+        "midnight-local-encounters",
+        JSON.stringify(persisted, null, 2),
+      );
+      resetLocalEncounterRepositoryForTests();
+      const claim = {
+        command: "claim",
+        version: attack.encounter.version,
+        windowId: window.id,
+        interposerId: interposer,
+      } as const;
+      const owner = new LocalEncounterRepository(heroId, false);
+      const outcomes = await Promise.allSettled([
+        owner.applyInterposeCommand(created.id, claim),
+        owner.applyInterposeCommand(created.id, claim),
+      ]);
+      expect(outcomes.map((outcome) => outcome.status).sort()).toEqual([
+        "fulfilled",
+        "rejected",
+      ]);
+      const success = outcomes.find(
+        (outcome) => outcome.status === "fulfilled",
+      )!;
+      expect(success.value.state.interposeWindow).toBeUndefined();
+      expect(success.value.state.interposeUsedRound?.[interposer]).toBe(
+        window.round,
+      );
+      expect(success.value.state.participants[interposer].position).toEqual({
+        x: 5,
+        y: 0,
+      });
+      expect(
+        success.value.session?.participants[ally].temporaryModifiers,
+      ).toEqual([]);
+      expect(random).toHaveBeenCalledTimes(2);
+    } finally {
+      random.mockRestore();
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("commits one local Dynamic allocation, preserves it through reload and executes the allocated rank", async () => {
     const storage = new Map<string, string>();
     vi.stubGlobal("window", { addEventListener: () => undefined });
@@ -1747,12 +1964,14 @@ describe("local encounter Cloud persistence", () => {
       });
       const savedBefore = storage.get("midnight-local-encounters");
       const rollsBefore = random.mock.calls.length;
-      await expect(owner.executeDamageAttack(created.id, {
-        powerId: "blast",
-        effectId: "dano",
-        targetId,
-        powerAttackPenalty: 5,
-      })).rejects.toThrow(/fora de alcance/);
+      await expect(
+        owner.executeDamageAttack(created.id, {
+          powerId: "blast",
+          effectId: "dano",
+          targetId,
+          powerAttackPenalty: 5,
+        }),
+      ).rejects.toThrow(/fora de alcance/);
       expect(storage.get("midnight-local-encounters")).toBe(savedBefore);
       expect(random.mock.calls.length).toBe(rollsBefore);
       await admin.applyEvent(created.id, {
