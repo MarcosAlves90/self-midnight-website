@@ -225,11 +225,12 @@ export const AttributeCard = memo(function AttributeCard({
               {name}
             </h3>
           )}
-          <p className="text-xs text-muted-foreground">
+          <p className="wrap-anywhere text-xs text-muted-foreground">
             {abbreviation} <span aria-hidden="true">·</span>{" "}
+            <span className="sr-only">Total: </span>
             <strong
               className="font-semibold tabular-nums text-foreground"
-              aria-label={`Total de ${name}`}
+              data-attribute-total
             >
               {Number.isNaN(total) ? "—" : total}
             </strong>
@@ -256,7 +257,6 @@ export const AttributeCard = memo(function AttributeCard({
               <input
                 id={`${abbreviation}-base`}
                 name={`${abbreviation}-base`}
-                inputMode="numeric"
                 value={baseValueState.inputValue}
                 onChange={(e) => baseValueState.handleChange(e.target.value)}
                 onBlur={baseValueState.handleBlur}
@@ -271,7 +271,6 @@ export const AttributeCard = memo(function AttributeCard({
               <input
                 id={`${abbreviation}-bonus`}
                 name={`${abbreviation}-bonus`}
-                inputMode="numeric"
                 value={bonusValueState.inputValue}
                 onChange={(e) => bonusValueState.handleChange(e.target.value)}
                 onBlur={bonusValueState.handleBlur}

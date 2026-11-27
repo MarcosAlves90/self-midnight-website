@@ -103,12 +103,17 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
   }
 
   it("shows a roll action for every attribute even when the value is zero", () => {
-    const { getByRole, getByText } = render(<AttributesGrid />);
+    const { container, getByRole } = render(<AttributesGrid />);
     for (const attribute of attrsRef.current) {
       expect(
         getByRole("button", { name: "Rolar dado para " + attribute.name }),
       ).toBeTruthy();
-      expect(getByText(attribute.abbreviation, { exact: false })).toBeTruthy();
+      const card = container.querySelector(
+        `[data-attribute-card="${attribute.abbreviation}"]`,
+      );
+      expect(card?.querySelector("[data-attribute-total]")?.textContent).toBe(
+        "0",
+      );
     }
   });
 
@@ -309,8 +314,10 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
     expect(bonusInput.value).toBe("50");
 
     // Total must be 0 in DOM (base -50 + bonus 50)
-    const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
-    expect(totals[0]?.textContent?.trim()).toBe("0");
+    const total = container.querySelector(
+      '[data-attribute-card="FOR"] [data-attribute-total]',
+    );
+    expect(total?.textContent?.trim()).toBe("0");
 
     // Total is now 0 (in range), but warning must still show because base is out of range
     const warnings = container.querySelectorAll(
@@ -384,9 +391,10 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
     expect(forAttrBase.value).toBe(BASE_SAFE);
 
     // Total NÃO deve exibir valor arredondado por overflow
-    const totals = container.querySelectorAll('[class*="text-xl font-bold"]');
-    const totalText = totals[0]?.textContent?.trim();
-    expect(totalText).not.toBe("9007199254740992");
+    const total = container.querySelector(
+      '[data-attribute-card="FOR"] [data-attribute-total]',
+    );
+    expect(total?.textContent?.trim()).toBe(String(BASE_SAFE));
 
     // Erro acessível de precisão deve ser mostrado
     const precisionErrors = container.querySelectorAll(
