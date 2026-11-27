@@ -7,7 +7,10 @@ import type {
   CampaignInvitation,
   CampaignPowerPointGrant,
 } from "@/modules/campaigns";
-import type { CampaignVehicleRecord } from "@/modules/vehicle-sharing";
+import {
+  parseCampaignVehicleRemoteControl,
+  type CampaignVehicleRecord,
+} from "@/modules/vehicle-sharing";
 import type { CampaignDetail } from "@/services/repository/campaign-repo";
 
 export interface CampaignActor {
@@ -144,6 +147,7 @@ export function campaignDocument(campaign: Campaign) {
 }
 
 export function vehicleFromDocument(data: DocumentData): CampaignVehicleRecord {
+  const remoteControl = parseCampaignVehicleRemoteControl(data.remoteControl);
   const custody =
     typeof data.custody === "object" && data.custody !== null
       ? (data.custody as Record<string, unknown>)
@@ -155,6 +159,7 @@ export function vehicleFromDocument(data: DocumentData): CampaignVehicleRecord {
   return {
     campaignId: String(data.campaignId ?? ""),
     assetId: String(data.assetId ?? ""),
+    ...(remoteControl ? { remoteControl } : {}),
     groupAssetIds: Array.isArray(data.groupAssetIds)
       ? data.groupAssetIds.filter(
           (entry: unknown): entry is string => typeof entry === "string",

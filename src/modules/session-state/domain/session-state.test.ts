@@ -2156,6 +2156,29 @@ describe("session state", () => {
 });
 
 describe("GM skill adjudication", () => {
+  it("records contextual GM decisions without mutating participants", () => {
+    const state = applySessionEvent(createSessionState(), {
+      type: "register-participant",
+      participantId: "hero",
+      kind: "character",
+    }).state;
+    const event = {
+      type: "gm-adjudicate-skill-check",
+      participantId: "hero",
+      skillId: "PERSUASAO",
+      contextualUseId: "influence-attitude",
+      taskContext: "At the gate",
+      resultSummary: "Three degrees",
+      gmDecision: "The guide offers directions, not access",
+    } as const;
+    const resolved = applySessionEvent(state, event).state;
+    expect(resolved.gmSkillAdjudications).toEqual([event]);
+    expect(resolved.participants).toBe(state.participants);
+    expect(() =>
+      applySessionEvent(state, { ...event, skillId: "INTUICAO" }),
+    ).toThrow(/uso contextual/);
+  });
+
   it("appends a GM skill adjudication without modifying other session state", () => {
     const initial = applySessionEvent(createSessionState(), {
       type: "register-participant",

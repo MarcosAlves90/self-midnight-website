@@ -20,6 +20,10 @@ import {
   type DemoralizeInput,
 } from "@/modules/encounter-session-state";
 import {
+  executeUnarmedDisarm,
+  getUnarmedDisarmTarget,
+} from "@/modules/encounter-session-state/application/execute-unarmed-disarm";
+import {
   applyEncounterEvent,
   assertEncounterEventAuthorized,
   getActiveEncounterParticipantIdForUser,
@@ -2781,6 +2785,48 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): Promise<EncounterStandUpExecution> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
+
+    if (event.type === "disarm-unarmed") {
+      if (current.adminId !== this.userId) {
+        throw new Error(
+          "Somente o mestre deste encontro pode adjudicar o desarme.",
+        );
+      }
+      if (
+        current.status !== "active" ||
+        !current.session ||
+        current.version !== event.expectedVersion
+      ) {
+        throw new Error("A versão ou a sessão do encontro mudou.");
+      }
+      const { actor, holder } = getUnarmedDisarmTarget(current.state, event);
+      const [actorSheet, holderSheet] = await Promise.all([
+        this.loadEncounterCharacter(current, actor.id),
+        this.loadEncounterCharacter(current, holder.id),
+      ]);
+      if (encountersById.get(encounterId)?.version !== current.version) {
+        throw new Error("A versão do encontro mudou.");
+      }
+      const resolved = executeUnarmedDisarm(
+        current.state,
+        current.session,
+        event,
+        actorSheet,
+        holderSheet,
+        () => Math.floor(Math.random() * 20) + 1,
+      );
+      const updated = {
+        ...current,
+        state: resolved.encounter,
+        session: resolved.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     if (isEncounterConstructCommand(event)) {
       if (current.status !== "active")

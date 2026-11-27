@@ -1,3 +1,4 @@
+import { findContextualSkillUse } from "../../skill-resolution/domain/contextual-skill-uses";
 import { interruptUnavailableProtection } from "@/modules/power-uses/domain/maintained-protection";
 import type {
   ComplicationOccurrence,
@@ -2406,6 +2407,12 @@ function applySessionEventTransition(
         "gm skill adjudication decision must not be empty",
       );
       if (
+        event.contextualUseId !== undefined &&
+        !findContextualSkillUse(event.skillId, event.contextualUseId)
+      ) {
+        throw new Error("uso contextual incompatível com a perícia");
+      }
+      if (
         event.specialization !== undefined &&
         event.specialization.trim() === ""
       ) {
@@ -2425,6 +2432,9 @@ function applySessionEventTransition(
         type: "gm-adjudicate-skill-check",
         participantId: event.participantId,
         skillId: event.skillId,
+        ...(event.contextualUseId === undefined
+          ? {}
+          : { contextualUseId: event.contextualUseId }),
         ...(event.specialization === undefined
           ? {}
           : { specialization: event.specialization }),

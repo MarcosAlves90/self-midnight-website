@@ -257,19 +257,21 @@ export function validateEquipmentLifecycleEvent(
 function validateEquipmentAsset(
   assets: readonly CharacterAsset[],
   assetId: string,
+  assetKind: CharacterAsset["kind"],
 ): void {
   const asset = findCharacterAsset(assets, assetId);
-  if (asset.kind !== "equipment") {
-    throw new Error("only equipment can have a lifecycle condition");
+  if (asset.kind !== assetKind) {
+    throw new Error(`only ${assetKind} can have a lifecycle condition`);
   }
 }
 
 function validateStateAssets(
   state: EquipmentLifecycleState,
   assets: readonly CharacterAsset[],
+  assetKind: CharacterAsset["kind"],
 ): void {
   for (const entry of state.entries) {
-    validateEquipmentAsset(assets, entry.assetId);
+    validateEquipmentAsset(assets, entry.assetId, assetKind);
   }
 }
 
@@ -396,11 +398,12 @@ export function applyEquipmentLifecycleEvent(
   state: EquipmentLifecycleState,
   assets: readonly CharacterAsset[],
   event: EquipmentLifecycleEvent,
+  assetKind: CharacterAsset["kind"] = "equipment",
 ): EquipmentLifecycleApplyResult {
   validateState(state);
   validateEquipmentLifecycleEvent(event);
-  validateStateAssets(state, assets);
-  validateEquipmentAsset(assets, event.assetId);
+  validateStateAssets(state, assets, assetKind);
+  validateEquipmentAsset(assets, event.assetId, assetKind);
 
   const entries = cloneEntries(state.entries);
   const index = findEntryIndex(entries, event.participantId, event.assetId);

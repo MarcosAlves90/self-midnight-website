@@ -6,6 +6,10 @@ import { useState, type FormEvent } from "react";
 import { type Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import {
+  findContextualSkillUse,
+  listContextualSkillUses,
+} from "@/modules/skill-resolution/domain/contextual-skill-uses";
+import {
   getEncounterParticipantUserId,
   type EncounterEventCommand,
 } from "@/modules/encounter-state";
@@ -79,6 +83,7 @@ import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recover
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
+import { EncounterDisarmAction } from "./encounter-disarm-action";
 import {
   EncounterComplicationAction,
   EncounterHeroPointGrantAction,
@@ -113,6 +118,7 @@ export interface EncounterLiveConsoleProps {
   encounter: EncounterDocument;
   availableMaps?: readonly EncounterDocument[];
   gmPrepPanel?: import("react").ReactNode;
+  luckPanel?: import("react").ReactNode;
   counteringPanel?: import("react").ReactNode;
   error?: string | null;
   isAdministrator: boolean;
@@ -365,6 +371,68 @@ export interface EncounterGmAdjudicationActionProps {
   onApplyEvent: (event: EncounterEventCommand) => Promise<void> | void;
 }
 
+function GmAdjudicationSkillFields() {
+  const [selectedSkill, setSelectedSkill] = useState("");
+  const [selectedContextId, setSelectedContextId] = useState("");
+  const contexts = listContextualSkillUses(selectedSkill);
+  const selectedContext = findContextualSkillUse(
+    selectedSkill,
+    selectedContextId,
+  );
+
+  return (
+    <>
+      <div className="space-y-2">
+        <Label
+          htmlFor="gm-adjudication-skill"
+          className="text-sm font-medium text-slate-100"
+        >
+          Perícia
+        </Label>
+        <select
+          id="gm-adjudication-skill"
+          required
+          className="w-full"
+          value={selectedSkill}
+          onChange={(event) => {
+            setSelectedSkill(event.target.value);
+            setSelectedContextId("");
+          }}
+        >
+          <option value="">Escolha uma perícia</option>
+          {INITIAL_SKILLS.map((skill) => (
+            <option key={skill.id} value={skill.id}>
+              {skill.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {contexts.length > 0 && (
+        <div className="space-y-2">
+          <Label htmlFor="gm-adjudication-use">Uso contextual (opcional)</Label>
+          <select
+            id="gm-adjudication-use"
+            className="w-full"
+            value={selectedContextId}
+            onChange={(event) => setSelectedContextId(event.target.value)}
+          >
+            <option value="">Sem classificação</option>
+            {contexts.map((context) => (
+              <option key={context.id} value={context.id}>
+                {context.label}
+              </option>
+            ))}
+          </select>
+          {selectedContext && (
+            <p className="text-xs text-slate-300">{selectedContext.guidance}</p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function EncounterGmAdjudicationAction({
   encounter,
   selectedParticipantId,
@@ -420,10 +488,21 @@ export function EncounterGmAdjudicationAction({
         ) as HTMLInputElement | null
       )?.value ?? "";
 
+    const contextualUseId = (
+      form.elements.namedItem("gm-adjudication-use") as HTMLSelectElement | null
+    )?.value;
+    const selectedContext =
+      contextualUseId && skillId
+        ? findContextualSkillUse(skillId, contextualUseId)
+        : undefined;
+
     void onApplyEvent({
       type: "gm-adjudicate-skill-check",
       participantId: participantId ?? "",
       skillId: skillId ?? "",
+      ...(selectedContext === undefined
+        ? {}
+        : { contextualUseId: selectedContext.id }),
       specialization,
       taskContext,
       gmApproved,
@@ -456,22 +535,7 @@ export function EncounterGmAdjudicationAction({
         </select>
       </div>
 
-      <div className="space-y-2">
-        <Label
-          htmlFor="gm-adjudication-skill"
-          className="text-sm font-medium text-slate-100"
-        >
-          Perícia
-        </Label>
-        <select id="gm-adjudication-skill" required className="w-full">
-          <option value="">Escolha uma perícia</option>
-          {INITIAL_SKILLS.map((skill) => (
-            <option key={skill.id} value={skill.id}>
-              {skill.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <GmAdjudicationSkillFields />
 
       <div className="space-y-2">
         <Label
@@ -572,6 +636,7 @@ export function EncounterLiveConsole({
   encounter,
   availableMaps,
   gmPrepPanel,
+  luckPanel,
   counteringPanel,
   error,
   isAdministrator,
@@ -936,6 +1001,7 @@ export function EncounterLiveConsole({
           </summary>
           <div className="max-h-[min(70vh,38rem)] overflow-y-auto border-t border-slate-800 p-3 sm:p-4">
             {gmPrepPanel}
+            {luckPanel}
             {counteringPanel}
             <div className="mt-3 flex items-center justify-between gap-3">
               <div>
@@ -1039,6 +1105,13 @@ export function EncounterLiveConsole({
                   isApplying={isApplying}
                   onApplyEvent={onApplyEvent}
                 />
+                {currentUserId === encounter.adminId && (
+                  <EncounterDisarmAction
+                    encounter={encounter}
+                    isApplying={isApplying}
+                    onApplyEvent={onApplyEvent}
+                  />
+                )}
                 <EncounterInanimateObjectLifecycle
                   encounter={encounter}
                   isApplying={isApplying}

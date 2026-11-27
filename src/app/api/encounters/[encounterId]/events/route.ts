@@ -2,6 +2,12 @@ import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
 import { NextResponse } from "next/server";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import {
+  executeUnarmedDisarm,
+  getUnarmedDisarmTarget,
+} from "@/modules/encounter-session-state/application/execute-unarmed-disarm";
+import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import {
   captureEncounterArchiveOutcome,
@@ -37,6 +43,7 @@ import type {
 } from "@/modules/power-uses";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { parseEncounterEvent } from "../../encounter-api";
+import { assertLiveCampaignRemoteVehicle } from "../../campaign-remote-vehicle";
 import {
   mapStoredEncounter,
   serializeEncounter,
@@ -153,6 +160,7 @@ export async function POST(
             Math.floor(Math.random() * 20) + 1,
           ] as const)
         : undefined;
+    const disarmDice: number[] = [];
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
@@ -162,6 +170,81 @@ export async function POST(
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       if (current.status !== "active") {
         throw new EncounterHttpError(409, "O encontro não está ativo");
+      }
+
+      if (event.type === "disarm-unarmed") {
+        if (user.uid !== current.adminId) {
+          throw new EncounterHttpError(
+            403,
+            "Somente o mestre deste encontro pode adjudicar o desarme.",
+          );
+        }
+        if (!current.session || current.version !== event.expectedVersion) {
+          throw new EncounterHttpError(
+            409,
+            "A versão ou a sessão do encontro mudou.",
+          );
+        }
+        try {
+          const { actor, holder } = getUnarmedDisarmTarget(
+            current.state,
+            event,
+          );
+          const [actorSheet, holderSheet] = await Promise.all(
+            [actor, holder].map(async (participant) => {
+              const ownerId = getEncounterParticipantUserId(participant);
+              if (!ownerId || !participant.characterId)
+                throw new Error("Ficha vinculada inválida.");
+              const sheet = await transaction.get(
+                db
+                  .collection("users")
+                  .doc(ownerId)
+                  .collection("characters")
+                  .doc(participant.characterId),
+              );
+              if (!sheet.exists)
+                throw new Error("Ficha vinculada não encontrada.");
+              return mapFirestoreToCharacter(sheet.id, sheet.data()!);
+            }),
+          );
+          let index = 0;
+          const resolved = executeUnarmedDisarm(
+            current.state,
+            current.session,
+            event,
+            actorSheet,
+            holderSheet,
+            () => {
+              const slot = index++;
+              return (
+                disarmDice[slot] ??
+                (disarmDice[slot] = Math.floor(Math.random() * 20) + 1)
+              );
+            },
+          );
+          const data = {
+            state: resolved.encounter,
+            session: resolved.session,
+            version: current.version + 1,
+            updatedAt: new Date(),
+          };
+          const document = { ...current, ...data };
+          await captureEncounterArchiveOutcome(
+            db,
+            transaction,
+            current,
+            document,
+            user.uid,
+            event.type,
+          );
+          transaction.update(reference, data);
+          return { document, cloudAreaResolutions: [] };
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error ? cause.message : "Desarme indisponível.",
+          );
+        }
       }
 
       if (isEncounterConstructCommand(event)) {
@@ -228,6 +311,30 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "move-vehicle" || event.type === "vehicle-maneuver") {
+        const participant = current.state.participants[event.participantId];
+        if (participant?.remoteCampaignVehicle) {
+          try {
+            await assertLiveCampaignRemoteVehicle({
+              db,
+              transaction,
+              encounterId,
+              participant,
+              actorId: user.uid,
+              encounterAdminId: current.adminId,
+              now: new Date(),
+            });
+          } catch (cause) {
+            throw new EncounterHttpError(
+              403,
+              cause instanceof Error
+                ? cause.message
+                : "O controle remoto não está disponível.",
+            );
+          }
+        }
       }
 
       if (event.type === "manage-protection") {
