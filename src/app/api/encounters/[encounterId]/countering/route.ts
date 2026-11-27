@@ -166,7 +166,7 @@ async function loadSheet(
 async function resolvePowers(
   db: FirebaseFirestore.Firestore,
   tx: FirebaseFirestore.Transaction,
-  encounter: EncounterDocument,
+  encounter: ReturnType<typeof requireEncounter>,
   input: CounteringInput,
 ) {
   const [counter, source] = await Promise.all([
