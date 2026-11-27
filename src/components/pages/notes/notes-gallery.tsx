@@ -12,7 +12,7 @@ import { useSelectedCharacter } from "@/hooks/use-selected-character";
 import { NoteCard } from "./note-card";
 import { FolderCard } from "@/components/ui/custom/folder-card";
 import { GalleryLayout } from "@/components/ui/custom/gallery-layout";
-import { NotesSkeleton } from "./notes-skeleton";
+import { NOTES_GRID_CLASS, NotesSkeleton } from "./notes-skeleton";
 
 const NewNoteDialog = dynamic(
   () => import("./new-note-dialog").then((module) => module.NewNoteDialog),
@@ -291,7 +291,7 @@ function CharacterNotes({
           </Button>
         </div>
       ) : (
-        <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+        <div className={NOTES_GRID_CLASS}>
           {/* Render Folders */}
           {filteredFolders.map((folder) => (
             <FolderCard

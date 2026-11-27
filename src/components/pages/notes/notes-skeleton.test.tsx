@@ -8,7 +8,6 @@ describe("NotesSkeleton", () => {
     const markup = renderToStaticMarkup(<NotesSkeleton />);
 
     expect(markup).toContain('aria-label="Carregando anotações"');
-    expect(markup).toContain("grid-cols-2");
     expect(
       markup.match(/role="status" aria-label="Carregando anotações"/g) ?? [],
     ).toHaveLength(1);

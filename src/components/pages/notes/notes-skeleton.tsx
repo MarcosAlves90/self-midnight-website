@@ -1,6 +1,9 @@
 import { PageHeading } from "@/components/ui/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 
+export const NOTES_GRID_CLASS =
+  "grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4";
+
 export function NotesSkeleton() {
   return (
     <div className="space-y-6">
@@ -13,7 +16,7 @@ export function NotesSkeleton() {
         <div aria-hidden="true" className="space-y-4">
           <Skeleton className="h-11 w-full" />
           <Skeleton className="h-8 w-28" />
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+          <div className={NOTES_GRID_CLASS}>
             {Array.from({ length: 4 }, (_, index) => (
               <div
                 key={index}
