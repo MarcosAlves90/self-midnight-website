@@ -310,6 +310,7 @@ export function resolveGrabCommandState(
 ): { state: EncounterState; session: SessionState } {
   const resolved = executeGrabFromSheets(...args);
   const [encounter, session, command] = args;
+  const fastDamage = "fastDamage" in resolved ? resolved.fastDamage : undefined;
   const participantId =
     command.kind === "grab" ||
     command.kind === "fast-grab" ||
@@ -327,8 +328,10 @@ export function resolveGrabCommandState(
         ...(participantId === undefined ? {} : { participantId }),
         round: encounter.round,
         outcome: resolved.outcome,
-        ...("fastDamage" in resolved && resolved.fastDamage !== undefined
-          ? { fastDamage: resolved.fastDamage }
+        ...(fastDamage === "grab-damage-immune" ||
+        fastDamage === "grab-damage-resisted" ||
+        fastDamage === "grab-damage-applied"
+          ? { fastDamage }
           : {}),
       },
     },
