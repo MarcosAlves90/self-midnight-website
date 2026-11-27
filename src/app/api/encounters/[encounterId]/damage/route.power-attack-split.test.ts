@@ -1,3 +1,4 @@
+import { POST as demoralizePOST } from "../demoralize/route";
 import { POST as dynamicArraysPOST } from "../dynamic-arrays/route";
 import { POST as devicesPOST } from "../devices/route";
 import { POST as afflictionPOST } from "../affliction/route";
@@ -356,6 +357,16 @@ describe("Direct Damage Interpose transaction", () => {
     });
     expect(device.status).toBe(409);
     expect((await device.json()).message).toMatch(/Interposição pendente/);
+    const demoralize = await specializedCommand(demoralizePOST, "demoralize", {
+      expectedVersion: 3,
+      actorId: "actor-participant",
+      targetId: "first-participant",
+      method: "intimidation",
+      interaction: "understands",
+      leverage: 0,
+    });
+    expect(demoralize.status).toBe(409);
+    expect((await demoralize.json()).message).toMatch(/Interposição pendente/);
     mocks.verifyIdToken.mockResolvedValue({ uid: "actor-owner" });
     const allocation = await specializedCommand(
       dynamicArraysPOST,

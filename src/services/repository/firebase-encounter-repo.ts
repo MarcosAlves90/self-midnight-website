@@ -1,6 +1,7 @@
 "use client";
 
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
+import type { DemoralizeInput } from "@/modules/encounter-session-state";
 
 import type {
   DynamicAllocationInput,
@@ -287,7 +288,6 @@ function parseHeroPointGrantOccurrence(
   };
 }
 
-
 export class FirebaseEncounterRepository implements EncounterRepository {
   constructor(
     public readonly userId: string,
@@ -502,22 +502,34 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     };
   }
 
-  async listComplicationProposals(encounterId: string): Promise<ComplicationProposalInbox> {
+  async listComplicationProposals(
+    encounterId: string,
+  ): Promise<ComplicationProposalInbox> {
     const { inbox } = await this.request<{ inbox: ComplicationProposalInbox }>(
-      `/api/encounters/${encodeURIComponent(encounterId)}/complication-proposals`, { method: "GET" },
+      `/api/encounters/${encodeURIComponent(encounterId)}/complication-proposals`,
+      { method: "GET" },
     );
-    if (!inbox || typeof inbox.canReview !== "boolean" || !Array.isArray(inbox.targets) || !Array.isArray(inbox.proposals)) {
+    if (
+      !inbox ||
+      typeof inbox.canReview !== "boolean" ||
+      !Array.isArray(inbox.targets) ||
+      !Array.isArray(inbox.proposals)
+    ) {
       throw new Error("Resposta de sugestões inválida.");
     }
     return inbox;
   }
 
-  async applyComplicationProposal(encounterId: string, input: ComplicationProposalCommand): Promise<ComplicationProposal> {
+  async applyComplicationProposal(
+    encounterId: string,
+    input: ComplicationProposalCommand,
+  ): Promise<ComplicationProposal> {
     const { proposal } = await this.request<{ proposal: ComplicationProposal }>(
       `/api/encounters/${encodeURIComponent(encounterId)}/complication-proposals`,
       { method: "POST", body: JSON.stringify(input) },
     );
-    if (!proposal || proposal.id !== input.id) throw new Error("Resposta de sugestão inválida.");
+    if (!proposal || proposal.id !== input.id)
+      throw new Error("Resposta de sugestão inválida.");
     return proposal;
   }
 
@@ -581,6 +593,17 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       };
     });
     return { targets };
+  }
+
+  async executeDemoralize(
+    encounterId: string,
+    input: DemoralizeInput,
+  ): Promise<EncounterDocument> {
+    const body = await this.request<{ encounter: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/demoralize`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+    return mapResponse(body.encounter);
   }
 
   async executeComplication(

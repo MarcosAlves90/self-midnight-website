@@ -1,4 +1,5 @@
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
+import type { DemoralizeInput } from "@/modules/encounter-session-state";
 import type {
   DynamicAllocationInput,
   DynamicArrayOption,
@@ -1019,6 +1020,10 @@ export interface EncounterWeakenAttackExecution {
 export type EncounterUnsubscribe = () => void;
 
 export interface EncounterRepository {
+  executeDemoralize(
+    encounterId: string,
+    input: DemoralizeInput,
+  ): Promise<EncounterDocument>;
   createEncounter(input: CreateEncounterInput): Promise<EncounterDocument>;
   duplicateEncounter(
     encounterId: string,

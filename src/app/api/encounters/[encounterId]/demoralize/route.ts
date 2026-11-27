@@ -1,0 +1,177 @@
+import {
+  assertEncounterMutationAllowed,
+  InterposePendingError,
+} from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { NextResponse } from "next/server";
+import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
+import { getAdminDb } from "@/lib/firebaseAdmin";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import {
+  executeDemoralize,
+  parseDemoralizeInput,
+} from "@/modules/encounter-session-state";
+import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import {
+  assertAdministrator,
+  EncounterRouteHttpError,
+  mapStoredEncounter,
+  serializeEncounter,
+  verifyRequest,
+} from "../encounter-route-support";
+
+export const runtime = "nodejs";
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ encounterId: string }> },
+) {
+  const user = await verifyRequest(request);
+  if (!user)
+    return NextResponse.json(
+      { message: "Usuário não autenticado" },
+      { status: 401 },
+    );
+
+  let input;
+  try {
+    input = parseDemoralizeInput(await request.json());
+  } catch (error) {
+    return NextResponse.json(
+      {
+        message: error instanceof Error ? error.message : "Entrada inválida.",
+      },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const reference = db.collection("encounters").doc(encounterId);
+    // A Firestore retry reuses dice already drawn for this request. Authorize
+    // and validate the action first; a blocked check never draws dice.
+    const rolls: number[] = [];
+    const updated = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(reference);
+      if (!snapshot.exists)
+        throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
+      const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+      assertAdministrator(current, user.uid, "adjudicar desmoralização");
+      assertEncounterMutationAllowed(current.state);
+      if (
+        input.expectedVersion !== current.version ||
+        input.actorId !== current.state.activeParticipantId
+      ) {
+        throw new EncounterRouteHttpError(
+          409,
+          "O encontro ou o turno mudou; recarregue e tente novamente.",
+        );
+      }
+      if (input.actorId === input.targetId)
+        throw new EncounterRouteHttpError(
+          400,
+          "O alvo deve ser diferente do autor.",
+        );
+
+      const load = async (id: string) => {
+        const participant = Object.prototype.hasOwnProperty.call(
+          current.state.participants,
+          id,
+        )
+          ? current.state.participants[id]
+          : undefined;
+        const ownerId = participant
+          ? getEncounterParticipantUserId(participant)
+          : undefined;
+        if (
+          !participant?.characterId ||
+          participant.kind === "object" ||
+          !ownerId
+        ) {
+          throw new EncounterRouteHttpError(
+            409,
+            "O participante não possui uma ficha vinculada.",
+          );
+        }
+        const sheet = await transaction.get(
+          db
+            .collection("users")
+            .doc(ownerId)
+            .collection("characters")
+            .doc(participant.characterId),
+        );
+        if (!sheet.exists)
+          throw new EncounterRouteHttpError(
+            409,
+            "A ficha vinculada não foi encontrada.",
+          );
+        return mapFirestoreToCharacter(sheet.id, sheet.data()!);
+      };
+      const [actor, target] = await Promise.all([
+        load(input.actorId),
+        load(input.targetId),
+      ]);
+
+      let resolution;
+      try {
+        let rollIndex = 0;
+        resolution = executeDemoralize(
+          current.state,
+          current.session,
+          input,
+          actor,
+          target,
+          user.uid,
+          () => {
+            const index = rollIndex++;
+            return (rolls[index] ??= Math.floor(Math.random() * 20) + 1);
+          },
+        );
+      } catch (error) {
+        throw new EncounterRouteHttpError(
+          409,
+          error instanceof Error ? error.message : "Ação indisponível.",
+        );
+      }
+      const changed = {
+        state: resolution.encounter,
+        session: {
+          ...resolution.session,
+          demoralizeHistory: [
+            ...(current.session.demoralizeHistory ?? []),
+            resolution.occurrence,
+          ],
+        },
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      const next = { ...current, ...changed };
+      await captureEncounterArchiveOutcome(
+        db,
+        transaction,
+        current,
+        next,
+        user.uid,
+        "demoralize",
+      );
+      transaction.update(reference, changed);
+      return next;
+    });
+    return NextResponse.json({ encounter: serializeEncounter(updated) });
+  } catch (error) {
+    if (error instanceof InterposePendingError) {
+      return NextResponse.json({ message: error.message }, { status: 409 });
+    }
+    if (error instanceof EncounterRouteHttpError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: error.status },
+      );
+    }
+    console.error("[EncounterAPI] Demoralize failed", error);
+    return NextResponse.json(
+      { message: "Não foi possível desmoralizar." },
+      { status: 500 },
+    );
+  }
+}

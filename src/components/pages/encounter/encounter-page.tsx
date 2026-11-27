@@ -1,5 +1,7 @@
 "use client";
 
+import type { DemoralizeInput } from "@/modules/encounter-session-state";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import type { UserProfile } from "@/services/user-service";
@@ -406,6 +408,30 @@ export function EncounterPage() {
       }
       return repository.listComplicationOptions(activeEncounter.id);
     }, [activeEncounter, repository]);
+
+  const executeDemoralize = useCallback(
+    async (input: DemoralizeInput): Promise<void> => {
+      if (!repository || !activeEncounter)
+        throw new Error("Encontro indisponível.");
+      setIsApplying(true);
+      try {
+        const updated = await repository.executeDemoralize(
+          activeEncounter.id,
+          input,
+        );
+        setEncounters((current) =>
+          current.map((item) =>
+            item.id === updated.id && item.version <= updated.version
+              ? updated
+              : item,
+          ),
+        );
+      } finally {
+        setIsApplying(false);
+      }
+    },
+    [activeEncounter, repository],
+  );
 
   const executeComplication = useCallback(
     async (
@@ -989,6 +1015,7 @@ export function EncounterPage() {
           />
         )}
         onLoadComplicationOptions={loadComplicationOptions}
+        onExecuteDemoralize={executeDemoralize}
         onExecuteComplication={executeComplication}
         onExecuteHeroPointGrant={executeHeroPointGrant}
         onLoadNullifyAttackOptions={loadNullifyAttackOptions}

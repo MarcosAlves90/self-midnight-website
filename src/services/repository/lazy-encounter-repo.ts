@@ -1,4 +1,5 @@
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
+import type { DemoralizeInput } from "@/modules/encounter-session-state";
 import type {
   DynamicAllocationInput,
   DynamicArrayOption,
@@ -161,6 +162,13 @@ export class LazyEncounterRepository implements EncounterRepository {
     encounterId: string,
   ): Promise<EncounterComplicationOptions> {
     return (await this.getRepository()).listComplicationOptions(encounterId);
+  }
+
+  async executeDemoralize(
+    encounterId: string,
+    input: DemoralizeInput,
+  ): Promise<EncounterDocument> {
+    return (await this.getRepository()).executeDemoralize(encounterId, input);
   }
 
   async executeComplication(

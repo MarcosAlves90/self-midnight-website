@@ -79,6 +79,13 @@ export type EncounterEventCommand =
       expectedVersion: number;
       heldConfirmed: true;
       catchOnSuccess: boolean;
+    }
+  | {
+      type: "leap";
+      participantId: string;
+      position: { x: number; y: number };
+      expectedVersion: number;
+      gmConfirmedGroundedPath: true;
     };
 
 export function isEncounterSessionEvent(
@@ -248,6 +255,12 @@ export function assertEncounterEventAuthorized({
     if (participant.canSeizeInitiative !== true) {
       throw new Error("a ficha não possui Tomar a Iniciativa");
     }
+    return;
+  }
+
+  if (event.type === "leap") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode adjudicar Salto.");
     return;
   }
 
