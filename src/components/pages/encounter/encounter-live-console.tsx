@@ -10,7 +10,7 @@ import { EncounterConcentrationControls } from "./encounter-concentration-contro
 
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type Ref } from "react";
 import { type Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import {
@@ -204,6 +204,7 @@ export interface EncounterLiveConsoleProps {
   onExecuteTeamWeakenAttack: (
     input: ExecuteEncounterTeamWeakenInput,
   ) => Promise<EncounterTeamWeakenSummary>;
+  mapsButtonRef?: Ref<HTMLButtonElement>;
   onSelectMap?: (mapId: string) => void;
   onDuplicateMap?: (title: string) => Promise<void>;
   onConfigureAnother?: () => void;
@@ -687,6 +688,7 @@ export function EncounterLiveConsole({
   onExecuteTeamAfflictionAttack,
   onLoadTeamWeakenAttackOptions,
   onExecuteTeamWeakenAttack,
+  mapsButtonRef,
   onSelectMap,
   onDuplicateMap,
   onConfigureAnother,
@@ -696,6 +698,10 @@ export function EncounterLiveConsole({
     null,
   );
   const [duplicateTitle, setDuplicateTitle] = useState("");
+  const [duplicateError, setDuplicateError] = useState("");
+  const configuringFromSession = useRef(false);
+  const mapSectionRef = useRef<HTMLElement>(null);
+  const actionReturnRef = useRef<HTMLElement | null>(null);
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(null);
@@ -738,10 +744,17 @@ export function EncounterLiveConsole({
   const submitDuplicate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!onDuplicateMap || isDuplicating) return;
+    setDuplicateError("");
     const title = duplicateTitle.trim() || `${encounter.title} — cópia`;
     void onDuplicateMap(title)
       .then(() => setDuplicateTitle(""))
-      .catch(() => undefined);
+      .catch((cause: unknown) =>
+        setDuplicateError(
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível duplicar o mapa. Tente novamente.",
+        ),
+      );
   };
 
   const renderActionPanel = () => {
@@ -979,13 +992,25 @@ export function EncounterLiveConsole({
           <>
             <Sheet open={sessionOpen} onOpenChange={setSessionOpen}>
               <SheetTrigger asChild>
-                <Button type="button" variant="outline" className="min-h-11">
+                <Button
+                  ref={mapsButtonRef}
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                >
                   <Layers aria-hidden="true" />
                   Mapas e sessão
                 </Button>
               </SheetTrigger>
               <SheetContent
                 side="right"
+                closeLabel="Fechar mapas e sessão"
+                onCloseAutoFocus={(event) => {
+                  if (configuringFromSession.current) {
+                    configuringFromSession.current = false;
+                    event.preventDefault();
+                  }
+                }}
                 className="w-full max-w-full overflow-y-auto sm:max-w-lg"
               >
                 <SheetHeader className="pr-14">
@@ -1007,7 +1032,9 @@ export function EncounterLiveConsole({
                         type="button"
                         variant="outline"
                         className="min-h-11"
+                        disabled={isDuplicating}
                         onClick={() => {
+                          configuringFromSession.current = true;
                           setSessionOpen(false);
                           onConfigureAnother();
                         }}
@@ -1027,8 +1054,13 @@ export function EncounterLiveConsole({
                       <Input
                         id="duplicate-map-title"
                         value={duplicateTitle}
-                        onChange={(event) =>
-                          setDuplicateTitle(event.target.value)
+                        onChange={(event) => {
+                          setDuplicateTitle(event.target.value);
+                          setDuplicateError("");
+                        }}
+                        aria-invalid={duplicateError ? true : undefined}
+                        aria-describedby={
+                          duplicateError ? "duplicate-map-error" : undefined
                         }
                         placeholder={`${encounter.title} — cópia`}
                         disabled={isDuplicating}
@@ -1044,6 +1076,15 @@ export function EncounterLiveConsole({
                       </Button>
                     </form>
                   )}
+                  {duplicateError && (
+                    <p
+                      id="duplicate-map-error"
+                      role="alert"
+                      className="break-words rounded-lg border border-destructive/40 p-3 text-sm text-destructive"
+                    >
+                      {duplicateError}
+                    </p>
+                  )}
                   <div
                     className="grid gap-2 sm:grid-cols-2"
                     role="group"
@@ -1056,8 +1097,9 @@ export function EncounterLiveConsole({
                           key={map.id}
                           type="button"
                           aria-pressed={isCurrent}
+                          disabled={isDuplicating}
                           className={
-                            "min-h-11 min-w-0 rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+                            "min-h-11 min-w-0 rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 " +
                             (isCurrent
                               ? "border-primary bg-primary/10"
                               : "border-border hover:border-primary/50")
@@ -1157,7 +1199,10 @@ export function EncounterLiveConsole({
                 variant="outline"
                 className="min-h-11"
                 disabled={isApplying}
-                onClick={() => setOpenAction("vehicle-move")}
+                onClick={(event) => {
+                  actionReturnRef.current = event.currentTarget;
+                  setOpenAction("vehicle-move");
+                }}
               >
                 Veículos
               </Button>
@@ -1165,6 +1210,11 @@ export function EncounterLiveConsole({
           </>
         }
       />
+      {encounter.state.started && actor && (
+        <p role="status" className="sr-only">
+          Rodada {encounter.state.round}. Vez de {actor.label}.
+        </p>
+      )}
       {encounter.state.round === 1 && automaticFirstParticipant && (
         <p className="break-words text-sm text-muted-foreground">
           {automaticFirstParticipant.label} age primeiro por Tomar a Iniciativa,
@@ -1236,7 +1286,13 @@ export function EncounterLiveConsole({
           }}
         />
       )}
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_auto]">
+      <div
+        className={
+          encounter.state.started
+            ? "min-w-0"
+            : "grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_auto]"
+        }
+      >
         {!encounter.state.started && (
           <div className="min-w-0 xl:order-last xl:w-72">
             <EncounterInitiativeSetup
@@ -1249,6 +1305,7 @@ export function EncounterLiveConsole({
           </div>
         )}
         <section
+          ref={mapSectionRef}
           aria-label="Mapa do encontro"
           className="relative isolate h-[clamp(24rem,68svh,56rem)] min-w-0 overflow-hidden rounded-xl border bg-slate-950 text-slate-100"
           data-encounter-canvas="true"
@@ -1261,7 +1318,10 @@ export function EncounterLiveConsole({
             isApplying={isApplying}
             onApplyEvent={onApplyEvent}
             onSelectParticipant={setSelectedParticipantId}
-            onOpenAction={setOpenAction}
+            onOpenAction={(action) => {
+              actionReturnRef.current = null;
+              setOpenAction(action);
+            }}
           />
         </section>
       </div>
@@ -1375,6 +1435,16 @@ export function EncounterLiveConsole({
       >
         <SheetContent
           side="right"
+          closeLabel="Fechar ação"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const returnTarget = actionReturnRef.current?.isConnected
+              ? actionReturnRef.current
+              : mapSectionRef.current?.querySelector<HTMLElement>(
+                  "[data-map-viewport]",
+                );
+            returnTarget?.focus();
+          }}
           className="w-full overflow-y-auto sm:max-w-2xl"
         >
           <SheetHeader>

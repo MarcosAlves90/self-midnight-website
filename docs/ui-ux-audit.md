@@ -20,6 +20,12 @@ O encontro mostra quem está jogando, quais ações estão disponíveis e onde o
 6. Abra **Mapas e sessão**. Feche com Esc e confira o foco. Duplique o mapa, volte ao original e confira **Novo mapa → Voltar ao mapa**.
 7. Repita em 320, 390, 768 e 1440 CSS px. Procure rolagem horizontal, texto cortado, controles inacessíveis e informações que sumam ao mudar a largura.
 
+### Revisão adversarial e margens
+
+- A grade desenhada não tem controles sem ação. Para mover o mapa, arraste o fundo ou foque a área do mapa e use as setas; **Home** centraliza. A roda comum continua rolando a página.
+- Fechar **Novo mapa**, trocar de mapa ou duplicá-lo devolve o foco ao botão **Mapas e sessão**. Só o mestre responsável vê **Duplicar mapa**, e falhas aparecem no próprio painel sem apagar o nome digitado.
+- O mapa ativo usa a largura toda da área de conteúdo: não reserva uma segunda coluna quando a preparação não está aberta. A margem do conteúdo é a mesma da Galeria e da Loja, 16 CSS px de cada lado dentro da área útil. No desktop a barra de rolagem nativa fica fora dessa medida.
+
 ## Inventário inicial das demais telas
 
 A inspeção local em desktop e celular incluiu Início, Login, Cadastro, Privacidade, Campanhas e veículos, Dashboard, Conta, Galeria, Loja, Personagem, Anotações, Individual, Inventário, Skills e Status. **Novo personagem** redireciona para a Galeria. As rotas Individual, Inventário e Status também foram abertas com fichas locais; as rotas sem ficha estão registradas separadamente como estados vazios. O modo local não valida permissões do Firebase, compras, contas reais ou sincronização entre usuários.

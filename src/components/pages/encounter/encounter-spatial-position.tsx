@@ -1,13 +1,14 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
   AlertTriangle,
@@ -128,18 +129,7 @@ interface CanvasViewport {
   height: number;
 }
 
-interface VisibleSquareCell {
-  column: number;
-  row: number;
-  x: number;
-  y: number;
-  left: number;
-  top: number;
-  size: number;
-}
-
 interface VisibleSquareMap {
-  cells: VisibleSquareCell[];
   cellSize: number;
   originX: number;
   originY: number;
@@ -267,24 +257,7 @@ function getVisibleSquareMap(
   const lastColumn = Math.ceil((width - originX) / cellSize) + 1;
   const firstRow = Math.floor(-originY / cellSize) - 1;
   const lastRow = Math.ceil((height - originY) / cellSize) + 1;
-  const cells: VisibleSquareCell[] = [];
-
-  for (let row = firstRow; row <= lastRow; row += 1) {
-    for (let column = firstColumn; column <= lastColumn; column += 1) {
-      cells.push({
-        column,
-        row,
-        x: column * MAP_CELL_FEET,
-        y: row * MAP_CELL_FEET,
-        left: originX + column * cellSize,
-        top: originY + row * cellSize,
-        size: cellSize,
-      });
-    }
-  }
-
   return {
-    cells,
     cellSize,
     originX,
     originY,
@@ -752,10 +725,10 @@ export function EncounterSpatialPosition({
 
   const isMapInteractionTarget = (target: EventTarget | null): boolean => {
     return (
-      target instanceof HTMLElement &&
+      target instanceof Element &&
       Boolean(
         target.closest(
-          '[data-map-cell="true"], [data-encounter-token="true"], [data-map-control="true"], button, details',
+          '[data-encounter-token="true"], [data-map-control="true"], button, details',
         ),
       )
     );
@@ -899,43 +872,40 @@ export function EncounterSpatialPosition({
     stopPanning(event);
   };
 
-  const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
-    event.preventDefault();
+  const handleWheel = useCallback((event: WheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey) return;
     const rect = viewportRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect || event.deltaY === 0) return;
+    event.preventDefault();
+    const pointerX = event.clientX - rect.left;
+    const pointerY = event.clientY - rect.top;
+    setCamera((current) => {
+      const nextZoom = clamp(
+        current.zoom * (event.deltaY > 0 ? 0.9 : 1.1),
+        MIN_ZOOM,
+        MAX_ZOOM,
+      );
+      const worldX =
+        (pointerX - rect.width / 2 - current.offsetX) /
+        (BASE_CELL_SIZE * current.zoom);
+      const worldY =
+        (pointerY - rect.height / 2 - current.offsetY) /
+        (BASE_CELL_SIZE * current.zoom);
+      return {
+        zoom: nextZoom,
+        offsetX: pointerX - rect.width / 2 - worldX * BASE_CELL_SIZE * nextZoom,
+        offsetY:
+          pointerY - rect.height / 2 - worldY * BASE_CELL_SIZE * nextZoom,
+      };
+    });
+  }, []);
 
-    if (event.ctrlKey || event.metaKey) {
-      const pointerX = event.clientX - rect.left;
-      const pointerY = event.clientY - rect.top;
-      setCamera((current) => {
-        const nextZoom = clamp(
-          current.zoom * (event.deltaY > 0 ? 0.9 : 1.1),
-          MIN_ZOOM,
-          MAX_ZOOM,
-        );
-        const worldX =
-          (pointerX - rect.width / 2 - current.offsetX) /
-          (BASE_CELL_SIZE * current.zoom);
-        const worldY =
-          (pointerY - rect.height / 2 - current.offsetY) /
-          (BASE_CELL_SIZE * current.zoom);
-        return {
-          zoom: nextZoom,
-          offsetX:
-            pointerX - rect.width / 2 - worldX * BASE_CELL_SIZE * nextZoom,
-          offsetY:
-            pointerY - rect.height / 2 - worldY * BASE_CELL_SIZE * nextZoom,
-        };
-      });
-      return;
-    }
-
-    setCamera((current) => ({
-      ...current,
-      offsetX: current.offsetX - event.deltaX,
-      offsetY: current.offsetY - event.deltaY,
-    }));
-  };
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    viewport.addEventListener("wheel", handleWheel, { passive: false });
+    return () => viewport.removeEventListener("wheel", handleWheel);
+  }, [handleWheel]);
 
   const resetCamera = () =>
     setCamera({
@@ -948,6 +918,35 @@ export function EncounterSpatialPosition({
     setCamera((current) => ({
       ...current,
       zoom: clamp(current.zoom * factor, MIN_ZOOM, MAX_ZOOM),
+    }));
+  };
+
+  const handleMapKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.target !== event.currentTarget ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    )
+      return;
+    if (event.key === "Home") {
+      event.preventDefault();
+      resetCamera();
+      return;
+    }
+    const offsets: Record<string, readonly [number, number]> = {
+      ArrowUp: [0, 1],
+      ArrowDown: [0, -1],
+      ArrowLeft: [1, 0],
+      ArrowRight: [-1, 0],
+    };
+    const offset = offsets[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    setCamera((current) => ({
+      ...current,
+      offsetX: current.offsetX + offset[0] * BASE_CELL_SIZE * current.zoom,
+      offsetY: current.offsetY + offset[1] * BASE_CELL_SIZE * current.zoom,
     }));
   };
 
@@ -1263,36 +1262,36 @@ export function EncounterSpatialPosition({
   };
 
   return (
-    <section
-      className="relative h-full min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100"
-      aria-labelledby="encounter-spatial-position-title"
-    >
-      <h1 id="encounter-spatial-position-title" className="sr-only">
-        Coordenadas espaciais
-      </h1>
+    <div className="relative h-full min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100">
+      <p id="encounter-map-keyboard" className="sr-only">
+        Arraste o fundo para mover o mapa. No teclado, use as setas e pressione
+        Home para centralizar.
+      </p>
       <div
         ref={viewportRef}
         className={
-          "absolute inset-0 touch-none select-none " +
+          "absolute inset-0 touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary " +
           (tokenDragPreview || isPanning ? "cursor-grabbing" : "cursor-grab")
         }
-        role="application"
-        aria-label="Canvas do mapa quadrado infinito"
+        role="group"
+        aria-label="Área interativa do mapa"
+        aria-describedby="encounter-map-keyboard"
+        data-map-viewport="true"
+        tabIndex={0}
+        onKeyDown={handleMapKeyDown}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
         onContextMenu={(event) => event.preventDefault()}
-        onWheel={handleWheel}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
         <div
           className="absolute inset-0"
-          role="grid"
-          aria-label="Grade quadrada infinita do mapa"
+          data-map-grid="true"
           style={{
             backgroundImage:
-              "linear-gradient(to right, rgba(100,116,139,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.18) 1px, transparent 1px)",
+              "linear-gradient(to right, rgba(100,116,139,0.32) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.32) 1px, transparent 1px)",
             backgroundSize:
               visibleMap.cellSize + "px " + visibleMap.cellSize + "px",
             backgroundPosition:
@@ -1319,26 +1318,6 @@ export function EncounterSpatialPosition({
               }}
             />
           )}
-
-          {visibleMap.cells.map((cell) => (
-            <button
-              key={cell.column + ":" + cell.row}
-              type="button"
-              role="gridcell"
-              data-map-cell="true"
-              className="absolute border border-slate-700/30 bg-slate-900/10 transition hover:bg-primary/15 focus-visible:z-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              style={{
-                left: cell.left,
-                top: cell.top,
-                width: cell.size,
-                height: cell.size,
-              }}
-              aria-label={
-                "Célula quadrada em " + cell.x + " pés por " + cell.y + " pés"
-              }
-              tabIndex={isAdministrator ? 0 : -1}
-            />
-          ))}
 
           {visibleParticipantIds.map((participantId) => {
             const participant = encounter.state.participants[participantId];
@@ -1498,8 +1477,8 @@ export function EncounterSpatialPosition({
             <LocateFixed className="size-4" aria-hidden="true" />
           </Button>
           <span className="hidden items-center gap-1 px-2 text-[10px] text-slate-400 md:flex">
-            <Move className="size-3" aria-hidden="true" /> roda: navegar ·
-            Ctrl/Cmd + roda: zoom
+            <Move className="size-3" aria-hidden="true" /> Arraste para mover ·
+            Ctrl/Cmd + roda para zoom
           </span>
         </div>
 
@@ -2105,6 +2084,6 @@ export function EncounterSpatialPosition({
           </div>
         </details>
       </div>
-    </section>
+    </div>
   );
 }

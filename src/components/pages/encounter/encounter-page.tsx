@@ -97,6 +97,8 @@ export function EncounterPage() {
   );
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const requestedUsers = useRef(false);
+  const mapsButtonRef = useRef<HTMLButtonElement>(null);
+  const focusAfterMapChange = useRef<string | null>(null);
 
   const repository = useMemo(
     () => (user ? new LazyEncounterRepository(user.uid, isAdmin) : null),
@@ -170,6 +172,22 @@ export function EncounterPage() {
 
   const activeEncounter =
     encounters.find((item) => item.id === activeEncounterId) ?? encounters[0];
+  useEffect(() => {
+    if (!activeEncounter || focusAfterMapChange.current !== activeEncounter.id)
+      return;
+    const frame = window.requestAnimationFrame(() => {
+      if (focusAfterMapChange.current !== activeEncounter.id) return;
+      focusAfterMapChange.current = null;
+      mapsButtonRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeEncounter]);
+  const selectMap = (id: string) => {
+    if (id === activeEncounter?.id || isDuplicating) return;
+    focusAfterMapChange.current = id;
+    setActiveEncounterId(id);
+  };
+
   const isLoading =
     authLoading ||
     !user ||
@@ -186,6 +204,7 @@ export function EncounterPage() {
         created,
         ...current.filter((item) => item.id !== created.id),
       ]);
+      focusAfterMapChange.current = created.id;
       setActiveEncounterId(created.id);
       setIsConfiguring(false);
     } catch (cause) {
@@ -201,7 +220,7 @@ export function EncounterPage() {
   };
 
   const duplicateEncounter = async (title: string) => {
-    if (!repository || !activeEncounter) return;
+    if (!repository || !activeEncounter || isDuplicating) return;
     setIsDuplicating(true);
     setError(null);
     try {
@@ -215,14 +234,8 @@ export function EncounterPage() {
         duplicated,
         ...current.filter((item) => item.id !== duplicated.id),
       ]);
+      focusAfterMapChange.current = duplicated.id;
       setActiveEncounterId(duplicated.id);
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível duplicar o mapa.",
-      );
-      throw cause;
     } finally {
       setIsDuplicating(false);
     }
@@ -1048,8 +1061,13 @@ export function EncounterPage() {
         onExecuteTeamAfflictionAttack={executeTeamAfflictionAttack}
         onLoadTeamWeakenAttackOptions={loadTeamWeakenAttackOptions}
         onExecuteTeamWeakenAttack={executeTeamWeakenAttack}
-        onSelectMap={setActiveEncounterId}
-        onDuplicateMap={isAdmin ? duplicateEncounter : undefined}
+        mapsButtonRef={mapsButtonRef}
+        onSelectMap={selectMap}
+        onDuplicateMap={
+          isAdmin && activeEncounter.adminId === user.uid
+            ? duplicateEncounter
+            : undefined
+        }
         onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
       />
 
@@ -1068,6 +1086,12 @@ export function EncounterPage() {
         >
           <SheetContent
             side="right"
+            closeLabel="Fechar configuração"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              // Prefer the newly mounted map's trigger after creating a map.
+              if (!focusAfterMapChange.current) mapsButtonRef.current?.focus();
+            }}
             className="w-full overflow-y-auto sm:max-w-3xl"
           >
             <SheetHeader>

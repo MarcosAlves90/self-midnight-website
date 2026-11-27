@@ -1111,6 +1111,7 @@ interface TurnActionControlsProps {
   activeBudget: ActionBudget | undefined;
   canControlTurn: boolean;
   canDelay: boolean;
+  showTurnNavigation?: boolean;
   onAdvance: () => void;
   onDelay: () => void;
   onSpendAction: (actionType: SpendableAction) => void;
@@ -1123,6 +1124,7 @@ function TurnActionControls({
   onAdvance,
   onDelay,
   onSpendAction,
+  showTurnNavigation = true,
 }: TurnActionControlsProps) {
   return (
     <>
@@ -1162,27 +1164,29 @@ function TurnActionControls({
           Ação livre
         </Button>
       </div>
-      <div className="space-y-2 border-t pt-3">
-        <Button
-          type="button"
-          variant="secondary"
-          className="w-full justify-start"
-          disabled={!canDelay}
-          onClick={onDelay}
-        >
-          <Clock3 className="size-4" aria-hidden="true" />
-          Adiar turno
-        </Button>
-        <Button
-          type="button"
-          className="w-full justify-start"
-          disabled={!canControlTurn}
-          onClick={onAdvance}
-        >
-          <ArrowRight className="size-4" aria-hidden="true" />
-          Próximo turno
-        </Button>
-      </div>
+      {showTurnNavigation && (
+        <div className="space-y-2 border-t pt-3">
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full justify-start"
+            disabled={!canDelay}
+            onClick={onDelay}
+          >
+            <Clock3 className="size-4" aria-hidden="true" />
+            Adiar turno
+          </Button>
+          <Button
+            type="button"
+            className="w-full justify-start"
+            disabled={!canControlTurn}
+            onClick={onAdvance}
+          >
+            <ArrowRight className="size-4" aria-hidden="true" />
+            Próximo turno
+          </Button>
+        </div>
+      )}
     </>
   );
 }
@@ -1390,6 +1394,7 @@ export function EncounterTurnSidebar({
             </p>
           </div>
           <TurnActionControls
+            showTurnNavigation={false}
             activeBudget={activeBudget}
             canControlTurn={canControlTurn}
             canDelay={canDelay}
