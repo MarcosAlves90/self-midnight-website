@@ -80,6 +80,15 @@ export function EncounterReadyAction({
           Gaste uma ação padrão agora para reagir a uma situação antes do seu
           próximo turno.
         </p>
+        {last && (
+          <p
+            className="rounded-md bg-muted/40 px-2 py-2 text-xs break-words"
+            role="status"
+          >
+            Reação de {state.participants[last.actorId]?.label ?? "personagem"}{" "}
+            registrada. A ordem de iniciativa foi atualizada.
+          </p>
+        )}
         {pending.length > 0 && (
           <ul className="grid min-w-0 gap-2">
             {pending.map((participant) => {
@@ -249,12 +258,6 @@ export function EncounterReadyAction({
               Preparar
             </Button>
           </form>
-        )}
-        {last && (
-          <p className="text-xs break-words" role="status">
-            Reação de {state.participants[last.actorId]?.label ?? "personagem"}{" "}
-            registrada. A ordem de iniciativa foi atualizada.
-          </p>
         )}
       </div>
     </details>

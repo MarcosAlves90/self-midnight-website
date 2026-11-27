@@ -1382,7 +1382,7 @@ export function EncounterTurnSidebar({
       {openPanel === "actions" && (
         <section
           id="encounter-turn-actions-sidebar"
-          className="max-h-72 overflow-y-auto rounded-xl border bg-card p-3 text-card-foreground sm:p-4"
+          className="max-h-[min(28rem,56dvh)] overflow-y-auto rounded-xl border bg-card p-3 text-card-foreground sm:p-4"
           aria-label="Ações do turno"
         >
           <div className="mb-3 border-b border-border pb-3">
