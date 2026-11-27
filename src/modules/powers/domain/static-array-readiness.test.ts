@@ -97,6 +97,34 @@ describe("verified static damage arrays", () => {
     ).toBe("ineligible");
   });
 
+  it.each([null, {}, 0])(
+    "does not certify malformed alternate children (%j)",
+    (children) => {
+      const alternate = {
+        ...power("alt", 3),
+        alternatives: children as unknown as Power[],
+      };
+      const review = reviewStaticDamageArray({
+        ...power("base", 6),
+        alternatives: [alternate],
+      });
+
+      expect(review.status).toBe("not-evaluable");
+      expect(selectVerifiedStaticPreview(review, alternate.id)).toBeUndefined();
+    },
+  );
+
+  it("accepts an alternate with an explicit empty children list", () => {
+    const alternate = { ...power("alt", 3), alternatives: [] };
+    const review = reviewStaticDamageArray({
+      ...power("base", 6),
+      alternatives: [alternate],
+    });
+
+    expect(review.status).toBe("eligible");
+    expect(selectVerifiedStaticPreview(review, alternate.id)?.cost).toBe(3);
+  });
+
   it("does not infer dynamic, mixed, nested, unknown, or mispriced profiles", () => {
     const alternatives: Power[] = [
       power("dynamic", 4, [extra("efeito-alternativo-dinamico")]),
