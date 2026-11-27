@@ -119,16 +119,33 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /gmCampaignPrep/{document=**} {
+      allow read, write: if false;
+    }
+    match /gmEncounterPrep/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /encounterComplicationProposals/{document=**} {
+      allow read, write: if false;
+    }
+
     // Exclude all private collections from the overlapping admin fallback.
     match /{collectionName}/{document=**} {
       allow read: if isAdmin()
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
-        && collectionName != "campaignHeadquarters";
+        && collectionName != "campaignHeadquarters"
+        && collectionName != "gmCampaignPrep"
+        && collectionName != "gmEncounterPrep"
+        && collectionName != "encounterComplicationProposals";
       allow write: if isAdmin()
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
         && collectionName != "campaignHeadquarters"
+        && collectionName != "gmCampaignPrep"
+        && collectionName != "gmEncounterPrep"
+        && collectionName != "encounterComplicationProposals"
         && collectionName != "users"
         && collectionName != "campaigns";
     }

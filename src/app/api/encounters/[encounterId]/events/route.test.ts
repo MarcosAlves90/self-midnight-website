@@ -20,27 +20,29 @@ const adminFirestore = vi.hoisted(() => {
   let storedDocument: Record<string, unknown> = {};
   let identity = { uid: "owner-1", admin: false };
   const reference = { id: "encounter-1" };
-  let characterDocument: Record<string, unknown> | undefined;
-  const transactionGet = vi.fn(
-    async (ref: { id: string; collection?: string }) => ({
-      id: ref.id,
-      exists:
-        ref.collection === "characters"
-          ? characterDocument !== undefined
-          : true,
-      data: () =>
-        ref.collection === "characters" ? characterDocument : storedDocument,
-    }),
-  );
+  const characterDocuments = new Map<string, Record<string, unknown>>();
+  const transactionGet = vi.fn(async (ref: { id: string; path?: string }) => {
+    const data = ref.path ? characterDocuments.get(ref.path) : storedDocument;
+    return { id: ref.id, exists: data !== undefined, data: () => data };
+  });
   const transactionUpdate = vi.fn();
   const runTransaction = vi.fn(
     async (callback: (transaction: unknown) => unknown) =>
       callback({ get: transactionGet, update: transactionUpdate }),
   );
   const collection = vi.fn((name: string) => ({
-    doc: vi.fn((id: string) =>
-      name === "characters" ? { id, collection: name } : reference,
-    ),
+    doc: vi.fn((id: string) => {
+      if (name === "encounters") return reference;
+      if (name !== "users") throw new Error("Unexpected top-level collection");
+      return {
+        collection: (subcollection: string) => ({
+          doc: (characterId: string) => ({
+            id: characterId,
+            path: "users/" + id + "/" + subcollection + "/" + characterId,
+          }),
+        }),
+      };
+    }),
   }));
   const db = { collection, runTransaction };
   const getAdminDb = vi.fn(() => db);
@@ -57,15 +59,22 @@ const adminFirestore = vi.hoisted(() => {
     setStoredDocument(value: Record<string, unknown>) {
       storedDocument = value;
     },
-    setCharacterDocument(value: Record<string, unknown>) {
-      characterDocument = value;
+    setCharacterDocument(
+      ownerId: string,
+      characterId: string,
+      value: Record<string, unknown>,
+    ) {
+      characterDocuments.set(
+        "users/" + ownerId + "/characters/" + characterId,
+        value,
+      );
     },
     transactionGet,
     transactionUpdate,
     verifyIdToken,
     reset() {
       storedDocument = {};
-      characterDocument = undefined;
+      characterDocuments.clear();
       identity = { uid: "owner-1", admin: false };
       collection.mockClear();
       getAdminDb.mockClear();
@@ -1476,14 +1485,31 @@ describe("GM-authenticated basic Teleport", () => {
     adminFirestore.setIdentity({ uid: "admin-1", admin: true });
     expect((await submit({ rank: 20 })).status).toBe(400);
     expect((await submit({ expectedVersion: 2 })).status).toBe(409);
-    expect(adminFirestore.collection).not.toHaveBeenCalledWith("characters");
-    adminFirestore.setCharacterDocument({ userId: "not-owner", powers });
+    expect(adminFirestore.collection).not.toHaveBeenCalledWith("users");
+    // The same character ID in a different user's collection is not a fallback.
+    adminFirestore.setCharacterDocument("not-owner", "hero-sheet", {
+      userId: "not-owner",
+      powers,
+    });
     expect((await submit()).status).toBe(409);
-    adminFirestore.setCharacterDocument({ userId: "owner-1", powers });
+    adminFirestore.setCharacterDocument("owner-1", "hero-sheet", {
+      userId: "not-owner",
+      powers,
+    });
+    expect((await submit()).status).toBe(409);
+    adminFirestore.setCharacterDocument("owner-1", "hero-sheet", {
+      userId: "owner-1",
+      powers,
+    });
     expect((await submit({ position: { x: 37, y: 48 } })).status).toBe(409);
     expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
 
     const response = await submit();
+    expect(adminFirestore.transactionGet).toHaveBeenCalledWith({
+      id: "hero-sheet",
+      path: "users/owner-1/characters/hero-sheet",
+    });
+    expect(adminFirestore.collection).not.toHaveBeenCalledWith("characters");
     expect(response.status).toBe(200);
     const result = await response.json();
     expect(result.encounter.version).toBe(4);

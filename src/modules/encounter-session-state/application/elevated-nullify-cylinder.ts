@@ -1,0 +1,113 @@
+import {
+  isWithinCylinderArea,
+  type EncounterPosition,
+} from "@/modules/encounter-state";
+
+export interface NullifyCylinderElevation {
+  mode: "elevated-v1";
+  expectedVersion: number;
+  actorZ: number;
+  originZ: number;
+  targets: readonly {
+    participantId: string;
+    z: number;
+    solidBarrier: boolean;
+  }[];
+}
+
+function exact(
+  value: unknown,
+  keys: readonly string[],
+): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === keys.length &&
+    keys.every((key) => Object.prototype.hasOwnProperty.call(value, key))
+  );
+}
+
+export function parseNullifyCylinderElevation(
+  value: unknown,
+): NullifyCylinderElevation {
+  const invalid = () =>
+    new Error(
+      "Elevação inválida: confirme versão, alturas em pés e barreiras para cada alvo.",
+    );
+  if (
+    !exact(value, [
+      "mode",
+      "expectedVersion",
+      "actorZ",
+      "originZ",
+      "targets",
+    ]) ||
+    value.mode !== "elevated-v1" ||
+    typeof value.expectedVersion !== "number" ||
+    !Number.isSafeInteger(value.expectedVersion) ||
+    value.expectedVersion < 1 ||
+    typeof value.actorZ !== "number" ||
+    !Number.isSafeInteger(value.actorZ) ||
+    typeof value.originZ !== "number" ||
+    !Number.isSafeInteger(value.originZ) ||
+    !Array.isArray(value.targets) ||
+    value.targets.length > 100
+  )
+    throw invalid();
+  const ids = new Set<string>();
+  const targets = value.targets.map((row: unknown) => {
+    if (
+      !exact(row, ["participantId", "z", "solidBarrier"]) ||
+      typeof row.participantId !== "string" ||
+      row.participantId.trim() === "" ||
+      row.participantId !== row.participantId.trim() ||
+      ids.has(row.participantId) ||
+      typeof row.z !== "number" ||
+      !Number.isSafeInteger(row.z) ||
+      typeof row.solidBarrier !== "boolean"
+    )
+      throw invalid();
+    ids.add(row.participantId);
+    return {
+      participantId: row.participantId,
+      z: row.z,
+      solidBarrier: row.solidBarrier,
+    };
+  });
+  return {
+    mode: "elevated-v1",
+    expectedVersion: value.expectedVersion,
+    actorZ: value.actorZ,
+    originZ: value.originZ,
+    targets,
+  };
+}
+
+export function isWithinElevatedCylinder(
+  origin: EncounterPosition,
+  originZ: number,
+  position: EncounterPosition,
+  z: number,
+  radiusFeet: number,
+) {
+  const relativeZ = BigInt(z) - BigInt(originZ);
+  return (
+    relativeZ >= BigInt(0) &&
+    relativeZ <= BigInt(radiusFeet) &&
+    isWithinCylinderArea(origin, position, radiusFeet)
+  );
+}
+
+export function isWithinElevatedNullifyRange(
+  actor: EncounterPosition,
+  actorZ: number,
+  origin: EncounterPosition,
+  originZ: number,
+  rangeFeet: number,
+) {
+  const x = BigInt(actor.x) - BigInt(origin.x);
+  const y = BigInt(actor.y) - BigInt(origin.y);
+  const z = BigInt(actorZ) - BigInt(originZ);
+  return x * x + y * y + z * z <= BigInt(rangeFeet) * BigInt(rangeFeet);
+}
