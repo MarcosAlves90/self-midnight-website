@@ -4,6 +4,7 @@ import { CampaignShopAdmin } from "./campaign-shop-admin";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { NarrativeReviewPanel } from "./narrative-review-panel";
 import { CampaignHeadquartersPanel } from "./campaign-headquarters-panel";
 import type { CharacterDocument } from "@/lib/types/character";
 import { LazyCharacterRepository } from "@/services/repository/lazy-character-repo";
@@ -871,7 +872,11 @@ export function CampaignManagementPage() {
             )}
 
             {isAdministrator && user && (
-              <CampaignShopAdmin key={detail.campaign.id} actor={user} campaignId={detail.campaign.id} />
+              <CampaignShopAdmin
+                key={detail.campaign.id}
+                actor={user}
+                campaignId={detail.campaign.id}
+              />
             )}
 
             <section className="space-y-2" aria-label="Membros da campanha">
@@ -941,6 +946,26 @@ export function CampaignManagementPage() {
                     </div>
                   ))}
             </section>
+
+            <NarrativeReviewPanel
+              key={`${userId}/${detail.campaign.id}`}
+              campaignId={detail.campaign.id}
+              actorId={userId}
+              isAdministrator={isAdministrator}
+              targets={selectableMemberCharacters(detail.campaign)
+                .filter((target) => isAdministrator || target.userId === userId)
+                .map((target) => {
+                  const ownSheet =
+                    target.userId === userId
+                      ? characters.find(
+                          (character) => character.id === target.characterId,
+                        )
+                      : undefined;
+                  return ownSheet
+                    ? { ...target, label: characterLabel(ownSheet) }
+                    : target;
+                })}
+            />
 
             <CampaignHeadquartersPanel
               key={`headquarters:${userId}/${detail.campaign.id}`}

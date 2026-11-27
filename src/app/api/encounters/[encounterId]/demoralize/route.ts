@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import {
@@ -139,8 +140,17 @@ export async function POST(
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      const next = { ...current, ...changed };
+      await captureEncounterArchiveOutcome(
+        db,
+        transaction,
+        current,
+        next,
+        user.uid,
+        "demoralize",
+      );
       transaction.update(reference, changed);
-      return { ...current, ...changed };
+      return next;
     });
     return NextResponse.json({ encounter: serializeEncounter(updated) });
   } catch (error) {

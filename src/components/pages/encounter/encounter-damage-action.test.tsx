@@ -26,6 +26,18 @@ describe("EncounterDamageAction", () => {
     expect(directSubmission).not.toContain("attackPenalty:");
   });
 
+  it("offers Charge only for close Damage and displays its persisted outcome", () => {
+    expect(source).toContain(
+      'chargeSelected && selectedAttack?.range === "close"',
+    );
+    expect(source).toContain("Investida a pé");
+    expect(source).toContain("{ chargeDestination }");
+    expect(source).toContain("encounter.state.lastCharge.outcome");
+    expect(source).toContain("encounter.state.lastCharge.to");
+    expect(source).not.toContain("chargeSpeedRank");
+    expect(source).not.toContain("chargeAttackPenalty:");
+  });
+
   it("shows persisted Damage resistance penalties and conditions without recomputing rules in UI", () => {
     expect(source).toContain("getDamageResistancePenalty(sessionParticipant)");
     expect(source).toContain("lastSummary.target.damageResistancePenalty");
