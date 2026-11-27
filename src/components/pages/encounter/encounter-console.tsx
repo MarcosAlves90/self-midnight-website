@@ -147,6 +147,9 @@ export function EncounterConsole({
     useState("0");
   const [objectHeldByParticipantId, setObjectHeldByParticipantId] =
     useState("");
+  const [objectAttachment, setObjectAttachment] = useState<"held" | "worn">(
+    "held",
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const characterMode = onLoadCharacters !== undefined;
   const objectHolderOptions = selectedUserIds.flatMap((userId) => {
@@ -360,7 +363,10 @@ export function EncounterConsole({
           },
           ...(objectHeldByParticipantId === ""
             ? {}
-            : { heldByParticipantId: objectHeldByParticipantId }),
+            : {
+                heldByParticipantId: objectHeldByParticipantId,
+                objectAttachment,
+              }),
         } satisfies CreateEncounterInput["participants"][number];
         if (
           objectHeldByParticipantId !== "" &&
@@ -381,6 +387,7 @@ export function EncounterConsole({
       setSelectedVehicleAssetIds({});
       setObjectEnabled(false);
       setObjectHeldByParticipantId("");
+      setObjectAttachment("held");
       setFormError(null);
     } catch (cause) {
       setFormError(displayError(cause));
@@ -771,7 +778,7 @@ export function EncounterConsole({
                   {characterMode && (
                     <div className="space-y-2">
                       <Label htmlFor="encounter-object-holder">
-                        Portador ou personagem que segura
+                        Personagem que segura ou veste o objeto
                       </Label>
                       <select
                         id="encounter-object-holder"
@@ -781,7 +788,7 @@ export function EncounterConsole({
                         }
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <option value="">Objeto não está sendo segurado</option>
+                        <option value="">Objeto sem portador</option>
                         {objectHolderOptions.map((option) => (
                           <option
                             key={option.participantId}
@@ -791,9 +798,30 @@ export function EncounterConsole({
                           </option>
                         ))}
                       </select>
+                      {objectHeldByParticipantId !== "" && (
+                        <div className="space-y-2">
+                          <Label htmlFor="encounter-object-attachment">
+                            Como o objeto é usado
+                          </Label>
+                          <select
+                            id="encounter-object-attachment"
+                            value={objectAttachment}
+                            onChange={(event) =>
+                              setObjectAttachment(
+                                event.target.value === "worn" ? "worn" : "held",
+                              )
+                            }
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          >
+                            <option value="held">Segurado</option>
+                            <option value="worn">Vestido</option>
+                          </select>
+                        </div>
+                      )}
                       <p className="text-xs text-muted-foreground">
-                        Objetos segurados usam Smash; objetos sem portador usam
-                        Finishing Attack.
+                        Smash usa a defesa do portador. A penalidade de −5 se
+                        aplica apenas ao objeto segurado, salvo Smash
+                        Aprimorado. Objetos sem portador usam Finishing Attack.
                       </p>
                     </div>
                   )}
