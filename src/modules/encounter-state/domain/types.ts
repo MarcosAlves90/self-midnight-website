@@ -224,6 +224,13 @@ export interface EncounterParticipant {
   vehicleOperator?: EncounterVehicleOperatorSnapshot;
   /** Frozen campaign ownership and custody context for a shared vehicle. */
   vehicleCampaignContext?: EncounterVehicleCampaignContext;
+  /** Vehicle-only initiative slot; the operator's character is not deployed. */
+  remoteCampaignVehicle?: {
+    campaignId: string;
+    registryAssetId: string;
+    operatorUserId: string;
+    operatorCharacterId: string;
+  };
   /** Rule-faithful M&M tie-break profile. Absent on legacy encounters. */
   initiativeTieBreak?: InitiativeTieBreak;
   /** Frozen server-resolved initiative profile used when combat starts. */
