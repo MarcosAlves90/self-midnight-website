@@ -215,14 +215,15 @@ function SkillCard({
       className={`group hover:bg-muted/50 transition-colors border-b border-muted/20 last:border-0`}
     >
       <td
-        className={`px-2 py-1 align-middle border-l-2 ${colorClasses.border}`}
+        className={`px-1 py-1.5 align-middle border-l-2 sm:px-2 ${colorClasses.border}`}
       >
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             <button
               onClick={handleRollSkill}
               aria-label={`Rolar perícia ${name}`}
-              className="p-0.5 hover:bg-muted/80 rounded transition-colors cursor-pointer"
+              type="button"
+              className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring cursor-pointer"
             >
               <DiceIcon className="w-3.5 h-3.5 text-muted-foreground hover:text-foreground" />
             </button>
@@ -236,7 +237,7 @@ function SkillCard({
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             {exceedsLimit && (
               <SkillWarning
                 type="skill-limit"
@@ -272,7 +273,7 @@ function SkillCard({
                 <span>Total indisponível por limite de precisão.</span>
               </div>
             )}
-            <div className="flex flex-col items-start">
+            <div className="flex min-w-0 flex-col items-start">
               {description ? (
                 <Tip
                   content={
@@ -299,12 +300,14 @@ function SkillCard({
                   side="top"
                   align="start"
                 >
-                  <span className="text-xs font-medium leading-none cursor-help decoration-dotted underline underline-offset-2">
+                  <span className="wrap-anywhere text-xs font-medium leading-snug sm:text-sm cursor-help decoration-dotted underline underline-offset-2">
                     {name}
                   </span>
                 </Tip>
               ) : (
-                <span className="text-xs font-medium leading-none">{name}</span>
+                <span className="wrap-anywhere text-xs font-medium leading-snug sm:text-sm">
+                  {name}
+                </span>
               )}
               <span className="text-[9px] text-muted-foreground sm:hidden mt-0.5 font-mono">
                 {attribute}

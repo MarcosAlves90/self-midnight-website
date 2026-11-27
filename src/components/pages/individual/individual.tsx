@@ -102,9 +102,9 @@ export default function Individual() {
         title="Identidade"
         description="Edite o retrato, os dados e a história do personagem."
       />
-      <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+      <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
         <div className="min-w-0">
-          <div className="mx-auto w-full max-w-lg md:max-w-none lg:sticky lg:top-6">
+          <div className="mx-auto w-full max-w-[320px] lg:sticky lg:top-6">
             <IdentityCard
               cardRef={cardRef}
               fileInputRef={fileInputRef}

@@ -24,14 +24,10 @@ export default function PersonagemSkillsPage() {
           title={title}
           description={description}
         />
-        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(17rem,1fr)_minmax(0,2fr)]">
-          <Card className="min-w-0 p-3 sm:p-5">
-            <SkillsList heading="Graduações e testes" />
-          </Card>
-          <div className="min-w-0 xl:col-start-1 xl:row-start-1">
-            <AttributesGrid />
-          </div>
-        </div>
+        <AttributesGrid />
+        <Card className="min-w-0 p-3 sm:p-5">
+          <SkillsList heading="Graduações e testes" />
+        </Card>
       </div>
     </RequireCharacter>
   );

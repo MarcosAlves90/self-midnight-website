@@ -37,7 +37,7 @@ const AttributesGrid = memo(function AttributesGrid({
   );
 
   const renderCards = (forceDisabled = false) => (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-2 @min-[20rem]:grid-cols-2 @min-[52rem]:grid-cols-4">
       {attributes.map((attr) => {
         const initialAttr = INITIAL_ATTRIBUTES.find((a) => a.id === attr.id);
         return (
@@ -70,7 +70,7 @@ const AttributesGrid = memo(function AttributesGrid({
   );
 
   return (
-    <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+    <div className="@container min-w-0 rounded-xl border bg-card p-3 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <Tip
           content={
@@ -86,15 +86,16 @@ const AttributesGrid = memo(function AttributesGrid({
           side="top"
           align="start"
         >
-          <h3 className="text-lg font-semibold cursor-help decoration-dotted underline underline-offset-2">
+          <h2 className="text-lg font-semibold cursor-help decoration-dotted underline underline-offset-2">
             Atributos
-          </h3>
+          </h2>
         </Tip>
         <EditToggle
           isActive={isEditMode}
           onToggle={toggleEditMode}
           activeTitle="Desativar modo de edição"
           inactiveTitle="Ativar modo de edição"
+          className="min-h-10 min-w-10 rounded-md"
         />
       </div>
 

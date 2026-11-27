@@ -30,29 +30,37 @@ export const ImageArea = React.memo(function ImageArea({
 
   return (
     <div role="region" aria-label="Retrato do personagem">
-      {profileImage ? (
-        <div className="relative aspect-[4/3] overflow-hidden bg-muted/40">
+      <div className="relative aspect-[3/2] max-h-44 w-full overflow-hidden border-y border-white/10 bg-muted/40">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-2 z-10"
+        >
+          <div className="absolute left-0 top-0 size-4 border-l border-t border-foreground/30" />
+          <div className="absolute right-0 top-0 size-4 border-r border-t border-foreground/30" />
+          <div className="absolute bottom-0 left-0 size-4 border-b border-l border-foreground/30" />
+          <div className="absolute bottom-0 right-0 size-4 border-b border-r border-foreground/30" />
+        </div>
+        {profileImage ? (
           <CharacterImage
             src={profileImage}
             alt="Retrato do personagem"
             imagePosition={imagePosition}
             fill
             priority
-            sizes="(max-width: 767px) 100vw, (max-width: 1279px) 45vw, 33vw"
+            sizes="(max-width: 420px) 90vw, 320px"
             className="h-full w-full"
           />
-        </div>
-      ) : (
-        <button
-          type="button"
-          disabled={isUploading}
-          onClick={onImageUpload}
-          className="flex aspect-[4/3] w-full cursor-pointer flex-col items-center justify-center gap-2 border-y bg-muted/30 p-4 text-sm font-medium text-muted-foreground hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-wait"
-        >
-          <Camera className="size-6" aria-hidden="true" />
-          Adicionar retrato
-        </button>
-      )}
+        ) : (
+          <button
+            type="button"
+            disabled={isUploading}
+            onClick={onImageUpload}
+            className="absolute inset-0 flex w-full cursor-pointer flex-col items-center justify-center gap-2 p-4 text-sm font-medium text-muted-foreground hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-wait"
+          >
+            <Camera className="size-5" aria-hidden="true" /> Adicionar retrato
+          </button>
+        )}
+      </div>
       {profileImage && (
         <div className="hide-on-capture flex flex-wrap items-center gap-1 border-b px-3 py-1">
           <Button

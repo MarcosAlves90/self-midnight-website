@@ -102,6 +102,16 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
     return document.querySelector(`input#${abb}-base`) as HTMLInputElement;
   }
 
+  it("shows a roll action for every attribute even when the value is zero", () => {
+    const { getByRole, getByText } = render(<AttributesGrid />);
+    for (const attribute of attrsRef.current) {
+      expect(
+        getByRole("button", { name: "Rolar dado para " + attribute.name }),
+      ).toBeTruthy();
+      expect(getByText(attribute.abbreviation, { exact: false })).toBeTruthy();
+    }
+  });
+
   it("ENABLE_EDIT_MODE: botão com título 'Ativar modo de edição' habilita inputs", () => {
     const { container } = render(<AttributesGrid />);
 

@@ -62,25 +62,23 @@ export default function StatusPageContent() {
         title="Status"
         description="Acompanhe os atributos, as defesas e as capacidades do personagem."
       />
-      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(18rem,1fr)_minmax(0,2fr)]">
+      <AttributesGrid />
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <Card className="min-w-0 p-3 sm:p-5">
+          <SkillsList />
+        </Card>
         <div className="min-w-0 space-y-4">
-          <AttributesGrid />
           <AdvancedStatus />
           <CharacterAdvancement />
         </div>
-        <div className="grid min-w-0 items-start gap-4 2xl:grid-cols-2">
-          <Card className="min-w-0 p-3 sm:p-5">
-            <SkillsList />
-          </Card>
-          <div className="min-w-0 space-y-4">
-            <Card className="min-w-0 p-3 sm:p-5">
-              <DeferredPowersSection />
-            </Card>
-            <Card className="min-w-0 p-3 sm:p-5">
-              <AdvantagesSection />
-            </Card>
-          </div>
-        </div>
+      </div>
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+        <Card className="min-w-0 p-3 sm:p-5">
+          <DeferredPowersSection />
+        </Card>
+        <Card className="min-w-0 p-3 sm:p-5">
+          <AdvantagesSection />
+        </Card>
       </div>
     </div>
   );

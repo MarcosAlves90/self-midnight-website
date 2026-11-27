@@ -97,6 +97,19 @@ beforeEach(() => {
   mocks.selectedCharacterId = "hero-1";
 });
 
+it("keeps a zero-rank skill available for a roll", () => {
+  const previous = mocks.skills;
+  mocks.skills = previous.map((skill) => ({ ...skill, value: 0, others: 0 }));
+  try {
+    render(<SkillsList />);
+    expect(
+      screen.getByRole("button", { name: "Rolar perícia Investigação" }),
+    ).toBeTruthy();
+  } finally {
+    mocks.skills = previous;
+  }
+});
+
 describe("teamwork checks from the skills block", () => {
   function fill(label: string, value: string) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -226,14 +239,14 @@ describe("SKILL_ROLL_MODE_SETTINGS", () => {
     expect(
       Boolean(
         settings.compareDocumentPosition(addSpecialization) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
     const editToggle = screen.getByTitle("Desativar modo de edição");
     expect(
       Boolean(
         addSpecialization.compareDocumentPosition(editToggle) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
   });
@@ -245,7 +258,9 @@ describe("SKILL_ROLL_MODE_SETTINGS", () => {
     );
 
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Rolar diretamente" })).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "Rolar diretamente" }),
+    ).toBeTruthy();
   });
 
   it("roll modes explain behavior and expose styled radio choices", () => {

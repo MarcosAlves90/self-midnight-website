@@ -1,6 +1,7 @@
 import React from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IdentityNameField } from "./identity-card-content";
 
 export const IdentityCardHeader = React.memo(function IdentityCardHeader({
   onSave,
@@ -8,8 +9,14 @@ export const IdentityCardHeader = React.memo(function IdentityCardHeader({
   onSave: () => void;
 }) {
   return (
-    <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-2">
-      <h2 className="text-base font-semibold">Cartão do personagem</h2>
+    <div className="flex min-w-0 items-center justify-between gap-2 border-b border-white/10 bg-black/20 px-3 py-2">
+      <div className="min-w-0 flex-1">
+        <IdentityNameField
+          field="heroName"
+          label="Codinome"
+          example="Ex.: Sentinela"
+        />
+      </div>
       <Button
         variant="ghost"
         size="icon"

@@ -349,7 +349,7 @@ function SkillsList({
   );
 
   return (
-    <div className="overflow-x-auto">
+    <div className="min-w-0">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{heading}</h2>
 
@@ -392,7 +392,7 @@ function SkillsList({
 
       <table className="w-full table-fixed">
         <thead>
-          <tr className="text-left text-[10px] uppercase tracking-wider text-muted-foreground border-b border-muted/20">
+          <tr className="text-left text-xs text-muted-foreground border-b border-muted/20">
             <th className="w-[50%] sm:w-[40%] px-2 py-1 font-medium">
               Perícia
             </th>

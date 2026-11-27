@@ -5,7 +5,7 @@ import { useFieldLocalState } from "@/hooks/use-field-local-state";
 import { useIdentityField } from "@/hooks/use-identity-field";
 import { useIdentityActions } from "@/contexts/IdentityContext";
 
-function IdentityNameField({
+export function IdentityNameField({
   field,
   label,
   example,
@@ -36,7 +36,7 @@ function IdentityNameField({
   );
 
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <FormInput
         id={id}
@@ -44,7 +44,7 @@ function IdentityNameField({
         value={value}
         onChange={handleChange}
         onBlur={handleBlur}
-        className="min-h-11"
+        className="min-h-10 border border-white/10 bg-black/15 text-foreground"
         placeholder={example}
       />
     </div>
@@ -53,12 +53,7 @@ function IdentityNameField({
 
 export const IdentityCardContent = React.memo(function IdentityCardContent() {
   return (
-    <div className="grid gap-4 p-4">
-      <IdentityNameField
-        field="heroName"
-        label="Codinome"
-        example="Ex.: Sentinela"
-      />
+    <div className="grid gap-2.5 p-3">
       <IdentityNameField
         field="name"
         label="Nome civil"

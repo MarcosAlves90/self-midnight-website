@@ -386,7 +386,7 @@ export default function AdvancedStatus() {
     defenseLimitWarnings.filter((warning) => warning.path.includes(defense));
 
   return (
-    <div className="min-w-0 rounded-xl border bg-card p-4 sm:p-5 space-y-4">
+    <div className="@container min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h2 className="text-lg font-semibold">Progressão</h2>
         <EditToggle
@@ -571,7 +571,7 @@ export default function AdvancedStatus() {
       {budget && !isBudgetUnavailable && (
         <div
           aria-label="Distribuição de pontos de poder"
-          className="grid grid-cols-2 gap-2 text-[10px] text-muted-foreground sm:grid-cols-5"
+          className="grid min-w-0 grid-cols-2 gap-2 text-xs text-muted-foreground @min-[34rem]:grid-cols-5"
         >
           <BudgetCategory
             label="Atributos"
@@ -740,9 +740,9 @@ export default function AdvancedStatus() {
 
 function BudgetCategory({ label, value }: { label: string; value: number }) {
   return (
-    <div className="border border-white/5 bg-background/25 px-2 py-1.5">
-      <span className="block uppercase tracking-widest">{label}</span>
-      <span className="font-mono text-sm font-bold text-foreground">
+    <div className="min-w-0 rounded-md border bg-background/40 px-2.5 py-2">
+      <span className="block wrap-anywhere">{label}</span>
+      <span className="text-sm font-semibold tabular-nums text-foreground">
         {value}
       </span>
     </div>
