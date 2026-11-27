@@ -10,7 +10,7 @@ import { resolveCharacterSkillCheckOutcome } from "./resolve-character-skill";
 describe("contextual skill uses", () => {
   it("lists distinct task-specific DCs without assigning a preset to Expertise or attack skills", () => {
     expect(listContextualSkillUses("INVESTIGACAO").map(({ dc }) => dc)).toEqual(
-      [10, 15, 15],
+      [10, 15, 15, 10],
     );
     expect(listContextualSkillUses("ESPECIALIDADE")).toEqual([]);
     expect(listContextualSkillUses("COMBATE_CORPO_A_CORPO")).toEqual([]);
@@ -122,4 +122,22 @@ describe("contextual evidence analysis", () => {
       describeContextualSkillResult("analyze-evidence", "failure", -2),
     ).toContain("enganosa");
   });
+});
+
+it("provides long-term-care guidance and applies the separate self-treatment and supplies circumstances", () => {
+  const context = buildContextualSkillTarget("TRATAMENTO", "long-term-care", {
+    selfTreatment: true,
+    withoutSupplies: true,
+  });
+  expect(context.target.value).toBe(15);
+  expect(context.modifiers).toEqual([
+    { value: -5, label: "Sem suprimentos médicos" },
+    { value: -5, label: "Tratamento em si mesmo" },
+  ]);
+  expect(
+    describeContextualSkillResult("long-term-care", "success", 1),
+  ).toContain("tempo de recuperação em uma graduação");
+  expect(
+    describeContextualSkillResult("long-term-care", "failure", -1),
+  ).toContain("não acelera");
 });

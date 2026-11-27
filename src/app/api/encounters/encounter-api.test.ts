@@ -1243,6 +1243,17 @@ describe("GM skill adjudication parsing", () => {
     ).toThrow(/uso contextual/);
   });
 
+
+  it.each([["INVESTIGACAO", "search-scene"], ["TRATAMENTO", "long-term-care"], ["ACRO", "balance-surface"]])(
+    "records %s / %s only as a compatible contextual decision", (skillId, contextualUseId) => {
+      const event = { type: "gm-adjudicate-skill-check", participantId: "hero", skillId,
+        contextualUseId, taskContext: "Ocorrência na cena", resultSummary: "Sucesso",
+        gmDecision: "O mestre determinou o resultado narrativo" };
+      expect(parseEncounterEvent({event})).toEqual(event);
+      expect(() => parseEncounterEvent({event: {...event, skillId:"PERCEPCAO"}})).toThrow(/uso contextual/);
+    },
+  );
+
   it("validates a contextual use against the adjudicated skill", () => {
     const event = {
       type: "gm-adjudicate-skill-check",

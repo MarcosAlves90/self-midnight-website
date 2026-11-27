@@ -31,6 +31,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { defaultBalanceOptions } from "@/modules/skill-resolution/domain/balance-context";
+import { BalanceFields } from "./balance-fields";
+import { defaultSceneSearchOptions } from "@/modules/skill-resolution/domain/search-scene";
+import { SceneSearchFields } from "./scene-search-fields";
 import { defaultEvidenceAnalysisOptions } from "@/modules/skill-resolution/domain/analyze-evidence";
 import { EvidenceAnalysisFields } from "./evidence-analysis-fields";
 
@@ -210,6 +214,9 @@ export function SkillCheckDialog({
   const contextualUseId = useId();
   const [contextId, setContextId] = useState("");
   const [withoutSupplies, setWithoutSupplies] = useState(false);
+  const [selfTreatment, setSelfTreatment] = useState(false);
+  const [sceneSearch, setSceneSearch] = useState(defaultSceneSearchOptions);
+  const [balance, setBalance] = useState(defaultBalanceOptions);
   const [evidenceAnalysis, setEvidenceAnalysis] = useState(
     defaultEvidenceAnalysisOptions,
   );
@@ -247,7 +254,10 @@ export function SkillCheckDialog({
     selectedContext &&
     buildContextualSkillTarget(skill.id, selectedContext.id, {
       withoutSupplies,
+      selfTreatment,
       evidenceAnalysis,
+      sceneSearch,
+      balance,
     });
   function clearResult() {
     setError(null);
@@ -565,7 +575,10 @@ export function SkillCheckDialog({
                 onChange={(event) => {
                   setContextId(event.target.value);
                   setWithoutSupplies(false);
+                  setSelfTreatment(false);
                   setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
+                  setSceneSearch(defaultSceneSearchOptions);
+                  setBalance(defaultBalanceOptions);
                   clearResult();
                 }}
               >
@@ -591,7 +604,13 @@ export function SkillCheckDialog({
                   }}
                 />
               )}
-              {selectedContext?.id === "diagnose" && (
+              {selectedContext?.id === "balance-surface" && (
+                <BalanceFields value={balance} onChange={(value) => { setBalance(value); clearResult(); }} />
+              )}
+              {selectedContext?.id === "search-scene" && (
+                <SceneSearchFields value={sceneSearch} onChange={(value) => { setSceneSearch(value); clearResult(); }} />
+              )}
+              {(selectedContext?.id === "diagnose" || selectedContext?.id === "long-term-care") && (
                 <div className="grid gap-2 text-xs">
                   <label className="flex items-center gap-2">
                     <input
@@ -603,6 +622,12 @@ export function SkillCheckDialog({
                       }}
                     />
                     Sem suprimentos médicos adequados (−5)
+                  </label>
+                  <label className="flex gap-2">
+                    <input type="checkbox" checked={selfTreatment} onChange={(event) => {
+                      setSelfTreatment(event.target.checked); clearResult();
+                    }} />
+                    Tratar a si mesmo (-5)
                   </label>
                 </div>
               )}
