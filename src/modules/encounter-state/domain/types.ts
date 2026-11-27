@@ -363,6 +363,18 @@ export interface EncounterConstructControlAudit {
   kind: "authority" | "order";
 }
 
+export interface EncounterDisarmOutcome {
+  actorId: string;
+  holderId: string;
+  objectId: string;
+  round: number;
+  attackTotal: number;
+  attackDifficulty: number;
+  opposedDamage?: number;
+  opposedStrength?: number;
+  outcome: "miss" | "retained" | "dropped" | "caught";
+}
+
 export interface EncounterChargeResolution {
   actorId: string;
   targetId: string;
@@ -374,6 +386,8 @@ export interface EncounterChargeResolution {
 
 export interface EncounterState {
   lastCharge?: EncounterChargeResolution;
+  /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
+  lastDisarm?: EncounterDisarmOutcome;
   constructAuthorityById?: Readonly<
     Record<string, EncounterConstructAuthority>
   >;
