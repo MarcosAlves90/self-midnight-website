@@ -2,6 +2,7 @@ import {
   assertEncounterMutationAllowed,
   InterposePendingError,
 } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -515,10 +516,10 @@ export async function GET(
     assertActionContext(current, user.uid);
     const actorId = getRequiredActorParticipantId(current, user.uid);
     const actor = current.state.participants[actorId];
-    const actorCharacter = await loadCharacter(
-      db,
-      user.uid,
-      actor.characterId!,
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await loadCharacter(db, user.uid, actor.characterId!),
     );
     const derived = listCharacterCureOptions(
       actorCharacter,
@@ -825,7 +826,10 @@ export async function POST(
             return [participantId, character] as const;
           }),
         );
-        const actorCharacter = characters.get(actorId);
+        const storedActorCharacter = characters.get(actorId);
+        const actorCharacter =
+          storedActorCharacter &&
+          projectDynamicPowers(current.state, actorId, storedActorCharacter);
         const targetCharacter = characters.get(targetId);
         const afflictionSourceCharacter = characters.get(sourceParticipantId);
         if (!actorCharacter || !targetCharacter || !afflictionSourceCharacter) {
@@ -958,7 +962,10 @@ export async function POST(
             return [participantId, character] as const;
           }),
         );
-        const actorCharacter = characters.get(actorId);
+        const storedActorCharacter = characters.get(actorId);
+        const actorCharacter =
+          storedActorCharacter &&
+          projectDynamicPowers(current.state, actorId, storedActorCharacter);
         if (!actorCharacter) {
           throw new EncounterCureHttpError(
             409,
@@ -1096,7 +1103,10 @@ export async function POST(
             return [participantId, character] as const;
           }),
         );
-        const actorCharacter = characters.get(actorId);
+        const storedActorCharacter = characters.get(actorId);
+        const actorCharacter =
+          storedActorCharacter &&
+          projectDynamicPowers(current.state, actorId, storedActorCharacter);
         if (!actorCharacter) {
           throw new EncounterCureHttpError(
             409,
@@ -1243,7 +1253,10 @@ export async function POST(
             return [participantId, character] as const;
           }),
         );
-        const actorCharacter = characters.get(actorId);
+        const storedActorCharacter = characters.get(actorId);
+        const actorCharacter =
+          storedActorCharacter &&
+          projectDynamicPowers(current.state, actorId, storedActorCharacter);
         if (!actorCharacter) {
           throw new EncounterCureHttpError(
             409,
@@ -1363,7 +1376,10 @@ export async function POST(
           return [participantId, character] as const;
         }),
       );
-      const actorCharacter = characters.get(actorId);
+      const storedActorCharacter = characters.get(actorId);
+      const actorCharacter =
+        storedActorCharacter &&
+        projectDynamicPowers(current.state, actorId, storedActorCharacter);
       if (!actorCharacter) {
         throw new EncounterCureHttpError(
           409,

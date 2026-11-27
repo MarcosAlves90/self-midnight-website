@@ -1,3 +1,4 @@
+import { POST as dynamicArraysPOST } from "../dynamic-arrays/route";
 import { POST as devicesPOST } from "../devices/route";
 import { POST as afflictionPOST } from "../affliction/route";
 import { POST as recoverDamagePOST } from "../recover-damage/route";
@@ -356,6 +357,17 @@ describe("Direct Damage Interpose transaction", () => {
     expect(device.status).toBe(409);
     expect((await device.json()).message).toMatch(/Interposição pendente/);
     mocks.verifyIdToken.mockResolvedValue({ uid: "actor-owner" });
+    const allocation = await specializedCommand(
+      dynamicArraysPOST,
+      "dynamic-arrays",
+      {
+        arrayId: "array",
+        encounterVersion: 3,
+        entries: [{ powerId: "ray", effectId: "dano", rank: 3 }],
+      },
+    );
+    expect(allocation.status).toBe(409);
+    expect((await allocation.json()).message).toMatch(/Interposição pendente/);
     const affliction = await specializedCommand(afflictionPOST, "affliction", {
       powerId: "affliction-power",
       effectId: "aflicao",

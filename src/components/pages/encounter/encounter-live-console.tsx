@@ -2,6 +2,10 @@
 
 import { EncounterInterposePanel } from "./encounter-interpose-panel";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
+import {
+  DynamicArrayPanel,
+  type DynamicArrayPanelHandlers,
+} from "./dynamic-array-panel";
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
 import { useState, type FormEvent } from "react";
@@ -129,6 +133,7 @@ export interface EncounterLiveConsoleProps {
     event: EncounterEventCommand,
   ) => Promise<EncounterDocument | undefined>;
   onInterpose?: (command: InterposeCommand) => Promise<void>;
+  dynamicArrayHandlers?: DynamicArrayPanelHandlers;
   onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageInput,
@@ -645,6 +650,7 @@ export function EncounterLiveConsole({
   onApplyEvent,
   onApplyEventWithResult,
   onInterpose,
+  dynamicArrayHandlers,
   onLoadDamageAttackOptions,
   onExecuteDamageAttack,
   onLoadCureOptions,
@@ -1284,6 +1290,19 @@ export function EncounterLiveConsole({
               autorizações permanecem no domínio do encontro.
             </SheetDescription>
           </SheetHeader>
+          {dynamicArrayHandlers &&
+            encounter.state.activeParticipantId &&
+            encounter.state.participants[encounter.state.activeParticipantId]
+              ?.userId === currentUserId && (
+              <div className="px-4 pb-4">
+                <DynamicArrayPanel
+                  key={encounter.id + ":" + encounter.state.activeParticipantId}
+                  actorId={encounter.state.activeParticipantId}
+                  version={encounter.version}
+                  handlers={dynamicArrayHandlers}
+                />
+              </div>
+            )}
           <div className="px-4 pb-6">{renderActionPanel()}</div>
         </SheetContent>
       </Sheet>

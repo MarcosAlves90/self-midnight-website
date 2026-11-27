@@ -1,5 +1,9 @@
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type {
+  DynamicAllocationInput,
+  DynamicArrayOption,
+} from "@/modules/power-uses/domain/dynamic-alternate-effects";
+import type {
   ComplicationProposal,
   ComplicationProposalCommand,
   ComplicationProposalInbox,
@@ -1052,6 +1056,13 @@ export interface EncounterRepository {
   applyInterposeCommand(
     encounterId: string,
     command: InterposeCommand,
+  ): Promise<EncounterDocument>;
+  listDynamicArrayOptions(
+    encounterId: string,
+  ): Promise<{ version: number; arrays: DynamicArrayOption[] }>;
+  allocateDynamicArray(
+    encounterId: string,
+    input: DynamicAllocationInput,
   ): Promise<EncounterDocument>;
   listDamageAttackOptions(
     encounterId: string,

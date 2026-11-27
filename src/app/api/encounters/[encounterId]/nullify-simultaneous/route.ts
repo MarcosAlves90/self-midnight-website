@@ -2,6 +2,7 @@ import {
   assertEncounterMutationAllowed,
   InterposePendingError,
 } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -303,10 +304,10 @@ export async function GET(
         "Participante fora do encontro",
       );
     const actor = current.state.participants[actorId];
-    const actorCharacter = await loadCharacter(
-      db,
-      user.uid,
-      actor.characterId!,
+    const actorCharacter = projectDynamicPowers(
+      current.state,
+      actorId,
+      await loadCharacter(db, user.uid, actor.characterId!),
     );
     const targets = await Promise.all(
       getTargetParticipants(current, actorId).map(async (target) => {
@@ -444,9 +445,13 @@ export async function POST(
         );
       }
 
-      const actorCharacter = mapCharacterSnapshot(
-        actorCharacterSnapshot.id,
-        actorCharacterSnapshot.data()!,
+      const actorCharacter = projectDynamicPowers(
+        current.state,
+        actorId,
+        mapCharacterSnapshot(
+          actorCharacterSnapshot.id,
+          actorCharacterSnapshot.data()!,
+        ),
       );
       const targetCharacter = mapCharacterSnapshot(
         targetCharacterSnapshot.id,

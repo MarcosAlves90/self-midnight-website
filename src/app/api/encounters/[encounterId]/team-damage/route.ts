@@ -2,6 +2,7 @@ import {
   assertEncounterMutationAllowed,
   InterposePendingError,
 } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -307,7 +308,10 @@ export async function GET(
           getEncounterParticipantUserId(participant),
           participant.characterId!,
         );
-        return [participantId, character] as const;
+        return [
+          participantId,
+          projectDynamicPowers(current.state, participantId, character),
+        ] as const;
       }),
     );
     const options = listCharacterTeamDamageOptions(current.state, characters);
@@ -455,10 +459,14 @@ export async function POST(
         const participant = current.state.participants[member.participantId]!;
         return {
           ...member,
-          character: mapCharacterSnapshot(
-            memberSnapshots[index],
-            getEncounterParticipantUserId(participant),
-            participant.characterId!,
+          character: projectDynamicPowers(
+            current.state,
+            member.participantId,
+            mapCharacterSnapshot(
+              memberSnapshots[index],
+              getEncounterParticipantUserId(participant),
+              participant.characterId!,
+            ),
           ),
         };
       });

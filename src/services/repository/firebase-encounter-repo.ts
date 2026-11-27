@@ -3,6 +3,10 @@
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 
 import type {
+  DynamicAllocationInput,
+  DynamicArrayOption,
+} from "@/modules/power-uses/domain/dynamic-alternate-effects";
+import type {
   ComplicationProposal,
   ComplicationProposalCommand,
   ComplicationProposalInbox,
@@ -632,6 +636,26 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       { method: "POST", body: JSON.stringify(command) },
     );
     return mapResponse(response.encounter);
+  }
+
+  async listDynamicArrayOptions(
+    encounterId: string,
+  ): Promise<{ version: number; arrays: DynamicArrayOption[] }> {
+    return this.request(
+      `/api/encounters/${encodeURIComponent(encounterId)}/dynamic-arrays`,
+      { method: "GET" },
+    );
+  }
+
+  async allocateDynamicArray(
+    encounterId: string,
+    input: DynamicAllocationInput,
+  ): Promise<EncounterDocument> {
+    const body = await this.request<{ encounter: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/dynamic-arrays`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+    return mapResponse(body.encounter);
   }
 
   async listDamageAttackOptions(
