@@ -17,6 +17,7 @@ import {
   requestObject,
   requiredString,
   requiredVersion,
+  requireCampaignAdministrator,
   requireCampaignMember,
   vehicleFromDocument,
   verifyCampaignRequest,
@@ -28,11 +29,14 @@ import {
   lendCampaignVehicle,
   returnCampaignVehicle,
   setCampaignVehicleCostShares,
+  setCampaignVehicleRemoteControl,
   acceptVehicleTransfer,
   validateVehicleCostShares,
 } from "@/modules/vehicle-sharing";
 import { getAlternateVehicleGroup } from "@/modules/character-assets";
 import type { CharacterAsset } from "@/modules/character-assets";
+import { deployCampaignRemoteVehicle } from "@/app/api/encounters/campaign-remote-vehicle";
+import { mapStoredEncounter } from "@/app/api/encounters/encounter-document";
 
 export const runtime = "nodejs";
 
@@ -402,6 +406,115 @@ export async function POST(request: Request, context: RouteContext) {
         const now = new Date();
 
         switch (type) {
+          case "set-remote-control": {
+            requireCampaignAdministrator(campaign, actor.uid);
+            const expectedVersion = requiredVersion(body.expectedVersion);
+            let selection: {
+              vehicle: CharacterAsset;
+              sessionId: string;
+            } | null = null;
+            let deployment:
+              | {
+                  encounterId: string;
+                  asset: CharacterAsset;
+                  owner: ReturnType<typeof mapFirestoreToCharacter>;
+                  position: { x: number; y: number };
+                }
+              | undefined;
+            if (body.selection !== null) {
+              if (
+                !body.selection ||
+                typeof body.selection !== "object" ||
+                Array.isArray(body.selection)
+              ) {
+                throw new Error("Selecione o veículo e a sessão.");
+              }
+              const input = body.selection as Record<string, unknown>;
+              const selectedAssetId = vehicleAssetFromBody(
+                input.vehicleAssetId,
+              );
+              const sessionId = requiredString(input.sessionId, "A sessão");
+              const states = await loadCharacterStates(
+                transaction,
+                characterReferences(db, [record.owner]),
+              );
+              const owner = states.get(
+                `${record.owner.userId}/${record.owner.characterId}`,
+              )!;
+              const character = mapFirestoreToCharacter(
+                owner.characterId,
+                owner.data,
+              );
+              const vehicle = character.assets?.find(
+                ({ id }) => id === selectedAssetId,
+              );
+              if (!vehicle)
+                throw new Error("O veículo não existe na ficha proprietária.");
+              selection = { vehicle, sessionId };
+              if (input.initialPosition !== undefined) {
+                const position = input.initialPosition as {
+                  x: number;
+                  y: number;
+                } | null;
+                if (
+                  !position ||
+                  !Number.isSafeInteger(position.x) ||
+                  !Number.isSafeInteger(position.y)
+                ) {
+                  throw new Error(
+                    "Informe coordenadas inteiras válidas para o veículo.",
+                  );
+                }
+                if (!/^[a-zA-Z0-9_-]{1,120}$/.test(sessionId)) {
+                  throw new Error("Informe o identificador do encontro.");
+                }
+                if (!actor.isAdministrator) {
+                  throw new Error(
+                    "Somente o administrador do encontro pode posicionar o veículo remoto.",
+                  );
+                }
+                deployment = {
+                  encounterId: sessionId,
+                  asset: vehicle,
+                  owner: character,
+                  position,
+                };
+              }
+            }
+            nextRecord = setCampaignVehicleRemoteControl({
+              campaign,
+              record,
+              administratorId: actor.uid,
+              expectedVersion,
+              selection,
+              now,
+            });
+            if (deployment) {
+              const { encounterId, asset, owner, position } = deployment;
+              const encounterRef = db.collection("encounters").doc(encounterId);
+              const encounterSnapshot = await transaction.get(encounterRef);
+              if (!encounterSnapshot.exists)
+                throw new Error("Encontro não encontrado.");
+              const encounter = mapStoredEncounter(
+                encounterSnapshot.id,
+                encounterSnapshot.data()!,
+              );
+              const projection = await deployCampaignRemoteVehicle({
+                encounter,
+                record: nextRecord,
+                asset,
+                owner,
+                administratorId: actor.uid,
+                position,
+              });
+              transaction.update(encounterRef, {
+                ...projection,
+                version: encounter.version + 1,
+                updatedAt: now,
+              });
+            }
+            break;
+          }
           case "lend": {
             if (requiredVersion(body.expectedVersion) !== record.version) {
               throw new Error(

@@ -56,7 +56,9 @@ import {
 } from "@/components/ui/sheet";
 import { EncounterCounteringAction } from "./encounter-countering-action";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
+import { EncounterDevicePanel } from "./encounter-device-panel";
 import { EncounterGmPrep } from "./encounter-gm-prep";
+import { EncounterLuck } from "./encounter-luck";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -880,6 +882,16 @@ export function EncounterPage() {
           }
         />
       )}
+      {isAdmin &&
+        !isLocalMode &&
+        activeEncounter.status === "active" &&
+        activeEncounter.adminId === user.uid && (
+          <EncounterDevicePanel
+            key={"devices-" + activeEncounter.id}
+            encounter={activeEncounter}
+            user={user}
+          />
+        )}
       <EncounterProtectionControls
         encounter={activeEncounter}
         userId={user.uid}
@@ -897,6 +909,16 @@ export function EncounterPage() {
             <EncounterGmPrep
               key={activeEncounter.id}
               encounterId={activeEncounter.id}
+              getToken={() => user.getIdToken()}
+            />
+          ) : undefined
+        }
+        luckPanel={
+          !isLocalMode ? (
+            <EncounterLuck
+              key={activeEncounter.id}
+              encounter={activeEncounter}
+              userId={user.uid}
               getToken={() => user.getIdToken()}
             />
           ) : undefined

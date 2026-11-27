@@ -129,6 +129,9 @@ export interface CharacterAsset {
   descriptors?: readonly string[];
   notes?: string;
   linkedPowerIds?: readonly string[];
+  /** Operational metadata only; power pricing remains on linked powers. */
+  deviceRemovability?: "removable" | "easily-removable";
+  deviceIndestructible?: boolean;
   profile?: CharacterAssetOperationalProfile;
   alternateVehicle?: AlternateVehicleEquipment;
   /** Transient metadata projected from the server-managed campaign ledger. */
