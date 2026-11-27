@@ -1,3 +1,4 @@
+import { applySessionEvent } from "@/modules/session-state";
 import { describe, expect, it, vi } from "vitest";
 import { getDamageResistancePenalty } from "./execute-character-damage-attack";
 import {
@@ -125,4 +126,70 @@ it("retains the unarmed Damage when the target resists a Fast Grab", () => {
   expect(getDamageResistancePenalty(result.session.participants.holder)).toBe(
     -1,
   );
+});
+
+it("does not give ordinary Grab the unarmed specialty, but uses it on the Fast Grab strike", () => {
+  const f = disarmFixture();
+  const actor = {
+    ...f.actor,
+    skills: [
+      {
+        id: "unarmed",
+        name: "Desarmado",
+        attribute: "LUT",
+        parentId: "COMBATE_CORPO_A_CORPO",
+        specialization: "Desarmado",
+        value: 6,
+      },
+    ],
+    advantages: [{ id: "fast", advantageId: "agarrar_rapido", ranks: 1 }],
+  };
+  const ordinary = vi.fn(() => 3);
+  expect(
+    executeGrabFromSheets(
+      f.encounter,
+      f.session,
+      input,
+      actor,
+      f.holder,
+      ordinary,
+    ).outcome,
+  ).toBe("missed");
+  expect(ordinary).toHaveBeenCalledTimes(1);
+  const dice = vi
+    .fn()
+    .mockReturnValueOnce(3)
+    .mockReturnValueOnce(19)
+    .mockReturnValueOnce(11);
+  expect(
+    executeGrabFromSheets(
+      f.encounter,
+      f.session,
+      { ...input, kind: "fast-grab" },
+      actor,
+      f.holder,
+      dice,
+    ).outcome,
+  ).toBe("holding");
+  expect(dice).toHaveBeenCalledTimes(3);
+});
+
+it("counts weakened Fighting once for the actual Grab attack check", () => {
+  const f = disarmFixture();
+  const weakened = applySessionEvent(f.session, {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: "weakened-fighting",
+      participantId: "actor",
+      traitId: "LUT",
+      points: 2,
+      maximum: 5,
+    },
+  }).state;
+  const dice = vi.fn().mockReturnValueOnce(5).mockReturnValueOnce(11);
+  expect(
+    executeGrabFromSheets(f.encounter, weakened, input, f.actor, f.holder, dice)
+      .outcome,
+  ).toBe("holding");
+  expect(dice).toHaveBeenCalledTimes(2);
 });

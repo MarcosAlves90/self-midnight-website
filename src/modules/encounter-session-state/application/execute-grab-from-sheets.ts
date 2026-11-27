@@ -206,6 +206,14 @@ export function executeGrabFromSheets(
     "close",
     actorSheet.advantages,
   );
+  const unmodifiedFighting = actorSheet.attributes.find(
+    ({ id }) => id === "LUT",
+  )?.value;
+  if (
+    unmodifiedFighting === undefined ||
+    !Number.isSafeInteger(unmodifiedFighting)
+  )
+    throw new Error("A ficha não possui Luta válida.");
   const strength = rank(actorSheet, actorId, "FOR");
   let damage: ReturnType<typeof applyGrabStrengthDamage> | undefined;
   const result = executeResolvedGrabAction(
@@ -248,11 +256,17 @@ export function executeGrabFromSheets(
             }),
             modifiers: [
               ...(aim ? [aim] : []),
-              { label: "Luta", value: rank(actorSheet, actorId, "LUT") },
-              {
-                label: "Combate corpo a corpo desarmado",
-                value: unarmedSkill(actorSheet, session, actorId),
-              },
+              { label: "Luta", value: unmodifiedFighting },
+              // Handbook p. 117: this specialization applies to an actual
+              // unarmed strike (Fast Grab), not the ordinary Grab maneuver.
+              ...(fast
+                ? [
+                    {
+                      label: "Combate corpo a corpo desarmado",
+                      value: unarmedSkill(actorSheet, session, actorId),
+                    },
+                  ]
+                : []),
               ...collectSessionAttackModifiers(
                 withGrabCheckConditions(
                   encounter,
