@@ -72,6 +72,16 @@ export type CampaignVehicleCommand =
     }
   | { type: "return"; assetId: string; expectedVersion: number }
   | {
+      type: "set-remote-control";
+      assetId: string;
+      expectedVersion: number;
+      selection: {
+        vehicleAssetId: string;
+        sessionId: string;
+        initialPosition?: { x: number; y: number };
+      } | null;
+    }
+  | {
       type: "cost-shares";
       assetId: string;
       shares: CampaignVehicleRecord["costShares"];

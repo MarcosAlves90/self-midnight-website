@@ -1,3 +1,4 @@
+import { POST as devicesPOST } from "../devices/route";
 import { POST as afflictionPOST } from "../affliction/route";
 import { POST as recoverDamagePOST } from "../recover-damage/route";
 import { listInterposeCandidates } from "@/modules/encounter-session-state/application/interpose-damage";
@@ -346,6 +347,14 @@ describe("Direct Damage Interpose transaction", () => {
     });
     expect(recovery.status).toBe(409);
     expect((await recovery.json()).message).toMatch(/Interposição pendente/);
+    const device = await specializedCommand(devicesPOST, "devices", {
+      participantId: "first-participant",
+      assetId: "device",
+      operation: "off-action-loss",
+      expectedVersion: 3,
+    });
+    expect(device.status).toBe(409);
+    expect((await device.json()).message).toMatch(/Interposição pendente/);
     mocks.verifyIdToken.mockResolvedValue({ uid: "actor-owner" });
     const affliction = await specializedCommand(afflictionPOST, "affliction", {
       powerId: "affliction-power",

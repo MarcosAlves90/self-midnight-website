@@ -228,6 +228,13 @@ export interface EncounterParticipant {
   vehicleOperator?: EncounterVehicleOperatorSnapshot;
   /** Frozen campaign ownership and custody context for a shared vehicle. */
   vehicleCampaignContext?: EncounterVehicleCampaignContext;
+  /** Vehicle-only initiative slot; the operator's character is not deployed. */
+  remoteCampaignVehicle?: {
+    campaignId: string;
+    registryAssetId: string;
+    operatorUserId: string;
+    operatorCharacterId: string;
+  };
   /** Rule-faithful M&M tie-break profile. Absent on legacy encounters. */
   initiativeTieBreak?: InitiativeTieBreak;
   /** Frozen server-resolved initiative profile used when combat starts. */
@@ -367,6 +374,18 @@ export interface EncounterConstructControlAudit {
   kind: "authority" | "order";
 }
 
+export interface EncounterDisarmOutcome {
+  actorId: string;
+  holderId: string;
+  objectId: string;
+  round: number;
+  attackTotal: number;
+  attackDifficulty: number;
+  opposedDamage?: number;
+  opposedStrength?: number;
+  outcome: "miss" | "retained" | "dropped" | "caught";
+}
+
 export interface EncounterChargeResolution {
   actorId: string;
   targetId: string;
@@ -381,6 +400,8 @@ export interface EncounterState {
   interposeWindow?: InterposeWindow;
   interposeUsedRound?: Readonly<Record<string, number>>;
   lastCharge?: EncounterChargeResolution;
+  /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
+  lastDisarm?: EncounterDisarmOutcome;
   constructAuthorityById?: Readonly<
     Record<string, EncounterConstructAuthority>
   >;

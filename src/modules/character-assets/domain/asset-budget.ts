@@ -754,6 +754,23 @@ function validateAsset(
     );
   }
 
+  if (
+    (asset.deviceRemovability !== undefined &&
+      (kind !== "device" ||
+        (asset.deviceRemovability !== "removable" &&
+          asset.deviceRemovability !== "easily-removable"))) ||
+    (asset.deviceIndestructible !== undefined &&
+      (kind !== "device" || typeof asset.deviceIndestructible !== "boolean"))
+  ) {
+    addViolation(
+      violations,
+      "asset.device-lifecycle-metadata",
+      path,
+      "error",
+      "Metadados de removibilidade e indestrutibilidade são exclusivos de Devices e devem ser válidos.",
+    );
+  }
+
   const linkedPowerIds = asset.linkedPowerIds;
   if (linkedPowerIds !== undefined) {
     if (
