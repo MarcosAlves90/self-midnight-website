@@ -9,12 +9,16 @@ import type {
   EquipmentVehicleProfile,
 } from "@/modules/character-assets";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { ACCOUNT_ERASURE_LOCKS_COLLECTION } from "@/lib/account-erasure-media";
 
 const mock = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn() }));
 vi.mock("@/lib/firebaseAdmin", () => ({
   verifyIdToken: async (uid: string) => ({ uid, admin: uid !== "player" }),
   getAdminDb: () => ({
-    collection: () => ({ doc: () => "scene" }),
+    collection: (name: string) => ({
+      doc: (id: string) =>
+        name === ACCOUNT_ERASURE_LOCKS_COLLECTION ? `lock/${id}` : "scene",
+    }),
     runTransaction: (callback: (tx: unknown) => Promise<unknown>) =>
       callback(mock),
   }),
@@ -208,11 +212,11 @@ describe("colisão adjudicada pelo GM", () => {
 
   it("protege o comando na API e persiste a colisão uma única vez", async () => {
     let saved = fixture();
-    mock.get.mockImplementation(async () => ({
-      id: "scene",
-      exists: true,
-      data: () => saved,
-    }));
+    mock.get.mockImplementation(async (ref: string) => {
+      if (ref.startsWith("lock/")) return { exists: false };
+      if (ref !== "scene") throw new Error("Unexpected document reference");
+      return { id: "scene", exists: true, data: () => saved };
+    });
     mock.update.mockImplementation(
       (_ref, patch: Partial<EncounterDocument>) => {
         saved = JSON.parse(JSON.stringify({ ...saved, ...patch }));

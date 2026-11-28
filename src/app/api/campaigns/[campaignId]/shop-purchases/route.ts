@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -70,6 +71,7 @@ export async function POST(request: Request, { params }: Context) {
       }
       const amount = verifiedNumber(raw.amount, 1);
       const receipt = await db.runTransaction(async (tx) => {
+        await assertAccountNotUnderErasure(db, user.uid, tx);
         const { campaign, actor } = member(await tx.get(reference), user.uid);
         if (actor.role !== "administrator") throw new ShopError(403, "Somente o mestre pode conceder créditos.");
         if (!campaign.members.some(({ userId }) => userId === recipient)) throw new ShopError(409, "Destinatário fora da campanha.");
@@ -98,6 +100,7 @@ export async function POST(request: Request, { params }: Context) {
     const version = verifiedNumber(raw.version, 1);
     const price = verifiedNumber(raw.price);
     const receipt = await db.runTransaction(async (tx) => {
+      await assertAccountNotUnderErasure(db, user.uid, tx);
       member(await tx.get(reference), user.uid);
       const purchase = reference.collection("shopReceipts").doc(scopedId(user.uid, key));
       const item = reference.collection("shopListings").doc(listingId);

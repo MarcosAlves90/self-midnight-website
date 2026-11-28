@@ -19,7 +19,7 @@ function makeRef(path: string) {
       doc: (id: string): MockRef => makeRef(path + "/" + name + "/" + id),
     }),
     get: async () => {
-      const data = path.startsWith("encounters/")
+      const data = path.startsWith("privateAccountErasureLocks/") ? undefined : path.startsWith("encounters/")
         ? mock.data
         : mock.sheets.get(path);
       return {

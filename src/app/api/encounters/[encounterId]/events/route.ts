@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { executeTreatmentRevive } from "@/modules/encounter-session-state/application/execute-treatment-revive";
 import {
   assertEncounterMutationAllowed,
@@ -180,11 +181,14 @@ export async function POST(
     let treatmentReviveDie: number | undefined;
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, user.uid, transaction);
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
         throw new EncounterHttpError(404, "Encontro não encontrado");
 
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+
+      await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       if (current.status !== "active") {
         throw new EncounterHttpError(409, "O encontro não está ativo");
       }

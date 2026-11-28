@@ -135,9 +135,11 @@ function fixture(
         ? { get: getStored }
         : name === "encounterArchives"
           ? archiveRef
-          : {
-              collection: () => ({ doc: () => ({ get: getSheet }) }),
-            },
+          : name === "privateAccountErasureLocks"
+            ? { get: () => ({ exists: false, data: () => undefined }) }
+            : {
+                collection: () => ({ doc: () => ({ get: getSheet }) }),
+              },
   });
   const update = vi.fn((_ref: unknown, patch: Partial<typeof data>) => {
     data = { ...data, ...patch };

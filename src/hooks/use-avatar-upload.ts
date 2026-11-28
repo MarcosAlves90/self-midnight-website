@@ -1,3 +1,4 @@
+import { requestAccountMedia } from "@/lib/account-media-client";
 import { useState, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { authError, authSuccess } from "@/lib/toast";
@@ -88,10 +89,8 @@ export function useAvatarUpload(): UseAvatarUploadReturn {
 
         console.log("Deletando avatar anterior:", publicId);
 
-        const response = await fetch("/api/upload", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ public_id: publicId }),
+        const response = await requestAccountMedia("DELETE", {
+          public_id: publicId.replace(/^v\d+\//, ""),
         });
 
         if (!response.ok) {
@@ -124,23 +123,13 @@ export function useAvatarUpload(): UseAvatarUploadReturn {
         setUploading(true);
         setError(null);
 
-        // Deletar avatar anterior (aguardar antes de fazer upload do novo)
-        if (previousPhotoURL) {
-          await deletePreviousAvatar(previousPhotoURL);
-        }
-
         // Converter para base64
         const base64 = await fileToBase64(file);
 
         // Enviar para API
-        const response = await fetch("/api/upload", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            image: base64,
-            folder: AVATAR_FOLDER,
-            public_id: `user-${Date.now()}`,
-          }),
+        const response = await requestAccountMedia("POST", {
+          image: base64,
+          folder: AVATAR_FOLDER,
         });
 
         if (!response.ok) {
@@ -169,6 +158,8 @@ export function useAvatarUpload(): UseAvatarUploadReturn {
         if (!firebaseSaved) {
           throw new Error("Erro ao salvar avatar no Firebase");
         }
+
+        if (previousPhotoURL) await deletePreviousAvatar(previousPhotoURL);
 
         // Atualizar o usuário no contexto para refletir novo photoURL imediatamente
         try {
