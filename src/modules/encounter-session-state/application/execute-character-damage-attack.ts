@@ -5,11 +5,8 @@ import {
   isVulnerableToFeint,
 } from "@/modules/encounter-state/domain/feint-maneuver";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
-import {
-  listInterposeCandidates,
-  openInterposeWindow,
-} from "./interpose-damage";
-import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
+import { listInterposeCandidates, openInterposeWindow } from "./interpose-damage";
+import { isSessionDevicePowerAvailable, requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   listUsableSessionWeapons,
   SESSION_EQUIPMENT_PRESETS,
@@ -348,11 +345,7 @@ export function executeCharacterDamageAttack(
     throw new Error("Damage attack participants must belong to the session");
   }
 
-  if (!isSessionDevicePowerAvailable(session, actorId, powerId)) {
-    throw new Error(
-      "Este poder está indisponível porque seu Device foi perdido ou desabilitado.",
-    );
-  }
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
 
   const equipmentAttack = powerId.startsWith(EQUIPMENT_WEAPON_POWER_PREFIX);
   const availablePowers = equipmentAttack

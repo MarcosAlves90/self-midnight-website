@@ -1,6 +1,7 @@
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   createCharacterDefenseTarget,
@@ -369,6 +370,7 @@ export function executeCharacterTeamDamageAttack(
       throw new Error("Team Attack Damage member must belong to the session");
     }
     assertLinkedCharacter(encounter, participantId, member.character);
+    requireEncounterDevicePowerAvailable(encounter, session, participantId, member.powerId);
     return buildAttackMember(encounter, targetId, request.targetCharacter, session, {
       ...member,
       participantId,

@@ -2,6 +2,7 @@ import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import {
@@ -263,6 +264,7 @@ export function executeCharacterDamageMultiattack(
     request.powerId,
     "Multiattack Damage power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Multiattack Damage effect is required",
