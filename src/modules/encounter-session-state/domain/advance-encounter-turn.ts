@@ -1,3 +1,5 @@
+import { listElevatedCloudReviews, validateElevatedCloudReview, type ElevatedCloudReview } from "../application/elevated-cloud-review";
+import { isWithinElevatedArea } from "../application/elevated-nullify-cylinder";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { expireMissedAfflictionConcentration } from "../application/manage-affliction-concentration";
 import { finishProtectionTurn } from "@/modules/power-uses/domain/maintained-protection";
@@ -332,6 +334,7 @@ export interface AdvanceEncounterTurnOptions {
   progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
   progressiveSimultaneousWeakenSchedules?: readonly ProgressiveSimultaneousWeakenSchedule[];
   cloudAreaSchedule?: CloudAreaScheduleState;
+  cloudReview?: ElevatedCloudReview;
   cloudAreaSchedules?: readonly CloudAreaSchedule[];
   rollCloudArea?: (schedule: CloudAreaSchedule) => number;
   homingPowerAttacks?: Readonly<
@@ -1794,6 +1797,10 @@ export function advanceEncounterTurn(
     nextEncounter.round,
     availableCloudTargetIds,
   );
+  const elevatedCloudRows = validateElevatedCloudReview(
+    listElevatedCloudReviews(nextEncounter, cloudAreaConsumption.due),
+    options?.cloudReview,
+  );
   let cloudAreaSchedule = cloudAreaConsumption.state;
   if (cloudAreaConsumption.due.length > 0) {
     const cloudAreaDueTurnKeys = new Set(
@@ -1995,8 +2002,13 @@ export function advanceEncounterTurn(
       continue;
     }
 
-    const selected =
-      isWithinCloudArea(schedule.origin, targetPosition, schedule.radiusFeet) &&
+    const confirmation = elevatedCloudRows.get(schedule.id);
+    const selected = schedule.elevation
+      ? confirmation !== undefined && !confirmation.solidBarrier && isWithinElevatedArea(
+          "cloud", schedule.origin, schedule.elevation.originZ, targetPosition,
+          confirmation.targetZ, schedule.radiusFeet, schedule.elevation.groundSurface,
+        )
+      : isWithinCloudArea(schedule.origin, targetPosition, schedule.radiusFeet) &&
       !isLineOfEffectBlocked(
         schedule.origin,
         targetPosition,
@@ -2028,8 +2040,11 @@ export function advanceEncounterTurn(
     if (targetResult === undefined) {
       throw new Error("Cloud linger resolution must return its target result");
     }
+    const record = createCloudAreaResolutionRecord(schedule, cloudAreaTurnKey, targetResult);
     cloudAreaResolutions.push(
-      createCloudAreaResolutionRecord(schedule, cloudAreaTurnKey, targetResult),
+      schedule.elevation && confirmation
+        ? { ...record, elevation: { ...schedule.elevation, targetZ: confirmation.targetZ, solidBarrier: confirmation.solidBarrier } }
+        : record,
     );
   }
   if (cloudAreaResolutions.length > 0) {

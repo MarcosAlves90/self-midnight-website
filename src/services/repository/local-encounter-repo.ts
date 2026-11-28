@@ -2176,7 +2176,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const elevation =
-      input.geometry?.shape === "cylinder"
+      input.geometry && "elevation" in input.geometry
         ? input.geometry.elevation
         : undefined;
     if (elevation && (!this.isAdministrator || current.adminId !== this.userId))
@@ -3457,9 +3457,15 @@ export class LocalEncounterRepository implements EncounterRepository {
                   })()
                 : undefined;
 
+    if (event.type === "advance-turn" && event.cloudReview !== undefined) {
+      if (current.adminId !== this.userId)
+        throw new Error("Só o mestre pode confirmar a geometria da Nuvem.");
+      if (current.version !== event.cloudReview.expectedVersion || !current.session)
+        throw new Error("O encontro mudou; confirme as alturas atuais novamente.");
+    }
     const advanced =
       event.type === "advance-turn" && current.session !== undefined
-        ? advanceEncounterTurn(current.state, current.session)
+        ? advanceEncounterTurn(current.state, current.session, { cloudReview: event.cloudReview })
         : undefined;
     const started =
       event.type === "start-encounter"
