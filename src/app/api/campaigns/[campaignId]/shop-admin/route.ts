@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { isShopId, readShopInput, readShopListing } from "@/lib/campaign-shop/contract";
@@ -58,6 +59,7 @@ export async function POST(request: Request, { params }: Context) {
     const entries = campaign.collection("shopListings");
     const reference = id === undefined ? entries.doc() : entries.doc(id);
     const listing = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, actor.uid, transaction);
       checkAdmin(await transaction.get(campaign), actor.uid);
       if (id !== undefined) {
         const existing = await transaction.get(reference);

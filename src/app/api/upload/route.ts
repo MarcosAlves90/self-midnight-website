@@ -1,185 +1,106 @@
 import { NextResponse } from "next/server";
-import { uploadImage } from "@/lib/cloudinary.server";
-import type { CloudinaryUploadResult } from "@/lib/cloudinary";
+import { deleteImage, uploadImage } from "@/lib/cloudinary.server";
+import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import type { AccountMediaScope } from "@/lib/account-erasure-media";
+import {
+  AccountMediaLockedError,
+  claimMediaDeletion,
+  finalizeMediaUpload,
+  reserveMediaUpload,
+  quarantineMediaUploadIdentity,
+} from "@/lib/account-erasure-media-store";
 
 export const runtime = "nodejs";
 
-type UploadRequest = {
-  image: string;
-  folder?: string;
-  public_id?: string;
+const imageSize = 5 * 1024 * 1024;
+const encodedSize = Math.ceil(imageSize / 3) * 4;
+const dataImage = /^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const folders: Readonly<Record<string, AccountMediaScope>> = {
+  "midnight-blue/avatars": "avatar",
+  "midnight-blue/characters": "character",
+  "midnight-blue/powers": "shared-power",
 };
 
-type DeleteRequest = {
-  public_id: string;
-};
-
-type UploadValidationResult =
-  | { ok: true; data: UploadRequest }
-  | { ok: false; error: string; status: number };
-
-type DeleteValidationResult =
-  | { ok: true; data: DeleteRequest }
-  | { ok: false; error: string; status: number };
-
-const buildErrorResponse = (message: string, status: number) =>
-  NextResponse.json({ error: message }, { status });
-
-const validateUploadRequest = (
-  body: UploadRequest | null,
-): UploadValidationResult => {
-  const { image, folder, public_id } = body ?? {};
-
-  if (!image || typeof image !== "string") {
-    return {
-      ok: false,
-      error:
-        'Missing or invalid "image" in request body. Provide a data URL (data:...;base64,...) or a remote HTTPS URL.',
-      status: 400,
-    };
-  }
-
-  const isDataUrl = /^data:.*;base64,/.test(image);
-  const isRemote = /^https?:\/\//.test(image);
-  if (!isDataUrl && !isRemote) {
-    return {
-      ok: false,
-      error:
-        "Invalid image format. Only data URLs or remote HTTP/HTTPS URLs are supported.",
-      status: 400,
-    };
-  }
-
-  if (public_id && !/^[\w\-\/]+$/.test(public_id)) {
-    return {
-      ok: false,
-      error:
-        "Invalid public_id. Use only letters, numbers, dashes, underscores and slashes.",
-      status: 400,
-    };
-  }
-
-  return { ok: true, data: { image, folder, public_id } };
-};
-
-const validateDeleteRequest = (
-  body: DeleteRequest | null,
-): DeleteValidationResult => {
-  const { public_id } = body ?? {};
-
-  if (!public_id || typeof public_id !== "string") {
-    return {
-      ok: false,
-      error: 'Missing or invalid "public_id" in request body',
-      status: 400,
-    };
-  }
-
-  return { ok: true, data: { public_id } };
-};
-
-async function deleteImageFromCloudinary(publicId: string): Promise<void> {
-  if (!publicId) {
-    throw new Error("public_id é obrigatório para deletar");
-  }
-
-  if (!/^[\w\-\/v.]+$/.test(publicId)) {
-    throw new Error(`public_id inválido: ${publicId}`);
-  }
-
-  const cleanedPublicId = publicId.replace(/^v\d+\//, "");
-
-  const mod = await import("cloudinary");
-  const cloudinary = mod.v2;
-
-  const { cloudName } = await import("@/lib/cloudinary");
-  const isConfigured =
-    cloudName &&
-    process.env.CLOUDINARY_API_KEY &&
-    process.env.CLOUDINARY_API_SECRET;
-
-  if (!isConfigured) {
-    throw new Error("Cloudinary não está configurado");
-  }
-
-  cloudinary.config({
-    cloud_name: cloudName,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-    secure: true,
-  });
-
-  console.log(`[Cloudinary Delete] Deletando public_id original: ${publicId}`);
-  console.log(
-    `[Cloudinary Delete] Deletando public_id limpo: ${cleanedPublicId}`,
-  );
-
-  const result = await cloudinary.uploader.destroy(cleanedPublicId);
-
-  console.log(`[Cloudinary Delete] Resultado:`, result);
+function fail(error: string, status: number) {
+  return NextResponse.json({ error }, { status });
 }
 
-export async function POST(req: Request) {
+async function identity(request: Request) {
+  const proof = request.headers.get("Authorization");
+  if (!proof || !/^Bearer [^\s]+$/.test(proof)) return undefined;
   try {
-    const body = (await req.json()) as UploadRequest;
-    const validation = validateUploadRequest(body);
-    if (!validation.ok) {
-      return buildErrorResponse(validation.error, validation.status);
+    const decoded = await getAdminAuth().verifyIdToken(proof.slice(7), true);
+    return decoded.uid;
+  } catch {
+    return undefined;
+  }
+}
+
+async function objectBody(request: Request) {
+  const value: unknown = await request.json().catch(() => null);
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+export async function POST(request: Request) {
+  const uid = await identity(request);
+  if (!uid) return fail("Sessão inválida ou expirada.", 401);
+  const body = await objectBody(request);
+  const image = body?.image;
+  const folder = body?.folder;
+  const scope = typeof folder === "string" && Object.prototype.hasOwnProperty.call(folders, folder)
+    ? folders[folder]
+    : undefined;
+  if (typeof image !== "string" || !scope || image.length > encodedSize + 32 || !dataImage.test(image)) {
+    return fail("Envie uma imagem JPEG, PNG, GIF ou WebP de até 5 MB.", 400);
+  }
+  const encoded = image.slice(image.indexOf(",") + 1);
+  if (encoded.length % 4 !== 0 || Buffer.from(encoded, "base64").byteLength > imageSize) {
+    return fail("Imagem inválida ou maior que 5 MB.", 400);
+  }
+
+  try {
+    const db = getAdminDb();
+    const reservation = await reserveMediaUpload(db, uid, scope);
+    // Compatibility: legacy callers may send public_id, but it never selects an asset.
+    const result = await uploadImage(image, { public_id: reservation.publicId, overwrite: false, async: false, timeout: 20000 });
+    if (result.public_id !== reservation.publicId) {
+      await quarantineMediaUploadIdentity(db, uid, reservation);
+      return fail("Não foi possível registrar o arquivo com segurança.", 503);
     }
-
-    const { image, folder, public_id } = validation.data;
-
-    const result: CloudinaryUploadResult = await uploadImage(image, {
-      folder,
-      public_id,
+    await finalizeMediaUpload(db, uid, reservation);
+    return NextResponse.json({
+      ok: true,
+      result: {
+        public_id: result.public_id,
+        secure_url: result.secure_url || result.url,
+        width: result.width,
+        height: result.height,
+        format: result.format,
+        resource_type: result.resource_type,
+      },
     });
-
-    // Return only safe fields to avoid exposing internal data
-    const safe = {
-      public_id: result.public_id,
-      secure_url: result.secure_url || result.url,
-      width: result.width,
-      height: result.height,
-      format: result.format,
-      resource_type: result.resource_type,
-    };
-
-    return NextResponse.json({ ok: true, result: safe }, { status: 200 });
-  } catch (err: unknown) {
-    let message = "Unknown error";
-    if (err instanceof Error) message = err.message;
-    else if (typeof err === "string") message = err;
-    else message = String(err);
-
-    return buildErrorResponse(message, 500);
+  } catch (reason) {
+    if (reason instanceof AccountMediaLockedError) return fail("Alterações na conta estão bloqueadas.", 409);
+    return fail("O envio da imagem está indisponível.", 503);
   }
 }
 
-export async function DELETE(req: Request) {
+export async function DELETE(request: Request) {
+  const uid = await identity(request);
+  if (!uid) return fail("Sessão inválida ou expirada.", 401);
+  const body = await objectBody(request);
+  const publicId = body?.public_id;
+  if (typeof publicId !== "string") return fail("Identificador de imagem inválido.", 400);
   try {
-    const body = (await req.json()) as DeleteRequest;
-    const validation = validateDeleteRequest(body);
-    if (!validation.ok) {
-      return buildErrorResponse(validation.error, validation.status);
-    }
-
-    const { public_id } = validation.data;
-
-    console.log(`[API Upload DELETE] Recebido public_id: ${public_id}`);
-
-    await deleteImageFromCloudinary(public_id);
-
-    return NextResponse.json(
-      { ok: true, message: "Imagem deletada com sucesso" },
-      { status: 200 },
-    );
-  } catch (err: unknown) {
-    let message = "Erro ao deletar imagem";
-    if (err instanceof Error) message = err.message;
-    else if (typeof err === "string") message = err;
-
-    console.error(`[API Upload DELETE] Erro: ${message}`, err);
-
-    return buildErrorResponse(message, 500);
+    const owned = await claimMediaDeletion(getAdminDb(), uid, publicId);
+    if (!owned) return fail("Imagem não encontrada nesta conta.", 404);
+    await deleteImage(publicId);
+    await owned.ref.delete();
+    return NextResponse.json({ ok: true });
+  } catch (reason) {
+    if (reason instanceof AccountMediaLockedError) return fail("Alterações na conta estão bloqueadas.", 409);
+    return fail("A remoção da imagem está indisponível.", 503);
   }
 }

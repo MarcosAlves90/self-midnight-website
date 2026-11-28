@@ -48,7 +48,9 @@ vi.mock("@/lib/firebaseAdmin", () => ({
         get: async (ref: { path: string }) =>
           ref.path === "encounters/encounter"
             ? { id: "encounter", exists: true, data: () => mock.doc }
-            : mock.readSheet(ref.path),
+            : ref.path.startsWith("privateAccountErasureLocks/")
+              ? { exists: false, data: () => undefined }
+              : mock.readSheet(ref.path),
         update: mock.write,
       }),
   }),

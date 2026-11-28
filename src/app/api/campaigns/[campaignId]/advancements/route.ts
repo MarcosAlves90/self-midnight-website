@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -82,6 +83,7 @@ export async function POST(request: Request, { params }: Context) {
     const refs = references(campaignId, actor.uid, characterId);
     const historyRef = refs.history.doc(identity(campaignId, key));
     const receipt = await refs.db.runTransaction(async (tx) => {
+      await assertAccountNotUnderErasure(refs.db, actor.uid, tx);
       const [campaign, sheet, prior, spending, approval] = await Promise.all([
         tx.get(refs.campaign), tx.get(refs.sheet), tx.get(historyRef), tx.get(refs.spending), tx.get(refs.review),
       ]);

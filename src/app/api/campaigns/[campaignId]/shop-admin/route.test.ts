@@ -86,6 +86,15 @@ function fakeDb() {
     get,
     set,
     collection: vi.fn((name: string) => {
+      if (name === "privateAccountErasureLocks") {
+        return {
+          doc: (id: string) => ({
+            id,
+            path: name + "/" + id,
+            get: async () => snapshot(name + "/" + id),
+          }),
+        };
+      }
       if (name !== "campaigns")
         throw new Error(`Unexpected collection: ${name}`);
       return campaigns;
@@ -181,6 +190,7 @@ describe("campaign GM shop catalog API", () => {
     ]);
     expect(db.collection.mock.calls.map(([path]) => path)).toEqual([
       "campaigns",
+      "privateAccountErasureLocks",
       "campaigns",
     ]);
   });

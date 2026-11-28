@@ -1,3 +1,4 @@
+import { requestAccountMedia } from "@/lib/account-media-client";
 import { isLocalMode } from "@/lib/runtime-mode";
 import type { Power } from "@/modules/powers/domain/types";
 import { getPowerReactionActionViolations } from "@/modules/powers/domain/power-validation";
@@ -106,11 +107,7 @@ export class PowerService {
    */
   static async rollbackImage(publicId: string): Promise<void> {
     try {
-      await fetch("/api/upload", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ public_id: publicId }),
-      });
+      await requestAccountMedia("DELETE", { public_id: publicId });
     } catch (error) {
       console.error("Erro ao realizar rollback de imagem:", error);
     }
@@ -134,21 +131,13 @@ export class PowerService {
 
       // 2. Deletar imagem anterior se existir
       if (previousPublicId) {
-        await fetch("/api/upload", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ public_id: previousPublicId }),
-        });
+        await requestAccountMedia("DELETE", { public_id: previousPublicId });
       }
 
       // 3. Upload novo
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          image: base64, // Corrigido: 'image' ao invés de 'file'
-          folder: "midnight-blue/powers",
-        }),
+      const response = await requestAccountMedia("POST", {
+        image: base64,
+        folder: "midnight-blue/powers",
       });
 
       if (!response.ok) {

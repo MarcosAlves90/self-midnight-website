@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash, randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -248,6 +249,7 @@ export async function POST(request: Request, { params }: Context) {
     let die: number | undefined;
     const rollD20 = () => (die ??= randomInt(1, 21));
     const response = await db.runTransaction(async (tx) => {
+      await assertAccountNotUnderErasure(db, uid, tx);
       const read: Reader = (ref) => tx.get(ref);
       const encounter = await readEncounter(db, read, encounterId, uid);
       const bindingRef = db.collection("encounterLuck").doc(encounterId);

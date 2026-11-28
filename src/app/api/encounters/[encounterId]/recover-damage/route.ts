@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -283,6 +284,7 @@ export async function POST(
     const db = getAdminDb();
     const reference = db.collection("encounters").doc(encounterId);
     const execution = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, user.uid, transaction);
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists) {
         throw new NaturalDamageRecoveryHttpError(
@@ -294,6 +296,7 @@ export async function POST(
         snapshot.id,
         snapshot.data() as Record<string, unknown>,
       );
+      await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
         transaction,
