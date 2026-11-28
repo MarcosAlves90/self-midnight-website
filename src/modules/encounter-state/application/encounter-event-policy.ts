@@ -1,5 +1,6 @@
 import type { ConcentrationNullifyCommand } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
 import type { ConcentrationWeakenCommand } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
+import type { TreatmentReviveCommand } from "@/modules/encounter-session-state/application/execute-treatment-revive";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { ConcentrationAfflictionCommand } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
@@ -66,6 +67,7 @@ export function isEncounterConstructCommand(
 export type EncounterEventCommand =
   | EncounterVehicleCollisionCommand
   | ExtraEffortActionCommand
+  | TreatmentReviveCommand
   | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
@@ -204,6 +206,12 @@ export function assertEncounterEventAuthorized({
   }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "treatment-revive") {
+    if (actorId !== adminId)
+      throw new Error("Somente o mestre do encontro pode adjudicar Reviver.");
+    return;
   }
 
   if (event.type === "disarm-unarmed") {

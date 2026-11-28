@@ -1,5 +1,6 @@
 import { manageNullifyConcentration, pruneNullifySuppression } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
 import { manageWeakenConcentration, pruneConcentrationWeaken } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
+import { executeTreatmentRevive } from "@/modules/encounter-session-state/application/execute-treatment-revive";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import {
@@ -3097,6 +3098,24 @@ export class LocalEncounterRepository implements EncounterRepository {
       persist();
       emit();
       return { encounter: clone(updated) };
+    }
+
+    if (event.type === "treatment-revive") {
+      if (current.adminId !== this.userId)
+        throw new Error("Somente o mestre pode adjudicar Reviver.");
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("A versão ou sessão do encontro mudou.");
+      const sheet = await this.loadEncounterCharacter(current, event.participantId);
+      if (encountersById.get(encounterId)?.version !== current.version)
+        throw new Error("A versão do encontro mudou.");
+      const resolved = executeTreatmentRevive(current.state, current.session, event, sheet,
+        () => Math.floor(Math.random() * 20) + 1);
+      const updated = {...current, state: resolved.encounter, session: resolved.session,
+        version: current.version + 1, updatedAt: new Date()};
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return {encounter: clone(updated)};
     }
 
     if (event.type === "disarm-unarmed") {
