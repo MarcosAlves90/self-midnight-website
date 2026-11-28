@@ -1,3 +1,5 @@
+import { interruptUnavailableProtection } from "@/modules/power-uses/domain/maintained-protection";
+import { pruneDeviceAfflictionConcentration } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -241,8 +243,11 @@ export async function POST(
         );
       }
       if (session === current.session) return current;
+      session = interruptUnavailableProtection(session);
+      const state = pruneDeviceAfflictionConcentration(current.state, session);
       const next = {
         ...current,
+        state,
         session,
         version: current.version + 1,
         updatedAt: new Date(),
@@ -257,6 +262,7 @@ export async function POST(
         )
       )(next);
       transaction.update(reference, {
+        ...(state === current.state ? {} : { state }),
         session,
         version: next.version,
         updatedAt: next.updatedAt,

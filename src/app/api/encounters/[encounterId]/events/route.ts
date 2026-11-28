@@ -966,12 +966,19 @@ export async function POST(
                       .state
                   : undefined;
 
+      if (event.type === "advance-turn" && event.cloudReview !== undefined) {
+        if (current.adminId !== user.uid)
+          throw new EncounterHttpError(403, "Só o mestre pode confirmar a geometria da Nuvem.");
+        if (current.version !== event.cloudReview.expectedVersion || !current.session)
+          throw new EncounterHttpError(409, "O encontro mudou; confirme as alturas atuais novamente.");
+      }
       const advanced =
         event.type === "advance-turn" && current.session !== undefined
           ? advanceEncounterTurn(current.state, current.session, {
               rollAfflictionRecovery:
                 createEncounterRecoveryRoller(recoveryRollSeed),
               cloudAreaSchedule: current.state.cloudAreaSchedule,
+              cloudReview: event.cloudReview,
               rollCloudArea: createEncounterCloudRoller(recoveryRollSeed),
             })
           : undefined;

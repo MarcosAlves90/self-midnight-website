@@ -1,3 +1,4 @@
+import { adjudicateDeviceLifecycle } from "@/modules/asset-uses/domain/device-lifecycle";
 import { describe, expect, it } from "vitest";
 import { parseEncounterEvent } from "@/app/api/encounters/encounter-api";
 import { projectCharacterToughness } from "@/modules/character-defense";
@@ -16,6 +17,7 @@ import { applySessionEvent, type SessionState } from "@/modules/session-state";
 import {
   executeProtectionCommand,
   getActiveMaintainedProtectionRanks,
+  interruptUnavailableProtection,
   type ManageProtectionCommand,
 } from "./maintained-protection";
 
@@ -95,6 +97,28 @@ function fixture() {
   ]);
   return { state, session };
 }
+it("interrupts a lost Device's active Protection; recovery does not automatically reactivate it", () => {
+  const { session, state } = fixture();
+  const command = {
+    type: "manage-protection" as const, participantId: "hero", powerId: continuous.id,
+    operation: "activate" as const, round: state.round, requestId: "activate-device",
+  };
+  const started = executeProtectionCommand(session, state, command);
+  const asset = {
+    kind: "device" as const, id: "shield-device", name: "Escudo", pointCost: 5, linkedPowerIds: [continuous.id, permanent.id],
+  };
+  const commandIds = { participantId: "hero", assetId: asset.id };
+  const powerIds = new Set([continuous.id, permanent.id]);
+  const lost = adjudicateDeviceLifecycle(started, [asset], powerIds, { ...commandIds, operation: "off-action-loss" });
+  expect(getActiveMaintainedProtectionRanks(lost, "hero")).toEqual({ rank: 0, impervious: 0 });
+  const stopped = interruptUnavailableProtection(lost);
+  expect(stopped.participants.hero.protectionEffects?.find((effect) => effect.powerId === continuous.id)?.status).toBe("interrupted");
+  expect(() => executeProtectionCommand(stopped, state, { ...command, requestId: "still-lost" })).toThrow(/Device indisponível/);
+  const recovered = adjudicateDeviceLifecycle(stopped, [asset], powerIds, { ...commandIds, operation: "recover" });
+  expect(getActiveMaintainedProtectionRanks(recovered, "hero").rank).toBe(0);
+  expect(getActiveMaintainedProtectionRanks(executeProtectionCommand(recovered, state, { ...command, requestId: "reactivate-device" }), "hero").rank).toBe(4);
+});
+
 function command(
   operation: ManageProtectionCommand["operation"],
   powerId: string,

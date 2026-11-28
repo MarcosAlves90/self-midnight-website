@@ -1,3 +1,4 @@
+import { parseElevatedCloudReview } from "@/modules/encounter-session-state/application/elevated-cloud-review";
 import { findContextualSkillUse } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import {
   PROTECTION_COMMANDS,
@@ -1432,6 +1433,16 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       ...(event.gmApproved !== undefined
         ? { gmApproved: event.gmApproved }
         : {}),
+    };
+  }
+
+  if (eventType === "advance-turn") {
+    const input = body.event;
+    if (Object.keys(input).some((key) => key !== "type" && key !== "cloudReview"))
+      throw new Error("O avanço do turno contém campos inválidos.");
+    return {
+      type: "advance-turn",
+      ...(input.cloudReview === undefined ? {} : { cloudReview: parseElevatedCloudReview(input.cloudReview) }),
     };
   }
 

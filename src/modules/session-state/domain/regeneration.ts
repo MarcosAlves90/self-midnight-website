@@ -1,3 +1,4 @@
+import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { appendConstructDamageMilestone } from "./construct-damage-history";
 import type {
   ConditionInstance,
@@ -165,8 +166,8 @@ export function advanceRegeneration(
 
   const regeneration = participant.regeneration;
   if (
-    regeneration.source !== undefined &&
-    regeneration.sourceAvailable !== true
+    !isSessionDevicePowerAvailable(state, participantId, regeneration.powerId) ||
+    (regeneration.source !== undefined && regeneration.sourceAvailable !== true)
   ) {
     return createNoopResult(state, participantId, "source-unavailable");
   }

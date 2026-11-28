@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EquipmentVehicleProfile } from "@/modules/character-assets";
 import {
@@ -303,6 +304,7 @@ export function executeVehicleDamageAttack(
     request.powerId,
     "Vehicle Damage attack power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Vehicle Damage attack effect is required",

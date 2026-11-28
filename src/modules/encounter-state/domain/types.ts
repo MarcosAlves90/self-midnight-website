@@ -1,5 +1,7 @@
 import type { NullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
 import type { ConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
+import type { ElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
+import type { ElevatedCloudReview } from "../../encounter-session-state/application/elevated-cloud-review";
 import type {
   InterposeAlly,
   InterposeWindow,
@@ -443,6 +445,7 @@ export interface EncounterState {
   progressiveWeakenSchedule?: ProgressivePowerWeakenScheduleState;
   progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
   /** Optional for legacy encounters; stores the server-owned one-round Cloud linger. */
+  lastElevatedArea?: ElevatedAreaReceipt;
   cloudAreaSchedule?: CloudAreaScheduleState;
   /** Optional append-only audit of Cloud re-evaluations. */
   cloudAreaResolutions?: readonly CloudAreaResolutionRecord[];
@@ -739,4 +742,5 @@ export type EncounterEvent =
       actionType: EncounterGrantableActionType;
       source: "extra-effort";
     }
-  | { type: "advance-turn" };
+  | { type: "record-elevated-area"; receipt: ElevatedAreaReceipt }
+  | { type: "advance-turn"; cloudReview?: ElevatedCloudReview };

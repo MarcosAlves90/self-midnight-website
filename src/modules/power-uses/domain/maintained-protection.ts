@@ -1,4 +1,5 @@
 import { hasSuppressedProtection, type NullifySuppression } from "./nullify-suppression-ledger";
+import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { isParalyzedCondition } from "@/modules/session-state/domain/condition-implications";
 import { getSessionActionRestriction } from "@/modules/session-state/domain/session-action-restriction";
 import type { Power } from "@/modules/powers/domain/types";
@@ -159,20 +160,16 @@ export function interruptUnavailableProtection(
   for (const [participantId, participant] of Object.entries(
     session.participants,
   )) {
-    if (
-      !participant.protectionEffects?.some(
-        (effect) =>
-          effect.duration === "sustentado" && effect.status === "active",
-      ) ||
-      protectionCanTakeFreeAction(session, participantId)
-    )
-      continue;
+    const canSustain = protectionCanTakeFreeAction(session, participantId);
+    const interrupted = (effect: MaintainedProtection) =>
+      effect.status === "active" &&
+      (!isSessionDevicePowerAvailable(session, participantId, effect.powerId) ||
+        (effect.duration === "sustentado" && !canSustain));
+    if (!participant.protectionEffects?.some(interrupted)) continue;
     state = updateParticipant(state, participantId, {
       ...participant,
       protectionEffects: participant.protectionEffects.map((effect) =>
-        effect.duration === "sustentado" && effect.status === "active"
-          ? endEffect(effect, "interrupted")
-          : effect,
+        interrupted(effect) ? endEffect(effect, "interrupted") : effect,
       ),
     });
   }
@@ -243,6 +240,9 @@ export function executeProtectionCommand(
   }
   if (command.operation !== "end" && hasSuppressedProtection(turn.nullifySuppressions, command.participantId, command.powerId))
     throw new Error("A Proteção está suprimida por Nulificar.");
+  if (command.operation !== "end" &&
+      !isSessionDevicePowerAvailable(session, command.participantId, command.powerId))
+    throw new Error("Esta Proteção está ligada a um Device indisponível.");
   if (receipts.length >= 48)
     throw new Error("Limite de ações de Proteção atingido neste turno.");
   if (!protectionCanTakeFreeAction(session, command.participantId))
@@ -306,6 +306,7 @@ export function getActiveMaintainedProtectionRanks(
     (total, effect) => {
       if (
         effect.status !== "active" ||
+        (session && participantId !== undefined && !isSessionDevicePowerAvailable(session, participantId, effect.powerId)) ||
         (effect.duration === "sustentado" && !canSustain)
       )
         return total;

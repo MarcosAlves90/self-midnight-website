@@ -1,6 +1,7 @@
 import { createNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { interruptProtectionPower } from "@/modules/power-uses/domain/maintained-protection";
 import { applyEncounterEvent } from "@/modules/encounter-state";
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import type { EncounterState } from "@/modules/encounter-state";
@@ -461,6 +462,7 @@ export function executeCharacterNullify(
     request.powerId,
     "Nullify attack power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Nullify attack effect is required",
