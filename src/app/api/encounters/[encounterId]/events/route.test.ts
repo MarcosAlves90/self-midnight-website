@@ -1,3 +1,5 @@
+import { INITIAL_SKILLS } from "@/lib/character/skills";
+import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import {
   resistanceCommand,
   resistanceFixture,
@@ -1809,5 +1811,44 @@ describe("Cloud review authority at the turn boundary", () => {
     expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
     expect((await send(4)).status).toBe(200);
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Revive treatment event", () => {
+  it("requires the encounter GM and current version; writes state and conditions together", async () => {
+    adminFirestore.reset();
+    const f = disarmFixture();
+    const session = applySessionEvent(f.session, { type: "apply-condition", condition: {
+      id:"stun-1", conditionId:"atordoado", label:"Atordoado", participantId:"holder", components:["stunned"],
+    }}).state;
+    const document = {
+      state:f.encounter, adminId:"gm", version:3, session, status:"active",
+      participantUserIds:["actor","holder"], title:"Test Map", createdAt:new Date(0), updatedAt:new Date(0),
+    };
+    adminFirestore.setStoredDocument(document);
+    adminFirestore.setCharacterDocument("actor","char-actor", {
+      ...f.actor,
+      skills:[{...INITIAL_SKILLS.find(({id})=>id==="TRATAMENTO"),value:3}],
+    });
+    const event={type:"treatment-revive",participantId:"actor",targetId:"holder",conditionInstanceId:"stun-1",withoutSupplies:false,expectedVersion:3};
+    const send=(body: unknown) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method:"POST",headers:{Authorization:"Bearer test"},body:JSON.stringify({event:body}),
+    }), {params:Promise.resolve({encounterId:"encounter-1"})});
+    const random=vi.spyOn(Math,"random").mockReturnValue(0.9);
+    try {
+      adminFirestore.setIdentity({uid:"actor",admin:false});
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({uid:"gm",admin:true});
+      expect((await send({...event,total:50})).status).toBe(400);
+      expect((await send({...event,expectedVersion:2})).status).toBe(409);
+      expect(random).not.toHaveBeenCalled();
+      const response=await send(event);
+      expect(response.status).toBe(200);
+      expect(adminFirestore.transactionUpdate).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({
+        version:4, state:expect.objectContaining({lastTreatmentRevive:expect.objectContaining({outcome:"revived",total:22})}),
+        session:expect.objectContaining({participants:expect.objectContaining({holder:expect.objectContaining({conditions:[]})})}),
+      }));
+      expect(random).toHaveBeenCalledTimes(1);
+    } finally { random.mockRestore(); }
   });
 });
