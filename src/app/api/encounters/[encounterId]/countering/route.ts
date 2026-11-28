@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   isEncounterDevicePowerAvailable,
   requireEncounterDevicePowerAvailable,
@@ -285,6 +286,7 @@ export async function POST(request: Request, { params }: Context) {
     // Draw only for a new decision; reuse those draws if Firestore retries.
     const rolls: number[] = [];
     const result = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, uid, transaction);
       const encounter = requireEncounter(
         encounterId,
         await transaction.get(ref),

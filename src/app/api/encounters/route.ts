@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { NextResponse } from "next/server";
 import type { DocumentData, Firestore } from "firebase-admin/firestore";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -618,8 +619,10 @@ export async function POST(request: Request) {
       user.uid,
     );
     await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, user.uid, transaction);
       for (const [key, expectedVersion] of observedCharacterVersions) {
         const separator = key.indexOf("/");
+        await assertAccountNotUnderErasure(db, key.slice(0, separator), transaction);
         const snapshot = await transaction.get(
           db
             .collection("users")

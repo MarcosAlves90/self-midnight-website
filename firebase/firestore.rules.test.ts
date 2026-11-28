@@ -81,6 +81,36 @@ firestoreRulesDescribe("Firestore security rules", () => {
     return serverDb;
   }
 
+  it("locks user writes during erasure without allowing an admin fallback to bypass it", async () => {
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    const other = testEnvironment!.authenticatedContext("other").firestore();
+    const rulesAdmin = adminClient();
+    await assertSucceeds(setDoc(doc(player, "users/player/notes/before"), { text: "fixture" }));
+    await adminServer().doc("privateAccountErasureLocks/player").set({ jobId: "synthetic-job" });
+    await adminServer().doc("privateAccountErasureJobs/synthetic-job").set({ phase: "locked" });
+    await adminServer().doc("privateAccountMedia/fake-media").set({ uid: "player" });
+    await adminServer().doc("privateAccountPrivilegeMutations/player").set({ token: "synthetic" });
+
+    for (const client of [player, rulesAdmin]) {
+      await assertFails(setDoc(doc(client, "users/player"), { displayName: "no write" }));
+      await assertFails(updateDoc(doc(client, "users/player/characters/hero"), { name: "no write" }));
+      await assertFails(deleteDoc(doc(client, "users/player/notes/before")));
+      await assertFails(setDoc(doc(client, "users/player/folders/late"), { title: "no write" }));
+      for (const serverOnly of [
+        "privateAccountErasureLocks/player",
+        "privateAccountErasureJobs/synthetic-job",
+        "privateAccountMedia/fake-media",
+        "privateAccountPrivilegeMutations/player",
+      ]) {
+        await assertFails(getDoc(doc(client, serverOnly)));
+        await assertFails(updateDoc(doc(client, serverOnly), { state: "no write" }));
+        await assertFails(deleteDoc(doc(client, serverOnly)));
+      }
+    }
+    await assertSucceeds(setDoc(doc(other, "users/other/notes/new"), { text: "available" }));
+    expect((await adminServer().doc("users/player/notes/before").get()).exists).toBe(true);
+  });
+
   it("keeps Luck pools and encounter roll links private even to site-admin clients", async () => {
     const player = testEnvironment!.authenticatedContext("player").firestore();
     for (const path of [

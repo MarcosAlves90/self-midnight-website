@@ -1,3 +1,4 @@
+import { withAccountAdministrativeFence } from "@/lib/account-erasure-write-guard";
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 
@@ -36,29 +37,31 @@ export async function PATCH(
     const { isAdmin, disabled } = await req.json();
     const updates: Record<string, boolean> = {};
 
-    // 1. Atualizar Custom Claims e Firestore para Admin
-    if (typeof isAdmin === "boolean") {
-      const userRecord = await adminAuth.getUser(userId);
-      const existingClaims = userRecord.customClaims || {};
-      await adminAuth.setCustomUserClaims(userId, {
-        ...existingClaims,
-        admin: isAdmin,
-      });
-      updates.isAdmin = isAdmin;
-    }
+    await withAccountAdministrativeFence(adminDb, userId, async () => {
+      // 1. Atualizar Custom Claims e Firestore para Admin
+      if (typeof isAdmin === "boolean") {
+        const userRecord = await adminAuth.getUser(userId);
+        const existingClaims = userRecord.customClaims || {};
+        await adminAuth.setCustomUserClaims(userId, {
+          ...existingClaims,
+          admin: isAdmin,
+        });
+        updates.isAdmin = isAdmin;
+      }
 
-    // 2. Atualizar Status de Desabilitado (Congelar)
-    if (typeof disabled === "boolean") {
-      await adminAuth.updateUser(userId, { disabled });
-      updates.disabled = disabled;
-    }
+      // 2. Atualizar Status de Desabilitado (Congelar)
+      if (typeof disabled === "boolean") {
+        await adminAuth.updateUser(userId, { disabled });
+        updates.disabled = disabled;
+      }
 
-    if (Object.keys(updates).length > 0) {
-      await adminDb
-        .collection("users")
-        .doc(userId)
-        .set(updates, { merge: true });
-    }
+      if (Object.keys(updates).length > 0) {
+        await adminDb
+          .collection("users")
+          .doc(userId)
+          .set(updates, { merge: true });
+      }
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -86,16 +89,18 @@ export async function DELETE(
   try {
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
-    // 1. Excluir do Firebase Auth
-    await adminAuth.deleteUser(userId);
+    await withAccountAdministrativeFence(adminDb, userId, async () => {
+      // 1. Excluir do Firebase Auth
+      await adminAuth.deleteUser(userId);
 
-    // 2. Excluir dados do Firestore (recursivo)
-    const userRef = adminDb.collection("users").doc(userId);
-    if (typeof adminDb.recursiveDelete === "function") {
-      await adminDb.recursiveDelete(userRef);
-    } else {
-      await userRef.delete();
-    }
+      // 2. Excluir dados do Firestore (recursivo)
+      const userRef = adminDb.collection("users").doc(userId);
+      if (typeof adminDb.recursiveDelete === "function") {
+        await adminDb.recursiveDelete(userRef);
+      } else {
+        await userRef.delete();
+      }
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {

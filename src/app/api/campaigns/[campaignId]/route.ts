@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -137,9 +138,11 @@ export async function PATCH(request: Request, context: RouteContext) {
     const now = new Date();
 
     const updated = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, actor.uid, transaction);
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists) throw new Error("Campanha não encontrada.");
       const current = campaignFromDocument(snapshot.id, snapshot.data()!);
+      await assertAccountsNotUnderErasure(db, current.members.map(({ userId }) => userId), transaction);
       if (type !== "accept-invitation" && type !== "decline-invitation") {
         requireCampaignMember(current, actor.uid);
         if (requiredVersion(body.expectedVersion) !== current.version) {
