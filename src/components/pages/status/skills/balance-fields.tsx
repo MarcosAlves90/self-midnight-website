@@ -1,0 +1,105 @@
+"use client";
+
+import { useId } from "react";
+import { Label } from "@/components/ui/label";
+import {
+  balanceSurfaces,
+  buildBalanceDifficulty,
+  type BalanceDifficultyModifier,
+  type BalanceOptions,
+  type BalanceSurface,
+} from "@/modules/skill-resolution/domain/balance-context";
+
+export function BalanceFields({
+  value,
+  onChange,
+}: {
+  value: BalanceOptions;
+  onChange: (value: BalanceOptions) => void;
+}) {
+  const surfaceId = useId();
+  const slipperyId = useId();
+  const unevenId = useId();
+  const classes =
+    "border-input bg-transparent min-h-11 w-full min-w-0 rounded-md border px-2 text-sm";
+  const result = buildBalanceDifficulty(value);
+  const simpleOptions = (
+    <>
+      <option value="none">Não</option>
+      <option value="slight">Leve (+2)</option>
+      <option value="severe">Forte (+5)</option>
+    </>
+  );
+  return (
+    <div className="grid min-w-0 gap-2">
+      <div className="grid min-w-0 gap-1">
+        <Label htmlFor={surfaceId}>Superfície</Label>
+        <select
+          id={surfaceId}
+          value={value.surface}
+          className={classes}
+          onChange={(event) =>
+            onChange({
+              ...value,
+              surface: event.target.value as BalanceSurface,
+            })
+          }
+        >
+          {balanceSurfaces.map(({ id, label, dc }) => (
+            <option key={id} value={id}>
+              {label} · CD {dc}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-1">
+          <Label htmlFor={slipperyId}>Escorregadia</Label>
+          <select
+            id={slipperyId}
+            value={value.slippery}
+            className={classes}
+            onChange={(event) =>
+              onChange({
+                ...value,
+                slippery: event.target.value as BalanceDifficultyModifier,
+              })
+            }
+          >
+            {simpleOptions}
+          </select>
+        </div>
+        <div className="grid min-w-0 gap-1">
+          <Label htmlFor={unevenId}>Irregular</Label>
+          <select
+            id={unevenId}
+            value={value.uneven}
+            className={classes}
+            onChange={(event) =>
+              onChange({
+                ...value,
+                uneven: event.target.value as BalanceDifficultyModifier,
+              })
+            }
+          >
+            {simpleOptions}
+          </select>
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-xs">
+        <input
+          type="checkbox"
+          checked={value.avoidVulnerability}
+          onChange={(event) =>
+            onChange({ ...value, avoidVulnerability: event.target.checked })
+          }
+        />
+        Evitar ficar Vulnerável (+5 na CD)
+      </label>
+      <p className="text-xs text-muted-foreground">
+        CD {result.originalDc} se precisar testar de novo após falhar em uma
+        resistência enquanto se equilibra.
+      </p>
+    </div>
+  );
+}
