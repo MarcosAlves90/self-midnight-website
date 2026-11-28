@@ -29,7 +29,9 @@ característica já aprovada na ficha.
   restritos a Equipment.
 - O Encontro não oferece nem executa um poder vinculado a um Device indisponível
   nas rotas de Dano, Aflição, Cura, Enfraquecer e Nulificar, incluindo variantes
-  e ataques de equipe existentes. Contraposição verifica o poder de quem\n  tenta contrapor, sem remover os efeitos que já estavam no alvo. A mesma\n  checagem se aplica a um efeito
+  e ataques de equipe existentes. Contraposição verifica o poder de quem
+  tenta contrapor, sem remover os efeitos que já estavam no alvo. A mesma
+  checagem se aplica a um efeito
   alternativo dinâmico atualmente alocado ao grupo vinculado e impede uma nova
   alocação indisponível. A recusa ocorre antes de rolagem ou gasto de ação.
 - Proteção permanente deixa de contribuir enquanto o Device estiver indisponível.
