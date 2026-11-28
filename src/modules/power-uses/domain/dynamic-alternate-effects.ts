@@ -1,3 +1,4 @@
+import { isSessionDevicePowerAvailable, requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
 import type { SessionState } from "@/modules/session-state";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -230,7 +231,9 @@ export function listDynamicArrays(
   const restriction = freeActionBlock(state, session, actorId);
   return dynamicArrays(powers).map(({ base, dynamics, pool }) => {
     const last = previous(state, actorId, base.id);
+    const unavailable = !isSessionDevicePowerAvailable(session, actorId, base.id);
     const changeBlockedReason =
+      (unavailable ? "O grupo está ligado a um Device indisponível." : undefined) ??
       restriction ??
       (last?.round === state.round ? ALREADY_CHANGED : undefined);
     return {
@@ -275,6 +278,9 @@ export function allocateDynamicArray(
     ({ base }) => base.id === input.arrayId,
   );
   if (!array) throw new Error("Grupo dinâmico não disponível na ficha.");
+  requireEncounterDevicePowerAvailable(state, session, actorId, array.base.id);
+  for (const entry of input.entries)
+    requireEncounterDevicePowerAvailable(state, session, actorId, entry.powerId);
   if (previous(state, actorId, input.arrayId)?.round === state.round)
     throw new Error(ALREADY_CHANGED);
   const points = calculateEntries(array.dynamics, array.pool, input.entries);

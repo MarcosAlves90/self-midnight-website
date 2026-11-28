@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   createCharacterDefenseTarget,
@@ -379,6 +380,7 @@ export function executeCharacterTeamWeakenAttack(
       throw new Error("Team Attack Weaken member must belong to the session");
     }
     assertLinkedCharacter(encounter, participantId, member.character);
+    requireEncounterDevicePowerAvailable(encounter, session, participantId, member.powerId);
     return buildAttackMember(targetId, request.targetCharacter, session, {
       ...member,
       participantId,

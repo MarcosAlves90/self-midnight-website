@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterState } from "@/modules/encounter-state";
 import {
@@ -359,6 +360,7 @@ function executeCharacterCureRestorativeInternal(
     request.powerId,
     "Cure Restorative power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Cure Restorative effect is required",

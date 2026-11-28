@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   isWithinElevatedCylinder,
   isWithinElevatedNullifyRange,
@@ -1179,6 +1180,7 @@ export function executeCharacterNullifyArea(
     request.powerId,
     "Nullify area power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Nullify area effect is required",
