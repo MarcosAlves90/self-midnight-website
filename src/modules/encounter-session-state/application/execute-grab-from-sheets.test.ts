@@ -277,7 +277,14 @@ describe("Agarrar Dodge resistance with Weaken", () => {
               ? { ...attribute, value: 2 }
               : attribute,
         ),
-        defenses: { ...f.holder.defenses, esquiva: 5 },
+        defenses: {
+          aparar: 0,
+          fortitude: 0,
+          resistencia: 0,
+          vontade: 0,
+          ...f.holder.defenses,
+          esquiva: 5,
+        },
       };
       let session = applySessionEvent(f.session, {
         type: "apply-weakened-trait",
