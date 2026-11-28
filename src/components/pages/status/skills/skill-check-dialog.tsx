@@ -15,7 +15,7 @@ import {
 import {
   buildContextualSkillTarget,
   describeContextualSkillResult,
-  findContextualSkillUse,
+  findFixedContextualSkillUse,
   listContextualSkillUses,
 } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import { checkedAdd, PrecisionOverflowError } from "@/lib/checked-arithmetic";
@@ -31,6 +31,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { defaultTraversalOptions } from "@/modules/skill-resolution/domain/athletics-context";
+import { AthleticTraversalFields } from "./athletic-traversal-fields";
+import { defaultTechnologyOptions } from "@/modules/skill-resolution/domain/technology-context";
+import { TechnologyFields } from "./technology-fields";
+import { defaultPerceptionOptions } from "@/modules/skill-resolution/domain/perception-context";
+import { PerceptionFields } from "./perception-fields";
+import { defaultBalanceOptions } from "@/modules/skill-resolution/domain/balance-context";
+import { BalanceFields } from "./balance-fields";
+import { defaultSceneSearchOptions } from "@/modules/skill-resolution/domain/search-scene";
+import { SceneSearchFields } from "./scene-search-fields";
 import { defaultEvidenceAnalysisOptions } from "@/modules/skill-resolution/domain/analyze-evidence";
 import { EvidenceAnalysisFields } from "./evidence-analysis-fields";
 
@@ -210,6 +220,12 @@ export function SkillCheckDialog({
   const contextualUseId = useId();
   const [contextId, setContextId] = useState("");
   const [withoutSupplies, setWithoutSupplies] = useState(false);
+  const [selfTreatment, setSelfTreatment] = useState(false);
+  const [sceneSearch, setSceneSearch] = useState(defaultSceneSearchOptions);
+  const [balance, setBalance] = useState(defaultBalanceOptions);
+  const [perception, setPerception] = useState(defaultPerceptionOptions);
+  const [traversal, setTraversal] = useState(defaultTraversalOptions);
+  const [technology, setTechnology] = useState(defaultTechnologyOptions);
   const [evidenceAnalysis, setEvidenceAnalysis] = useState(
     defaultEvidenceAnalysisOptions,
   );
@@ -242,12 +258,18 @@ export function SkillCheckDialog({
   if (!skill) return null;
 
   const contexts = listContextualSkillUses(skill.id);
-  const selectedContext = findContextualSkillUse(skill.id, contextId);
+  const selectedContext = findFixedContextualSkillUse(skill.id, contextId);
   const contextTarget =
     selectedContext &&
     buildContextualSkillTarget(skill.id, selectedContext.id, {
       withoutSupplies,
+      selfTreatment,
       evidenceAnalysis,
+      sceneSearch,
+      balance,
+      perception,
+      traversal,
+      technology,
     });
   function clearResult() {
     setError(null);
@@ -565,7 +587,13 @@ export function SkillCheckDialog({
                 onChange={(event) => {
                   setContextId(event.target.value);
                   setWithoutSupplies(false);
+                  setSelfTreatment(false);
                   setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
+                  setSceneSearch(defaultSceneSearchOptions);
+                  setBalance(defaultBalanceOptions);
+                  setPerception(defaultPerceptionOptions);
+                  setTraversal(defaultTraversalOptions);
+                  setTechnology(defaultTechnologyOptions);
                   clearResult();
                 }}
               >
@@ -591,7 +619,32 @@ export function SkillCheckDialog({
                   }}
                 />
               )}
-              {selectedContext?.id === "diagnose" && (
+              {(selectedContext?.id === "climb-surface" || selectedContext?.id === "swim-water" || selectedContext?.id === "ordinary-jump") && (
+                <AthleticTraversalFields
+                  key={selectedContext.id}
+                  mode={selectedContext.id === "climb-surface" ? "climb" : selectedContext.id === "swim-water" ? "swim" : "jump"}
+                  value={traversal} onChange={(value) => { setTraversal(value); clearResult(); }} />
+              )}
+              {(selectedContext?.id === "hear-stimulus" || selectedContext?.id === "see-stimulus") && (
+                <PerceptionFields key={selectedContext.id}
+                  context={selectedContext.id === "hear-stimulus" ? "hearing" : "sight"}
+                  value={perception} onChange={(value) => { setPerception(value); clearResult(); }} />
+              )}
+              {(selectedContext?.id === "operate-device" || selectedContext?.id === "build-item" || selectedContext?.id === "repair-item") && (
+                <TechnologyFields
+                  key={selectedContext.id}
+                  mode={selectedContext.id}
+                  value={technology}
+                  onChange={(value) => { setTechnology(value); clearResult(); }}
+                />
+              )}
+              {selectedContext?.id === "balance-surface" && (
+                <BalanceFields value={balance} onChange={(value) => { setBalance(value); clearResult(); }} />
+              )}
+              {selectedContext?.id === "search-scene" && (
+                <SceneSearchFields value={sceneSearch} onChange={(value) => { setSceneSearch(value); clearResult(); }} />
+              )}
+              {(selectedContext?.id === "diagnose" || selectedContext?.id === "long-term-care") && (
                 <div className="grid gap-2 text-xs">
                   <label className="flex items-center gap-2">
                     <input
@@ -603,6 +656,12 @@ export function SkillCheckDialog({
                       }}
                     />
                     Sem suprimentos médicos adequados (−5)
+                  </label>
+                  <label className="flex gap-2">
+                    <input type="checkbox" checked={selfTreatment} onChange={(event) => {
+                      setSelfTreatment(event.target.checked); clearResult();
+                    }} />
+                    Tratar a si mesmo (-5)
                   </label>
                 </div>
               )}
