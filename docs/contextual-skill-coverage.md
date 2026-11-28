@@ -23,6 +23,8 @@ Fonte canônica: _Mutants & Masterminds Deluxe Hero’s Handbook_, cap. 4 (pp. 1
 
 ### Uso e limites
 
+Em Reviver (p. 129), a causa da incapacidade determina a condição que permanece: incapacidade por Dano vira Abatido; a provocada pela fadiga de Esforço Extra vira Exausto. Incapacidade de origem não reconhecida, condições incuráveis e Moribundo não são removidos por esse comando.
+
 Os presets da ficha usam o mesmo resolvedor para treinamento, atributo, modificadores, rotina e Maestria quando permitidos. Testes genéricos e opções de oposição continuam acessíveis. Sem uma CD fixa, o uso aparece apenas na adjudicação do encontro: reutilize a rolagem oposta existente e o mestre registra o resultado e a decisão. O servidor valida a combinação de contexto e perícia. O registro não aplica efeitos em NPCs, no inventário ou no mapa. Reviver é uma exceção operacional explícita, restrita a condições elegíveis da sessão e ao mestre.
 
 A transferência do resumo entre ficha e encontro é manual e não certifica uma rolagem no servidor. Regras que dependem de um cenário, alvo narrativo ou sistema de combate específico conservam os consumidores dedicados ou adjudicação do mestre; os presets não duplicam esses motores.

@@ -117,6 +117,28 @@ describe("Reviver com Tratamento (Handbook p. 129)", () => {
     );
   });
 
+  it("awakens Extra Effort incapacity without clearing the remaining exhaustion", () => {
+    const f = disarmFixture();
+    const session = add(
+      add(f.session, "candidate", "incapacitado", "extra-effort"),
+      "other", "vulnerable",
+    );
+    expect(listTreatmentReviveConditions(session, "holder").map(({ id }) => id))
+      .toEqual(["candidate"]);
+    const trained = { ...f.actor, skills: [training] };
+    const r = executeTreatmentRevive(f.encounter, session, command, trained, () => 18);
+    expect(r.session.participants.holder.conditions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "candidate", conditionId: "exausto", source: "extra-effort" }),
+        expect.objectContaining({ id: "other", conditionId: "vulnerable" }),
+      ]),
+    );
+    expect(listTreatmentReviveConditions(r.session, "holder")).toEqual([]);
+    expect(listTreatmentReviveConditions(
+      add(f.session, "candidate", "incapacitado", "unrelated"), "holder",
+    )).toEqual([]);
+  });
+
   it("rejects dying, untrained, distant or stale condition before rolling", () => {
     const f = disarmFixture();
     const session = add(f.session, "candidate", "stunned");

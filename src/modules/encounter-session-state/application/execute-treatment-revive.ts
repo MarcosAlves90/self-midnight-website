@@ -36,12 +36,19 @@ const EXACT_DAZED_OR_STUNNED = new Set([
   "stunned",
 ]);
 
-function damageIncapacitated(condition: ConditionInstance) {
+function incapacitated(condition: ConditionInstance) {
   return (
-    condition.source === DAMAGE_RESISTANCE_SOURCE &&
-    (condition.conditionId === "incapacitado" ||
-      condition.conditionId === "incapacitated")
+    condition.conditionId === "incapacitado" ||
+    condition.conditionId === "incapacitated"
   );
+}
+
+function damageIncapacitated(condition: ConditionInstance) {
+  return condition.source === DAMAGE_RESISTANCE_SOURCE && incapacitated(condition);
+}
+
+function fatigueIncapacitated(condition: ConditionInstance) {
+  return condition.source === "extra-effort" && incapacitated(condition);
 }
 
 export function listTreatmentReviveConditions(
@@ -63,7 +70,8 @@ export function listTreatmentReviveConditions(
     (condition) =>
       !condition.incurable &&
       (EXACT_DAZED_OR_STUNNED.has(condition.conditionId) ||
-        damageIncapacitated(condition)),
+        damageIncapacitated(condition) ||
+        fatigueIncapacitated(condition)),
   );
 }
 
@@ -169,6 +177,16 @@ export function executeTreatmentRevive(
           label: "Abatido",
           components: ["dazed", "hindered"],
           duration: { kind: "until-recovery" },
+        },
+      }).state;
+    } else if (fatigueIncapacitated(condition)) {
+      next = applySessionEvent(next, {
+        type: "apply-condition",
+        condition: {
+          ...condition,
+          conditionId: "exausto",
+          label: "Exausto",
+          components: ["condition"],
         },
       }).state;
     }
