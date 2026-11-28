@@ -1,10 +1,11 @@
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
 } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
-import { parseNullifyCylinderElevation } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
+import { isElevatableAreaShape, parseNullifyAreaElevation } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -226,7 +227,7 @@ function parseGeometry(
         ? new Set(["shape", "origin", "cells"])
         : geometry.shape === "perception"
           ? new Set(["shape", "origin", "evidence"])
-          : geometry.shape === "cylinder" &&
+          : isElevatableAreaShape(geometry.shape) &&
               Object.prototype.hasOwnProperty.call(geometry, "elevation")
             ? new Set(["shape", "origin", "elevation"])
             : new Set(["shape", "origin"]);
@@ -256,12 +257,12 @@ function parseGeometry(
     };
   }
   if (
-    geometry.shape === "cylinder" &&
+    isElevatableAreaShape(geometry.shape) &&
     Object.prototype.hasOwnProperty.call(geometry, "elevation")
   ) {
-    const elevation = parseNullifyCylinderElevation(geometry.elevation);
+    const elevation = parseNullifyAreaElevation(geometry.shape, geometry.elevation);
     return {
-      shape: "cylinder",
+      shape: geometry.shape,
       origin: { x: geometry.origin.x, y: geometry.origin.y },
       elevation,
     };
@@ -494,8 +495,9 @@ export async function GET(
         "Participante fora do encontro",
       );
     const actor = current.state.participants[actorId];
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await loadCharacter(db, user.uid, actor.characterId!),
     );
@@ -574,7 +576,7 @@ export async function POST(
       );
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       const elevation =
-        input.geometry?.shape === "cylinder"
+        input.geometry && "elevation" in input.geometry
           ? input.geometry.elevation
           : undefined;
       if (elevation) {

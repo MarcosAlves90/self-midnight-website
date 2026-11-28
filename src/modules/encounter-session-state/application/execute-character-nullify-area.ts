@@ -1,8 +1,10 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
-  isWithinElevatedCylinder,
+  isElevatableAreaShape,
+  isWithinElevatedArea,
   isWithinElevatedNullifyRange,
-  parseNullifyCylinderElevation,
-  type NullifyCylinderElevation,
+  parseNullifyAreaElevation,
+  type NullifyAreaElevation,
 } from "./elevated-nullify-cylinder";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -130,6 +132,7 @@ export type EncounterNullifyAreaGeometryInput =
   | {
       shape: "burst";
       origin: EncounterPosition;
+      elevation?: NullifyAreaElevation;
     }
   | {
       shape: "line";
@@ -144,11 +147,12 @@ export type EncounterNullifyAreaGeometryInput =
   | {
       shape: "cylinder";
       origin: EncounterPosition;
-      elevation?: NullifyCylinderElevation;
+      elevation?: NullifyAreaElevation;
     }
   | {
       shape: "cloud";
       origin: EncounterPosition;
+      elevation?: NullifyAreaElevation;
     }
   | {
       shape: "shapeable";
@@ -203,6 +207,8 @@ export interface EncounterNullifyAreaTargetSummary {
 export type EncounterNullifyAreaGeometrySummary =
   | {
       shape: "burst";
+      projection?: "elevated-v1";
+      elevation?: NullifyAreaElevation;
       origin: EncounterPosition;
       radiusFeet: number;
       areaDistanceRank: number;
@@ -245,7 +251,7 @@ export type EncounterNullifyAreaGeometrySummary =
   | {
       shape: "cylinder";
       projection: "planar" | "elevated-v1";
-      elevation?: NullifyCylinderElevation;
+      elevation?: NullifyAreaElevation;
       heightFeet?: number;
       origin: EncounterPosition;
       radiusFeet: number;
@@ -255,7 +261,8 @@ export type EncounterNullifyAreaGeometrySummary =
     }
   | {
       shape: "cloud";
-      projection: "planar";
+      projection: "planar" | "elevated-v1";
+      elevation?: NullifyAreaElevation;
       persistence: "one-round-linger";
       origin: EncounterPosition;
       radiusFeet: number;
@@ -436,7 +443,7 @@ function normalizeGeometry(
         ? new Set(["shape", "origin", "cells"])
         : geometry.shape === "perception"
           ? new Set(["shape", "origin", "evidence"])
-          : geometry.shape === "cylinder" &&
+          : isElevatableAreaShape(geometry.shape) &&
               Object.prototype.hasOwnProperty.call(geometry, "elevation")
             ? new Set(["shape", "origin", "elevation"])
             : new Set(["shape", "origin"]);
@@ -463,11 +470,11 @@ function normalizeGeometry(
       cells,
     };
   }
-  if (geometry.shape === "cylinder" && geometry.elevation !== undefined) {
+  if (isElevatableAreaShape(geometry.shape) && geometry.elevation !== undefined) {
     return {
-      shape: "cylinder",
+      shape: geometry.shape,
       origin: { x: geometry.origin.x, y: geometry.origin.y },
-      elevation: parseNullifyCylinderElevation(geometry.elevation),
+      elevation: parseNullifyAreaElevation(geometry.shape, geometry.elevation),
     };
   }
   if (
@@ -1179,6 +1186,7 @@ export function executeCharacterNullifyArea(
     request.powerId,
     "Nullify area power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Nullify area effect is required",
@@ -1266,10 +1274,10 @@ export function executeCharacterNullifyArea(
   const areaLengthFeet =
     lineAreaDistance?.lengthFeet ?? coneAreaDistance?.lengthFeet;
   const elevation =
-    geometry?.shape === "cylinder" ? geometry.elevation : undefined;
+    geometry && "elevation" in geometry ? geometry.elevation : undefined;
   if (elevation && isRangePerception)
     throw new Error(
-      "Elevação do cilindro não foi validada para alcance de Percepção.",
+      "Elevação de Área não foi validada para alcance de Percepção.",
     );
   let selectedTargetIds: readonly string[] | undefined;
 
@@ -1485,7 +1493,12 @@ export function executeCharacterNullifyArea(
           );
         }
         const withinArea =
-          geometry.shape === "line"
+          elevation && isElevatableAreaShape(geometry.shape)
+            ? isWithinElevatedArea(
+                geometry.shape, geometry.origin, elevation.originZ, position,
+                targetElevations.get(target.participantId)!.z, areaRadiusFeet!, elevation.groundSurface,
+              )
+            : geometry.shape === "line"
             ? isWithinLineArea(
                 geometry.origin,
                 geometry.direction,
@@ -1502,15 +1515,7 @@ export function executeCharacterNullifyArea(
                   areaWidthFeet!,
                 )
               : geometry.shape === "cylinder"
-                ? elevation
-                  ? isWithinElevatedCylinder(
-                      geometry.origin,
-                      elevation.originZ,
-                      position,
-                      targetElevations.get(target.participantId)!.z,
-                      cylinderAreaDistance!.radiusFeet,
-                    )
-                  : isWithinCylinderArea(
+                ? isWithinCylinderArea(
                       geometry.origin,
                       position,
                       cylinderAreaDistance!.radiusFeet,
@@ -1606,6 +1611,16 @@ export function executeCharacterNullifyArea(
     session,
   );
   let nextEncounter = engine.encounter;
+  if (geometry && elevation && isElevatableAreaShape(geometry.shape)) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "record-elevated-area",
+      receipt: {
+        actorId, round: encounter.round, shape: geometry.shape,
+        origin: geometry.origin, radiusFeet: areaRadiusFeet!, elevation,
+        selectedTargetIds: selectedTargetIds ?? [],
+      },
+    }).state;
+  }
   if (areaShape === "cloud" && geometry?.shape === "cloud") {
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "enqueue-cloud-area-schedules",
@@ -1617,6 +1632,9 @@ export function executeCharacterNullifyArea(
         targets: engine.request.targets,
         origin: geometry.origin,
         radiusFeet: cloudAreaDistance!.radiusFeet,
+        ...(elevation === undefined ? {} : {
+          elevation: { originZ: elevation.originZ, groundSurface: elevation.groundSurface === true },
+        }),
         powerCheck: engine.powerCheck,
       }),
     }).state;
@@ -1678,7 +1696,8 @@ export function executeCharacterNullifyArea(
                   : geometry.shape === "cloud"
                     ? {
                         shape: "cloud" as const,
-                        projection: "planar" as const,
+                        projection: elevation ? "elevated-v1" as const : "planar" as const,
+                        ...(elevation ? { elevation } : {}),
                         persistence: "one-round-linger" as const,
                         origin: geometry.origin,
                         radiusFeet: cloudAreaDistance!.radiusFeet,
@@ -1717,6 +1736,7 @@ export function executeCharacterNullifyArea(
                             }
                           : {
                               shape: "burst" as const,
+                              ...(elevation ? { projection: "elevated-v1" as const, elevation } : {}),
                               origin: geometry.origin,
                               radiusFeet: areaRadiusFeet!,
                               areaDistanceRank: areaDistance!.areaDistanceRank,

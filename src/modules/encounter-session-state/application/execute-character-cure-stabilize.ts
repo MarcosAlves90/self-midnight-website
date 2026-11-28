@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterState } from "@/modules/encounter-state";
 import {
@@ -178,6 +179,7 @@ export function executeCharacterCureStabilize(
     request.powerId,
     "Cure Stabilize power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Cure Stabilize effect is required",

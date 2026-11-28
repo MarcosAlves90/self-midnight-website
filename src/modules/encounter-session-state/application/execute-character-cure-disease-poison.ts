@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterState } from "@/modules/encounter-state";
 import {
@@ -231,6 +232,7 @@ export function executeCharacterCureDiseasePoison(
     request.powerId,
     "Cure disease poison power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Cure disease poison effect is required",

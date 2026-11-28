@@ -30,6 +30,22 @@ const targets = [
 ] as unknown as readonly PowerNullifyAreaTarget[];
 
 describe("Cloud Area schedule", () => {
+  it("does not alias two elevated cast sites of the same power and round", () => {
+    const input = {
+      activationRound: 4, actorId: "actor", power, effectId: "nulificar",
+      targets: [targets[0]], origin: { x: 0, y: 4 }, radiusFeet: 15, powerCheck,
+    };
+    const cast = (originZ: number) => createCloudAreaSchedules({
+      ...input, elevation: { originZ, groundSurface: false },
+    })[0];
+    const floor = cast(0);
+    const roof = cast(20);
+    expect(floor.id).not.toBe(roof.id);
+    expect(cast(20).id).toBe(roof.id);
+    const due = consumeCloudAreaSchedules(createCloudAreaScheduleState([floor, roof]), "5:target-a");
+    expect(due.due.map((item) => item.elevation?.originZ)).toEqual([0, 20]);
+  });
+
   it("creates one deterministic entry per activation target for the next round", () => {
     const schedules = createCloudAreaSchedules({
       activationRound: 4,

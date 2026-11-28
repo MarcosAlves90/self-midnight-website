@@ -1,4 +1,5 @@
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -517,8 +518,9 @@ export async function GET(
     assertActionContext(current, user.uid);
     const actorId = getRequiredActorParticipantId(current, user.uid);
     const actor = current.state.participants[actorId];
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await loadCharacter(db, user.uid, actor.characterId!),
     );

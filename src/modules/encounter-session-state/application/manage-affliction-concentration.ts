@@ -1,3 +1,4 @@
+import { isEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import {
@@ -37,6 +38,15 @@ function removeConcentration(state: EncounterState, concentrationId: string) {
     type: "remove-concentration-affliction",
     concentrationId,
   }).state;
+}
+
+export function pruneDeviceAfflictionConcentration(state: EncounterState, session: SessionState): EncounterState {
+  let next = state;
+  for (const token of state.concentrationAfflictions ?? []) {
+    if (!isEncounterDevicePowerAvailable(state, session, token.actorId, token.power.id))
+      next = removeConcentration(next, getPowerConcentrationAfflictionIdentity(token));
+  }
+  return next;
 }
 
 export function pruneAbsentAfflictionConcentration(
@@ -137,6 +147,8 @@ export async function manageAfflictionConcentration(input: {
       state: removeConcentration(state, event.concentrationId),
       session,
     };
+  if (!isEncounterDevicePowerAvailable(state, session, actor.id, token.power.id))
+    return { state: removeConcentration(state, event.concentrationId), session };
   if (token.lastMaintainedTurnKey === turnKey) return { state, session };
   if (
     state.activeParticipantId === actor.id &&

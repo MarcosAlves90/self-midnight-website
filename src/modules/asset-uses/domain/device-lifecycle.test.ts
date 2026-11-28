@@ -10,6 +10,7 @@ import {
   adjudicateDeviceLifecycle,
   getDeviceCondition,
   isSessionDevicePowerAvailable,
+  isEncounterDevicePowerAvailable,
 } from "./device-lifecycle";
 
 const regular: CharacterAsset = {
@@ -38,6 +39,18 @@ function change(
 }
 
 describe("Device outcomes", () => {
+  it("carries the current Dynamic arrangement to its unavailable owning power", () => {
+    const lost = change(base(), "off-action-loss");
+    const recovered = change(lost, "recover");
+    const option = { powerId: "dynamic-member", effectId: "aflicao", rank: 2 };
+    const prior = { actorId: "hero", arrayId: "power", points: 2, round: 1, entries: [option] };
+    const current = { ...prior, round: 2 };
+    expect(isEncounterDevicePowerAvailable({ dynamicArrayHistory: [prior, current] }, lost, "hero", "dynamic-member")).toBe(false);
+    expect(isEncounterDevicePowerAvailable({ dynamicArrayHistory: [prior, current] }, recovered, "hero", "dynamic-member")).toBe(true);
+    expect(isEncounterDevicePowerAvailable({ dynamicArrayHistory: [prior, { ...current, entries: [] }] }, lost, "hero", "dynamic-member")).toBe(true);
+    expect(isEncounterDevicePowerAvailable({ dynamicArrayHistory: [prior, current] }, lost, "hero", "unrelated")).toBe(true);
+  });
+
   it("allows adjudicated disarm only for an easily removable Device and preserves its links on reload and edits", () => {
     const session = base();
     expect(() => change(session, "disarm-or-grab")).toThrow(/facilmente/);

@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -265,6 +266,7 @@ export function executeCharacterCureAtDistance(
     request.powerId,
     "Cure at distance power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Cure at distance effect is required",

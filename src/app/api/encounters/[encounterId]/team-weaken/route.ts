@@ -1,4 +1,5 @@
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -315,7 +316,7 @@ export async function GET(
         );
         return [
           participantId,
-          projectDynamicPowers(current.state, participantId, character),
+          projectEncounterPowerOptions(current.state, current.session, participantId, character),
         ] as const;
       }),
     );

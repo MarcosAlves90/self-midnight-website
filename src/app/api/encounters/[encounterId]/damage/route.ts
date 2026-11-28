@@ -1,4 +1,5 @@
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -1160,8 +1161,9 @@ export async function GET(
         "Ficha do participante não encontrada",
       );
     }
-    const character = projectDynamicPowers(
+    const character = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       mapFirestoreToCharacter(characterSnapshot.id, characterSnapshot.data()!),
     );

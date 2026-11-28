@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   createCharacterDefenseTarget,
@@ -264,6 +265,7 @@ export function executeCharacterWeakenSplit(
     request.powerId,
     "Split Weaken power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Split Weaken effect is required",
