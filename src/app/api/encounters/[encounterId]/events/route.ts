@@ -1,4 +1,5 @@
 import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
+import { executeTreatmentRevive } from "@/modules/encounter-session-state/application/execute-treatment-revive";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -177,6 +178,7 @@ export async function POST(
     let extraEffortResistanceRoll: number | undefined;
     let concentrationDie: number | undefined;
     const disarmDice: number[] = [];
+    let treatmentReviveDie: number | undefined;
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(reference);
@@ -282,6 +284,34 @@ export async function POST(
           if (cause instanceof ConcentrationAfflictionError)
             throw new EncounterHttpError(cause.status, cause.message);
           throw cause;
+        }
+      }
+
+      if (event.type === "treatment-revive") {
+        if (user.uid !== current.adminId)
+          throw new EncounterHttpError(403, "Somente o mestre pode adjudicar Reviver.");
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "A versão ou sessão do encontro mudou.");
+        try {
+          const actor = Object.hasOwn(current.state.participants, event.participantId)
+            ? current.state.participants[event.participantId] : undefined;
+          if (!actor?.characterId) throw new Error("Ficha do personagem não está vinculada.");
+          const ownerId = getEncounterParticipantUserId(actor);
+          if (!ownerId) throw new Error("Ficha do personagem não está vinculada.");
+          const snapshot = await transaction.get(
+            db.collection("users").doc(ownerId).collection("characters").doc(actor.characterId),
+          );
+          if (!snapshot.exists) throw new Error("Ficha do personagem não encontrada.");
+          const sheet = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
+          const resolved = executeTreatmentRevive(current.state, current.session, event, sheet,
+            () => (treatmentReviveDie ??= Math.floor(Math.random() * 20) + 1));
+          const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
+          const document = { ...current, ...data };
+          await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+          transaction.update(reference, data);
+          return { document, cloudAreaResolutions: [] };
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Reviver indisponível.");
         }
       }
 
