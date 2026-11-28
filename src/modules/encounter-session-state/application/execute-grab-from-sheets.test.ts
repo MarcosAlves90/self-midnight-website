@@ -193,3 +193,142 @@ it("counts weakened Fighting once for the actual Grab attack check", () => {
   ).toBe("holding");
   expect(dice).toHaveBeenCalledTimes(2);
 });
+
+describe("Agarrar Dodge resistance with Weaken", () => {
+  const cases = [
+    {
+      description: "subtracts directly weakened Dodge",
+      strength: 2,
+      loss: 4,
+      die: 9,
+      total: 12,
+      trait: "dodge",
+      outcome: "holding",
+    },
+    {
+      description: "switches to Strength when it becomes the better resistance",
+      strength: 5,
+      loss: 4,
+      die: 9,
+      total: 14,
+      trait: "strength",
+      outcome: "resisted",
+    },
+    {
+      description: "does not subtract more than the purchased Dodge",
+      strength: 0,
+      loss: 7,
+      die: 12,
+      total: 14,
+      trait: "dodge",
+      outcome: "resisted",
+    },
+    {
+      description: "does not halve resistance when Vulnerable",
+      strength: 1,
+      loss: 4,
+      die: 11,
+      total: 14,
+      trait: "dodge",
+      outcome: "resisted",
+      condition: "vulnerable",
+    },
+    {
+      description: "does not zero resistance when Defenseless",
+      strength: 1,
+      loss: 4,
+      die: 11,
+      total: 14,
+      trait: "dodge",
+      outcome: "resisted",
+      condition: "defenseless",
+    },
+    {
+      description: "combines separate Agility and Dodge losses",
+      strength: 0,
+      loss: 4,
+      agilityLoss: 2,
+      die: 12,
+      total: 14,
+      trait: "dodge",
+      outcome: "resisted",
+    },
+  ];
+
+  it.each(cases)(
+    "$description",
+    ({
+      strength,
+      loss,
+      die,
+      total,
+      trait,
+      outcome,
+      condition,
+      agilityLoss,
+    }) => {
+      const f = disarmFixture();
+      const holder = {
+        ...f.holder,
+        attributes: f.holder.attributes.map((attribute) =>
+          attribute.id === "FOR"
+            ? { ...attribute, value: strength }
+            : attribute.id === "AGI"
+              ? { ...attribute, value: 2 }
+              : attribute,
+        ),
+        defenses: { ...f.holder.defenses, esquiva: 5 },
+      };
+      let session = applySessionEvent(f.session, {
+        type: "apply-weakened-trait",
+        weakenedTrait: {
+          id: "weakened-dodge",
+          participantId: "holder",
+          traitId: "esquiva",
+          points: loss,
+          maximum: loss,
+        },
+      }).state;
+      if (agilityLoss !== undefined) {
+        session = applySessionEvent(session, {
+          type: "apply-weakened-trait",
+          weakenedTrait: {
+            id: "weakened-agility",
+            participantId: "holder",
+            traitId: "AGI",
+            points: agilityLoss,
+            maximum: agilityLoss,
+          },
+        }).state;
+      }
+      if (condition !== undefined) {
+        session = applySessionEvent(session, {
+          type: "apply-condition",
+          condition: {
+            id: "active-defense-condition",
+            participantId: "holder",
+            conditionId: condition,
+            label: condition,
+            source: "test",
+            duration: { kind: "rounds", remaining: 1 },
+            components: ["condition"],
+          },
+        }).state;
+      }
+      const dice = vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(die);
+      const action = executeGrabFromSheets(
+        f.encounter,
+        session,
+        input,
+        f.actor,
+        holder,
+        dice,
+      );
+      expect(action).toMatchObject({
+        outcome,
+        result: { resistance: trait, check: { total } },
+      });
+      expect(dice).toHaveBeenCalledTimes(2);
+    },
+  );
+});

@@ -183,6 +183,14 @@ function getAbsentAbilitiesForDefense(
   );
 }
 
+/** A weakened defense cannot lose more points than the purchased investment. */
+export function getAppliedWeakenDefenseLoss(
+  invested: number,
+  weakenedDefensePoints: number,
+): number {
+  return Math.min(Math.max(0, invested), weakenedDefensePoints);
+}
+
 export function projectCharacterDefenses(
   input: CharacterDefenseProjectionInput,
 ): CharacterDefenseProjection {
@@ -240,8 +248,8 @@ export function projectCharacterDefenses(
         input.session === undefined || input.participantId === undefined
           ? 0
           : getWeakenedTraitPoints(input.session, input.participantId, id);
-      const appliedDefenseLoss = Math.min(
-        Math.max(0, invested),
+      const appliedDefenseLoss = getAppliedWeakenDefenseLoss(
+        invested,
         weakenedDefensePoints,
       );
       const absentAbilities = getAbsentAbilitiesForDefense(

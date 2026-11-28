@@ -7,6 +7,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import type { D20Roller } from "@/modules/check-resolution";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
+import { getAppliedWeakenDefenseLoss } from "@/modules/character-defense";
 import {
   getEncounterParticipantUserId,
   isLineOfEffectBlocked,
@@ -218,6 +219,7 @@ export function executeGrabFromSheets(
   )
     throw new Error("A ficha não possui Luta válida.");
   const strength = rank(actorSheet, actorId, "FOR");
+  const purchasedDodge = targetSheet.defenses?.esquiva ?? 0;
   let damage: ReturnType<typeof applyGrabStrengthDamage> | undefined;
   const result = executeResolvedGrabAction(
     consumeEncounterFeint(encounter, actorId),
@@ -228,9 +230,15 @@ export function executeGrabFromSheets(
       targetId: target.id,
       rank: strength,
       strength: rank(targetSheet, target.id, "FOR"),
+      // Choosing Dodge as a resistance uses its rank, not the active defense
+      // after circumstances such as Vulnerable or Defenseless are applied.
       dodge:
         rank(targetSheet, target.id, "AGI") +
-        (targetSheet.defenses?.esquiva ?? 0),
+        purchasedDodge -
+        getAppliedWeakenDefenseLoss(
+          purchasedDodge,
+          getWeakenedTraitPoints(session, target.id, "esquiva"),
+        ),
       improvedGrab: hasPositiveAdvantage(
         actorSheet.advantages,
         "agarrar_aprimorado",
