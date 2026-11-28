@@ -248,4 +248,44 @@ describe("Versioned maneuver events", () => {
     } });
     expect((await request(confirm)).status).toBe(409);
   });
+
+  it("reads ground speed from the linked sheet in both ready movement transactions", async () => {
+    const actorPath = "users/actor/characters/char-actor";
+    const actor = h.store.get(actorPath)!;
+    const destination = { x: 60, y: 0 };
+    const declaration = {
+      type: "ready-maneuver", operation: "declare", actorId: "actor",
+      actionKind: "move", action: "Correr", trigger: "Alarme",
+      destination, expectedVersion: 3,
+    };
+    h.identity("actor");
+    expect((await request(declaration)).status).toBe(409);
+    const speedster = { ...actor, powers: [{
+      id: "speed", name: "Velocidade", rank: 1, descriptors: [], modifiers: [],
+      effects: [{ id: "velocidade", name: "Velocidade", baseCost: 1,
+        description: "", category: "movimento", action: "livre",
+        range: "pessoal", duration: "sustentado" }],
+    }] };
+    h.store.set(actorPath, speedster);
+    expect((await request(declaration)).status).toBe(200);
+    const declared = h.store.get(doc)!;
+    h.store.set(doc, {
+      ...declared, state: { ...(declared.state as object), activeParticipantId: "holder" },
+    });
+    h.identity("gm");
+    const confirm = {
+      type: "ready-maneuver", operation: "confirm-adjudicated", actorId: "actor",
+      activeId: "holder", expectedVersion: 4,
+    };
+    h.store.set(actorPath, actor);
+    expect((await request(confirm)).status).toBe(409);
+    expect(h.write).toHaveBeenCalledTimes(1);
+    h.store.set(actorPath, speedster);
+    const moved = await request(confirm);
+    expect(moved.status).toBe(200);
+    expect(await moved.json()).toMatchObject({ encounter: { version: 5, state: {
+      participants: { actor: { position: destination } },
+    } } });
+    expect(h.write).toHaveBeenCalledTimes(2);
+  });
 });

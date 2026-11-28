@@ -1,4 +1,5 @@
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
+import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
   type EncounterState,
@@ -9,6 +10,7 @@ import {
   projectEncounterGrabMovement,
 } from "@/modules/encounter-state/domain/grab-maneuver";
 import { assertGrabMovementPath } from "./grab-movement";
+import { getGroundMovementFeet, getGroundMovementRank } from "./prepare-ground-charge";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
   commitEncounterReadyReaction,
@@ -120,10 +122,17 @@ export function parseReadyInput(raw: unknown): ReadyInput {
   throw new Error("Campos da ação preparada inválidos.");
 }
 
+export function getReadyMovementDestination(encounter: EncounterState, input: ReadyInput) {
+  return input.operation === "declare"
+    ? input.destination
+    : encounter.participants[input.actorId]?.readiedAction?.destination;
+}
+
 export function executeReadyCommand(
   encounter: EncounterState,
   session: SessionState,
   input: ReadyInput,
+  character?: Pick<CharacterDocument, "powers" | "assets">,
 ): EncounterState {
   assertEncounterMutationAllowed(encounter);
   const { actorId } = input;
@@ -132,7 +141,7 @@ export function executeReadyCommand(
 
   if (input.operation === "declare") {
     if (input.destination)
-      assertReadyMovement(encounter, session, actorId, input.destination);
+      assertReadyMovement(encounter, session, actorId, input.destination, character);
     assertEncounterActionAllowed(encounter, actorId, "standard", session);
     const spent = applyEncounterEvent(encounter, {
       type: "spend-action",
@@ -152,7 +161,7 @@ export function executeReadyCommand(
   if (getSessionActionRestriction(session, actorId) === "stunned")
     throw new Error("O personagem não pode realizar a reação.");
   if (action.destination)
-    assertReadyMovement(encounter, session, actorId, action.destination);
+    assertReadyMovement(encounter, session, actorId, action.destination, character);
   const reacted = commitEncounterReadyReaction(
     encounter,
     actorId,
@@ -190,6 +199,7 @@ function assertReadyMovement(
   session: SessionState,
   participantId: string,
   destination: EncounterPosition,
+  character?: Pick<CharacterDocument, "powers" | "assets">,
 ) {
   const actor = encounter.participants[participantId];
   const movement = projectEncounterGrabMovement(
@@ -200,7 +210,7 @@ function assertReadyMovement(
   if (
     !actor ||
     actor.ridingVehicleParticipantId ||
-    actor.vehicleAssetId ||
+    (actor.vehicleAssetId && actor.vehicleControlMode !== "remote") ||
     movement === "immobile" ||
     findEncounterGrabHold(encounter, participantId) ||
     session.participants[participantId]?.conditions.some(
@@ -213,6 +223,6 @@ function assertReadyMovement(
     encounter,
     actor.position,
     destination,
-    movement === "hindered" ? 15 : 30,
+    getGroundMovementFeet(getGroundMovementRank(character), movement === "hindered" ? 1 : 0),
   );
 }

@@ -1,4 +1,4 @@
-import { executeReadyCommand } from "@/modules/encounter-session-state/application/execute-ready-command";
+import { executeReadyCommand, getReadyMovementDestination } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { getGrabCommandTargetId } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
 import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
@@ -453,7 +453,19 @@ export async function POST(
           throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de preparar.");
         let state: EncounterState;
         try {
-          state = executeReadyCommand(current.state, current.session, event);
+          const actor = current.state.participants[event.actorId];
+          const character = await (async () => {
+            if (!getReadyMovementDestination(current.state, event) || !actor?.characterId)
+              return undefined;
+            const ownerId = getEncounterParticipantUserId(actor);
+            if (!ownerId) throw new Error("Ficha vinculada inválida.");
+            const sheet = await transaction.get(
+              db.collection("users").doc(ownerId).collection("characters").doc(actor.characterId),
+            );
+            if (!sheet.exists) throw new Error("Ficha vinculada não encontrada.");
+            return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+          })();
+          state = executeReadyCommand(current.state, current.session, event, character);
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Ação preparada indisponível.");
         }

@@ -62,4 +62,37 @@ describe("ready a real map movement", () => {
     expect(() => executeReadyCommand(next, session, react)).toThrow(/30 pés/);
     expect(next.participants.actor.readiedAction).toBeDefined();
   });
+
+  it("uses the current linked sheet's ground Speed when declaring and resolving a move", () => {
+    const { encounter, session, actor } = disarmFixture();
+    const speedster = {
+      ...actor,
+      powers: [{
+        id: "speed",
+        name: "Velocidade",
+        rank: 1,
+        descriptors: [],
+        modifiers: [],
+        effects: [{
+          id: "velocidade",
+          name: "Velocidade",
+          baseCost: 1,
+          description: "",
+          category: "movimento",
+          action: "livre",
+          range: "pessoal",
+          duration: "sustentado",
+        }],
+      }],
+    } satisfies typeof actor;
+    const destination = { x: 60, y: 0 };
+    const declared = executeReadyCommand(
+      encounter, session, { ...declare, destination }, speedster,
+    );
+    const turn = applyEncounterEvent(declared, { type: "advance-turn" }).state;
+    expect(() => executeReadyCommand(turn, session, react, actor)).toThrow(/30/);
+    expect(turn.participants.actor.readiedAction?.destination).toEqual(destination);
+    expect(executeReadyCommand(turn, session, react, speedster)
+      .participants.actor.position).toEqual(destination);
+  });
 });

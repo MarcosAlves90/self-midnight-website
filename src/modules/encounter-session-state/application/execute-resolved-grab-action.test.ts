@@ -200,6 +200,18 @@ describe("resolved grab action economy", () => {
       ),
     ).toThrow(/15 pés/);
     expect(dice).not.toHaveBeenCalled();
+    const fasterEscape = executeResolvedGrabAction(
+      turn, session,
+      { ...escape, groundMovementRank: 3, destination: { x: 123, y: 4 } },
+      () => 20,
+    );
+    expect(fasterEscape.encounter.participants.holder.position).toEqual({ x: 123, y: 4 });
+    expect(() => executeResolvedGrabAction(
+      turn, session,
+      { ...escape, groundMovementRank: 3, destination: { x: 124, y: 4 } },
+      dice,
+    )).toThrow(/120/);
+    expect(dice).not.toHaveBeenCalled();
     const failed = executeResolvedGrabAction(turn, session, escape, () => 1);
     const success = executeResolvedGrabAction(turn, session, escape, () => 20);
     expect(failed.encounter.participants.holder.position).toEqual({

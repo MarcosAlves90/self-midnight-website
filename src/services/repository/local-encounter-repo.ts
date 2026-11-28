@@ -1,5 +1,5 @@
 import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
-import { executeReadyCommand, parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
+import { executeReadyCommand, getReadyMovementDestination, parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
 import { getGrabCommandTargetId, parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
@@ -3189,7 +3189,14 @@ export class LocalEncounterRepository implements EncounterRepository {
       const input = parseReadyInput(fields);
       if (current.status !== "active" || !current.session || input.expectedVersion !== current.version)
         throw new Error("O encontro mudou. Recarregue antes de preparar.");
-      const state = executeReadyCommand(current.state, current.session, input);
+      const character =
+        getReadyMovementDestination(current.state, input) &&
+        current.state.participants[input.actorId]?.characterId
+          ? await this.loadEncounterCharacter(current, input.actorId)
+          : undefined;
+      if (encountersById.get(encounterId)?.version !== current.version)
+        throw new Error("A versão do encontro mudou.");
+      const state = executeReadyCommand(current.state, current.session, input, character);
       const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
       persist();

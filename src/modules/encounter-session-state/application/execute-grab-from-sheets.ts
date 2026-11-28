@@ -1,4 +1,5 @@
 import { withGrabCheckConditions } from "./grab-check-conditions";
+import { getGroundMovementRank } from "./prepare-ground-charge";
 import { resolvePowerAttackTarget } from "@/modules/power-uses/domain/resolve-power-attack-target";
 import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
@@ -101,6 +102,7 @@ export function executeGrabFromSheets(
         destination: command.destination,
         holderStrength: rank(actorSheet, actorId, "FOR"),
         targetStrength: rank(targetSheet, targetId, "FOR"),
+        groundMovementRank: getGroundMovementRank(actorSheet),
       },
       roll,
     );
@@ -136,6 +138,7 @@ export function executeGrabFromSheets(
         actorId,
         holderId: command.holderId,
         skill: command.skill,
+        groundMovementRank: getGroundMovementRank(actorSheet),
         ...(command.destination === undefined
           ? {}
           : { destination: command.destination }),

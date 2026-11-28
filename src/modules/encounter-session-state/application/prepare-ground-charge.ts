@@ -77,6 +77,22 @@ export function listChargeMovementModes(
   return options;
 }
 
+export function getGroundMovementRank(
+  character?: Pick<CharacterDocument, "powers" | "assets">,
+): number {
+  return character
+    ? (listChargeMovementModes(character).find(({ mode }) => mode === "ground")?.rank ?? 0)
+    : 0;
+}
+
+export function getGroundMovementFeet(rank: number, rankLoss = 0): number {
+  const effectiveRank = rank - rankLoss;
+  // The Handbook's distance table uses rounded rank values, not exact halves.
+  return effectiveRank >= 0
+    ? getMovementDistanceFeet(effectiveRank)
+    : ([15, 6, 3, 1, 0] as const)[-effectiveRank - 1] ?? 0;
+}
+
 // Handbook p. 246. Ground and simple flight are represented as planar
 // trajectories; other media need map facts this encounter does not track.
 export function prepareGroundCharge(
