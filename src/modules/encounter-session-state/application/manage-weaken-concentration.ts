@@ -126,6 +126,7 @@ export async function manageWeakenConcentration(input: {
         ],
       },
       input.roller,
+      character,
     );
     const after = applyEncounterEvent(result.encounter, {
       type: "upsert-concentration-weaken",

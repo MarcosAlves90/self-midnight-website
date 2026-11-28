@@ -8,7 +8,7 @@ import {
   declarePowerAttackManeuver,
 } from "@/modules/encounter-state";
 import { advanceEncounterTurn } from "@/modules/encounter-session-state";
-import { applySessionEvent, createSessionState } from "@/modules/session-state";
+import { applySessionEvent, createSessionState, getWeakenedTraitPoints } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
 import {
   executeCharacterWeakenAttack,
@@ -288,6 +288,80 @@ describe("direct Weaken Power Attack", () => {
     const omitted = pruneConcentrationWeaken(advance(due), due);
     expect(omitted.concentrationWeakens).toEqual([]);
     expect(result.session.participants.target.weakenedTraits).toHaveLength(1);
+  });
+
+  it.each([
+    { investment: 0, prior: 0, result: 0 },
+    { investment: 2, prior: 1, result: 1 },
+    { investment: 2, prior: 2, result: 0 },
+  ])("caps reloaded Concentration at $investment purchased defense points minus $prior other-source points", async ({ investment, prior, result }) => {
+    const modifierId = "concentracao-enfraquecer";
+    const power = weakenPower({
+      effectOptions: {
+        enfraquecer: {
+          enfraquecerResistencia: "fortitude",
+          enfraquecerAlvo: "esquiva",
+        },
+      },
+      modifiers: [{
+        id: "maintained",
+        modifierId,
+        modifier: { id: modifierId, name: "Concentration", type: "extra", costPerRank: 1, description: "" },
+      }],
+    });
+    const attack = request(undefined, power);
+    attack.targetCharacter.defenses!.esquiva = investment;
+    const priorSession = prior === 0 ? session() : applySessionEvent(session(), {
+      type: "apply-weakened-trait",
+      weakenedTrait: {
+        id: "other-source",
+        participantId: "target",
+        traitId: " ESQUIVA ",
+        source: "power:other:effect:enfraquecer",
+        points: prior,
+        maximum: 5,
+      },
+    }).state;
+    const initial = executeCharacterWeakenAttack(
+      startedEncounter(),
+      priorSession,
+      attack,
+      vi.fn().mockReturnValueOnce(18).mockReturnValueOnce(20),
+    );
+    const advance = (state: ReturnType<typeof startedEncounter>) =>
+      applyEncounterEvent(state, { type: "advance-turn" }).state;
+    const copy = JSON.parse(JSON.stringify(advance(advance(initial.encounter)))) as ReturnType<typeof startedEncounter>;
+    const token = copy.concentrationWeakens?.[0];
+    if (!token) throw new Error("missing concentration");
+    const continued = await manageWeakenConcentration({
+      state: copy,
+      session: initial.session,
+      event: {
+        type: "manage-weaken-concentration",
+        participantId: "actor",
+        concentrationId: token.id,
+        turnKey: "2:actor",
+        mode: "maintain",
+      },
+      userId: "actor",
+      adminId: "gm",
+      isAdministrator: false,
+      roller: () => 1,
+      loadTargetCharacter: async () => attack.targetCharacter,
+    });
+
+    expect(continued.state.actionsByParticipant.actor.standard).toBe(0);
+    expect(continued.state.concentrationWeakens?.[0].lastMaintainedRound).toBe(2);
+    expect(getWeakenedTraitPoints(continued.session, "target", "esquiva")).toBe(prior + result);
+    const entries = continued.session.participants.target.weakenedTraits ?? [];
+    const applied = entries.find(({ id }) => id !== "other-source");
+    if (result === 0) expect(applied).toBeUndefined();
+    else expect(applied).toMatchObject({ traitId: "esquiva", points: result, maximum: 5 });
+    const atTarget = advanceEncounterTurn(continued.state, continued.session);
+    const afterTarget = advanceEncounterTurn(atTarget.encounter, atTarget.session);
+    expect(getWeakenedTraitPoints(afterTarget.session, "target", "esquiva")).toBe(
+      Math.max(0, prior + result - 1),
+    );
   });
 
   function request(penalty?: number, power: Power = weakenPower()) {

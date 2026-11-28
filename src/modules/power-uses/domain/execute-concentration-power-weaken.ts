@@ -1,3 +1,4 @@
+import { resolveWeakenTraitBudget, type WeakenDefenseSheet } from "./weaken-trait-budget";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
   executeSavingThrow,
@@ -8,7 +9,6 @@ import type { EncounterEvent, EncounterState } from "../../encounter-state";
 import { getPowerEffectProfile, type Power } from "../../powers";
 import {
   applySessionEvent,
-  clampSessionWeakenLoss,
   consumeTemporaryModifiersForCheck,
   type SessionEvent,
   type SessionState,
@@ -23,7 +23,6 @@ import {
   CONCENTRATION_WEAKEN_MODIFIER_ID,
   getWeakenDifficulty,
   getWeakenEffectiveRank,
-  getWeakenedTraitId,
   getWeakenLoss,
   getWeakenResistance,
   INCURABLE_MODIFIER_ID,
@@ -170,16 +169,6 @@ function validateRequest(request: ConcentrationPowerWeakenRequest): void {
   }
 }
 
-function getCurrentTrait(
-  session: SessionState,
-  targetId: string,
-  weakenedTraitId: string,
-): WeakenedTrait | undefined {
-  return session.participants[targetId]?.weakenedTraits?.find(
-    (weakenedTrait) => weakenedTrait.id === weakenedTraitId,
-  );
-}
-
 function executeMaintenanceSave(
   encounter: EncounterState,
   session: SessionState,
@@ -212,6 +201,7 @@ export function executeConcentrationPowerWeaken(
   session: SessionState,
   request: ConcentrationPowerWeakenRequest,
   rollD20?: D20Roller,
+  targetCharacter?: WeakenDefenseSheet,
 ): ConcentrationPowerWeakenResult {
   validateRequest(request);
   if (request.effectId !== WEAKEN_EFFECT_ID) {
@@ -252,12 +242,15 @@ export function executeConcentrationPowerWeaken(
     "power weaken affects only objects",
   );
 
-  const weakenedTraitId = getWeakenedTraitId(
-    request.power.id,
-    request.effectId,
-    request.traitId,
-  );
-  const current = getCurrentTrait(session, request.targetId, weakenedTraitId);
+  const budget = resolveWeakenTraitBudget({
+    session,
+    targetId: request.targetId,
+    requestedTraitId: request.traitId,
+    targetCharacter,
+    powerId: request.power.id,
+    effectId: request.effectId,
+  });
+  const { current, traitId, weakenedTraitId, source } = budget;
   const effectiveRank = request.confirmedHitRank ?? current?.maximum;
   if (request.confirmedHitRank === undefined && !current?.concentration) {
     throw new Error("concentration weaken target has no active effect");
@@ -296,15 +289,12 @@ export function executeConcentrationPowerWeaken(
     };
   }
 
-  const loss = clampSessionWeakenLoss(
-    temporary.state,
-    request.targetId,
-    request.traitId,
+  const loss = budget.clampLoss(
     getWeakenLoss(
       resistance.check.request.target.value,
       resistance.check.total,
       effectiveRank,
-      current?.points ?? 0,
+      budget.alreadyLost,
     ),
   );
   if (loss === 0) {
@@ -325,12 +315,12 @@ export function executeConcentrationPowerWeaken(
     ...(current ?? {
       id: weakenedTraitId,
       participantId: request.targetId,
-      traitId: request.traitId,
-      source: "power:" + request.power.id + ":effect:" + request.effectId,
+      source,
       descriptors: [...request.power.descriptors],
       ...(hasPowerModifier(request.power, request.effectId, INCURABLE_MODIFIER_ID) ? { incurable: true } : {}),
       ...(request.recoveryPolicy === undefined ? {} : { recoveryPolicy: request.recoveryPolicy }),
     }),
+    traitId,
     maximum: Math.max(effectiveRank, current?.maximum ?? 0),
     points: (current?.points ?? 0) + loss,
     concentration: true,
