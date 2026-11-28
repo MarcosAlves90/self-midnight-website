@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { campaignPowerPointRecipientKey } from "@/services/repository/campaign-repo";
@@ -177,6 +178,8 @@ export async function POST(request: Request, context: RouteContext) {
       .doc(input.idempotencyKey);
     const now = new Date();
     const grant = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, actor.uid, transaction);
+      await assertAccountsNotUnderErasure(db, input.recipients.map(({ userId }) => userId), transaction);
       const campaignSnapshot = await transaction.get(campaignRef);
       if (!campaignSnapshot.exists)
         throw new GrantRequestError("Campanha não encontrada.", 404);

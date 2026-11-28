@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -371,6 +372,7 @@ export async function POST(
     );
 
     const execution = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, user.uid, transaction);
       const encounterSnapshot = await transaction.get(encounterReference);
       if (!encounterSnapshot.exists) {
         throw new EncounterTeamWeakenHttpError(404, "Encontro não encontrado");
@@ -379,6 +381,7 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
         transaction,

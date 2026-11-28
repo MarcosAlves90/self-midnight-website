@@ -5,6 +5,7 @@ import {
   reauthenticateWithPopup,
   type User,
 } from "firebase/auth";
+import { isAccountErasureJobId } from "./account-erasure-receipt";
 import type { AccountErasurePreflightStatus } from "./account-erasure-preflight";
 
 export type AccountErasureMethod = "password" | "google";
@@ -53,6 +54,39 @@ function messageForAuthError(error: unknown): string {
   }
 }
 
+async function createReauthenticatedProof(
+  getCurrentUser: () => User | null,
+  expectedUid: string,
+  method: AccountErasureMethod,
+  password: string,
+): Promise<{ ok: true; current: User; token: string } | { ok: false; message: string }> {
+  const current = getCurrentUser();
+  if (!current || current.uid !== expectedUid)
+    return { ok: false, message: expired };
+  if (!getAccountErasureMethods(current).includes(method))
+    return {
+      ok: false,
+      message:
+        "Essa forma de confirmação não está disponível para sua conta.",
+    };
+
+  if (method === "password" && current.email) {
+    if (!password) return { ok: false, message: "Digite a senha atual." };
+    await reauthenticateWithCredential(
+      current,
+      EmailAuthProvider.credential(current.email, password),
+    );
+  } else {
+    await reauthenticateWithPopup(current, new GoogleAuthProvider());
+  }
+
+  if (getCurrentUser() !== current) return { ok: false, message: expired };
+  const token = await current.getIdToken(true);
+  if (getCurrentUser() !== current) return { ok: false, message: expired };
+
+  return { ok: true, current, token };
+}
+
 export async function verifyAccountErasurePreflight(
   getCurrentUser: () => User | null,
   expectedUid: string,
@@ -60,30 +94,9 @@ export async function verifyAccountErasurePreflight(
   password: string,
 ): Promise<AccountErasureClientResult> {
   try {
-    const current = getCurrentUser();
-    if (!current || current.uid !== expectedUid)
-      return { ok: false, message: expired };
-    if (!getAccountErasureMethods(current).includes(method))
-      return {
-        ok: false,
-        message:
-          "Essa forma de confirmação não está disponível para sua conta.",
-      };
-
-    if (method === "password" && current.email) {
-      if (!password) return { ok: false, message: "Digite a senha atual." };
-      await reauthenticateWithCredential(
-        current,
-        EmailAuthProvider.credential(current.email, password),
-      );
-    } else {
-      await reauthenticateWithPopup(current, new GoogleAuthProvider());
-    }
-
-    if (getCurrentUser() !== current) return { ok: false, message: expired };
-    const token = await current.getIdToken(true);
-    if (getCurrentUser() !== current) return { ok: false, message: expired };
-
+    const proof = await createReauthenticatedProof(getCurrentUser, expectedUid, method, password);
+    if (!proof.ok) return proof;
+    const { current, token } = proof;
     const response = await fetch("/api/account/erasure-preflight", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
@@ -107,5 +120,47 @@ export async function verifyAccountErasurePreflight(
     return { ok: true, status: result.status };
   } catch (error) {
     return { ok: false, message: messageForAuthError(error) };
+  }
+}
+
+export async function requestAccountErasure(
+  getCurrentUser: () => User | null,
+  expectedUid: string,
+  method: AccountErasureMethod,
+  password: string,
+  confirmation: string,
+): Promise<{ ok: true; receipt: string } | { ok: false; message: string }> {
+  if (confirmation !== "EXCLUIR") return { ok: false, message: "Digite EXCLUIR para confirmar." };
+  const unverified = "Não foi possível confirmar o pedido. Tente consultar o recibo ou fale com a administração.";
+  try {
+    const proof = await createReauthenticatedProof(getCurrentUser, expectedUid, method, password);
+    if (!proof.ok) return proof;
+    const response = await fetch("/api/account/erasure", {
+      method: "POST", cache: "no-store",
+      headers: { Authorization: `Bearer ${proof.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmation }),
+    });
+    const result = await response.json() as { status?: unknown; receipt?: unknown };
+    if (response.status === 202 && result.status === "accepted" && isAccountErasureJobId(result.receipt))
+      return { ok: true, receipt: result.receipt };
+    switch (result.status) {
+      case "blocked-privileged":
+        return { ok: false, message: "Uma função privilegiada impede a exclusão. Nenhum pedido foi criado." };
+      case "blocked-last-game-master":
+        return { ok: false, message: "Transfira a responsabilidade pela campanha antes de excluir a conta. Nenhum pedido foi criado." };
+      case "blocked-media-pending":
+        return { ok: false, message: "Ainda há imagens em processamento. Nenhum pedido foi criado." };
+      case "blocked-unverified-media":
+      case "blocked-unresolved-references":
+        return { ok: false, message: "A conta tem vínculos que exigem revisão antes da exclusão. Nenhum pedido foi criado." };
+      case "unauthenticated":
+      case "reauthentication-required":
+        return { ok: false, message: expired };
+      default:
+        return { ok: false, message: unverified };
+    }
+  } catch (error) {
+    const message = messageForAuthError(error);
+    return { ok: false, message: message === unavailable ? unverified : message };
   }
 }

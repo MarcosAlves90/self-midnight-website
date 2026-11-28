@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -145,6 +146,7 @@ export async function POST(request: Request, { params }: Params) {
     const proposalRef = getProposalItems(db, encounterId).doc(input.id);
     const now = new Date();
     const proposal = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, user.uid, transaction);
       const encounter = readEncounter(await transaction.get(encounterRef));
       assertProposalAccess(encounter, user.uid, input.action === "review");
       assertEncounterMutationAllowed(encounter.state);

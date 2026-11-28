@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import type {
@@ -292,6 +293,7 @@ export async function POST(request: Request, context: RouteContext) {
         .collection("characters")
         .doc(characterId);
       await db.runTransaction(async (transaction) => {
+        await assertAccountNotUnderErasure(db, actor.uid, transaction);
         const [currentCampaignSnapshot, characterSnapshot] = await Promise.all([
           transaction.get(campaignRef),
           transaction.get(characterRef),
@@ -380,6 +382,7 @@ export async function POST(request: Request, context: RouteContext) {
       requireCampaignMember(preliminary, actor.uid);
 
       await db.runTransaction(async (transaction) => {
+        await assertAccountNotUnderErasure(db, actor.uid, transaction);
         const [campaignSnapshot, recordSnapshot] = await Promise.all([
           transaction.get(campaignRef),
           transaction.get(recordRef),

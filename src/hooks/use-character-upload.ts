@@ -1,3 +1,5 @@
+import { isLocalMode } from "@/lib/runtime-mode";
+import { requestAccountMedia } from "@/lib/account-media-client";
 import { useState, useCallback } from "react";
 import { authError, authSuccess } from "@/lib/toast";
 import { extractPublicIdFromUrl } from "@/lib/cloudinary.config";
@@ -85,10 +87,8 @@ export function useCharacterUpload(): UseCharacterUploadReturn {
 
         console.log("Deletando imagem anterior:", publicId);
 
-        const response = await fetch("/api/upload", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ public_id: publicId }),
+        const response = await requestAccountMedia("DELETE", {
+          public_id: publicId.replace(/^v\d+\//, ""),
         });
 
         if (!response.ok) {
@@ -119,23 +119,19 @@ export function useCharacterUpload(): UseCharacterUploadReturn {
         setUploading(true);
         setError(null);
 
-        // Deletar imagem anterior (opcional, mas recomendado para economizar espaço)
-        if (previousImageUrl) {
-          await deletePreviousImage(previousImageUrl);
+        if (isLocalMode && file.size > 512 * 1024) {
+          throw new Error("No modo local, escolha uma imagem de até 512 KB.");
         }
-
-        // Converter para base64
         const base64 = await fileToBase64(file);
+        if (isLocalMode) {
+          return { secure_url: base64, public_id: "", width: 0, height: 0 };
+        }
+        if (previousImageUrl) await deletePreviousImage(previousImageUrl);
 
         // Enviar para API
-        const response = await fetch("/api/upload", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            image: base64,
-            folder: CHARACTER_FOLDER,
-            public_id: `char-${Date.now()}`,
-          }),
+        const response = await requestAccountMedia("POST", {
+          image: base64,
+          folder: CHARACTER_FOLDER,
         });
 
         if (!response.ok) {
