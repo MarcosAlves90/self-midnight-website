@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({
   data: {} as Record<string, unknown>,
+  sheets: new Map<string, CharacterDocument>(),
   tokenToUser: vi.fn(),
   write: vi.fn(),
   roll: vi.fn(() => 20),
@@ -10,19 +11,40 @@ vi.mock("node:crypto", async (original) => ({
   ...(await original<typeof import("node:crypto")>()),
   randomInt: mock.roll,
 }));
+type MockRef = ReturnType<typeof makeRef>;
+function makeRef(path: string) {
+  return {
+    path,
+    collection: (name: string) => ({
+      doc: (id: string): MockRef => makeRef(path + "/" + name + "/" + id),
+    }),
+    get: async () => {
+      const data = path.startsWith("encounters/")
+        ? mock.data
+        : mock.sheets.get(path);
+      return {
+        id: path.split("/").at(-1),
+        exists: data !== undefined,
+        data: () => data,
+      };
+    },
+  };
+}
 vi.mock("@/lib/firebaseAdmin", () => ({
   verifyIdToken: mock.tokenToUser,
   getAdminDb: () => ({
-    collection: () => ({ doc: () => "encounterRef" }),
+    collection: (name: string) => ({
+      doc: (id: string) => makeRef(name + "/" + id),
+    }),
     runTransaction: (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
-        get: async () => ({ exists: true, data: () => mock.data }),
+        get: async (ref: MockRef) => ref.get(),
         update: mock.write,
       }),
   }),
 }));
 vi.mock("@/lib/mappers/character-mapper", () => ({
-  mapFirestoreToCharacter: vi.fn(),
+  mapFirestoreToCharacter: (_id: string, data: CharacterDocument) => data,
 }));
 
 import {
@@ -32,7 +54,11 @@ import {
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { POST as postEvent } from "../events/route";
 import { POST as recoverDamage } from "../recover-damage/route";
-import { POST } from "./route";
+import { createAfflictionRecoverySchedule } from "@/modules/power-uses";
+import { selectStaticArray } from "@/modules/power-uses/domain/static-alternate-effects";
+import type { CharacterDocument } from "@/lib/types/character";
+import type { Power } from "@/modules/powers";
+import { GET, POST } from "./route";
 
 const context = { params: Promise.resolve({ encounterId: "arena" }) };
 const input = {
@@ -58,6 +84,7 @@ describe("Countering HTTP authority", () => {
       admin: token === "gm",
     }));
     mock.roll.mockClear();
+    mock.sheets.clear();
     mock.write
       .mockReset()
       .mockImplementation((_ref, patch: Record<string, unknown>) => {
@@ -107,6 +134,151 @@ describe("Countering HTTP authority", () => {
       (await post("outsider", { action: "approve", id: input.id })).status,
     ).toBe(403);
     expect(mock.write).not.toHaveBeenCalled();
+  });
+  it("uses only the active array member at GET, proposal and approval, while retaining the incoming Affliction snapshot", async () => {
+    let state = createEncounterState("arena");
+    let session = createSessionState();
+    for (const [id, userId, characterId, initiative] of [
+      ["hero", "player", "hero-sheet", 20],
+      ["enemy", "enemy-owner", "enemy-sheet", 10],
+    ] as const) {
+      state = applyEncounterEvent(state, {
+        type: "add-participant",
+        participant: { id, userId, characterId, label: id, initiative },
+      }).state;
+      session = applySessionEvent(session, {
+        type: "register-participant",
+        participantId: id,
+        kind: "character",
+      }).state;
+    }
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const power = (id: string, effectId: string, rank: number): Power => ({
+      id,
+      name: id,
+      rank,
+      descriptors: [id],
+      modifiers: [],
+      effects: [
+        {
+          id: effectId,
+          name: effectId,
+          action: "padrao",
+          range: "perto",
+          baseCost: 1,
+          category: "ataque",
+          description: "",
+          duration: "instantaneo",
+        },
+      ],
+    });
+    const appliedSource = power("fire", "aflicao", 7);
+    state = applyEncounterEvent(state, {
+      type: "enqueue-affliction-recovery-schedules",
+      schedules: [
+        createAfflictionRecoverySchedule({
+          power: appliedSource,
+          actorId: "enemy",
+          targetId: "hero",
+          effectId: "aflicao",
+          modifiers: [],
+          difficulty: { label: "CD", value: 17, kind: "cd" },
+        }),
+      ],
+    }).state;
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "encounter:arena:version:1:affliction:enemy:hero:degree-1",
+        participantId: "hero",
+        conditionId: "tonto",
+        label: "Tonto",
+        components: ["condition"],
+        source: "power:fire:effect:aflicao",
+      },
+    }).state;
+    const alternate = power("ice", "dano", 3);
+    const sheet = {
+      id: "hero-sheet",
+      userId: "player",
+      powers: [{ ...power("water", "dano", 5), alternatives: [alternate] }],
+    } as CharacterDocument;
+    mock.sheets.set("users/player/characters/hero-sheet", sheet);
+    // The live source no longer has the old cast; only the persisted schedule
+    // and the matched condition describe the already-applied Affliction.
+    mock.sheets.set("users/enemy-owner/characters/enemy-sheet", {
+      id: "enemy-sheet",
+      userId: "enemy-owner",
+      powers: [power("ash", "aflicao", 1)],
+    } as CharacterDocument);
+    mock.data = { ...mock.data, state, session };
+    const list = () =>
+      GET(
+        new Request(
+          "https://midnight.invalid/api/encounters/arena/countering",
+          {
+            headers: { Authorization: "Bearer player" },
+          },
+        ),
+        context,
+      );
+    expect(await (await list()).json()).toMatchObject({
+      counters: [{ powerId: "water", rank: 5 }],
+      targets: [{ source: input.source, subjectId: "hero" }],
+    });
+    expect((await post("player", { action: "propose", input })).status).toBe(
+      200,
+    );
+
+    const switched = selectStaticArray(state, session, sheet, {
+      type: "select-static-array",
+      participantId: "hero",
+      arrayId: "water",
+      memberId: "ice",
+      expectedVersion: 2,
+    });
+    mock.data.state = switched;
+    expect(await (await list()).json()).toMatchObject({
+      counters: [{ powerId: "ice", rank: 3 }],
+      targets: [{ source: input.source, subjectId: "hero" }],
+    });
+    mock.write.mockClear();
+    expect(
+      (
+        await post("player", {
+          action: "propose",
+          input: { ...input, id: "inactive-request" },
+        })
+      ).status,
+    ).toBe(409);
+    expect((await post("gm", { action: "approve", id: input.id })).status).toBe(
+      409,
+    );
+    expect(mock.write).not.toHaveBeenCalled();
+    expect(mock.roll).not.toHaveBeenCalled();
+
+    expect((await post("gm", { action: "reject", id: input.id })).status).toBe(
+      200,
+    );
+    const active = {
+      ...input,
+      id: "active-request",
+      counter: { ...input.counter, powerId: "ice" },
+    };
+    const proposed = await post("player", { action: "propose", input: active });
+    expect(proposed.status).toBe(200);
+    expect((await proposed.json()).record).toMatchObject({
+      counterEffect: { rank: 3 },
+      sourceEffect: { rank: 7, descriptors: ["fire"] },
+    });
+    mock.roll.mockReturnValueOnce(20).mockReturnValueOnce(1);
+    const approved = await post("gm", { action: "approve", id: active.id });
+    expect(approved.status).toBe(200);
+    expect((await approved.json()).record.result).toMatchObject({
+      outcome: "countered",
+      firstTotal: 23,
+      secondTotal: 8,
+    });
   });
   it("returns the persisted outcome when an already resolved decision is retried", async () => {
     const persisted = {
