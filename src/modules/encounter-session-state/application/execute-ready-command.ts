@@ -10,7 +10,7 @@ import {
   projectEncounterGrabMovement,
 } from "@/modules/encounter-state/domain/grab-maneuver";
 import { assertGrabMovementPath } from "./grab-movement";
-import { getGroundMovementFeet, getGroundMovementRank } from "./prepare-ground-charge";
+import { getCombatMovementFeet, getGroundMovementRank } from "./prepare-ground-charge";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
   commitEncounterReadyReaction,
@@ -223,6 +223,6 @@ function assertReadyMovement(
     encounter,
     actor.position,
     destination,
-    getGroundMovementFeet(getGroundMovementRank(character), movement === "hindered" ? 1 : 0),
+    getCombatMovementFeet(getGroundMovementRank(character), movement === "hindered" ? 1 : 0),
   );
 }

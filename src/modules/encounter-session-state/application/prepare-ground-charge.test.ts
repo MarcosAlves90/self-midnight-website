@@ -31,6 +31,20 @@ function movement(id: "velocidade" | "voo", rank: number): Power {
 }
 
 describe("charge movement is read from the linked sheet", () => {
+  it("applies the printed Speed 13 limit of 30 miles to a charge", () => {
+    const f = disarmFixture();
+    const encounter = applyEncounterEvent(f.encounter, {
+      type: "set-position", participantId: "holder", position: { x: 158402, y: 0 },
+    }).state;
+    const character = { ...f.actor, powers: [movement("velocidade", 13)] };
+    expect(() => prepareGroundCharge(
+      encounter, f.session, "actor", "holder", { x: 158401, y: 0 }, character,
+    )).toThrow(/158400/);
+    expect(prepareGroundCharge(
+      encounter, f.session, "actor", "holder", { x: 158400, y: 0 }, character,
+    ).to).toEqual({ x: 158400, y: 0 });
+  });
+
   it("uses regular Speed for ground and a separate flight rank, moving on a straight path", () => {
     const f = disarmFixture();
     const encounter = applyEncounterEvent(f.encounter, {

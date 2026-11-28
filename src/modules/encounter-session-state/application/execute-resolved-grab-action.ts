@@ -20,7 +20,7 @@ import {
   assertGrabMovementPath,
   resolveGrabDragResistance,
 } from "./grab-movement";
-import { getGroundMovementFeet } from "./prepare-ground-charge";
+import { getCombatMovementFeet } from "./prepare-ground-charge";
 
 // This is an application-internal command. The API must resolve attack and
 // trait facts from the authoritative participant sheets, not accept them.
@@ -159,7 +159,7 @@ export function executeResolvedGrabAction(
     );
     if (heldBySomeoneElse || findEncounterGrabHold(encounter, target.id))
       throw new Error("Solte os outros agarrões antes de arrastar o alvo.");
-    const maxFeet = getGroundMovementFeet(action.groundMovementRank ?? 0, 1);
+    const maxFeet = getCombatMovementFeet(action.groundMovementRank ?? 0, 1);
     const delta = assertGrabMovementPath(
       encounter,
       participant.position,
@@ -239,7 +239,7 @@ export function executeResolvedGrabAction(
         encounter,
         participant.position,
         action.destination,
-        getGroundMovementFeet(action.groundMovementRank ?? 0, movement === "hindered" ? 2 : 1),
+        getCombatMovementFeet(action.groundMovementRank ?? 0, movement === "hindered" ? 2 : 1),
       );
     }
     const after = applyEncounterEvent(

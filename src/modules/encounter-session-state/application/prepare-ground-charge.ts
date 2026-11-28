@@ -1,6 +1,5 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import { getPowerEffectProfile } from "@/modules/powers";
-import { getVehicleMovementDistanceFeet as getMovementDistanceFeet } from "@/modules/encounter-state/domain/vehicle-movement";
 import {
   applyEncounterEvent,
   isLineOfEffectBlocked,
@@ -19,6 +18,14 @@ import {
 } from "@/modules/session-state";
 
 export type ChargeMovementMode = "ground" | "flight";
+
+// Deluxe Hero's Handbook, p. 11: printed distance ranks 0–30.
+const feetByRank = [
+  30, 60, 120, 250, 500, 900, 1800, 2640,
+  ...[1, 2, 4, 8, 16, 30, 60, 120, 250, 500, 1000, 2000, 4000,
+    8000, 16000, 32000, 64000, 125000, 250000, 500000, 1000000,
+    2000000, 4000000].map((miles) => miles * 5280),
+];
 
 export function listChargeMovementModes(
   character: Pick<CharacterDocument, "powers" | "assets">,
@@ -65,7 +72,7 @@ export function listChargeMovementModes(
         effect.rank < 1
       )
         continue;
-      getMovementDistanceFeet(effect.rank);
+      getCombatMovementFeet(effect.rank);
       const existing = options.findIndex((row) => row.mode === mode);
       if (existing < 0) options.push({ mode, rank: effect.rank, label: "Voo" });
       else if (effect.rank > options[existing].rank)
@@ -85,12 +92,16 @@ export function getGroundMovementRank(
     : 0;
 }
 
-export function getGroundMovementFeet(rank: number, rankLoss = 0): number {
+export function getCombatMovementFeet(rank: number, rankLoss = 0): number {
   const effectiveRank = rank - rankLoss;
-  // The Handbook's distance table uses rounded rank values, not exact halves.
-  return effectiveRank >= 0
-    ? getMovementDistanceFeet(effectiveRank)
-    : ([15, 6, 3, 1, 0] as const)[-effectiveRank - 1] ?? 0;
+  if (!Number.isSafeInteger(effectiveRank))
+    throw new Error("A graduação de movimento é inválida.");
+  if (effectiveRank < 0) return ([15, 6, 3, 1, 0] as const)[-effectiveRank - 1] ?? 0;
+  const feet = feetByRank[effectiveRank] ??
+    feetByRank[feetByRank.length - 1] * 2 ** (effectiveRank - 30);
+  if (!Number.isSafeInteger(feet))
+    throw new Error("A distância de movimento excede o mapa.");
+  return feet;
 }
 
 // Handbook p. 246. Ground and simple flight are represented as planar
@@ -154,12 +165,9 @@ export function prepareGroundCharge(
   const selected = modes.find((option) => option.mode === mode);
   if (!selected)
     throw new Error("A ficha não autoriza este modo de Investida.");
-  const maxFeet = BigInt(
-    Math.floor(
-      getMovementDistanceFeet(selected.rank) /
-        (movement === "hindered" ? 2 : 1),
-    ),
-  );
+  const maxFeet = BigInt(getCombatMovementFeet(
+    selected.rank, movement === "hindered" ? 1 : 0,
+  ));
   if (dx * dx + dy * dy > maxFeet * maxFeet) {
     throw new Error(`A Investida ultrapassa o limite de ${maxFeet} pés.`);
   }
