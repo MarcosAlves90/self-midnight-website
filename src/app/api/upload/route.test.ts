@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   reserve: vi.fn(),
   finalize: vi.fn(),
   claim: vi.fn(),
+  quarantine: vi.fn(),
   upload: vi.fn(),
   removeCloud: vi.fn(),
   removeRecord: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock("@/lib/account-erasure-media-store", async (importOriginal) => {
     reserveMediaUpload: mocks.reserve,
     finalizeMediaUpload: mocks.finalize,
     claimMediaDeletion: mocks.claim,
+    quarantineMediaUploadIdentity: mocks.quarantine,
   };
 });
 
@@ -74,7 +76,7 @@ describe("account media API trust boundary", () => {
     }));
     expect(response.status).toBe(200);
     expect(mocks.reserve).toHaveBeenCalledWith(expect.anything(), "synthetic-owner", "character");
-    expect(mocks.upload).toHaveBeenCalledWith(image, { public_id: reservation.publicId, overwrite: false });
+    expect(mocks.upload).toHaveBeenCalledWith(image, { public_id: reservation.publicId, overwrite: false, async: false, timeout: 20000 });
     expect(trace).toEqual(["reserve", "upload", "finalize"]);
     expect(await response.json()).toMatchObject({ result: { public_id: reservation.publicId } });
   });
@@ -87,6 +89,22 @@ describe("account media API trust boundary", () => {
     mocks.reserve.mockRejectedValueOnce(new AccountMediaLockedError());
     expect((await POST(request("POST", { image, folder: "midnight-blue/characters" }))).status).toBe(409);
     expect(mocks.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves provider timeouts pending for reconciliation and quarantines a nonmatching response without deleting it", async () => {
+    const payload = { image, folder: "midnight-blue/characters" };
+    mocks.upload.mockRejectedValueOnce(new Error("fixture timeout"));
+    expect((await POST(request("POST", payload))).status).toBe(503);
+    expect(mocks.finalize).not.toHaveBeenCalled();
+    expect(mocks.quarantine).not.toHaveBeenCalled();
+    const unrelated = "midnight-blue/others/foreign";
+    mocks.upload.mockResolvedValueOnce({ public_id: unrelated });
+    const mismatch = await POST(request("POST", payload));
+    expect(mismatch.status).toBe(503);
+    expect(await mismatch.text()).not.toContain(unrelated);
+    expect(mocks.quarantine).toHaveBeenCalledWith(expect.anything(), "synthetic-owner", reservation);
+    expect(mocks.finalize).not.toHaveBeenCalled();
+    expect(mocks.removeCloud).not.toHaveBeenCalled();
   });
 
   it("deletes only after a trusted ownership claim and leaves a retry on provider failure", async () => {

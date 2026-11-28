@@ -1,7 +1,6 @@
 import admin from "firebase-admin";
 import {
   assertAccountNotUnderErasure,
-  isAccountErasureEnabled,
 } from "./account-erasure-write-guard";
 
 // Variáveis esperadas: FIREBASE_PRIVATE_KEY, FIREBASE_CLIENT_EMAIL, FIREBASE_PROJECT_ID
@@ -39,7 +38,6 @@ export function getAdminDb() {
 
 export async function verifyIdToken(idToken: string) {
   const auth = getAdminAuth();
-  if (!isAccountErasureEnabled()) return auth.verifyIdToken(idToken);
   const identity = await auth.verifyIdToken(idToken, true);
   await assertAccountNotUnderErasure(getAdminDb(), identity.uid);
   return identity;

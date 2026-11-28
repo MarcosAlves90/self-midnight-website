@@ -10,9 +10,14 @@ export function isAccountErasureEnabled(): boolean {
 
 export function accountErasureWorkerSecret(): string | undefined {
   const secret = process.env.MIDNIGHT_ACCOUNT_ERASURE_WORKER_SECRET;
-  return isAccountErasureEnabled() && secret && Buffer.byteLength(secret) >= 32
+  return secret && Buffer.byteLength(secret) >= 32
     ? secret
     : undefined;
+}
+
+/** Operational switch only blocks new requests; it does not release durable locks. */
+export function canAcceptAccountErasure(): boolean {
+  return isAccountErasureEnabled() && accountErasureWorkerSecret() !== undefined;
 }
 
 export class AccountErasureWriteLocked extends Error {
@@ -27,7 +32,6 @@ export async function assertAccountNotUnderErasure(
   uid: string,
   transaction?: Pick<Transaction, "get">,
 ): Promise<void> {
-  if (!isAccountErasureEnabled()) return;
   if (!uid || uid.includes("/") || uid === "." || uid === "..") {
     throw new AccountErasureWriteLocked();
   }
@@ -41,7 +45,6 @@ export async function assertAccountsNotUnderErasure(
   users: readonly string[],
   transaction?: Pick<Transaction, "get">,
 ): Promise<void> {
-  if (!isAccountErasureEnabled()) return;
   await Promise.all([...new Set(users)].map((uid) =>
     assertAccountNotUnderErasure(db, uid, transaction)));
 }
@@ -56,7 +59,6 @@ export async function withAccountAdministrativeFence<T>(
   uid: string,
   operation: () => Promise<T>,
 ): Promise<T> {
-  if (!isAccountErasureEnabled()) return operation();
   const claim = db.collection(ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION).doc(uid);
   const token = randomUUID();
   await db.runTransaction(async (tx) => {

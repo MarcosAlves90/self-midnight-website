@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   verifyIdToken: vi.fn(), getUser: vi.fn(), accept: vi.fn(),
   inspect: vi.fn(), doc: vi.fn(), worker: vi.fn(),
+  collection: vi.fn(),
 }));
 vi.mock("@/lib/firebaseAdmin", () => ({
   getAdminAuth: () => ({ verifyIdToken: mock.verifyIdToken, getUser: mock.getUser }),
-  getAdminDb: () => ({ collection: () => ({ doc: mock.doc }) }),
+  getAdminDb: () => ({ collection: mock.collection }),
 }));
 vi.mock("@/lib/account-erasure-acceptance", async (load) => ({
   ...await load<typeof import("@/lib/account-erasure-acceptance")>(),
@@ -38,6 +39,7 @@ beforeEach(() => {
   });
   mock.getUser.mockResolvedValue({ email: "synthetic@example.invalid", disabled: false });
   mock.inspect.mockReturnValue("checked inventory");
+  mock.collection.mockImplementation(() => ({ doc: mock.doc }));
   mock.doc.mockReturnValue({ get: async () => ({ data: () => ({
     checkedAt: { toMillis: () => Date.now() - 5000 },
   }) }) });
@@ -51,6 +53,38 @@ describe("self-erasure HTTP trust boundaries", () => {
     expect(await (await GET()).json()).toEqual({ status: "execution-unavailable" });
     expect((await POST(request({ confirmation: "EXCLUIR" }, auth))).status).toBe(503);
     expect(mock.verifyIdToken).not.toHaveBeenCalled();
+    expect(mock.accept).not.toHaveBeenCalled();
+  });
+
+  it("drains accepted jobs and keeps receipts available while acceptance is paused", async () => {
+    vi.stubEnv("MIDNIGHT_ACCOUNT_ERASURE_ENABLED", "false");
+    const heartbeat = vi.fn();
+    mock.doc.mockImplementation((id: string) => ({
+      get: async () => ({ data: () => id === receipt ? { phase: "purged" } : undefined }),
+      set: heartbeat,
+    }));
+    mock.collection.mockImplementation((name: string) => ({
+      doc: mock.doc,
+      where: (field: string) => {
+        if (name === "privateAccountMedia") throw new Error("synthetic index unavailable");
+        const pending = name === "privateAccountErasureJobs" && field === "nextAttemptAt";
+        const query = {
+          orderBy: () => query, limit: () => query,
+          get: async () => ({ size: pending ? 1 : 0, docs: pending ? [{ id: receipt }] : [] }),
+        };
+        return query;
+      },
+    }));
+    mock.worker.mockResolvedValue({ status: "complete" });
+    const response = await WORKER(new Request("http://test.invalid/internal", {
+      method: "POST", headers: { Authorization: "Bearer test-fixture-secret-not-for-deployment" },
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ attempted: 1, completed: 1, uploadReconciliationUnavailable: true });
+    expect(mock.worker).toHaveBeenCalledWith(receipt, expect.anything());
+    expect(heartbeat).toHaveBeenCalledTimes(1);
+    expect(await (await STATUS(request({ receipt }))).json()).toEqual({ status: "processing" });
+    expect((await POST(request({ confirmation: "EXCLUIR" }, auth))).status).toBe(503);
     expect(mock.accept).not.toHaveBeenCalled();
   });
 

@@ -62,3 +62,31 @@ Use dados fictícios. Os testes do serviço simulam o Firestore, o Auth
 e o armazenamento externo, sem enviar efeitos destrutivos a provedores
 ou contas reais. O teste visual usa respostas sintéticas da API e não
 envia pedido de exclusão.
+
+
+### Pausar novos pedidos e reconciliar mídia
+
+Desativar `MIDNIGHT_ACCOUNT_ERASURE_ENABLED` pausa somente novos pedidos.
+Mantenha o agendador e `MIDNIGHT_ACCOUNT_ERASURE_WORKER_SECRET` ativos para
+drenar pedidos já aceitos e consultar recibos. Tanto os bloqueios de escrita
+do Admin SDK quanto os das regras de cliente continuam sendo aplicados a
+partir dos registros persistidos, mesmo com a chave desativada.
+
+O worker também reconcilia uploads abandonados. Antes de ativar esse fluxo,
+publique o índice Firestore de `privateAccountMedia` em `state, updatedAt`.
+O upload normal usa apenas imagens pequenas processadas sincronamente e tem
+timeout de 20 segundos no cliente do provedor. Uma reserva incompleta aguarda
+duas horas antes da primeira tentativa de limpeza. O worker reserva primeiro
+a reconciliação em transação, impedindo uma confirmação de upload atrasada.
+Ele usa somente o identificador emitido pelo servidor e registrado no
+inventário de propriedade. O registro só é removido depois que o Cloudinary
+confirma exclusão ou ausência. Um erro transitório preserva a reserva e permite
+tentar novamente; a indisponibilidade da reconciliação não pausa trabalhos de
+exclusão aceitos. A resposta interna informa se a reconciliação esteve
+indisponível, sem expor IDs ou dados de conta.
+
+Se o provedor devolver um identificador diferente, preserve a reserva em
+`upload-identity-unverified` para análise operacional de propriedade. Não
+apague o identificador estranho com base nessa resposta. O pedido de
+exclusão continua bloqueado nesse estado enquanto não houver evidência
+confiável de que o arquivo desconhecido não existe ou foi resolvido.

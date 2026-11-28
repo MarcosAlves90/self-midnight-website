@@ -7,6 +7,7 @@ import {
   claimMediaDeletion,
   finalizeMediaUpload,
   reserveMediaUpload,
+  quarantineMediaUploadIdentity,
 } from "@/lib/account-erasure-media-store";
 
 export const runtime = "nodejs";
@@ -63,8 +64,9 @@ export async function POST(request: Request) {
     const db = getAdminDb();
     const reservation = await reserveMediaUpload(db, uid, scope);
     // Compatibility: legacy callers may send public_id, but it never selects an asset.
-    const result = await uploadImage(image, { public_id: reservation.publicId, overwrite: false });
+    const result = await uploadImage(image, { public_id: reservation.publicId, overwrite: false, async: false, timeout: 20000 });
     if (result.public_id !== reservation.publicId) {
+      await quarantineMediaUploadIdentity(db, uid, reservation);
       return fail("Não foi possível registrar o arquivo com segurança.", 503);
     }
     await finalizeMediaUpload(db, uid, reservation);

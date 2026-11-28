@@ -2,7 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { accountErasureWorkerSecret } from "@/lib/account-erasure-write-guard";
 import { ACCOUNT_ERASURE_JOBS_COLLECTION } from "@/lib/account-erasure-lease-store";
-import { ACCOUNT_ERASURE_LOCKS_COLLECTION } from "@/lib/account-erasure-media";
+import { ABANDONED_UPLOAD_QUARANTINE_MS, reconcileAbandonedMediaUpload } from "@/lib/account-erasure-media-store";
+import { ACCOUNT_ERASURE_LOCKS_COLLECTION, OWNED_MEDIA_COLLECTION } from "@/lib/account-erasure-media";
 import { runAccountErasureJob } from "@/lib/account-erasure-worker";
 import { accountErasureHealthRef } from "@/lib/account-erasure-health";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
@@ -30,6 +31,17 @@ export async function POST(request: Request) {
     const auth = getAdminAuth();
     const jobs = db.collection(ACCOUNT_ERASURE_JOBS_COLLECTION);
     const locks = db.collection(ACCOUNT_ERASURE_LOCKS_COLLECTION);
+    const mediaSweep = (async () => {
+      const abandoned = await db.collection(OWNED_MEDIA_COLLECTION)
+        .where("state", "==", "uploading")
+        .where("updatedAt", "<=", new Date(Date.now() - ABANDONED_UPLOAD_QUARANTINE_MS))
+        .orderBy("updatedAt").limit(4).get();
+      const media = await Promise.allSettled(abandoned.docs.map((doc) =>
+        reconcileAbandonedMediaUpload(db, doc.id, deleteImage)));
+      return { uploadsReconciled: media.filter((entry) => entry.status === "fulfilled" && entry.value).length,
+        uploadReconciliationUnavailable: media.some((entry) => entry.status === "rejected") };
+    })().catch(() => ({ uploadsReconciled: 0, uploadReconciliationUnavailable: true }));
+    // A media index or provider incident must not stop draining accepted jobs.
     const batch = await jobs.where("nextAttemptAt", "<=", new Date()).orderBy("nextAttemptAt").limit(4).get();
     const results = await Promise.allSettled(batch.docs.map((doc) => runAccountErasureJob(doc.id, {
       db, auth, deleteOwnedImage: deleteImage, cloudName,
@@ -46,7 +58,7 @@ export async function POST(request: Request) {
     }
     await accountErasureHealthRef(db).set({ checkedAt: new Date() });
     const completed = results.filter((entry) => entry.status === "fulfilled" && entry.value.status === "complete").length;
-    return NextResponse.json({ attempted: batch.size, completed }, { headers: { "Cache-Control": "no-store, private" } });
+    return NextResponse.json({ attempted: batch.size, completed, ...await mediaSweep }, { headers: { "Cache-Control": "no-store, private" } });
   } catch {
     return new NextResponse(null, { status: 503 });
   }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { acceptAccountErasure } from "@/lib/account-erasure-acceptance";
 import { createAccountErasureInventory } from "@/lib/account-erasure-inventory";
 import { hasRecentAccountAuthentication } from "@/lib/account-erasure-preflight";
-import { accountErasureWorkerSecret } from "@/lib/account-erasure-write-guard";
+import { canAcceptAccountErasure } from "@/lib/account-erasure-write-guard";
 import { isAccountErasureWorkerHealthy } from "@/lib/account-erasure-health";
 import { cloudName, isCloudinaryConfigured } from "@/lib/cloudinary";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
@@ -16,7 +16,7 @@ function respond(status: string, code: number, extra: Record<string, unknown> = 
 }
 
 export async function GET() {
-  if (!accountErasureWorkerSecret()) return respond("execution-unavailable", 200);
+  if (!canAcceptAccountErasure()) return respond("execution-unavailable", 200);
   try {
     return respond(await isAccountErasureWorkerHealthy(getAdminDb()) ? "available" : "execution-unavailable", 200);
   } catch {
@@ -26,7 +26,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   // This route is off by default and never initiates direct destruction.
-  if (!accountErasureWorkerSecret()) return respond("execution-unavailable", 503);
+  if (!canAcceptAccountErasure()) return respond("execution-unavailable", 503);
   if (new URL(request.url).search !== "") return respond("invalid-input", 400);
   const confirmation: unknown = await request.json().catch(() => null);
   if (
