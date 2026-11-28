@@ -26,7 +26,9 @@ function fixture(startOnCaster = false) {
     stored = { ...stored, ...patch };
   });
   const reference = { id: stored.id };
+  const missingLock = { id: "test-erasure-lock" };
   const collection = (name: string) => {
+    if (name === "privateAccountErasureLocks") return { doc: () => missingLock };
     if (name !== "encounters") throw new Error("Unexpected test collection");
     return { doc: () => reference };
   };
@@ -34,6 +36,7 @@ function fixture(startOnCaster = false) {
     collection,
     runTransaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
       get: (target: unknown) => {
+        if (target === missingLock) return { exists: false, data: () => undefined };
         if (target !== reference) throw new Error("Unexpected test document");
         return { id: reference.id, exists: true, data: () => stored };
       },

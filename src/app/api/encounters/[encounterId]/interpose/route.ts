@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -54,10 +55,12 @@ export async function POST(
     const ref = db.collection("encounters").doc(encounterId);
     let die: number | undefined;
     const result = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, user.uid, transaction);
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists)
         throw new InterposeHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+      await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       if (current.status !== "active" || !current.session)
         throw new InterposeHttpError(409, "Encontro indisponível.");
       const gm = user.admin === true && current.adminId === user.uid;

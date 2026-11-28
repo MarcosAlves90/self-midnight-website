@@ -52,3 +52,14 @@ export const uploadImage = async (
   )) as CloudinaryUploadResult;
   return result;
 };
+
+export async function deleteImage(publicId: string): Promise<void> {
+  const cloudinary = await getCloudinaryClient();
+  const result = await cloudinary.uploader.destroy(publicId, {
+    resource_type: "image",
+    invalidate: true,
+  });
+  if (result.result !== "ok" && result.result !== "not found") {
+    throw new Error("Cloud media deletion did not complete");
+  }
+}

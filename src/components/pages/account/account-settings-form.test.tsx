@@ -236,16 +236,45 @@ describe("segurança da conta", () => {
 });
 
 describe("verificação de exclusão", () => {
+  it("requires exact typed intent and shows the queued receipt without claiming completion", async () => {
+    const receipt = "1d04fed0-45a6-46b3-abd7-b8ddafcb4c18";
+    mock.contextUser.getIdToken.mockResolvedValue("test-fresh-token");
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return new Response(JSON.stringify({ status: "accepted", receipt }), { status: 202 });
+      }
+      return new Response(JSON.stringify({ status: "available" }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AccountSettingsForm />);
+    fireEvent.click(await screen.findByRole("button", { name: "Solicitar exclusão" }));
+    const submit = screen.getByRole("button", { name: "Excluir com senha" }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText("Senha atual", { exact: true }), {
+      target: { value: "fixture-password" },
+    });
+    fireEvent.change(screen.getByLabelText("Digite EXCLUIR para confirmar"), { target: { value: "excluir" } });
+    expect(submit.disabled).toBe(true);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    fireEvent.change(screen.getByLabelText("Digite EXCLUIR para confirmar"), { target: { value: "EXCLUIR" } });
+    fireEvent.click(submit);
+    expect(await screen.findByText(receipt)).toBeTruthy();
+    expect(screen.getByText(/ainda está em processamento/)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith("/api/account/erasure", expect.objectContaining({
+      method: "POST",
+      headers: { Authorization: "Bearer test-fresh-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmation: "EXCLUIR" }),
+    }));
+    expect(screen.queryByText(/exclusão concluída/i)).toBeNull();
+  });
+
+
   it("confirms identity through the settings UI without claiming or starting deletion", async () => {
     mock.contextUser.getIdToken.mockResolvedValue("new-id-token");
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          status: "blocked-last-game-master",
-          requestCreated: false,
-        }),
-      ),
-    );
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
+      url === "/api/account/erasure"
+        ? { status: "execution-unavailable" }
+        : { status: "blocked-last-game-master", requestCreated: false },
+    )));
     vi.stubGlobal("fetch", fetchMock);
     render(<AccountSettingsForm />);
 

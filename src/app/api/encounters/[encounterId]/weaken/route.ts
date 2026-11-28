@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
   assertEncounterMutationAllowed,
@@ -475,6 +476,7 @@ export async function POST(
     const checkRolls: number[] = [];
 
     const execution = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, user.uid, transaction);
       const encounterSnapshot = await transaction.get(encounterReference);
       if (!encounterSnapshot.exists) {
         throw new EncounterWeakenHttpError(404, "Encontro não encontrado");
@@ -483,6 +485,7 @@ export async function POST(
         encounterSnapshot.id,
         encounterSnapshot.data() ?? {},
       );
+      await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
         transaction,
