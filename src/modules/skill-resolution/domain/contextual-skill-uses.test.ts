@@ -4,13 +4,14 @@ import {
   buildContextualSkillTarget,
   describeContextualSkillResult,
   listContextualSkillUses,
+  listAdjudicationSkillUses,
 } from "./contextual-skill-uses";
 import { resolveCharacterSkillCheckOutcome } from "./resolve-character-skill";
 
 describe("contextual skill uses", () => {
   it("lists distinct task-specific DCs without assigning a preset to Expertise or attack skills", () => {
     expect(listContextualSkillUses("INVESTIGACAO").map(({ dc }) => dc)).toEqual(
-      [10, 15, 15],
+      [10, 15, 15, 10],
     );
     expect(listContextualSkillUses("ESPECIALIDADE")).toEqual([]);
     expect(listContextualSkillUses("COMBATE_CORPO_A_CORPO")).toEqual([]);
@@ -121,5 +122,36 @@ describe("contextual evidence analysis", () => {
     expect(
       describeContextualSkillResult("analyze-evidence", "failure", -2),
     ).toContain("enganosa");
+  });
+});
+
+it("provides long-term-care guidance and applies the separate self-treatment and supplies circumstances", () => {
+  const context = buildContextualSkillTarget("TRATAMENTO", "long-term-care", {
+    selfTreatment: true,
+    withoutSupplies: true,
+  });
+  expect(context.target.value).toBe(15);
+  expect(context.modifiers).toEqual([
+    { value: -5, label: "Sem suprimentos médicos" },
+    { value: -5, label: "Tratamento em si mesmo" },
+  ]);
+  expect(
+    describeContextualSkillResult("long-term-care", "success", 1),
+  ).toContain("tempo de recuperação em uma graduação");
+  expect(
+    describeContextualSkillResult("long-term-care", "failure", -1),
+  ).toContain("não acelera");
+});
+
+describe("contextual adjudication for opposed checks", () => {
+  it("classifies a feint without offering or calculating a fictitious fixed DC", () => {
+    expect(listContextualSkillUses("ENGANACAO")).toEqual([]);
+    expect(listAdjudicationSkillUses("ENGANACAO")).toContainEqual(expect.objectContaining({ id: "feint-opposed", skillId: "ENGANACAO" }));
+    expect(() => buildContextualSkillTarget("ENGANACAO", "feint-opposed")).toThrow();
+  });
+
+  it("retains distinct fixed and opposed uses of a trained skill", () => {
+    expect(listContextualSkillUses("PRESTIDIGITACAO").map(({dc}) => dc)).toEqual([10, 30]);
+    expect(listAdjudicationSkillUses("PRESTIDIGITACAO").map(({id}) => id)).toContain("observed-trick");
   });
 });

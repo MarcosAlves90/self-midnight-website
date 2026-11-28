@@ -15,7 +15,7 @@ import { type Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import {
   findContextualSkillUse,
-  listContextualSkillUses,
+  listAdjudicationSkillUses,
 } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import {
   getEncounterParticipantUserId,
@@ -95,6 +95,7 @@ import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recover
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
+import { EncounterTreatmentRevive } from "./encounter-treatment-revive";
 import { EncounterDisarmAction } from "./encounter-disarm-action";
 import {
   EncounterComplicationAction,
@@ -389,7 +390,7 @@ export interface EncounterGmAdjudicationActionProps {
 function GmAdjudicationSkillFields() {
   const [selectedSkill, setSelectedSkill] = useState("");
   const [selectedContextId, setSelectedContextId] = useState("");
-  const contexts = listContextualSkillUses(selectedSkill);
+  const contexts = listAdjudicationSkillUses(selectedSkill);
   const selectedContext = findContextualSkillUse(
     selectedSkill,
     selectedContextId,
@@ -1190,11 +1191,19 @@ export function EncounterLiveConsole({
                             onApplyEvent={onApplyEvent}
                           />
                           {currentUserId === encounter.adminId && (
-                            <EncounterDisarmAction
-                              encounter={encounter}
-                              isApplying={isApplying}
-                              onApplyEvent={onApplyEvent}
-                            />
+                            <>
+                              <EncounterDisarmAction
+                                encounter={encounter}
+                                isApplying={isApplying}
+                                onApplyEvent={onApplyEvent}
+                              />
+                              <EncounterTreatmentRevive
+                                key={`${encounter.id}:${encounter.state.activeParticipantId ?? "-"}:revive`}
+                                encounter={encounter}
+                                isApplying={isApplying}
+                                onApplyEvent={onApplyEvent}
+                              />
+                            </>
                           )}
                           <EncounterInanimateObjectLifecycle
                             encounter={encounter}
