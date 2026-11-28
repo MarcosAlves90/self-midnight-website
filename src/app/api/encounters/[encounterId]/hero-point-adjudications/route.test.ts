@@ -22,7 +22,7 @@ vi.mock("@/lib/mappers/character-mapper", () => ({
 }));
 
 type Document = Record<string, unknown>;
-type Reference = { id: string };
+type Reference = { id: string; collection?: string };
 
 let snapshot: Document;
 let update: ReturnType<typeof vi.fn>;
@@ -91,8 +91,9 @@ beforeEach(() => {
   const transaction = {
     get: vi.fn(async (ref: Reference) => ({
       id: ref.id,
-      exists: true,
-      data: () => snapshot,
+      exists: ref.collection !== "privateAccountErasureLocks",
+      data: () =>
+        ref.collection === "privateAccountErasureLocks" ? undefined : snapshot,
     })),
     update,
   };
@@ -101,7 +102,12 @@ beforeEach(() => {
       callback(transaction),
   );
   mock.getAdminDb.mockReturnValue({
-    collection: () => ({ doc: (id: string) => ({ id }) }),
+    collection: (name: string) => ({
+      doc: (id: string) =>
+        name === "privateAccountErasureLocks"
+          ? { id, collection: name }
+          : { id },
+    }),
     runTransaction,
   });
   mock.verifyIdToken.mockImplementation(async (uid: string) => ({ uid }));

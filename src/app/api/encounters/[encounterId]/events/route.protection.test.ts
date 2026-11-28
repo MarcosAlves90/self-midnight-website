@@ -18,11 +18,16 @@ const adminFirestore = vi.hoisted(() => {
   let identity = { uid: "owner-1", admin: false };
   const reference = { id: "encounter-1" };
   const archiveReference = { id: reference.id, archive: true };
-  const transactionGet = vi.fn(async (requested: unknown) => ({
-    id: reference.id,
-    exists: true,
-    data: () => (requested === archiveReference ? undefined : storedDocument),
-  }));
+  const transactionGet = vi.fn(
+    async (requested: { id: string; lock?: boolean }) => ({
+      id: requested.id,
+      exists: requested.lock !== true,
+      data: () =>
+        requested === archiveReference || requested.lock
+          ? undefined
+          : storedDocument,
+    }),
+  );
   const transactionUpdate = vi.fn();
   const transactionSet = vi.fn();
   const runTransaction = vi.fn(
@@ -34,8 +39,12 @@ const adminFirestore = vi.hoisted(() => {
       }),
   );
   const collection = vi.fn((name: string) => ({
-    doc: vi.fn(() =>
-      name === "encounterArchives" ? archiveReference : reference,
+    doc: vi.fn((id: string) =>
+      name === "encounterArchives"
+        ? archiveReference
+        : name === "privateAccountErasureLocks"
+          ? { id, lock: true }
+          : reference,
     ),
   }));
   const db = { collection, runTransaction };
@@ -75,7 +84,6 @@ vi.mock("@/lib/firebaseAdmin", () => ({
   getAdminDb: adminFirestore.getAdminDb,
   verifyIdToken: adminFirestore.verifyIdToken,
 }));
-
 
 beforeEach(() => adminFirestore.reset());
 afterEach(() => vi.unstubAllEnvs());

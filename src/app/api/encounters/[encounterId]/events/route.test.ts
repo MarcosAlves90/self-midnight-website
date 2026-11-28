@@ -7,7 +7,7 @@ import {
 } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
 import { createEntrancedVehicleFixture } from "@/test/fixtures/entranced-encounter";
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
 import { EFFECTS } from "@/lib/powers/effects";
 import {
@@ -28,8 +28,13 @@ const adminFirestore = vi.hoisted(() => {
   let identity = { uid: "owner-1", admin: false };
   const reference = { id: "encounter-1" };
   const characterDocuments = new Map<string, Record<string, unknown>>();
+  const erasureLocks = new Map<string, Record<string, unknown>>();
   const transactionGet = vi.fn(async (ref: { id: string; path?: string }) => {
-    const data = ref.path ? characterDocuments.get(ref.path) : storedDocument;
+    const data = ref.path?.startsWith("privateAccountErasureLocks/")
+      ? erasureLocks.get(ref.id)
+      : ref.path
+        ? characterDocuments.get(ref.path)
+        : storedDocument;
     return { id: ref.id, exists: data !== undefined, data: () => data };
   });
   const transactionUpdate = vi.fn();
@@ -40,6 +45,8 @@ const adminFirestore = vi.hoisted(() => {
   const collection = vi.fn((name: string) => ({
     doc: vi.fn((id: string) => {
       if (name === "encounters") return reference;
+      if (name === "privateAccountErasureLocks")
+        return { id, path: name + "/" + id };
       if (name !== "users") throw new Error("Unexpected top-level collection");
       return {
         collection: (subcollection: string) => ({
@@ -68,6 +75,9 @@ const adminFirestore = vi.hoisted(() => {
       if (value) characterDocuments.set(key, value);
       else characterDocuments.delete(key);
     },
+    setErasureLock(uid: string) {
+      erasureLocks.set(uid, { jobId: "synthetic-erasure" });
+    },
     setStoredDocument(value: Record<string, unknown>) {
       storedDocument = value;
     },
@@ -87,6 +97,7 @@ const adminFirestore = vi.hoisted(() => {
     reset() {
       storedDocument = {};
       characterDocuments.clear();
+      erasureLocks.clear();
       identity = { uid: "owner-1", admin: false };
       collection.mockClear();
       getAdminDb.mockClear();
@@ -113,6 +124,35 @@ const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
 beforeEach(() => {
   adminFirestore.reset();
   captureArchive.mockReset();
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("persisted erasure locks during encounter mutations", () => {
+  it.each(["owner-1", "caster-1"])(
+    "rejects writes if %s has an accepted lock while new acceptance is off",
+    async (uid) => {
+      vi.stubEnv("MIDNIGHT_ACCOUNT_ERASURE_ENABLED", "false");
+      adminFirestore.setStoredDocument({ ...resistanceFixture() });
+      adminFirestore.setSheet({ ...resistanceCharacter(2) });
+      adminFirestore.setErasureLock(uid);
+      const response = await POST(
+        new Request("http://test.invalid/events", {
+          method: "POST",
+          headers: { Authorization: "Bearer synthetic-fixture" },
+          body: JSON.stringify({ event: resistanceCommand }),
+        }),
+        { params: Promise.resolve({ encounterId: "encounter-1" }) },
+      );
+      expect(response.ok).toBe(false);
+      expect(adminFirestore.transactionGet).toHaveBeenCalledWith({
+        id: uid,
+        path: "privateAccountErasureLocks/" + uid,
+      });
+      expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+      expect(captureArchive).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("Extra Effort and Drop Prone command compatibility", () => {

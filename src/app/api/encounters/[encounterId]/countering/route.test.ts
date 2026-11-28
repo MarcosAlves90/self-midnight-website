@@ -13,10 +13,18 @@ vi.mock("node:crypto", async (original) => ({
 vi.mock("@/lib/firebaseAdmin", () => ({
   verifyIdToken: mock.tokenToUser,
   getAdminDb: () => ({
-    collection: () => ({ doc: () => "encounterRef" }),
+    collection: (name: string) => ({
+      doc: (uid: string) =>
+        name === "privateAccountErasureLocks"
+          ? name + "/" + uid
+          : "encounterRef",
+    }),
     runTransaction: (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
-        get: async () => ({ exists: true, data: () => mock.data }),
+        get: async (ref: string) =>
+          ref.startsWith("privateAccountErasureLocks/")
+            ? { exists: false, data: () => undefined }
+            : { exists: true, data: () => mock.data },
         update: mock.write,
       }),
   }),
