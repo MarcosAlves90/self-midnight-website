@@ -1783,6 +1783,37 @@ describe("GM-authenticated basic Teleport", () => {
   });
 });
 
+describe("Cloud review authority at the turn boundary", () => {
+  it("rejects a player's or stale GM's confirmation without writing a new turn", async () => {
+    const participantId = createCharacterEncounterParticipantId("owner-1", "hero-1");
+    const seeded = applyEncounterEvent(createEncounterState("encounter-1"), {
+      type: "add-participant",
+      participant: { id: participantId, userId: "owner-1", characterId: "hero-1", initiative: 15, label: "Herói" },
+    }).state;
+    const state = applyEncounterEvent(seeded, { type: "start-encounter" }).state;
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId, kind: "character",
+    }).state;
+    adminFirestore.setStoredDocument({
+      state, session, adminId: "gm", title: "Encontro", participantUserIds: ["owner-1"], status: "active", version: 4,
+      createdAt: new Date("2026-11-27T21:00:00Z"), updatedAt: new Date("2026-11-27T21:00:00Z"),
+    });
+    const send = (expectedVersion: number) => POST(
+      new Request("https://example.test/events", {
+        method: "POST", headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
+        body: JSON.stringify({ event: { type: "advance-turn", cloudReview: { expectedVersion, rows: [] } } }),
+      }),
+      { params: Promise.resolve({ encounterId: "encounter-1" }) },
+    );
+    expect((await send(4)).status).toBe(403);
+    adminFirestore.setIdentity({ uid: "gm", admin: true });
+    expect((await send(3)).status).toBe(409);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    expect((await send(4)).status).toBe(200);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Revive treatment event", () => {
   it("requires the encounter GM and current version; writes state and conditions together", async () => {
     adminFirestore.reset();

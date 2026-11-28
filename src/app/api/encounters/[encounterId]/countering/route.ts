@@ -1,4 +1,8 @@
 import {
+  isEncounterDevicePowerAvailable,
+  requireEncounterDevicePowerAvailable,
+} from "@/modules/asset-uses/domain/device-lifecycle";
+import {
   assertEncounterMutationAllowed,
   InterposePendingError,
 } from "@/modules/encounter-state/domain/interpose-mutation-policy";
@@ -164,7 +168,7 @@ async function loadSheet(
 async function resolvePowers(
   db: FirebaseFirestore.Firestore,
   tx: FirebaseFirestore.Transaction,
-  encounter: EncounterDocument,
+  encounter: ReturnType<typeof requireEncounter>,
   input: CounteringInput,
 ) {
   const counter = await loadSheet(
@@ -189,6 +193,9 @@ async function resolvePowers(
   )?.request.power;
   if (!counterPower || !sourcePower)
     throw new HttpError(409, "Poder não encontrado na ficha vinculada.");
+  requireEncounterDevicePowerAvailable(encounter.state, encounter.session, input.counter.participantId, counterPower.id);
+  // The opposing condition is already on its subject. It can still be
+  // countered when the Device which produced it is no longer available.
   return { counter: counterPower, source: sourcePower };
 }
 
@@ -267,7 +274,12 @@ export async function GET(request: Request, { params }: Context) {
     });
     return NextResponse.json({
       actorId,
-      counters: listCounteringPowers(counters, "counter"),
+      counters: listCounteringPowers(
+        counters.filter((power) =>
+          isEncounterDevicePowerAvailable(encounter.state, encounter.session, actorId, power.id),
+        ),
+        "counter",
+      ),
       targets,
     });
   } catch (cause) {

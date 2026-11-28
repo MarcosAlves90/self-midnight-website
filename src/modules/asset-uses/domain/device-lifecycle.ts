@@ -1,3 +1,4 @@
+import type { EncounterState } from "@/modules/encounter-state";
 import type { CharacterAsset } from "@/modules/character-assets/domain/types";
 import {
   applyEquipmentLifecycleEvent,
@@ -86,6 +87,39 @@ export function isSessionDevicePowerAvailable(
       asset.linkedPowerIds?.includes(powerId) &&
       getDeviceCondition(session, participantId, asset.id) !== "intact",
   );
+}
+
+export function isEncounterDevicePowerAvailable(
+  encounter: Pick<EncounterState, "dynamicArrayHistory">,
+  session: SessionState,
+  participantId: string,
+  powerId: string,
+): boolean {
+  if (!isSessionDevicePowerAvailable(session, participantId, powerId)) return false;
+  if (!session.participants[participantId]?.deviceLifecycle) return true;
+  const consideredArrays = new Set<string>();
+  const history = encounter.dynamicArrayHistory ?? [];
+  for (let index = history.length - 1; index >= 0; index--) {
+    const record = history[index];
+    if (record.actorId !== participantId || consideredArrays.has(record.arrayId)) continue;
+    consideredArrays.add(record.arrayId);
+    if (
+      record.entries.some((entry) => entry.powerId === powerId) &&
+      !isSessionDevicePowerAvailable(session, participantId, record.arrayId)
+    ) return false;
+  }
+  return true;
+}
+
+/** Reject declarative uses before rolling, spending actions or mutating the session. */
+export function requireEncounterDevicePowerAvailable(
+  encounter: Pick<EncounterState, "dynamicArrayHistory">,
+  session: SessionState,
+  participantId: string,
+  powerId: string,
+): void {
+  if (!isEncounterDevicePowerAvailable(encounter, session, participantId, powerId))
+    throw new Error("Este poder está ligado a um Device indisponível neste encontro.");
 }
 
 /** GM-adjudicated outcome only; does not execute Disarm, Grab, repair rolls or transfer ownership. */

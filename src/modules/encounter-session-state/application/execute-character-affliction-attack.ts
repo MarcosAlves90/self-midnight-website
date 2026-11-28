@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   calculateEquipmentPointBreakdown,
   getMountedAfflictionVehicleCost,
@@ -364,6 +365,7 @@ export function executeCharacterAfflictionAttack(
     request.powerId,
     "Affliction attack power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Affliction attack effect is required",

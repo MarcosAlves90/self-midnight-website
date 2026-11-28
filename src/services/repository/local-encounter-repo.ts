@@ -1,4 +1,5 @@
 import { applyEncounterArrayInput, listEncounterArrayOptions, parseEncounterArrayInput, type EncounterArrayInput, type EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
+import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import { executeTreatmentRevive } from "@/modules/encounter-session-state/application/execute-treatment-revive";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
@@ -872,8 +873,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -1529,8 +1531,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2032,8 +2035,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2121,8 +2125,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2152,7 +2157,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const elevation =
-      input.geometry?.shape === "cylinder"
+      input.geometry && "elevation" in input.geometry
         ? input.geometry.elevation
         : undefined;
     if (elevation && (!this.isAdministrator || current.adminId !== this.userId))
@@ -2247,8 +2252,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2321,8 +2327,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId, session } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -2598,8 +2605,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         }
         return [
           participantId,
-          projectDynamicPowers(
+          projectEncounterPowerOptions(
             current.state,
+            current.session,
             participantId,
             await this.loadEncounterCharacter(current, participantId),
           ),
@@ -2678,8 +2686,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         }
         return [
           participantId,
-          projectDynamicPowers(
+          projectEncounterPowerOptions(
             current.state,
+            current.session,
             participantId,
             await this.loadEncounterCharacter(current, participantId),
           ),
@@ -2758,8 +2767,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         }
         return [
           participantId,
-          projectDynamicPowers(
+          projectEncounterPowerOptions(
             current.state,
+            current.session,
             participantId,
             await this.loadEncounterCharacter(current, participantId),
           ),
@@ -2835,8 +2845,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const { actorId } = this.getCombatActor(current);
-    const actorCharacter = projectDynamicPowers(
+    const actorCharacter = projectEncounterPowerOptions(
       current.state,
+      current.session,
       actorId,
       await this.loadEncounterCharacter(current, actorId),
     );
@@ -3427,9 +3438,15 @@ export class LocalEncounterRepository implements EncounterRepository {
                   })()
                 : undefined;
 
+    if (event.type === "advance-turn" && event.cloudReview !== undefined) {
+      if (current.adminId !== this.userId)
+        throw new Error("Só o mestre pode confirmar a geometria da Nuvem.");
+      if (current.version !== event.cloudReview.expectedVersion || !current.session)
+        throw new Error("O encontro mudou; confirme as alturas atuais novamente.");
+    }
     const advanced =
       event.type === "advance-turn" && current.session !== undefined
-        ? advanceEncounterTurn(current.state, current.session)
+        ? advanceEncounterTurn(current.state, current.session, { cloudReview: event.cloudReview })
         : undefined;
     const started =
       event.type === "start-encounter"
