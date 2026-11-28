@@ -1,3 +1,4 @@
+import { adjudicateDeviceLifecycle } from "@/modules/asset-uses/domain/device-lifecycle";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -79,6 +80,21 @@ function addPenalty(
 }
 
 describe("advanceRegeneration", () => {
+  it("suspends the linked Device recovery until its original power is restored", () => {
+    const initial = addPenalty(register(createSessionState()), "regeneration-device-damage");
+    const actor = "hero-1";
+    const asset = { kind: "device" as const, id: "regen-device", name: "Núcleo", pointCost: 5, linkedPowerIds: [profile.powerId] };
+    const lose = adjudicateDeviceLifecycle(initial, [asset], new Set([profile.powerId]), {
+      participantId: actor, assetId: asset.id, operation: "off-action-loss",
+    });
+    expect(advanceRegeneration(lose, actor)).toMatchObject({ state: lose, changed: false, phase: "source-unavailable" });
+    const recover = adjudicateDeviceLifecycle(lose, [asset], new Set([profile.powerId]), {
+      participantId: actor, assetId: asset.id, operation: "recover",
+    });
+    const resumed = advanceRegeneration(recover, actor);
+    expect(resumed.state.participants[actor].regeneration).toMatchObject({ powerId: profile.powerId, penaltyProgress: 5 });
+  });
+
   it("distributes a rank 5 penalty recovery across two action rounds", () => {
     let state = register(createSessionState());
     state = addPenalty(state, "damage-penalty-1");

@@ -1,3 +1,4 @@
+import { cloneElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
 import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
 import {
   compareInitiativeParticipants,
@@ -1700,7 +1701,9 @@ function cloneCloudAreaScheduleState(
   validateCloudAreaScheduleState(schedule);
   return {
     version: schedule.version,
-    pending: [...schedule.pending],
+    pending: schedule.pending.map((entry) => entry.elevation === undefined
+      ? entry
+      : { ...entry, elevation: { ...entry.elevation } }),
   };
 }
 
@@ -1736,6 +1739,7 @@ function cloneCloudAreaResolutions(
     ids.add(resolution.id);
     return {
       ...resolution,
+      ...(resolution.elevation === undefined ? {} : { elevation: { ...resolution.elevation } }),
       ...(resolution.counter === null
         ? { counter: null }
         : { counter: { ...resolution.counter } }),
@@ -2374,6 +2378,9 @@ function cloneState(state: EncounterState): EncounterState {
               state.progressiveSimultaneousWeakenSchedule,
             ),
         }),
+    ...(state.lastElevatedArea === undefined ? {} : {
+      lastElevatedArea: cloneElevatedAreaReceipt(state.lastElevatedArea),
+    }),
     ...(state.cloudAreaSchedule === undefined
       ? {}
       : {
@@ -5113,6 +5120,13 @@ export function applyEncounterEvent(
         },
         changed: true,
       };
+    }
+
+    case "record-elevated-area": {
+      const receipt = cloneElevatedAreaReceipt(event.receipt);
+      if (!state.started || state.round !== receipt.round || state.activeParticipantId !== receipt.actorId)
+        throw new Error("O registro de Área pertence a outro turno.");
+      return { state: { ...state, lastElevatedArea: receipt }, changed: true };
     }
 
     case "record-cloud-area-resolutions": {

@@ -1,3 +1,6 @@
+import { pruneDeviceAfflictionConcentration } from "./manage-affliction-concentration";
+import { adjudicateDeviceLifecycle } from "@/modules/asset-uses/domain/device-lifecycle";
+import { projectEncounterPowerOptions } from "./project-encounter-power-options";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -128,6 +131,36 @@ function session(targetAbsentAbilities: readonly AbilityId[] = []) {
 }
 
 describe("character Affliction encounter integration", () => {
+  it("excludes a lost Device from options and rejects its power before rolling; restores the same power on recovery", () => {
+    const encounter = startedEncounter();
+    const actorCharacter = character("actor");
+    const power = actorCharacter.powers[0];
+    const asset = { id: "glove", kind: "device" as const, pointCost: 5, name: "Luva de pulso", linkedPowerIds: [power.id] };
+    const change = (initial: ReturnType<typeof session>, operation: "off-action-loss" | "recover") =>
+      adjudicateDeviceLifecycle(initial, [asset], new Set([power.id]), { participantId: "actor", assetId: asset.id, operation });
+    const losing = change(session(), "off-action-loss");
+    const projected = projectEncounterPowerOptions(encounter, losing, "actor", actorCharacter);
+    expect(listCharacterAfflictionAttackOptions(projected)).toEqual([]);
+    expect(listCharacterAfflictionAttackOptions(actorCharacter)).toHaveLength(1);
+    const roller = vi.fn().mockReturnValue(18);
+    const request = {
+      actorId: "actor",
+      targetId: "target",
+      powerId: power.id,
+      effectId: "aflicao",
+      conditionInstanceIdPrefix: "device-affliction",
+      actorCharacter,
+      targetCharacter: character("target"),
+    };
+    expect(() => executeCharacterAfflictionAttack(encounter, losing, request, roller)).toThrow(/Device indisponível/);
+    expect(roller).not.toHaveBeenCalled();
+    expect(encounter.actionsByParticipant.actor.standard).toBe(1);
+    const recovered = change(losing, "recover");
+    const options = projectEncounterPowerOptions(encounter, recovered, "actor", actorCharacter);
+    expect(listCharacterAfflictionAttackOptions(options)[0]?.powerId).toBe(power.id);
+    expect(executeCharacterAfflictionAttack(encounter, recovered, request, roller).summary.powerId).toBe(power.id);
+  });
+
   it("lists only ordinary close/ranged Affliction attacks that this UI can complete", () => {
     const supported = afflictionPower();
     const unsupportedModifierIds = [
@@ -312,6 +345,22 @@ describe("character Affliction encounter integration", () => {
         target,
       ).resistance.request.difficulty.value,
     ).toBe(12);
+    const withPriorCondition = applySessionEvent(opened.session, {
+      type: "apply-condition",
+      condition: {
+        id: "already-applied", label: "Tonto", participantId: "target",
+        conditionId: "tonto", components: ["dazed"], source: "power:" + base.id + ":effect:aflicao",
+      },
+    }).state;
+    const loss = adjudicateDeviceLifecycle(
+      withPriorCondition,
+      [{ kind: "device", id: "array-device", name: "Luva de Safira", pointCost: 5, linkedPowerIds: [base.id] }],
+      new Set([base.id]),
+      { participantId: "actor", assetId: "array-device", operation: "off-action-loss" },
+    );
+    const ended = pruneDeviceAfflictionConcentration(reallocated, loss);
+    expect(ended.concentrationAfflictions ?? []).toHaveLength(0);
+    expect(loss.participants.target.conditions.map((condition) => condition.id)).toContain("already-applied");
   });
 
   it("derives Dexterity, Accurate, Dodge and Will before persisting the selected Affliction stage", () => {

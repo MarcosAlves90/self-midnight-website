@@ -1,3 +1,4 @@
+import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import type { EncounterState } from "@/modules/encounter-state";
@@ -314,6 +315,7 @@ export function executeCharacterCureAfflictionRecovery(
     request.powerId,
     "Cure Affliction Recovery power is required",
   );
+  requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
   const effectId = normalizeRequiredString(
     request.effectId,
     "Cure Affliction Recovery effect is required",

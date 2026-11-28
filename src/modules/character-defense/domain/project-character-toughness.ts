@@ -1,3 +1,4 @@
+import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { getActiveMaintainedProtectionRanks } from "@/modules/power-uses/domain/maintained-protection";
 import { getSessionArmorRank } from "../../character-assets/domain/session-equipment";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
@@ -98,11 +99,13 @@ export function projectCharacterToughness(
     input.participantId === undefined
       ? undefined
       : input.session?.participants[input.participantId]?.protectionEffects;
-  const powers = snapshotted?.length
-    ? input.powers?.filter(
-        (power) => !snapshotted.some((effect) => effect.powerId === power.id),
-      )
-    : input.powers;
+  const { session, participantId } = input;
+  const powers = input.powers?.filter(
+    (power) =>
+      !snapshotted?.some((effect) => effect.powerId === power.id) &&
+      (!session || participantId === undefined ||
+        isSessionDevicePowerAvailable(session, participantId, power.id)),
+  );
   const sheetProtection = getProtectionRanks(powers) + maintained.rank;
   const sheetImpervious = getImperviousRanks(powers) + maintained.impervious;
   const defensiveRollRanks = getDefensiveRollRanks(input.advantages);

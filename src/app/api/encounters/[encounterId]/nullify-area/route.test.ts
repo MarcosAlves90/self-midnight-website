@@ -47,7 +47,7 @@ describe("character Area Nullify route", () => {
     expect(source).toContain('new Set(["shape", "origin"])');
     expect(source).toContain('new Set(["shape", "origin", "elevation"])');
     expect(source).toContain(
-      "parseNullifyCylinderElevation(geometry.elevation)",
+      "parseNullifyAreaElevation(geometry.shape, geometry.elevation)",
     );
     expect(source).not.toContain("radiusFeet:");
     expect(source).not.toContain("heightFeet:");

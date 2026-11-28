@@ -1,5 +1,10 @@
 "use client";
 
+import { EncounterCloudAdvanceReview } from "./encounter-cloud-advance-review";
+import { listElevatedCloudReviews } from "@/modules/encounter-session-state/application/elevated-cloud-review";
+import { applyEncounterEvent as previewEncounterEvent } from "@/modules/encounter-state";
+import type { CloudAreaSchedule } from "@/modules/power-uses/domain/cloud-area-schedule";
+
 import { EncounterInterposePanel } from "./encounter-interpose-panel";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import {
@@ -707,6 +712,7 @@ export function EncounterLiveConsole({
   onConfigureAnother,
 }: EncounterLiveConsoleProps) {
   const [sessionOpen, setSessionOpen] = useState(false);
+  const [cloudReview, setCloudReview] = useState<{ version: number; schedules: readonly CloudAreaSchedule[] } | null>(null);
   const [openAction, setOpenAction] = useState<EncounterActionPanel | null>(
     null,
   );
@@ -721,6 +727,26 @@ export function EncounterLiveConsole({
   const apply = (event: EncounterEventCommand) => {
     if (isApplying) return;
     void onApplyEvent(event);
+  };
+  const advance = () => {
+    if (isApplying) return;
+    const pending = encounter.state.cloudAreaSchedule?.pending ?? [];
+    if (pending.some((entry) => entry.elevation !== undefined) && encounter.session) {
+      try {
+        const next = previewEncounterEvent(encounter.state, { type: "advance-turn" }).state;
+        const nextKey = String(next.round) + ":" + next.activeParticipantId;
+        const schedules = listElevatedCloudReviews(next, pending.filter((entry) =>
+          entry.dueTurnKey === nextKey && encounter.session?.participants[entry.target.targetId] !== undefined,
+        ));
+        if (schedules.length > 0) {
+          setCloudReview({ version: encounter.version, schedules });
+          return;
+        }
+      } catch {
+        // The authoritative command below reports normal turn restrictions.
+      }
+    }
+    apply({ type: "advance-turn" });
   };
   const activeParticipantId = encounter.state.activeParticipantId;
   const trances = Object.entries(encounter.session?.participants ?? {}).flatMap(
@@ -1256,13 +1282,24 @@ export function EncounterLiveConsole({
           apply={onInterpose}
         />
       )}
+      {cloudReview && (
+        <EncounterCloudAdvanceReview
+          encounter={encounter} version={cloudReview.version} schedules={cloudReview.schedules}
+          isGm={encounter.adminId === currentUserId}
+          onClose={() => setCloudReview(null)}
+          onConfirm={(review) => {
+            setCloudReview(null);
+            apply({ type: "advance-turn", cloudReview: review });
+          }}
+        />
+      )}
       {encounter.state.started && (
         <EncounterTurnSidebar
           encounter={encounter.state}
           currentUserId={currentUserId}
           isAdministrator={isAdministrator}
           encounterVersion={encounter.version}
-          onAdvance={() => apply({ type: "advance-turn" })}
+          onAdvance={advance}
           onDelay={() => {
             if (activeParticipantId)
               apply({ type: "delay-turn", participantId: activeParticipantId });
