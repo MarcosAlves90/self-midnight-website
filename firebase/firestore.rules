@@ -167,12 +167,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Preserve existing admin access to other user subcollections without
-    // allowing the general collection rule to bypass the account write lock.
-    match /users/{userId}/{remaining=**} {
-      allow write: if isAdmin() && accountAllowsWrites(userId);
-    }
-
     // Exclude all private collections from the overlapping admin fallback.
     match /{collectionName}/{document=**} {
       allow read: if isAdmin()
@@ -190,7 +184,6 @@ service cloud.firestore {
         && collectionName != "campaignLuck"
         && collectionName != "encounterLuck";
       allow write: if isAdmin()
-        && collectionName != "users"
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
         && collectionName != "privateAccountErasureJobs"
