@@ -411,6 +411,10 @@ export interface EncounterState {
   dynamicArrayHistory?: readonly DynamicAllocationRecord[];
   lastCharge?: EncounterChargeResolution;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
+  lastTreatmentRevive?: {
+    actorId: string; targetId: string; conditionLabel: string; round: number;
+    outcome: "revived" | "failed"; total?: number;
+  };
   lastDisarm?: EncounterDisarmOutcome;
   pendingDisarmCounter?: {
     attackerId: string;

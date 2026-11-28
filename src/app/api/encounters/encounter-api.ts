@@ -84,6 +84,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "set-equipment-condition",
   "restore-equipment",
   "gm-adjudicate-skill-check",
+  "treatment-revive",
   "break-entrancement-threat",
   "adjudicate-session-equipment",
 ]);
@@ -1433,6 +1434,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       type: eventType,
       participantId: requiredString(body.event.participantId, "personagem"),
       conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
+    };
+  }
+
+  if (eventType === "treatment-revive") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "targetId", "conditionInstanceId", "withoutSupplies", "expectedVersion"],
+      "Campos de Reviver inválidos.");
+    if (typeof event.expectedVersion !== "number" || !Number.isSafeInteger(event.expectedVersion) ||
+        event.expectedVersion < 1 || typeof event.withoutSupplies !== "boolean")
+      throw new Error("Informe suprimentos e uma versão válida para Reviver.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "Personagem que faz o Tratamento"),
+      targetId: requiredString(event.targetId, "Paciente"),
+      conditionInstanceId: requiredString(event.conditionInstanceId, "Condição a remover"),
+      withoutSupplies: event.withoutSupplies, expectedVersion: event.expectedVersion,
     };
   }
 

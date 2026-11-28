@@ -1,3 +1,4 @@
+import type { TreatmentReviveCommand } from "@/modules/encounter-session-state/application/execute-treatment-revive";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { ReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import type { GrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
@@ -66,6 +67,7 @@ export function isEncounterConstructCommand(
 export type EncounterEventCommand =
   | EncounterVehicleCollisionCommand
   | ExtraEffortActionCommand
+  | TreatmentReviveCommand
   | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
@@ -226,6 +228,12 @@ export function assertEncounterEventAuthorized({
   }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (event.type === "treatment-revive") {
+    if (actorId !== adminId)
+      throw new Error("Somente o mestre do encontro pode adjudicar Reviver.");
+    return;
   }
 
   if (event.type === "ready-maneuver" && event.operation === "confirm-adjudicated") {
