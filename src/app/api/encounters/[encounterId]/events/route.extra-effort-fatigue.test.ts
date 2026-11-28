@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
 import { applySessionEvent } from "@/modules/session-state";
+import { applyEncounterEvent } from "@/modules/encounter-state";
 
 const mock = vi.hoisted(() => ({
   verifyIdToken: vi.fn(),
@@ -9,11 +10,14 @@ const mock = vi.hoisted(() => ({
 vi.mock("@/lib/firebaseAdmin", () => mock);
 import { POST } from "./route";
 
-function fixture() {
+function fixture(startOnCaster = false) {
   vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
   let stored = resistanceFixture();
   stored = {
     ...stored,
+    state: startOnCaster
+      ? applyEncounterEvent(stored.state, { type: "advance-turn" }).state
+      : stored.state,
     session: applySessionEvent(stored.session!, {
       type: "use-extra-effort", participantId: "target", benefit: "save", turnKey: "1:target",
     }).state,
@@ -61,6 +65,29 @@ afterEach(() => {
 });
 
 describe("Extra Effort fatigue recovery preference API", () => {
+  it("settles a previously selected recovery when the preceding actor delays", async () => {
+    const { read, update } = fixture(true);
+    expect(read().state.activeParticipantId).toBe("caster");
+    expect((await send("owner-1", preference)).status).toBe(200);
+    const delayed = await send("admin", { type: "delay-turn", participantId: "caster" }, true);
+    expect(delayed.status, await delayed.text()).toBe(200);
+    expect(read().state).toMatchObject({ activeParticipantId: "target", round: 2 });
+    expect(read().session?.participants.target).toMatchObject({
+      heroPoints: 0, fatigue: 0, extraEffort: { pendingFatigue: 0 },
+    });
+    expect(read().session?.participants.target.extraEffort.useHeroPointForFatigue).toBeUndefined();
+    expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it("applies incoming fatigue after Delay without spending an unrequested Hero Point", async () => {
+    const { read } = fixture(true);
+    const delayed = await send("admin", { type: "delay-turn", participantId: "caster" }, true);
+    expect(delayed.status, await delayed.text()).toBe(200);
+    expect(read().session?.participants.target).toMatchObject({
+      heroPoints: 1, fatigue: 1, extraEffort: { pendingFatigue: 0 },
+    });
+  });
+
   it("accepts only the owner and does not spend or write again on a stale retry", async () => {
     const { update, read } = fixture();
     expect((await send("admin", preference, true)).status).toBe(403);

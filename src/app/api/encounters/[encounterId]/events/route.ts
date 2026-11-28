@@ -1,3 +1,4 @@
+import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -981,14 +982,12 @@ export async function POST(
         event.type === "remove-participant"
           ? pruneAbsentAfflictionConcentration(reducedState)
           : reducedState;
-      const delayedSession =
-        event.type === "delay-turn"
-          ? advanceDemoralizeAfterDelay(
-              current.state,
-              nextState,
-              current.session,
-            )
-          : undefined;
+      const delayedSession = event.type === "delay-turn"
+        ? settleExtraEffortAfterDelay(
+            nextState,
+            advanceDemoralizeAfterDelay(current.state, nextState, current.session) ?? current.session,
+          )
+        : undefined;
       const sessionUpdate =
         sourceSession !== undefined
           ? { session: sourceSession }
