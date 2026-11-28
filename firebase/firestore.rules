@@ -8,6 +8,10 @@ service cloud.firestore {
     }
 
     // Helper para validar campos atualizáveis pelo próprio usuário
+    function accountAllowsWrites(userId) {
+      return !exists(/databases/$(database)/documents/privateAccountErasureLocks/$(userId));
+    }
+
     function isAllowedUserUpdate(userId) {
       return request.auth != null
         && request.auth.uid == userId
@@ -31,15 +35,16 @@ service cloud.firestore {
     // Permitir leitura e escrita apenas para usuários autenticados em seus próprios documentos ou admins
     match /users/{userId} {
       allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
-      allow create: if isAdmin() || (request.auth != null && request.auth.uid == userId
-        && !("isAdmin" in request.resource.data) && !("disabled" in request.resource.data));
-      allow update: if isAllowedUserUpdate(userId) || isAdmin();
-      allow delete: if isAdmin();
+      allow create: if accountAllowsWrites(userId) &&
+        (isAdmin() || (request.auth != null && request.auth.uid == userId
+        && !("isAdmin" in request.resource.data) && !("disabled" in request.resource.data)));
+      allow update: if accountAllowsWrites(userId) && (isAllowedUserUpdate(userId) || isAdmin());
+      allow delete: if accountAllowsWrites(userId) && isAdmin();
 
       // Subcoleção de personagens do usuário
       match /characters/{characterId} {
         allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
-        allow create: if (
+        allow create: if accountAllowsWrites(userId) && ((
           request.auth != null
           && request.auth.uid == userId
           && request.resource.data.userId == request.auth.uid
@@ -49,8 +54,8 @@ service cloud.firestore {
           isAdmin()
           && !("campaignVehicleFunding" in request.resource.data)
           && !("awardedPowerPoints" in request.resource.data)
-        );
-        allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints"])
+        ));
+        allow update: if accountAllowsWrites(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["campaignVehicleFunding", "awardedPowerPoints"])
           && (
             (request.auth != null && request.auth.uid == userId && resource.data.userId == request.auth.uid)
             || isAdmin()
@@ -59,23 +64,26 @@ service cloud.firestore {
       }
 
       match /powers/{powerId} {
-        allow read, write: if isAdmin();
+        allow read: if isAdmin();
+        allow write: if accountAllowsWrites(userId) && isAdmin();
       }
 
       // Subcoleção de pastas do usuário
       match /folders/{folderId} {
         allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
-        allow write: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow write: if accountAllowsWrites(userId) && ((request.auth != null && request.auth.uid == userId) || isAdmin());
       }
 
       // Subcoleção de anotações do usuário
       match /notes/{noteId} {
-        allow read, write: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow write: if accountAllowsWrites(userId) && ((request.auth != null && request.auth.uid == userId) || isAdmin());
       }
 
       // Subcoleção de pastas de anotações do usuário
       match /note_folders/{folderId} {
-        allow read, write: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow write: if accountAllowsWrites(userId) && ((request.auth != null && request.auth.uid == userId) || isAdmin());
       }
     }
 
@@ -138,11 +146,37 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Erasure checkpoints and receipts belong to a server-side worker only.
+    match /privateAccountErasureHealth/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /privateAccountErasureJobs/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /privateAccountErasureLocks/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /privateAccountPrivilegeMutations/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /privateAccountMedia/{document=**} {
+      allow read, write: if false;
+    }
+
     // Exclude all private collections from the overlapping admin fallback.
     match /{collectionName}/{document=**} {
       allow read: if isAdmin()
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
+        && collectionName != "privateAccountErasureJobs"
+        && collectionName != "privateAccountErasureHealth"
+        && collectionName != "privateAccountErasureLocks"
+        && collectionName != "privateAccountMedia"
+        && collectionName != "privateAccountPrivilegeMutations"
         && collectionName != "campaignHeadquarters"
         && collectionName != "gmCampaignPrep"
         && collectionName != "gmEncounterPrep"
@@ -152,6 +186,11 @@ service cloud.firestore {
       allow write: if isAdmin()
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
+        && collectionName != "privateAccountErasureJobs"
+        && collectionName != "privateAccountErasureHealth"
+        && collectionName != "privateAccountErasureLocks"
+        && collectionName != "privateAccountMedia"
+        && collectionName != "privateAccountPrivilegeMutations"
         && collectionName != "campaignHeadquarters"
         && collectionName != "gmCampaignPrep"
         && collectionName != "gmEncounterPrep"

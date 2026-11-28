@@ -102,6 +102,8 @@ beforeEach(() => {
       const transaction = {
         get: async (ref: { id: string; path: string }) => {
           if (wrote) throw new Error("Firestore reads must precede writes");
+          if (ref.path.startsWith("privateAccountErasureLocks/"))
+            return { exists: false, id: ref.id, data: () => undefined };
           return {
             exists: true,
             id: ref.id,

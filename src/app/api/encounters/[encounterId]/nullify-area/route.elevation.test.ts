@@ -31,11 +31,13 @@ vi.mock("@/lib/firebaseAdmin", () => {
         operation({
           get: async (ref: Reference) => ({
             id: ref.id,
-            exists: true,
+            exists: ref.collections !== "privateAccountErasureLocks",
             data: () =>
-              ref.collections === "encounters"
-                ? back.record
-                : back.sheets[ref.id],
+              ref.collections === "privateAccountErasureLocks"
+                ? undefined
+                : ref.collections === "encounters"
+                  ? back.record
+                  : back.sheets[ref.id],
           }),
           update: (ref: Reference, data: Record<string, unknown>) => {
             back.update(ref.id, data);

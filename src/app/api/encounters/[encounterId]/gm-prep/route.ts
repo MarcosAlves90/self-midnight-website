@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -211,6 +212,7 @@ export async function POST(request: Request, { params }: Context) {
     const { encounterId } = await params;
     const db = getAdminDb();
     const result = await db.runTransaction(async (tx) => {
+      await assertAccountNotUnderErasure(db, uid, tx);
       const read: Read = (ref) => tx.get(ref);
       const encounter = await requireGmEncounter(db, read, encounterId, uid);
       if (encounter.status !== "active")

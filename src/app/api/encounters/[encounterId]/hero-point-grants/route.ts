@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -30,11 +31,13 @@ async function executeNarrativeHeroPointGrant(
   const db = getAdminDb();
   const encounterReference = db.collection("encounters").doc(encounterId);
   return db.runTransaction(async (transaction) => {
+    await assertAccountNotUnderErasure(db, userId, transaction);
     const snapshot = await transaction.get(encounterReference);
     if (!snapshot.exists) {
       throw new EncounterRouteHttpError(404, "Encontro não encontrado");
     }
     const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+    await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
     const captureArchive = await prepareEncounterArchiveCapture(
       db,
       transaction,

@@ -1,3 +1,4 @@
+import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
   InterposePendingError,
@@ -52,10 +53,12 @@ export async function POST(
     // and validate the action first; a blocked check never draws dice.
     const rolls: number[] = [];
     const updated = await db.runTransaction(async (transaction) => {
+      await assertAccountNotUnderErasure(db, user.uid, transaction);
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists)
         throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+      await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       assertAdministrator(current, user.uid, "adjudicar desmoralização");
       assertEncounterMutationAllowed(current.state);
       if (
