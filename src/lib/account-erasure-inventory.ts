@@ -1,6 +1,7 @@
 import type { Firestore, QuerySnapshot, Transaction } from "firebase-admin/firestore";
 import type { ErasureInventory, InspectAccountErasure } from "./account-erasure-acceptance";
 import {
+  getAccountMediaKey,
   matchOwnedAccountMedia,
   OWNED_MEDIA_COLLECTION,
 } from "./account-erasure-media";
@@ -46,15 +47,20 @@ export function referencesErasureSubject(value: unknown, subject: Subject): bool
 
 function cloudImageIds(value: unknown, cloudName: string): string[] {
   if (typeof value === "string") {
+    if (getAccountMediaKey(value)) return [value];
     try {
       const url = new URL(value);
       if (url.protocol !== "https:" || url.hostname !== "res.cloudinary.com") return [];
-      const path = url.pathname.split("/").filter(Boolean);
+      const path = decodeURIComponent(url.pathname).split("/").filter(Boolean);
       if ((cloudName && path[0] !== cloudName) || path[1] !== "image") return [];
       if (path[2] !== "upload") return [""];
       const upload = path.slice(3);
       const versionAt = upload.findIndex((part) => /^v\d+$/.test(part));
       const components = versionAt >= 0 ? upload.slice(versionAt + 1) : upload;
+      // A signed ownership namespace has a fixed suffix, also present in
+      // URLs with image transformations that do not include a version.
+      const accountMedia = components.slice(-3).join("/").replace(/\.[a-z0-9]+$/i, "");
+      if (getAccountMediaKey(accountMedia)) return [accountMedia];
       return [components.join("/").replace(/\.[a-z0-9]+$/i, "")];
     } catch {
       return [];
@@ -121,12 +127,20 @@ export function createAccountErasureInventory(
         .flatMap((item) => cloudImageIds(item, cloudName))
         .some((publicId) => !attestedPublicIds.has(publicId))
     ) return { status: "blocked-unverified-media" };
+    const usesOwnedMedia = (value: unknown) =>
+      attestedPublicIds.size > 0 &&
+      cloudImageIds(value, cloudName).some((publicId) => attestedPublicIds.has(publicId));
+    // Ownership alone does not establish that deleting a file will not
+    // remove a portrait or other image retained in shared history.
+    if (campaigns.docs.some((doc) => usesOwnedMedia(doc.data())))
+      return { status: "blocked-unverified-media" };
 
     const grants = await transaction.get(db.collectionGroup("powerPointGrants").limit(maximumRows + 1));
     if (overBudget([grants])) return unresolved;
     const grantPaths: string[] = [];
     for (const grant of grants.docs) {
       const row = grant.data();
+      if (usesOwnedMedia(row)) return { status: "blocked-unverified-media" };
       if (!referencesErasureSubject(row, subject) && !referencesErasureSubject(grant.ref.path, subject)) continue;
       if (!/^campaigns\/[^/]+\/powerPointGrants\/[^/]+$/.test(grant.ref.path) ||
         referencesErasureSubject(grant.ref.path, subject)) return unresolved;
@@ -139,7 +153,10 @@ export function createAccountErasureInventory(
     // reference in those ledgers as anonymous or discard another player's data.
     const history = await Promise.all(collectionGroupsWithSharedState.map((name) =>
       transaction.get(db.collectionGroup(name).limit(maximumRows + 1))));
-    if (overBudget(history) || history.some((snapshot) => snapshot.docs.some((doc) =>
+    if (overBudget(history)) return unresolved;
+    if (history.some((snapshot) => snapshot.docs.some((doc) => usesOwnedMedia(doc.data()))))
+      return { status: "blocked-unverified-media" };
+    if (history.some((snapshot) => snapshot.docs.some((doc) =>
       referencesErasureSubject(doc.ref.path, subject) || referencesErasureSubject(doc.data(), subject),
     ))) return unresolved;
 

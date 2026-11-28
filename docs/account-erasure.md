@@ -31,6 +31,11 @@ não é informada como exclusão concluída.
   apenas para que tokens antigos não recriem dados; o worker limpa
   travas vencidas e recibos expirados.
 
+Uma imagem com propriedade registrada não é apagada quando o inventário
+encontra a mesma imagem em dados compartilhados. A verificação ocorre
+antes da aceitação e novamente ao conferir as referências compartilhadas
+no worker. Nesses casos, a referência precisa de análise antes de apagar a mídia.
+
 ## Operar a fila
 
 O fluxo de execução **fica desligado por padrão**. As Rules atualizadas

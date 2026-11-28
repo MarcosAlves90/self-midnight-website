@@ -94,6 +94,45 @@ function memoryFirestore() {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("account erasure with a credential-free Firestore test double", () => {
+  it.each([
+    (id: string) => "https://res.cloudinary.com/synthetic/image/upload/w_256/v42/" + id + ".png",
+    (id: string) => "https://res.cloudinary.com/synthetic/image/upload/w_256/" + id + ".png",
+    (id: string) => id,
+  ])("blocks erasure before locking when shared history uses an owned image (%#)", async (imageRef) => {
+    const db = memoryFirestore();
+    const uid = "synthetic-image-owner";
+    const media = await reserveMediaUpload(db, uid, "character");
+    await finalizeMediaUpload(db, uid, media);
+    await db.doc("encounters/shared-snapshot").set({
+      replay: [{ portrait: imageRef(media.publicId) }],
+    });
+    await expect(acceptAccountErasure(
+      db, uid, createAccountErasureInventory(db, "synthetic"),
+    )).resolves.toEqual({ status: "blocked-unverified-media" });
+    expect((await db.doc(ACCOUNT_ERASURE_LOCKS_COLLECTION + "/" + uid).get()).exists).toBe(false);
+  });
+
+  it("leaves shared media and Auth untouched if a reference appears after acceptance", async () => {
+    const db = memoryFirestore();
+    const uid = "synthetic-referenced-later";
+    const media = await reserveMediaUpload(db, uid, "avatar");
+    await finalizeMediaUpload(db, uid, media);
+    const accepted = await acceptAccountErasure(db, uid, createAccountErasureInventory(db, "synthetic"));
+    if (accepted.status !== "accepted") throw new Error("Fixture was not accepted");
+    await db.doc("encounters/synthetic-late-history").set({ portrait: media.publicId });
+    const auth = {
+      updateUser: vi.fn().mockResolvedValue(undefined),
+      revokeRefreshTokens: vi.fn().mockResolvedValue(undefined),
+      deleteUser: vi.fn().mockResolvedValue(undefined),
+    };
+    const deleteOwnedImage = vi.fn().mockResolvedValue(undefined);
+    await expect(runAccountErasureJob(accepted.jobId, { db, auth, deleteOwnedImage, cloudName: "synthetic" }))
+      .resolves.toEqual({ status: "retry", phase: "access-revoked" });
+    expect(deleteOwnedImage).not.toHaveBeenCalled();
+    expect(auth.deleteUser).not.toHaveBeenCalled();
+    expect((await db.doc(OWNED_MEDIA_COLLECTION + "/" + media.assetKey).get()).exists).toBe(true);
+  });
+
   it("does not accept erasure during a privileged external operation and fences writes afterwards", async () => {
     vi.stubEnv("MIDNIGHT_ACCOUNT_ERASURE_ENABLED", "true");
     const db = memoryFirestore();
