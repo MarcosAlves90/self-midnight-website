@@ -1,3 +1,10 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
+import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
+import {
+  consumeEncounterFeint,
+  isVulnerableToFeint,
+} from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -272,11 +279,17 @@ export function executeCharacterWeakenAttack(
     });
   }
 
+  const grabDefense = getEncounterGrabDefense(encounter, targetId);
   const targetDefense = createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterDefenseless: grabDefense === "defenseless",
+    encounterVulnerable:
+      grabDefense === "vulnerable" ||
+      encounter.participants[targetId].aimManeuver !== undefined ||
+      isVulnerableToFeint(encounter, actorId, targetId),
   });
 
   const activePowerAttackPenalty =
@@ -298,7 +311,7 @@ export function executeCharacterWeakenAttack(
   }
   // Eligibility uses the same modifiers the engine adds to the roll. Do not
   // consume or inject them here: the engine owns their actual application.
-  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+  const sessionAttackModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
     targetId,
     range: isClose ? "close" : "ranged",
@@ -347,8 +360,17 @@ export function executeCharacterWeakenAttack(
     });
   }
 
+  const aim = resolveMaintainedAimBonus(
+    encounter,
+    actorId,
+    targetId,
+    isClose ? "close" : "ranged",
+    request.actorCharacter.advantages,
+  );
+  if (aim) attackModifiers.push(aim);
+
   const engine = executePowerAttackWithWeakenOutcome(
-    attackEncounter,
+    consumeEncounterFeint(attackEncounter, actorId),
     session,
     {
       use: {

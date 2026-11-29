@@ -1,3 +1,7 @@
+import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
+import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
+import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import type { CharacterDocument } from "@/lib/types/character";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
@@ -25,9 +29,17 @@ import {
   type SessionState,
 } from "@/modules/session-state";
 import { getWeakenedAbilityRankLoss } from "@/modules/session-state/domain/weakened-ability-rank-loss";
+import {
+  getDisarmAttackPenalty,
+  listReadyDisarmWeapons,
+} from "./disarm-weapon";
+import { withGrabCheckConditions } from "./grab-check-conditions";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
 
-type DisarmCommand = Extract<EncounterEventCommand, { type: "disarm-unarmed" }>;
+type DisarmCommand = Extract<
+  EncounterEventCommand,
+  { type: "disarm-unarmed" | "disarm-weapon" | "counter-disarm" }
+>;
 const UNARMED_LABELS = new Set([
   "desarmado",
   "ataque desarmado",
@@ -53,7 +65,25 @@ export function getUnarmedDisarmTarget(
   const holder = object?.heldByParticipantId
     ? own(encounter.participants, object.heldByParticipantId)
     : undefined;
-  if (!encounter.started || encounter.activeParticipantId !== actor?.id) {
+  if (event.type === "counter-disarm") {
+    const pending = encounter.pendingDisarmCounter;
+    if (
+      !encounter.started ||
+      !pending ||
+      pending.defenderId !== event.participantId ||
+      pending.weaponObjectId !== event.objectId ||
+      pending.attackerId !== holder?.id ||
+      pending.attackerId !== encounter.activeParticipantId ||
+      pending.allowedVersion !== event.expectedVersion ||
+      pending.round !== encounter.round
+    )
+      throw new Error(
+        "A janela do contradesarme já passou ou não corresponde à arma.",
+      );
+  } else if (
+    !encounter.started ||
+    encounter.activeParticipantId !== actor?.id
+  ) {
     throw new Error("Desarmar exige o turno ativo do atacante.");
   }
   if (
@@ -76,7 +106,7 @@ function ability(
   character: CharacterDocument,
   session: SessionState,
   id: string,
-  trait: "FOR" | "LUT",
+  trait: "FOR" | "LUT" | "DES",
 ): number {
   const base = character.attributes.find(({ id }) => id === trait)?.value;
   if (base === undefined || !Number.isSafeInteger(base)) {
@@ -88,7 +118,7 @@ function ability(
   );
 }
 
-function unarmedSkill(
+export function unarmedSkill(
   character: CharacterDocument,
   session: SessionState,
   participantId: string,
@@ -123,6 +153,47 @@ export function executeUnarmedDisarm(
   rollD20: D20Roller,
 ) {
   const { actor, holder, object } = getUnarmedDisarmTarget(encounter, event);
+  const weapon =
+    event.type === "disarm-weapon"
+      ? listReadyDisarmWeapons(session, actor.id).find(
+          ({ id }) => id === event.weaponAssetId,
+        )
+      : undefined;
+  if (event.type === "disarm-weapon" && !weapon)
+    throw new Error("A arma não está empunhada ou disponível para o desarme.");
+  const attackRange: "close" | "ranged" =
+    weapon?.profile.category === "ranged" ? "ranged" : "close";
+  const trait = attackRange === "close" ? "LUT" : "DES";
+  const weaponToken =
+    event.type === "disarm-weapon" && event.weaponObjectId
+      ? own(encounter.participants, event.weaponObjectId)
+      : undefined;
+  const knowsImprovedDisarm = hasPositiveAdvantage(
+    actorCharacter.advantages,
+    "desarme_aprimorado",
+  );
+  if (
+    weapon &&
+    attackRange === "close" &&
+    !knowsImprovedDisarm &&
+    (!weaponToken ||
+      weaponToken.kind !== "object" ||
+      weaponToken.heldByParticipantId !== actor.id ||
+      weaponToken.objectAttachment === "worn" ||
+      weaponToken.label.trim().toLocaleLowerCase("pt-BR") !==
+        weapon.name.trim().toLocaleLowerCase("pt-BR"))
+  )
+    throw new Error(
+      "Vincule o objeto da arma corpo a corpo atualmente na sua mão para permitir a reação.",
+    );
+  if (
+    event.type === "disarm-weapon" &&
+    event.weaponObjectId &&
+    attackRange !== "close"
+  )
+    throw new Error("Uma arma à distância não abre contradesarme.");
+  const checkTrait =
+    attackRange === "close" ? ("fighting" as const) : undefined;
   for (const [participant, sheet] of [
     [actor, actorCharacter],
     [holder, holderCharacter],
@@ -138,24 +209,40 @@ export function executeUnarmedDisarm(
         "O desarme exige duas fichas vinculadas e fora de veículos.",
       );
     if (
+      (participant.id === holder.id ||
+        !weapon ||
+        weapon.profile.effect.strengthBased) &&
       getSessionCheckRestriction(session, participant.id, "FOR") ===
-      "automatic-failure"
+        "automatic-failure"
     ) {
       throw new Error(
         "O desarme simples exige Força utilizável dos dois personagens.",
       );
     }
   }
+  if (event.type === "counter-disarm") {
+    assertSessionActionAllowed(session, actor.id, "reaction", "physical");
+    return resolveCounterDisarm(
+      encounter,
+      session,
+      actor,
+      holder,
+      object,
+      actorCharacter,
+      holderCharacter,
+      rollD20,
+    );
+  }
   if (
     actor.powerAttackManeuver !== undefined ||
-    getSessionCheckRestriction(session, actor.id, "LUT") === "automatic-failure"
+    getSessionCheckRestriction(session, actor.id, trait) === "automatic-failure"
   )
     throw new Error(
       "O desarme simples não suporta a manobra ou condição ativa.",
     );
   const range = checkDirectDamageRange(actor.position, holder.position, {
-    range: "close",
-    rank: 0,
+    range: attackRange,
+    rank: weapon?.profile.effect.rank ?? 0,
   });
   if (!range.eligible) throw new Error(range.message);
   if (
@@ -178,7 +265,7 @@ export function executeUnarmedDisarm(
     "physical",
   );
   const spent = applyEncounterEvent(
-    encounter,
+    consumeEncounterFeint(encounter, actor.id),
     {
       type: "spend-action",
       participantId: actor.id,
@@ -188,16 +275,21 @@ export function executeUnarmedDisarm(
     session,
   ).state;
 
+  const aim = resolveMaintainedAimBonus(
+    encounter,
+    actor.id,
+    holder.id,
+    attackRange,
+    actorCharacter.advantages,
+  );
   const targetDefense = createCharacterDefenseTarget({
     character: holderCharacter,
-    defense: "aparar",
+    defense: attackRange === "close" ? "aparar" : "esquiva",
     session,
     participantId: holder.id,
+    ...getEncounterManeuverDefenseFlags(encounter, actor.id, holder.id),
   });
-  const improved = hasPositiveAdvantage(
-    actorCharacter.advantages,
-    "desarme_aprimorado",
-  );
+  const improved = knowsImprovedDisarm;
   const aid = consumeTemporaryModifiersForCheck(
     session,
     actor.id,
@@ -205,31 +297,68 @@ export function executeUnarmedDisarm(
     [holder.id],
     "aid",
   );
-  const damage = ability(actorCharacter, session, actor.id, "FOR");
+  const damage = weapon
+    ? weapon.profile.effect.rank +
+      (weapon.profile.effect.strengthBased
+        ? ability(actorCharacter, session, actor.id, "FOR")
+        : 0)
+    : ability(actorCharacter, session, actor.id, "FOR");
+  const attackRank = actorCharacter.attributes.find(
+    ({ id }) => id === trait,
+  )?.value;
+  if (!Number.isSafeInteger(attackRank) || attackRank === undefined)
+    throw new Error("A ficha não tem graduação válida para este ataque.");
+  const specialization = weapon
+    ? weaponSpecialization(
+        actorCharacter,
+        session,
+        actor.id,
+        weapon.name,
+        attackRange,
+      )
+    : unarmedSkill(actorCharacter, session, actor.id);
   const strength = ability(holderCharacter, session, holder.id, "FOR");
   const attack = resolveAttack(
     {
       attackerId: actor.id,
       targetId: holder.id,
-      effectId: "disarm-unarmed",
-      checkTrait: "fighting",
+      effectId: event.type,
+      ...(checkTrait ? { checkTrait } : {}),
       targetDefense,
       modifiers: [
+        ...(aim ? [aim] : []),
         {
-          label: "Luta",
-          value: ability(actorCharacter, session, actor.id, "LUT"),
+          label: trait === "LUT" ? "Luta" : "Destreza",
+          value: attackRank,
         },
         {
-          label: "Combate corpo a corpo desarmado",
-          value: unarmedSkill(actorCharacter, session, actor.id),
+          label: weapon
+            ? "Especialização da arma"
+            : "Combate corpo a corpo desarmado",
+          value: specialization,
         },
-        { label: "Desarmar", value: improved ? 0 : -2 },
-        ...collectSessionAttackModifiers(session, {
-          attackerId: actor.id,
-          targetId: holder.id,
-          range: "close",
-          checkTrait: "fighting",
-        }),
+        {
+          label: "Desarmar",
+          value: getDisarmAttackPenalty(attackRange, improved),
+        },
+        ...(range.attackPenalty
+          ? [{ label: "Alcance", value: range.attackPenalty }]
+          : []),
+        ...collectSessionAttackModifiers(
+          withGrabCheckConditions(
+            encounter,
+            session,
+            actor.id,
+            "ataque",
+            checkTrait,
+          ),
+          {
+            attackerId: actor.id,
+            targetId: holder.id,
+            range: attackRange,
+            ...(checkTrait ? { checkTrait } : {}),
+          },
+        ),
         ...aid.modifiers,
       ],
     },
@@ -240,10 +369,10 @@ export function executeUnarmedDisarm(
       ? resolveOpposedCheck(
           {
             first: {
-              label: "Dano desarmado",
+              label: weapon ? "Dano da arma" : "Dano desarmado",
               kind: "pericia",
               modifiers: [
-                { label: "Força", value: damage },
+                { label: weapon ? "Efeito Dano" : "Força", value: damage },
                 ...collectTemporaryModifiers(
                   aid.state,
                   actor.id,
@@ -275,7 +404,7 @@ export function executeUnarmedDisarm(
       ? "miss"
       : opposition.winner !== "first"
         ? "retained"
-        : event.catchOnSuccess
+        : event.type === "disarm-unarmed" && event.catchOnSuccess
           ? "caught"
           : "dropped";
   const summary = {
@@ -292,6 +421,7 @@ export function executeUnarmedDisarm(
           opposedStrength: opposition.second.total,
         }),
     outcome,
+    ...(weapon ? { weaponLabel: weapon.name, attackRange } : {}),
   } as const;
   const item = { ...object };
   delete item.heldByParticipantId;
@@ -304,9 +434,28 @@ export function executeUnarmedDisarm(
           position: actor.position,
         }
       : { ...item, position: holder.position };
+  const nextState = { ...spent };
+  delete nextState.pendingDisarmCounter;
+  if (
+    event.type === "disarm-weapon" &&
+    weapon &&
+    attackRange === "close" &&
+    !improved &&
+    weaponToken &&
+    outcome === "retained"
+  ) {
+    nextState.pendingDisarmCounter = {
+      attackerId: actor.id,
+      defenderId: holder.id,
+      weaponAssetId: weapon.id,
+      weaponObjectId: weaponToken.id,
+      round: encounter.round,
+      allowedVersion: event.expectedVersion + 1,
+    };
+  }
   return {
     encounter: {
-      ...spent,
+      ...nextState,
       ...(outcome === "caught" || outcome === "dropped"
         ? {
             participants: { ...spent.participants, [object.id]: movedObject },
@@ -315,6 +464,147 @@ export function executeUnarmedDisarm(
       lastDisarm: summary,
     },
     session: aid.state,
+    summary,
+  };
+}
+
+function weaponSpecialization(
+  character: CharacterDocument,
+  session: SessionState,
+  participantId: string,
+  name: string,
+  range: "close" | "ranged",
+) {
+  const parentId =
+    range === "close" ? "COMBATE_CORPO_A_CORPO" : "COMBATE_DISTANCIA";
+  const normalize = (value: string) => value.trim().toLocaleLowerCase("pt-BR");
+  const matches = character.skills.filter(
+    (skill) =>
+      skill.parentId === parentId &&
+      !skill.isTemplate &&
+      normalize(skill.specialization ?? "") === normalize(name),
+  );
+  if (matches.length === 0) return 0;
+  return Math.max(
+    ...matches.map((skill) => {
+      const ranks = skill.value ?? 0;
+      const other = skill.others ?? 0;
+      if (!Number.isSafeInteger(ranks) || !Number.isSafeInteger(other))
+        throw new Error("A especialização da arma é inválida.");
+      return (
+        ranks + other - getWeakenedTraitPoints(session, participantId, skill.id)
+      );
+    }),
+  );
+}
+
+function resolveCounterDisarm(
+  encounter: EncounterState,
+  session: SessionState,
+  actor: EncounterState["participants"][string],
+  holder: EncounterState["participants"][string],
+  object: EncounterState["participants"][string],
+  actorCharacter: CharacterDocument,
+  holderCharacter: CharacterDocument,
+  roll: D20Roller,
+): {
+  encounter: EncounterState;
+  session: SessionState;
+  summary: NonNullable<EncounterState["lastDisarm"]>;
+} {
+  const pending = encounter.pendingDisarmCounter!;
+  if (
+    !listReadyDisarmWeapons(session, holder.id).some(
+      (weapon) => weapon.id === pending.weaponAssetId,
+    )
+  )
+    throw new Error("A arma do desarme já não está disponível.");
+  const opposed = resolveOpposedCheck(
+    {
+      first: {
+        kind: "pericia",
+        label: "Dano do contradesarme",
+        modifiers: [
+          {
+            label: "Força",
+            value: ability(actorCharacter, session, actor.id, "FOR"),
+          },
+          ...collectTemporaryModifiers(session, actor.id, "pericia", undefined),
+        ],
+      },
+      second: {
+        kind: "pericia",
+        label: "Força do defensor",
+        modifiers: [
+          {
+            label: "Força",
+            value: ability(holderCharacter, session, holder.id, "FOR"),
+          },
+          ...collectTemporaryModifiers(
+            session,
+            holder.id,
+            "pericia",
+            undefined,
+          ),
+        ],
+      },
+    },
+    roll,
+  );
+  const dropped = opposed.winner === "first";
+  const next = { ...encounter };
+  delete next.pendingDisarmCounter;
+  const summary = {
+    actorId: actor.id,
+    holderId: holder.id,
+    objectId: object.id,
+    round: encounter.round,
+    attackTotal: opposed.first.total,
+    attackDifficulty: opposed.second.total,
+    opposedDamage: opposed.first.total,
+    opposedStrength: opposed.second.total,
+    outcome: dropped ? ("dropped" as const) : ("retained" as const),
+    wasCounter: true as const,
+  };
+  if (!dropped)
+    return { encounter: { ...next, lastDisarm: summary }, session, summary };
+  const item = {
+    ...object,
+    ...(holder.position ? { position: holder.position } : {}),
+  };
+  delete item.heldByParticipantId;
+  delete item.objectAttachment;
+  const entry = session.participants[holder.id];
+  const filterWeapon = (ids: readonly string[] | undefined) =>
+    (ids ?? []).filter((id) => id !== pending.weaponAssetId);
+  return {
+    encounter: {
+      ...next,
+      participants: { ...next.participants, [object.id]: item },
+      lastDisarm: summary,
+    },
+    session: {
+      ...session,
+      participants: {
+        ...session.participants,
+        [holder.id]: {
+          ...entry,
+          onHandAssetIds: filterWeapon(entry.onHandAssetIds),
+          sessionEquipment: {
+            ...entry.sessionEquipment,
+            readyWeaponIds: filterWeapon(
+              entry.sessionEquipment?.readyWeaponIds,
+            ),
+            stowedWeaponIds: [
+              ...new Set([
+                ...(entry.sessionEquipment?.stowedWeaponIds ?? []),
+                pending.weaponAssetId,
+              ]),
+            ],
+          },
+        },
+      },
+    },
     summary,
   };
 }

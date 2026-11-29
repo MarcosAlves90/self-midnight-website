@@ -1,3 +1,7 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
+import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
+import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
@@ -356,7 +360,7 @@ export function executeCharacterDamageMultiattack(
   let sessionAfterAttackModifiers = session;
   for (const targetId of targetIds) {
     const sessionModifiers = collectSessionAttackModifiers(
-      sessionAfterAttackModifiers,
+      withGrabCheckConditions(encounter, sessionAfterAttackModifiers, actorId, "ataque", isClose ? "fighting" : undefined),
       {
         attackerId: actorId,
         targetId,
@@ -413,8 +417,11 @@ export function executeCharacterDamageMultiattack(
     });
   }
 
+  const aim = resolveMaintainedAimBonus(
+    encounter, actorId, targetIds[0], isClose ? "close" : "ranged", request.actorCharacter.advantages,
+  );
   const resolvedEngine = executePowerMultiattackWithDamageResistance(
-    attackEncounter,
+    consumeEncounterFeint(attackEncounter, actorId),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,
@@ -428,13 +435,17 @@ export function executeCharacterDamageMultiattack(
           defense: isClose ? "aparar" : "esquiva",
           session: sessionAfterAttackModifiers,
           participantId: targetId,
+          ...getEncounterManeuverDefenseFlags(encounter, actorId, targetId, targetId === targetIds[0]),
         });
         return {
           targetId,
           targetDefense,
           resistanceModifiers: [],
           targetCharacter,
-          modifiers: targetAttackModifiers.get(targetId) ?? [],
+          modifiers: [
+          ...(targetAttackModifiers.get(targetId) ?? []),
+          ...(targetId === targetIds[0] && aim ? [aim] : []),
+        ],
         };
       }),
       criticalEffect: "increased-effect",

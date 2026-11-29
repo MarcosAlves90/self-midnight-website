@@ -1,3 +1,6 @@
+import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
+import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -283,6 +286,7 @@ function assertLinkedCharacter(
 }
 
 function buildAttackMember(
+  encounter: EncounterState,
   targetId: string,
   targetCharacter: CharacterDocument,
   session: SessionState,
@@ -317,11 +321,16 @@ function buildAttackMember(
     modifiers.push({ label: "Acurado", value: accurateRanks * 2 });
   }
 
+  const aim = resolveMaintainedAimBonus(
+    encounter, member.participantId, targetId, isClose ? "close" : "ranged", member.character.advantages,
+  );
+  if (aim) modifiers.push(aim);
   const targetDefense = createCharacterDefenseTarget({
     character: targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    ...getEncounterManeuverDefenseFlags(encounter, member.participantId, targetId),
   });
 
   return {
@@ -381,14 +390,15 @@ export function executeCharacterTeamWeakenAttack(
     }
     assertLinkedCharacter(encounter, participantId, member.character);
     requireEncounterDevicePowerAvailable(encounter, session, participantId, member.powerId);
-    return buildAttackMember(targetId, request.targetCharacter, session, {
+    return buildAttackMember(encounter, targetId, request.targetCharacter, session, {
       ...member,
       participantId,
     });
   });
 
+  const attackEncounter = [...memberIds].reduce(consumeEncounterFeint, encounter);
   const engine = executeTeamAttackWithWeaken(
-    encounter,
+    attackEncounter,
     session,
     {
       teamAttack: { targetId, members: teamMembers },

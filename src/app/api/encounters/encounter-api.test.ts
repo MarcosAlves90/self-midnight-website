@@ -12,6 +12,28 @@ import {
 } from "./encounter-api";
 
 describe("encounter API input", () => {
+  it.each(["begin-aim", "maintain-aim"])(
+    "parses only a versioned %s command",
+    (type) => {
+      const event = { type, participantId: "hero", expectedVersion: 4 };
+      expect(parseEncounterEvent({ event })).toEqual(event);
+      expect(() =>
+        parseEncounterEvent({ event: { ...event, bonus: 10 } }),
+      ).toThrow(/campos/);
+      for (const expectedVersion of [
+        undefined,
+        0,
+        -1,
+        1.5,
+        "4",
+        Number.MAX_SAFE_INTEGER + 1,
+      ])
+        expect(() =>
+          parseEncounterEvent({ event: { ...event, expectedVersion } }),
+        ).toThrow();
+    },
+  );
+
   it("validates equipment payloads and only allows the owning GM to adjudicate availability", () => {
     const input = {
       type: "adjudicate-session-equipment",

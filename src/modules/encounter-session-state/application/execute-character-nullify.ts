@@ -1,3 +1,6 @@
+import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
+import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
@@ -524,14 +527,18 @@ export function executeCharacterNullify(
     attackModifiers.push({ label: "Acurado", value: accurateRanks * 2 });
   }
 
+  const aim = resolveMaintainedAimBonus(encounter, actorId, targetId, "ranged", request.actorCharacter.advantages);
+  if (aim) attackModifiers.push(aim);
+
   const targetDefense = createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: "esquiva",
     session,
     participantId: targetId,
+    ...getEncounterManeuverDefenseFlags(encounter, actorId, targetId),
   });
   const engine = executePowerNullify(
-    encounter,
+    consumeEncounterFeint(encounter, actorId),
     {
       use: {
         power,
