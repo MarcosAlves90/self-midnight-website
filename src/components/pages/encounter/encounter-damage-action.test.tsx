@@ -30,8 +30,9 @@ describe("EncounterDamageAction", () => {
     expect(source).toContain(
       'chargeSelected && selectedAttack?.range === "close"',
     );
-    expect(source).toContain("Investida a pé");
-    expect(source).toContain("{ chargeDestination }");
+    expect(source).toContain("Como se deslocar");
+    expect(source).toContain("chargeMode");
+    expect(source).toMatch(/chargeDestination[,}]/);
     expect(source).toContain("encounter.state.lastCharge.outcome");
     expect(source).toContain("encounter.state.lastCharge.to");
     expect(source).not.toContain("chargeSpeedRank");

@@ -1,5 +1,6 @@
 import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
 import { createNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
+import type { ChargeMovementMode } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 import type {
@@ -395,6 +396,7 @@ export interface EncounterDamageObjectTargetOption {
 
 export interface EncounterDamageAttackOptions {
   actorId: string;
+  chargeModes?: readonly { mode: ChargeMovementMode; label: string }[];
   /** Server-resolved per-character cap: 2 for the basic maneuver, 5 with Power Attack. */
   maxPowerAttackPenalty?: number;
   /** Active server-stored tradeoff, locked until the actor's next turn. */
@@ -521,6 +523,7 @@ export interface ExecuteEncounterDamageAttackInput {
   targetId: string;
   powerAttackPenalty?: number;
   chargeDestination?: { x: number; y: number };
+  chargeMode?: ChargeMovementMode;
 }
 
 export interface ExecuteEncounterDamageVehicleInput {

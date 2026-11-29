@@ -2,6 +2,8 @@ import type { ConcentrationNullifyCommand } from "@/modules/encounter-session-st
 import type { ConcentrationWeakenCommand } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import type { TreatmentReviveCommand } from "@/modules/encounter-session-state/application/execute-treatment-revive";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import type { ReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
+import type { GrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import type { ConcentrationAfflictionCommand } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import type { ManageProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
@@ -80,6 +82,14 @@ export type EncounterEventCommand =
   | ConcentrationNullifyCommand
   | ManageProtectionCommand
   | { type: "drop-prone"; participantId: string }
+  | ({ type: "grab-maneuver" } & GrabInput)
+  | ({ type: "ready-maneuver" } & ReadyInput)
+  | {
+      type: "feint";
+      actorId: string;
+      targetId: string;
+      expectedVersion: number;
+    }
   | {
       type: "extra-effort-affliction-resistance";
       participantId: string;
@@ -93,6 +103,22 @@ export type EncounterEventCommand =
       expectedVersion: number;
       heldConfirmed: true;
       catchOnSuccess: boolean;
+    }
+  | {
+      type: "disarm-weapon";
+      participantId: string;
+      objectId: string;
+      weaponAssetId: string;
+      weaponObjectId?: string;
+      expectedVersion: number;
+      heldConfirmed: true;
+    }
+  | {
+      type: "counter-disarm";
+      participantId: string;
+      objectId: string;
+      expectedVersion: number;
+      heldConfirmed: true;
     }
   | {
       type: "teleport";
@@ -214,7 +240,47 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "disarm-unarmed") {
+  if (event.type === "ready-maneuver" && event.operation === "confirm-adjudicated") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Só o mestre do encontro pode registrar uma ação preparada resolvida.");
+    return;
+  }
+
+  if (event.type === "feint" || event.type === "grab-maneuver" || event.type === "ready-maneuver") {
+    const participant = state.participants[event.actorId];
+    if (
+      !state.started ||
+      state.activeParticipantId !== event.actorId ||
+      !participant ||
+      participant.kind === "object" ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    )
+      throw new Error(
+        event.type === "feint"
+          ? "Só o titular ativo ou o mestre do encontro pode fintar."
+          : "Só o titular ativo ou o mestre do encontro pode executar esta manobra.",
+      );
+    return;
+  }
+
+  if (event.type === "begin-aim" || event.type === "maintain-aim") {
+    const participant = state.participants[event.participantId];
+    if (
+      !state.started ||
+      state.activeParticipantId !== event.participantId ||
+      !participant ||
+      participant.kind === "object" ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    )
+      throw new Error("Só o titular ativo ou o mestre do encontro pode mirar.");
+    return;
+  }
+
+  if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
     if (actorId !== adminId)
       throw new Error(
         "Somente o mestre deste encontro pode adjudicar o desarme.",

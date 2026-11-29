@@ -184,6 +184,22 @@ describe("Charge through the authenticated Damage endpoint", () => {
         })
       ).status,
     ).toBe(400);
+    expect((await submit({ ...payload, chargeMode: "teleport" })).status).toBe(
+      400,
+    );
+    expect((await submit({ ...payload, chargeMode: "flight" })).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await submit({
+          powerId: "strike",
+          effectId: "dano",
+          targetId: "target",
+          chargeMode: "ground",
+        })
+      ).status,
+    ).toBe(400);
     expect(fake.write).not.toHaveBeenCalled();
 
     const rolls = vi.spyOn(Math, "random").mockReturnValue(0);
@@ -221,6 +237,59 @@ describe("Charge through the authenticated Damage endpoint", () => {
       });
       expect(replay.status).toBe(400);
       expect(fake.write).toHaveBeenCalledTimes(1);
+      const actorSheet = sheet("actor-sheet", "actor-account");
+      actorSheet.powers.push({
+        id: "fly",
+        name: "Voo",
+        rank: 2,
+        modifiers: [],
+        descriptors: [],
+        effects: [
+          {
+            id: "voo",
+            name: "Voo",
+            baseCost: 2,
+            description: "",
+            category: "movimento",
+            action: "livre",
+            range: "pessoal",
+            duration: "sustentado",
+          },
+        ],
+      });
+      fake.store.set("/users/actor-account/characters/actor-sheet", {
+        ...actorSheet,
+      });
+      const far = applyEncounterEvent(state, {
+        type: "set-position",
+        participantId: "target",
+        position: { x: 80, y: 0 },
+      }).state;
+      fake.store.set("/encounters/map", {
+        ...fake.store.get("/encounters/map"),
+        state: far,
+        session,
+        version: 1,
+      });
+      const inFlight = await submit({
+        ...payload,
+        chargeMode: "flight",
+        chargeDestination: { x: 76, y: 0 },
+      });
+      expect(inFlight.status).toBe(200);
+      const withFlight = mapStoredEncounter(
+        "map",
+        fake.store.get("/encounters/map")!,
+      );
+      expect(withFlight.state.lastCharge).toMatchObject({
+        movementMode: "flight",
+        to: { x: 76, y: 0 },
+        outcome: "miss",
+      });
+      expect(withFlight.state.participants.actor.position).toEqual({
+        x: 76,
+        y: 0,
+      });
     } finally {
       rolls.mockRestore();
     }

@@ -1,5 +1,6 @@
 export {
   getActiveDefenseCondition,
+  getAppliedWeakenDefenseLoss,
   projectCharacterDefenses,
 } from "./domain/project-character-defenses";
 export { projectCharacterToughness } from "./domain/project-character-toughness";
