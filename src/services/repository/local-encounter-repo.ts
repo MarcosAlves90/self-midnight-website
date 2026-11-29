@@ -1,5 +1,6 @@
-import { manageNullifyConcentration, pruneNullifySuppression } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
-import { manageWeakenConcentration, pruneConcentrationWeaken } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
+import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
+import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
+import { manageWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import { executeReadyCommand, getReadyMovementDestination, parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
@@ -50,7 +51,6 @@ import {
 } from "@/modules/encounter-session-state/application/complication-proposals";
 import {
   manageAfflictionConcentration,
-  pruneAbsentAfflictionConcentration,
 } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import {
   advanceDemoralizeAfterDelay,
@@ -3598,9 +3598,11 @@ export class LocalEncounterRepository implements EncounterRepository {
                   current.session,
                 ).state);
     const nextState =
-      event.type === "remove-participant"
-        ? pruneNullifySuppression(pruneConcentrationWeaken(pruneAbsentAfflictionConcentration(reducedState)))
-        : reducedState;
+      event.type === "advance-turn" && advanced === undefined
+        ? pruneEncounterConcentration(reducedState, current.state)
+        : event.type === "delay-turn" || event.type === "remove-participant"
+          ? pruneEncounterConcentration(reducedState)
+          : reducedState;
     const delayedSession =
       event.type === "delay-turn"
         ? advanceDemoralizeAfterDelay(current.state, nextState, current.session)

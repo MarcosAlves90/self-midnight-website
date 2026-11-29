@@ -1,10 +1,7 @@
+import { concentrationDelayFixture } from "@/test/fixtures/concentration-delay";
 import { openEncounterArchive } from "@/lib/encounter-archive/archive";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
-import {
-  mapStoredEncounter,
-  serializeEncounter,
-} from "../../encounter-document";
 import {
   applyEncounterEvent,
   createCharacterEncounterParticipantId,
@@ -197,4 +194,60 @@ describe("maintained Protection event", () => {
     expect(adminFirestore.transactionSet).toHaveBeenCalledOnce();
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
   });
+});
+
+describe("concentration deadlines on Delay", () => {
+  it.each([true, false])(
+    "preserves consequences and retires only missed deadlines (wraps=%s)",
+    async (wraps) => {
+      vi.stubEnv(
+        "ENCOUNTER_ARCHIVE_SECRET",
+        "concentration delay integration key",
+      );
+      const { document, owner, caster, targetId, delay, activate } =
+        concentrationDelayFixture(wraps);
+      const call = (event: typeof delay | typeof activate) =>
+        POST(
+          new Request("http://localhost/api/encounters/encounter-1/events", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer id-token",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ event }),
+          }),
+          { params: Promise.resolve({ encounterId: document.id }) },
+        );
+      adminFirestore.setStoredDocument({ ...document });
+      adminFirestore.setIdentity({ uid: owner, admin: false });
+      expect((await call(delay)).status).toBe(403);
+      expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+      adminFirestore.setIdentity({ uid: caster, admin: false });
+      const response = await call(delay);
+      expect(response.status).toBe(200);
+      const { encounter } = await response.json();
+      expect(encounter.state.round).toBe(wraps ? 3 : 2);
+      expect(encounter.state.activeParticipantId).toBe(targetId);
+      for (const ledger of [
+        "nullifySuppressions",
+        "concentrationWeakens",
+        "concentrationAfflictions",
+      ])
+        expect(encounter.state[ledger]).toHaveLength(wraps ? 0 : 1);
+      expect(encounter.session.participants[targetId]).toEqual(
+        document.session!.participants[targetId],
+      );
+      adminFirestore.setStoredDocument(encounter);
+      adminFirestore.setIdentity({ uid: owner, admin: false });
+      const protection = await call(activate);
+      expect(protection.status).toBe(wraps ? 200 : 409);
+      if (wraps) {
+        const body = await protection.json();
+        expect(
+          body.encounter.session.participants[targetId].protectionEffects[0]
+            .status,
+        ).toBe("active");
+      }
+    },
+  );
 });

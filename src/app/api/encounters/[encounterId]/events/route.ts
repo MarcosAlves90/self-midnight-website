@@ -1,5 +1,6 @@
-import { manageNullifyConcentration, pruneNullifySuppression } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
-import { manageWeakenConcentration, pruneConcentrationWeaken } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
+import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
+import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
+import { manageWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import { executeReadyCommand, getReadyMovementDestination } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { getGrabCommandTargetId } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
@@ -14,7 +15,6 @@ import { randomInt } from "node:crypto";
 import {
   ConcentrationAfflictionError,
   manageAfflictionConcentration,
-  pruneAbsentAfflictionConcentration,
 } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
@@ -460,6 +460,7 @@ export async function POST(
           event.type === "ready-maneuver" ||
           event.type === "begin-aim" ||
           event.type === "maintain-aim" ||
+          event.type === "delay-turn" ||
           event.type === "extra-effort-affliction-resistance"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
@@ -1144,9 +1145,11 @@ export async function POST(
                     current.session,
                   ).state);
       const nextState =
-        event.type === "remove-participant"
-          ? pruneNullifySuppression(pruneConcentrationWeaken(pruneAbsentAfflictionConcentration(reducedState)))
-          : reducedState;
+        event.type === "advance-turn" && advanced === undefined
+          ? pruneEncounterConcentration(reducedState, current.state)
+          : event.type === "delay-turn" || event.type === "remove-participant"
+            ? pruneEncounterConcentration(reducedState)
+            : reducedState;
       const delayedSession =
         event.type === "delay-turn"
           ? advanceDemoralizeAfterDelay(
