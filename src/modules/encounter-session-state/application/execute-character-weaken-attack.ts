@@ -1,3 +1,12 @@
+import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
+import { createConcentrationPowerWeakenRequest } from "@/modules/power-uses/domain/execute-concentration-power-weaken";
+import { withGrabCheckConditions } from "./grab-check-conditions";
+import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
+import {
+  consumeEncounterFeint,
+  isVulnerableToFeint,
+} from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -9,6 +18,7 @@ import {
   type SavingThrowKind,
 } from "@/modules/combat-resolution";
 import {
+  applyEncounterEvent,
   declarePowerAttackManeuver,
   type EncounterState,
 } from "@/modules/encounter-state";
@@ -39,7 +49,6 @@ const UNSUPPORTED_WEAKEN_MODIFIER_IDS = [
   "efeito-secundario",
   "multiataque",
   "progressiva",
-  "concentracao-enfraquecer",
   "dividido",
 ] as const;
 
@@ -248,6 +257,8 @@ export function executeCharacterWeakenAttack(
     throw new Error("Weaken attack power was not found on the actor sheet");
   }
   const profile = getSupportedWeakenProfile(power, effectId);
+  const concentrationCount = countModifierApplications(power.modifiers, effectId, "concentracao-enfraquecer");
+  if (concentrationCount > 1) throw new Error("Configure somente um extra de Concentração.");
   const targetTrait = getTargetTrait(power, effectId);
   getWeakenDefenseTargetInvestment(targetTrait, request.targetCharacter);
   const resistance = getWeakenResistance(power, effectId);
@@ -272,11 +283,17 @@ export function executeCharacterWeakenAttack(
     });
   }
 
+  const grabDefense = getEncounterGrabDefense(encounter, targetId);
   const targetDefense = createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterDefenseless: grabDefense === "defenseless",
+    encounterVulnerable:
+      grabDefense === "vulnerable" ||
+      encounter.participants[targetId].aimManeuver !== undefined ||
+      isVulnerableToFeint(encounter, actorId, targetId),
   });
 
   const activePowerAttackPenalty =
@@ -298,7 +315,7 @@ export function executeCharacterWeakenAttack(
   }
   // Eligibility uses the same modifiers the engine adds to the roll. Do not
   // consume or inject them here: the engine owns their actual application.
-  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+  const sessionAttackModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
     targetId,
     range: isClose ? "close" : "ranged",
@@ -322,6 +339,8 @@ export function executeCharacterWeakenAttack(
     selectedPenalty:
       activePowerAttackPenalty ?? request.powerAttackPenalty ?? 0,
   });
+  if (concentrationCount > 0 && tradeoff.attackPenalty > 0)
+    throw new Error("Ataque Poderoso não é suportado neste Enfraquecer por Concentração.");
   const attackEncounter =
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
       ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
@@ -347,8 +366,17 @@ export function executeCharacterWeakenAttack(
     });
   }
 
+  const aim = resolveMaintainedAimBonus(
+    encounter,
+    actorId,
+    targetId,
+    isClose ? "close" : "ranged",
+    request.actorCharacter.advantages,
+  );
+  if (aim) attackModifiers.push(aim);
+
   const engine = executePowerAttackWithWeakenOutcome(
-    attackEncounter,
+    consumeEncounterFeint(attackEncounter, actorId),
     session,
     {
       use: {
@@ -390,8 +418,18 @@ export function executeCharacterWeakenAttack(
     engine.kind === "resolved" ? engine.use.resistance : null;
   const lostPoints = engine.kind === "resolved" ? engine.use.lostPoints : 0;
 
+  const seed = concentrationCount === 1 && engine.kind === "resolved"
+    ? createConcentrationPowerWeakenRequest(engine.use.request, engine.use, { confirmedInitialHit: true })
+    : undefined;
+  const finalEncounter = seed?.confirmedHitRank
+    ? applyEncounterEvent(attack.execution.encounter, {
+        type: "upsert-concentration-weaken",
+        concentration: createConcentrationWeakenRecord(encounter.id, encounter.round, seed),
+      }).state
+    : attack.execution.encounter;
+
   return {
-    encounter: attack.execution.encounter,
+    encounter: finalEncounter,
     session: resolvedSession,
     summary: {
       actorId,

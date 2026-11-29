@@ -255,6 +255,7 @@ export function EncounterDamageAction({
   const [closeLineDirectionX, setCloseLineDirectionX] = useState(1);
   const [closeLineDirectionY, setCloseLineDirectionY] = useState(0);
   const [chargeSelected, setChargeSelected] = useState(false);
+  const [chargeMode, setChargeMode] = useState<"ground" | "flight">("ground");
   const [chargeX, setChargeX] = useState("");
   const [chargeY, setChargeY] = useState("");
   const [lastSummary, setLastSummary] = useState<EncounterDamageSummary | null>(
@@ -581,6 +582,7 @@ export function EncounterDamageAction({
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
   );
   const chargeEnabled = chargeSelected && selectedAttack?.range === "close";
+  const activeChargeMode = chargeMode === "flight" && options?.chargeModes?.some(({mode}) => mode === "flight") ? "flight" : "ground";
   const chargeDestination =
     chargeEnabled &&
     chargeX.trim() &&
@@ -811,7 +813,7 @@ export function EncounterDamageAction({
         targetId: selectedTargetId,
         powerAttackPenalty: selectedPowerAttackPenalty,
         ...(extraEffort ? { extraEffortBonusVersion: encounter.version } : {}),
-        ...(chargeDestination ? { chargeDestination } : {}),
+        ...(chargeDestination ? { chargeDestination, ...(activeChargeMode === "flight" ? { chargeMode: activeChargeMode } : {}) } : {}),
       });
       setLastSummary(summary);
       await load();
@@ -1190,7 +1192,7 @@ export function EncounterDamageAction({
             className="text-sm text-muted-foreground"
             aria-label="Última Investida"
           >
-            Última Investida (rodada {encounter.state.lastCharge.round}):{" "}
+            Última Investida{encounter.state.lastCharge.movementMode === "flight" ? " em voo" : ""} (rodada {encounter.state.lastCharge.round}):{" "}
             {encounter.state.participants[encounter.state.lastCharge.actorId]
               ?.label ?? encounter.state.lastCharge.actorId}
             {" → "}
@@ -2428,7 +2430,7 @@ export function EncounterDamageAction({
                         setChargeSelected(event.target.checked)
                       }
                     />
-                    Investida a pé
+                    Investida
                   </label>
                   {chargeEnabled && (
                     <>
@@ -2436,7 +2438,16 @@ export function EncounterDamageAction({
                         Avance em linha reta até o alcance corpo a corpo. A ação
                         padrão inclui deslocamento e ataque com −2.
                       </p>
-                      <div className="flex gap-2">
+                      {(options?.chargeModes?.length ?? 0) > 1 && (
+                        <label className="grid gap-1 text-sm">
+                          Como se deslocar
+                          <select value={activeChargeMode} onChange={(event) => setChargeMode(event.target.value === "flight" ? "flight" : "ground")}
+                            className="min-h-11 rounded-md border bg-background px-2" disabled={isExecuting}>
+                            {options?.chargeModes?.map(({mode, label}) => <option key={mode} value={mode}>{label}</option>)}
+                          </select>
+                        </label>
+                      )}
+                      <div className="grid min-w-0 grid-cols-2 gap-2">
                         <label className="block text-sm">
                           Destino X (pés)
                           <input
@@ -2445,7 +2456,7 @@ export function EncounterDamageAction({
                             value={chargeX}
                             disabled={isExecuting}
                             onChange={(event) => setChargeX(event.target.value)}
-                            className="block w-32 rounded border bg-background p-2"
+                            className="block w-full min-w-0 rounded border bg-background p-2"
                           />
                         </label>
                         <label className="block text-sm">
@@ -2456,7 +2467,7 @@ export function EncounterDamageAction({
                             value={chargeY}
                             disabled={isExecuting}
                             onChange={(event) => setChargeY(event.target.value)}
-                            className="block w-32 rounded border bg-background p-2"
+                            className="block w-full min-w-0 rounded border bg-background p-2"
                           />
                         </label>
                       </div>

@@ -537,3 +537,52 @@ describe("character Multiattack Damage encounter integration", () => {
     expect(rollD20).toHaveBeenCalledTimes(2);
   });
 });
+
+it("uses a retained Aim and Feint only on the first actual Multiattack check", () => {
+  let state = startedEncounter();
+  for (const [participantId, x] of [
+    ["actor", 0],
+    ["target-1", 20],
+    ["target-2", 5],
+  ] as const) {
+    state = applyEncounterEvent(state, {
+      type: "set-position",
+      participantId,
+      position: { x, y: 0 },
+    }).state;
+  }
+  const baseline = executeCharacterDamageMultiattack(
+    state,
+    session(),
+    request(),
+    () => 10,
+  );
+  const actor = state.participants.actor;
+  const withAimAndFeint = {
+    ...state,
+    participants: {
+      ...state.participants,
+      actor: {
+        ...actor,
+        aimManeuver: { startedRound: 1, maintainedRound: 1 },
+        feintManeuver: { targetId: "target-1", expiresAfterRound: 2 },
+      },
+    },
+  };
+  const result = executeCharacterDamageMultiattack(
+    withAimAndFeint,
+    session(),
+    request(),
+    () => 10,
+  );
+  expect(result.summary.attacks[0].attackTotal).toBe(
+    baseline.summary.attacks[0].attackTotal + 2,
+  );
+  expect(result.summary.attacks[1].attackTotal).toBe(
+    baseline.summary.attacks[1].attackTotal,
+  );
+  expect(result.encounter.participants.actor).not.toHaveProperty("aimManeuver");
+  expect(result.encounter.participants.actor).not.toHaveProperty(
+    "feintManeuver",
+  );
+});

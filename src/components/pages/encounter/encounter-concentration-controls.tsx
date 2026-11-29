@@ -23,36 +23,84 @@ export function EncounterConcentrationControls({
 }>) {
   const { state } = encounter;
   const turnKey = `${state.round}:${state.activeParticipantId}`;
-  const entries = (state.concentrationAfflictions ?? []).filter(
-    ({ actorId, targetId }) => {
-      const actor = state.participants[actorId];
-      return (
-        actor &&
-        state.participants[targetId] &&
-        (getEncounterParticipantUserId(actor) === userId ||
-          (isAdministrator && encounter.adminId === userId))
-      );
-    },
+  const canManage = (participantId: string) => {
+    const actor = state.participants[participantId];
+    return (
+      actor &&
+      (getEncounterParticipantUserId(actor) === userId ||
+        (isAdministrator && encounter.adminId === userId))
+    );
+  };
+  const entries = [
+    ...(state.concentrationAfflictions ?? []).map((token) => ({
+      type: "manage-affliction-concentration" as const,
+      id: getPowerConcentrationAfflictionIdentity(token),
+      actorId: token.actorId,
+      targetId: token.targetId,
+      label: token.power.name,
+      due: token.nextMaintenanceTurnKey === turnKey,
+      action: "standard" as const,
+    })),
+    ...(state.concentrationWeakens ?? []).map((token) => ({
+      type: "manage-weaken-concentration" as const,
+      id: token.id,
+      actorId: token.request.actorId,
+      targetId: token.request.targetId,
+      label: token.request.power.name,
+      due: token.nextMaintenanceRound === state.round,
+      action: "standard" as const,
+    })),
+    ...(state.nullifySuppressions ?? []).map(
+      ({ id, targetPowerLabel, token }) => ({
+        type: "manage-nullify-concentration" as const,
+        id,
+        actorId: token.nullifierId,
+        targetId: token.effectUserId,
+        label: "Suprimindo " + targetPowerLabel,
+        due: token.nextMaintenanceTurnKey === turnKey,
+        action:
+          token.maintenanceActionType === "free"
+            ? ("free" as const)
+            : ("standard" as const),
+      }),
+    ),
+  ].filter(({ actorId, targetId }) => {
+    return canManage(actorId) && state.participants[targetId];
+  });
+  const suppressed = (state.nullifySuppressions ?? []).filter(({ token }) =>
+    canManage(token.effectUserId),
   );
-  if (!entries.length) return null;
+  if (!entries.length && !suppressed.length) return null;
+  const kinds = new Set(entries.map((entry) => entry.type));
+  if (suppressed.length) kinds.add("manage-nullify-concentration");
+  const title =
+    kinds.size > 1
+      ? "Concentrações ativas"
+      : kinds.has("manage-weaken-concentration")
+        ? "Concentração de Enfraquecer"
+        : kinds.has("manage-nullify-concentration")
+          ? "Supressão de Nulificar"
+          : "Concentração de Aflição";
   return (
     <section
-      className="mt-3 rounded border border-slate-700 p-2"
-      aria-label="Concentração de Aflição"
+      className="mt-3 space-y-2 rounded-md border border-border bg-card/50 p-3"
+      aria-label={title}
     >
-      <h3 className="font-medium">Concentração de Aflição</h3>
-      <p className="mb-2 text-xs">
-        Manter usa a ação padrão no turno da fonte e provoca nova resistência,
-        sem outro ataque.
+      <h3 className="font-medium">{title}</h3>
+      <p className="text-xs text-muted-foreground">
+        {kinds.size === 1 && kinds.has("manage-nullify-concentration")
+          ? "Mantenha no turno da fonte para que a Proteção continue suprimida."
+          : "Mantenha no turno da fonte. Aflição e Enfraquecer forçam uma nova resistência sem outro ataque."}
       </p>
       {entries.map((token) => {
-        const concentrationId = getPowerConcentrationAfflictionIdentity(token);
+        const concentrationId = token.id;
         const due =
           state.activeParticipantId === token.actorId &&
-          token.nextMaintenanceTurnKey === turnKey;
+          token.due &&
+          (state.actionsByParticipant[token.actorId]?.[token.action] ?? 0) > 0;
         const run = (mode: "maintain" | "end") =>
           onApply({
-            type: "manage-affliction-concentration",
+            type: token.type,
             participantId: token.actorId,
             concentrationId,
             turnKey,
@@ -61,7 +109,7 @@ export function EncounterConcentrationControls({
         return (
           <div key={concentrationId} className="mt-2 space-y-1 text-xs">
             <p>
-              {state.participants[token.actorId].label}: {token.power.name} →{" "}
+              {state.participants[token.actorId].label}: {token.label} →{" "}
               {state.participants[token.targetId].label}
             </p>
             <div className="flex flex-wrap gap-2">
@@ -71,7 +119,9 @@ export function EncounterConcentrationControls({
                 disabled={!due || isApplying}
                 onClick={() => void run("maintain")}
               >
-                Manter concentração
+                {token.action === "free"
+                  ? "Manter (ação livre)"
+                  : "Manter concentração"}
               </Button>
               <Button
                 type="button"
@@ -83,6 +133,37 @@ export function EncounterConcentrationControls({
                 Encerrar concentração
               </Button>
             </div>
+          </div>
+        );
+      })}
+      {suppressed.map(({ id, targetPowerLabel, token }) => {
+        const participant = encounter.session?.participants[token.effectUserId];
+        const due =
+          state.activeParticipantId === token.effectUserId &&
+          participant?.extraEffort?.usedTurnKey !== turnKey;
+        return (
+          <div key={id + ":target"} className="mt-2 space-y-1 text-xs">
+            <p>
+              {targetPowerLabel} está suprimida. Esforço Extra permite uma nova
+              disputa.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!due || isApplying}
+              onClick={() =>
+                void onApply({
+                  type: "manage-nullify-concentration",
+                  mode: "reactivate",
+                  participantId: token.effectUserId,
+                  concentrationId: id,
+                  turnKey,
+                })
+              }
+            >
+              Tentar reativar (Esforço Extra)
+            </Button>
           </div>
         );
       })}

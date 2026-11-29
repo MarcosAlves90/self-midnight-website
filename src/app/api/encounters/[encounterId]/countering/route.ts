@@ -14,6 +14,7 @@ import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import {
   counteringConditions,
+  counteringRecoverySchedule,
   decideCountering,
   listCounteringPowers,
   prepareCountering,
@@ -22,6 +23,7 @@ import type {
   CounteringEffectRef,
   CounteringInput,
 } from "@/modules/encounter-countering/countering-types";
+import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { mapStoredEncounter } from "../../encounter-document";
 
@@ -170,16 +172,26 @@ async function resolvePowers(
   encounter: ReturnType<typeof requireEncounter>,
   input: CounteringInput,
 ) {
-  const [counter, source] = await Promise.all([
-    loadSheet(db, encounter, input.counter.participantId, tx),
-    loadSheet(db, encounter, input.source.participantId, tx),
-  ]);
-  const counterPower = counter?.powers.find(
-    (power) => power.id === input.counter.powerId,
+  const counter = await loadSheet(
+    db,
+    encounter,
+    input.counter.participantId,
+    tx,
   );
-  const sourcePower = source?.powers.find(
-    (power) => power.id === input.source.powerId,
-  );
+  const counterPower =
+    counter &&
+    projectDynamicPowers(
+      encounter.state,
+      input.counter.participantId,
+      counter,
+    ).powers.find((power) => power.id === input.counter.powerId);
+  // The incoming effect already happened. Its original rank and descriptors
+  // live in the recovery schedule, not in the source's current array selection.
+  const sourcePower = counteringRecoverySchedule(
+    encounter.state,
+    input.subjectId,
+    input.source,
+  )?.request.power;
   if (!counterPower || !sourcePower)
     throw new HttpError(409, "Poder não encontrado na ficha vinculada.");
   requireEncounterDevicePowerAvailable(encounter.state, encounter.session, input.counter.participantId, counterPower.id);
@@ -217,52 +229,54 @@ export async function GET(request: Request, { params }: Context) {
     const actorSheet = await loadSheet(db, encounter, actorId);
     if (!actorSheet)
       return NextResponse.json({ actorId: null, counters: [], targets: [] });
-    const potentialSubjects = Object.entries(
-      encounter.session.participants,
-    ).filter(([, entry]) =>
-      entry.conditions.some((condition) =>
-        condition.source?.endsWith(":effect:aflicao"),
-      ),
-    );
-    const sources =
-      potentialSubjects.length === 0
-        ? []
-        : await Promise.all(
-            Object.keys(encounter.state.participants)
-              .filter((id) => id !== actorId)
-              .map(async (id) => ({
-                id,
-                sheet: await loadSheet(db, encounter, id),
-              })),
-          );
-    const targets = sources.flatMap(({ id, sheet }) =>
-      listCounteringPowers(sheet?.powers ?? [], "source").flatMap((power) => {
-        const source = {
-          participantId: id,
-          powerId: power.powerId,
-          effectId: power.effectId,
-        };
-        return potentialSubjects
-          .filter(
-            ([subjectId]) =>
-              counteringConditions(
-                encounter.state,
-                encounter.session,
-                subjectId,
-                source,
-              ).length > 0,
+    const counters = projectDynamicPowers(
+      encounter.state,
+      actorId,
+      actorSheet,
+    ).powers;
+    const targets = (
+      encounter.state.afflictionRecoverySchedule?.pending ?? []
+    ).flatMap(({ request }) => {
+      const sourceActorId = request.actorId;
+      const subjectId = request.targetId;
+      const sourceParticipant = encounter.state.participants[sourceActorId];
+      if (
+        sourceActorId === actorId ||
+        !sourceParticipant ||
+        !participantOwner(encounter, sourceActorId)
+      )
+        return [];
+      return listCounteringPowers([request.power], "source").flatMap(
+        (power) => {
+          const source = {
+            participantId: sourceActorId,
+            powerId: power.powerId,
+            effectId: power.effectId,
+          };
+          if (
+            request.effectId !== source.effectId ||
+            counteringConditions(
+              encounter.state,
+              encounter.session,
+              subjectId,
+              source,
+            ).length === 0
           )
-          .map(([subjectId]) => ({
-            source,
-            subjectId,
-            label: `${encounter.state.participants[subjectId]?.label ?? subjectId} · ${power.label} de ${encounter.state.participants[id].label}`,
-          }));
-      }),
-    );
+            return [];
+          return [
+            {
+              source,
+              subjectId,
+              label: `${encounter.state.participants[subjectId]?.label ?? subjectId} · ${power.label} de ${sourceParticipant.label}`,
+            },
+          ];
+        },
+      );
+    });
     return NextResponse.json({
       actorId,
       counters: listCounteringPowers(
-        actorSheet.powers.filter((power) =>
+        counters.filter((power) =>
           isEncounterDevicePowerAvailable(encounter.state, encounter.session, actorId, power.id),
         ),
         "counter",

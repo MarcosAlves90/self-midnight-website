@@ -12,6 +12,28 @@ import {
 } from "./encounter-api";
 
 describe("encounter API input", () => {
+  it.each(["begin-aim", "maintain-aim"])(
+    "parses only a versioned %s command",
+    (type) => {
+      const event = { type, participantId: "hero", expectedVersion: 4 };
+      expect(parseEncounterEvent({ event })).toEqual(event);
+      expect(() =>
+        parseEncounterEvent({ event: { ...event, bonus: 10 } }),
+      ).toThrow(/campos/);
+      for (const expectedVersion of [
+        undefined,
+        0,
+        -1,
+        1.5,
+        "4",
+        Number.MAX_SAFE_INTEGER + 1,
+      ])
+        expect(() =>
+          parseEncounterEvent({ event: { ...event, expectedVersion } }),
+        ).toThrow();
+    },
+  );
+
   it("validates equipment payloads and only allows the owning GM to adjudicate availability", () => {
     const input = {
       type: "adjudicate-session-equipment",
@@ -1373,6 +1395,22 @@ describe("campaign NPC encounter input", () => {
         participants: [{ ...npc, npcCampaignId: "other/path" }],
       }),
     ).toThrow(/campanha do NPC inválida/);
+  });
+});
+
+describe("Weaken Concentration commands", () => {
+  const event = {
+    type: "manage-weaken-concentration", participantId: "actor",
+    concentrationId: "snapshot", turnKey: "2:actor", mode: "maintain",
+  };
+  it("parses only a request to maintain or end a server-known effect", () => {
+    expect(parseEncounterEvent({ event })).toEqual(event);
+    expect(parseEncounterEvent({ event: { ...event, mode: "end" } })).toMatchObject({ mode: "end" });
+    expect(() => parseEncounterEvent({ event: { ...event, powerId: "fabricated" } })).toThrow();
+    expect(() => parseEncounterEvent({ event: { ...event, mode: "activate" } })).toThrow();
+    expect(() => parseEncounterEvent({ event: { ...event, mode: "reactivate" } })).toThrow();
+    expect(parseEncounterEvent({ event: { ...event, type: "manage-nullify-concentration", mode: "reactivate" } }))
+      .toMatchObject({ type: "manage-nullify-concentration", mode: "reactivate" });
   });
 });
 

@@ -1245,3 +1245,49 @@ describe("mounted vehicle Affliction", () => {
     expect(actor).toEqual(original);
   });
 });
+
+it("consumes maintained Aim in a direct affliction attack without modifying resistance", () => {
+  const initial = startedEncounter();
+  const positioned = {
+    ...initial,
+    participants: {
+      actor: { ...initial.participants.actor, position: { x: 0, y: 0 } },
+      target: { ...initial.participants.target, position: { x: 3, y: 4 } },
+    },
+  };
+  let aiming = applyEncounterEvent(positioned, {
+    type: "begin-aim",
+    participantId: "actor",
+  }).state;
+  aiming = applyEncounterEvent(aiming, { type: "advance-turn" }).state;
+  aiming = applyEncounterEvent(aiming, { type: "advance-turn" }).state;
+  aiming = applyEncounterEvent(aiming, {
+    type: "maintain-aim",
+    participantId: "actor",
+  }).state;
+  const request = {
+    actorId: "actor",
+    targetId: "target",
+    powerId: "stun",
+    effectId: "aflicao",
+    conditionInstanceIdPrefix: "aim:affliction",
+    actorCharacter: character("actor"),
+    targetCharacter: character("target"),
+  };
+  const baseline = executeCharacterAfflictionAttack(
+    positioned,
+    session(),
+    request,
+    () => 15,
+  );
+  const result = executeCharacterAfflictionAttack(
+    aiming,
+    session(),
+    request,
+    () => 15,
+  );
+  expect(result.summary.attackTotal).toBe(baseline.summary.attackTotal + 5);
+  expect(result.summary.resistance).toBeDefined();
+  expect(result.summary.resistance).toEqual(baseline.summary.resistance);
+  expect(result.encounter.participants.actor.aimManeuver).toBeUndefined();
+});

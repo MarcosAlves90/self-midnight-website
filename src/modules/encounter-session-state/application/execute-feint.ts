@@ -1,0 +1,200 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
+import type { CharacterDocument } from "@/lib/types/character";
+import {
+  resolveOpposedCheck,
+  type D20Roller,
+} from "@/modules/check-resolution";
+import {
+  applyEncounterEvent,
+  getEncounterParticipantUserId,
+  type EncounterState,
+} from "@/modules/encounter-state";
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import {
+  getSessionAbilityRankProjection,
+  getSessionActionRestriction,
+  getSessionAwareness,
+  getSessionCheckRestriction,
+  type SessionState,
+} from "@/modules/session-state";
+import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
+
+const DECEPTION = "ENGANACAO";
+const INSIGHT = "INTUICAO";
+
+type FeintSkill = typeof DECEPTION | typeof INSIGHT;
+export interface FeintInput {
+  actorId: string;
+  targetId: string;
+  expectedVersion: number;
+}
+
+export function parseFeintInput(raw: unknown): FeintInput {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    throw new Error("Informe o autor, o alvo e a versão do encontro.");
+  const input = raw as Record<string, unknown>;
+  const keys = ["actorId", "targetId", "expectedVersion"];
+  if (
+    Object.keys(input).length !== keys.length ||
+    keys.some((k) => !Object.hasOwn(input, k))
+  )
+    throw new Error("Fintar recebeu campos inválidos.");
+  const { actorId, targetId, expectedVersion } = input;
+  if (
+    typeof actorId !== "string" ||
+    !actorId.trim() ||
+    typeof targetId !== "string" ||
+    !targetId.trim() ||
+    typeof expectedVersion !== "number" ||
+    !Number.isSafeInteger(expectedVersion) ||
+    expectedVersion < 1
+  )
+    throw new Error("Informe autor, alvo e versão válidos para Fintar.");
+  return { actorId, targetId, expectedVersion };
+}
+
+function modifiers(
+  skillId: FeintSkill,
+  character: CharacterDocument,
+  id: string,
+  session: SessionState,
+) {
+  const skill =
+    character.skills.find((entry) => entry.id === skillId) ??
+    INITIAL_SKILLS.find((entry) => entry.id === skillId);
+  if (!skill) throw new Error("Perícia de Fintar não encontrada.");
+  return getCharacterSkillCheckModifiers({
+    skill,
+    attributes: character.attributes,
+    participantId: id,
+    session,
+  });
+}
+
+export function executeFeint(
+  encounter: EncounterState,
+  session: SessionState,
+  request: FeintInput,
+  actorSheet: CharacterDocument,
+  targetSheet: CharacterDocument,
+  roll: D20Roller,
+): {
+  encounter: EncounterState;
+  summary: NonNullable<EncounterState["lastFeint"]>;
+} {
+  assertEncounterMutationAllowed(encounter);
+  const { actorId, targetId } = request;
+  const actor = encounter.participants[actorId];
+  const target = encounter.participants[targetId];
+  const matches = (id: string, sheet: CharacterDocument) => {
+    const participant = encounter.participants[id];
+    return (
+      participant &&
+      participant.kind !== "object" &&
+      participant.characterId === sheet.id &&
+      getEncounterParticipantUserId(participant) === sheet.userId &&
+      session.participants[id]?.kind === "character"
+    );
+  };
+  if (
+    !encounter.started ||
+    encounter.activeParticipantId !== actorId ||
+    actorId === targetId ||
+    !actor ||
+    !target ||
+    !matches(actorId, actorSheet) ||
+    !matches(targetId, targetSheet)
+  )
+    throw new Error(
+      "Fintar exige o turno do autor e outro personagem com ficha vinculada.",
+    );
+
+  const restriction = getSessionActionRestriction(session, actorId);
+  if (
+    restriction === "stunned" ||
+    getSessionAwareness(session, actorId) === "unaware" ||
+    getSessionCheckRestriction(session, actorId, "PRE") === "automatic-failure"
+  )
+    throw new Error("O autor não pode realizar esta ação.");
+
+  // Like Demoralize, consume the remaining turn budget of a dazed actor by
+  // spending both allowances. The action does not become a Full maneuver.
+  const after = applyEncounterEvent(encounter, {
+    type: "spend-action",
+    participantId: actorId,
+    actionType: restriction === "dazed" ? "full" : "standard",
+    actionNature: "mental",
+  }).state;
+  const base = { actorId, targetId, round: encounter.round };
+  if (
+    getSessionAwareness(session, targetId) === "unaware" ||
+    (["INT", "PRO", "PRE"] as const).some(
+      (ability) =>
+        getSessionCheckRestriction(session, targetId, ability) ===
+        "automatic-failure",
+    )
+  )
+    return {
+      encounter: after,
+      summary: { ...base, outcome: "blocked" as const },
+    };
+
+  const defensiveCheckSession = withGrabCheckConditions(encounter, session, targetId, "pericia");
+  const deception = modifiers(DECEPTION, targetSheet, targetId, defensiveCheckSession);
+  const insight = modifiers(INSIGHT, targetSheet, targetId, defensiveCheckSession);
+  const total = (items: typeof deception) =>
+    items.reduce((sum, x) => sum + x.value, 0);
+  const opposeWith: FeintSkill =
+    total(deception) >= total(insight) ? DECEPTION : INSIGHT;
+  const intellect = getSessionAbilityRankProjection(session, targetId, "INT");
+  const intellectRank =
+    intellect.status === "known"
+      ? intellect.effectiveRank
+      : targetSheet.attributes.find((attribute) => attribute.id === "INT")
+          ?.value;
+  const offensiveCheckSession = withGrabCheckConditions(encounter, session, actorId, "pericia");
+  const offense = [...modifiers(DECEPTION, actorSheet, actorId, offensiveCheckSession)];
+  if (intellectRank === -5)
+    offense.push({ label: "Intelecto do alvo", value: -5 });
+  const result = resolveOpposedCheck(
+    {
+      first: {
+        kind: "pericia",
+        label: "Fintar",
+        modifiers: offense,
+      },
+      second: {
+        kind: "pericia",
+        label: opposeWith === DECEPTION ? "Enganação" : "Intuição",
+        modifiers: opposeWith === DECEPTION ? deception : insight,
+      },
+    },
+    roll,
+  );
+  const totals = {
+    ...base,
+    opposeWith,
+    checkTotal: result.first.total,
+    resistanceTotal: result.second.total,
+  } as const;
+  if (result.winner !== "first")
+    return {
+      encounter: after,
+      summary: { ...totals, outcome: "failed" as const },
+    };
+  const expiresAfterRound = encounter.round + 1;
+  return {
+    encounter: {
+      ...after,
+      participants: {
+        ...after.participants,
+        [actorId]: {
+          ...after.participants[actorId],
+          feintManeuver: { targetId, expiresAfterRound },
+        },
+      },
+    },
+    summary: { ...totals, outcome: "success" as const, expiresAfterRound },
+  };
+}

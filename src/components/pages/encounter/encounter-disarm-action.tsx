@@ -3,6 +3,7 @@
 import React, { useState, type FormEvent } from "react";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { listReadyDisarmWeapons } from "@/modules/encounter-session-state/application/disarm-weapon";
 import { Button } from "@/components/ui/button";
 
 export function EncounterDisarmAction({
@@ -15,6 +16,8 @@ export function EncounterDisarmAction({
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
 }) {
   const [objectId, setObjectId] = useState("");
+  const [weaponId, setWeaponId] = useState("");
+  const [weaponObjectId, setWeaponObjectId] = useState("");
   const [heldConfirmed, setHeldConfirmed] = useState(false);
   const [catchOnSuccess, setCatchOnSuccess] = useState(false);
   const { state } = encounter;
@@ -32,17 +35,50 @@ export function EncounterDisarmAction({
     return holder?.kind !== "object" && holder?.characterId !== undefined;
   });
   const selected = objects.find((object) => object.id === objectId);
+  const weapons =
+    activeId && encounter.session
+      ? listReadyDisarmWeapons(encounter.session, activeId)
+      : [];
+  const weapon = weapons.find(({ id }) => id === weaponId);
+  const weaponTokens =
+    weapon?.profile.category === "melee"
+      ? Object.values(state.participants).filter(
+          (item) =>
+            item.kind === "object" &&
+            item.heldByParticipantId === activeId &&
+            item.objectAttachment !== "worn" &&
+            item.label.trim().toLocaleLowerCase("pt-BR") ===
+              weapon.name.trim().toLocaleLowerCase("pt-BR"),
+        )
+      : [];
+  const weaponToken =
+    weaponTokens.find(({ id }) => id === weaponObjectId) ??
+    (weaponTokens.length === 1 ? weaponTokens[0] : undefined);
+  const pending =
+    state.pendingDisarmCounter?.allowedVersion === encounter.version &&
+    state.pendingDisarmCounter.round === state.round
+      ? state.pendingDisarmCounter
+      : undefined;
   const submit = (formEvent: FormEvent<HTMLFormElement>) => {
     formEvent.preventDefault();
     if (!actor || !selected || !heldConfirmed || isApplying) return;
-    void onApplyEvent({
-      type: "disarm-unarmed",
+    if (weaponId && !weapon) return;
+    const request = {
       participantId: actor.id,
       expectedVersion: encounter.version,
       objectId: selected.id,
-      heldConfirmed: true,
-      catchOnSuccess,
-    });
+      heldConfirmed: true as const,
+    };
+    void onApplyEvent(
+      weapon
+        ? {
+            ...request,
+            type: "disarm-weapon",
+            weaponAssetId: weapon.id,
+            ...(weaponToken ? { weaponObjectId: weaponToken.id } : {}),
+          }
+        : { ...request, type: "disarm-unarmed", catchOnSuccess },
+    );
     setHeldConfirmed(false);
   };
 
@@ -57,14 +93,18 @@ export function EncounterDisarmAction({
   if (!state.started || (!actor?.characterId && !last)) return null;
   return (
     <section
-      className="grid gap-2 rounded-md border p-2"
-      aria-label="Desarmar sem arma"
+      className="grid min-w-0 gap-2 rounded-md border p-2"
+      aria-label="Desarmar"
     >
       {last && (
-        <p aria-live="polite" className="text-sm">
+        <p aria-live="polite" className="break-words text-sm">
+          {last.wasCounter ? "Contradesarme: " : ""}
           {labels[last.outcome]}:{" "}
-          {state.participants[last.objectId]?.label ?? last.objectId}. Ataque{" "}
-          {last.attackTotal} contra CD {last.attackDifficulty}.
+          {state.participants[last.objectId]?.label ?? last.objectId}.{" "}
+          {last.weaponLabel ? last.weaponLabel + ". " : ""}
+          {last.wasCounter
+            ? ""
+            : `Ataque ${last.attackTotal} contra CD ${last.attackDifficulty}.`}
           {last.opposedDamage === undefined
             ? ""
             : " Dano " +
@@ -74,9 +114,28 @@ export function EncounterDisarmAction({
               "."}
         </p>
       )}
+      {pending && (
+        <Button
+          type="button"
+          className="min-h-11 min-w-0 whitespace-normal"
+          variant="outline"
+          disabled={isApplying}
+          onClick={() =>
+            void onApplyEvent({
+              type: "counter-disarm",
+              participantId: pending.defenderId,
+              objectId: pending.weaponObjectId,
+              heldConfirmed: true,
+              expectedVersion: encounter.version,
+            })
+          }
+        >
+          Contradesarmar como reação
+        </Button>
+      )}
       {actor?.characterId && actor.kind !== "object" && objects.length > 0 && (
-        <form onSubmit={submit} className="grid gap-2">
-          <label className="grid gap-1 text-sm">
+        <form onSubmit={submit} className="grid min-w-0 gap-2">
+          <label className="grid min-w-0 gap-1 text-sm">
             Objeto para desarmar
             <select
               value={objectId}
@@ -84,7 +143,7 @@ export function EncounterDisarmAction({
                 setObjectId(event.target.value);
                 setHeldConfirmed(false);
               }}
-              className="rounded border bg-background px-2 py-1"
+              className="w-full min-w-0 rounded border bg-background px-2 py-1"
             >
               <option value="">Selecione</option>
               {objects.map((object) => (
@@ -103,20 +162,69 @@ export function EncounterDisarmAction({
             />
             Confirmo que está na mão do defensor, não vestido
           </label>
-          <label className="flex gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={catchOnSuccess}
-              onChange={(event) => setCatchOnSuccess(event.target.checked)}
-            />
-            Pegar se o desarme for bem-sucedido (ação livre)
-          </label>
+          {weapons.length > 0 && (
+            <label className="grid min-w-0 gap-1 text-sm">
+              Como desarmar
+              <select
+                value={weaponId}
+                onChange={(event) => setWeaponId(event.target.value)}
+                className="w-full min-w-0 rounded border bg-background px-2 py-1"
+              >
+                <option value="">Sem arma</option>
+                {weapons.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {weapon?.profile.category === "melee" && weaponTokens.length > 1 && (
+            <label className="grid min-w-0 gap-1 text-sm">
+              Arma na mão no mapa
+              <select
+                value={weaponObjectId}
+                onChange={(event) => setWeaponObjectId(event.target.value)}
+                className="w-full min-w-0 rounded border bg-background px-2 py-1"
+              >
+                <option value="">Selecione</option>
+                {weaponTokens.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.label} · {item.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {weapon?.profile.category === "melee" &&
+            weaponTokens.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                Sem Desarme Aprimorado, coloque a arma no mapa como objeto
+                empunhado com o mesmo nome.
+              </p>
+            )}
+          {!weapon && (
+            <label className="flex gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={catchOnSuccess}
+                onChange={(event) => setCatchOnSuccess(event.target.checked)}
+              />
+              Pegar se o desarme for bem-sucedido (ação livre)
+            </label>
+          )}
           <Button
             type="submit"
             size="sm"
-            disabled={!selected || !heldConfirmed || isApplying}
+            className="min-h-11 min-w-0 whitespace-normal"
+            disabled={
+              !selected ||
+              !heldConfirmed ||
+              !!(weaponId && !weapon) ||
+              isApplying
+            }
           >
-            Desarmar sem arma (ação padrão)
+            {weapon ? "Desarmar com arma" : "Desarmar sem arma"} (ação padrão)
           </Button>
         </form>
       )}

@@ -71,7 +71,7 @@ function request(event: unknown) {
 }
 const doc = "encounters/disarm-encounter";
 
-describe("Disarm event auth and persistence", () => {
+describe("Versioned maneuver events", () => {
   beforeEach(() => {
     const { encounter, session, actor, holder } = disarmFixture();
     h.store.clear();
@@ -133,5 +133,159 @@ describe("Disarm event auth and persistence", () => {
     } finally {
       dice.mockRestore();
     }
+  });
+  it("authorizes the active owner to feint once, with stable dice under transaction retry", async () => {
+    const dice = vi
+      .spyOn(Math, "random")
+      .mockReturnValueOnce(0.85)
+      .mockReturnValueOnce(0.15);
+    try {
+      const event = {
+        type: "feint",
+        actorId: "actor",
+        targetId: "holder",
+        expectedVersion: 3,
+      };
+      h.identity("stranger");
+      expect((await request(event)).status).toBe(403);
+      expect(dice).not.toHaveBeenCalled();
+      h.identity("actor");
+      h.replay(true);
+      const result = await request(event);
+      expect(result.status).toBe(200);
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect(dice).toHaveBeenCalledTimes(2);
+      const payload = await result.json();
+      expect(payload.encounter).toMatchObject({
+        version: 4,
+        state: {
+          lastFeint: {
+            actorId: "actor",
+            targetId: "holder",
+            outcome: "success",
+          },
+        },
+      });
+      expect((await request(event)).status).toBe(409);
+      expect(dice).toHaveBeenCalledTimes(2);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
+  it("commits an owner-authorized grab once with stable dice and rejects forged input and stale resends", async () => {
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.6).mockReturnValueOnce(0.5);
+    try {
+      const event = {
+        type: "grab-maneuver",
+        kind: "grab",
+        actorId: "actor",
+        targetId: "holder",
+        expectedVersion: 3,
+      };
+      h.identity("stranger");
+      expect((await request(event)).status).toBe(403);
+      h.identity("actor");
+      expect((await request({ ...event, rank: 20 })).status).toBe(400);
+      expect(dice).not.toHaveBeenCalled();
+      h.replay(true);
+      const response = await request(event);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        encounter: {
+          version: 4,
+          state: {
+            lastGrab: { actorId: "actor", participantId: "holder", outcome: "holding" },
+            participants: { actor: { grabHold: { targetId: "holder", rank: 4, degree: 1 } } },
+          },
+        },
+      });
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect((await request(event)).status).toBe(409);
+      expect(dice).toHaveBeenCalledTimes(2);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
+  it("allows the active owner to prepare and only the encounter GM to confirm a resolved trigger", async () => {
+    const declaration = {
+      type: "ready-maneuver", operation: "declare", actorId: "actor",
+      actionKind: "move", action: "Ir até a porta", trigger: "O alarme tocar",
+      expectedVersion: 3,
+    };
+    h.identity("actor");
+    expect((await request({ ...declaration, actionKind: "reaction" })).status).toBe(400);
+    const declared = await request(declaration);
+    expect(declared.status).toBe(200);
+    expect(await declared.json()).toMatchObject({ encounter: {
+      version: 4, state: {
+        actionsByParticipant: { actor: { standard: 0, move: 1 } },
+        participants: { actor: { readiedAction: { actionKind: "move", trigger: "O alarme tocar" } } },
+      },
+    } });
+    expect((await request(declaration)).status).toBe(409);
+    const doc = h.store.get("encounters/disarm-encounter")!;
+    h.store.set("encounters/disarm-encounter", { ...doc, state: {
+      ...(doc.state as object),
+      activeParticipantId: "holder",
+    } });
+    const confirm = {
+      type: "ready-maneuver", operation: "confirm-adjudicated", actorId: "actor",
+      activeId: "holder", expectedVersion: 4,
+    };
+    expect((await request(confirm)).status).toBe(403);
+    h.identity("gm");
+    const done = await request(confirm);
+    expect(done.status).toBe(200);
+    expect(await done.json()).toMatchObject({ encounter: {
+      version: 5,
+      state: {
+        activeParticipantId: "holder", lastReady: {
+          actorId: "actor", duringParticipantId: "holder", action: "Ir até a porta",
+        },
+      },
+    } });
+    expect((await request(confirm)).status).toBe(409);
+  });
+
+  it("reads ground speed from the linked sheet in both ready movement transactions", async () => {
+    const actorPath = "users/actor/characters/char-actor";
+    const actor = h.store.get(actorPath)!;
+    const destination = { x: 60, y: 0 };
+    const declaration = {
+      type: "ready-maneuver", operation: "declare", actorId: "actor",
+      actionKind: "move", action: "Correr", trigger: "Alarme",
+      destination, expectedVersion: 3,
+    };
+    h.identity("actor");
+    expect((await request(declaration)).status).toBe(409);
+    const speedster = { ...actor, powers: [{
+      id: "speed", name: "Velocidade", rank: 1, descriptors: [], modifiers: [],
+      effects: [{ id: "velocidade", name: "Velocidade", baseCost: 1,
+        description: "", category: "movimento", action: "livre",
+        range: "pessoal", duration: "sustentado" }],
+    }] };
+    h.store.set(actorPath, speedster);
+    expect((await request(declaration)).status).toBe(200);
+    const declared = h.store.get(doc)!;
+    h.store.set(doc, {
+      ...declared, state: { ...(declared.state as object), activeParticipantId: "holder" },
+    });
+    h.identity("gm");
+    const confirm = {
+      type: "ready-maneuver", operation: "confirm-adjudicated", actorId: "actor",
+      activeId: "holder", expectedVersion: 4,
+    };
+    h.store.set(actorPath, actor);
+    expect((await request(confirm)).status).toBe(409);
+    expect(h.write).toHaveBeenCalledTimes(1);
+    h.store.set(actorPath, speedster);
+    const moved = await request(confirm);
+    expect(moved.status).toBe(200);
+    expect(await moved.json()).toMatchObject({ encounter: { version: 5, state: {
+      participants: { actor: { position: destination } },
+    } } });
+    expect(h.write).toHaveBeenCalledTimes(2);
   });
 });

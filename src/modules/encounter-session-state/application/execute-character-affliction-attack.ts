@@ -1,3 +1,10 @@
+import { withGrabCheckConditions } from "./grab-check-conditions";
+import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
+import {
+  consumeEncounterFeint,
+  isVulnerableToFeint,
+} from "@/modules/encounter-state/domain/feint-maneuver";
+import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   calculateEquipmentPointBreakdown,
@@ -472,7 +479,7 @@ export function executeCharacterAfflictionAttack(
   ) {
     throw new Error("Power Attack cannot be changed before the next turn");
   }
-  const sessionAttackModifiers = collectSessionAttackModifiers(session, {
+  const sessionAttackModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
     targetId,
     range: isClose ? "close" : "ranged",
@@ -551,15 +558,30 @@ export function executeCharacterAfflictionAttack(
     );
   }
 
+  const aim = resolveMaintainedAimBonus(
+    encounter,
+    actorId,
+    targetId,
+    isClose ? "close" : "ranged",
+    request.actorCharacter.advantages,
+  );
+  if (aim) attackModifiers.push(aim);
+
+  const grabDefense = getEncounterGrabDefense(encounter, targetId);
   const targetDefense = createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterDefenseless: grabDefense === "defenseless",
+    encounterVulnerable:
+      grabDefense === "vulnerable" ||
+      encounter.participants[targetId].aimManeuver !== undefined ||
+      isVulnerableToFeint(encounter, actorId, targetId),
   });
 
   const engine = executePowerAttackWithAffliction(
-    attackEncounter,
+    consumeEncounterFeint(attackEncounter, actorId),
     session,
     {
       use: {

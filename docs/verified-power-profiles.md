@@ -1,6 +1,6 @@
-# Catálogo verificável de poderes, recorte 1 (#45)
+# Catálogo verificável de poderes (#45)
 
-Fontes canônicas: _Mutants & Masterminds Deluxe Hero’s Handbook_, cap. 6, pp. 143–207 impressas. As pp. 146–147 resumem perfis, pp. 149–187 descrevem os efeitos, pp. 188–204 detalham extras e falhas, e pp. 204–207 tratam dos descritores. A p. 208 já abre o cap. 7. Base auditada: `697356f`. **Modelado** indica apenas ficha/catálogo; **não avaliado** não equivale a inexistente nem executável. `EFFECTS` (abaixo) tem 40 IDs de ficha; não é uma afirmação de correspondência 1:1 com as entradas do Handbook, que inclui exemplos/efeitos derivados como Blast, Dazzle e Alternate Form.
+Fontes canônicas: _Mutants & Masterminds Deluxe Hero’s Handbook_, cap. 6, pp. 143–207 impressas. As pp. 146–147 resumem perfis, pp. 149–187 descrevem os efeitos, pp. 188–204 detalham extras e falhas, e pp. 204–207 tratam dos descritores. A p. 208 já abre o cap. 7. Inventário da ficha auditado a partir de `697356f`; consumidores reavaliados sobre `aa2ecd8`. **Modelado** indica apenas ficha/catálogo; **não avaliado** não equivale a inexistente nem executável. `EFFECTS` (abaixo) tem 40 IDs de ficha; não é uma afirmação de correspondência 1:1 com as entradas do Handbook, que inclui exemplos/efeitos derivados como Blast, Dazzle e Alternate Form.
 
 ## Perfis com evidência verificável
 
@@ -13,8 +13,8 @@ Fontes canônicas: _Mutants & Masterminds Deluxe Hero’s Handbook_, cap. 6, pp.
 | Enfraquecer                                           | 1 PP/graduação (pp. 186–187)                                                                                 | CD 10 + graduação; Fortitude ou Vontade; instantâneo, com recuperação separada; alvo próximo no perfil básico                                   | Consumidores dedicados; não certifica traços não projetados no runtime.                                                                                                                          |
 | Cura                                                  | 2 PP/graduação (p. 162)                                                                                      | Teste de efeito CD 10, não resistência do alvo; instantâneo; alvo próximo no perfil básico                                                      | Consumidores diretos e variantes selecionadas (p.ex. Estabilizar e Restaurativo). Não inferir outras combinações.                                                                                |
 | Nulificar                                             | 1 PP/graduação (pp. 173–174)                                                                                 | Teste oposto; instantâneo; alcance à distância e descritor compatível                                                                           | Consumidores dedicados direto, área e simultâneo. Não modela supressão compartilhada de um arranjo estático.                                                                                     |
-| Dano Direto auditado como Arranjo estático            | Limite por membro = custo auditado do principal; +1 PP por alternativo estático fora do limite (pp. 188–190) | Cada membro mantém seus próprios parâmetros verificados de Dano. Permanente é incompatível; ser temático é julgamento do GM.                    | **Ficha e prévia somente**; elegibilidade/custo calculados, alternativo desconhecido bloqueado. Não habilita uso do alternativo no encontro.                                                     |
-| Outros Arranjos estáticos                             | Regra admite mais efeitos desde que o total e outros limites sejam respeitados                               | Uma seleção ativa, troca livre uma vez por turno; supressão compartilhada (p. 190)                                                              | Modelados no tipo `Power.alternatives`, mas não certificados. Antes de ativar: identidade compartilhada, controle do turno e supressão devem abranger todos os consumidores, não só Dano Direto. |
+| Dano Direto auditado como Arranjo estático            | Limite por membro = custo auditado do principal; +1 PP por alternativo estático fora do limite (pp. 188–190) | Cada membro mantém seus próprios parâmetros verificados de Dano. Permanente é incompatível; ser temático é julgamento do GM.                    | **Verificado no Encontro** para Dano de perto no recorte auditado: só o efeito ativo é projetado e pode ser executado; custo e elegibilidade são revalidados pelo servidor.                                                     |
+| Outros Arranjos estáticos                             | Regra admite mais efeitos desde que o total e outros limites sejam respeitados                               | Uma seleção ativa, troca livre uma vez por turno; supressão compartilhada (p. 190)                                                              | O arranjo fica bloqueado para uso até verificação do perfil. Não simula supressão de arranjos contínuos ou com Device, nem presume que os efeitos possam ser mantidos juntos. |
 | Arranjo dinâmico                                      | +1 PP no principal dinâmico, +2 PP por alternativo dinâmico; orçamento distribuível separado (p. 190)        | Membros podem operar simultaneamente com graduação efetiva alocada; distribuição livre uma vez por turno                                        | Não avaliado por este verificador estático. A alocação dinâmica tem contrato separado em DYNAMIC-ARRAY-CONTRACT.md e foi entregue no #205.                                                                                          |
 
 Tudo que não está explicitamente demonstrado nas linhas selecionadas, incluindo falhas compostas, opções de duração estendida, preço parcial por graduação, reações ou forma alternativa, fica fora desta certificação. A capacidade de salvar uma ficha ou cotar um custo não confirma suporte pelo motor. Não há valores substitutos para perfis não avaliáveis.
@@ -24,8 +24,26 @@ Tudo que não está explicitamente demonstrado nas linhas selecionadas, incluind
 A regra de Alternate Effect (Handbook, pp. 189–190 impressas) admite mais de um efeito por membro quando o custo combinado cabe no orçamento do principal. O +1 PP de cada alternativo estático não aumenta esse orçamento. Efeitos permanentes não são elegíveis. A coerência do tema continua sob avaliação do mestre.
 
 - O PR #227 já entregou a elegibilidade e a seleção **para prévia na ficha**. A verificação de Dano de perto não substitui a regra geral: perfis compostos, outras formas de Dano e modificadores sem preço conferido são **não avaliáveis**, não proibidos pelo livro. Estruturas inválidas e aninhadas não recebem certificação.
-- **Lacuna de Encontro (#45):** o livro prevê um membro ativo por vez, troca como ação livre uma vez por turno, sem manter o membro anterior junto, e supressão compartilhada quando um membro é desabilitado, nulificado ou drenado. O seletor da ficha não persiste estado de Encontro. Não tratar a alocação dinâmica como implementação dessa troca estática.
-- Antes de declarar suporte em jogo, verificar o mesmo membro ativo em todos os pontos que usam o arranjo e cobrir a troca, a indisponibilidade dos demais membros, manutenção, supressão, reload e replay tanto no servidor quanto no modo local. Não habilitar só um consumidor de Dano e deixar os demais ignorarem a seleção.
+- O seletor da ficha continua sendo uma prévia independente. A troca no encontro não altera a ficha nem usa o saldo do arranjo dinâmico.
+
+## Troca em combate
+
+Em Encontros, abra **Arranjos de poderes** no painel da ação. Um arranjo
+estático auditado começa no principal. Trocar é uma ação livre, uma vez
+no turno do titular (Handbook p. 190); escolher novamente o efeito ativo
+não gasta a troca. A seleção versionada não edita a ficha. Todas as
+listas e execuções que usam a projeção de arranjos recebem só o membro
+ativo. No recorte verificado, todos são Dano de perto instantâneo, com
+os extras já auditados. O livro também exige que a supressão ou
+drenagem de um membro atinja o arranjo inteiro (p. 190). Este recorte não
+certifica essa interação com Nulificar, Enfraquecer ou outros sistemas de
+supressão: Dano instantâneo resolvido não é um efeito mantido. Arranjos estáticos sem certificação, arranjos ligados a itens
+e opções desconhecidas ficam sem execução, não só sem indicação visual.
+Um ID desatualizado exige nova escolha em vez de fallback silencioso.
+
+Arranjos dinâmicos continuam no fluxo já demonstrado pelo #205; não se
+soma o custo fixo da escolha estática ao pool dinâmico. A afinidade
+temática continua uma adjudicação do mestre, não um filtro de nomes.
 
 ## Inventário do catálogo da ficha
 
@@ -95,7 +113,7 @@ Preços abaixo são defaults do código, antes de opções e exceções por efei
 | `distancia-aumentada`         | extra | 1 por graduação  | catalogado; composição não certificada                       |
 | `dividido`                    | extra | 1 fixo           | catalogado; composição não certificada                       |
 | `duracao-aumentada`           | extra | 1 por graduação  | catalogado; composição não certificada                       |
-| `efeito-alternativo`          | extra | 1 fixo           | +1 por alternativo estático na ficha; runtime não confirmado |
+| `efeito-alternativo`          | extra | 1 fixo           | +1 por alternativo estático; runtime de Dano próximo auditado |
 | `efeito-secundario`           | extra | 1 por graduação  | catalogado; composição não certificada                       |
 | `condicional`                 | extra | 1 fixo           | catalogado; composição não certificada                       |
 | `impenetravel`                | extra | 1 por graduação  | catalogado; composição não certificada                       |

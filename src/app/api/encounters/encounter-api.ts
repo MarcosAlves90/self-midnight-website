@@ -1,3 +1,5 @@
+import { parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
+import { parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { parseElevatedCloudReview } from "@/modules/encounter-session-state/application/elevated-cloud-review";
 import { findContextualSkillUse } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import {
@@ -49,6 +51,11 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "remove-perception-blocker",
   "start-encounter",
   "spend-action",
+  "begin-aim",
+  "feint",
+  "grab-maneuver",
+  "ready-maneuver",
+  "maintain-aim",
   "delay-turn",
   "spend-team-attack",
   "advance-turn",
@@ -62,7 +69,11 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "seize-initiative",
   "stand-up",
   "manage-affliction-concentration",
+  "manage-weaken-concentration",
+  "manage-nullify-concentration",
   "disarm-unarmed",
+  "disarm-weapon",
+  "counter-disarm",
   "drop-prone",
   "extra-effort-affliction-resistance",
   "set-extra-effort-fatigue-recovery",
@@ -599,6 +610,16 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     throw new Error("evento de encontro não permitido");
   }
 
+  if (eventType === "ready-maneuver") {
+    const { type: _type, ...input } = body.event;
+    return { type: eventType, ...parseReadyInput(input) };
+  }
+
+  if (eventType === "grab-maneuver") {
+    const { type: _type, ...input } = body.event;
+    return { type: eventType, ...parseGrabInput(input) };
+  }
+
   if (eventType === "manage-protection") {
     const event = body.event;
     assertExactFields(
@@ -876,7 +897,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
-  if (eventType === "manage-affliction-concentration") {
+  if (eventType === "manage-affliction-concentration" || eventType === "manage-weaken-concentration" || eventType === "manage-nullify-concentration") {
     const input = body.event;
     const keys = [
       "type",
@@ -888,15 +909,95 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     if (
       Object.keys(input).length !== keys.length ||
       keys.some((key) => !Object.hasOwn(input, key)) ||
-      (input.mode !== "maintain" && input.mode !== "end")
+      (input.mode !== "maintain" && input.mode !== "end" && !(input.mode === "reactivate" && eventType === "manage-nullify-concentration"))
     )
       throw new Error("Comando de concentração inválido.");
-    return {
-      type: eventType,
+    const base = {
       participantId: requiredString(input.participantId, "participante"),
       concentrationId: requiredString(input.concentrationId, "concentração"),
       turnKey: requiredString(input.turnKey, "turno"),
-      mode: input.mode,
+    };
+    if (eventType === "manage-nullify-concentration" &&
+        (input.mode === "maintain" || input.mode === "end" || input.mode === "reactivate"))
+      return { ...base, type: eventType, mode: input.mode };
+    if ((input.mode === "maintain" || input.mode === "end") && eventType !== "manage-nullify-concentration")
+      return { ...base, type: eventType, mode: input.mode };
+    throw new Error("Comando de concentração inválido.");
+  }
+
+  if (eventType === "feint") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "actorId", "targetId", "expectedVersion"],
+      "Fintar recebeu campos inválidos.",
+    );
+    if (
+      typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) ||
+      event.expectedVersion < 1
+    )
+      throw new Error("Fintar exige uma versão válida do encontro.");
+    const actorId = requiredString(event.actorId, "autor da finta");
+    const targetId = requiredString(event.targetId, "alvo da finta");
+    if (actorId === targetId) throw new Error("Escolha outro participante.");
+    return {
+      type: eventType,
+      actorId,
+      targetId,
+      expectedVersion: event.expectedVersion,
+    };
+  }
+
+  if (eventType === "begin-aim" || eventType === "maintain-aim") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "expectedVersion"],
+      "Mirar recebeu campos inválidos",
+    );
+    if (
+      typeof event.expectedVersion !== "number" ||
+      !Number.isSafeInteger(event.expectedVersion) ||
+      event.expectedVersion < 1
+    )
+      throw new Error("Mirar exige uma versão válida do encontro.");
+    return {
+      type: eventType,
+      participantId: requiredString(
+        event.participantId,
+        "participante que mira",
+      ),
+      expectedVersion: event.expectedVersion,
+    };
+  }
+
+  if (eventType === "counter-disarm") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "objectId", "expectedVersion", "heldConfirmed"], "Campos de contradesarme inválidos.");
+    if (typeof event.expectedVersion !== "number" || !Number.isSafeInteger(event.expectedVersion) || event.expectedVersion < 1 || event.heldConfirmed !== true)
+      throw new Error("Confirme a arma e a versão do contradesarme.");
+    return {
+      type: eventType, participantId: requiredString(event.participantId, "Defensor"),
+      objectId: requiredString(event.objectId, "Arma empunhada"),
+      expectedVersion: event.expectedVersion, heldConfirmed: true,
+    };
+  }
+
+  if (eventType === "disarm-weapon") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "objectId", "weaponAssetId", "expectedVersion", "heldConfirmed", ...(Object.hasOwn(event, "weaponObjectId") ? ["weaponObjectId"] : [])],
+      "evento de desarme armado contém campos inválidos");
+    if (typeof event.expectedVersion !== "number" || !Number.isSafeInteger(event.expectedVersion) || event.expectedVersion < 1 || event.heldConfirmed !== true)
+      throw new Error("Confirme que o objeto está empunhado e informe a versão.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "participante de desarme"),
+      objectId: requiredString(event.objectId, "objeto a desarmar"),
+      weaponAssetId: requiredString(event.weaponAssetId, "arma do desarme"),
+      ...(Object.hasOwn(event, "weaponObjectId") ? {weaponObjectId: requiredString(event.weaponObjectId, "arma no mapa")} : {}),
+      expectedVersion: event.expectedVersion,
+      heldConfirmed: true,
     };
   }
 

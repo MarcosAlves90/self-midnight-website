@@ -1,9 +1,9 @@
+import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
+import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
+import { createNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
+import type { ChargeMovementMode } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
-import type {
-  DynamicAllocationInput,
-  DynamicArrayOption,
-} from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import type {
   ComplicationProposal,
   ComplicationProposalCommand,
@@ -393,6 +393,7 @@ export interface EncounterDamageObjectTargetOption {
 
 export interface EncounterDamageAttackOptions {
   actorId: string;
+  chargeModes?: readonly { mode: ChargeMovementMode; label: string }[];
   /** Server-resolved per-character cap: 2 for the basic maneuver, 5 with Power Attack. */
   maxPowerAttackPenalty?: number;
   /** Active server-stored tradeoff, locked until the actor's next turn. */
@@ -519,6 +520,7 @@ export interface ExecuteEncounterDamageAttackInput {
   targetId: string;
   powerAttackPenalty?: number;
   chargeDestination?: { x: number; y: number };
+  chargeMode?: ChargeMovementMode;
 }
 
 export interface ExecuteEncounterDamageVehicleInput {
@@ -1064,10 +1066,10 @@ export interface EncounterRepository {
   ): Promise<EncounterDocument>;
   listDynamicArrayOptions(
     encounterId: string,
-  ): Promise<{ version: number; arrays: DynamicArrayOption[] }>;
+  ): Promise<EncounterArrayOptions>;
   allocateDynamicArray(
     encounterId: string,
-    input: DynamicAllocationInput,
+    input: EncounterArrayInput,
   ): Promise<EncounterDocument>;
   listDamageAttackOptions(
     encounterId: string,
@@ -1837,6 +1839,19 @@ export function duplicateEncounterDocument(
     state: {
       ...duplicate.state,
       id,
+      ...(duplicate.state.concentrationAfflictions === undefined ? {} : {
+        concentrationAfflictions: duplicate.state.concentrationAfflictions.map((record) => ({
+          ...record, encounterId: id,
+        })),
+      }),
+      ...(duplicate.state.concentrationWeakens === undefined ? {} : {
+        concentrationWeakens: duplicate.state.concentrationWeakens.map((record) =>
+          createConcentrationWeakenRecord(id, record.lastMaintainedRound, record.request)),
+      }),
+      ...(duplicate.state.nullifySuppressions === undefined ? {} : {
+        nullifySuppressions: duplicate.state.nullifySuppressions.map((entry) =>
+          createNullifySuppression(entry.targetPowerId, entry.targetPowerLabel, { ...entry.token, encounterId: id })),
+      }),
     },
     status: "active",
     version: 1,

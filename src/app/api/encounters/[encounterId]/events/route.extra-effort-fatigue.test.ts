@@ -1,3 +1,5 @@
+import { concentrationDelayFixture } from "@/test/fixtures/concentration-delay";
+import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
 import { applySessionEvent } from "@/modules/session-state";
@@ -10,10 +12,10 @@ const mock = vi.hoisted(() => ({
 vi.mock("@/lib/firebaseAdmin", () => mock);
 import { POST } from "./route";
 
-function fixture(startOnCaster = false) {
+function fixture(startOnCaster = false, initial?: EncounterDocument) {
   vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
-  let stored = resistanceFixture();
-  stored = {
+  let stored = initial ?? resistanceFixture();
+  if (!initial) stored = {
     ...stored,
     state: startOnCaster
       ? applyEncounterEvent(stored.state, { type: "advance-turn" }).state
@@ -80,6 +82,36 @@ describe("Extra Effort fatigue recovery preference API", () => {
     });
     expect(read().session?.participants.target.extraEffort.useHeroPointForFatigue).toBeUndefined();
     expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases expired suppression and settles opted-in fatigue in the same persisted round-wrap Delay", async () => {
+    const { document, caster, owner, delay, activate, targetId } = concentrationDelayFixture(true);
+    const used = applySessionEvent(document.session!, {
+      type: "use-extra-effort",
+      participantId: targetId,
+      benefit: "save",
+      turnKey: `2:${targetId}`,
+    }).state;
+    const { read, update } = fixture(false, { ...document, session: used });
+    const preference = {
+      type: "set-extra-effort-fatigue-recovery",
+      participantId: targetId,
+      enabled: true,
+      expectedVersion: document.version,
+    };
+    expect((await send(owner, preference)).status).toBe(200);
+    expect((await send(caster, delay)).status).toBe(200);
+    expect(read().state).toMatchObject({ round: 3, activeParticipantId: targetId, nullifySuppressions: [] });
+    expect(read().session?.participants[targetId]).toMatchObject({
+      heroPoints: 0, fatigue: 0, extraEffort: { pendingFatigue: 0 },
+    });
+    expect(read().session?.participants[targetId].extraEffort.useHeroPointForFatigue).toBeUndefined();
+    expect((await send(caster, delay)).status).toBe(403);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect((await send(owner, activate)).status).toBe(200);
+    expect(read().session?.participants[targetId]).toMatchObject({
+      heroPoints: 0, fatigue: 0, protectionEffects: [{ status: "active" }],
+    });
   });
 
   it("applies incoming fatigue after Delay without spending an unrequested Hero Point", async () => {
