@@ -1,4 +1,12 @@
 import { applyEncounterArrayInput, listEncounterArrayOptions, parseEncounterArrayInput, type EncounterArrayInput, type EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
+import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
+import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
+import { manageWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
+import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
+import { executeReadyCommand, getReadyMovementDestination, parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
+import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
+import { getGrabCommandTargetId, parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
+import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import { executeTreatmentRevive } from "@/modules/encounter-session-state/application/execute-treatment-revive";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
@@ -37,7 +45,6 @@ import {
 } from "@/modules/encounter-session-state/application/complication-proposals";
 import {
   manageAfflictionConcentration,
-  pruneAbsentAfflictionConcentration,
 } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import {
   advanceDemoralizeAfterDelay,
@@ -890,6 +897,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       ...(activePowerAttackPenalty === undefined
         ? {}
         : { activePowerAttackPenalty }),
+      chargeModes: listChargeMovementModes(actorCharacter).map(({ mode, label }) => ({ mode, label })),
       attacks: listCharacterDamageAttackOptions(actorCharacter, {
         session,
         actorId,
@@ -1509,6 +1517,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         ...("chargeDestination" in input && input.chargeDestination !== undefined
           ? { chargeDestination: input.chargeDestination }
           : {}),
+        ...("chargeMode" in input && input.chargeMode !== undefined
+          ? { chargeMode: input.chargeMode }
+          : {}),
       },
       undefined,
       { id: String(current.version + 1), eligibleIds },
@@ -2051,6 +2062,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       })),
     );
     const options = listCharacterNullifyOptions(actorCharacter, targets, {
+      session: current.session,
       allowBroad: current.adminId.trim() !== "",
     });
 
@@ -3054,20 +3066,24 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
 
-    if (event.type === "manage-affliction-concentration") {
+    if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
       if (current.status !== "active" || !current.session)
         throw new Error("Este encontro não possui estado de combate ativo.");
-      const result = await manageAfflictionConcentration({
+      const concentrationInput = {
         state: current.state,
         session: current.session,
-        event,
         userId: this.userId,
         adminId: current.adminId,
         isAdministrator: this.isAdministrator,
         roller: () => Math.floor(Math.random() * 20) + 1,
-        loadTargetCharacter: (participantId) =>
+        loadTargetCharacter: (participantId: string) =>
           this.loadEncounterCharacter(current, participantId),
-      });
+      };
+      const result = event.type === "manage-nullify-concentration"
+        ? manageNullifyConcentration({ ...concentrationInput, event })
+        : event.type === "manage-weaken-concentration"
+          ? await manageWeakenConcentration({ ...concentrationInput, event })
+          : await manageAfflictionConcentration({ ...concentrationInput, event });
       if (encountersById.get(encounterId) !== current) {
         throw new Error("A versão do encontro mudou durante a concentração.");
       }
@@ -3103,7 +3119,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       return {encounter: clone(updated)};
     }
 
-    if (event.type === "disarm-unarmed") {
+    if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
       if (current.adminId !== this.userId) {
         throw new Error(
           "Somente o mestre deste encontro pode adjudicar o desarme.",
@@ -3177,6 +3193,100 @@ export class LocalEncounterRepository implements EncounterRepository {
       state: current.state,
       event,
     });
+
+    if (
+      (event.type === "begin-aim" || event.type === "maintain-aim") &&
+      (current.status !== "active" ||
+        !current.session ||
+        event.expectedVersion !== current.version)
+    )
+      throw new Error("O encontro mudou. Recarregue e tente mirar novamente.");
+
+    if (event.type === "ready-maneuver") {
+      const { type: _type, ...fields } = event;
+      const input = parseReadyInput(fields);
+      if (current.status !== "active" || !current.session || input.expectedVersion !== current.version)
+        throw new Error("O encontro mudou. Recarregue antes de preparar.");
+      const character =
+        getReadyMovementDestination(current.state, input) &&
+        current.state.participants[input.actorId]?.characterId
+          ? await this.loadEncounterCharacter(current, input.actorId)
+          : undefined;
+      if (encountersById.get(encounterId)?.version !== current.version)
+        throw new Error("A versão do encontro mudou.");
+      const state = executeReadyCommand(current.state, current.session, input, character);
+      const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "grab-maneuver") {
+      const { type: _type, ...fields } = event;
+      const input = parseGrabInput(fields);
+      if (
+        current.status !== "active" ||
+        !current.session ||
+        input.expectedVersion !== current.version
+      ) throw new Error("O encontro mudou. Recarregue antes de repetir a manobra.");
+      const targetId = getGrabCommandTargetId(current.state, input);
+      const [actor, target] = await Promise.all([
+        this.loadEncounterCharacter(current, input.actorId),
+        targetId === undefined
+          ? undefined
+          : this.loadEncounterCharacter(current, targetId),
+      ]);
+      if (encountersById.get(encounterId)?.version !== current.version)
+        throw new Error("A versão do encontro mudou.");
+      const resolvedCommand = resolveGrabCommandState(
+        current.state, current.session, input, actor, target,
+        () => Math.floor(Math.random() * 20) + 1,
+      );
+      const updated = {
+        ...current,
+        ...resolvedCommand,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "feint") {
+      if (
+        current.status !== "active" ||
+        !current.session ||
+        event.expectedVersion !== current.version
+      )
+        throw new Error("O encontro mudou. Recarregue antes de fintar.");
+      const [actor, target] = await Promise.all([
+        this.loadEncounterCharacter(current, event.actorId),
+        this.loadEncounterCharacter(current, event.targetId),
+      ]);
+      if (encountersById.get(encounterId)?.version !== current.version)
+        throw new Error("A versão do encontro mudou.");
+      const resolved = executeFeint(
+        current.state,
+        current.session,
+        event,
+        actor,
+        target,
+        () => Math.floor(Math.random() * 20) + 1,
+      );
+      const updated = {
+        ...current,
+        state: { ...resolved.encounter, lastFeint: resolved.summary },
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     if (event.type === "extra-effort-affliction-resistance") {
       if (
@@ -3469,9 +3579,11 @@ export class LocalEncounterRepository implements EncounterRepository {
                   current.session,
                 ).state);
     const nextState =
-      event.type === "remove-participant"
-        ? pruneAbsentAfflictionConcentration(reducedState)
-        : reducedState;
+      event.type === "advance-turn" && advanced === undefined
+        ? pruneEncounterConcentration(reducedState, current.state)
+        : event.type === "delay-turn" || event.type === "remove-participant"
+          ? pruneEncounterConcentration(reducedState)
+          : reducedState;
     const delayedSession =
       event.type === "delay-turn"
         ? advanceDemoralizeAfterDelay(current.state, nextState, current.session)

@@ -1,3 +1,8 @@
+import { cloneNullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
+import { cloneConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
+import { expireEncounterReady } from "./ready-maneuver";
+import { expireUnmaintainedGrab, hasValidGrabHold } from "./grab-maneuver";
+import { consumeEncounterFeint } from "./feint-maneuver";
 import { cloneElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
 import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
 import {
@@ -704,6 +709,41 @@ function validateParticipant(participant: EncounterParticipant): void {
       "remote operator character id is required",
     );
   }
+  if (participant.feintManeuver !== undefined) {
+    const feint = participant.feintManeuver;
+    if (
+      participant.kind === "object" ||
+      typeof feint !== "object" ||
+      feint === null ||
+      Array.isArray(feint) ||
+      typeof feint.targetId !== "string" ||
+      feint.targetId.trim() === "" ||
+      feint.targetId === participant.id ||
+      !Number.isSafeInteger(feint.expiresAfterRound) ||
+      feint.expiresAfterRound < 1
+    )
+      throw new Error("feint maneuver is invalid");
+  }
+  if (
+    participant.grabHold !== undefined &&
+    !hasValidGrabHold(participant, participant.grabHold)
+  )
+    throw new Error("grab hold is invalid");
+  if (participant.aimManeuver !== undefined) {
+    const aim = participant.aimManeuver;
+    if (
+      participant.kind === "object" ||
+      typeof aim !== "object" ||
+      aim === null ||
+      Array.isArray(aim) ||
+      !Number.isSafeInteger(aim.startedRound) ||
+      aim.startedRound < 1 ||
+      (aim.maintainedRound !== undefined &&
+        (!Number.isSafeInteger(aim.maintainedRound) ||
+          aim.maintainedRound < aim.startedRound))
+    )
+      throw new Error("aim maneuver is invalid");
+  }
   if (participant.powerAttackManeuver !== undefined) {
     const maneuver: unknown = participant.powerAttackManeuver;
     if (
@@ -1067,6 +1107,23 @@ function cloneParticipant(
     ...(participant.remoteCampaignVehicle === undefined
       ? {}
       : { remoteCampaignVehicle: { ...participant.remoteCampaignVehicle } }),
+    ...(participant.feintManeuver === undefined
+      ? {}
+      : { feintManeuver: { ...participant.feintManeuver } }),
+    ...(participant.readiedAction === undefined
+      ? {}
+      : { readiedAction: {
+          ...participant.readiedAction,
+          ...(participant.readiedAction.destination
+            ? { destination: { ...participant.readiedAction.destination } }
+            : {}),
+        } }),
+    ...(participant.grabHold === undefined
+      ? {}
+      : { grabHold: { ...participant.grabHold } }),
+    ...(participant.aimManeuver === undefined
+      ? {}
+      : { aimManeuver: { ...participant.aimManeuver } }),
     ...(participant.powerAttackManeuver === undefined
       ? {}
       : { powerAttackManeuver: { ...participant.powerAttackManeuver } }),
@@ -2351,6 +2408,12 @@ function cloneState(state: EncounterState): EncounterState {
             state.concentrationAfflictions,
           ),
         }),
+    ...(state.concentrationWeakens === undefined
+      ? {}
+      : { concentrationWeakens: state.concentrationWeakens.map(cloneConcentrationWeakenRecord) }),
+    ...(state.nullifySuppressions === undefined
+      ? {}
+      : { nullifySuppressions: state.nullifySuppressions.map(cloneNullifySuppression) }),
     ...(state.afflictionRecoverySchedule === undefined
       ? {}
       : {
@@ -2750,6 +2813,20 @@ function applyEncounterEvents(
   return { state: nextState, changed };
 }
 
+function withoutAimParticipant(
+  state: EncounterState,
+  participantId: string,
+): EncounterState {
+  const current = state.participants[participantId];
+  if (!current?.aimManeuver) return state;
+  const participant = { ...current };
+  delete participant.aimManeuver;
+  return {
+    ...state,
+    participants: { ...state.participants, [participantId]: participant },
+  };
+}
+
 export function applyEncounterEvent(
   state: EncounterState,
   event: EncounterEvent,
@@ -2786,6 +2863,8 @@ export function applyEncounterEvent(
       assertNotStarted(state);
       assertEmptyPreStartActionBudgets(state);
       validateParticipant(event.participant);
+      if (event.participant.grabHold !== undefined || event.participant.readiedAction !== undefined)
+        throw new Error("participant cannot enter with an active maneuver");
 
       if (hasOwnParticipant(state.participants, event.participant.id)) {
         throw new Error("participant id must be unique");
@@ -3858,6 +3937,72 @@ export function applyEncounterEvent(
       return { state: nextState, changed: true };
     }
 
+    case "begin-aim":
+    case "maintain-aim": {
+      const participant = state.participants[event.participantId];
+      if (
+        !state.started ||
+        state.activeParticipantId !== event.participantId ||
+        !participant ||
+        participant.kind === "object"
+      ) {
+        throw new Error("only an active combatant can aim");
+      }
+
+      if (event.type === "maintain-aim") {
+        assertSessionActionAllowed(
+          session,
+          event.participantId,
+          "free",
+          "physical",
+        );
+        const aim = participant.aimManeuver;
+        if (!aim) throw new Error("there is no aim to maintain");
+        if (aim.maintainedRound === state.round)
+          return { state, changed: false };
+        return {
+          state: {
+            ...state,
+            participants: {
+              ...state.participants,
+              [event.participantId]: {
+                ...participant,
+                aimManeuver: { ...aim, maintainedRound: state.round },
+              },
+            },
+          },
+          changed: true,
+        };
+      }
+
+      if (participant.aimManeuver)
+        throw new Error("participant is already aiming");
+
+      const spent = applyEncounterEvent(
+        state,
+        {
+          type: "spend-action",
+          participantId: event.participantId,
+          actionType: "standard",
+          actionNature: "physical",
+        },
+        session,
+      );
+      return {
+        state: {
+          ...spent.state,
+          participants: {
+            ...spent.state.participants,
+            [event.participantId]: {
+              ...participant,
+              aimManeuver: { startedRound: state.round },
+            },
+          },
+        },
+        changed: true,
+      };
+    }
+
     case "spend-action": {
       if (!state.started) {
         throw new Error("encounter must be started before spending an action");
@@ -3884,7 +4029,8 @@ export function applyEncounterEvent(
         }
         validateEncounterReactionTrigger(event.reactionTrigger);
         assertEncounterReactionTriggerRecorded(state, event.reactionTrigger);
-        return { state, changed: false };
+        const nextState = withoutAimParticipant(state, event.participantId);
+        return { state: nextState, changed: nextState !== state };
       }
       if (event.reactionTrigger !== undefined) {
         throw new Error("reaction trigger is only valid for reaction actions");
@@ -3907,7 +4053,8 @@ export function applyEncounterEvent(
         throw new Error("action budget was not found");
       }
       if (event.actionType === "free") {
-        return { state, changed: false };
+        const nextState = withoutAimParticipant(state, event.participantId);
+        return { state: nextState, changed: nextState !== state };
       }
       if (
         event.actionType === "full" &&
@@ -3934,10 +4081,10 @@ export function applyEncounterEvent(
           (event.actionType === "move" || event.actionType === "full" ? 1 : 0),
       };
       return {
-        state: {
-          ...state,
-          actionsByParticipant,
-        },
+        state: withoutAimParticipant(
+          { ...state, actionsByParticipant },
+          event.participantId,
+        ),
         changed: true,
       };
     }
@@ -3992,7 +4139,10 @@ export function applyEncounterEvent(
       } else {
         nextState.delayedTurnsByParticipant = delayedTurns;
       }
-      return { state: nextState, changed: true };
+      return {
+        state: expireEncounterReady(withoutAimParticipant(nextState, event.participantId), nextParticipantId),
+        changed: true,
+      };
     }
 
     case "spend-team-attack": {
@@ -4027,7 +4177,10 @@ export function applyEncounterEvent(
       } else {
         nextState.delayedTurnsByParticipant = delayedTurns;
       }
-      return { state: nextState, changed: true };
+      return {
+        state: event.participantIds.reduce(withoutAimParticipant, nextState),
+        changed: true,
+      };
     }
 
     case "convert-action": {
@@ -4754,6 +4907,49 @@ export function applyEncounterEvent(
         },
         changed: true,
       };
+    }
+
+    case "upsert-concentration-weaken": {
+      const token = cloneConcentrationWeakenRecord(event.concentration);
+      const { actorId, targetId } = token.request;
+      if (!state.started || !Object.hasOwn(state.participants, actorId) || !Object.hasOwn(state.participants, targetId))
+        throw new Error("A concentração exige fonte e alvo no encontro ativo.");
+      const prior = state.concentrationWeakens ?? [];
+      const entry = prior.find((item) => item.id === token.id);
+      if (entry && entry.lastMaintainedRound >= token.lastMaintainedRound) return { state, changed: false };
+      return {
+        state: { ...state, concentrationWeakens: [...prior.filter((item) => item.id !== token.id), token] },
+        changed: true,
+      };
+    }
+
+    case "remove-concentration-weaken": {
+      const prior = state.concentrationWeakens ?? [];
+      const remaining = prior.filter((token) => token.id !== event.concentrationId);
+      if (remaining.length === prior.length) return { state, changed: false };
+      return { state: { ...state, concentrationWeakens: remaining }, changed: true };
+    }
+
+    case "upsert-nullify-suppression": {
+      const suppression = cloneNullifySuppression(event.suppression);
+      const { nullifierId, targetId, encounterId } = suppression.token;
+      if (!state.started || state.id !== encounterId || !Object.hasOwn(state.participants, nullifierId) ||
+          !Object.hasOwn(state.participants, targetId))
+        throw new Error("A supressão exige fonte e alvo no encontro ativo.");
+      const prior = state.nullifySuppressions ?? [];
+      if (prior.some((entry) => entry.id === suppression.id &&
+          entry.token.lastMaintainedTurnKey === suppression.token.lastMaintainedTurnKey))
+        return { state, changed: false };
+      return { state: { ...state, nullifySuppressions: [
+        ...prior.filter((entry) => entry.id !== suppression.id), suppression,
+      ] }, changed: true };
+    }
+
+    case "remove-nullify-suppression": {
+      const prior = state.nullifySuppressions ?? [];
+      const remaining = prior.filter((entry) => entry.id !== event.suppressionId);
+      if (remaining.length === prior.length) return { state, changed: false };
+      return { state: { ...state, nullifySuppressions: remaining }, changed: true };
     }
 
     case "enqueue-affliction-recovery-schedules": {
@@ -5565,7 +5761,28 @@ export function applyEncounterEvent(
       } else {
         nextState.delayedTurnsByParticipant = delayedTurns;
       }
-      return { state: nextState, changed: true };
+      const activeId = state.initiativeOrder[activeIndex];
+      const feint = state.participants[activeId]?.feintManeuver;
+      const afterGrab = expireUnmaintainedGrab(
+        expireEncounterReady(nextState, nextParticipantId),
+        activeId,
+        state.round,
+        session,
+      );
+      const afterFeint =
+        feint !== undefined && state.round >= feint.expiresAfterRound
+          ? consumeEncounterFeint(afterGrab, activeId)
+          : afterGrab;
+      const aim = state.participants[activeId]?.aimManeuver;
+      return {
+        state:
+          aim !== undefined &&
+          aim.startedRound < state.round &&
+          aim.maintainedRound !== state.round
+            ? withoutAimParticipant(afterFeint, activeId)
+            : afterFeint,
+        changed: true,
+      };
     }
 
     default:

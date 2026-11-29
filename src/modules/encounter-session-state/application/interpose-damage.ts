@@ -1,3 +1,4 @@
+import { projectEncounterGrabMovement, findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state/domain/participant-identity";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -8,7 +9,6 @@ import type {
 import { isValidEncounterPosition } from "@/modules/encounter-state/domain/area-geometry";
 import {
   getSessionActionRestriction,
-  getSessionMovementRestriction,
   isParalyzedCondition,
   type SessionState,
 } from "@/modules/session-state";
@@ -192,7 +192,8 @@ function landing(
     !registered ||
     registered.kind !== "character" ||
     getSessionActionRestriction(session, interposerId) === "stunned" ||
-    getSessionMovementRestriction(session, interposerId) === "immobile" ||
+    projectEncounterGrabMovement(state, session, interposerId) === "immobile" ||
+    findEncounterGrabHold(state, interposerId) !== undefined ||
     registered.conditions.some((condition) =>
       isParalyzedCondition(condition.conditionId),
     )

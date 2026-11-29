@@ -1,4 +1,6 @@
 import type { StaticArraySelection } from "../../power-uses/domain/static-alternate-effects";
+import type { NullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
+import type { ConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
 import type { ElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
 import type { ElevatedCloudReview } from "../../encounter-session-state/application/elevated-cloud-review";
 import type {
@@ -253,6 +255,10 @@ export interface EncounterParticipant {
   seizeInitiativeUsed?: boolean;
   /** Power Attack tradeoff that remains active until this participant's next turn. */
   powerAttackManeuver?: { penalty: number };
+  readiedAction?: import("./ready-maneuver").EncounterReadyAction;
+  grabHold?: import("./grab-maneuver").EncounterGrabHold;
+  aimManeuver?: { startedRound: number; maintainedRound?: number };
+  feintManeuver?: { targetId: string; expiresAfterRound: number };
   /** This participant went first automatically without an initiative check. */
   initiativeCheckSkipped?: boolean;
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
@@ -385,12 +391,16 @@ export interface EncounterDisarmOutcome {
   round: number;
   attackTotal: number;
   attackDifficulty: number;
+  wasCounter?: true;
+  weaponLabel?: string;
+  attackRange?: "close" | "ranged";
   opposedDamage?: number;
   opposedStrength?: number;
   outcome: "miss" | "retained" | "dropped" | "caught";
 }
 
 export interface EncounterChargeResolution {
+  movementMode?: "flight";
   actorId: string;
   targetId: string;
   from: EncounterPosition;
@@ -412,6 +422,40 @@ export interface EncounterState {
     outcome: "revived" | "failed"; total?: number;
   };
   lastDisarm?: EncounterDisarmOutcome;
+  pendingDisarmCounter?: {
+    attackerId: string;
+    defenderId: string;
+    weaponAssetId: string;
+    weaponObjectId: string;
+    round: number;
+    allowedVersion: number;
+  };
+  lastReady?: {
+    actorId: string;
+    duringParticipantId: string;
+    round: number;
+    action: string;
+    trigger: string;
+    actionKind: import("./ready-maneuver").ReadyActionKind;
+    destination?: EncounterPosition;
+  };
+  lastGrab?: {
+    actorId: string;
+    participantId?: string;
+    round: number;
+    fastDamage?: "grab-damage-immune" | "grab-damage-resisted" | "grab-damage-applied";
+    outcome: "missed" | "holding" | "resisted" | "escaped" | "stayed" | "maintained" | "released" | "dragged" | "drag-resisted" | "grab-damage-immune" | "grab-damage-resisted" | "grab-damage-applied";
+  };
+  lastFeint?: {
+    actorId: string;
+    targetId: string;
+    round: number;
+    outcome: "blocked" | "failed" | "success";
+    opposeWith?: "ENGANACAO" | "INTUICAO";
+    checkTotal?: number;
+    resistanceTotal?: number;
+    expiresAfterRound?: number;
+  };
   constructAuthorityById?: Readonly<
     Record<string, EncounterConstructAuthority>
   >;
@@ -450,6 +494,8 @@ export interface EncounterState {
   /** Optional append-only audit of Cloud re-evaluations. */
   cloudAreaResolutions?: readonly CloudAreaResolutionRecord[];
   concentrationAfflictions?: readonly PowerConcentrationAffliction[];
+  concentrationWeakens?: readonly ConcentrationWeakenRecord[];
+  nullifySuppressions?: readonly NullifySuppression[];
 }
 
 export type EncounterEvent =
@@ -533,6 +579,8 @@ export type EncounterEvent =
       actionNature?: EncounterActionNature;
       reactionTrigger?: EncounterReactionTrigger;
     }
+  | { type: "begin-aim"; participantId: string; expectedVersion?: number }
+  | { type: "maintain-aim"; participantId: string; expectedVersion?: number }
   | { type: "delay-turn"; participantId: string }
   | {
       type: "spend-team-attack";
@@ -713,6 +761,22 @@ export type EncounterEvent =
   | {
       type: "remove-concentration-affliction";
       concentrationId: string;
+    }
+  | {
+      type: "upsert-concentration-weaken";
+      concentration: ConcentrationWeakenRecord;
+    }
+  | {
+      type: "remove-concentration-weaken";
+      concentrationId: string;
+    }
+  | {
+      type: "upsert-nullify-suppression";
+      suppression: NullifySuppression;
+    }
+  | {
+      type: "remove-nullify-suppression";
+      suppressionId: string;
     }
   | ({
       type: "convert-action";

@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { hasSuppressedProtection } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import {
   protectionCanTakeFreeAction,
@@ -66,49 +67,69 @@ export function EncounterProtectionControls({
         A Proteção sustentada exige uma ação livre a cada rodada. A contínua
         permanece ativa sem manutenção.
       </p>
-      {actor.protectionEffects.map((effect) => (
-        <div key={effect.powerId} className="flex flex-wrap items-center gap-2">
-          <span>
-            {effect.label} · {STATUS_LABELS[effect.status]}
-          </span>
-          {effect.status === "active" ? (
-            <>
-              {effect.duration === "sustentado" && (
+      {actor.protectionEffects.map((effect) => {
+        if (
+          hasSuppressedProtection(
+            state.nullifySuppressions,
+            actorId,
+            effect.powerId,
+          )
+        ) {
+          return (
+            <p key={effect.powerId} className="text-sm">
+              {effect.label} · Suprimida por Nulificar
+            </p>
+          );
+        }
+        return (
+          <div
+            key={effect.powerId}
+            className="flex flex-wrap items-center gap-2"
+          >
+            <span>
+              {effect.label} · {STATUS_LABELS[effect.status]}
+            </span>
+            {effect.status === "active" ? (
+              <>
+                {effect.duration === "sustentado" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      disabled || effect.maintainedRound === state.round
+                    }
+                    onClick={() => submit("maintain", effect.powerId)}
+                  >
+                    {effect.maintainedRound === state.round
+                      ? "Mantida nesta rodada"
+                      : "Manter"}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={disabled || effect.maintainedRound === state.round}
-                  onClick={() => submit("maintain", effect.powerId)}
+                  disabled={disabled}
+                  onClick={() => submit("end", effect.powerId)}
                 >
-                  {effect.maintainedRound === state.round
-                    ? "Mantida nesta rodada"
-                    : "Manter"}
+                  Encerrar
                 </Button>
-              )}
+              </>
+            ) : (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 disabled={disabled}
-                onClick={() => submit("end", effect.powerId)}
+                onClick={() => submit("activate", effect.powerId)}
               >
-                Encerrar
+                Ativar
               </Button>
-            </>
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              onClick={() => submit("activate", effect.powerId)}
-            >
-              Ativar
-            </Button>
-          )}
-        </div>
-      ))}
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }

@@ -27,6 +27,38 @@ function activeState(): EncounterState {
 }
 
 describe("encounter event authorization policy", () => {
+  it.each(["begin-aim", "maintain-aim"] as const)(
+    "restricts %s to the active character owner or this encounter's GM",
+    (type) => {
+      const initial = activeState();
+      const state = {
+        ...initial,
+        participants: {
+          ...initial.participants,
+          "user-1": { ...initial.participants["user-1"], userId: "owner" },
+        },
+      };
+      const allowed = (
+        actorId: string,
+        isAdministrator: boolean,
+        participantId = "user-1",
+      ) =>
+        assertEncounterEventAuthorized({
+          actorId,
+          isAdministrator,
+          participantUserIds: ["owner", "user-2"],
+          adminId: "gm",
+          state,
+          event: { type, participantId, expectedVersion: 2 },
+        });
+      expect(() => allowed("owner", false)).not.toThrow();
+      expect(() => allowed("gm", true)).not.toThrow();
+      expect(() => allowed("other-gm", true)).toThrow();
+      expect(() => allowed("user-2", false)).toThrow();
+      expect(() => allowed("owner", false, "user-2")).toThrow();
+    },
+  );
+
   it("allows only administrators to create an encounter", () => {
     expect(() => assertEncounterCreationAuthorized(false)).toThrow(
       "administrador",

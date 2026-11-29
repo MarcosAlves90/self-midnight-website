@@ -1,7 +1,7 @@
+import { pruneEncounterConcentration } from "../application/prune-encounter-concentration";
 import { listElevatedCloudReviews, validateElevatedCloudReview, type ElevatedCloudReview } from "../application/elevated-cloud-review";
 import { isWithinElevatedArea } from "../application/elevated-nullify-cylinder";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
-import { expireMissedAfflictionConcentration } from "../application/manage-affliction-concentration";
 import { finishProtectionTurn } from "@/modules/power-uses/domain/maintained-protection";
 import {
   applyEncounterEvent,
@@ -1772,12 +1772,14 @@ export function advanceEncounterTurn(
     };
   const queuedCloudAreaSchedule =
     encounterWithSchedule.cloudAreaSchedule ?? createCloudAreaScheduleState();
-  const encounterTransition = applyEncounterEvent(encounterWithSchedule, {
-    type: "advance-turn",
-  });
-  let nextEncounter = expireMissedAfflictionConcentration(
-    encounter,
+  const encounterTransition = applyEncounterEvent(
+    encounterWithSchedule,
+    { type: "advance-turn" },
+    session,
+  );
+  let nextEncounter = pruneEncounterConcentration(
     encounterTransition.state,
+    encounter,
   );
   const activeParticipantId = nextEncounter.activeParticipantId;
 

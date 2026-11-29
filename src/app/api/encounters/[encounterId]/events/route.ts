@@ -1,3 +1,10 @@
+import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
+import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
+import { manageWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
+import { executeReadyCommand, getReadyMovementDestination } from "@/modules/encounter-session-state/application/execute-ready-command";
+import { getGrabCommandTargetId } from "@/modules/encounter-session-state/application/parse-grab-input";
+import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
+import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { executeTreatmentRevive } from "@/modules/encounter-session-state/application/execute-treatment-revive";
 import {
@@ -8,7 +15,6 @@ import { randomInt } from "node:crypto";
 import {
   ConcentrationAfflictionError,
   manageAfflictionConcentration,
-  pruneAbsentAfflictionConcentration,
 } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
 import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-state/application/resolve-vehicle-collision";
@@ -37,6 +43,7 @@ import {
   startEncounterStateWithInitiative,
   type EncounterEvent,
   type EncounterEventCommand,
+  type EncounterState,
 } from "@/modules/encounter-state";
 import {
   advanceEncounterTurn,
@@ -176,8 +183,9 @@ export async function POST(
           ] as const)
         : undefined;
     let extraEffortResistanceRoll: number | undefined;
-    let concentrationDie: number | undefined;
+    const concentrationDice: number[] = [];
     const disarmDice: number[] = [];
+    const combatManeuverDice: number[] = [];
     let treatmentReviveDie: number | undefined;
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
@@ -200,22 +208,25 @@ export async function POST(
         assertEncounterMutationAllowed(current.state);
       }
 
-      if (event.type === "manage-affliction-concentration") {
+      if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
         if (!current.session)
           throw new EncounterHttpError(
             409,
             "Este encontro não possui estado de combate persistido.",
           );
         try {
-          const result = await manageAfflictionConcentration({
+          let draw = 0;
+          const concentrationInput = {
             state: current.state,
             session: current.session,
-            event,
             userId: user.uid,
             adminId: current.adminId,
             isAdministrator: user.isAdministrator,
-            roller: () => (concentrationDie ??= randomInt(1, 21)),
-            loadTargetCharacter: async (participantId) => {
+            roller: () => {
+              const index = draw++;
+              return (concentrationDice[index] ??= randomInt(1, 21));
+            },
+            loadTargetCharacter: async (participantId: string) => {
               const target = Object.hasOwn(
                 current.state.participants,
                 participantId,
@@ -257,7 +268,12 @@ export async function POST(
               }
               return character;
             },
-          });
+          };
+          const result = event.type === "manage-nullify-concentration"
+            ? manageNullifyConcentration({ ...concentrationInput, event })
+            : event.type === "manage-weaken-concentration"
+              ? await manageWeakenConcentration({ ...concentrationInput, event })
+              : await manageAfflictionConcentration({ ...concentrationInput, event });
           const document =
             result.state === current.state && result.session === current.session
               ? current
@@ -318,7 +334,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "disarm-unarmed") {
+      if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
         if (user.uid !== current.adminId) {
           throw new EncounterHttpError(
             403,
@@ -439,6 +455,12 @@ export async function POST(
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
+          event.type === "feint" ||
+          event.type === "grab-maneuver" ||
+          event.type === "ready-maneuver" ||
+          event.type === "begin-aim" ||
+          event.type === "maintain-aim" ||
+          event.type === "delay-turn" ||
           event.type === "extra-effort-affliction-resistance"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
@@ -458,6 +480,129 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (
+        (event.type === "begin-aim" || event.type === "maintain-aim") &&
+        (current.status !== "active" ||
+          !current.session ||
+          event.expectedVersion !== current.version)
+      )
+        throw new EncounterHttpError(
+          409,
+          "O encontro mudou. Recarregue e tente mirar novamente.",
+        );
+
+      if (event.type === "ready-maneuver") {
+        if (current.status !== "active" || !current.session || event.expectedVersion !== current.version)
+          throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de preparar.");
+        let state: EncounterState;
+        try {
+          const actor = current.state.participants[event.actorId];
+          const character = await (async () => {
+            if (!getReadyMovementDestination(current.state, event) || !actor?.characterId)
+              return undefined;
+            const ownerId = getEncounterParticipantUserId(actor);
+            if (!ownerId) throw new Error("Ficha vinculada inválida.");
+            const sheet = await transaction.get(
+              db.collection("users").doc(ownerId).collection("characters").doc(actor.characterId),
+            );
+            if (!sheet.exists) throw new Error("Ficha vinculada não encontrada.");
+            return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+          })();
+          state = executeReadyCommand(current.state, current.session, event, character);
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Ação preparada indisponível.");
+        }
+        const data = { state, version: current.version + 1, updatedAt: new Date() };
+        const document = { ...current, ...data };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        transaction.update(reference, data);
+        return { document, cloudAreaResolutions: [] };
+      }
+
+      if (event.type === "feint" || event.type === "grab-maneuver") {
+        if (
+          current.status !== "active" ||
+          !current.session ||
+          event.expectedVersion !== current.version
+        )
+          throw new EncounterHttpError(
+            409,
+            "O encontro mudou. Recarregue antes de repetir a manobra.",
+          );
+        const session = current.session;
+        try {
+          const targetId =
+            event.type === "feint"
+              ? event.targetId
+              : getGrabCommandTargetId(current.state, event);
+          const [actor, target] = await Promise.all(
+            [event.actorId, targetId].map(async (id) => {
+              if (id === undefined) return undefined;
+              const participant = Object.hasOwn(current.state.participants, id)
+                ? current.state.participants[id]
+                : undefined;
+              const ownerId =
+                participant && getEncounterParticipantUserId(participant);
+              if (
+                !ownerId ||
+                !participant?.characterId ||
+                participant.kind === "object"
+              )
+                throw new Error("Ficha vinculada inválida.");
+              const sheet = await transaction.get(
+                db
+                  .collection("users")
+                  .doc(ownerId)
+                  .collection("characters")
+                  .doc(participant.characterId),
+              );
+              if (!sheet.exists)
+                throw new Error("Ficha vinculada não encontrada.");
+              return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+            }),
+          );
+          let diceIndex = 0;
+          if (!actor) throw new Error("Ficha do autor não encontrada.");
+          const roll = () => {
+            const slot = diceIndex++;
+            return (combatManeuverDice[slot] ??= Math.floor(Math.random() * 20) + 1);
+          };
+          const resolvedCommand = (() => {
+            if (event.type === "grab-maneuver") {
+              return resolveGrabCommandState(
+                current.state, session, event, actor, target, roll,
+              );
+            }
+            if (!target) throw new Error("Ficha do alvo não encontrada.");
+            const resolved = executeFeint(
+              current.state, session, event, actor, target, roll,
+            );
+            return { state: { ...resolved.encounter, lastFeint: resolved.summary }, session };
+          })();
+          const data = {
+            ...resolvedCommand,
+            version: current.version + 1,
+            updatedAt: new Date(),
+          };
+          const document = { ...current, ...data };
+          await captureEncounterArchiveOutcome(
+            db,
+            transaction,
+            current,
+            document,
+            user.uid,
+            event.type,
+          );
+          transaction.update(reference, data);
+          return { document, cloudAreaResolutions: [] };
+        } catch (cause) {
+          throw new EncounterHttpError(
+            409,
+            cause instanceof Error ? cause.message : "Manobra indisponível.",
+          );
+        }
       }
 
       if (event.type === "extra-effort-affliction-resistance") {
@@ -1000,9 +1145,11 @@ export async function POST(
                     current.session,
                   ).state);
       const nextState =
-        event.type === "remove-participant"
-          ? pruneAbsentAfflictionConcentration(reducedState)
-          : reducedState;
+        event.type === "advance-turn" && advanced === undefined
+          ? pruneEncounterConcentration(reducedState, current.state)
+          : event.type === "delay-turn" || event.type === "remove-participant"
+            ? pruneEncounterConcentration(reducedState)
+            : reducedState;
       const delayedSession =
         event.type === "delay-turn"
           ? advanceDemoralizeAfterDelay(
