@@ -1398,6 +1398,22 @@ describe("campaign NPC encounter input", () => {
   });
 });
 
+describe("Weaken Concentration commands", () => {
+  const event = {
+    type: "manage-weaken-concentration", participantId: "actor",
+    concentrationId: "snapshot", turnKey: "2:actor", mode: "maintain",
+  };
+  it("parses only a request to maintain or end a server-known effect", () => {
+    expect(parseEncounterEvent({ event })).toEqual(event);
+    expect(parseEncounterEvent({ event: { ...event, mode: "end" } })).toMatchObject({ mode: "end" });
+    expect(() => parseEncounterEvent({ event: { ...event, powerId: "fabricated" } })).toThrow();
+    expect(() => parseEncounterEvent({ event: { ...event, mode: "activate" } })).toThrow();
+    expect(() => parseEncounterEvent({ event: { ...event, mode: "reactivate" } })).toThrow();
+    expect(parseEncounterEvent({ event: { ...event, type: "manage-nullify-concentration", mode: "reactivate" } }))
+      .toMatchObject({ type: "manage-nullify-concentration", mode: "reactivate" });
+  });
+});
+
 describe("elevated Cloud turn review", () => {
   const row = { scheduleId: "cloud-record", targetZ: -5, solidBarrier: false };
   const event = { type: "advance-turn", cloudReview: { expectedVersion: 4, rows: [row] } };

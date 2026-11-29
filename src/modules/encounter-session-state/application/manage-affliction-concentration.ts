@@ -49,39 +49,21 @@ export function pruneDeviceAfflictionConcentration(state: EncounterState, sessio
   return next;
 }
 
-export function pruneAbsentAfflictionConcentration(
-  state: EncounterState,
-): EncounterState {
-  let next = state;
-  for (const token of state.concentrationAfflictions ?? []) {
-    if (
-      !Object.hasOwn(state.participants, token.actorId) ||
-      !Object.hasOwn(state.participants, token.targetId)
-    ) {
-      next = removeConcentration(
-        next,
-        getPowerConcentrationAfflictionIdentity(token),
-      );
-    }
-  }
-  return next;
-}
-
 /** Omission releases the repeat-save effect, never the target's own condition. */
 export function expireMissedAfflictionConcentration(
-  previous: EncounterState,
+  previous: EncounterState | undefined,
   next: EncounterState,
 ): EncounterState {
   let result = next;
-  const ending = previous.activeParticipantId;
-  const turnKey = `${previous.round}:${ending}`;
+  const ending = previous?.activeParticipantId;
+  const turnKey = previous && `${previous.round}:${ending}`;
   for (const token of next.concentrationAfflictions ?? []) {
     const dueRound = Number(token.nextMaintenanceTurnKey.split(":", 1)[0]);
     if (
       !Object.hasOwn(next.participants, token.actorId) ||
       !Object.hasOwn(next.participants, token.targetId) ||
       (Number.isSafeInteger(dueRound) && next.round > dueRound) ||
-      (ending !== null &&
+      (ending != null &&
         token.actorId === ending &&
         token.nextMaintenanceTurnKey === turnKey)
     ) {

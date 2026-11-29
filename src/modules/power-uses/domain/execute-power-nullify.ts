@@ -1881,6 +1881,7 @@ function validateConcentrationToken(
 export function executePowerNullifyConcentrationMaintenance(
   encounter: EncounterState,
   concentration: PowerNullifyConcentration,
+  session?: SessionState,
 ): PowerNullifyConcentrationMaintenanceResult {
   validateConcentrationToken(concentration);
   if (encounter.id !== concentration.encounterId) {
@@ -1903,7 +1904,7 @@ export function executePowerNullifyConcentrationMaintenance(
     participantId: concentration.nullifierId,
     actionType,
   };
-  const applied = applyEncounterEvent(encounter, action);
+  const applied = applyEncounterEvent(encounter, action, session);
   return {
     concentration: {
       ...concentration,
@@ -2006,10 +2007,21 @@ function assertConcentrationIsActive(
   concentration: PowerNullifyConcentration,
 ): void {
   const currentTurnKey = getCurrentTurnKey(encounter);
-  if (
-    getTurnSequence(encounter, currentTurnKey) >=
-    getTurnSequence(encounter, concentration.nextMaintenanceTurnKey)
-  ) {
+  const currentSequence = getTurnSequence(encounter, currentTurnKey);
+  const dueSequence = getTurnSequence(
+    encounter,
+    concentration.nextMaintenanceTurnKey,
+  );
+  const delayedTurn =
+    encounter.delayedTurnsByParticipant?.[concentration.nullifierId];
+  // The initiative slot was passed, but a same-round Delay didn't finish that turn.
+  const dueTurnWasDelayed =
+    concentration.nextMaintenanceTurnKey ===
+      `${encounter.round}:${concentration.nullifierId}` &&
+    delayedTurn?.round === encounter.round &&
+    delayedTurn.initiativeIndex ===
+      encounter.initiativeOrder.indexOf(concentration.nullifierId);
+  if (currentSequence >= dueSequence && !dueTurnWasDelayed) {
     throw new Error("power nullify concentration maintenance is overdue");
   }
 }

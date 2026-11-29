@@ -1,3 +1,6 @@
+import { duplicateEncounterDocument } from "@/services/repository/encounter-repo";
+import { executeProtectionCommand, getActiveMaintainedProtectionRanks } from "@/modules/power-uses/domain/maintained-protection";
+import { manageNullifyConcentration, pruneNullifySuppression } from "./manage-nullify-concentration";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -160,6 +163,73 @@ function request() {
 }
 
 describe("character Nullify encounter integration", () => {
+  it.each([false, true])("suppresses active Protection and manages its lifecycle (sustained=%s)", (sustained) => {
+    const nullify = nullifyPower({
+      modifiers: [
+        modifierInstance("concentracao-nulificar", ["nulificar"]),
+        ...(sustained ? [modifierInstance("sustentado-nulificar", ["nulificar"])] : []),
+      ],
+    });
+    const protection = targetPower({ effectOptions: { protecao: { duration: "continuo" } } });
+    const actor = character("actor", [nullify]);
+    const target = character("target", [protection]);
+    const initial = session();
+    const active = { ...initial, participants: {
+      ...initial.participants,
+      target: { ...initial.participants.target, protectionEffects: [{
+        powerId: protection.id, label: protection.name, duration: "continuo" as const,
+        status: "active" as const, rank: protection.rank, impervious: 0,
+      }] },
+    } };
+    const targets = [{ participantId: "target", label: "Target", character: target }];
+    expect(listCharacterNullifyOptions(actor, targets, { session: active }).attacks).toHaveLength(1);
+    expect(listCharacterNullifyOptions(actor, targets, { session: initial }).attacks).toEqual([]);
+    const started = startedEncounter();
+    const attack = executeCharacterNullify(started, active, { ...request(), actorCharacter: actor, targetCharacter: target },
+      vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(10).mockReturnValueOnce(1));
+    expect(attack.summary.outcome).toBe("nullified");
+    expect(getActiveMaintainedProtectionRanks(attack.session, "target").rank).toBe(0);
+    const suppression = attack.encounter.nullifySuppressions?.[0];
+    if (!suppression) throw new Error("missing suppression");
+    const copy = duplicateEncounterDocument({
+      id: attack.encounter.id, title: "Original", status: "active",
+      adminId: "gm", participantUserIds: ["actor", "target"],
+      createdAt: new Date(0), updatedAt: new Date(0), version: 1,
+      state: attack.encounter, session: attack.session,
+    }, "distinct-scene", { title: "Cópia" });
+    expect(copy.state.nullifySuppressions?.[0]?.token.encounterId).toBe("distinct-scene");
+    expect(copy.state.nullifySuppressions?.[0]?.id).not.toBe(suppression.id);
+    expect(attack.encounter.nullifySuppressions?.[0]?.token.encounterId).toBe("encounter");
+    const advance = (state: ReturnType<typeof startedEncounter>) =>
+      applyEncounterEvent(state, { type: "advance-turn" }).state;
+    const theirTurn = advance(attack.encounter);
+    const activate = {
+      type: "manage-protection" as const, participantId: "target", powerId: protection.id,
+      operation: "activate" as const, round: theirTurn.round, requestId: "protection-activation",
+    };
+    expect(() => executeProtectionCommand(attack.session, theirTurn, activate)).toThrow(/suprimida/);
+    const defeated = manageNullifyConcentration({
+      state: theirTurn, session: attack.session, userId: "target", adminId: "gm", isAdministrator: false,
+      event: { type: "manage-nullify-concentration", mode: "reactivate", participantId: "target",
+        concentrationId: suppression.id, turnKey: "1:target" },
+      roller: vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20),
+    });
+    expect(defeated.state.nullifySuppressions).toEqual([]);
+    expect(defeated.session.participants.target.extraEffort.usedTurnKey).toBe("1:target");
+    expect(getActiveMaintainedProtectionRanks(executeProtectionCommand(defeated.session, defeated.state, activate), "target").rank).toBe(4);
+    const nextRound = advance(theirTurn);
+    const input = { state: nextRound, session: attack.session, userId: "actor", adminId: "gm", isAdministrator: false,
+      roller: vi.fn(),
+      event: { type: "manage-nullify-concentration" as const, mode: "maintain" as const,
+        participantId: "actor", concentrationId: suppression.id, turnKey: "2:actor" },
+    };
+    const maintained = manageNullifyConcentration(input);
+    expect(maintained.state.actionsByParticipant.actor.standard).toBe(sustained ? 1 : 0);
+    expect(manageNullifyConcentration({ ...input, ...maintained })).toEqual(maintained);
+    expect(input.roller).not.toHaveBeenCalled();
+    expect(pruneNullifySuppression(advance(nextRound), nextRound).nullifySuppressions).toEqual([]);
+  });
+
   it("lists only ordinary Nullify powers and compatible non-Innate target effects", () => {
     const actor = character("actor", [
       nullifyPower(),

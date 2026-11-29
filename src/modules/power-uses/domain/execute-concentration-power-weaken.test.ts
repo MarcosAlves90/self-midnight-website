@@ -19,6 +19,7 @@ import {
 } from "./execute-power-attack-weaken";
 import { executeConcentrationPowerWeaken as publicExecutor } from "../index";
 import {
+  createConcentrationPowerWeakenRequest,
   executeConcentrationPowerWeaken,
   type ConcentrationPowerWeakenRequest,
 } from "./execute-concentration-power-weaken";
@@ -178,7 +179,7 @@ describe("executeConcentrationPowerWeaken", () => {
 
     expect(result.status).toBe("maintained");
     expect(result.lostPoints).toBe(4);
-    expect(result.weakenedTrait.points).toBe(5);
+    expect(result.weakenedTrait?.points).toBe(5);
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
     expect(rollD20).toHaveBeenCalledTimes(1);
   });
@@ -205,7 +206,7 @@ describe("executeConcentrationPowerWeaken", () => {
     expect(result.resistance.request.difficulty).toMatchObject({ value: 12 });
   });
 
-  it("ends concentration after a successful resistance without restoring points", () => {
+  it("keeps concentration after a successful resistance without restoring points", () => {
     const result = executeConcentrationPowerWeaken(
       createStartedEncounter(),
       sessionWithConcentrationTrait(),
@@ -213,10 +214,29 @@ describe("executeConcentrationPowerWeaken", () => {
       () => 20,
     );
 
-    expect(result.status).toBe("ended");
-    expect(result.weakenedTrait).not.toHaveProperty("concentration");
-    expect(result.weakenedTrait.points).toBe(1);
+    expect(result.status).toBe("resisted");
+    expect(result.weakenedTrait).toHaveProperty("concentration", true);
+    expect(result.weakenedTrait?.points).toBe(1);
     expect(result.encounter.actionsByParticipant["hero-1"].standard).toBe(0);
+  });
+
+  it("can maintain an initial hit even when the first save did not weaken a trait", () => {
+    const initialRequest = concentrationAttackRequest();
+    const seed = createConcentrationPowerWeakenRequest(initialRequest, {
+      status: "resisted",
+      lostPoints: 0,
+      weakenedTrait: null,
+    }, { confirmedInitialHit: true });
+    expect(seed?.confirmedHitRank).toBe(5);
+    const session = applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId: "villain-1", kind: "character",
+    }).state;
+    const maintained = executeConcentrationPowerWeaken(createStartedEncounter(), session, seed!, () => 10);
+    expect(maintained.status).toBe("maintained");
+    expect(maintained.weakenedTrait).toMatchObject({ traitId: "forca", points: 5, maximum: 5, concentration: true });
+    expect(createConcentrationPowerWeakenRequest(initialRequest, {
+      status: "miss", lostPoints: 0, weakenedTrait: null,
+    }, { confirmedInitialHit: true })).toBeUndefined();
   });
 
   it("keeps concentration active when a failed save is already capped", () => {

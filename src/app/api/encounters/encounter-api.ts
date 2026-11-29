@@ -69,6 +69,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "seize-initiative",
   "stand-up",
   "manage-affliction-concentration",
+  "manage-weaken-concentration",
+  "manage-nullify-concentration",
   "disarm-unarmed",
   "disarm-weapon",
   "counter-disarm",
@@ -881,7 +883,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
-  if (eventType === "manage-affliction-concentration") {
+  if (eventType === "manage-affliction-concentration" || eventType === "manage-weaken-concentration" || eventType === "manage-nullify-concentration") {
     const input = body.event;
     const keys = [
       "type",
@@ -893,16 +895,20 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     if (
       Object.keys(input).length !== keys.length ||
       keys.some((key) => !Object.hasOwn(input, key)) ||
-      (input.mode !== "maintain" && input.mode !== "end")
+      (input.mode !== "maintain" && input.mode !== "end" && !(input.mode === "reactivate" && eventType === "manage-nullify-concentration"))
     )
       throw new Error("Comando de concentração inválido.");
-    return {
-      type: eventType,
+    const base = {
       participantId: requiredString(input.participantId, "participante"),
       concentrationId: requiredString(input.concentrationId, "concentração"),
       turnKey: requiredString(input.turnKey, "turno"),
-      mode: input.mode,
     };
+    if (eventType === "manage-nullify-concentration" &&
+        (input.mode === "maintain" || input.mode === "end" || input.mode === "reactivate"))
+      return { ...base, type: eventType, mode: input.mode };
+    if ((input.mode === "maintain" || input.mode === "end") && eventType !== "manage-nullify-concentration")
+      return { ...base, type: eventType, mode: input.mode };
+    throw new Error("Comando de concentração inválido.");
   }
 
   if (eventType === "feint") {

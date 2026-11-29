@@ -1,3 +1,5 @@
+import { cloneNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
+import { cloneConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
 import { clonePowerConcentrationAfflictions } from "@/modules/power-uses/domain/concentration-affliction-ledger";
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
@@ -7,12 +9,19 @@ import type {
 } from "@/services/repository/encounter-repo";
 
 function serializePublicEncounterState(state: EncounterState): EncounterState {
-  if (state?.concentrationAfflictions === undefined) return state;
+  if (state?.concentrationAfflictions === undefined && state?.concentrationWeakens === undefined && state?.nullifySuppressions === undefined)
+    return state;
   return {
     ...state,
-    concentrationAfflictions: clonePowerConcentrationAfflictions(
-      state.concentrationAfflictions,
-    ),
+    ...(state.concentrationAfflictions === undefined ? {} : {
+      concentrationAfflictions: clonePowerConcentrationAfflictions(state.concentrationAfflictions),
+    }),
+    ...(state.concentrationWeakens === undefined ? {} : {
+      concentrationWeakens: state.concentrationWeakens.map(cloneConcentrationWeakenRecord),
+    }),
+    ...(state.nullifySuppressions === undefined ? {} : {
+      nullifySuppressions: state.nullifySuppressions.map(cloneNullifySuppression),
+    }),
   };
 }
 

@@ -1,3 +1,4 @@
+import { hasSuppressedProtection, type NullifySuppression } from "./nullify-suppression-ledger";
 import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { isParalyzedCondition } from "@/modules/session-state/domain/condition-implications";
 import { getSessionActionRestriction } from "@/modules/session-state/domain/session-action-restriction";
@@ -136,6 +137,22 @@ function endEffect(
   return recordTransition(cleared, { type: status, ...metadata });
 }
 
+export function interruptProtectionPower(
+  session: SessionState,
+  participantId: string,
+  powerId: string,
+): SessionState {
+  const participant = session.participants[participantId];
+  if (!participant?.protectionEffects?.some((effect) => effect.powerId === powerId && effect.status === "active"))
+    return session;
+  return updateParticipant(session, participantId, {
+    ...participant,
+    protectionEffects: participant.protectionEffects.map((effect) =>
+      effect.powerId === powerId && effect.status === "active" ? endEffect(effect, "interrupted") : effect,
+    ),
+  });
+}
+
 export function interruptUnavailableProtection(
   session: SessionState,
 ): SessionState {
@@ -189,7 +206,7 @@ export function finishProtectionTurn(
 
 export function executeProtectionCommand(
   session: SessionState,
-  turn: { started: boolean; round: number; activeParticipantId: string | null },
+  turn: { started: boolean; round: number; activeParticipantId: string | null; nullifySuppressions?: readonly NullifySuppression[] },
   command: ManageProtectionCommand,
 ): SessionState {
   if (
@@ -221,6 +238,8 @@ export function executeProtectionCommand(
       throw new Error("Identificador de ação de Proteção já utilizado.");
     return session;
   }
+  if (command.operation !== "end" && hasSuppressedProtection(turn.nullifySuppressions, command.participantId, command.powerId))
+    throw new Error("A Proteção está suprimida por Nulificar.");
   if (command.operation !== "end" &&
       !isSessionDevicePowerAvailable(session, command.participantId, command.powerId))
     throw new Error("Esta Proteção está ligada a um Device indisponível.");

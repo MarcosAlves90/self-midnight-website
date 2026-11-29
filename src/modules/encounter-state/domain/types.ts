@@ -1,3 +1,5 @@
+import type { NullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
+import type { ConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
 import type { ElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
 import type { ElevatedCloudReview } from "../../encounter-session-state/application/elevated-cloud-review";
 import type {
@@ -490,6 +492,8 @@ export interface EncounterState {
   /** Optional append-only audit of Cloud re-evaluations. */
   cloudAreaResolutions?: readonly CloudAreaResolutionRecord[];
   concentrationAfflictions?: readonly PowerConcentrationAffliction[];
+  concentrationWeakens?: readonly ConcentrationWeakenRecord[];
+  nullifySuppressions?: readonly NullifySuppression[];
 }
 
 export type EncounterEvent =
@@ -755,6 +759,22 @@ export type EncounterEvent =
   | {
       type: "remove-concentration-affliction";
       concentrationId: string;
+    }
+  | {
+      type: "upsert-concentration-weaken";
+      concentration: ConcentrationWeakenRecord;
+    }
+  | {
+      type: "remove-concentration-weaken";
+      concentrationId: string;
+    }
+  | {
+      type: "upsert-nullify-suppression";
+      suppression: NullifySuppression;
+    }
+  | {
+      type: "remove-nullify-suppression";
+      suppressionId: string;
     }
   | ({
       type: "convert-action";

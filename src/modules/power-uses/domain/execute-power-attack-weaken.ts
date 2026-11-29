@@ -1,3 +1,4 @@
+import { resolveWeakenTraitBudget } from "./weaken-trait-budget";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import { getWeakenDefenseTargetInvestment } from "../../character-defense/domain/project-character-defenses";
 import {
@@ -20,7 +21,6 @@ import {
   applySessionEvent,
   clampSessionWeakenLoss,
   consumeTemporaryModifiersForCheck,
-  getWeakenedTraitPoints,
   type AbsentAbilityId,
   type SessionEvent,
   type SessionState,
@@ -519,73 +519,24 @@ export function resolvePowerWeakenAfterHit(
     };
   }
 
-  const defenseTarget = getWeakenDefenseTargetInvestment(
-    request.traitId,
-    request.targetCharacter,
-  );
-  const traitId = defenseTarget?.defenseId ?? request.traitId;
-  const canonicalWeakenedTraitId = getWeakenedTraitId(
-    attack.powerId,
-    attack.effectId,
-    traitId,
-  );
-  const source = `power:${attack.powerId}:effect:${attack.effectId}`;
-  const legacySourcePrefix = `${source}:trait:`;
-  const currentTraits =
-    resistanceModifiers.state.participants[request.use.targetId]
-      ?.weakenedTraits ?? [];
-  const matchingTraits =
-    defenseTarget === undefined
-      ? currentTraits.filter(
-          (weakenedTrait) => weakenedTrait.id === canonicalWeakenedTraitId,
-        )
-      : currentTraits.filter(
-          (weakenedTrait) =>
-            (weakenedTrait.source === source ||
-              (weakenedTrait.source === undefined &&
-                weakenedTrait.id.startsWith(legacySourcePrefix))) &&
-            getWeakenDefenseTargetInvestment(
-              weakenedTrait.traitId,
-              request.targetCharacter,
-            )?.defenseId === defenseTarget.defenseId,
-        );
-  const current =
-    matchingTraits.find(
-      (weakenedTrait) => weakenedTrait.id === canonicalWeakenedTraitId,
-    ) ?? matchingTraits[0];
-  const weakenedTraitId = current?.id ?? canonicalWeakenedTraitId;
+  const budget = resolveWeakenTraitBudget({
+    session: resistanceModifiers.state,
+    targetId: request.use.targetId,
+    requestedTraitId: request.traitId,
+    targetCharacter: request.targetCharacter,
+    powerId: attack.powerId,
+    effectId: attack.effectId,
+  });
+  const { current, traitId, weakenedTraitId, source } = budget;
   const currentPoints = current?.points ?? 0;
-  const alreadyLost =
-    defenseTarget === undefined
-      ? currentPoints
-      : matchingTraits.reduce(
-          (total, weakenedTrait) => total + weakenedTrait.points,
-          0,
-        );
-  const resistanceMarginLoss = clampSessionWeakenLoss(
-    resistanceModifiers.state,
-    request.use.targetId,
-    traitId,
+  const loss = budget.clampLoss(
     getWeakenLoss(
       resistance.check.request.target.value,
       resistance.check.total,
       effectiveRank,
-      alreadyLost,
+      budget.alreadyLost,
     ),
   );
-  const remainingDefenseInvestment =
-    defenseTarget === undefined
-      ? resistanceMarginLoss
-      : Math.max(
-          0,
-          defenseTarget.investment -
-            getWeakenedTraitPoints(
-              resistanceModifiers.state,
-              request.use.targetId,
-              defenseTarget.defenseId,
-            ),
-        );
-  const loss = Math.min(resistanceMarginLoss, remainingDefenseInvestment);
 
   if (loss === 0) {
     return {

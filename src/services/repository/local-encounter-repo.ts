@@ -1,3 +1,6 @@
+import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
+import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
+import { manageWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import { executeReadyCommand, getReadyMovementDestination, parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
@@ -48,7 +51,6 @@ import {
 } from "@/modules/encounter-session-state/application/complication-proposals";
 import {
   manageAfflictionConcentration,
-  pruneAbsentAfflictionConcentration,
 } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import {
   advanceDemoralizeAfterDelay,
@@ -2079,6 +2081,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       })),
     );
     const options = listCharacterNullifyOptions(actorCharacter, targets, {
+      session: current.session,
       allowBroad: current.adminId.trim() !== "",
     });
 
@@ -3082,20 +3085,24 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
 
-    if (event.type === "manage-affliction-concentration") {
+    if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
       if (current.status !== "active" || !current.session)
         throw new Error("Este encontro não possui estado de combate ativo.");
-      const result = await manageAfflictionConcentration({
+      const concentrationInput = {
         state: current.state,
         session: current.session,
-        event,
         userId: this.userId,
         adminId: current.adminId,
         isAdministrator: this.isAdministrator,
         roller: () => Math.floor(Math.random() * 20) + 1,
-        loadTargetCharacter: (participantId) =>
+        loadTargetCharacter: (participantId: string) =>
           this.loadEncounterCharacter(current, participantId),
-      });
+      };
+      const result = event.type === "manage-nullify-concentration"
+        ? manageNullifyConcentration({ ...concentrationInput, event })
+        : event.type === "manage-weaken-concentration"
+          ? await manageWeakenConcentration({ ...concentrationInput, event })
+          : await manageAfflictionConcentration({ ...concentrationInput, event });
       if (encountersById.get(encounterId) !== current) {
         throw new Error("A versão do encontro mudou durante a concentração.");
       }
@@ -3591,9 +3598,11 @@ export class LocalEncounterRepository implements EncounterRepository {
                   current.session,
                 ).state);
     const nextState =
-      event.type === "remove-participant"
-        ? pruneAbsentAfflictionConcentration(reducedState)
-        : reducedState;
+      event.type === "advance-turn" && advanced === undefined
+        ? pruneEncounterConcentration(reducedState, current.state)
+        : event.type === "delay-turn" || event.type === "remove-participant"
+          ? pruneEncounterConcentration(reducedState)
+          : reducedState;
     const delayedSession =
       event.type === "delay-turn"
         ? advanceDemoralizeAfterDelay(current.state, nextState, current.session)
