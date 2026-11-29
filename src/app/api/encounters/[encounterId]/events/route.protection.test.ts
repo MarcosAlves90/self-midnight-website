@@ -77,12 +77,21 @@ const adminFirestore = vi.hoisted(() => {
   };
 });
 
+const concentrationRoll = vi.hoisted(() => vi.fn());
+vi.mock("node:crypto", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:crypto")>()),
+  randomInt: concentrationRoll,
+}));
+
 vi.mock("@/lib/firebaseAdmin", () => ({
   getAdminDb: adminFirestore.getAdminDb,
   verifyIdToken: adminFirestore.verifyIdToken,
 }));
 
-beforeEach(() => adminFirestore.reset());
+beforeEach(() => {
+  adminFirestore.reset();
+  concentrationRoll.mockReset();
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe("maintained Protection event", () => {
@@ -204,9 +213,11 @@ describe("concentration deadlines on Delay", () => {
         "ENCOUNTER_ARCHIVE_SECRET",
         "concentration delay integration key",
       );
-      const { document, owner, caster, targetId, delay, activate } =
+      const { document, owner, caster, targetId, delay, activate, reactivate } =
         concentrationDelayFixture(wraps);
-      const call = (event: typeof delay | typeof activate) =>
+      const call = (
+        event: typeof delay | typeof activate | typeof reactivate,
+      ) =>
         POST(
           new Request("http://localhost/api/encounters/encounter-1/events", {
             method: "POST",
@@ -241,13 +252,29 @@ describe("concentration deadlines on Delay", () => {
       adminFirestore.setIdentity({ uid: owner, admin: false });
       const protection = await call(activate);
       expect(protection.status).toBe(wraps ? 200 : 409);
-      if (wraps) {
-        const body = await protection.json();
+      let activated = protection;
+      if (!wraps) {
+        concentrationRoll.mockReturnValueOnce(1).mockReturnValueOnce(20);
+        const contest = await call(reactivate);
+        expect(contest.status).toBe(200);
+        const { encounter: released } = await contest.json();
+        expect(released.state.nullifySuppressions).toEqual([]);
         expect(
-          body.encounter.session.participants[targetId].protectionEffects[0]
-            .status,
-        ).toBe("active");
+          released.session.participants[targetId].extraEffort.usedTurnKey,
+        ).toBe(reactivate.turnKey);
+        expect(released.version).toBe(encounter.version + 1);
+        adminFirestore.setStoredDocument(released);
+        expect((await call(reactivate)).status).toBe(200);
+        expect(concentrationRoll).toHaveBeenCalledTimes(2);
+        expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(2);
+        activated = await call(activate);
       }
+      expect(activated.status).toBe(200);
+      const body = await activated.json();
+      expect(
+        body.encounter.session.participants[targetId].protectionEffects[0]
+          .status,
+      ).toBe("active");
     },
   );
 });

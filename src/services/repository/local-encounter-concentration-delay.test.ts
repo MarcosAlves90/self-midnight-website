@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 import { concentrationDelayFixture } from "@/test/fixtures/concentration-delay";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   LocalEncounterRepository,
   resetLocalEncounterRepositoryForTests,
@@ -8,6 +8,7 @@ import {
 
 const storageKey = "midnight-local-encounters";
 afterEach(() => {
+  vi.restoreAllMocks();
   localStorage.removeItem(storageKey);
   resetLocalEncounterRepositoryForTests();
 });
@@ -16,7 +17,7 @@ describe("local concentration deadlines on Delay", () => {
   it.each([true, false])(
     "persistently retires only missed deadlines (wraps=%s)",
     async (wraps) => {
-      const { document, owner, caster, targetId, delay, activate } =
+      const { document, owner, caster, targetId, delay, activate, reactivate } =
         concentrationDelayFixture(wraps);
       localStorage.setItem(storageKey, JSON.stringify([document]));
       const encounter = await new LocalEncounterRepository(
@@ -37,18 +38,29 @@ describe("local concentration deadlines on Delay", () => {
       expect(persisted.state.nullifySuppressions).toEqual(
         encounter.state.nullifySuppressions,
       );
-      const protection = new LocalEncounterRepository(owner, false).applyEvent(
-        document.id,
-        activate,
-      );
-      if (wraps) {
-        const updated = await protection;
+      const ownerRepo = new LocalEncounterRepository(owner, false);
+      if (!wraps) {
+        await expect(
+          ownerRepo.applyEvent(document.id, activate),
+        ).rejects.toThrow(/suprimida/);
+        const roll = vi
+          .spyOn(Math, "random")
+          .mockReturnValueOnce(0)
+          .mockReturnValueOnce(0.99);
+        const released = await ownerRepo.applyEvent(document.id, reactivate);
+        expect(released.state.nullifySuppressions).toEqual([]);
         expect(
-          updated.session?.participants[targetId].protectionEffects?.[0].status,
-        ).toBe("active");
-      } else {
-        await expect(protection).rejects.toThrow(/suprimida/);
+          released.session?.participants[targetId].extraEffort.usedTurnKey,
+        ).toBe(reactivate.turnKey);
+        expect(released.version).toBe(encounter.version + 1);
+        const replay = await ownerRepo.applyEvent(document.id, reactivate);
+        expect(replay.version).toBe(released.version);
+        expect(roll).toHaveBeenCalledTimes(2);
       }
+      const updated = await ownerRepo.applyEvent(document.id, activate);
+      expect(
+        updated.session?.participants[targetId].protectionEffects?.[0].status,
+      ).toBe("active");
     },
   );
 });

@@ -186,6 +186,13 @@ export function concentrationDelayFixture(wrapsRound: boolean) {
     caster,
     targetId,
     delay: { type: "delay-turn", participantId: actorId } as const,
+    reactivate: {
+      type: "manage-nullify-concentration",
+      mode: "reactivate",
+      participantId: targetId,
+      concentrationId: state.nullifySuppressions![0].id,
+      turnKey: `${wrapsRound ? 3 : 2}:${targetId}`,
+    } as const,
     activate: {
       type: "manage-protection",
       participantId: targetId,
