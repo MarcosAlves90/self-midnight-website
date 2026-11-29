@@ -2395,6 +2395,9 @@ function cloneState(state: EncounterState): EncounterState {
               state.homingMultiTargetWeakenSchedule,
             ),
         }),
+    ...(state.staticArraySelections === undefined ? {} : {
+      staticArraySelections: state.staticArraySelections.map((entry) => ({ ...entry })),
+    }),
     ...(state.lastDisarm === undefined
       ? {}
       : { lastDisarm: { ...state.lastDisarm } }),

@@ -2,14 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type {
-  DynamicAllocationInput,
-  DynamicArrayOption,
-} from "@/modules/power-uses/domain/dynamic-alternate-effects";
+import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 
 export interface DynamicArrayPanelHandlers {
-  load: () => Promise<{ version: number; arrays: DynamicArrayOption[] }>;
-  save: (input: DynamicAllocationInput) => Promise<void>;
+  load: () => Promise<Omit<EncounterArrayOptions, "staticArrays"> & Partial<Pick<EncounterArrayOptions, "staticArrays">>>;
+  save: (input: EncounterArrayInput) => Promise<void>;
 }
 
 type Loaded = Awaited<ReturnType<DynamicArrayPanelHandlers["load"]>>;
@@ -99,6 +96,21 @@ export function DynamicArrayPanel({
     }
   }
 
+  async function saveStatic(arrayId: string, memberId: string) {
+    if (!loaded || loaded.version !== version || busy ||
+        !loaded.staticArrays?.some((array) => array.arrayId === arrayId && array.canSelect)) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await handlers.save({ mode: "static", arrayId, memberId, encounterVersion: loaded.version });
+      setMessage("Efeito ativo atualizado.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Não foi possível trocar o efeito.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="space-y-3 rounded-lg border p-4">
       <Button
@@ -108,14 +120,51 @@ export function DynamicArrayPanel({
           setMessage("");
         }}
       >
-        {open ? "Ocultar" : "Abrir"} efeitos alternativos dinâmicos
+        {open ? "Ocultar" : "Abrir"} arranjos de poderes
       </Button>
-      {open && !loaded && !message && <p>Carregando grupos dinâmicos…</p>}
-      {open && loaded?.arrays.length === 0 && (
-        <p>Não há grupo dinâmico válido na ficha vinculada.</p>
+      {open && !loaded && !message && <p role="status">Carregando arranjos…</p>}
+      {open && loaded && !loaded.arrays.length && !loaded.staticArrays?.length && (
+        <p className="text-sm text-muted-foreground">A ficha vinculada não possui arranjos de poderes.</p>
+      )}
+      {open && Boolean(loaded?.staticArrays?.length) && (
+        <section className="space-y-2" aria-label="Arranjos estáticos">
+          <h3 className="text-sm font-semibold">Arranjos estáticos</h3>
+          <p className="text-xs text-muted-foreground">Só um efeito fica ativo. A troca é uma ação livre no seu turno.</p>
+          {loaded?.staticArrays?.map((array) => (
+            <div key={array.arrayId} className="space-y-2 rounded-md border border-border p-3">
+              <p className="font-medium">{array.label}</p>
+              {array.review.status === "eligible" ? (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    {array.review.constructionCost} PP no total · até {array.review.primaryBudget} PP por alternativa
+                  </p>
+                  {array.review.members.map((member) => {
+                    const active = member.id === array.activeMemberId;
+                    return (
+                      <div key={member.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="break-words text-sm">{member.name}</p>
+                          <p className="text-xs text-muted-foreground">Graduação {member.rank} · Resistência CD {member.resistanceDC}</p>
+                        </div>
+                        {active ? <span className="text-xs font-semibold text-primary">Ativo</span> : (
+                          <Button type="button" size="sm" variant="outline"
+                            aria-label={"Ativar " + member.name}
+                            disabled={busy || !array.canSelect || loaded?.version !== version}
+                            onClick={() => void saveStatic(array.arrayId, member.id)}>Ativar</Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {array.blockedReason && <p className="text-xs text-muted-foreground">{array.blockedReason}</p>}
+                </>
+              ) : <p className="text-xs text-muted-foreground">{array.blockedReason ?? "Arranjo não avaliado."}</p>}
+            </div>
+          ))}
+        </section>
       )}
       {open && selected && (
         <>
+          <h3 className="text-sm font-semibold">Arranjos dinâmicos</h3>
           <label className="block">
             Grupo
             <select

@@ -1,3 +1,4 @@
+import { applyEncounterArrayInput, listEncounterArrayOptions, parseEncounterArrayInput, type EncounterArrayInput, type EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
 import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
 import { manageWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
@@ -24,14 +25,7 @@ import {
 import { executeExtraEffortAfflictionResistance } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
 import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
-import type {
-  DynamicAllocationInput,
-  DynamicArrayOption,
-} from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import {
-  allocateDynamicArray,
-  listDynamicArrays,
-  parseDynamicAllocation,
   projectDynamicPowers,
 } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { executeProtectionCommand } from "@/modules/power-uses/domain/maintained-protection";
@@ -841,27 +835,19 @@ export class LocalEncounterRepository implements EncounterRepository {
 
   async listDynamicArrayOptions(
     encounterId: string,
-  ): Promise<{ version: number; arrays: DynamicArrayOption[] }> {
+  ): Promise<EncounterArrayOptions> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("Encontro não encontrado.");
     const { actorId, session } = this.getCombatActor(current);
     const character = await this.loadEncounterCharacter(current, actorId);
-    return {
-      version: current.version,
-      arrays: listDynamicArrays(
-        current.state,
-        session,
-        actorId,
-        character.powers,
-      ),
-    };
+    return listEncounterArrayOptions(current.state, session, actorId, character, current.version);
   }
 
   async allocateDynamicArray(
     encounterId: string,
-    raw: DynamicAllocationInput,
+    raw: EncounterArrayInput,
   ): Promise<EncounterDocument> {
-    const input = parseDynamicAllocation(raw);
+    const input = parseEncounterArrayInput(raw);
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("Encontro não encontrado.");
     const { actorId, session } = this.getCombatActor(current);
@@ -874,13 +860,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error(
         "O encontro mudou. Recarregue antes de alocar novamente.",
       );
-    const state = allocateDynamicArray(
-      current.state,
-      session,
-      actorId,
-      character.powers,
-      input,
-    );
+    const state = applyEncounterArrayInput(current.state, session, actorId, character, input);
+    if (current.state === state) return clone(current);
     const updated = {
       ...current,
       state,

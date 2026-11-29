@@ -9,10 +9,10 @@ import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { getActiveEncounterParticipantIdForUser } from "@/modules/encounter-state";
 import {
-  allocateDynamicArray,
-  listDynamicArrays,
-  parseDynamicAllocation,
-} from "@/modules/power-uses/domain/dynamic-alternate-effects";
+  applyEncounterArrayInput,
+  listEncounterArrayOptions,
+  parseEncounterArrayInput,
+} from "@/modules/power-uses/domain/encounter-array-selection";
 import {
   mapStoredEncounter,
   serializeEncounter,
@@ -87,15 +87,9 @@ export async function GET(request: Request, context: Context) {
     );
     if (character.id !== actor.characterId || character.userId !== uid)
       throw new HttpError(409, "Ficha vinculada inválida.");
-    return NextResponse.json({
-      version: doc.version,
-      arrays: listDynamicArrays(
-        doc.state,
-        actor.session,
-        actor.id,
-        character.powers,
-      ),
-    });
+    return NextResponse.json(
+      listEncounterArrayOptions(doc.state, actor.session, actor.id, character, doc.version),
+    );
   } catch (cause) {
     return reply(cause);
   }
@@ -106,9 +100,9 @@ export async function POST(request: Request, context: Context) {
     const uid = await authorize(request);
     let input;
     try {
-      input = parseDynamicAllocation(await request.json());
+      input = parseEncounterArrayInput(await request.json());
     } catch {
-      throw new HttpError(400, "Alocação dinâmica inválida.");
+      throw new HttpError(400, "Escolha de arranjo inválida.");
     }
     const { encounterId } = await context.params;
     const db = getAdminDb();
@@ -142,19 +136,14 @@ export async function POST(request: Request, context: Context) {
         throw new HttpError(409, "Ficha vinculada inválida.");
       let state;
       try {
-        state = allocateDynamicArray(
-          doc.state,
-          actor.session,
-          actor.id,
-          character.powers,
-          input,
-        );
+        state = applyEncounterArrayInput(doc.state, actor.session, actor.id, character, input);
       } catch (cause) {
         throw new HttpError(
           400,
           cause instanceof Error ? cause.message : "Alocação inválida.",
         );
       }
+      if (state === doc.state) return serializeEncounter(doc);
       const patch = { state, version: doc.version + 1, updatedAt: new Date() };
       const next = { ...doc, ...patch };
       await captureEncounterArchiveOutcome(
@@ -163,7 +152,7 @@ export async function POST(request: Request, context: Context) {
         doc,
         next,
         uid,
-        "allocate-dynamic-array",
+        "mode" in input ? "select-static-array" : "allocate-dynamic-array",
       );
       tx.update(ref, patch);
       return serializeEncounter(next);

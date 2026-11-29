@@ -154,7 +154,7 @@ function eligibleCountering(
   };
 }
 
-function counteringRecoverySchedule(
+export function counteringRecoverySchedule(
   state: EncounterState,
   subjectId: string,
   source: CounteringEffectRef,

@@ -1,12 +1,9 @@
+import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
 import { createNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import type { ChargeMovementMode } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
-import type {
-  DynamicAllocationInput,
-  DynamicArrayOption,
-} from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import type {
   ComplicationProposal,
   ComplicationProposalCommand,
@@ -1069,10 +1066,10 @@ export interface EncounterRepository {
   ): Promise<EncounterDocument>;
   listDynamicArrayOptions(
     encounterId: string,
-  ): Promise<{ version: number; arrays: DynamicArrayOption[] }>;
+  ): Promise<EncounterArrayOptions>;
   allocateDynamicArray(
     encounterId: string,
-    input: DynamicAllocationInput,
+    input: EncounterArrayInput,
   ): Promise<EncounterDocument>;
   listDamageAttackOptions(
     encounterId: string,

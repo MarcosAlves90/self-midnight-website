@@ -1,3 +1,4 @@
+import type { StaticArraySelection } from "../../power-uses/domain/static-alternate-effects";
 import type { NullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
 import type { ConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
 import type { ElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
@@ -413,6 +414,7 @@ export interface EncounterState {
   interposeWindow?: InterposeWindow;
   interposeUsedRound?: Readonly<Record<string, number>>;
   dynamicArrayHistory?: readonly DynamicAllocationRecord[];
+  staticArraySelections?: readonly StaticArraySelection[];
   lastCharge?: EncounterChargeResolution;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastTreatmentRevive?: {
