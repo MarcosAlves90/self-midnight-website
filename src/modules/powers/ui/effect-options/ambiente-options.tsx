@@ -3,6 +3,7 @@
 import { FC, useMemo } from "react";
 import { EffectOptions } from "../types";
 import { AMBIENTE_SUBS } from "@/lib/powers/effect-constants";
+import { EnvironmentScopeOptions } from "./scene-control-scope-options";
 import { EffectOptionsTemplate } from "./effect-options-template";
 
 interface AmbienteOptionsProps {
@@ -30,6 +31,7 @@ export const AmbienteOptions: FC<AmbienteOptionsProps> = ({
   );
 
   return (
+    <div className="grid gap-4">
     <EffectOptionsTemplate
       options={options}
       rank={rank}
@@ -37,5 +39,7 @@ export const AmbienteOptions: FC<AmbienteOptionsProps> = ({
       subOptions={AMBIENTE_SUBS}
       config={config}
     />
+    <EnvironmentScopeOptions options={options} rank={rank} onChange={onChange} />
+    </div>
   );
 };

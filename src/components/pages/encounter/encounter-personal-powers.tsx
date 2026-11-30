@@ -1,5 +1,6 @@
 "use client";
 
+import { EncounterScenePowerOption } from "./encounter-scene-power-options";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
@@ -38,6 +39,7 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
     } finally { setLoading(false); }
   };
   const optionsCurrent = options?.actorId === actorId;
+  const scenePowers = optionsCurrent && options?.version === encounter.version ? options.scenePowers ?? [] : [];
   const powers = optionsCurrent ? (options?.powers ?? []).filter((entry) => isGm || entry.kind !== "bestow-hero-point") : [];
   const validActors = Object.values(encounter.state.participants).filter((entry) => entry.kind !== "object" && entry.characterId);
   const activeEffect = (powerId: string) => [participant.activePersonalSize, participant.activePersonalForm, ...(participant.activeEnhancedTraits ?? [])]
@@ -58,7 +60,15 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
         <Button type="button" size="sm" variant="outline" disabled={loading || isApplying} onClick={() => void load()}>
           {loading ? "Consultando…" : optionsCurrent ? "Atualizar poderes" : "Consultar poderes"}
         </Button>
-        {optionsCurrent && !powers.length && <p className="text-sm text-muted-foreground">A ficha não tem poderes pessoais compatíveis disponíveis.</p>}
+        {optionsCurrent && !powers.length && !scenePowers.length && <p className="text-sm text-muted-foreground">A ficha não tem poderes pessoais compatíveis disponíveis.</p>}
+        {scenePowers.length > 0 && <section aria-label="Poderes de cena" className="grid gap-2">
+          <h3 className="text-sm font-medium">Poderes de cena</h3>
+          <ul className="divide-y rounded-md border">
+            {scenePowers.map((option) => <EncounterScenePowerOption key={actorId + ":" + option.powerId}
+              option={option} actorId={actorId} version={encounter.version} disabled={isApplying}
+              onApply={(event) => { void onApply(event); }} />)}
+          </ul>
+        </section>}
         {!!powers.length && (
           <ul className="divide-y rounded-md border" aria-label="Poderes disponíveis">
             {powers.map(({ powerId, name, kind, hint }) => {

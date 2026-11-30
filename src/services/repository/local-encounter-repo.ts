@@ -1,3 +1,4 @@
+import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
 import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import { executeSensoryAction as executeSensoryCommand, isSensoryChallenge, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
@@ -1038,7 +1039,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const sheet = await new LocalCharacterRepository(owner).getCharacter(actor.characterId);
     if (!sheet) return empty;
     if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
-    return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet, actorId) };
+    return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet, actorId),
+      scenePowers: listSceneControlOptions(current.state, current.session, sheet, actorId,
+        this.isAdministrator && this.userId === current.adminId, false) };
   }
 
   async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {
