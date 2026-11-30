@@ -108,7 +108,7 @@ export function isEncounterDevicePowerAvailable(
     if (record.actorId !== participantId || consideredArrays.has(record.arrayId)) continue;
     consideredArrays.add(record.arrayId);
     if (
-      record.entries.some((entry) => entry.powerId === powerId) &&
+      (record.staticMemberId === powerId || record.entries.some((entry) => entry.powerId === powerId)) &&
       !isSessionDevicePowerAvailable(session, participantId, record.arrayId)
     ) return false;
   }

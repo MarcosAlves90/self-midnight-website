@@ -14,6 +14,7 @@ import {
   getPowerModifierPricingDomain,
 } from "@/modules/powers/domain/power-cost";
 import { findAlternateArrayMembership } from "@/modules/powers/domain/alternate-array-membership";
+import { reviewStaticArrayMember, type VerifiedStaticArrayMemberProfile } from "@/modules/powers/domain/static-array-readiness";
 import type { Effect, Power } from "@/modules/powers/domain/types";
 
 const isDynamic = (power: Power) =>
@@ -45,6 +46,8 @@ export interface DynamicAllocationRecord {
   round: number;
   points: number;
   entries: DynamicAllocationEntry[];
+  /** An exclusive non-dynamic member of a mixed array, never part of entries. */
+  staticMemberId?: string;
 }
 
 export interface DynamicArrayOption {
@@ -59,6 +62,8 @@ export interface DynamicArrayOption {
     maxRank: number;
   }[];
   entries: DynamicAllocationEntry[];
+  staticMembers?: readonly VerifiedStaticArrayMemberProfile[];
+  activeStaticMemberId?: string;
   spent: number;
   canChange: boolean;
   changeBlockedReason?: string;
@@ -157,7 +162,12 @@ function dynamicArrays(powers: readonly Power[], assets: readonly CharacterAsset
         dynamics.some((member) => arrangementCost(member, full(member)) > pool)
       )
         return [];
-      return [{ base, dynamics, pool, membership }];
+      const staticMembers = arrangements.flatMap((power) => {
+        if (isDynamic(power)) return [];
+        const profile = reviewStaticArrayMember(power);
+        return profile && profile.cost <= pool ? [{ power, profile }] : [];
+      });
+      return [{ base, dynamics, pool, membership, staticMembers }];
     } catch {
       return [];
     }
@@ -230,7 +240,7 @@ export function listDynamicArrays(
   assets: readonly CharacterAsset[] = [],
 ): DynamicArrayOption[] {
   const restriction = freeActionBlock(state, session, actorId);
-  return dynamicArrays(powers, assets).map(({ base, dynamics, pool, membership }) => {
+  return dynamicArrays(powers, assets).map(({ base, dynamics, pool, membership, staticMembers }) => {
     const last = previous(state, actorId, base.id);
     const unavailable = !isSessionDevicePowerAvailable(session, actorId, base.id);
     const changeBlockedReason =
@@ -252,6 +262,11 @@ export function listDynamicArrays(
         })),
       ),
       entries: last?.entries ?? (isDynamic(base) ? full(base) : []),
+      ...(staticMembers.length ? { staticMembers: staticMembers.map(({ profile }) => profile) } : {}),
+      ...(last?.staticMemberId && staticMembers.some(({ power }) => power.id === last.staticMemberId)
+        ? { activeStaticMemberId: last.staticMemberId }
+        : !last && !isDynamic(base) && staticMembers.some(({ power }) => power === base)
+          ? { activeStaticMemberId: base.id } : {}),
       spent: last?.points ?? pool,
       canChange: changeBlockedReason === undefined,
       ...(changeBlockedReason === undefined ? {} : { changeBlockedReason }),
@@ -304,6 +319,47 @@ export function allocateDynamicArray(
   };
 }
 
+/** This command shares the same timestamped change window as dynamic redistribution. */
+export function selectMixedArrayMember(
+  state: EncounterState,
+  session: SessionState,
+  actorId: string,
+  character: CharacterDocument,
+  input: { arrayId: string; memberId: string },
+): EncounterState | undefined {
+  const array = dynamicArrays(character.powers, character.assets).find(({ base }) => base.id === input.arrayId);
+  if (!array) return undefined;
+  if (!state.started || state.activeParticipantId !== actorId ||
+      !Object.hasOwn(state.participants, actorId))
+    throw new Error("A troca fica disponível no turno do personagem.");
+  const restriction = freeActionBlock(state, session, actorId);
+  if (restriction) throw new Error(restriction);
+  if (hasSuppressedArray(state.nullifySuppressions, actorId, array.membership))
+    throw new Error("O arranjo está suprimido.");
+  const match = array.staticMembers.find(({ power }) => power.id === input.memberId);
+  if (!match) throw new Error("O membro estático não pertence a um arranjo misto verificável.");
+  requireEncounterDevicePowerAvailable(state, session, actorId, array.base.id);
+  requireEncounterDevicePowerAvailable(state, session, actorId, match.power.id);
+  const last = previous(state, actorId, input.arrayId);
+  const active = last?.staticMemberId ?? (!last && !isDynamic(array.base) ? array.base.id : undefined);
+  if (active === input.memberId) return state;
+  if (last?.round === state.round) throw new Error(ALREADY_CHANGED);
+  return {
+    ...state,
+    dynamicArrayHistory: [...(state.dynamicArrayHistory ?? []), {
+      actorId, arrayId: input.arrayId, round: state.round, points: match.profile.cost, entries: [],
+      staticMemberId: match.power.id,
+    }],
+  };
+}
+
+function asIndependentPower(power: Power): Power {
+  const projected = { ...power, modifiers: power.modifiers.filter((modifier) => modifier.modifierId !== DYNAMIC) };
+  delete projected.alternatives;
+  delete projected.primaryArrangementName;
+  return projected;
+}
+
 export function projectDynamicPowers(
   state: EncounterState,
   actorId: string,
@@ -313,19 +369,37 @@ export function projectDynamicPowers(
   const hasHistory = state.dynamicArrayHistory?.some((record) => record.actorId === actorId);
   const hasSuppression = state.nullifySuppressions?.some((entry) => entry.token.effectUserId === actorId);
   const assets = character.assets ?? [];
-  if (!hasHistory && !hasSuppression && !assets.length) return projectedCharacter;
+  const hasDynamicArray = character.powers.some((power) =>
+    Array.isArray(power.alternatives) && power.alternatives.length > 0 &&
+    [power, ...power.alternatives].some((member) => Array.isArray(member?.modifiers) && isDynamic(member)),
+  );
+  if (!hasHistory && !hasSuppression && !assets.length && !hasDynamicArray) return projectedCharacter;
   // Verify IDs against the original sheet, including alternate IDs removed by static projection.
   const arrays = dynamicArrays(character.powers, assets);
-  return {
-    ...projectedCharacter,
-    powers: projectedCharacter.powers.flatMap((power) => {
+  const projectedPowers = projectedCharacter.powers.flatMap((power) => {
       const membership = findAlternateArrayMembership(character.powers, power.id);
       if (membership && resolveArrayDevice(assets, membership).kind === "invalid") return [];
       const array = arrays.find(({ base }) => base === power);
       if (array && hasSuppressedArray(state.nullifySuppressions, actorId, array.membership)) return [];
       const last = previous(state, actorId, power.id);
-      if (!last) return [power];
+      if (!last) {
+        if (array) {
+          const staticBase = array.staticMembers.find(({ power: member }) => member === array.base);
+          return isDynamic(array.base) ? [asIndependentPower(array.base)] :
+            staticBase ? [asIndependentPower(staticBase.power)] : [];
+        }
+        // A recognized static array was already projected above; a malformed
+        // dynamic array must not become an unrestricted raw power on reload.
+        return Array.isArray(power.alternatives) && power.alternatives.length &&
+          [power, ...power.alternatives].some((member) => Array.isArray(member?.modifiers) && isDynamic(member))
+          ? [] : [power];
+      }
       if (!array) return [];
+      if (last.staticMemberId !== undefined) {
+        const selected = array.staticMembers.find(({ power: member }) => member.id === last.staticMemberId);
+        return selected && last.entries.length === 0 && selected.profile.cost === last.points
+          ? [asIndependentPower(selected.power)] : [];
+      }
       try {
         calculateEntries(array.dynamics, array.pool, last.entries);
       } catch {
@@ -355,8 +429,10 @@ export function projectDynamicPowers(
         delete projected.alternatives;
         return [projected];
       });
-    }),
-  };
+    });
+  return projectedPowers.length === projectedCharacter.powers.length &&
+    projectedPowers.every((power, index) => power === projectedCharacter.powers[index])
+    ? projectedCharacter : { ...projectedCharacter, powers: projectedPowers };
 }
 
 export function parseDynamicAllocation(value: unknown): DynamicAllocationInput {

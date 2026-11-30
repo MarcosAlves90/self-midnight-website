@@ -98,7 +98,9 @@ export function DynamicArrayPanel({
 
   async function saveStatic(arrayId: string, memberId: string) {
     if (!loaded || loaded.version !== version || busy ||
-        !loaded.staticArrays?.some((array) => array.arrayId === arrayId && array.canSelect)) return;
+        !(loaded.staticArrays?.some((array) => array.arrayId === arrayId && array.canSelect) ||
+          loaded.arrays.some((array) => array.arrayId === arrayId && array.canChange &&
+            array.staticMembers?.some((member) => member.id === memberId)))) return;
     setBusy(true);
     setMessage("");
     try {
@@ -190,11 +192,36 @@ export function DynamicArrayPanel({
               ))}
             </select>
           </label>
-          <p>
-            Pool de {selected.pool} PP. A alocação atual usa {selected.spent}{" "}
-            PP. Zero desativa o efeito.
+          {selected.staticMembers?.length ? (
+            <fieldset className="min-w-0 space-y-2 rounded-md border border-border p-3">
+              <legend className="px-1 text-sm font-medium">Efeitos exclusivos</legend>
+              <p className="text-xs text-muted-foreground">
+                Ative um efeito inteiro ou distribua pontos abaixo. As duas opções não funcionam juntas e compartilham uma troca por turno.
+              </p>
+              {selected.staticMembers.map((member) => {
+                const active = selected.activeStaticMemberId === member.id;
+                return (
+                  <div key={member.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm">{member.name}</p>
+                      <p className="text-xs text-muted-foreground">Graduação {member.rank} · {member.cost} PP</p>
+                    </div>
+                    {active ? <span className="text-xs font-semibold text-primary">Ativo</span> : (
+                      <Button type="button" size="sm" variant="outline" aria-label={"Ativar " + member.name}
+                        disabled={busy || !selected.canChange || loaded?.version !== version}
+                        onClick={() => void saveStatic(selected.arrayId, member.id)}>Ativar</Button>
+                    )}
+                  </div>
+                );
+              })}
+            </fieldset>
+          ) : null}
+          <p className="text-sm">
+            Até {selected.pool} PP para distribuir. {selected.activeStaticMemberId
+              ? "Aplicar uma alocação desativa o efeito exclusivo."
+              : `Alocação atual: ${selected.spent} PP. Zero desativa o efeito.`}
           </p>
-          <p>
+          <p className="text-xs text-muted-foreground">
             Redistribuir é uma ação livre, uma vez por turno. O servidor calcula
             o custo das graduações escolhidas.
           </p>

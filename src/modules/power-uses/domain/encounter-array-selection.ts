@@ -2,7 +2,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterState } from "@/modules/encounter-state/domain/types";
 import type { SessionState } from "@/modules/session-state";
 import {
-  allocateDynamicArray, listDynamicArrays, parseDynamicAllocation, type DynamicAllocationInput,
+  allocateDynamicArray, listDynamicArrays, parseDynamicAllocation, selectMixedArrayMember, type DynamicAllocationInput,
 } from "./dynamic-alternate-effects";
 import { listStaticArrayOptions, selectStaticArray } from "./static-alternate-effects";
 
@@ -43,7 +43,7 @@ export type EncounterArrayOptions = ReturnType<typeof listEncounterArrayOptions>
 export function applyEncounterArrayInput(
   state: EncounterState, session: SessionState, actorId: string, character: CharacterDocument, input: EncounterArrayInput,
 ): EncounterState {
-  if ("mode" in input) return selectStaticArray(state, session, character, {
+  if ("mode" in input) return selectMixedArrayMember(state, session, actorId, character, input) ?? selectStaticArray(state, session, character, {
     type: "select-static-array", participantId: actorId,
     arrayId: input.arrayId, memberId: input.memberId, expectedVersion: input.encounterVersion,
   });
