@@ -5,7 +5,7 @@ import { advanceEncounterRoundDurations } from "@/modules/encounter-session-stat
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
 import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
 import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
-import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
+import { settleEncounterAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { applyEncounterArrayInput, listEncounterArrayOptions, parseEncounterArrayInput, type EncounterArrayInput, type EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
 import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
@@ -3765,7 +3765,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? pruneEncounterConcentration(reducedState)
           : reducedState;
     const delayedSession = event.type === "delay-turn" && current.session !== undefined
-      ? settleExtraEffortAfterDelay(
+      ? settleEncounterAfterDelay(
           nextState,
           advanceEncounterRoundDurations(current.state, nextState, current.session).session,
         )

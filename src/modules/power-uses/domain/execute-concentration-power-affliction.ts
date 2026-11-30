@@ -1,3 +1,6 @@
+import type { CharacterDocument } from "@/lib/types/character";
+import { getConstructAbilitySemantics } from "@/modules/constructs/domain/construct-ability-semantics";
+import { getCharacterSavingThrowAbsentAbilities } from "../../combat-resolution/domain/create-character-saving-throw-modifier";
 import { countAttackConcentrationApplications } from "./attack-concentration-profile";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
@@ -322,9 +325,10 @@ export function createPowerConcentrationAfflictionFromApplication(
   );
 }
 
+type AfflictionResistanceCharacter = CharacterSavingThrowModifierRequest["character"] & Pick<CharacterDocument, "constructProfile">;
 type AfflictionMaintenanceTarget = Readonly<{
   concentration: PowerConcentrationAffliction;
-  character?: CharacterSavingThrowModifierRequest["character"];
+  character?: AfflictionResistanceCharacter;
 }>;
 
 function prepareAfflictionMaintenanceTarget(
@@ -354,9 +358,15 @@ function prepareAfflictionMaintenanceTarget(
   const request = createMaintenanceRequest(concentration, save, character);
   const effect = getPowerSavingThrowEffect(request);
   const savingThrow = createPowerSavingThrowRequest(request, effect);
-  const sheetModifiers = character === undefined ? [] : [createCharacterSavingThrowModifier({
+  const saveContext = character === undefined ? undefined : {
     character, save, session, participantId: concentration.targetId,
-  })];
+  };
+  const liveConstruct = character?.constructProfile === undefined
+    ? undefined : getConstructAbilitySemantics(character.constructProfile);
+  if (saveContext && (getCharacterSavingThrowAbsentAbilities(saveContext).length > 0 ||
+    (save === "fortitude" && liveConstruct?.absentAbilityIds.includes("VIG"))))
+    throw new Error("Esta resistência de Aflição exige adjudicação do mestre.");
+  const sheetModifiers = saveContext ? [createCharacterSavingThrowModifier(saveContext)] : [];
   return { concentration, savingThrow, stages, sheetModifiers };
 }
 
@@ -416,7 +426,7 @@ export function executePowerAfflictionConcentrationMaintenance(
   session: SessionState,
   concentration: PowerConcentrationAffliction,
   rollD20?: D20Roller,
-  targetCharacter?: CharacterSavingThrowModifierRequest["character"],
+  targetCharacter?: AfflictionResistanceCharacter,
 ): PowerConcentrationAfflictionMaintenanceResult {
   return executePowerAfflictionConcentrationGroup(encounter, session,
     [{ concentration, character: targetCharacter }], rollD20)[0]!;

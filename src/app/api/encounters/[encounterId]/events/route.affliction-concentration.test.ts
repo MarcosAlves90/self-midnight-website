@@ -428,3 +428,22 @@ it("persists a versioned free movement action for the sheet owner, but rejects a
   expect(mock.write).toHaveBeenCalledTimes(1);
   expect(mock.roll).not.toHaveBeenCalled();
 });
+
+it("requires adjudication rather than rolling Fortitude after a bound sheet becomes a Construct", async () => {
+  const { document, maintain } = fixture();
+  const original = document.state.concentrationAfflictions![0];
+  const changedSave = { ...original, power: { ...original.power, effectOptions: {
+    ...original.power.effectOptions, aflicao: { ...original.power.effectOptions?.aflicao, aflicaoResistencia: "fortitude" },
+  } } };
+  mock.doc = { ...document, state: { ...document.state, concentrationAfflictions: [changedSave] } };
+  mock.readSheet.mockReturnValue({ exists: true, id: targetSheet.id, data: () => ({
+    ...targetSheet, constructProfile: { kind: "construct", absentAbilities: "intellect-presence",
+      noStamina: true, fortitudeImmunity: true },
+  }) });
+  const response = await send("owner", maintain);
+  expect(response.status, await response.clone().text()).toBe(409);
+  expect(await response.text()).toMatch(/adjudicação/);
+  expect(mock.roll).not.toHaveBeenCalled();
+  expect(mock.write).not.toHaveBeenCalled();
+  expect(mock.archive).not.toHaveBeenCalled();
+});

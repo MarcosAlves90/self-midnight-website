@@ -92,7 +92,7 @@ export function applyMovementEffectOperation(
 /** Losing a source ends a toggled effect; passive recovery does not reactivate an ended toggle. */
 export function reconcileMovementEffect(
   effect: MaintainedMovement,
-  options: Readonly<{ sourceAvailable: boolean; canSustain: boolean; completedOwnRound?: number; startingOwnTurn?: boolean }>,
+  options: Readonly<{ sourceAvailable: boolean; canSustain: boolean; completedOwnRound?: number; currentRound?: number; startingOwnTurn?: boolean }>,
 ): MaintainedMovement {
   if (effect.status === "active" &&
     (!options.sourceAvailable || (effect.duration === "sustentado" && !options.canSustain))) {
@@ -103,7 +103,9 @@ export function reconcileMovementEffect(
     return clearMovementRound(effect, "active");
   }
   if (effect.duration === "sustentado" && effect.status === "active" &&
-    options.completedOwnRound !== undefined && effect.maintainedRound !== options.completedOwnRound) {
+    ((options.completedOwnRound !== undefined && effect.maintainedRound !== options.completedOwnRound) ||
+      (options.currentRound !== undefined && effect.maintainedRound !== undefined &&
+        options.currentRound > effect.maintainedRound + 1))) {
     return clearMovementRound(effect, "lapsed");
   }
   return effect;

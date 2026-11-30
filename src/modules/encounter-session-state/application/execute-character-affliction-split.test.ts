@@ -746,6 +746,14 @@ it.each(["concentracao-aflicao", "duracao-aumentada"])(
   };
   await expect(manageAfflictionConcentration({ ...input, userId: "target-1" })).rejects.toMatchObject({ status: 403 });
   expect(roller).not.toHaveBeenCalled();
+  const changed = { ...input.session, participants: { ...input.session.participants,
+    "target-2": { ...input.session.participants["target-2"], absentAbilities: ["PRO" as const] },
+  } };
+  await expect(manageAfflictionConcentration({ ...input, session: changed })).rejects.toMatchObject({
+    status: 409, message: expect.stringMatching(/adjudicação/),
+  });
+  expect(roller).not.toHaveBeenCalled();
+  expect(input.state.actionsByParticipant.actor.standard).toBe(1);
   const maintained = await manageAfflictionConcentration(input);
   expect(roller).toHaveBeenCalledTimes(2);
   expect(maintained.state.actionsByParticipant.actor.standard).toBe(0);

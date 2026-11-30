@@ -26,6 +26,7 @@ export function reconcileSessionMovement(
   options: Readonly<{
     completedOwnTurn?: { participantId: string; round: number };
     startingParticipantId?: string | null;
+    currentRound?: number;
     suppressions?: readonly NullifySuppression[];
   }> = {},
 ): SessionState {
@@ -37,6 +38,7 @@ export function reconcileSessionMovement(
       ? options.completedOwnTurn.round : undefined;
     next = updateMovementEffects(next, participantId, (effect) => reconcileMovementEffect(effect, {
       completedOwnRound,
+      currentRound: options.currentRound,
       canSustain,
       sourceAvailable: movementEffectSourceAvailable(session, participantId, effect.powerId, options.suppressions),
       startingOwnTurn: options.startingParticipantId === participantId,

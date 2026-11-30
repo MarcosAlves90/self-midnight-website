@@ -4,7 +4,7 @@ import { executeWakeSleeper } from "@/modules/encounter-session-state/applicatio
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
 import { EncounterActionBudgetError } from "@/modules/encounter-state/domain/encounter-state";
 import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
-import { advanceEncounterRoundDurations, settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
+import { advanceEncounterRoundDurations, settleEncounterAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
 import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
 import { manageWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
@@ -1359,7 +1359,7 @@ export async function POST(
             ? pruneEncounterConcentration(reducedState)
             : reducedState;
       const delayedSession = event.type === "delay-turn" && current.session !== undefined
-        ? settleExtraEffortAfterDelay(
+        ? settleEncounterAfterDelay(
             nextState,
             advanceEncounterRoundDurations(current.state, nextState, current.session).session,
           )
