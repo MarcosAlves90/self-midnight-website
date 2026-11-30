@@ -218,6 +218,8 @@ export interface EncounterParticipant {
   /** Character participant currently holding or wearing this object, when applicable. */
   /** Bearer of a held or worn object. Legacy records default to held. */
   heldByParticipantId?: string;
+  /** Mass rank confirmed by the GM; absent when this object has not been weighed. */
+  objectMassRank?: number;
   objectAttachment?: "held" | "worn";
   /** Owning account for new character-backed participants; absent in legacy state. */
   userId?: string;
@@ -658,6 +660,7 @@ export type EncounterEvent =
     }
   | { type: "add-confirmed-movement-zone"; zone: import("./confirmed-movement-terrain").ConfirmedMovementZone }
   | { type: "remove-confirmed-movement-zone"; zoneId: string }
+  | { type: "confirm-inanimate-object-mass"; participantId: string; massRank: number }
   | { type: "start-encounter"; awareness?: readonly EncounterAwarenessChoice[] }
   | {
       type: "spend-action";

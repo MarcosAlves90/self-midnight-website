@@ -223,6 +223,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "spend-action",
   "delay-turn",
   "spend-team-attack",
+  "confirm-inanimate-object-mass",
   "add-confirmed-movement-zone",
   "remove-confirmed-movement-zone",
   "add-line-of-effect-blocker",
@@ -269,6 +270,12 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
+
+  if (event.type === "confirm-inanimate-object-mass") {
+    if (!isAdministrator || !actorId || actorId !== adminId)
+      throw new Error("Só o mestre deste encontro pode confirmar a massa de um objeto.");
+    return;
+  }
 
   if (event.type === "add-confirmed-movement-zone" || event.type === "remove-confirmed-movement-zone") {
     if (!isAdministrator || !actorId || actorId !== adminId)

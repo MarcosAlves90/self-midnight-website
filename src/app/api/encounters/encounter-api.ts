@@ -56,6 +56,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "board-vehicle",
   "leave-vehicle",
   "set-size-rank",
+  "confirm-inanimate-object-mass",
   "add-confirmed-movement-zone",
   "remove-confirmed-movement-zone",
   "add-line-of-effect-blocker",
@@ -1650,6 +1651,13 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         integer(event.sizeRank, "rank de tamanho"),
       ),
     };
+  }
+
+  if (eventType === "confirm-inanimate-object-mass") {
+    const { event } = body;
+    assertExactFields(event, ["type", "participantId", "massRank"], "evento de massa inválido");
+    return { type: eventType, participantId: requiredString(event.participantId, "objeto"),
+      massRank: safeInteger(event.massRank, "graduação de massa") };
   }
 
   if (eventType === "add-confirmed-movement-zone") {

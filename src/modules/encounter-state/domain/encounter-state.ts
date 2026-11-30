@@ -776,6 +776,10 @@ function validateParticipant(participant: EncounterParticipant): void {
       throw new Error("power attack maneuver penalty is invalid");
     }
   }
+  if (participant.objectMassRank !== undefined &&
+    (participant.kind !== "object" || !Number.isSafeInteger(participant.objectMassRank))) {
+    throw new Error("Somente objetos inanimados podem ter uma graduação de massa confirmada.");
+  }
   if (participant.kind === "object") {
     if (
       participant.userId !== undefined ||
@@ -3885,6 +3889,21 @@ function reduceEncounterEvent(
       validateVehiclePassengerRelationships(participants);
       return {
         state: { ...state, participants, actionsByParticipant },
+        changed: true,
+      };
+    }
+
+    case "confirm-inanimate-object-mass": {
+      const target = Object.hasOwn(state.participants, event.participantId)
+        ? state.participants[event.participantId] : undefined;
+      if (!target || target.kind !== "object" || !Number.isSafeInteger(event.massRank))
+        throw new Error("Informe uma graduação de massa válida para um objeto inanimado.");
+      if (target.objectMassRank === event.massRank) return { state, changed: false };
+      return {
+        state: {
+          ...state,
+          participants: { ...state.participants, [target.id]: { ...target, objectMassRank: event.massRank } },
+        },
         changed: true,
       };
     }
