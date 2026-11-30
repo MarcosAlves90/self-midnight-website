@@ -1,3 +1,4 @@
+import type { HideInPlainSightCommand } from "@/modules/encounter-session-state/application/execute-hide-in-plain-sight";
 import type { FavoredEnvironmentCommand } from "@/modules/encounter-session-state/application/execute-favored-environment";
 import type { SocialInteractionCommand } from "@/modules/encounter-session-state/application/resolve-social-interaction";
 import type { AdjudicateBenefitCommand } from "@/modules/encounter-session-state/application/adjudicate-benefit";
@@ -73,16 +74,28 @@ export function isEncounterConstructCommand(
   );
 }
 
-export type EncounterEventCommand =
-  | WakeSleeperCommand
-  | EncounterVehicleCollisionCommand
-  | ExtraEffortActionCommand
-  | TreatmentReviveCommand
+export type ContextualAdvantageCommand =
   | DazeCommand
   | MeditativeTranceCommand
   | AdjudicateBenefitCommand
   | SocialInteractionCommand
   | FavoredEnvironmentCommand
+  | HideInPlainSightCommand;
+
+const contextualAdvantageTypes = new Set<ContextualAdvantageCommand["type"]>([
+  "daze", "meditative-trance", "adjudicate-benefit", "social-interaction", "favored-environment", "hide-in-plain-sight",
+]);
+
+export function isContextualAdvantageCommand(event: EncounterEventCommand): event is ContextualAdvantageCommand {
+  return contextualAdvantageTypes.has(event.type as ContextualAdvantageCommand["type"]);
+}
+
+export type EncounterEventCommand =
+  | WakeSleeperCommand
+  | EncounterVehicleCollisionCommand
+  | ExtraEffortActionCommand
+  | TreatmentReviveCommand
+  | ContextualAdvantageCommand
   | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
@@ -274,7 +287,7 @@ export function assertEncounterEventAuthorized({
     throw new Error("o encontro exige um usuário autenticado");
   }
 
-  if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction" || event.type === "favored-environment") {
+  if (isContextualAdvantageCommand(event)) {
     if (actorId !== adminId)
       throw new Error("Somente o mestre do encontro pode adjudicar esta vantagem.");
     return;

@@ -460,6 +460,7 @@ export interface EncounterState {
     actorId: string; targetId: string; conditionLabel: string; round: number;
     outcome: "revived" | "failed"; total?: number;
   };
+  lastHideInPlainSight?: import("@/modules/encounter-session-state/application/execute-hide-in-plain-sight").HideInPlainSightReceipt;
   lastSocialInteraction?: import("@/modules/encounter-session-state/application/resolve-social-interaction").SocialInteractionReceipt;
   benefitAdjudications?: readonly import("@/modules/encounter-session-state/application/adjudicate-benefit").BenefitAdjudication[];
   lastMeditativeTrance?: import("@/modules/encounter-session-state/application/execute-meditative-trance").TranceReceipt;

@@ -1,8 +1,5 @@
-import { executeFavoredEnvironment } from "@/modules/encounter-session-state/application/execute-favored-environment";
-import { resolveSocialInteraction } from "@/modules/encounter-session-state/application/resolve-social-interaction";
-import { adjudicateBenefit } from "@/modules/encounter-session-state/application/adjudicate-benefit";
-import { executeMeditativeTrance } from "@/modules/encounter-session-state/application/execute-meditative-trance";
-import { executeDaze } from "@/modules/encounter-session-state/application/execute-daze";
+import { executeContextualAdvantage, getContextualAdvantageOtherParticipant } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
+import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -350,7 +347,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction" || event.type === "favored-environment") {
+      if (isContextualAdvantageCommand(event)) {
         if (user.uid !== current.adminId)
           throw new EncounterHttpError(403, "Somente o mestre pode adjudicar esta vantagem.");
         if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
@@ -372,23 +369,13 @@ export async function POST(
             const dieIndex = index++;
             return (contextualAdvantageRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1);
           };
+          const otherId = getContextualAdvantageOtherParticipant(event);
           const [actor, other] = await Promise.all([
-            load(event.participantId),
-            event.type === "daze" || event.type === "social-interaction" ? load(event.targetId) :
-              event.type === "meditative-trance" && event.operation === "assess" ? load(event.observerId) : undefined,
+            load(event.participantId), otherId === undefined ? undefined : load(otherId),
           ]);
-          const resolved = event.type === "daze" && other
-            ? executeDaze(current.state, current.session, event, actor, other, roll)
-            : event.type === "meditative-trance"
-              ? executeMeditativeTrance(current.state, current.session, event, actor, other, roll)
-              : event.type === "adjudicate-benefit"
-                ? { encounter: adjudicateBenefit(current.state, event, actor, user.uid), session: current.session }
-                : event.type === "social-interaction" && other
-                  ? { encounter: resolveSocialInteraction(current.state, current.session, event, actor, other, roll), session: current.session }
-                  : event.type === "favored-environment"
-                    ? { encounter: current.state, session: executeFavoredEnvironment(current.state, current.session, event, actor) }
-                    : null;
-          if (!resolved) throw new Error("Ficha vinculada não encontrada.");
+          const resolved = executeContextualAdvantage({
+            encounter: current.state, session: current.session, event, actor, other, gmId: user.uid, roll,
+          });
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);

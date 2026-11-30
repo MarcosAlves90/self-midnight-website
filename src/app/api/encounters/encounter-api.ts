@@ -107,6 +107,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "adjudicate-benefit",
   "social-interaction",
   "favored-environment",
+  "hide-in-plain-sight",
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
@@ -1706,6 +1707,19 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(body.event.participantId, "personagem"),
       conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
+  }
+
+  if (eventType === "hide-in-plain-sight") {
+    const event = body.event;
+    const { cover, distanceFeet, movement, expectedVersion } = event;
+    assertExactFields(event, ["type", "participantId", "observerId", "cover", "distanceFeet", "movement", "expectedVersion"],
+      "Campos de Ocultar-se à Plena Vista inválidos.");
+    if ((cover !== "cover" && cover !== "concealment") || (movement !== "ground" && movement !== "flight") ||
+        typeof distanceFeet !== "number" || !Number.isFinite(distanceFeet) || distanceFeet < 0 ||
+        typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Confirme a cobertura, a distância e o movimento.");
+    return { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      observerId: requiredString(event.observerId, "observador"), cover, distanceFeet, movement, expectedVersion };
   }
 
   if (eventType === "favored-environment") {

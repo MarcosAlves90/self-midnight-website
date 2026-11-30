@@ -1,8 +1,5 @@
-import { executeFavoredEnvironment } from "@/modules/encounter-session-state/application/execute-favored-environment";
-import { resolveSocialInteraction } from "@/modules/encounter-session-state/application/resolve-social-interaction";
-import { adjudicateBenefit } from "@/modules/encounter-session-state/application/adjudicate-benefit";
-import { executeMeditativeTrance } from "@/modules/encounter-session-state/application/execute-meditative-trance";
-import { executeDaze } from "@/modules/encounter-session-state/application/execute-daze";
+import { executeContextualAdvantage, getContextualAdvantageOtherParticipant } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
+import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, parseFortuneCommand, projectFortuneOptions, type FortuneCommand, type FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -3171,31 +3168,22 @@ export class LocalEncounterRepository implements EncounterRepository {
       }
     }
 
-    if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction" || event.type === "favored-environment") {
+    if (isContextualAdvantageCommand(event)) {
       if (current.adminId !== this.userId)
         throw new Error("Somente o mestre pode adjudicar esta vantagem.");
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("A versão ou sessão do encontro mudou.");
+      const otherId = getContextualAdvantageOtherParticipant(event);
       const [actor, other] = await Promise.all([
         this.loadEncounterCharacter(current, event.participantId),
-        event.type === "daze" || event.type === "social-interaction" ? this.loadEncounterCharacter(current, event.targetId)
-          : event.type === "meditative-trance" && event.operation === "assess" ? this.loadEncounterCharacter(current, event.observerId) : undefined,
+        otherId === undefined ? undefined : this.loadEncounterCharacter(current, otherId),
       ]);
       if (encountersById.get(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
-      const roll = () => Math.floor(Math.random() * 20) + 1;
-      const resolved = event.type === "daze" && other
-        ? executeDaze(current.state, current.session, event, actor, other, roll)
-        : event.type === "meditative-trance"
-          ? executeMeditativeTrance(current.state, current.session, event, actor, other, roll)
-          : event.type === "adjudicate-benefit"
-            ? { encounter: adjudicateBenefit(current.state, event, actor, this.userId), session: current.session }
-            : event.type === "social-interaction" && other
-              ? { encounter: resolveSocialInteraction(current.state, current.session, event, actor, other, roll), session: current.session }
-              : event.type === "favored-environment"
-                ? { encounter: current.state, session: executeFavoredEnvironment(current.state, current.session, event, actor) }
-                : null;
-      if (!resolved) throw new Error("Ficha vinculada não encontrada.");
+      const resolved = executeContextualAdvantage({
+        encounter: current.state, session: current.session, event, actor, other, gmId: this.userId,
+        roll: () => Math.floor(Math.random() * 20) + 1,
+      });
       const updated = { ...current, state: resolved.encounter, session: resolved.session,
         version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
