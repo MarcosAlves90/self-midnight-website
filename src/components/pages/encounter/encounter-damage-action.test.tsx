@@ -244,7 +244,7 @@ describe("EncounterDamageAction Perception Line seam", () => {
     expect(source).toContain("powerAttackManeuver");
     expect(source).toContain("mantém até seu próximo turno");
     expect(source.replace(/\s+/g, "")).toContain(
-      "disabled={isExecuting||!selectedAttack||hasActivePowerAttack}",
+      "disabled={(Boolean(selectedAttack)&&Boolean(attackTradeoff||activeTradeoff))||isExecuting||!selectedAttack||hasActivePowerAttack}",
     );
   });
 
@@ -280,7 +280,7 @@ describe("EncounterDamageAction Perception Line seam", () => {
       "(selectedSplit?.rank ?? 0) + splitPowerAttackPenalty",
     );
     expect(source.replace(/\s+/g, "")).toContain(
-      "disabled={isExecuting||!selectedSplit||hasActivePowerAttack}",
+      "disabled={isExecuting||!selectedSplit||hasActivePowerAttack||Boolean(activeTradeoff)}",
     );
     expect(source).toContain("uma única jogada de ataque");
     const allocation = source.slice(

@@ -1,5 +1,8 @@
 "use client";
 
+import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
+import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
+import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useState } from "react";
 import type {
@@ -136,6 +139,8 @@ export function EncounterAfflictionAction({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
+  const [attackTradeoff, setAttackTradeoff] = useState<AttackTradeoffChoice>();
+  const activeTradeoff = getAttackTradeoffStance(encounter.session, encounter.state.activeParticipantId ?? undefined);
   const [selectedPowerAttackPenalty, setSelectedPowerAttackPenalty] =
     useState(0);
   const [selectedTargetId, setSelectedTargetId] = useState("");
@@ -294,7 +299,9 @@ export function EncounterAfflictionAction({
     selectedSplitRanks.every((rank) => Number.isInteger(rank) && rank >= 1) &&
     selectedSplitRanks.reduce((total, rank) => total + rank, 0) ===
       effectiveAfflictionRank;
+  const blockedTradeoffProfile = Boolean(activeTradeoff) && Boolean(selectedMultiattack || selectedSplit || selectedSecondary || selectedAttack?.mountedVehicleAssetId);
   const canSubmit =
+    !blockedTradeoffProfile &&
     canAfflict &&
     loadState === "ready" &&
     ((selectedAttack !== undefined && selectedTargetId !== "") ||
@@ -374,6 +381,7 @@ export function EncounterAfflictionAction({
                       }),
                   targetId: selectedTargetId,
                   powerAttackPenalty: selectedPowerAttackPenalty,
+              ...(attackTradeoff && !activeTradeoff && selectedAttack!.mountedVehicleAssetId === undefined ? { attackTradeoff, attackTradeoffVersion: encounter.version } : {}),
                 });
       setLastSummary(summary);
       await load();
@@ -769,8 +777,22 @@ export function EncounterAfflictionAction({
                     </select>
                   </div>
                 )}
+                {blockedTradeoffProfile && (
+                  <p role="status" className="text-xs text-muted-foreground sm:col-span-2">
+                    {ATTACK_TRADEOFF_UNSUPPORTED_PROFILE}
+                  </p>
+                )}
                 {(selectedAttack || selectedMultiattack || selectedSplit) && (
                   <div className="space-y-2 sm:col-span-2">
+                    {selectedAttack && selectedAttack.mountedVehicleAssetId === undefined && (
+                      <EncounterAttackTradeoffControls
+                        value={attackTradeoff}
+                        active={activeTradeoff}
+                  caps={options.attackTradeoffCaps}
+                        onChange={setAttackTradeoff}
+                        disabled={isExecuting || activePowerAttackPenalty !== undefined || selectedPowerAttackPenalty > 0}
+                      />
+                    )}
                     <Label htmlFor="encounter-affliction-power-attack">
                       Ataque Poderoso
                     </Label>
@@ -780,7 +802,7 @@ export function EncounterAfflictionAction({
                       value={
                         activePowerAttackPenalty ?? selectedPowerAttackPenalty
                       }
-                      disabled={isExecuting || hasActivePowerAttack}
+                      disabled={(Boolean(selectedAttack) && Boolean(attackTradeoff || activeTradeoff)) || blockedTradeoffProfile || isExecuting || hasActivePowerAttack}
                       onChange={(event) => {
                         const nextPenalty = Number(event.target.value);
                         setSelectedPowerAttackPenalty(nextPenalty);

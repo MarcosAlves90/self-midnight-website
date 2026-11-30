@@ -1,3 +1,4 @@
+import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
@@ -809,6 +810,8 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     "effectId",
     "targetId",
     "powerAttackPenalty",
+    "attackTradeoff",
+    "attackTradeoffVersion",
     "extraEffortBonusVersion",
     "chargeDestination",
     "chargeMode",
@@ -836,6 +839,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
   if (chargeMode !== undefined && ((chargeMode !== "ground" && chargeMode !== "flight") || input.chargeDestination === undefined))
     throw new Error("Modo de Investida inválido ou sem destino.");
   return {
+    ...readAttackTradeoffSubmission(input),
     powerId,
     effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
@@ -1183,6 +1187,7 @@ export async function GET(
     const options: EncounterDamageAttackOptions = {
       actorId,
       chargeModes: listChargeMovementModes(character).map(({ mode, label }) => ({ mode, label })),
+      attackTradeoffCaps: getAttackTradeoffCaps(character.advantages),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
         ? 5
         : 2,
@@ -1882,6 +1887,12 @@ export async function POST(
               }),
             )
           ).filter((id): id is string => id !== null);
+          const stance = readAttackTradeoffSubmission({
+            attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
+            attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
+          });
+          if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
+            throw new EncounterDamageHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
           result = executeCharacterDamageAttack(
             current.state,
             current.session,
@@ -1890,6 +1901,7 @@ export async function POST(
               targetId: input.targetId,
               powerId: input.powerId,
               effectId: input.effectId,
+              attackTradeoff: stance.attackTradeoff,
               ...(input.powerAttackPenalty === undefined
                 ? {}
                 : { powerAttackPenalty: input.powerAttackPenalty }),

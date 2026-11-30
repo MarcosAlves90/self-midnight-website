@@ -94,6 +94,8 @@ import { EncounterExtraEffortRecovery } from "./encounter-extra-effort-recovery"
 import { EncounterExtraEffortResistance } from "./encounter-extra-effort-resistance";
 import { EncounterDemoralizeAction } from "./encounter-demoralize-action";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
+import { AttackTradeoffStatus } from "./encounter-attack-tradeoff-controls";
+import { getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
 import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
@@ -808,6 +810,7 @@ export function EncounterLiveConsole({
       case "damage":
         return (
           <EncounterDamageAction
+            key={`${encounter.state.round}:${encounter.state.activeParticipantId}`}
             encounter={encounter}
             currentUserId={currentUserId}
             isExecuting={isApplying}
@@ -937,6 +940,7 @@ export function EncounterLiveConsole({
       case "affliction":
         return (
           <EncounterAfflictionAction
+            key={`${encounter.state.round}:${encounter.state.activeParticipantId}`}
             encounter={encounter}
             currentUserId={currentUserId}
             isExecuting={isApplying}
@@ -947,6 +951,7 @@ export function EncounterLiveConsole({
       case "weaken":
         return (
           <EncounterWeakenAction
+            key={`${encounter.state.round}:${encounter.state.activeParticipantId}`}
             encounter={encounter}
             currentUserId={currentUserId}
             isExecuting={isApplying}
@@ -1267,6 +1272,15 @@ export function EncounterLiveConsole({
           </>
         }
       />
+      {encounter.state.initiativeOrder.flatMap((participantId) => {
+        const stance = getAttackTradeoffStance(encounter.session, participantId);
+        return stance ? [
+          <div key={participantId} className="min-w-0 break-words rounded-lg border px-3 py-2">
+            <p className="text-xs text-muted-foreground">{encounter.state.participants[participantId]?.label}</p>
+            <AttackTradeoffStatus stance={stance} />
+          </div>,
+        ] : [];
+      })}
       {encounter.state.started && actor && (
         <p role="status" className="sr-only">
           {encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${encounter.state.round}`}. Vez de {actor.label}.

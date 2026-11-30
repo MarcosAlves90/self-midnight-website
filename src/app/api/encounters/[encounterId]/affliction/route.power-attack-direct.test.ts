@@ -412,3 +412,30 @@ it("persists a mounted Affliction for the authorized actor and rejects client-ow
     state: { initiativeOrder: data.state.initiativeOrder },
   });
 });
+
+describe("versioned attack tradeoffs on direct Affliction", () => {
+  const choice = {
+    powerId: payload.powerId, effectId: payload.effectId, targetId: payload.targetId,
+    attackTradeoff: { maneuver: "accurate", amount: 2 },
+  };
+  it("requires a live version and rejects a forged adjustment without a write", async () => {
+    const { transaction } = fixture();
+    expect((await execute(choice)).status).toBe(400);
+    expect((await execute({ ...choice, attackTradeoffVersion: 2 })).status).toBe(409);
+    expect((await execute({ ...choice, attackTradeoff: { ...choice.attackTradeoff, effectRank: 40 }, attackTradeoffVersion: 1 })).status).toBe(400);
+    expect(transaction.update).not.toHaveBeenCalled();
+  });
+
+  it("uses the requested tradeoff before the attack roll and stores it with the result", async () => {
+    const { transaction } = fixture();
+    vi.spyOn(Math, "random").mockReturnValueOnce(0.55).mockReturnValueOnce(0.35);
+    const response = await execute({ ...choice, attackTradeoffVersion: 1 });
+    expect(response.status).toBe(200);
+    expect((await response.json()).summary).toMatchObject({
+      attackTotal: 18, effectiveAfflictionRank: 3, resistance: { difficultyClass: 13 },
+    });
+    expect(transaction.update.mock.calls[0][1]).toMatchObject({
+      session: { participants: { "actor-participant": { attackTradeoffStance: choice.attackTradeoff } } },
+    });
+  });
+});

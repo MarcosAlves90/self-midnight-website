@@ -1,3 +1,4 @@
+import { expireIncomingAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
 import { startExtraEffortResistanceFatigue } from "@/modules/session-state";
 import { pruneEncounterConcentration } from "../application/prune-encounter-concentration";
 import { listElevatedCloudReviews, validateElevatedCloudReview, type ElevatedCloudReview } from "../application/elevated-cloud-review";
@@ -478,7 +479,10 @@ export function settleExtraEffortAfterDelay(
   session: SessionState | undefined,
 ): SessionState | undefined {
   return session && next.activeParticipantId
-    ? settleIncomingExtraEffortFatigue(session, next.activeParticipantId).session
+    ? settleIncomingExtraEffortFatigue(
+        expireIncomingAttackTradeoffStance(session, next.activeParticipantId),
+        next.activeParticipantId,
+      ).session
     : session;
 }
 
@@ -1994,6 +1998,7 @@ export function advanceEncounterTurn(
           finishProtectionTurn(session, endingParticipantId, encounter.round),
           endingParticipantId,
         );
+  nextSession = expireIncomingAttackTradeoffStance(nextSession, activeParticipantId);
   const fatigue = settleIncomingExtraEffortFatigue(
     nextSession, activeParticipantId, options?.recoverPendingExtraEffortFatigue,
   );

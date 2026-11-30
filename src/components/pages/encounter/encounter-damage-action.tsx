@@ -1,5 +1,8 @@
 "use client";
 
+import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
+import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
+import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
 import { checkDirectDamageRange } from "@/modules/encounter-session-state/application/check-direct-damage-range";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useState } from "react";
@@ -193,6 +196,8 @@ export function EncounterDamageAction({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
+  const [attackTradeoff, setAttackTradeoff] = useState<AttackTradeoffChoice>();
+  const activeTradeoff = getAttackTradeoffStance(encounter.session, encounter.state.activeParticipantId ?? undefined);
   const [selectedPowerAttackPenalty, setSelectedPowerAttackPenalty] =
     useState(0);
   const [selectedTargetId, setSelectedTargetId] = useState("");
@@ -713,6 +718,7 @@ export function EncounterDamageAction({
     !isExecuting;
   const canSubmitMultiattack =
     canAttack &&
+    !activeTradeoff &&
     loadState === "ready" &&
     selectedMultiattack !== undefined &&
     orderedMultiattackTargetIds.length >= 2 &&
@@ -721,6 +727,7 @@ export function EncounterDamageAction({
     !isExecuting;
   const canSubmitSplit =
     canAttack &&
+    !activeTradeoff &&
     loadState === "ready" &&
     selectedSplit !== undefined &&
     selectedSplitRanksValid &&
@@ -729,6 +736,7 @@ export function EncounterDamageAction({
     !isExecuting;
   const canSubmitSecondary =
     canAttack &&
+    !activeTradeoff &&
     loadState === "ready" &&
     selectedSecondary !== undefined &&
     selectedTargetId !== "" &&
@@ -812,6 +820,7 @@ export function EncounterDamageAction({
         effectId: selectedAttack.effectId,
         targetId: selectedTargetId,
         powerAttackPenalty: selectedPowerAttackPenalty,
+              ...(attackTradeoff && !activeTradeoff ? { attackTradeoff, attackTradeoffVersion: encounter.version } : {}),
         ...(extraEffort ? { extraEffortBonusVersion: encounter.version } : {}),
         ...(chargeDestination ? { chargeDestination, ...(activeChargeMode === "flight" ? { chargeMode: activeChargeMode } : {}) } : {}),
       });
@@ -2278,7 +2287,12 @@ export function EncounterDamageAction({
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="encounter-damage-secondary-target">
+                  {activeTradeoff && (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    {ATTACK_TRADEOFF_UNSUPPORTED_PROFILE}
+                  </p>
+                )}
+                <Label htmlFor="encounter-damage-secondary-target">
                     Alvo
                   </Label>
                   <select
@@ -2387,6 +2401,15 @@ export function EncounterDamageAction({
                 </div>
               </div>
               <div className="space-y-2">
+                {selectedAttack && (
+                  <EncounterAttackTradeoffControls
+                    value={attackTradeoff}
+                    active={activeTradeoff}
+                  caps={options.attackTradeoffCaps}
+                    onChange={setAttackTradeoff}
+                    disabled={isExecuting || activePowerAttackPenalty !== undefined || selectedPowerAttackPenalty > 0}
+                  />
+                )}
                 <Label htmlFor="encounter-damage-power-attack">
                   Ataque Poderoso · penalidade no ataque e bônus no Dano
                 </Label>
@@ -2395,7 +2418,7 @@ export function EncounterDamageAction({
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={activePowerAttackPenalty ?? selectedPowerAttackPenalty}
                   disabled={
-                    isExecuting || !selectedAttack || hasActivePowerAttack
+                    (Boolean(selectedAttack) && Boolean(attackTradeoff || activeTradeoff)) || isExecuting || !selectedAttack || hasActivePowerAttack
                   }
                   onChange={(event) => {
                     setSelectedPowerAttackPenalty(Number(event.target.value));
@@ -2689,6 +2712,11 @@ export function EncounterDamageAction({
                 </select>
               </div>
               <div className="space-y-2">
+                {activeTradeoff && (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    {ATTACK_TRADEOFF_UNSUPPORTED_PROFILE}
+                  </p>
+                )}
                 <Label htmlFor="encounter-damage-split-power-attack">
                   Ataque Poderoso
                 </Label>
@@ -2697,7 +2725,7 @@ export function EncounterDamageAction({
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={splitPowerAttackPenalty}
                   disabled={
-                    isExecuting || !selectedSplit || hasActivePowerAttack
+                    isExecuting || !selectedSplit || hasActivePowerAttack || Boolean(activeTradeoff)
                   }
                   onChange={(event) => {
                     setSelectedSplitPowerAttackPenalty(
@@ -2912,6 +2940,11 @@ export function EncounterDamageAction({
                 ))}
               </fieldset>
               <div className="space-y-2">
+                {activeTradeoff && (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    {ATTACK_TRADEOFF_UNSUPPORTED_PROFILE}
+                  </p>
+                )}
                 <Label htmlFor="encounter-damage-multiattack-power-attack">
                   Ataque Poderoso · penalidade no ataque e bônus no Dano
                 </Label>
@@ -2920,7 +2953,7 @@ export function EncounterDamageAction({
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={multiattackPowerAttackPenalty}
                   disabled={
-                    isExecuting || !selectedMultiattack || hasActivePowerAttack
+                    isExecuting || !selectedMultiattack || hasActivePowerAttack || Boolean(activeTradeoff)
                   }
                   onChange={(event) => {
                     setSelectedMultiattackPowerAttackPenalty(

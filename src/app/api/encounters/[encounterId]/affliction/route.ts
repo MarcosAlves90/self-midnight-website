@@ -1,3 +1,4 @@
+import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
@@ -380,6 +381,8 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     "effectId",
     "targetId",
     "powerAttackPenalty",
+    "attackTradeoff",
+    "attackTradeoffVersion",
     "mountedVehicleAssetId",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -401,7 +404,9 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
   ) {
     throw new Error("O valor de Ataque Poderoso é inválido");
   }
+  if (input.attackTradeoff !== undefined && input.mountedVehicleAssetId !== undefined) throw new Error("Manobra não disponível no ataque montado.");
   return {
+    ...readAttackTradeoffSubmission(input),
     powerId: requiredText(input.powerId, "O poder da Aflição é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito da Aflição é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo da Aflição é obrigatório"),
@@ -586,6 +591,7 @@ export async function GET(
       current.state.participants[actorId]?.powerAttackManeuver?.penalty;
     const options: EncounterAfflictionAttackOptions = {
       actorId,
+      attackTradeoffCaps: getAttackTradeoffCaps(character.advantages),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
         ? 5
         : 2,
@@ -994,6 +1000,12 @@ export async function POST(
             stableMultiSplitAfflictionRoller(),
           );
         } else {
+          const stance = readAttackTradeoffSubmission({
+            attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
+            attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
+          });
+          if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
+            throw new EncounterAfflictionHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
           result = executeCharacterAfflictionAttack(
             current.state,
             current.session,
@@ -1002,6 +1014,7 @@ export async function POST(
               targetId: targetIds[0],
               powerId: input.powerId,
               effectId: input.effectId,
+              attackTradeoff: stance.attackTradeoff,
               powerAttackPenalty: input.powerAttackPenalty,
               mountedVehicleAssetId: input.mountedVehicleAssetId,
               conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetIds[0]}`,
@@ -1012,6 +1025,7 @@ export async function POST(
           );
         }
       } catch (cause) {
+        if (cause instanceof EncounterAfflictionHttpError) throw cause;
         throw new EncounterAfflictionHttpError(
           400,
           cause instanceof Error ? cause.message : "Aflição inválida",

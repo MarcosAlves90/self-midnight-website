@@ -1,3 +1,5 @@
+import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
+import { resolveEncounterAttackTradeoff } from "./resolve-encounter-attack-tradeoff";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
 import {
@@ -78,6 +80,7 @@ export interface ExecuteCharacterDamageAttackRequest {
   powerId: string;
   effectId: string;
   powerAttackPenalty?: number;
+  attackTradeoff?: AttackTradeoffChoice;
   extraEffortBonus?: true;
   chargeDestination?: EncounterPosition;
   chargeMode?: ChargeMovementMode;
@@ -453,12 +456,21 @@ export function executeCharacterDamageAttack(
   ) {
     throw new Error("Power Attack cannot be changed before the next turn");
   }
+  const attackBonus = [
+    ...attackModifiers,
+    ...sessionAttackModifiers,
+    ...aidAttackModifiers,
+  ].reduce((total, modifier) => total + modifier.value, 0);
+  const stance = resolveEncounterAttackTradeoff(
+    encounter, session, actorId, request.actorCharacter, {
+      choice: request.attackTradeoff,
+      attackBonus: attackBonus + range.attackPenalty - (charge ? 2 : 0),
+      effectRank: profile.rank,
+      powerAttackPenalty: request.powerAttackPenalty,
+    },
+  );
   const tradeoff = resolvePowerAttackTradeoff({
-    attackBonus: [
-      ...attackModifiers,
-      ...sessionAttackModifiers,
-      ...aidAttackModifiers,
-    ].reduce((total, modifier) => total + modifier.value, 0),
+    attackBonus,
     effectRank: profile.rank,
     hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
     selectedPenalty:
@@ -470,10 +482,12 @@ export function executeCharacterDamageAttack(
           positionedEncounter,
           actorId,
           tradeoff.attackPenalty,
+          session,
         )
       : positionedEncounter;
+  const effectRank = stance.effectRank - profile.rank + tradeoff.effectRank;
   const effectivePower: Power =
-    tradeoff.attackPenalty === 0
+    effectRank === profile.rank
       ? power
       : {
           ...power,
@@ -481,7 +495,7 @@ export function executeCharacterDamageAttack(
             ...(power.effectOptions ?? {}),
             [effectId]: {
               ...(power.effectOptions?.[effectId] ?? {}),
-              rank: tradeoff.effectRank,
+              rank: effectRank,
             },
           },
         };
@@ -492,6 +506,7 @@ export function executeCharacterDamageAttack(
     });
   }
 
+  if (stance.attackModifier) attackModifiers.push(stance.attackModifier);
   if (charge) attackModifiers.push({ label: "Investida", value: -2 });
 
   const targetOnMap = positionedEncounter.participants[targetId];
@@ -529,7 +544,7 @@ export function executeCharacterDamageAttack(
 
   const bonus =
     request.extraEffortBonus === true
-      ? resolveEncounterDamageExtraEffort(encounter, session, actorId, [
+      ? resolveEncounterDamageExtraEffort(encounter, stance.session, actorId, [
           ...collectSessionAttackConditionModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), attackContext),
           ...aidAttackModifiers,
           { label: "Alcance", value: range.attackPenalty },
@@ -539,7 +554,7 @@ export function executeCharacterDamageAttack(
 
   const engine = executePowerAttackWithDamageResistance(
     consumeEncounterFeint(attackEncounter, actorId),
-    bonus?.session ?? session,
+    bonus?.session ?? stance.session,
     {
       use: {
         power: effectivePower,
@@ -551,9 +566,7 @@ export function executeCharacterDamageAttack(
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },
       resistanceModifiers: [],
-      ...(tradeoff.attackPenalty === 0
-        ? {}
-        : { damageRank: tradeoff.effectRank }),
+      ...(effectRank === profile.rank ? {} : { damageRank: effectRank }),
       criticalEffect: "increased-effect",
       targetCharacter: request.targetCharacter,
     },
@@ -605,7 +618,7 @@ export function executeCharacterDamageAttack(
       conditions: targetState.conditions.map((condition) => condition.label),
     },
     powerAttackPenalty: tradeoff.attackPenalty,
-    effectiveDamageRank: tradeoff.effectRank,
+    effectiveDamageRank: effectRank,
   };
   const withCharge = chargeResult
     ? { ...engine.encounter, lastCharge: chargeResult }

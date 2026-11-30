@@ -1,3 +1,4 @@
+import { getAttackTradeoffDefenseAdjustment } from "../../session-state/domain/attack-tradeoff-stance";
 import {
   getSessionAbsentAbilityIds,
   getWeakenedTraitPoints,
@@ -234,6 +235,7 @@ export function projectCharacterDefenses(
         ? "vulneravel"
         : sessionDefenseCondition;
 
+  const attackTradeoff = getAttackTradeoffDefenseAdjustment(input.session, input.participantId);
   const projection = Object.fromEntries(
     CHARACTER_DEFENSE_IDS.map((id) => {
       const attributeId = DEFENSE_ATTRIBUTE_IDS[id];
@@ -257,7 +259,8 @@ export function projectCharacterDefenses(
         input.participantId,
         id,
       );
-      const total = base - weakened + invested - appliedDefenseLoss;
+      const normalTotal = base - weakened + invested - appliedDefenseLoss;
+      const total = ACTIVE_DEFENSE_IDS.has(id) ? normalTotal + attackTradeoff : normalTotal;
       return [
         id,
         {

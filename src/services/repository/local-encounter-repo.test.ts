@@ -2226,7 +2226,7 @@ describe("Power Attack Split local persistence", () => {
       const actorData = complicationCharacterData(actorUserId);
       actorData.attributes = actorData.attributes.map((attribute) => ({
         ...attribute,
-        value: attribute.id === "AGI" ? 5 : attribute.id === "DES" ? 6 : 0,
+        value: ["AGI", "LUT"].includes(attribute.id) ? 5 : attribute.id === "DES" ? 6 : 0,
       }));
       actorData.powers = [
         {
@@ -2262,6 +2262,7 @@ describe("Power Attack Split local persistence", () => {
           ],
         },
       ];
+      actorData.powers.push({ ...actorData.powers[0], id: "direct-blast", modifiers: [] });
       const actorCharacterId = await new LocalCharacterRepository(
         actorUserId,
       ).saveCharacter(actorData);
@@ -2323,6 +2324,32 @@ describe("Power Attack Split local persistence", () => {
       ).rejects.toThrow(/Power Attack/);
       expect(storage.get("midnight-local-encounters")).toBe(savedBefore);
       expect(random.mock.calls.length).toBe(callsBefore);
+      await admin.applyEvent(created.id, {
+        type: "set-position", participantId: actorId, position: { x: 0, y: 0 },
+      });
+      const positioned = await admin.applyEvent(created.id, {
+        type: "set-position", participantId: targetIds[0]!, position: { x: 10, y: 0 },
+      });
+      const defended = await owner.executeDamageAttack(created.id, {
+        powerId: "direct-blast",
+        effectId: "dano",
+        targetId: targetIds[0]!,
+        attackTradeoff: { maneuver: "defensive", amount: 2 },
+        attackTradeoffVersion: positioned.version,
+      });
+      expect(defended.encounter.session?.participants[actorId].attackTradeoffStance).toEqual({
+        maneuver: "defensive", amount: 2,
+      });
+      await owner.applyEvent(created.id, {
+        type: "use-extra-effort-action", participantId: actorId, round: 1,
+      });
+      const defendedSaved = storage.get("midnight-local-encounters");
+      const defendedCalls = random.mock.calls.length;
+      await expect(owner.executeDamageAttack(created.id, input)).rejects.toThrow(/manobra continua ativa/);
+      expect(storage.get("midnight-local-encounters")).toBe(defendedSaved);
+      expect(random.mock.calls.length).toBe(defendedCalls);
+      for (let i = 0; i < 3; i++)
+        await admin.applyEvent(created.id, { type: "advance-turn" });
       const result = await owner.executeDamageAttack(created.id, input);
       expect(result.summary).toMatchObject({
         mode: "split",

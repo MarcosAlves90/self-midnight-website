@@ -1,3 +1,4 @@
+import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
@@ -260,6 +261,7 @@ export function executeCharacterDamageMultiattack(
     request.actorId,
     "Multiattack Damage actor is required",
   );
+  assertNoAttackTradeoffForProfile(session, actorId);
   const powerId = normalizeRequiredString(
     request.powerId,
     "Multiattack Damage power is required",
@@ -395,7 +397,7 @@ export function executeCharacterDamageMultiattack(
   });
   const attackEncounter =
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
-      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty, session)
       : encounter;
   const effectivePower: Power =
     tradeoff.attackPenalty === 0

@@ -1,3 +1,4 @@
+import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
@@ -245,11 +246,13 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
     "effectId",
     "targetId",
     "powerAttackPenalty",
+    "attackTradeoff",
+    "attackTradeoffVersion",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Enfraquecer contém campos não permitidos");
   }
-  if (Object.keys(input).length !== 3 && Object.keys(input).length !== 4) {
+  if (["powerId", "effectId", "targetId"].some((field) => !Object.prototype.hasOwnProperty.call(input, field))) {
     throw new Error("O ataque de Enfraquecer exige poder, efeito e alvo");
   }
   if (
@@ -263,6 +266,7 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
     );
   }
   return {
+    ...readAttackTradeoffSubmission(input),
     powerId: requiredText(input.powerId, "O poder do ataque é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito do ataque é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
@@ -422,6 +426,7 @@ export async function GET(
       multiattacks: listCharacterWeakenMultiattackOptions(character),
       splits: listCharacterWeakenSplitOptions(character),
       targets: getTargetOptions(current, actorId),
+      attackTradeoffCaps: getAttackTradeoffCaps(character.advantages),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
         ? 5
         : 2,
@@ -640,6 +645,12 @@ export async function POST(
             rollD20,
           );
         } else {
+          const stance = readAttackTradeoffSubmission({
+            attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
+            attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
+          });
+          if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
+            throw new EncounterWeakenHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
           result = executeCharacterWeakenAttack(
             current.state,
             current.session,
@@ -648,6 +659,7 @@ export async function POST(
               targetId: targetIds[0],
               powerId: input.powerId,
               effectId: input.effectId,
+              attackTradeoff: stance.attackTradeoff,
               powerAttackPenalty: input.powerAttackPenalty,
               actorCharacter,
               targetCharacter: targetCharacters[0],
@@ -656,6 +668,7 @@ export async function POST(
           );
         }
       } catch (cause) {
+        if (cause instanceof EncounterWeakenHttpError) throw cause;
         throw new EncounterWeakenHttpError(
           400,
           cause instanceof Error

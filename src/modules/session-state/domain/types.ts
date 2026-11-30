@@ -103,6 +103,7 @@ export interface ConditionInstance {
 }
 
 export interface ParticipantSessionState {
+  attackTradeoffStance?: import("../../advantages/domain/attack-tradeoff").AttackTradeoffChoice;
   deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;
   protectionEffects?: readonly MaintainedProtection[];
   protectionReceipts?: ProtectionRoundReceipts;

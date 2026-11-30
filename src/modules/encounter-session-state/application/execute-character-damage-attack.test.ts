@@ -6,6 +6,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
   createEncounterState,
+  declarePowerAttackManeuver,
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
@@ -1169,4 +1170,50 @@ it("lowers defense only against the feinting actor and consumes the opening", ()
       (entry) => entry.conditionId === "vulneravel",
     ),
   ).toBe(false);
+});
+
+describe("opening combat attack tradeoffs for direct Damage", () => {
+  const makeRequest = () => ({
+    actorId: "actor",
+    targetId: "target",
+    powerId: "blast",
+    effectId: "dano",
+    actorCharacter: {
+      ...character("actor"),
+      attributes: character("actor").attributes.map((attribute) =>
+        ["DES", "AGI", "LUT"].includes(attribute.id) ? { ...attribute, value: 5 } : attribute,
+      ),
+    },
+    targetCharacter: character("target"),
+  });
+  it("trades exactly two effect ranks for attack bonus and saves the choice on the hit", () => {
+    const result = executeCharacterDamageAttack(startedEncounter(), session(), {
+      ...makeRequest(), attackTradeoff: { maneuver: "accurate", amount: 2 },
+    }, vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1));
+    expect(result.summary).toMatchObject({
+      attackTotal: 19,
+      effectiveDamageRank: 3,
+      powerAttackPenalty: 0,
+      resistance: { difficultyClass: 18 },
+    });
+    expect(result.session.participants.actor.attackTradeoffStance).toEqual({ maneuver: "accurate", amount: 2 });
+  });
+  it("rejects combining two incompatible selections before the first roll", () => {
+    const rolls = vi.fn(() => 12);
+    expect(() => executeCharacterDamageAttack(startedEncounter(), session(), {
+      ...makeRequest(), attackTradeoff: { maneuver: "all-out", amount: 2 }, powerAttackPenalty: 1,
+    }, rolls)).toThrow("Não combine");
+    expect(rolls).not.toHaveBeenCalled();
+  });
+  it("rejects declaring a new direct tradeoff after Power Attack was persisted", () => {
+    const state = session();
+    const encounter = declarePowerAttackManeuver(startedEncounter(), "actor", 1, state);
+    const roll = vi.fn(() => 12);
+    expect(() => executeCharacterDamageAttack(encounter, state, {
+      ...makeRequest(), attackTradeoff: { maneuver: "defensive", amount: 2 },
+    }, roll)).toThrow("Não combine");
+    expect(roll).not.toHaveBeenCalled();
+    expect(encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 1 });
+  });
+
 });
