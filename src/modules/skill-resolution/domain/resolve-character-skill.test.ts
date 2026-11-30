@@ -469,3 +469,21 @@ describe("resolveCharacterSkillCheck", () => {
     });
   });
 });
+
+it("lets verified Jack-of-All-Trades use an untrained skill without discarding tools circumstances", () => {
+  const input = { ...request,
+    skills: [{ ...request.skills[0], value: 0 }],
+    modifiers: [{ label: "Sem ferramentas adequadas", value: -5 }],
+  };
+  const dice = vi.fn(() => 12);
+  expect(() => resolveCharacterSkillCheck(input, dice)).toThrow(/training/);
+  expect(dice).not.toHaveBeenCalled();
+  const resolved = resolveCharacterSkillCheck({ ...input,
+    advantages: [{ advantageId: "faz_tudo", ranks: 1 }],
+  }, dice);
+  expect(resolved.skill.check.total).toBe(11);
+  expect(resolved.skill.check.request.modifiers).toContainEqual({
+    label: "Sem ferramentas adequadas", value: -5,
+  });
+  expect(dice).toHaveBeenCalledTimes(1);
+});

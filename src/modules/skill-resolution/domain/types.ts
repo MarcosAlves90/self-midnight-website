@@ -54,6 +54,8 @@ export interface CharacterSkillCheckRequest {
   skillId: string;
   skills: readonly Skill[];
   attributes: readonly Attribute[];
+  /** From the actual sheet; never a field accepted from an encounter command. */
+  advantages?: readonly Pick<AdvantageInstance, "advantageId" | "ranks">[];
   target: CheckTarget;
   targetMode?: "difficulty" | "passive-opposition";
   expertiseUntrainedAdjudication?: ExpertiseUntrainedAdjudication;

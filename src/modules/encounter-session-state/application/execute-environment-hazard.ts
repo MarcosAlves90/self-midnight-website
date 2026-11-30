@@ -234,10 +234,16 @@ export function executeEnvironmentHazard(input: {
   const temporary = consumeTemporaryModifiersForCheck(session, participantId, "salvamento",
     step.kind === "breath" ? ["sufocamento"] :
       step.kind === "poison-damage" ? ["veneno"] : ["temperatura"]);
+  // Deluxe p. 136: use the adjudicated hazard type and the linked sheet,
+  // never a hazard label or a general-purpose Fortitude bonus.
+  const endurance = (step.kind === "breath" || step.kind === "temperature") &&
+    hasPositiveAdvantage(target.advantages, "grande_resistencia")
+    ? [{ label: "Grande Resistência", value: 5 }]
+    : [];
   const check = resolveCharacterSavingThrowOutcome({
     attackerId: participantId, targetId: participantId, effectId: step.kind, character: target,
     save: "fortitude", difficulty: { label: "CD de Fortitude", value: step.difficulty, kind: "cd" },
-    session, participantId, modifiers: temporary.modifiers,
+    session, participantId, modifiers: [...temporary.modifiers, ...endurance],
   }, roll, "assembled");
   const result = check.kind === "resolved" ? check.result.savingThrow : undefined;
   session = temporary.state;

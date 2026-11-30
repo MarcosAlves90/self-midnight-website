@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { hasPositiveAdvantage, type AdvantageInstance } from "@/modules/advantages";
 import type { Attribute, Skill } from "@/lib/types/character";
 import { resolveRoutineOpposedSide } from "@/modules/check-resolution";
 import {
@@ -49,6 +50,7 @@ export interface SkillCheckDialogProps {
   onOpenChange: (open: boolean) => void;
   skill: Skill | null;
   attributes: readonly Attribute[];
+  advantages?: readonly Pick<AdvantageInstance, "advantageId" | "ranks">[];
   masteredSkillIds?: readonly string[];
   initialUnderPressure?: boolean;
 }
@@ -213,6 +215,7 @@ export function SkillCheckDialog({
   onOpenChange,
   skill,
   attributes,
+  advantages = [],
   masteredSkillIds = [],
   initialUnderPressure = false,
 }: SkillCheckDialogProps) {
@@ -278,8 +281,9 @@ export function SkillCheckDialog({
 
   const isExpertise =
     skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE";
+  const canUseUntrained = hasPositiveAdvantage(advantages, "faz_tudo");
   const isUntrainedExpertise =
-    isExpertise &&
+    !canUseUntrained && isExpertise &&
     skill.onlyTrained === true &&
     (skill.value ?? 0) <= 0 &&
     typeof skill.specialization === "string" &&
@@ -287,7 +291,7 @@ export function SkillCheckDialog({
   const result = outcome ? presentSkillCheckOutcome(outcome) : undefined;
   const [projectedBonus, hasPrecisionOverflow] = (() => {
     try {
-      const projectedSkill = isUntrainedExpertise
+      const projectedSkill = isUntrainedExpertise || canUseUntrained
         ? { ...skill, onlyTrained: false }
         : skill;
       const modifiers = getCharacterSkillCheckModifiers({
@@ -309,7 +313,7 @@ export function SkillCheckDialog({
   })();
 
   const canAttemptCheck =
-    !skill.onlyTrained || (skill.value ?? 0) > 0 || isUntrainedExpertise;
+    !skill.onlyTrained || (skill.value ?? 0) > 0 || isUntrainedExpertise || canUseUntrained;
   const expertiseDifficulty = parseSkillCheckDifficulty(difficulty);
   const canRollCheck =
     canAttemptCheck &&
@@ -342,6 +346,7 @@ export function SkillCheckDialog({
         skillId: skill.id,
         skills: [skill],
         attributes,
+        advantages,
         ...contextTarget,
         targetMode: "difficulty" as const,
       };
@@ -391,6 +396,7 @@ export function SkillCheckDialog({
       skillId: skill.id,
       skills: [skill],
       attributes,
+      advantages,
       target: {
         label: targetLabel,
         value: targetValue,
@@ -565,6 +571,12 @@ export function SkillCheckDialog({
                 em Perícia não se aplicam.
               </p>
             </div>
+          )}
+
+          {canUseUntrained && skill.onlyTrained && (skill.value ?? 0) <= 0 && (
+            <p className="text-sm text-muted-foreground">
+              Faz-Tudo permite este teste sem graduação. Ainda é preciso ter as ferramentas exigidas pela tarefa.
+            </p>
           )}
 
           {!canAttemptCheck && (

@@ -1,3 +1,4 @@
+import { hasPositiveAdvantage } from "../../advantages";
 import { getBeginnersLuckSceneRanks, getInspirationModifier } from "../../session-state/domain/fortune-scene";
 import { resolveSkillCheck } from "./resolve-skill";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
@@ -222,9 +223,11 @@ export function buildCharacterSkillCheckRequest(
       throw new Error("untrained Expertise requires DC from 10 to 15");
     }
   }
+  // Deluxe p. 138. Remove the training gate, not any tools/context requirement.
+  const canUseUntrained = hasPositiveAdvantage(request.advantages ?? [], "faz_tudo");
   const modifiers = getCharacterSkillCheckModifiers({
-    skill:
-      adjudication === undefined ? skill : { ...skill, onlyTrained: false },
+    skill: adjudication === undefined && !canUseUntrained
+      ? skill : { ...skill, onlyTrained: false },
     attributes: request.attributes,
     session: request.session,
     participantId: request.participantId,

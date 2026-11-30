@@ -212,3 +212,22 @@ describe("adjudicated environmental hazards", () => {
     expect(executeMoribundFortitudeCheck(air.session, request, () => 20).status).toBe("stabilized");
   });
 });
+
+it.each([
+  [{ kind: "temperature", direction: "cold", intensity: "extreme" }, 10, "resisted"],
+  [{ kind: "suffocation" }, 10, "resisted"],
+  [{ kind: "poison-damage", rank: 3 }, 5, "failed"],
+] as const)("adds Great Endurance only to the adjudicated eligible hazard: %j", (profile, total, outcome) => {
+  const f = setup();
+  f.roll.mockReturnValue(5);
+  const target = { ...f.target, advantages: [{ id: "adv-endurance", advantageId: "grande_resistencia", ranks: 1 }] };
+  const started = executeEnvironmentHazard({ ...f, target, command: { ...start, profile } });
+  const resolved = executeEnvironmentHazard({
+    ...f, target, stored: started.hazards, version: 4,
+    encounter: { ...f.encounter, round: f.encounter.round + 11 },
+    command: { action: "resolve", operationId: "great-endurance", expectedVersion: 4,
+      exposureId: "exposure", ...(profile.kind === "temperature" ? { elapsedSeconds: 60 } : {}) },
+  });
+  expect(resolved.receipt).toMatchObject({ total, outcome });
+  expect(f.roll).toHaveBeenCalledTimes(1);
+});
