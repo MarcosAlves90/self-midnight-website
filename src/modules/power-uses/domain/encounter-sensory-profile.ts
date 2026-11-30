@@ -69,10 +69,16 @@ export function readEncounterSensoryProfile(power: Power): EncounterSensoryProfi
       return { ...base, effect };
     case "sentidos": {
       const allocation = parseAllocations(options?.selections, rank);
-      if ((price !== 1) || allocation?.get("radio") !== 1) return;
-      // Handbook pp. 178–179: ranged, radius, acute; not Accurate.
-      return { ...base, effect, sense: { id: "radio-reception", type: "radio",
-        accurate: false, acute: true, penetratesObstacles: false, countersConcealment: false } };
+      if (price !== 1 || !allocation) return;
+      // Handbook pp. 176–179: Accurate upgrades the exact ordinary sense;
+      // Radio is ranged, radius and acute, but not Accurate.
+      const standard = { acute: true, penetratesObstacles: false, countersConcealment: false };
+      if (allocation.get("acurado") === 2 && selected === "normal-hearing")
+        return { ...base, effect, sense: { ...standard, id: "normal-hearing", type: "auditory", accurate: true } };
+      if (allocation.get("contra-ataca-ilusao") === 2 && selected === "counter-illusion-visual")
+        return { ...base, effect, sense: { ...standard, id: "normal-sight", type: "visual", accurate: true, countersConcealment: false, countersIllusion: true } };
+      if (allocation.get("radio") !== 1 || selected !== undefined) return;
+      return { ...base, effect, sense: { ...standard, id: "radio-reception", type: "radio", accurate: false } };
     }
     case "compreender": {
       const allocation = parseAllocations(options?.selections, rank);

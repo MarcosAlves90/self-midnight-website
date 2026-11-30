@@ -53,7 +53,12 @@ function listedPosition(encounter: Encounter, participantId: string) {
 export function encounterSenses(profiles: readonly EncounterSensoryProfile[]): readonly EncounterSense[] {
   const all = [...NORMAL_RANGED_SENSES];
   for (const profile of profiles) {
-    if (profile.effect === "sentidos" && !all.some(({ id }) => profile.sense.id === id)) all.push(profile.sense);
+    if (profile.effect !== "sentidos") continue;
+    const sensed = profile.sense;
+    const index = all.findIndex(({ id }) => sensed.id === id);
+    if (index === -1) all.push(sensed);
+    else all[index] = { ...all[index], accurate: all[index].accurate || sensed.accurate,
+      ...(sensed.countersIllusion ? { countersIllusion: true } : {}) };
   }
   return all;
 }

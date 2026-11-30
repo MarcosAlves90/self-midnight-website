@@ -182,7 +182,7 @@ export function EncounterSensoryPanel({ encounter, userId, repository }: Props) 
           <Button type="submit" disabled={busy}>Verificar compreensão</Button>
         </>}
         {source && <EncounterSensoryActionFields key={actorId + ":" + source.powerId}
-          effect={source.effect} powerId={source.powerId} actorId={actorId} version={version} rank={source.rank}
+          effect={source.effect} powerId={source.powerId} actorId={actorId} version={version} rank={source.rank} senseId={source.senseId}
           participants={links} busy={busy} onSend={(command) => { if (!busy) void submit(command); }} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </form>}

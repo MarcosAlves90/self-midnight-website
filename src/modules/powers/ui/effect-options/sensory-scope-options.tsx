@@ -13,14 +13,24 @@ interface Props {
   rank: number;
   onChange: (options: EffectOptions) => void;
 }
-type PowerKind = "camuflagem" | "sentido-remoto" | "comunicacao" | "ilusao" | "compreender";
+type PowerKind = "sentidos" | "camuflagem" | "sentido-remoto" | "comunicacao" | "ilusao" | "compreender";
+
+function autoEntries(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
 
 export function SensoryScopeOptions({ options, rank, onChange, kind }: Props & { kind: PowerKind }) {
   const id = useId();
   const allocation = options.selections;
   const languages = allocation && typeof allocation === "object" && Object.hasOwn(allocation, "idiomas")
     ? (allocation as Record<string, unknown>).idiomas : undefined;
-  const items: ReadonlyArray<readonly [string, string]> = kind === "compreender"
+  const selectedAllocation = autoEntries(allocation);
+  const items: ReadonlyArray<readonly [string, string]> = kind === "sentidos"
+    ? [
+        ...(selectedAllocation.acurado === 2 ? [["normal-hearing", "Audição comum precisa"] as const] : []),
+        ...(selectedAllocation["contra-ataca-ilusao"] === 2 ? [["counter-illusion-visual", "Visão que detecta ilusões"] as const] : []),
+      ]
+    : kind === "compreender"
     ? [
         ...(languages === 1 ? [
           ["speak-language", "Falar idiomas"] as const,
@@ -67,6 +77,7 @@ export function SensoryScopeOptions({ options, rank, onChange, kind }: Props & {
     <p id={id + "-help"} className="text-xs leading-relaxed text-zinc-400">
       {kind === "compreender"
         ? "A opção precisa corresponder aos pontos distribuídos em Idiomas."
+        : kind === "sentidos" ? "Vincule a melhoria comprada ao sentido usado. Rádio já funciona sem configuração adicional."
         : kind === "camuflagem"
           ? "Só aparecem sentidos compatíveis com a graduação atual."
           : variablePrice ? "Escolha um único tipo de sentido com o custo já definido na ficha."

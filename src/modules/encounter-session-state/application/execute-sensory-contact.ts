@@ -38,7 +38,7 @@ export function availableSensoryProfiles(current: SensoryEncounter, participantI
 export interface EncounterSensoryOptions {
   actorId: string;
   encounterVersion: number;
-  powers: readonly { powerId: string; name: string; effect: SensoryEffectId; rank: number }[];
+  powers: readonly { powerId: string; name: string; effect: SensoryEffectId; rank: number; senseId?: string }[];
 }
 
 export function selectEncounterSensoryOptions(
@@ -47,8 +47,9 @@ export function selectEncounterSensoryOptions(
   return {
     actorId, encounterVersion: current.version,
     powers: availableSensoryProfiles(current, actorId, character)
-      .map(({ powerId, effect, rank }) => ({ powerId, effect, rank,
-        name: character.powers.find((power) => power.id === powerId)?.name ?? effect })),
+      .map((profile) => ({ powerId: profile.powerId, effect: profile.effect, rank: profile.rank,
+        ...(profile.effect === "sentidos" ? { senseId: profile.sense.id } : {}),
+        name: character.powers.find((power) => power.id === profile.powerId)?.name ?? profile.effect })),
   };
 }
 
@@ -89,7 +90,7 @@ export function executeSensoryContact(
   const target = boundCharacter(current, command.targetId, recipient);
   const targetPowers = availableSensoryProfiles(current, command.targetId, recipient);
   const receiverMediums = targetPowers.flatMap((profile) => {
-    if (profile.effect === "sentidos") return [profile.sense.type];
+    if (profile.effect === "sentidos" && profile.sense.id === "radio-reception") return ["radio" as const];
     if (profile.effect === "comunicacao") return [profile.senseType];
     return [];
   });

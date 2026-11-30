@@ -49,11 +49,13 @@ export function executeSensoryChallenge(
     if (!skill) throw new Error("Intuição não consta na ficha.");
     const insight = getCharacterSkillCheckModifiers({ skill, attributes: target.attributes, session: current.session,
       participantId: command.targetId }).reduce((total, row) => total + row.value, 0);
+    const observerSenses = encounterSenses(targetProfiles);
+    const countersIllusion = observerSenses.some((sense) => sense.type === active.type && sense.countersIllusion);
     const status = existing?.recognition;
-    const recognition = status === "recognized" || (status === "believed" && !command.proof && !warned)
+    const recognition = status === "recognized" || (status === "believed" && !command.proof && !warned && !countersIllusion)
       ? status : resolveIllusionRecognition({
-        rank: active.rank, illusionSenses: [active.type], observerSenses: encounterSenses(targetProfiles).map((row) => row.type),
-        interacting: command.interacting, proof: command.proof, countersIllusion: false,
+        rank: active.rank, illusionSenses: [active.type], observerSenses: observerSenses.map((row) => row.type),
+        interacting: command.interacting, proof: command.proof, countersIllusion,
         informedBySuccessfulObserver: warned, insight,
       }, roll);
     return { state: current.state, session: current.session, receipt: receipt({ kind: "illusion", recognition }),

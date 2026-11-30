@@ -12,6 +12,7 @@ export interface EncounterSense {
   readonly acute: boolean;
   readonly penetratesObstacles: boolean;
   readonly countersConcealment: boolean;
+  readonly countersIllusion?: true;
 }
 
 /** Handbook p. 178: normal hearing detects details but cannot pinpoint. */

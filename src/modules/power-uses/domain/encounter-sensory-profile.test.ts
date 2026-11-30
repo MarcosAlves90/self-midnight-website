@@ -52,3 +52,13 @@ describe("purchased sensory sources", () => {
     expect(readEncounterSensoryProfile(paid("leitura-mental", 8, { range: "perto" }))).toBeUndefined();
   });
 });
+
+it("binds the paid Accurate upgrade to the same hearing channel, without a free receiver", () => {
+  const selected = readEncounterSensoryProfile(paid("sentidos", 2, {
+    selections: { acurado: 2 }, encounterSensoryScope: "normal-hearing",
+  }));
+  expect(selected).toMatchObject({ sense: { id: "normal-hearing", type: "auditory", accurate: true } });
+  expect(readEncounterSensoryProfile(paid("sentidos", 2, {
+    selections: { acurado: 1, radio: 1 }, encounterSensoryScope: "normal-hearing",
+  }))).toBeUndefined();
+});

@@ -9,7 +9,7 @@ const control = "min-h-10 w-full min-w-0 rounded-md border bg-background px-3 te
 const actions = {
   camuflagem: [["start-concealment", "Ativar ou manter"], ["end-sensory-power", "Encerrar"]],
   "sentido-remoto": [["set-remote-origin", "Definir ponto remoto"], ["observe-sense", "Observar da posição remota"], ["end-sensory-power", "Encerrar"]],
-  sentidos: [["observe-sense", "Observar pelo rádio"]],
+  sentidos: [["observe-sense", "Observar com o sentido da ficha"]],
   ilusao: [["set-illusion", "Preparar ou manter ilusão"], ["observe-illusion", "Resolver percepção da ilusão"], ["end-sensory-power", "Encerrar"]],
   "leitura-mental": [["read-mind", "Tentar contato"], ["maintain-mind-reading", "Manter contato"], ["settle-mind-reading", "Resolver Vontade do alvo"]],
   comunicacao: [],
@@ -22,18 +22,19 @@ type Props = {
   actorId: string;
   version: number;
   rank: number;
+  senseId?: string;
   participants: readonly { id: string; label: string }[];
   busy: boolean;
   onSend: (command: SensoryEncounterCommand) => void;
 };
 
-export function EncounterSensoryActionFields({ effect, powerId, actorId, version, rank, participants, busy, onSend }: Props) {
+export function EncounterSensoryActionFields({ effect, powerId, actorId, version, rank, senseId, participants, busy, onSend }: Props) {
   const choices = actions[effect];
   const [kind, setKind] = useState<string>(choices[0]?.[0] ?? "");
   const [target, setTarget] = useState("");
   const [witness, setWitness] = useState("");
   const [origin, setOrigin] = useState({ x: "", y: "" });
-  const [sense, setSense] = useState(effect === "sentidos" ? "radio-reception" : "normal-sight");
+  const [sense, setSense] = useState(senseId ?? (effect === "sentidos" ? "radio-reception" : "normal-sight"));
   const [path, setPath] = useState<"clear" | "obscured" | "unknown">("unknown");
   const [volume, setVolume] = useState(String(rank));
   const [shape, setShape] = useState<"static" | "active">("static");
@@ -91,9 +92,9 @@ export function EncounterSensoryActionFields({ effect, powerId, actorId, version
     {senseRequired && <div className="grid gap-2 sm:grid-cols-2">
       <label className="grid min-w-0 gap-1 text-sm">Sentido de observação
         <select className={control} value={sense} onChange={({ target }) => setSense(target.value)}>
-          {effect !== "sentidos" && <option value="normal-sight">Visão comum</option>}
-          {effect === "sentido-remoto" && <option value="normal-hearing">Audição comum</option>}
-          {kind !== "read-mind" && <option value="radio-reception">Rádio da ficha</option>}
+          {(effect !== "sentidos" || senseId === "normal-sight") && <option value="normal-sight">Visão comum</option>}
+          {(effect === "sentido-remoto" || effect === "leitura-mental" || senseId === "normal-hearing") && <option value="normal-hearing">Audição comum</option>}
+          {(effect === "sentido-remoto" || senseId === "radio-reception") && <option value="radio-reception">Rádio da ficha</option>}
         </select>
       </label>
       <label className="grid min-w-0 gap-1 text-sm">Condições de percepção

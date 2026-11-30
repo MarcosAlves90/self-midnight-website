@@ -87,3 +87,20 @@ it("does not reroll an illusion merely because it was maintained, and does not r
   expect(getSensoryReceiptView(current, "holder", proven.receipt))
     .toMatchObject({ actorId: "holder", outcome: { recognition: "recognized" } });
 });
+
+it("recognizes a visual illusion without rolling only when the opposing sense actually bought Counters Illusion", () => {
+  const { current, actor, holder } = scene();
+  holder.powers = [{ id: "see-through", name: "Sentidos", rank: 2, modifiers: [], descriptors: [],
+    effects: EFFECTS.filter(({ id }) => id === "sentidos"),
+    effectOptions: { sentidos: { selections: { "contra-ataca-ilusao": 2 }, encounterSensoryScope: "counter-illusion-visual" } },
+  }];
+  const active = managePrivateSensoryEffect(current, {
+    kind: "set-illusion", actorId: "actor", powerId: "image", expectedVersion: 4,
+    volumeRank: 4, shape: "static", perceivedRegion: true,
+  }, actor, []).effect!;
+  const d20 = roller();
+  const seen = executeSensoryChallenge(current, { ...basics, kind: "observe-illusion", powerId: "image",
+    interacting: false, proof: false }, actor, holder, [active], undefined, undefined, d20);
+  expect(seen.challenge).toMatchObject({ recognition: "recognized" });
+  expect(d20).not.toHaveBeenCalled();
+});
