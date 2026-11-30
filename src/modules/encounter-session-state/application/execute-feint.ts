@@ -118,14 +118,12 @@ export function executeFeint(
   )
     throw new Error("O autor não pode realizar esta ação.");
 
-  // Like Demoralize, consume the remaining turn budget of a dazed actor by
-  // spending both allowances. The action does not become a Full maneuver.
   const after = applyEncounterEvent(encounter, {
     type: "spend-action",
     participantId: actorId,
-    actionType: restriction === "dazed" ? "full" : "standard",
+    actionType: "standard",
     actionNature: "mental",
-  }).state;
+  }, session).state;
   const base = { actorId, targetId, round: encounter.round };
   if (
     getSessionAwareness(session, targetId) === "unaware" ||

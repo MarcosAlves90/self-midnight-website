@@ -12,7 +12,6 @@ import {
 } from "@/modules/encounter-state/domain/grab-maneuver";
 import type { EncounterState } from "@/modules/encounter-state/domain/types";
 import {
-  getSessionActionRestriction,
   type SessionState,
 } from "@/modules/session-state";
 import { resolveGrabEscape, resolveGrabResistance } from "./grab-checks";
@@ -98,12 +97,9 @@ export function executeResolvedGrabAction(
     const after = applyEncounterEvent(encounter, {
       type: "spend-action",
       participantId: actorId,
-      actionType:
-        getSessionActionRestriction(session, actorId) === "dazed"
-          ? "full"
-          : "standard",
+      actionType: "standard",
       actionNature: "physical",
-    }).state;
+    }, session).state;
     if (!action.attackHit()) {
       return {
         encounter: previous

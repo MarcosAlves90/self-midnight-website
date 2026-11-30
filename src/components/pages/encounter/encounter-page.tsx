@@ -199,7 +199,7 @@ export function EncounterPage() {
     setIsCreating(true);
     setError(null);
     try {
-      const created = await repository.createEncounter(input);
+      const created = await repository.createEncounter({ ...input, prepareInitiative: true });
       setEncounters((current) => [
         created,
         ...current.filter((item) => item.id !== created.id),

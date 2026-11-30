@@ -1,3 +1,5 @@
+import { EncounterActionBudgetError } from "@/modules/encounter-state/domain/encounter-state";
+import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
 import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
 import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
@@ -1131,6 +1133,8 @@ export async function POST(
         if (current.version !== event.cloudReview.expectedVersion || !current.session)
           throw new EncounterHttpError(409, "O encontro mudou; confirme as alturas atuais novamente.");
       }
+      if (event.type === "convert-action" && event.expectedVersion !== current.version)
+        throw new EncounterHttpError(409, "O encontro mudou. Confirme a troca de ação novamente.");
       const advanced =
         event.type === "advance-turn" && current.session !== undefined
           ? advanceEncounterTurn(current.state, current.session, {
@@ -1141,13 +1145,17 @@ export async function POST(
               rollCloudArea: createEncounterCloudRoller(recoveryRollSeed),
             })
           : undefined;
+      if (event.type === "start-encounter" && event.awareness !== undefined && current.adminId !== user.uid)
+        throw new EncounterHttpError(403, "Só o mestre pode confirmar a surpresa.");
       const started =
         event.type === "start-encounter"
           ? startEncounterStateWithInitiative(
               current.state,
               createEncounterInitiativeRoller(initiativeRollSeed),
+              event.awareness,
             )
           : undefined;
+      if (started?.changed === false) return { document: current, cloudAreaResolutions: [] };
       const reducedState =
         vehicleDeployment !== null
           ? vehicleDeployment.encounter
@@ -1176,8 +1184,13 @@ export async function POST(
             advanceDemoralizeAfterDelay(current.state, nextState, current.session) ?? current.session,
           )
         : undefined;
+      const surpriseSession = event.type === "start-encounter" && started?.changed
+        ? applyOpeningSurprise(started.state, current.session, event.awareness)
+        : undefined;
       const sessionUpdate =
-        sourceSession !== undefined
+        surpriseSession !== undefined
+          ? { session: surpriseSession }
+          : sourceSession !== undefined
           ? { session: sourceSession }
           : advanced !== undefined
             ? { session: advanced.session }
@@ -1242,7 +1255,7 @@ export async function POST(
         { status: cause.status },
       );
     }
-    if (cause instanceof SessionActionRestrictionError) {
+    if (cause instanceof SessionActionRestrictionError || cause instanceof EncounterActionBudgetError) {
       return NextResponse.json({ message: cause.message }, { status: 400 });
     }
     console.error("[EncounterAPI] event failed", cause);

@@ -11,7 +11,6 @@ import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain
 import {
   applySessionEvent,
   DAMAGE_RESISTANCE_SOURCE,
-  getSessionActionRestriction,
   type ConditionInstance,
   type SessionState,
 } from "@/modules/session-state";
@@ -135,12 +134,9 @@ export function executeTreatmentRevive(
   const spent = applyEncounterEvent(encounter, {
     type: "spend-action",
     participantId,
-    actionType:
-      getSessionActionRestriction(session, participantId) === "dazed"
-        ? "full"
-        : "standard",
+    actionType: "standard",
     actionNature: "physical",
-  }).state;
+  }, session).state;
 
   const resolution = resolveCharacterSkillCheckOutcome(
     {

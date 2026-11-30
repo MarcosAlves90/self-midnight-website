@@ -128,6 +128,23 @@ describe("Demoralize (Handbook pp. 114, 122, 140, 249)", () => {
     },
   );
 
+  it("can demoralize once while dazed with only the opening standard allowance", () => {
+    const { encounter, session } = setup();
+    const dazed = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: { id: "opening-daze", participantId: "actor", conditionId: "dazed", label: "Tonto", components: ["dazed"] },
+    }).state;
+    const opening = {
+      ...encounter,
+      surpriseRound: { actingIds: ["actor"] },
+      actionsByParticipant: { ...encounter.actionsByParticipant, actor: { standard: 1, move: 0, free: 1 } },
+    };
+    const result = executeDemoralize(opening, dazed, standard, sheet("actor"), sheet("target"), "gm", roller(16, 2));
+    expect(result.occurrence.outcome).toBe("impaired");
+    expect(result.encounter.actionsByParticipant.actor).toEqual({ standard: 0, move: 0, free: 1 });
+    expect(() => executeDemoralize(result.encounter, dazed, standard, sheet("actor"), sheet("target"), "gm", roller(16, 2))).toThrow();
+  });
+
   it("uses the better active resistance instead of fixed 10 + bonus", () => {
     const { encounter, session } = setup();
     const target = sheet("target", {

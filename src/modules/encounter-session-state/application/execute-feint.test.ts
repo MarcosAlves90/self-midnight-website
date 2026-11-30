@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { applySessionEvent } from "@/modules/session-state";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import {
@@ -65,6 +66,28 @@ describe("Feint (Deluxe Hero's Handbook, pp. 119 and 249)", () => {
     expect(isVulnerableToFeint(next, "actor", "holder")).toBe(true);
     next = applyEncounterEvent(next, { type: "advance-turn" }).state;
     expect(next.participants.actor.feintManeuver).toBeUndefined();
+  });
+
+  it.each([false, true])("lets a dazed actor feint without a full action during surprise=%s", (surprise) => {
+    const data = disarmFixture();
+    const encounter = surprise
+      ? {
+          ...data.encounter,
+          surpriseRound: { actingIds: ["actor"] },
+          actionsByParticipant: {
+            ...data.encounter.actionsByParticipant,
+            actor: { standard: 1, move: 0, free: 1 },
+          },
+        }
+      : data.encounter;
+    const session = applySessionEvent(data.session, {
+      type: "apply-condition",
+      condition: { id: "dazed-before-turn", participantId: "actor", conditionId: "dazed", label: "Tonto", components: ["dazed"] },
+    }).state;
+    const next = executeFeint(encounter, session, action, data.actor, data.holder, roll(18, 6));
+    expect(next.encounter.actionsByParticipant.actor).toEqual({ standard: 0, move: 0, free: 1 });
+    expect(() => executeFeint(next.encounter, session, action, data.actor, data.holder, roll(18, 6))).toThrow();
+    expect(() => applyEncounterEvent(encounter, { type: "spend-action", participantId: "actor", actionType: "full" }, session)).toThrow();
   });
 
   it("spends a standard action on a failed opposed check", () => {

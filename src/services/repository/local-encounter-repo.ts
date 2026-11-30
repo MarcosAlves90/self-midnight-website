@@ -1,3 +1,4 @@
+import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
 import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { applyEncounterArrayInput, listEncounterArrayOptions, parseEncounterArrayInput, type EncounterArrayInput, type EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
@@ -418,7 +419,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     );
 
     const document = createEncounterDocument(
-      { title: input.title, participants },
+      { title: input.title, participants, prepareInitiative: input.prepareInitiative },
       createId(),
       this.userId,
     );
@@ -3570,14 +3571,19 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (current.version !== event.cloudReview.expectedVersion || !current.session)
         throw new Error("O encontro mudou; confirme as alturas atuais novamente.");
     }
+    if (event.type === "convert-action" && event.expectedVersion !== current.version)
+      throw new Error("O encontro mudou. Confirme a troca de ação novamente.");
     const advanced =
       event.type === "advance-turn" && current.session !== undefined
         ? advanceEncounterTurn(current.state, current.session, { cloudReview: event.cloudReview })
         : undefined;
+    if (event.type === "start-encounter" && event.awareness !== undefined && current.adminId !== this.userId)
+      throw new Error("Só o mestre pode confirmar a surpresa.");
     const started =
       event.type === "start-encounter"
-        ? startEncounterStateWithInitiative(current.state)
+        ? startEncounterStateWithInitiative(current.state, undefined, event.awareness)
         : undefined;
+    if (started?.changed === false) return { encounter: clone(current) };
     const reducedState =
       vehicleDeployment !== null
         ? vehicleDeployment.encounter
@@ -3606,8 +3612,13 @@ export class LocalEncounterRepository implements EncounterRepository {
           advanceDemoralizeAfterDelay(current.state, nextState, current.session) ?? current.session,
         )
       : undefined;
+    const surpriseSession = event.type === "start-encounter" && started?.changed
+      ? applyOpeningSurprise(started.state, current.session, event.awareness)
+      : undefined;
     const sessionUpdate =
-      sourceSession !== undefined
+      surpriseSession !== undefined
+        ? { session: surpriseSession }
+        : sourceSession !== undefined
         ? { session: sourceSession }
         : advanced !== undefined
           ? { session: advanced.session }

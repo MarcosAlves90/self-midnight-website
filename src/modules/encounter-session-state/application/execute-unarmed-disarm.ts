@@ -269,7 +269,7 @@ export function executeUnarmedDisarm(
     {
       type: "spend-action",
       participantId: actor.id,
-      actionType: restriction === "dazed" ? "full" : "standard",
+      actionType: "standard",
       actionNature: "physical",
     },
     session,

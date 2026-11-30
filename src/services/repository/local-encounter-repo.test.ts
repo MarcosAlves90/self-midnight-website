@@ -3414,3 +3414,84 @@ describe("local direct encounter actions while Entranced", () => {
     },
   );
 });
+
+describe("local surprise action conversion", () => {
+  afterEach(() => resetLocalEncounterRepositoryForTests());
+
+  it("offers an active owner exactly one persisted conversion before movement", async () => {
+    const gm = new LocalEncounterRepository("surprise-gm", true);
+    const acting = new LocalEncounterRepository("surprise-aware", false);
+    const surprised = new LocalEncounterRepository("surprise-other", false);
+    const prepared = await gm.createEncounter({
+      title: "Abertura local",
+      prepareInitiative: true,
+      participants: [
+        { userId: "surprise-other", label: "Primeiro na iniciativa", initiative: 20 },
+        { userId: "surprise-aware", label: "Atento", initiative: 10 },
+      ],
+    });
+    const [first, second] = prepared.state.initiativeOrder;
+    const started = await gm.applyEvent(prepared.id, {
+      type: "start-encounter",
+      awareness: [{ participantId: first, status: "surprised" }, { participantId: second, status: "ready" }],
+    });
+    const event = { type: "convert-action", participantId: second, from: "standard", to: "move", expectedVersion: started.version } as const;
+    await expect(surprised.applyEvent(prepared.id, event)).rejects.toThrow();
+    const converted = await acting.applyEvent(prepared.id, event);
+    expect(converted.state.actionsByParticipant[second]).toEqual({ standard: 0, move: 1, free: 1 });
+    await expect(acting.applyEvent(prepared.id, event)).rejects.toThrow("mudou");
+    const result = await acting.applyEvent(prepared.id, { type: "spend-action", participantId: second, actionType: "move" });
+    expect(result.state.actionsByParticipant[second].move).toBe(0);
+    await expect(acting.applyEvent(prepared.id, { type: "spend-action", participantId: second, actionType: "standard" })).rejects.toThrow();
+    const normal = await gm.applyEvent(prepared.id, { type: "advance-turn" });
+    expect(normal.state.activeParticipantId).toBe(first);
+    expect(normal.state.actionsByParticipant[first]).toEqual({ standard: 1, move: 1, free: 1 });
+  });
+});
+
+describe("surprise conversion with a movement restriction", () => {
+  it.each(["dazed", "immobile"] as const)("preserves the only Standard when the actor is %s", async (conditionId) => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    try {
+      const gm = new LocalEncounterRepository("surprise-gm-blocked", true);
+      const created = await gm.createEncounter({
+        title: "Abertura com restrição",
+        prepareInitiative: true,
+        participants: [
+          { userId: "opening-other", label: "Surpreendido", initiative: 20 },
+          { userId: "opening-ready", label: "Alerta", initiative: 10 },
+        ],
+      });
+      const [first, actingId] = created.state.initiativeOrder;
+      const started = await gm.applyEvent(created.id, {
+        type: "start-encounter",
+        awareness: [{ participantId: first, status: "surprised" }, { participantId: actingId, status: "ready" }],
+      });
+      const key = "midnight-local-encounters";
+      const stored = JSON.parse(storage.get(key) ?? "[]") as EncounterDocument[];
+      stored[0]!.session!.participants[actingId]!.conditions = [
+        { id: "condition-before-turn", participantId: actingId, conditionId, label: conditionId, components: [conditionId] },
+      ];
+      const snapshot = JSON.stringify(stored);
+      storage.set(key, snapshot);
+      resetLocalEncounterRepositoryForTests();
+      const owner = new LocalEncounterRepository("opening-ready", false);
+      await expect(owner.applyEvent(created.id, {
+        type: "convert-action", participantId: actingId, from: "standard", to: "move", expectedVersion: started.version,
+      })).rejects.toThrow(/cannot take move/);
+      expect(storage.get(key)).toBe(snapshot);
+      const used = await owner.applyEvent(created.id, { type: "spend-action", participantId: actingId, actionType: "standard" });
+      expect(used.version).toBe(started.version + 1);
+      expect(used.state.actionsByParticipant[actingId]).toEqual({ standard: 0, move: 0, free: 1 });
+    } finally {
+      resetLocalEncounterRepositoryForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+});
