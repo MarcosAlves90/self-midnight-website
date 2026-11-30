@@ -11,6 +11,7 @@ import {
   isBoundCondition,
   isDefenselessCondition,
   isIncapacitatingCondition,
+  isTerminalCondition,
   isParalyzedCondition,
   isRestrainedCondition,
   isSurprisedCondition,
@@ -132,7 +133,7 @@ export function getActiveDefenseCondition(
         isBoundCondition(condition.conditionId) ||
         isParalyzedCondition(condition.conditionId) ||
         isAsleepCondition(condition.conditionId) ||
-        isIncapacitatingCondition(condition.conditionId),
+        isIncapacitatingCondition(condition.conditionId) || isTerminalCondition(condition.conditionId),
     ) ||
     DEFENSELESS_DEBILITATED_ABILITY_IDS.some((abilityId) =>
       hasSessionDebilitatedAbility(session, participantId, abilityId),

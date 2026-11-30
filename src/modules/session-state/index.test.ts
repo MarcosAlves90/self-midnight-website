@@ -253,8 +253,6 @@ describe("session state public barrel", () => {
       "incapacitated",
       "moribundo",
       "dying",
-      "morto",
-      "dead",
     ]);
     expect(isIncapacitatingCondition("incapacitado")).toBe(true);
     const condition: ConditionInstance = {

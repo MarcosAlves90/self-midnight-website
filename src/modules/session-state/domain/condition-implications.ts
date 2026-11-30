@@ -3,9 +3,11 @@ export const INCAPACITATING_CONDITION_IDS = [
   "incapacitated",
   "moribundo",
   "dying",
-  "morto",
-  "dead",
 ] as const;
+
+export function isTerminalCondition(conditionId: unknown): boolean {
+  return conditionId === "morto" || conditionId === "dead";
+}
 
 export const SURPRISED_CONDITION_IDS = ["surpreso", "surprised"] as const;
 

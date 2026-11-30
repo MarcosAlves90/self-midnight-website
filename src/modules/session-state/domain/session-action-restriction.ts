@@ -10,6 +10,7 @@ import {
   isDazedCondition,
   isEntrancedCondition,
   isIncapacitatingCondition,
+  isTerminalCondition,
   isParalyzedCondition,
   isStunnedCondition,
   isSurprisedCondition,
@@ -34,7 +35,7 @@ export function getSessionActionRestriction(
         isMeditativeTrance(condition) ||
         isSurprisedCondition(condition.conditionId) ||
         isAsleepCondition(condition.conditionId) ||
-        isIncapacitatingCondition(condition.conditionId),
+        isIncapacitatingCondition(condition.conditionId) || isTerminalCondition(condition.conditionId),
     ) ||
     STUNNED_DEBILITATED_ABILITY_IDS.some((abilityId) =>
       hasSessionDebilitatedAbility(session, participantId, abilityId),
