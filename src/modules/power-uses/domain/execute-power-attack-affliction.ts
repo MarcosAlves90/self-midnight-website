@@ -18,6 +18,7 @@ import { getPowerEffectProfile } from "../../powers";
 import { countModifierApplications } from "../../powers/domain/modifier-applications";
 import {
   consumeTemporaryModifiersForCheck,
+  wakeAfterEffectResistance,
   type AbsentAbilityId,
   type SessionEvent,
   type SessionState,
@@ -421,8 +422,9 @@ export function resolvePowerAfflictionAfterHit(
     },
     input.rollD20,
   );
+  const wake = wakeAfterEffectResistance(resistanceModifiers.state, request.use.targetId);
   const application = applyAfflictionStage(
-    resistanceModifiers.state,
+    wake.session,
     resistance,
     input.stages,
     {
@@ -439,7 +441,7 @@ export function resolvePowerAfflictionAfterHit(
     resistance,
     application,
     session: application.state,
-    events: [...resistanceModifiers.events, ...application.events],
+    events: [...resistanceModifiers.events, ...wake.events, ...application.events],
   };
 }
 

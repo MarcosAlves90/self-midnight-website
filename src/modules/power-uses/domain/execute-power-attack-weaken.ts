@@ -21,6 +21,7 @@ import {
   applySessionEvent,
   clampSessionWeakenLoss,
   consumeTemporaryModifiersForCheck,
+  wakeAfterEffectResistance,
   type AbsentAbilityId,
   type SessionEvent,
   type SessionState,
@@ -508,19 +509,21 @@ export function resolvePowerWeakenAfterHit(
     input.rollD20,
   );
 
+  const wake = wakeAfterEffectResistance(resistanceModifiers.state, request.use.targetId);
+  const events = [...resistanceModifiers.events, ...wake.events];
   if (resistance.outcome === "resisted") {
     return {
       resistance,
       weakenedTrait: null,
       lostPoints: 0,
       status: "resisted",
-      session: resistanceModifiers.state,
-      events: resistanceModifiers.events,
+      session: wake.session,
+      events,
     };
   }
 
   const budget = resolveWeakenTraitBudget({
-    session: resistanceModifiers.state,
+    session: wake.session,
     targetId: request.use.targetId,
     requestedTraitId: request.traitId,
     targetCharacter: request.targetCharacter,
@@ -544,8 +547,8 @@ export function resolvePowerWeakenAfterHit(
       weakenedTrait: current ?? null,
       lostPoints: 0,
       status: "capped",
-      session: resistanceModifiers.state,
-      events: resistanceModifiers.events,
+      session: wake.session,
+      events,
     };
   }
 
@@ -582,7 +585,7 @@ export function resolvePowerWeakenAfterHit(
     type: "apply-weakened-trait",
     weakenedTrait,
   };
-  const applied = applySessionEvent(resistanceModifiers.state, event);
+  const applied = applySessionEvent(wake.session, event);
 
   return {
     resistance,
@@ -590,7 +593,7 @@ export function resolvePowerWeakenAfterHit(
     lostPoints: loss,
     status: "weakened",
     session: applied.state,
-    events: [...resistanceModifiers.events, event],
+    events: [...events, event],
   };
 }
 

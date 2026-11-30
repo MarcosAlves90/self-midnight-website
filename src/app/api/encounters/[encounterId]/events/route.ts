@@ -1,6 +1,8 @@
+import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
+import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
 import { EncounterActionBudgetError } from "@/modules/encounter-state/domain/encounter-state";
 import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
-import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
+import { advanceEncounterRoundDurations, settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
 import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
 import { manageWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
@@ -50,7 +52,6 @@ import {
 } from "@/modules/encounter-state";
 import {
   advanceEncounterTurn,
-  advanceDemoralizeAfterDelay,
   executeAlternateVehicleDeployment,
   executeEncounterConstructCommand,
   ConstructCommandError,
@@ -125,6 +126,11 @@ function createEncounterCloudRoller(seed: number) {
   };
 }
 
+function createEncounterScheduledRoller(seed: number, check: string) {
+  let index = 0;
+  return () => (hashText(`${seed}:${check}:${index++}`) % 20) + 1;
+}
+
 function createEncounterInitiativeRoller(seed: number) {
   let index = 0;
   return () => (hashText(`${seed}:${index++}`) % 20) + 1;
@@ -159,7 +165,7 @@ export async function POST(
     // Firestore may retry a transaction callback. Seed recovery rolls once per
     // HTTP event so retrying the same turn advance cannot reroll Affliction.
     const recoveryRollSeed =
-      event.type === "advance-turn"
+      event.type === "advance-turn" || event.type === "delay-turn"
         ? Math.floor(Math.random() * 0x1_0000_0000)
         : 0;
     const initiativeRollSeed =
@@ -209,6 +215,24 @@ export async function POST(
         current.participantUserIds.includes(user.uid)
       ) {
         assertEncounterMutationAllowed(current.state);
+      }
+
+      if (event.type === "wake-sleeper") {
+        if (!user.isAdministrator || current.adminId !== user.uid)
+          throw new EncounterHttpError(403, "Só o mestre deste encontro pode confirmar o despertar.");
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de confirmar o despertar.");
+        let session;
+        try {
+          session = executeWakeSleeper(current.state, current.session, event);
+        } catch (error) {
+          throw new EncounterHttpError(409, error instanceof Error ? error.message : "Não foi possível despertar o personagem.");
+        }
+        const patch = { session, version: current.version + 1, updatedAt: new Date() };
+        const document = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document, cloudAreaResolutions: [] };
       }
 
       if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
@@ -1127,6 +1151,13 @@ export async function POST(
                       .state
                   : undefined;
 
+      if (
+        (event.type === "advance-turn" || event.type === "delay-turn") &&
+        event.expectedVersion !== undefined &&
+        event.expectedVersion !== current.version
+      ) {
+        throw new EncounterHttpError(409, "O encontro mudou. Confirme o turno novamente.");
+      }
       if (event.type === "advance-turn" && event.cloudReview !== undefined) {
         if (current.adminId !== user.uid)
           throw new EncounterHttpError(403, "Só o mestre pode confirmar a geometria da Nuvem.");
@@ -1143,6 +1174,12 @@ export async function POST(
               cloudAreaSchedule: current.state.cloudAreaSchedule,
               cloudReview: event.cloudReview,
               rollCloudArea: createEncounterCloudRoller(recoveryRollSeed),
+              rollSecondaryDamageResistance:
+                createEncounterScheduledRoller(recoveryRollSeed, "secondary-damage"),
+              rollHomingDamageResistance:
+                createEncounterScheduledRoller(recoveryRollSeed, "homing-damage"),
+              rollHomingMultiTargetDamageResistance:
+                createEncounterScheduledRoller(recoveryRollSeed, "homing-multi-damage"),
             })
           : undefined;
       if (event.type === "start-encounter" && event.awareness !== undefined && current.adminId !== user.uid)
@@ -1178,25 +1215,51 @@ export async function POST(
           : event.type === "delay-turn" || event.type === "remove-participant"
             ? pruneEncounterConcentration(reducedState)
             : reducedState;
-      const delayedSession = event.type === "delay-turn"
+      const delayedSession = event.type === "delay-turn" && current.session !== undefined
         ? settleExtraEffortAfterDelay(
             nextState,
-            advanceDemoralizeAfterDelay(current.state, nextState, current.session) ?? current.session,
+            advanceEncounterRoundDurations(current.state, nextState, current.session).session,
           )
         : undefined;
       const surpriseSession = event.type === "start-encounter" && started?.changed
         ? applyOpeningSurprise(started.state, current.session, event.awareness)
         : undefined;
+      const turnSession = advanced?.session ?? delayedSession;
+      const resolvedTurnSession =
+        current.session !== undefined && turnSession !== undefined
+          ? await resolveRoundMoribund({
+              previous: current.state,
+              next: nextState,
+              previousSession: current.session,
+              nextSession: turnSession,
+              roll: (participantId) =>
+                (hashText(`${recoveryRollSeed}:moribundo:${participantId}`) % 20) + 1,
+              loadCharacter: async (participantId) => {
+                const participant = current.state.participants[participantId];
+                if (!participant?.characterId) return null;
+                const ownerId = getEncounterParticipantUserId(participant);
+                if (
+                  ownerId !== current.adminId &&
+                  !current.participantUserIds.includes(ownerId)
+                ) return null;
+                const sheet = await transaction.get(
+                  db.collection("users").doc(ownerId)
+                    .collection("characters").doc(participant.characterId),
+                );
+                return sheet.exists
+                  ? mapFirestoreToCharacter(sheet.id, sheet.data() ?? {})
+                  : null;
+              },
+            })
+          : undefined;
       const sessionUpdate =
         surpriseSession !== undefined
           ? { session: surpriseSession }
           : sourceSession !== undefined
           ? { session: sourceSession }
-          : advanced !== undefined
-            ? { session: advanced.session }
-            : delayedSession === undefined
-              ? {}
-              : { session: delayedSession };
+          : resolvedTurnSession === undefined
+            ? {}
+            : { session: resolvedTurnSession };
       const failedStandUpCheck =
         postureExecution?.check?.outcome === "failure"
           ? postureExecution.check

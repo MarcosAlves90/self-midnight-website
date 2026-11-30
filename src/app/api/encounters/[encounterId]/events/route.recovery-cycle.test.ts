@@ -1,0 +1,181 @@
+import {
+  resistanceCharacter,
+  resistanceFixture,
+} from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
+import { applyEncounterEvent } from "@/modules/encounter-state";
+import { applySessionEvent } from "@/modules/session-state";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const mock = vi.hoisted(() => ({
+  verifyIdToken: vi.fn(),
+  getAdminDb: vi.fn(),
+}));
+vi.mock("@/lib/firebaseAdmin", () => mock);
+import { POST } from "./route";
+
+function fixture(atWrap: boolean, missingCharacter = false, asleep = false) {
+  vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
+  let stored = resistanceFixture(false, false);
+  let session = applySessionEvent(stored.session!, {
+    type: "apply-condition",
+    condition: {
+      id: "damage-4:dying",
+      participantId: "target",
+      conditionId: "moribundo",
+      label: "Moribundo",
+      components: ["condition"],
+      source: "damage",
+    },
+  }).state;
+  session = applySessionEvent(session, {
+    type: "apply-condition",
+    condition: {
+      id: "independent-incapacity",
+      participantId: "target",
+      conditionId: "incapacitado",
+      label: "Incapacitado",
+      components: ["condition"],
+      source: "fatigue",
+    },
+  }).state;
+  session = applySessionEvent(session, {
+    type: "apply-weakened-trait",
+    weakenedTrait: {
+      id: "caster-loss",
+      participantId: "caster",
+      traitId: "forca",
+      points: 3,
+      maximum: 3,
+      source: "weaken",
+    },
+  }).state;
+  if (asleep) {
+    session = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: {
+        id: "sleep-from-affliction",
+        participantId: "target",
+        conditionId: "adormecido",
+        label: "Adormecido",
+        components: ["condition"],
+        source: "power:sleep:effect:aflicao",
+      },
+    }).state;
+  }
+  stored = {
+    ...stored,
+    state: atWrap
+      ? applyEncounterEvent(stored.state, { type: "advance-turn" }).state
+      : stored.state,
+    session,
+  };
+  const reference = { id: stored.id };
+  const lock = { id: "test-erasure-lock" };
+  const sheet = { id: "char-target" };
+  const baseCharacter = resistanceCharacter();
+  const character = {
+    ...baseCharacter,
+    defenses: { ...baseCharacter.defenses, fortitude: 30 },
+  };
+  const loadSheet = vi.fn();
+  const update = vi.fn((_: unknown, patch: Partial<typeof stored>) => {
+    stored = { ...stored, ...patch };
+  });
+  mock.getAdminDb.mockReturnValue({
+    collection: (name: string) => {
+      if (name === "privateAccountErasureLocks") return { doc: () => lock };
+      if (name === "encounters") return { doc: () => reference };
+      if (name === "users") return {
+        doc: (ownerId: string) => ({
+          collection: (sub: string) => ({
+            doc: (id: string) => {
+              expect([ownerId, sub, id]).toEqual(["owner-1", "characters", "char-target"]);
+              return sheet;
+            },
+          }),
+        }),
+      };
+      throw new Error("Unexpected test collection " + name);
+    },
+    runTransaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
+      get: (target: unknown) => {
+        if (target === lock) return { exists: false, data: () => undefined };
+        if (target === sheet) {
+          loadSheet();
+          return { id: sheet.id, exists: !missingCharacter, data: () => character };
+        }
+        if (target !== reference) throw new Error("Unexpected test document");
+        return { id: reference.id, exists: true, data: () => stored };
+      },
+      update,
+    }),
+  });
+  return { update, loadSheet, read: () => stored };
+}
+
+function send(event: object, uid = "admin") {
+  mock.verifyIdToken.mockResolvedValueOnce({ uid, admin: uid === "admin" });
+  return POST(new Request("http://test.invalid/api/encounters/encounter-1/events", {
+    method: "POST",
+    headers: { authorization: "Bearer test", "content-type": "application/json" },
+    body: JSON.stringify({ event }),
+  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+}
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe("recovery-cycle turn events", () => {
+  it.each([
+    [{ type: "advance-turn", expectedVersion: 3 }, 2],
+    [{ type: "delay-turn", participantId: "caster", expectedVersion: 3 }, 3],
+  ] as const)("settles the round once on %o and keeps own-turn recovery separate", async (event, weakenPoints) => {
+    const { update, loadSheet, read } = fixture(true);
+    const response = await send(event);
+    expect(response.status, await response.text()).toBe(200);
+    expect(read().state.round).toBe(2);
+    const targetConditions = read().session?.participants.target.conditions;
+    expect(targetConditions).not.toContainEqual(expect.objectContaining({ id: "damage-4:dying" }));
+    expect(targetConditions).toContainEqual(expect.objectContaining({ id: "independent-incapacity" }));
+    expect(read().session?.participants.caster.weakenedTraits?.[0].points).toBe(weakenPoints);
+    expect(loadSheet).toHaveBeenCalledTimes(1);
+    expect((await send(event)).status).toBe(409);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(loadSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires a confirmed wake trigger from the GM and preserves independent conditions", async () => {
+    const { read, update } = fixture(false, false, true);
+    const command = {
+      type: "wake-sleeper",
+      participantId: "target",
+      reason: "hearing-perception",
+      hearingDegrees: 3,
+      expectedVersion: 3,
+    };
+    expect((await send(command, "owner-1")).status).toBe(403);
+    expect((await send({ ...command, hearingDegrees: 2 })).status).toBe(400);
+    expect((await send({ ...command, expectedVersion: 2 })).status).toBe(409);
+    expect(update).not.toHaveBeenCalled();
+
+    expect((await send(command)).status).toBe(200);
+    expect(read().session?.participants.target.conditions.map(({ id }) => id)).toEqual([
+      "affliction-stage", "damage-4:dying", "independent-incapacity",
+    ]);
+    expect((await send(command)).status).toBe(409);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not roll mid-round or invent a defense for a missing sheet", async () => {
+    const { read, loadSheet } = fixture(false, true);
+    expect((await send({ type: "advance-turn", expectedVersion: 3 })).status).toBe(200);
+    expect(loadSheet).not.toHaveBeenCalled();
+    expect((await send({ type: "advance-turn", expectedVersion: 4 })).status).toBe(200);
+    expect(loadSheet).toHaveBeenCalledTimes(1);
+    expect(read().session?.participants.target.conditions).toContainEqual(
+      expect.objectContaining({ id: "damage-4:dying", conditionId: "moribundo" }),
+    );
+  });
+});

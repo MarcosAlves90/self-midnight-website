@@ -200,7 +200,7 @@ describe("character Secondary Damage encounter integration", () => {
       initial.session.participants.target?.temporaryModifiers.filter(
         (modifier) => modifier.source === "damage-resistance",
       ).length ?? 0;
-    const secondaryRoll = vi.fn().mockReturnValue(1);
+    const secondaryRoll = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
 
     const firstAdvance = advanceEncounterTurn(
       initial.encounter,
@@ -224,7 +224,10 @@ describe("character Secondary Damage encounter integration", () => {
       ).length ?? 0;
     expect(afterDue).toBeGreaterThan(beforeDue);
     expect(due.encounter.actionsByParticipant.actor.standard).toBe(1);
-    expect(secondaryRoll).toHaveBeenCalledTimes(1);
+    // The effect has no new attack roll. The second die is the immediate
+    // Fortitude check because the secondary resistance failure made the target Dying.
+    expect(due.secondaryDamageResistances[0].moribundFortitude?.status).toBe("stabilized");
+    expect(secondaryRoll).toHaveBeenCalledTimes(2);
   });
 
   it("does not schedule a second occurrence after an initial miss", () => {

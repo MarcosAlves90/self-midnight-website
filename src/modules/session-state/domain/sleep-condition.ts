@@ -139,3 +139,17 @@ export function wakeSessionParticipant(
 
   return { request, woke: events.length > 0, session: nextSession, events };
 }
+
+/** Apply only after resolving an incoming effect's actual resistance roll. */
+export function wakeAfterEffectResistance(
+  session: SessionState,
+  participantId: string,
+): { session: SessionState; events: readonly SessionEvent[] } {
+  if (getAsleepConditions(session, participantId).length === 0) {
+    return { session, events: [] };
+  }
+  return wakeSessionParticipant(session, {
+    participantId,
+    reason: "resistance-check",
+  });
+}

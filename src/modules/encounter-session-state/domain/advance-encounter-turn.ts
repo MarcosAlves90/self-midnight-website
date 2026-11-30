@@ -1635,6 +1635,22 @@ function createCloudAreaLingerRequest(
   };
 }
 
+export function advanceEncounterRoundDurations(
+  previous: EncounterState,
+  next: EncounterState,
+  session: SessionState,
+): { session: SessionState; regeneration: RegenerationAdvanceResult[] } {
+  const regeneration: RegenerationAdvanceResult[] = [];
+  if (next.round <= previous.round) return { session, regeneration };
+  let advanced = advanceSessionDurations(session);
+  for (const participantId of Object.keys(advanced.participants)) {
+    const result = advanceRegeneration(advanced, participantId);
+    advanced = result.state;
+    if (result.changed) regeneration.push(result);
+  }
+  return { session: advanced, regeneration };
+}
+
 export function settleRoundMoribundFortitude(
   previousEncounter: EncounterState,
   nextEncounter: EncounterState,
@@ -2043,15 +2059,11 @@ export function advanceEncounterTurn(
   const { fatigueApplied, extraEffortFatigueRecovered } = fatigue;
 
   const roundAdvanced = nextEncounter.round > encounter.round;
-  const regeneration: RegenerationAdvanceResult[] = [];
-  if (roundAdvanced) {
-    nextSession = advanceSessionDurations(nextSession);
-    for (const participantId of Object.keys(nextSession.participants)) {
-      const result = advanceRegeneration(nextSession, participantId);
-      nextSession = result.state;
-      if (result.changed) regeneration.push(result);
-    }
-  }
+  const roundDurations = advanceEncounterRoundDurations(
+    encounter, nextEncounter, nextSession,
+  );
+  nextSession = roundDurations.session;
+  const { regeneration } = roundDurations;
 
   const cloudAreaResolutions: CloudAreaResolutionRecord[] = [];
   for (const schedule of cloudAreaConsumption.due) {

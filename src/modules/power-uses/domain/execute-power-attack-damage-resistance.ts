@@ -4,6 +4,7 @@ import {
   DAMAGE_RESISTANCE_SOURCE,
   type DamageResistanceConsequenceResult,
   executeMoribundFortitudeCheck,
+  getMoribundFortitudeModifiers,
   type MoribundFortitudeCheckResult,
 } from "../../combat-consequences";
 import {
@@ -434,19 +435,24 @@ export function resolvePowerDamageResistance(
       ),
     },
   );
-  const moribundFortitudeModifiers = request.moribundFortitudeModifiers;
-  const moribundFortitude =
-    moribundFortitudeModifiers !== undefined &&
+  const moribundFortitudeModifiers =
     createsMoribundo(consequence, request.use.targetId)
-      ? executeMoribundFortitudeCheck(
+      ? request.moribundFortitudeModifiers ??
+        (request.targetCharacter
+          ? getMoribundFortitudeModifiers(consequence.state, request.use.targetId, request.targetCharacter)
+          : undefined)
+      : undefined;
+  const moribundFortitude =
+    moribundFortitudeModifiers === undefined
+      ? null
+      : executeMoribundFortitudeCheck(
           consequence.state,
           {
             participantId: request.use.targetId,
             modifiers: moribundFortitudeModifiers,
           },
-          input.rollMoribundFortitude,
-        )
-      : null;
+          input.rollMoribundFortitude ?? input.rollD20,
+        );
 
   return {
     resistance,

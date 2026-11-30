@@ -593,7 +593,7 @@ export type EncounterEvent =
     }
   | { type: "begin-aim"; participantId: string; expectedVersion?: number }
   | { type: "maintain-aim"; participantId: string; expectedVersion?: number }
-  | { type: "delay-turn"; participantId: string }
+  | { type: "delay-turn"; participantId: string; expectedVersion?: number }
   | {
       type: "spend-team-attack";
       participantIds: readonly string[];
@@ -802,4 +802,4 @@ export type EncounterEvent =
       source: "extra-effort";
     }
   | { type: "record-elevated-area"; receipt: ElevatedAreaReceipt }
-  | { type: "advance-turn"; cloudReview?: ElevatedCloudReview };
+  | { type: "advance-turn"; cloudReview?: ElevatedCloudReview; expectedVersion?: number };

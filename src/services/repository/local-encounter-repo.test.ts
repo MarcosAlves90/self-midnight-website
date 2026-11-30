@@ -316,7 +316,8 @@ describe("local encounter Cloud persistence", () => {
       "advanceEncounterTurn(current.state, current.session",
     );
     expect(source).toContain("state: nextState");
-    expect(source).toContain("session: advanced.session");
+    expect(source).toContain("advanced?.session ?? delayedSession");
+    expect(source).toContain("session: resolvedTurnSession");
   });
 
   it("spends one Hero Point and persists recovery for an off-turn owner", async () => {

@@ -1,3 +1,6 @@
+import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
+import { advanceEncounterRoundDurations } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
+import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
 import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
 import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
@@ -50,7 +53,6 @@ import {
   manageAfflictionConcentration,
 } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
 import {
-  advanceDemoralizeAfterDelay,
   executeDemoralize,
   parseDemoralizeInput,
   type DemoralizeInput,
@@ -3095,6 +3097,19 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
 
+    if (event.type === "wake-sleeper") {
+      if (!this.isAdministrator || current.adminId !== this.userId)
+        throw new Error("Só o mestre deste encontro pode confirmar o despertar.");
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Recarregue antes de confirmar o despertar.");
+      const session = executeWakeSleeper(current.state, current.session, event);
+      const updated = { ...current, session, version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
     if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
       if (current.status !== "active" || !current.session)
         throw new Error("Este encontro não possui estado de combate ativo.");
@@ -3592,6 +3607,13 @@ export class LocalEncounterRepository implements EncounterRepository {
                   })()
                 : undefined;
 
+    if (
+      (event.type === "advance-turn" || event.type === "delay-turn") &&
+      event.expectedVersion !== undefined &&
+      event.expectedVersion !== current.version
+    ) {
+      throw new Error("O encontro mudou. Confirme o turno novamente.");
+    }
     if (event.type === "advance-turn" && event.cloudReview !== undefined) {
       if (current.adminId !== this.userId)
         throw new Error("Só o mestre pode confirmar a geometria da Nuvem.");
@@ -3633,25 +3655,48 @@ export class LocalEncounterRepository implements EncounterRepository {
         : event.type === "delay-turn" || event.type === "remove-participant"
           ? pruneEncounterConcentration(reducedState)
           : reducedState;
-    const delayedSession = event.type === "delay-turn"
+    const delayedSession = event.type === "delay-turn" && current.session !== undefined
       ? settleExtraEffortAfterDelay(
           nextState,
-          advanceDemoralizeAfterDelay(current.state, nextState, current.session) ?? current.session,
+          advanceEncounterRoundDurations(current.state, nextState, current.session).session,
         )
       : undefined;
     const surpriseSession = event.type === "start-encounter" && started?.changed
       ? applyOpeningSurprise(started.state, current.session, event.awareness)
       : undefined;
+    const turnSession = advanced?.session ?? delayedSession;
+    const resolvedTurnSession =
+      current.session !== undefined && turnSession !== undefined
+        ? await resolveRoundMoribund({
+            previous: current.state,
+            next: nextState,
+            previousSession: current.session,
+            nextSession: turnSession,
+            loadCharacter: async (participantId) => {
+              const participant = current.state.participants[participantId];
+              if (!participant?.characterId) return null;
+              const ownerId = getEncounterParticipantUserId(participant);
+              if (
+                ownerId !== current.adminId &&
+                !current.participantUserIds.includes(ownerId)
+              ) return null;
+              const sheet = await new LocalCharacterRepository(ownerId).getCharacter(
+                participant.characterId,
+              );
+              return sheet?.id === participant.characterId && sheet.userId === ownerId
+                ? sheet
+                : null;
+            },
+          })
+        : undefined;
     const sessionUpdate =
       surpriseSession !== undefined
         ? { session: surpriseSession }
         : sourceSession !== undefined
         ? { session: sourceSession }
-        : advanced !== undefined
-          ? { session: advanced.session }
-          : delayedSession === undefined
-            ? {}
-            : { session: delayedSession };
+        : resolvedTurnSession === undefined
+          ? {}
+          : { session: resolvedTurnSession };
     const updated: EncounterDocument = {
       ...current,
       state: nextState,

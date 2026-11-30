@@ -92,6 +92,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "gm-adjudicate-skill-check",
   "treatment-revive",
   "break-entrancement-threat",
+  "wake-sleeper",
   "adjudicate-session-equipment",
 ]);
 
@@ -613,6 +614,30 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     !REMOTE_EVENT_TYPES.has(eventType as EncounterEventCommand["type"])
   ) {
     throw new Error("evento de encontro não permitido");
+  }
+
+  if (eventType === "wake-sleeper") {
+    const event = body.event;
+    const { reason } = event;
+    const fields = ["type", "participantId", "expectedVersion", "reason"];
+    if (reason === "hearing-perception") fields.push("hearingDegrees");
+    assertExactFields(event, fields, "O despertar contém campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const common = {
+      type: eventType,
+      participantId: requiredString(event.participantId, "personagem"),
+      expectedVersion,
+    } as const;
+    if (reason === "sudden-movement" || reason === "resistance-check")
+      return { ...common, reason };
+    if (reason === "hearing-perception") {
+      const hearingDegrees = safeInteger(event.hearingDegrees, "graus de Percepção");
+      if (hearingDegrees < 3)
+        throw new Error("O despertar por audição exige três ou mais graus de sucesso.");
+      return { ...common, reason, hearingDegrees };
+    }
+    throw new Error("Motivo de despertar inválido.");
   }
 
   if (eventType === "convert-action") {
@@ -1568,14 +1593,33 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
-  if (eventType === "advance-turn") {
+  if (eventType === "advance-turn" || eventType === "delay-turn") {
     const input = body.event;
-    if (Object.keys(input).some((key) => key !== "type" && key !== "cloudReview"))
-      throw new Error("O avanço do turno contém campos inválidos.");
-    return {
-      type: "advance-turn",
-      ...(input.cloudReview === undefined ? {} : { cloudReview: parseElevatedCloudReview(input.cloudReview) }),
-    };
+    const fields = eventType === "advance-turn"
+      ? ["type", "cloudReview", "expectedVersion"]
+      : ["type", "participantId", "expectedVersion"];
+    if (Object.keys(input).some((field) => !fields.includes(field))) {
+      throw new Error("O comando de turno contém campos inválidos.");
+    }
+    const expectedVersion = input.expectedVersion;
+    if (
+      expectedVersion !== undefined &&
+      (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+    ) {
+      throw new Error("A versão do encontro é inválida.");
+    }
+    const version = expectedVersion === undefined ? {} : { expectedVersion };
+    return eventType === "advance-turn"
+      ? {
+          type: "advance-turn",
+          ...version,
+          ...(input.cloudReview === undefined ? {} : { cloudReview: parseElevatedCloudReview(input.cloudReview) }),
+        }
+      : {
+          type: "delay-turn",
+          participantId: requiredString(input.participantId, "participante"),
+          ...version,
+        };
   }
 
   return body.event as EncounterEvent;

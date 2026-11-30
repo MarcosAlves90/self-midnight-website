@@ -1,5 +1,6 @@
 "use client";
 
+import { EncounterWakeSleeper } from "./encounter-wake-sleeper";
 import { EncounterCloudAdvanceReview } from "./encounter-cloud-advance-review";
 import { listElevatedCloudReviews } from "@/modules/encounter-session-state/application/elevated-cloud-review";
 import { applyEncounterEvent as previewEncounterEvent } from "@/modules/encounter-state";
@@ -753,7 +754,7 @@ export function EncounterLiveConsole({
         // The authoritative command below reports normal turn restrictions.
       }
     }
-    apply({ type: "advance-turn" });
+    apply({ type: "advance-turn", expectedVersion: encounter.version });
   };
   const activeParticipantId = encounter.state.activeParticipantId;
   const trances = Object.entries(encounter.session?.participants ?? {}).flatMap(
@@ -1313,7 +1314,7 @@ export function EncounterLiveConsole({
           onClose={() => setCloudReview(null)}
           onConfirm={(review) => {
             setCloudReview(null);
-            apply({ type: "advance-turn", cloudReview: review });
+            apply({ type: "advance-turn", cloudReview: review, expectedVersion: review.expectedVersion });
           }}
         />
       )}
@@ -1334,7 +1335,7 @@ export function EncounterLiveConsole({
           onAdvance={advance}
           onDelay={() => {
             if (activeParticipantId)
-              apply({ type: "delay-turn", participantId: activeParticipantId });
+              apply({ type: "delay-turn", participantId: activeParticipantId, expectedVersion: encounter.version });
           }}
           extraActions={
             <>
@@ -1521,6 +1522,14 @@ export function EncounterLiveConsole({
             isApplying={isApplying}
             onApplyEvent={onApplyEventWithResult}
           />
+          {isAdministrator && currentUserId === encounter.adminId && (
+            <EncounterWakeSleeper
+              key={encounter.id}
+              encounter={encounter}
+              disabled={isApplying}
+              onConfirm={apply}
+            />
+          )}
           {isAdministrator &&
             currentUserId === encounter.adminId &&
             trances.length > 0 && (
