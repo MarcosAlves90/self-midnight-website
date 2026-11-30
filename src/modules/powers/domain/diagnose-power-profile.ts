@@ -1,0 +1,168 @@
+import { getHandbookEffect } from "./handbook-effect-catalog";
+import { auditHandbookRankPrice } from "./handbook-price-breakdown";
+import { getHandbookModifierDefinition, getHandbookModifierRuntime } from "./handbook-modifier-catalog";
+import { getPowerEffectProfile } from "./power-effect-profile";
+import { reviewDirectDamageMember, reviewStaticDamageArray } from "./static-array-readiness";
+import type { Power } from "./types";
+
+export interface PowerProfileDiagnostic {
+  state: "verified" | "partial" | "gm" | "not-evaluable";
+  component: string;
+  message: string;
+  source: string;
+  configurationProblem?: true;
+}
+
+const runtimePaths = new Set(["aflicao", "cura", "dano", "enfraquecer", "nulificar"]);
+
+export function diagnosePowerProfile(power: Power, powerLevel?: number): readonly PowerProfileDiagnostic[] {
+  if (!power || !Array.isArray(power.effects) || !Array.isArray(power.modifiers) ||
+    power.effects.some((effect) => !effect || typeof effect.id !== "string") ||
+    power.modifiers.some((entry) => !entry || !entry.modifier || typeof entry.modifierId !== "string")
+  ) {
+    return [{ state: "not-evaluable", configurationProblem: true, component: "Perfil do poder",
+      source: "cap. 6, pp. 143–147", message: "O formato salvo não permite verificar o perfil. Nenhum dado foi alterado." }];
+  }
+  const result: PowerProfileDiagnostic[] = [];
+  const knownEffects = new Set(power.effects.map(({ id }) => id));
+  if (knownEffects.size !== power.effects.length) result.push({
+    state: "not-evaluable", configurationProblem: true, component: "Efeitos", source: "cap. 6, pp. 143–147",
+    message: "IDs repetidos não identificam efeitos distintos com segurança.",
+  });
+  for (const effect of power.effects) {
+    const entry = getHandbookEffect(effect.id);
+    const source = entry ? `${entry.heading}, p. ${entry.descriptionPage}; quadro p. ${entry.page}` : "Cap. 6, pp. 146–147";
+    const emit = (state: PowerProfileDiagnostic["state"], message: string) =>
+      result.push({ state, component: effect.name, message, source,
+        ...(state === "not-evaluable" ? { configurationProblem: true as const } : {}),
+      });
+    if (!entry) {
+      emit("not-evaluable", "Efeito sem correspondência no catálogo-base. A ficha original foi preservada.");
+      continue;
+    }
+    let profile: ReturnType<typeof getPowerEffectProfile>;
+    try {
+      profile = getPowerEffectProfile(power, effect.id);
+    } catch {
+      emit("not-evaluable", "Graduação, ação, alcance ou duração não reconhecidos.");
+      continue;
+    }
+    const { rank } = profile;
+    if (!Number.isSafeInteger(rank) || rank < 1) {
+      emit("not-evaluable", "Graduação precisa ser inteira e positiva.");
+      continue;
+    }
+    if (["dano", "aflicao", "enfraquecer"].includes(effect.id)) {
+      const isArea = power.modifiers.some((entry) => entry.modifierId === "area" &&
+        ((entry.appliesTo ?? entry.modifier.appliesTo)?.includes(effect.id) ?? true));
+      const perceptionDirect = profile.range === "percepcao" && !isArea;
+      const rolledDirect = (profile.range === "perto" || profile.range === "distancia") && !isArea;
+      if (perceptionDirect || rolledDirect || isArea) {
+        const canCompare = perceptionDirect && typeof powerLevel === "number" &&
+          Number.isSafeInteger(powerLevel) && powerLevel > 0;
+        result.push({
+          state: canCompare && rank > powerLevel! ? "not-evaluable" : "partial",
+          component: `NP · ${effect.name}`, source: "Power Level: Attack & Effect, p. 25",
+          message: isArea
+            ? "Uma parcela sem teste de ataque pode ter graduação própria. Confira o limite só após identificar a graduação que atinge a Área."
+            : rolledDirect
+              ? "Ataque mais graduação do efeito não pode exceder 2× o NP. O poder sozinho não informa todos os bônus da ficha."
+              : canCompare
+                ? `Graduação ${rank} ${rank > powerLevel! ? "ultrapassa" : "não ultrapassa"} NP ${powerLevel}. Este limite é só do ataque sem teste de ataque; não valida a composição.`
+                : "Com resistência e sem teste de ataque, a graduação não pode exceder o NP da série.",
+        });
+      }
+    }
+    const pricing = entry.price;
+    const chosenCost = power.effectOptions?.[effect.id]?.ppCost;
+    if (pricing.kind === "fixed-rate" && (effect.baseCost !== pricing.pointsPerRank ||
+      (chosenCost !== undefined && chosenCost !== pricing.pointsPerRank))) {
+      emit("not-evaluable", `Custo-base armazenado é diferente do valor de referência (${pricing.pointsPerRank} PP/graduação). Não foi recalculado.`);
+      continue;
+    }
+    if (pricing.kind !== "fixed-rate") {
+      emit("gm", pricing.kind === "trait-rate"
+        ? "O custo vem do traço melhorado. O valor padrão do catálogo não o confirma."
+        : "O custo depende da opção, sentido ou componente escolhido. A faixa do catálogo não valida o preço total.");
+      continue;
+    }
+    emit("partial", runtimePaths.has(effect.id)
+      ? "Custo-base compatível; a execução depende da combinação delimitada de alcance, duração e modificadores."
+      : "Custo-base compatível; a execução deste efeito não está certificada neste diagnóstico.");
+  }
+  for (const instance of power.modifiers) {
+    const definition = getHandbookModifierDefinition(instance.modifierId);
+    const component = instance.modifier.name;
+    const source = definition?.type === "falha" ? "Flaws, pp. 197–203" : "Modifiers, pp. 187–197";
+    if (!definition || instance.modifierId !== instance.modifier.id || instance.modifier.type !== definition.type) {
+      result.push({ state: "not-evaluable", configurationProblem: true, component, source, message: "Definição do modificador não corresponde ao catálogo." });
+      continue;
+    }
+    // Definition scopes list eligible effects, not effects required in this power.
+    const eligible = definition.appliesTo;
+    const saved = instance.modifier.appliesTo;
+    const matchesCatalogDefault = Array.isArray(saved) && eligible !== undefined &&
+      saved.length === eligible.length && eligible.every((id) => saved.includes(id));
+    const pick = instance.appliesTo ?? (matchesCatalogDefault ? undefined : saved);
+    if ((pick !== undefined && (!Array.isArray(pick) || pick.length === 0 ||
+      pick.some((id) => !knownEffects.has(id) || (eligible && !eligible.includes(id))))) ||
+      (pick === undefined && eligible && !eligible.some((id) => knownEffects.has(id)))) {
+      result.push({ state: "not-evaluable", configurationProblem: true, component, source,
+        message: "O modificador se refere a um efeito ausente ou incompatível no editor." });
+      continue;
+    }
+    if (!Number.isFinite(instance.modifier.costPerRank) ||
+      (instance.options?.rank !== undefined && (typeof instance.options.rank !== "number" || !Number.isSafeInteger(instance.options.rank) || instance.options.rank < 1)) ||
+      (instance.options?.costPerRank !== undefined && !Number.isFinite(instance.options.costPerRank))
+    ) {
+      result.push({ state: "not-evaluable", configurationProblem: true, component, source,
+        message: "O modificador tem valor ou graduação incompatíveis com um orçamento verificável." });
+      continue;
+    }
+    const runtime = getHandbookModifierRuntime(instance.modifierId)
+      .find(({ effect }) => (pick ? pick.includes(effect) : knownEffects.has(effect)));
+    result.push({ state: "partial", component, source,
+      message: runtime
+        ? `Escopo reconhecido. Caminho disponível: ${runtime.surface}. A combinação ainda precisa cumprir as condições do resolvedor.`
+        : "Escopo reconhecido no editor. Não há caminho de execução comprovado para esta combinação na matriz." });
+  }
+  const descriptorSource = "Power Descriptors, pp. 204–207";
+  const descriptors = power.descriptors;
+  if (!Array.isArray(descriptors) || descriptors.some((value) => typeof value !== "string" || value.trim() === "")) {
+    result.push({ state: "not-evaluable", configurationProblem: true, component: "Descritores",
+      source: descriptorSource, message: "Há um descritor vazio ou inválido no formato importado. Ele não foi alterado." });
+  } else if (descriptors.length === 0) {
+    result.push({ state: "gm", component: "Descritores", source: descriptorSource,
+      message: "Defina com o mestre o que origina ou caracteriza o poder. A ausência de tags não modifica a ficha automaticamente." });
+  } else {
+    result.push({ state: "partial", component: "Descritores", source: descriptorSource,
+      message: knownEffects.has("nulificar")
+        ? "Nulificar usa a compatibilidade de descritores no encontro. A ficha não pode confirmar se o descritor serve contra um alvo específico."
+        : "A ficha guarda os descritores; a relevância de cada um depende da situação e da avaliação do mestre." });
+  }
+  const base = { component: "Perfil do poder", source: "cap. 6, pp. 143–147, 188–190" };
+  const malformed = result.some((row) => row.state === "not-evaluable");
+  const array = reviewStaticDamageArray(power);
+  const ordinary = array.status === "not-an-array" ? reviewDirectDamageMember(power) : undefined;
+  if (!malformed && (array.status === "eligible" || ordinary)) {
+    const cost = array.status === "eligible" ? array.constructionCost : ordinary!.cost;
+    let comparison = "";
+    // Only the same data that the narrowly scoped Damage resolver already verified.
+    // Do not infer partial coverage or overrides from an imported modifier.
+    if (ordinary && ordinary.rank <= 10000) {
+      const flat = power.modifiers.map(() => 1);
+      const price = auditHandbookRankPrice(ordinary.rank, [
+        { ranks: ordinary.rank, baseStep: 1, rankAdjustments: [] },
+      ], flat);
+      if (price.points === ordinary.cost) {
+        comparison = ` São ${price.groups[0].points} PP pelas graduações e ${price.flatPoints} PP de ajustes fixos.`;
+      }
+    }
+    result.push({ ...base, state: "verified",
+      message: `Perfil de Dano validado pelo resolvedor existente: ${cost} PP no recorte suportado.${comparison}` });
+  } else {
+    result.push({ ...base, state: "not-evaluable",
+      message: "Não há verificação completa desta combinação. O motor não presume que um esquema válido seja um poder legal ou executável." });
+  }
+  return result;
+}

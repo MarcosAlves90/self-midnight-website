@@ -227,3 +227,20 @@ Preços abaixo são defaults do código, antes de opções e exceções por efei
 ## Reproduzir
 
 Confira `static-array-readiness.test.ts` para limites negativos/pressupostos de custo e `execute-character-damage-attack.test.ts` para a resolução existente. A visualização na ficha não altera gasto de ações, seleção em combate, supressão ou poderes antigos.
+
+## Diagnóstico no editor e na importação (#262)
+
+Em **Regras do perfil**, o editor separa a tabela do Handbook do que o
+motor de fato verifica. Valores dependentes de opção, sentido, componente
+ou traço não recebem custo total certificado pelo catálogo. O mesmo
+diagnóstico integra o relatório mecânico da ficha. Na importação, uma
+configuração incompatível com o catálogo gera aviso no caminho do poder,
+sem editar o original, recalcular seus PP ou recusar o pacote.
+
+O auditor de custo é separado do cálculo salvo. Ele aplica os ajustes por
+graduação antes de precificar cada faixa comprovada, e os valores fixos
+por último. No recorte direto de Dano, confere os PP por graduação e os
+extras fixos antes de exibir o detalhamento. Não presume a sobreposição
+de graduações parciais, arbitragem em faixa fracionária ou os limites
+especiais de Arranjo/Removível. Não substitui o resolvedor nem certifica
+todas as combinações reconhecidas pelo editor.

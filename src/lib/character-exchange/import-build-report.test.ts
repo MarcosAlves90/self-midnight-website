@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { EFFECTS } from "@/lib/powers/effects";
 import { inspectImportedBuilds } from "./import-build-report";
 import { parseCharacterPack } from "./parse";
 import { createCharacterPackTemplate } from "./template";
@@ -36,6 +37,22 @@ it("reports no violations in a simple legal build without granting approval", ()
   expect(inspectImportedBuilds(plan)).toEqual([]);
   expect(plan).toEqual(before);
   expect(plan.characters[0].data).not.toHaveProperty("approval");
+});
+
+it("reports an unverifiable inherited power cost without repairing or rejecting the imported data", () => {
+  const plan = minimalPlan();
+  const damage = EFFECTS.find(({ id }) => id === "dano")!;
+  plan.characters[0].data.powers = [{
+    id: "legacy", name: "Legado", rank: 2, descriptors: [],
+    effects: [{ ...damage, baseCost: 9 }], modifiers: [],
+  }];
+  const before = structuredClone(plan);
+  expect(inspectImportedBuilds(plan)).toContainEqual(expect.objectContaining({
+    code: "power.profile-configuration-unverified",
+    severity: "not-evaluable",
+    path: "characters[0].powers[0]",
+  }));
+  expect(plan).toEqual(before);
 });
 
 it("reports mechanical budget and PL violations at the original character index", () => {

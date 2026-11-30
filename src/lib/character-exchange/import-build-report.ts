@@ -85,6 +85,14 @@ export function inspectImportedBuilds(
     // Supersede the older check of raw investments only. Keep budget and other notices intact.
     const issues = [
       ...report.violations.filter(({ code }) => code !== "defense.pair-limit"),
+      ...report.powerProfileDiagnostics.flatMap(({ findings }, powerIndex): RuleViolation[] =>
+        findings.filter(({ configurationProblem }) => configurationProblem).map((finding) => ({
+          code: "power.profile-configuration-unverified",
+          path: `powers[${powerIndex}]`,
+          severity: "not-evaluable",
+          message: `${finding.component}: ${finding.message}`,
+        })),
+      ),
       ...inspectProjectedDefenseLimits(data),
     ];
     const mechanics: ImportedRuleNotice[] = issues.map((issue) => {

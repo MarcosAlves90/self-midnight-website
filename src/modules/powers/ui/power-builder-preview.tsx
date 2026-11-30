@@ -2,6 +2,7 @@
 
 import { memo, useMemo } from "react";
 import { Power, ModifierInstance, Effect } from "./types";
+import { PowerProfileDiagnostics } from "./power-profile-diagnostics";
 import { PowerCard } from "./power-card";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -146,6 +147,8 @@ export const PowerBuilderPreview = memo(
         >
           <div>
             <PowerCard power={power} isEditMode={false} />
+            {selectedEffects.length > 0 && <PowerProfileDiagnostics power={power} />}
+
           </div>
 
           <div
