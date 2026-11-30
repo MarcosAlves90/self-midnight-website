@@ -1,3 +1,4 @@
+import { hasPositiveAdvantage } from "@/modules/advantages";
 import { createProtectionEffectOptions } from "@/modules/power-uses/domain/maintained-protection";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createConstructParticipantRegistrationEvent } from "@/modules/constructs";
@@ -33,9 +34,10 @@ function assertParticipantId(value: string): string {
 export function createCharacterEncounterSessionRegistration(
   participantId: string,
   character: Pick<CharacterDocument, "attributes" | "constructProfile"> &
-    Partial<Pick<CharacterDocument, "powers" | "assets">>,
+    Partial<Pick<CharacterDocument, "powers" | "assets" | "advantages">>,
 ): EncounterSessionRegistration {
   const normalizedParticipantId = assertParticipantId(participantId);
+  const proneFighting = hasPositiveAdvantage(character.advantages ?? [], "lutar_caido");
   const baseAbilityRanks = createBaseAbilityRankSnapshot(
     character.attributes.map((attribute) => ({
       id: attribute.id,
@@ -63,6 +65,7 @@ export function createCharacterEncounterSessionRegistration(
       ...registration,
       ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
       ...(protectionEffects.length ? { protectionEffects } : {}),
+      ...(proneFighting ? { proneFighting: true } : {}),
     };
   }
 
@@ -74,6 +77,7 @@ export function createCharacterEncounterSessionRegistration(
     ...(regeneration === undefined ? {} : { regeneration }),
     ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
     ...(protectionEffects.length ? { protectionEffects } : {}),
+    ...(proneFighting ? { proneFighting: true } : {}),
   };
 }
 

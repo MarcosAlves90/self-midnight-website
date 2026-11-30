@@ -195,6 +195,45 @@ describe("session prone attack modifiers", () => {
     ).toEqual([{ label: "Alvo caído: ataque à distância", value: -5 }]);
   });
 
+  it("removes only the trained prone attacker's close penalty", () => {
+    let session = applySessionEvent(proneSession(), {
+      type: "register-participant",
+      participantId: "hero-1",
+      kind: "character",
+      proneFighting: true,
+    }).state;
+    session = applyCondition(session, "hero-1", "attack-impaired", "Attack Impaired");
+
+    expect(collectSessionAttackConditionModifiers(session, request())).toEqual([
+      { label: "Attack Impaired", value: -2 },
+      { label: "Alvo caído: ataque corpo a corpo", value: 5 },
+    ]);
+    expect(session.participants["hero-1"].conditions.some((item) => item.participantId === "hero-1" && item.conditionId === "caido")).toBe(true);
+  });
+
+  it("protects a trained prone target only from a confirmed adjacent close attack", () => {
+    const session = applySessionEvent(proneSession(), {
+      type: "register-participant",
+      participantId: "villain-1",
+      kind: "character",
+      proneFighting: true,
+    }).state;
+
+    expect(collectSessionAttackConditionModifiers(session, request({ adjacent: true }))).toEqual([
+      { label: "Caído: ataque corpo a corpo", value: -5 },
+    ]);
+    for (const adjacent of [undefined, false]) {
+      expect(
+        collectSessionAttackConditionModifiers(session, request(
+          adjacent === undefined ? {} : { adjacent },
+        )),
+      ).toContainEqual({ label: "Alvo caído: ataque corpo a corpo", value: 5 });
+    }
+    expect(collectSessionAttackConditionModifiers(session, request({ range: "ranged", adjacent: true }))).toEqual([
+      { label: "Alvo caído: ataque à distância", value: -5 },
+    ]);
+  });
+
   it.each(["other"] as const)(
     "does not infer attack modifiers for an unclassified range (%s)",
     (range) => {

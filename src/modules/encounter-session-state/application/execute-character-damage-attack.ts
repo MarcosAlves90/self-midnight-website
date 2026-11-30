@@ -1,3 +1,4 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import {
   assertDamageAttackPreflight,
   type PowerAttackWithDamageResistanceRequest,
@@ -470,6 +471,10 @@ export function executeCharacterDamageAttack(
   attackModifiers.push(...range.modifiers);
 
   const attackContext = {
+    adjacent: arePositionsAdjacent(
+      positionedEncounter.participants[actorId]?.position,
+      positionedEncounter.participants[targetId]?.position,
+    ),
     attackerId: actorId,
     targetId,
     range: isClose ? "close" : "ranged",

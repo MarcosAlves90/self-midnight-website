@@ -1,3 +1,4 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
@@ -528,6 +529,10 @@ export function executeCharacterAfflictionAttack(
   const sessionAttackModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
     targetId,
+    adjacent: arePositionsAdjacent(
+      encounter.participants[actorId]?.position,
+      encounter.participants[targetId]?.position,
+    ),
     range: isClose ? "close" : "ranged",
     ...(isClose ? { checkTrait: "fighting" as const } : {}),
   });

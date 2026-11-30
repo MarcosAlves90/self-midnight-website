@@ -485,3 +485,12 @@ export function isLineOfEffectBlocked(
     return doSegmentsIntersect(from, to, blocker.start, blocker.end);
   });
 }
+
+/** Map confirmation only; a Close power with Reach is not necessarily adjacent. */
+export function arePositionsAdjacent(first: unknown, second: unknown): boolean {
+  return (
+    isValidEncounterPosition(first) &&
+    isValidEncounterPosition(second) &&
+    isWithinDistance(first, second, 5)
+  );
+}

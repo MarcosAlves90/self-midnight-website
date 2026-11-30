@@ -16,6 +16,8 @@ export interface SessionAttackModifierRequest {
   targetId: string;
   range: SessionAttackRange;
   checkTrait?: CheckTrait;
+  /** Confirmed for the actual attack, not inferred from the Close range category. */
+  adjacent?: boolean;
 }
 
 const PRONE_ATTACKER_CLOSE_MODIFIER: CheckModifier = {
@@ -93,10 +95,13 @@ export function collectSessionAttackConditionModifiers(
   ];
 
   if (request.range === "close") {
+    const attackerFightsProne = session.participants[request.attackerId]?.proneFighting === true;
+    const protectedProneTarget = request.adjacent === true &&
+      session.participants[request.targetId]?.proneFighting === true;
     return [
       ...attackerConditionModifiers,
-      ...(attackerIsProne ? [{ ...PRONE_ATTACKER_CLOSE_MODIFIER }] : []),
-      ...(targetIsProne ? [{ ...PRONE_TARGET_CLOSE_MODIFIER }] : []),
+      ...(attackerIsProne && !attackerFightsProne ? [{ ...PRONE_ATTACKER_CLOSE_MODIFIER }] : []),
+      ...(targetIsProne && !protectedProneTarget ? [{ ...PRONE_TARGET_CLOSE_MODIFIER }] : []),
     ];
   }
 

@@ -1,3 +1,4 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import {
   executeAttack,
   type AttackExecutionResult,
@@ -315,6 +316,10 @@ export function executePowerAttack(
           attackerId: request.actorId,
           targetId: request.targetId,
           range: getSessionAttackRange(effect.range),
+          adjacent: arePositionsAdjacent(
+            encounter.participants[request.actorId]?.position,
+            encounter.participants[request.targetId]?.position,
+          ),
           ...(request.checkTrait === undefined
             ? {}
             : { checkTrait: request.checkTrait }),

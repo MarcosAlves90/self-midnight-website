@@ -111,6 +111,26 @@ describe("createEncounterSession", () => {
     ).toEqual([equipment]);
   });
 
+  it("snapshots Prone Fighting only from a positive sheet selection", () => {
+    const trained = createCharacterEncounterSessionRegistration("trained", {
+      ...character(),
+      advantages: [{ id: "adv", advantageId: "lutar_caido", ranks: 1 }],
+    });
+    const zero = createCharacterEncounterSessionRegistration("zero", {
+      ...character(),
+      advantages: [{ id: "adv", advantageId: "lutar_caido", ranks: 0 }],
+    });
+    const session = createEncounterSession([
+      { participantId: "trained", registration: trained },
+      { participantId: "zero", registration: zero },
+      { participantId: "legacy" },
+    ]);
+
+    expect(session.participants.trained.proneFighting).toBe(true);
+    expect(session.participants.zero.proneFighting).toBeUndefined();
+    expect(session.participants.legacy.proneFighting).toBeUndefined();
+  });
+
   it("registers persisted base ability ranks for a character-backed participant", () => {
     const registration = createCharacterEncounterSessionRegistration(
       "hero",

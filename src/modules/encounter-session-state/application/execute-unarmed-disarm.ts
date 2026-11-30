@@ -1,3 +1,4 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
@@ -356,6 +357,7 @@ export function executeUnarmedDisarm(
             attackerId: actor.id,
             targetId: holder.id,
             range: attackRange,
+            adjacent: arePositionsAdjacent(actor.position, holder.position),
             ...(checkTrait ? { checkTrait } : {}),
           },
         ),

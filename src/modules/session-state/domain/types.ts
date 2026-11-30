@@ -105,6 +105,7 @@ export interface ConditionInstance {
 }
 
 export interface ParticipantSessionState {
+  proneFighting?: true;
   attackTradeoffStance?: import("../../advantages/domain/attack-tradeoff").AttackTradeoffChoice;
   deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;
   protectionEffects?: readonly MaintainedProtection[];
@@ -321,6 +322,7 @@ export type SessionEvent =
       absentAbilities?: readonly AbilityId[];
       regeneration?: RegenerationProfile;
       equipmentAssets?: readonly CharacterAsset[];
+      proneFighting?: true;
       protectionEffects?: readonly MaintainedProtection[];
     }
   | {

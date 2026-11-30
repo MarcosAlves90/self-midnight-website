@@ -1,3 +1,4 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
@@ -445,6 +446,10 @@ export function executeCharacterAfflictionMultiattack(
     const sessionModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, checkSession, actorId, "ataque", isClose ? "fighting" : undefined), {
       attackerId: actorId,
       targetId,
+      adjacent: arePositionsAdjacent(
+        encounter.participants[actorId]?.position,
+        encounter.participants[targetId]?.position,
+      ),
       range: isClose ? "close" : "ranged",
       ...(checkTrait === undefined ? {} : { checkTrait }),
     });

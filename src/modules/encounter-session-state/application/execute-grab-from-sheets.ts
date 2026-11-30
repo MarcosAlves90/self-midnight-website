@@ -305,6 +305,7 @@ export function executeGrabFromSheets(
                   attackerId: actorId,
                   targetId: target.id,
                   range: "close",
+                  adjacent: true,
                   checkTrait: "fighting",
                 },
               ),

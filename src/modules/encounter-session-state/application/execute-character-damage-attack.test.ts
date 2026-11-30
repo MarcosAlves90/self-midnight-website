@@ -117,6 +117,40 @@ function session() {
   return state;
 }
 
+it("applies Prone Fighting to an adjacent target on the Damage attack path", () => {
+  const base = session();
+  const prone = applySessionEvent(base, {
+    type: "apply-condition",
+    condition: {
+      id: "fall",
+      participantId: "target",
+      conditionId: "prone",
+      label: "Caído",
+      components: ["movement", "attack"],
+    },
+  }).state;
+  const trained = applySessionEvent(prone, {
+    type: "register-participant",
+    participantId: "target",
+    kind: "character",
+    proneFighting: true,
+  }).state;
+  const power = damagePower();
+  power.effects = power.effects.map((effect) => ({ ...effect, range: "perto" }));
+  const request = {
+    actorId: "actor",
+    targetId: "target",
+    powerId: "blast",
+    effectId: "dano",
+    actorCharacter: character("actor", power),
+    targetCharacter: character("target"),
+  };
+  const roll = () => 12;
+  const normal = executeCharacterDamageAttack(startedEncounter(), prone, request, roll);
+  const fromTheGround = executeCharacterDamageAttack(startedEncounter(), trained, request, roll);
+  expect(normal.summary.attackTotal).toBe(fromTheGround.summary.attackTotal + 5);
+});
+
 describe("Device-linked direct Damage", () => {
   it("hides and blocks old linked IDs before rolls, then restores attack with the same build", () => {
     const scene = startedEncounter();
