@@ -159,6 +159,10 @@ describe("account erasure with a credential-free Firestore test double", () => {
     const assessment = db.doc("encounterAssessments/" + "d".repeat(64));
     const project = db.doc("encounterInventionProjects/" + "e".repeat(64));
     const unrelatedProject = db.doc("encounterInventionProjects/" + "f".repeat(64));
+    const sensitiveTarget = db.doc("encounterSensoryReceipts/" + "1".repeat(64));
+    const unrelatedReceipt = db.doc("encounterSensoryReceipts/" + "2".repeat(64));
+    await sensitiveTarget.set({ ownerId: "other", targetOwnerId: uid, gmId: "other", outcome: { text: "private" } });
+    await unrelatedReceipt.set({ ownerId: "other", targetOwnerId: "other-2", gmId: "other", outcome: { text: "unrelated" } });
     await assessment.set({ ownerId: "other", targetOwnerId: uid, gmId: "other", draft: { degree: 2 } });
     await project.set({ ownerId: "other", gmId: uid, ledger: { status: "rush-offer" } });
     await unrelatedProject.set({ ownerId: "other", gmId: "another", ledger: { status: "active" } });
@@ -174,12 +178,14 @@ describe("account erasure with a credential-free Firestore test double", () => {
         expect((await targeting.get()).exists).toBe(false);
         expect((await assessment.get()).exists).toBe(false);
         expect((await project.get()).exists).toBe(false);
+        expect((await sensitiveTarget.get()).exists).toBe(false);
       }),
     };
     expect(await runAccountErasureJob(accepted.jobId, { db, auth, deleteOwnedImage: vi.fn(), cloudName: "synthetic" }))
       .toEqual({ status: "complete" });
     expect((await unrelated.get()).exists).toBe(true);
     expect((await unrelatedProject.get()).exists).toBe(true);
+    expect((await unrelatedReceipt.get()).exists).toBe(true);
     expect(auth.deleteUser).toHaveBeenCalledWith(uid);
   });
 
