@@ -1055,3 +1055,29 @@ it("consumes maintained Aim in a direct weaken attack without modifying resistan
   expect(result.summary.resistance).toEqual(baseline.summary.resistance);
   expect(result.encounter.participants.actor.aimManeuver).toBeUndefined();
 });
+
+describe("mapped weaken range", () => {
+  it("distinguishes missing geometry, adds a medium band once known, and rejects a distant target before rolling", () => {
+    const original = weakenPower();
+    const power: Power = { ...original, effects: original.effects.map((effect) => ({ ...effect, range: "distancia" })) };
+    const actorCharacter = character([power]);
+    const targetCharacter = character([]);
+    const prepare = (targetX: number) => {
+      const positioned = applyEncounterEvent(startedEncounter(), {
+        type: "set-position", participantId: "actor", position: { x: 0, y: 0 },
+      }).state;
+      return applyEncounterEvent(positioned, {
+        type: "set-position", participantId: "target", position: { x: targetX, y: 0 },
+      }).state;
+    };
+    const input = { actorId: "actor", targetId: "target", powerId: power.id, effectId: "enfraquecer", actorCharacter, targetCharacter };
+    const unmapped = executeCharacterWeakenAttack(startedEncounter(), session(), input, () => 15);
+    expect(unmapped.summary.spatialAssessment).toBe("awaiting-map");
+    const mid = executeCharacterWeakenAttack(prepare(power.rank * 30), session(), input, () => 15);
+    expect(mid.summary.spatialAssessment).toBe("verified");
+    expect(mid.summary.attackTotal).toBe(unmapped.summary.attackTotal - 2);
+    const die = vi.fn(() => 20);
+    expect(() => executeCharacterWeakenAttack(prepare(power.rank * 101), session(), input, die)).toThrow(/fora de alcance/);
+    expect(die).not.toHaveBeenCalled();
+  });
+});

@@ -1,6 +1,6 @@
 import { consumeExtraordinaryDamageBonus } from "@/modules/extra-effort-uses/domain/execute-extraordinary-pair";
 import { consumeUltimateAim } from "@/modules/hero-point-uses/domain/execute-ultimate-effort";
-import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
+import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
@@ -20,7 +20,6 @@ import {
   listUsableSessionWeapons,
   SESSION_EQUIPMENT_PRESETS,
 } from "../../character-assets/domain/session-equipment";
-import { checkDirectDamageRange } from "./check-direct-damage-range";
 import { prepareGroundCharge, type ChargeMovementMode } from "./prepare-ground-charge";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
 import type {
@@ -215,34 +214,6 @@ function getSupportedDamageProfile(
   return profile as PowerEffectProfile & { range: "perto" | "distancia" };
 }
 
-function getDirectRangeProfile(
-  power: Power,
-  profile: PowerEffectProfile & { range: "perto" | "distancia" },
-): Pick<
-  EncounterDamageAttackOption,
-  "rank" | "range" | "rangeExtraRanks" | "diminishedRangeRanks"
-> {
-  const isClose = profile.range === "perto";
-  const rangeExtraRanks = countModifierApplications(
-    power.modifiers,
-    profile.effectId,
-    isClose ? "alcance" : "alcance-estendido",
-  );
-  const diminishedRangeRanks = isClose
-    ? 0
-    : countModifierApplications(
-        power.modifiers,
-        profile.effectId,
-        "alcance-diminuido",
-      );
-  return {
-    rank: profile.rank,
-    range: isClose ? "close" : "ranged",
-    ...(rangeExtraRanks > 0 ? { rangeExtraRanks } : {}),
-    ...(diminishedRangeRanks > 0 ? { diminishedRangeRanks } : {}),
-  };
-}
-
 function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
   return power.name.trim() || profile.effect.name.trim() || "Dano";
 }
@@ -303,7 +274,7 @@ export function listCharacterDamageAttackOptions(
           powerId: power.id,
           effectId: profile.effectId,
           label: getPowerLabel(power, profile),
-          ...getDirectRangeProfile(power, profile),
+          ...getDirectPowerRangeProfile(power, profile),
         });
       } catch {
         // Unsupported Damage variants stay unavailable until their complete
@@ -410,12 +381,11 @@ export function executeCharacterDamageAttack(
         .filter((id) => interpose.eligibleIds.includes(id))
     : [];
   const hold = eligibleIds.length > 0;
-  const range = checkDirectDamageRange(
-    positionedEncounter.participants[actorId].position,
-    encounter.participants[targetId].position,
-    getDirectRangeProfile(power, profile),
+  const range = assessDirectSpatialTarget(
+    positionedEncounter, actorId, targetId, getDirectPowerRangeProfile(power, profile),
+    request.actorCharacter.advantages,
   );
-  if (!range.eligible) throw new Error(range.message);
+  if (range.status !== "verified") throw new Error(range.message);
   const attackAbility = isClose ? "LUT" : "DES";
   const attackAbilityLabel = isClose ? "Luta" : "Destreza";
   const attackModifiers = [
@@ -447,10 +417,7 @@ export function executeCharacterDamageAttack(
     request.actorCharacter.advantages,
     { powerId, effectId },
   );
-  attackModifiers.push(...getDirectAttackVisibilityModifiers(
-    positionedEncounter, actorId, targetId, isClose ? "close" : "ranged",
-    request.actorCharacter.advantages,
-  ));
+  attackModifiers.push(...range.modifiers);
 
   const attackContext = {
     attackerId: actorId,

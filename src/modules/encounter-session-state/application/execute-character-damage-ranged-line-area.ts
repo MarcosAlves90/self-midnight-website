@@ -1,3 +1,5 @@
+import { isLineOfEffectBlocked as blockedOrigin } from "@/modules/encounter-state";
+import { assessAreaSpatialTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -366,6 +368,9 @@ export function executeCharacterDamageRangedLineArea(
     );
   }
 
+  if (blockedOrigin(actorPosition, request.origin, encounter.lineOfEffectBlockers)) {
+    throw new Error("A origem não está disponível para este efeito.");
+  }
   const targetEntries = getAreaTargetEntries(encounter, session);
   if (targetEntries.length === 0) {
     throw new Error(
@@ -373,19 +378,18 @@ export function executeCharacterDamageRangedLineArea(
     );
   }
   const targets = targetEntries.map((entry) => {
-    const position = encounter.participants[entry.targetId]?.position;
-    if (!isValidEncounterPosition(position)) {
-      throw new Error("Ranged Line Damage Area target position is required");
-    }
+    const spatial = assessAreaSpatialTarget(
+      encounter, actorId, entry.targetId, request.origin,
+      (position) => isWithinLineArea(request.origin, request.direction, position, dimensions.lengthFeet, dimensions.widthFeet),
+      { kind: "dodge-area" },
+    );
+    if (spatial.status === "awaiting-map") throw new Error("Ranged Line Damage Area target position is required");
+    const selected = spatial.status === "verified";
     return {
       targetId: entry.targetId,
-      selected: isWithinLineArea(
-        request.origin,
-        request.direction,
-        position,
-        dimensions.lengthFeet,
-        dimensions.widthFeet,
-      ),
+      selected,
+      spatialAssessment: spatial.status,
+      ...(spatial.status === "verified" && spatial.dodgeCoverBonus !== 0 ? { dodgeCoverBonus: spatial.dodgeCoverBonus } : {}),
       targetCharacter: getTargetCharacter(
         entry.targetId,
         actorId,
@@ -404,10 +408,11 @@ export function executeCharacterDamageRangedLineArea(
       areaRange: "ranged",
       areaShape: "line",
       modifiers: [],
-      targets,
+      targets: targets.map(({ spatialAssessment: _displayOnly, ...target }) => target),
     },
     rollD20,
   );
+  const spatialByTarget = new Map(targets.map((target) => [target.targetId, target.spatialAssessment]));
   const labels = new Map(
     targetEntries.map((entry) => [entry.targetId, entry.label]),
   );
@@ -424,13 +429,14 @@ export function executeCharacterDamageRangedLineArea(
       direction: request.direction,
       rangeFeet,
       ...dimensions,
-      targets: engine.targets.map((target) =>
-        getTargetSummary(
+      targets: engine.targets.map((target) => ({
+        ...getTargetSummary(
           target,
           labels.get(target.targetId) ?? target.targetId,
           engine.session,
         ),
-      ),
+        spatialAssessment: spatialByTarget.get(target.targetId),
+      })),
     },
     engine,
   };

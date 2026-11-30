@@ -1,3 +1,4 @@
+import { assessAreaSpatialTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -47,6 +48,7 @@ export interface EncounterDamageAreaOption {
 export interface EncounterDamageAreaTargetSummary {
   targetId: string;
   selected: boolean;
+  spatialAssessment?: "verified" | "outside-range" | "unavailable";
   dodge?: {
     outcome: "dodged" | "failed";
     total: number;
@@ -327,13 +329,18 @@ export function executeCharacterDamageArea(
     countModifierApplications(power.modifiers, effectId, AREA_MODIFIER_ID) - 1,
   );
   const targets = targetEntries.map((entry) => {
-    const position = encounter.participants[entry.targetId]?.position;
-    if (!isValidEncounterPosition(position)) {
-      throw new Error("Damage Area target position is required");
-    }
+    const spatial = assessAreaSpatialTarget(
+      encounter, actorId, entry.targetId, origin,
+      (position) => isWithinDistance(origin, position, radiusFeet),
+      { kind: "dodge-area" },
+    );
+    if (spatial.status === "awaiting-map") throw new Error("Damage Area target position is required");
+    const selected = spatial.status === "verified";
     return {
       targetId: entry.targetId,
-      selected: isWithinDistance(origin, position, radiusFeet),
+      selected,
+      spatialAssessment: spatial.status,
+      ...(spatial.status === "verified" && spatial.dodgeCoverBonus !== 0 ? { dodgeCoverBonus: spatial.dodgeCoverBonus } : {}),
       targetCharacter: getTargetCharacter(
         entry.targetId,
         actorId,
@@ -351,10 +358,11 @@ export function executeCharacterDamageArea(
       rule: { effectId, actionType: "standard" },
       areaRange: "close",
       modifiers: [],
-      targets,
+      targets: targets.map(({ spatialAssessment: _displayOnly, ...target }) => target),
     },
     rollD20,
   );
+  const spatialByTarget = new Map(targets.map((target) => [target.targetId, target.spatialAssessment]));
   const labels = new Map(
     targetEntries.map((entry) => [entry.targetId, entry.label]),
   );
@@ -370,13 +378,14 @@ export function executeCharacterDamageArea(
       origin,
       radiusFeet,
       includeSelf,
-      targets: engine.targets.map((target) =>
-        getTargetSummary(
+      targets: engine.targets.map((target) => ({
+        ...getTargetSummary(
           target,
           labels.get(target.targetId) ?? target.targetId,
           engine.session,
         ),
-      ),
+        spatialAssessment: spatialByTarget.get(target.targetId),
+      })),
     },
     engine,
   };

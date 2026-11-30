@@ -1,11 +1,10 @@
+import { assessAreaSpatialTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import {
   getLineAreaLengthFeet,
   getLineAreaWidthFeet,
-  isEncounterPerceptionBlocked,
-  isLineOfEffectBlocked,
   isValidEncounterDirection,
   isValidEncounterPosition,
   isWithinLineArea,
@@ -427,34 +426,18 @@ export function executeCharacterDamagePerceptionLineArea(
   );
   validatePerceptionEvidence(request, targetIds, perception.perceptionSense);
   const targets = targetEntries.map((entry) => {
-    const position = encounter.participants[entry.targetId]?.position;
-    if (!isValidEncounterPosition(position)) {
-      throw new Error(
-        "Perception Line Damage Area target position is required",
-      );
-    }
-    const inside = isWithinLineArea(
-      request.origin,
-      request.direction,
-      position,
-      dimensions.lengthFeet,
-      dimensions.widthFeet,
-    );
-    const blocked =
+    const spatial = assessAreaSpatialTarget(
+      encounter, actorId, entry.targetId, request.origin,
+      (position) => isWithinLineArea(request.origin, request.direction, position, dimensions.lengthFeet, dimensions.widthFeet),
       perception.perceptionBlockMode === "cover"
-        ? isLineOfEffectBlocked(
-            request.origin,
-            position,
-            encounter.lineOfEffectBlockers,
-          )
-        : isEncounterPerceptionBlocked(
-            encounter,
-            entry.targetId,
-            perception.perceptionSense,
-          );
+        ? { kind: "perception-cover" }
+        : { kind: "perception-sense", sense: perception.perceptionSense },
+    );
+    if (spatial.status === "awaiting-map") throw new Error("Perception Line Damage Area target position is required");
     return {
       targetId: entry.targetId,
-      selected: inside && !blocked && selectedTargetIds.has(entry.targetId),
+      spatialAssessment: spatial.status,
+      selected: spatial.status === "verified" && selectedTargetIds.has(entry.targetId),
       targetCharacter: getTargetCharacter(
         entry.targetId,
         actorId,
@@ -471,10 +454,11 @@ export function executeCharacterDamagePerceptionLineArea(
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: [],
-      targets,
+      targets: targets.map(({ spatialAssessment: _displayOnly, ...target }) => target),
     },
     rollD20,
   );
+  const spatialByTarget = new Map(targets.map((target) => [target.targetId, target.spatialAssessment]));
   const labels = new Map(
     targetEntries.map((entry) => [entry.targetId, entry.label]),
   );
@@ -493,13 +477,14 @@ export function executeCharacterDamagePerceptionLineArea(
       perceptionSense: perception.perceptionSense,
       perceptionBlockMode: perception.perceptionBlockMode,
       selective: modifierAppliesToEffect(power, effectId, "seletivo"),
-      targets: engine.targets.map((target) =>
-        getTargetSummary(
+      targets: engine.targets.map((target) => ({
+        ...getTargetSummary(
           target,
           labels.get(target.targetId) ?? target.targetId,
           engine.session,
         ),
-      ),
+        spatialAssessment: spatialByTarget.get(target.targetId),
+      })),
     },
     engine,
   };

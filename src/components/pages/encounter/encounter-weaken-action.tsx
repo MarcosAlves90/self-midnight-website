@@ -1,5 +1,6 @@
 "use client";
 
+import { SpatialAssessmentNote } from "./spatial-result-label";
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
 import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
@@ -722,6 +723,7 @@ export function EncounterWeakenAction({
         {lastSummary && (
           <div className="space-y-1 rounded-md border border-primary/20 bg-primary/5 p-3 text-sm">
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
+            {"spatialAssessment" in lastSummary && <SpatialAssessmentNote assessment={lastSummary.spatialAssessment} />}
             {isMultiattackSummary(lastSummary) ||
             isSplitSummary(lastSummary) ? (
               <div className="space-y-2">

@@ -1,3 +1,4 @@
+import { assessAreaSpatialTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { D20Roller } from "@/modules/check-resolution";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -5,8 +6,6 @@ import { createCharacterSavingThrowModifier } from "@/modules/combat-resolution"
 import {
   applyEncounterEvent,
   getBurstAreaDistanceFeet,
-  isEncounterPerceptionBlocked,
-  isLineOfEffectBlocked,
   isValidEncounterPosition,
   isWithinDistance,
   type EncounterPosition,
@@ -66,6 +65,7 @@ interface EncounterAfflictionAreaOptions {
 export interface EncounterAfflictionAreaTargetSummary {
   targetId: string;
   selected: boolean;
+  spatialAssessment?: "verified" | "outside-range" | "unavailable";
   outcome: "not-selected" | "automatic-failure" | "resisted" | "failed";
   resistance?: {
     save: AfflictionResistance;
@@ -470,26 +470,18 @@ export function executeCharacterAfflictionArea(
     countModifierApplications(power.modifiers, effectId, AREA_MODIFIER_ID) - 1,
   );
   const targets = targetCharacters.map((entry) => {
-    const position = encounter.participants[entry.targetId]?.position;
-    if (!isValidEncounterPosition(position)) {
-      throw new Error("Affliction Area target position is required");
-    }
-    const withinArea = isWithinDistance(request.origin, position, radiusFeet);
-    const blocked =
+    const spatial = assessAreaSpatialTarget(
+      encounter, actorId, entry.targetId, request.origin,
+      (position) => isWithinDistance(request.origin, position, radiusFeet),
       area.perceptionBlockMode === "cover"
-        ? isLineOfEffectBlocked(
-            request.origin,
-            position,
-            encounter.lineOfEffectBlockers,
-          )
-        : isEncounterPerceptionBlocked(
-            encounter,
-            entry.targetId,
-            area.perceptionSense,
-          );
+        ? { kind: "perception-cover" }
+        : { kind: "perception-sense", sense: area.perceptionSense },
+    );
+    if (spatial.status === "awaiting-map") throw new Error("Affliction Area target position is required");
     return {
       targetId: entry.targetId,
-      selected: withinArea && !blocked,
+      spatialAssessment: spatial.status,
+      selected: spatial.status === "verified",
       conditionInstanceIdPrefix: `encounter:${encounter.id}:affliction-area:${actorId}:${entry.targetId}`,
       targetCharacter: entry.character,
     };
@@ -503,7 +495,7 @@ export function executeCharacterAfflictionArea(
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: [],
-      targets,
+      targets: targets.map(({ spatialAssessment: _displayOnly, ...target }) => target),
     },
     rollD20,
   );
@@ -514,6 +506,7 @@ export function executeCharacterAfflictionArea(
     effectId,
     engine,
   );
+  const spatialByTarget = new Map(targets.map((target) => [target.targetId, target.spatialAssessment]));
   const labels = new Map(
     targetEntries.map((entry) => [entry.targetId, entry.label]),
   );
@@ -530,13 +523,14 @@ export function executeCharacterAfflictionArea(
       radiusFeet,
       perceptionSense: area.perceptionSense,
       perceptionBlockMode: area.perceptionBlockMode,
-      targets: engine.targets.map((target) =>
-        getAreaTargetSummary(
+      targets: engine.targets.map((target) => ({
+        ...getAreaTargetSummary(
           target,
           labels.get(target.targetId) ?? target.targetId,
           engine.session,
         ),
-      ),
+        spatialAssessment: spatialByTarget.get(target.targetId),
+      })),
     },
     engine,
   };

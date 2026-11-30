@@ -1,5 +1,6 @@
 "use client";
 
+import { areaTargetStatus } from "./spatial-result-label";
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
 import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
@@ -3124,7 +3125,7 @@ export function EncounterDamageAction({
               <div key={target.targetId} className="rounded border px-2 py-2">
                 <p className="font-medium">
                   {target.target.label}:{" "}
-                  {target.selected ? "selecionado" : "fora da área"}
+                  {areaTargetStatus(target)}
                 </p>
                 {target.selected && target.dodge && (
                   <p className="text-muted-foreground">
@@ -3176,7 +3177,7 @@ export function EncounterDamageAction({
               <div key={target.targetId} className="rounded border px-2 py-2">
                 <p className="font-medium">
                   {target.target.label}:{" "}
-                  {target.selected ? "selecionado" : "fora do cone"}
+                  {areaTargetStatus(target)}
                 </p>
                 {target.selected && target.dodge && (
                   <p className="text-muted-foreground">
@@ -3230,7 +3231,7 @@ export function EncounterDamageAction({
               <div key={target.targetId} className="rounded border px-2 py-2">
                 <p className="font-medium">
                   {target.target.label}:{" "}
-                  {target.selected ? "selecionado" : "fora da Line"}
+                  {areaTargetStatus(target)}
                 </p>
                 {target.selected && target.dodge && (
                   <p className="text-muted-foreground">
@@ -3279,7 +3280,7 @@ export function EncounterDamageAction({
               <div key={target.targetId} className="rounded border px-2 py-2">
                 <p className="font-medium">
                   {target.target.label}:{" "}
-                  {target.selected ? "selecionado" : "fora da área"}
+                  {areaTargetStatus(target)}
                 </p>
                 {target.selected && target.dodge && (
                   <p className="text-muted-foreground">
@@ -3333,7 +3334,7 @@ export function EncounterDamageAction({
               <div key={target.targetId} className="rounded border px-2 py-2">
                 <p className="font-medium">
                   {target.target.label}:{" "}
-                  {target.selected ? "selecionado" : "fora da Line"}
+                  {areaTargetStatus(target)}
                 </p>
                 {target.selected && target.dodge && (
                   <p className="text-muted-foreground">
@@ -3386,9 +3387,7 @@ export function EncounterDamageAction({
               <div key={target.targetId} className="rounded border px-2 py-2">
                 <p className="font-medium">
                   {target.target.label}:{" "}
-                  {target.selected
-                    ? "selecionado"
-                    : "fora da área ou bloqueado"}
+                  {areaTargetStatus(target)}
                 </p>
                 <p className="text-muted-foreground">
                   {target.outcome === "not-selected"
@@ -3439,9 +3438,7 @@ export function EncounterDamageAction({
               <div key={target.targetId} className="rounded border px-2 py-2">
                 <p className="font-medium">
                   {target.target.label}:{" "}
-                  {target.selected
-                    ? "selecionado"
-                    : "fora da Line ou bloqueado"}
+                  {areaTargetStatus(target)}
                 </p>
                 <p className="text-muted-foreground">
                   {target.outcome === "not-selected"

@@ -1,0 +1,114 @@
+import type { AdvantageInstance } from "@/modules/advantages";
+import type { CheckModifier } from "@/modules/check-resolution";
+import {
+  isEncounterPerceptionBlocked, isLineOfEffectBlocked, isValidEncounterPosition,
+  type EncounterPosition, type EncounterState,
+} from "@/modules/encounter-state";
+import type { DirectAttackVisibility } from "@/modules/encounter-state/domain/types";
+import { countModifierApplications, type Power, type PowerEffectProfile } from "@/modules/powers";
+import { checkDirectDamageRange } from "./check-direct-damage-range";
+import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
+
+export type SpatialAssessment =
+  | "verified"
+  | "awaiting-map"
+  | "outside-range"
+  | "unavailable";
+
+export type DirectSpatialResult =
+  | { status: "verified"; attackPenalty: 0 | -2 | -5; modifiers: readonly CheckModifier[] }
+  | { status: "awaiting-map" | "outside-range" | "unavailable"; message: string };
+
+export function getDirectPowerRangeProfile(
+  power: Power,
+  profile: Pick<PowerEffectProfile, "effectId" | "rank"> & { range: "perto" | "distancia" },
+) {
+  const close = profile.range === "perto";
+  const extra = countModifierApplications(power.modifiers, profile.effectId, close ? "alcance" : "alcance-estendido");
+  const diminished = close ? 0 : countModifierApplications(power.modifiers, profile.effectId, "alcance-diminuido");
+  return {
+    range: close ? "close" as const : "ranged" as const,
+    rank: profile.rank,
+    ...(extra > 0 ? { rangeExtraRanks: extra } : {}),
+    ...(diminished > 0 ? { diminishedRangeRanks: diminished } : {}),
+  };
+}
+
+export function assessDirectSpatialTarget(
+  state: EncounterState,
+  actorId: string,
+  targetId: string,
+  profile: ReturnType<typeof getDirectPowerRangeProfile>,
+  advantages: readonly AdvantageInstance[] | undefined,
+): DirectSpatialResult {
+  const actor = Object.hasOwn(state.participants, actorId) ? state.participants[actorId].position : undefined;
+  const target = Object.hasOwn(state.participants, targetId) ? state.participants[targetId].position : undefined;
+  const range = checkDirectDamageRange(actor, target, profile);
+  if (!range.eligible) return {
+    status: isValidEncounterPosition(actor) && isValidEncounterPosition(target) ? "outside-range" : "awaiting-map",
+    message: range.message,
+  };
+  try {
+    return {
+      status: "verified", attackPenalty: range.attackPenalty,
+      modifiers: getDirectAttackVisibilityModifiers(state, actorId, targetId, profile.range, advantages),
+    };
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    // Do not return private map records, coordinates, descriptors, or sensory causes.
+    return { status: "unavailable", message: error.message };
+  }
+}
+
+function samePosition(first: EncounterPosition, second: EncounterPosition): boolean {
+  return first.x === second.x && first.y === second.y;
+}
+
+export function findAdjudicatedAreaCover(
+  state: EncounterState, actorId: string, targetId: string, origin: EncounterPosition, position: EncounterPosition,
+): DirectAttackVisibility["cover"] {
+  // Pair declarations are directional and tied to their snapshots. Do not
+  // borrow a caster-relative ruling when the burst originates elsewhere.
+  const actor = Object.hasOwn(state.participants, actorId) ? state.participants[actorId].position : undefined;
+  if (!isValidEncounterPosition(actor) || !samePosition(actor, origin)) return "none";
+  return state.directAttackVisibility?.find((record) =>
+    record.attackerId === actorId && record.targetId === targetId &&
+    samePosition(record.attackerPosition, origin) && samePosition(record.targetPosition, position),
+  )?.cover ?? "none";
+}
+
+export type AreaSpatialMode =
+  | { kind: "dodge-area" }
+  | { kind: "perception-cover" }
+  | { kind: "perception-sense"; sense: string };
+
+type AreaSpatialResult =
+  | { status: "verified"; dodgeCoverBonus: 0 | 2 | 5 }
+  | { status: "awaiting-map" | "outside-range" | "unavailable" };
+
+export function assessAreaSpatialTarget(
+  state: EncounterState,
+  actorId: string,
+  targetId: string,
+  origin: EncounterPosition,
+  withinFootprint: (target: EncounterPosition) => boolean,
+  mode: AreaSpatialMode,
+): AreaSpatialResult {
+  const target = Object.hasOwn(state.participants, targetId) ? state.participants[targetId].position : undefined;
+  if (!isValidEncounterPosition(origin) || !isValidEncounterPosition(target)) return { status: "awaiting-map" };
+  if (!withinFootprint(target)) return { status: "outside-range" };
+  if (mode.kind === "perception-sense") {
+    return isEncounterPerceptionBlocked(state, targetId, mode.sense)
+      ? { status: "unavailable" } : { status: "verified", dodgeCoverBonus: 0 };
+  }
+  const cover = findAdjudicatedAreaCover(state, actorId, targetId, origin, target);
+  if (cover === "complete" || isLineOfEffectBlocked(origin, target, state.lineOfEffectBlockers)) {
+    return { status: "unavailable" };
+  }
+  // Cover on a conventional area modifies the actual Dodge resistance.
+  // Perception range has no Dodge resistance (Handbook pp. 191–192, 245).
+  return {
+    status: "verified",
+    dodgeCoverBonus: mode.kind === "dodge-area" ? cover === "heavy" ? 5 : cover === "partial" ? 2 : 0 : 0,
+  };
+}

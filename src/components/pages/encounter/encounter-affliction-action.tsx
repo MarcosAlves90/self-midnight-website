@@ -1,5 +1,6 @@
 "use client";
 
+import { SpatialAssessmentNote, areaTargetStatus } from "./spatial-result-label";
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
 import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
@@ -890,6 +891,7 @@ export function EncounterAfflictionAction({
             className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-3 py-3 text-sm"
           >
             <p className="font-medium">{outcomeLabel(lastSummary)}</p>
+            {"spatialAssessment" in lastSummary && <SpatialAssessmentNote assessment={lastSummary.spatialAssessment} />}
             {isAreaSummary(lastSummary) ? (
               <div className="space-y-2">
                 <p className="text-muted-foreground">
@@ -905,7 +907,7 @@ export function EncounterAfflictionAction({
                     <p className="font-medium">Alvo: {target.target.label}</p>
                     <p className="text-muted-foreground">
                       {target.outcome === "not-selected"
-                        ? "Fora da área ou bloqueado."
+                        ? areaTargetStatus(target)
                         : target.outcome === "automatic-failure"
                           ? "Falha automática"
                           : target.outcome === "resisted"

@@ -1,3 +1,4 @@
+import { assessAreaSpatialTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -332,19 +333,18 @@ export function executeCharacterDamageCloseConeArea(
     countModifierApplications(power.modifiers, effectId, AREA_MODIFIER_ID) - 1,
   );
   const targets = targetEntries.map((entry) => {
-    const position = encounter.participants[entry.targetId]?.position;
-    if (!isValidEncounterPosition(position)) {
-      throw new Error("Close Cone Damage Area target position is required");
-    }
+    const spatial = assessAreaSpatialTarget(
+      encounter, actorId, entry.targetId, origin,
+      (position) => isWithinConeArea(origin, request.direction, position, distanceFeet, distanceFeet),
+      { kind: "dodge-area" },
+    );
+    if (spatial.status === "awaiting-map") throw new Error("Close Cone Damage Area target position is required");
+    const selected = spatial.status === "verified";
     return {
       targetId: entry.targetId,
-      selected: isWithinConeArea(
-        origin,
-        request.direction,
-        position,
-        distanceFeet,
-        distanceFeet,
-      ),
+      selected,
+      spatialAssessment: spatial.status,
+      ...(spatial.status === "verified" && spatial.dodgeCoverBonus !== 0 ? { dodgeCoverBonus: spatial.dodgeCoverBonus } : {}),
       targetCharacter: getTargetCharacter(
         entry.targetId,
         actorId,
@@ -363,10 +363,11 @@ export function executeCharacterDamageCloseConeArea(
       areaRange: "close",
       areaShape: "cone",
       modifiers: [],
-      targets,
+      targets: targets.map(({ spatialAssessment: _displayOnly, ...target }) => target),
     },
     rollD20,
   );
+  const spatialByTarget = new Map(targets.map((target) => [target.targetId, target.spatialAssessment]));
   const labels = new Map(
     targetEntries.map((entry) => [entry.targetId, entry.label]),
   );
@@ -384,13 +385,14 @@ export function executeCharacterDamageCloseConeArea(
       widthFeet: distanceFeet,
       lengthFeet: distanceFeet,
       includeSelf,
-      targets: engine.targets.map((target) =>
-        getTargetSummary(
+      targets: engine.targets.map((target) => ({
+        ...getTargetSummary(
           target,
           labels.get(target.targetId) ?? target.targetId,
           engine.session,
         ),
-      ),
+        spatialAssessment: spatialByTarget.get(target.targetId),
+      })),
     },
     engine,
   };

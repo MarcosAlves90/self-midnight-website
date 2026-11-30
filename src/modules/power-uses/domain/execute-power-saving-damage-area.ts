@@ -46,6 +46,7 @@ const UNSUPPORTED_DAMAGE_AREA_MODIFIER_IDS = [
 export interface PowerDamageAreaTargetRequest {
   targetId: string;
   selected: boolean;
+  dodgeCoverBonus?: 2 | 5;
   targetCharacter?: CharacterSavingThrowCharacter;
 }
 
@@ -289,7 +290,7 @@ function validateRequest(request: PowerSavingThrowWithDamageAreaRequest): void {
     }
     if (
       Object.keys(target).some(
-        (field) => !["targetId", "selected", "targetCharacter"].includes(field),
+        (field) => !["targetId", "selected", "targetCharacter", "dodgeCoverBonus"].includes(field),
       )
     ) {
       throw new Error("power saving damage area target fields are invalid");
@@ -303,6 +304,11 @@ function validateRequest(request: PowerSavingThrowWithDamageAreaRequest): void {
     }
     if (ids.has(target.targetId)) {
       throw new Error("power saving damage area targets must be unique");
+    }
+
+    if (target.dodgeCoverBonus !== undefined &&
+      (!target.selected || (target.dodgeCoverBonus !== 2 && target.dodgeCoverBonus !== 5))) {
+      throw new Error("power saving damage area dodge cover is invalid");
     }
     ids.add(target.targetId);
     if (target.selected && target.targetCharacter === undefined) {
@@ -491,6 +497,7 @@ export function executePowerSavingThrowWithDamageArea(
           target.targetId,
         ),
         ...temporaryDodge.modifiers,
+        ...(target.dodgeCoverBonus ? [{ label: "Cobertura da área", value: target.dodgeCoverBonus }] : []),
       ],
       effect.rank,
       rollD20,
