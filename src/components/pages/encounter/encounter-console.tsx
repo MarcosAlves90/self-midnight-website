@@ -65,6 +65,7 @@ export interface EncounterTurnViewProps {
 
 export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
   onConvertSurpriseMove?: () => void;
+  surpriseMovementBlocked?: boolean;
   extraActions?: ReactNode;
   encounterVersion?: number;
 }
@@ -1202,6 +1203,7 @@ export function EncounterTurnSidebar({
   onSpendAction,
   encounterVersion,
   onConvertSurpriseMove,
+  surpriseMovementBlocked = false,
   extraActions,
 }: EncounterTurnSidebarProps) {
   const [openPanel, setOpenPanel] = useState<"initiative" | "actions" | null>(
@@ -1232,6 +1234,11 @@ export function EncounterTurnSidebar({
   return (
     <aside className="min-w-0 space-y-3" aria-label="Controles do turno">
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        {encounter.surpriseRound && surpriseMovementBlocked && canControlTurn && (
+          <p id="surprise-move-blocked" className="col-span-2 basis-full text-sm text-muted-foreground">
+            A condição atual impede trocar a ação por movimento.
+          </p>
+        )}
         <span className="sr-only">
           Turno de {activeParticipant?.label ?? "participante"} · Rodada{" "}
           {encounter.round}
@@ -1269,7 +1276,8 @@ export function EncounterTurnSidebar({
             type="button"
             variant="outline"
             className="min-h-11 whitespace-normal"
-            disabled={!canControlTurn || (activeBudget?.standard ?? 0) < 1}
+            disabled={!canControlTurn || surpriseMovementBlocked || (activeBudget?.standard ?? 0) < 1}
+            aria-describedby={surpriseMovementBlocked ? "surprise-move-blocked" : undefined}
             onClick={onConvertSurpriseMove}
           >
             Trocar por movimento

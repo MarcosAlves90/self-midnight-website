@@ -4,7 +4,7 @@ import { expireEncounterReady } from "./ready-maneuver";
 import { expireUnmaintainedGrab, hasValidGrabHold } from "./grab-maneuver";
 import { consumeEncounterFeint } from "./feint-maneuver";
 import { cloneElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
-import { resolveEncounterSurprise } from "./surprise-round";
+import { assertOpeningMovementAllowed, resolveEncounterSurprise } from "./surprise-round";
 import { assertSessionActionAllowed, getSessionActionRestriction } from "../../session-state/domain/session-action-restriction";
 import {
   compareInitiativeParticipants,
@@ -4231,6 +4231,7 @@ export function applyEncounterEvent(
       }
 
       assertSessionActionAllowed(session, event.participantId, "standard");
+      if (state.surpriseRound) assertOpeningMovementAllowed(state, session, event.participantId);
 
       const currentActionsByParticipant = getValidActionBudgets(state);
       if (
