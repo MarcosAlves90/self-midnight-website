@@ -41,7 +41,7 @@ describe("character Multiattack Damage route", () => {
     expect(source).toContain("executeCharacterDamageMultiattack(");
     expect(source).toContain("targetCharacterReferences");
     expect(source).toContain("Object.fromEntries(");
-    expect(source).toContain("fixedRoller(checkRolls)");
+    expect(source).toContain("rollForAttempt()");
     expect(source).toContain("targetIds");
     expect(source).not.toMatch(/attackBonus\s*:/);
     expect(source).not.toMatch(/toughness\s*:/i);
@@ -96,7 +96,7 @@ describe("character Split Damage route", () => {
       source.indexOf("} else if (isMultiattackInput(input)) {"),
     );
     expect(dispatch).toContain("powerAttackPenalty: input.powerAttackPenalty");
-    expect(dispatch).toContain("stableSplitRoller()");
+    expect(dispatch).toContain("rollForAttempt()");
     expect(dispatch).not.toContain("hasPowerAttack");
   });
 
@@ -107,7 +107,7 @@ describe("character Split Damage route", () => {
     expect(source).toContain('mode: "split"');
     expect(source).toContain("input.targetRanks");
     expect(source).toContain("executeCharacterDamageSplit(");
-    expect(source).toContain("fixedRoller(checkRolls)");
+    expect(source).toContain("rollForAttempt()");
   });
 
   it("keeps character identity and mechanical authority on the server", () => {
@@ -127,7 +127,7 @@ describe("character Secondary Damage route", () => {
     expect(source).toContain('mode: "secondary"');
     expect(source).toContain("executeCharacterDamageSecondary(");
     expect(source).toContain("listCharacterDamageSecondaryOptions(");
-    expect(source).toContain("fixedRoller(checkRolls)");
+    expect(source).toContain("rollForAttempt()");
   });
 
   it("persists the queued occurrence from the character-backed server flow", () => {
@@ -150,7 +150,7 @@ describe("character Burst Area Damage route", () => {
   it("loads the server-derived roster in the transaction and persists the result", () => {
     expect(source).toContain("targetCharacterReferences");
     expect(source).toContain("transaction.update(encounterReference");
-    expect(source).toContain("stableAreaRoller");
+    expect(source).toContain("rollForAttempt()");
     expect(source).toContain("targetCharacters");
   });
 });
@@ -182,7 +182,7 @@ describe("character Range Perception Burst Damage route", () => {
   it("derives the roster inside the transaction and invokes the no-Dodge character bridge", () => {
     expect(source).toContain("getAreaPerceptionTargetIds");
     expect(source).toContain("executeCharacterDamagePerceptionArea(");
-    expect(source).toContain("stableAreaPerceptionRoller");
+    expect(source).toContain("rollForAttempt()");
     expect(source).toContain("targetCharacterReferences");
     expect(source).toContain("transaction.update(encounterReference");
   });
@@ -211,7 +211,7 @@ describe("character Ranged Burst Area Damage route", () => {
   it("derives the ranged roster and invokes the server-side Dodge/Toughness flow", () => {
     expect(source).toContain("getAreaPerceptionTargetIds");
     expect(source).toContain("executeCharacterDamageRangedArea(");
-    expect(source).toContain("stableAreaRoller");
+    expect(source).toContain("rollForAttempt()");
     expect(source).toContain("targetCharacterReferences");
     expect(source).toContain("transaction.update(encounterReference");
     expect(source).toContain("actorCharacter");
@@ -242,7 +242,7 @@ describe("character Close Cone Area Damage route", () => {
   it("derives the Close roster and invokes the Cone character bridge transactionally", () => {
     expect(source).toContain("getAreaTargetIds");
     expect(source).toContain("executeCharacterDamageCloseConeArea(");
-    expect(source).toContain("stableAreaRoller");
+    expect(source).toContain("rollForAttempt()");
     expect(source).toContain("targetCharacterReferences");
     expect(source).toContain("transaction.update(encounterReference");
   });
@@ -273,7 +273,7 @@ describe("character Close Line Area Damage route", () => {
   it("derives the Close roster and invokes the Line character bridge transactionally", () => {
     expect(source).toContain("getAreaTargetIds");
     expect(source).toContain("executeCharacterDamageCloseLineArea(");
-    expect(source).toContain("stableAreaRoller");
+    expect(source).toContain("rollForAttempt()");
     expect(source).toContain("targetCharacterReferences");
     expect(source).toContain("transaction.update(encounterReference");
   });
@@ -306,7 +306,7 @@ describe("character Ranged Line Area Damage route", () => {
     expect(source).toContain("isAreaRangedLineInput");
     expect(source).toContain("executeCharacterDamageRangedLineArea(");
     expect(source).toContain("targetCharacterIds");
-    expect(source).toContain("stableAreaRoller");
+    expect(source).toContain("rollForAttempt()");
     expect(source).toContain("transaction.update(encounterReference");
   });
 });
@@ -346,7 +346,7 @@ describe("character Perception Line Area Damage route", () => {
     expect(source).toContain("isAreaPerceptionLineInput");
     expect(source).toContain("executeCharacterDamagePerceptionLineArea(");
     expect(source).toContain("targetCharacterIds");
-    expect(source).toContain("stableAreaPerceptionRoller");
+    expect(source).toContain("rollForAttempt()");
     expect(source).toContain("transaction.update(encounterReference");
   });
 
@@ -367,9 +367,8 @@ describe("character Perception Line Area Damage route", () => {
       source.indexOf("const updated: EncounterDocument", directStart),
     );
     expect(directDispatch).toContain("current.state,");
-    expect(directDispatch).toContain("stableDirectRoller()");
-    expect(directDispatch).not.toContain("fixedRoller(checkRolls)");
-    expect(source).toMatch(/const checkRolls =\s*!\("mode" in input\) \|\|/);
+    expect(directDispatch).toContain("rollForAttempt()");
+    expect(source).toContain("const rollForAttempt = createRetryStableD20()");
 
   });
 

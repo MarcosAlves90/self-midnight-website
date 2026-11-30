@@ -126,6 +126,14 @@ function replaceWithDeath(
   return replaceCondition(session, deadCondition);
 }
 
+export function hasDiehardAdvantage(
+  character: CharacterSavingThrowModifierRequest["character"] | undefined,
+): boolean {
+  return character?.advantages?.some(
+    ({ advantageId, ranks }) => advantageId === "duro_de_matar" && ranks === 1,
+  ) ?? false;
+}
+
 export function getMoribundFortitudeModifiers(
   session: SessionState,
   participantId: string,

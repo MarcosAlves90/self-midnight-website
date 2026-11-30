@@ -959,3 +959,60 @@ it("blocks Split Power Attack after a direct Defensive Attack, before any second
   expect(nextTurn.status, await nextTurn.text()).toBe(200);
   expect(data.state.participants["actor-participant"].powerAttackManeuver).toEqual({ penalty: 2 });
 });
+
+describe("immediate Fortitude in previously bounded damage profiles", () => {
+  it.each(["secondary", "multiattack"] as const)(
+    "persists %s from a full attack and repeats its exact rolls on transaction retry",
+    async (mode) => {
+      const { data, transaction, database, actor } = fixture();
+      Object.assign(data, { createdAt: new Date(0), updatedAt: new Date(0) });
+      const modifierId = mode === "secondary" ? "efeito-secundario" : "multiataque";
+      actor.powers[0].modifiers = [{
+        id: modifierId,
+        modifierId,
+        modifier: {
+          id: modifierId, name: modifierId, type: "extra", costPerRank: 1, description: "",
+        },
+      }];
+      data.session = applySessionEvent(data.session, {
+        type: "apply-condition",
+        condition: {
+          id: "initial-incapacitation",
+          participantId: "first-participant",
+          conditionId: "incapacitado",
+          label: "Incapacitado",
+          components: ["condition"],
+          source: "extra-effort-fatigue",
+        },
+      }).state;
+      const abandoned: (typeof data)[] = [];
+      database.runTransaction.mockImplementation(async (callback) => {
+        await callback({
+          ...transaction,
+          update: vi.fn((_, patch) => { abandoned.push(patch); }),
+        });
+        return callback(transaction);
+      });
+      transaction.update.mockImplementation((_, patch) => Object.assign(data, patch));
+      const draws = mode === "secondary"
+        ? [0.90, 0, 0.99]
+        : [0.90, 0.90, 0, 0.99, 0.99];
+      const dice = vi.spyOn(Math, "random").mockReturnValue(0.75);
+      for (const value of draws) dice.mockReturnValueOnce(value);
+      const input = mode === "secondary"
+        ? { mode, powerId: "split-blast", effectId: "dano", targetId: "first-participant" }
+        : { mode, powerId: "split-blast", effectId: "dano", targetIds: payload.targetIds };
+      const result = await execute(input);
+      expect(result.status, await result.text()).toBe(200);
+      expect(dice).toHaveBeenCalledTimes(mode === "secondary" ? 3 : 5);
+      expect(abandoned).toHaveLength(1);
+      expect(abandoned[0].session).toEqual(data.session);
+      expect(abandoned[0].state).toEqual(data.state);
+      expect(transaction.update).toHaveBeenCalledTimes(1);
+      expect(data.version).toBe(2);
+      expect(data.state.actionsByParticipant["actor-participant"].standard).toBe(0);
+      expect(data.session.participants["first-participant"].conditions.map(x => x.id))
+        .toEqual(["initial-incapacitation"]);
+    },
+  );
+});

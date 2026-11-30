@@ -1,3 +1,4 @@
+import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
@@ -232,24 +233,6 @@ function mapCharacterSnapshot(
   return character;
 }
 
-function randomD20(): number {
-  return Math.floor(Math.random() * 20) + 1;
-}
-
-function fixedRoller(values: readonly number[]) {
-  let index = 0;
-  return () => {
-    const value = values[index];
-    index += 1;
-    if (value === undefined) {
-      throw new Error(
-        "A resolução consumiu mais rolagens do que o fluxo suporta",
-      );
-    }
-    return value;
-  };
-}
-
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -363,10 +346,7 @@ export async function POST(
     const { encounterId } = await params;
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
-    const checkRolls = Array.from(
-      { length: Math.max(3, input.members.length + 1) },
-      randomD20,
-    );
+    const rollForAttempt = createRetryStableD20();
 
     const execution = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
@@ -481,7 +461,7 @@ export async function POST(
           current.state,
           current.session,
           { targetId: input.targetId, members, targetCharacter },
-          fixedRoller(checkRolls),
+          rollForAttempt(),
         );
       } catch (cause) {
         throw new EncounterTeamDamageHttpError(

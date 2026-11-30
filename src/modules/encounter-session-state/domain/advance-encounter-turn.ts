@@ -1658,17 +1658,22 @@ export function settleRoundMoribundFortitude(
   nextSession: SessionState,
   scheduled: Readonly<Record<string, readonly CheckModifier[]>> | undefined,
   roll?: (participantId: string) => number,
+  automaticStabilization?: ReadonlySet<string>,
 ): {
   session: SessionState;
   checks: MoribundFortitudeCheckResult[];
 } {
   const checks: MoribundFortitudeCheckResult[] = [];
   let session = nextSession;
-  if (nextEncounter.round <= previousEncounter.round || !scheduled) {
+  if (nextEncounter.round <= previousEncounter.round) {
     return { session, checks };
   }
   for (const participantId of nextEncounter.initiativeOrder) {
-    if (!Object.prototype.hasOwnProperty.call(scheduled, participantId)) continue;
+    const stabilize = automaticStabilization?.has(participantId) === true;
+    const modifiers = scheduled && Object.hasOwn(scheduled, participantId)
+      ? scheduled[participantId]
+      : undefined;
+    if (!stabilize && modifiers === undefined) continue;
     const previous = previousSession.participants[participantId]?.conditions.find(
       (condition) => condition.conditionId === "moribundo",
     );
@@ -1677,9 +1682,18 @@ export function settleRoundMoribundFortitude(
     );
     // Expired, cured and newly applied conditions are not the scheduled source.
     if (!previous || !current || previous.id !== current.id) continue;
+    if (stabilize) {
+      session = applySessionEvent(session, {
+        type: "remove-condition",
+        participantId,
+        conditionInstanceId: current.id,
+      }).state;
+      continue;
+    }
+    if (modifiers === undefined) continue;
     const result = executeMoribundFortitudeCheck(
       session,
-      { participantId, modifiers: scheduled[participantId] },
+      { participantId, modifiers },
       roll === undefined ? undefined : () => roll(participantId),
     );
     session = result.session;

@@ -13,7 +13,7 @@ const mock = vi.hoisted(() => ({
 vi.mock("@/lib/firebaseAdmin", () => mock);
 import { POST } from "./route";
 
-function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retry = false) {
+function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retry = false, diehard = false) {
   vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
   let stored = resistanceFixture(false, false);
   let session = applySessionEvent(stored.session!, {
@@ -25,6 +25,7 @@ function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retr
       label: "Moribundo",
       components: ["condition"],
       source: "damage",
+      ...(diehard ? { failureDegrees: 2 } : {}),
     },
   }).state;
   session = applySessionEvent(session, {
@@ -75,7 +76,8 @@ function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retr
   const baseCharacter = resistanceCharacter();
   const character = {
     ...baseCharacter,
-    defenses: { ...baseCharacter.defenses, fortitude: retry ? 0 : 30 },
+    defenses: { ...baseCharacter.defenses, fortitude: retry || diehard ? 0 : 30 },
+    ...(diehard ? { advantages: [{ id: "diehard", advantageId: "duro_de_matar", ranks: 1 }] } : {}),
   };
   const loadSheet = vi.fn();
   const update = vi.fn((_: unknown, patch: Partial<typeof stored>) => {
@@ -165,6 +167,26 @@ describe("recovery-cycle turn events", () => {
     } finally {
       randomness.mockRestore();
     }
+  });
+
+  it.each([
+    { type: "advance-turn", expectedVersion: 3 },
+    { type: "delay-turn", participantId: "caster", expectedVersion: 3 },
+  ])("stabilizes a Diehard character instead of rolling Fortitude on %o", async (event) => {
+    const { read, update, abandonedPatches } = fixture(true, false, false, true, true);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.04);
+    try {
+      const result = await send(event);
+      expect(result.status, await result.text()).toBe(200);
+      expect(read().state.round).toBe(2);
+      const conditions = read().session?.participants.target.conditions;
+      expect(conditions).not.toContainEqual(expect.objectContaining({ conditionId: "moribundo" }));
+      expect(conditions).not.toContainEqual(expect.objectContaining({ conditionId: "morto" }));
+      expect(conditions).toContainEqual(expect.objectContaining({ id: "independent-incapacity" }));
+      expect(abandonedPatches[0].session).toEqual(read().session);
+      expect((await send(event)).status).toBe(409);
+      expect(update).toHaveBeenCalledTimes(1);
+    } finally { random.mockRestore(); }
   });
 
   it("requires a confirmed wake trigger from the GM and preserves independent conditions", async () => {

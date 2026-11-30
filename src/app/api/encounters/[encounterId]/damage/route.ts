@@ -1,3 +1,4 @@
+import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
 import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -1082,46 +1083,6 @@ function getAreaPerceptionTargetOptions(
   });
 }
 
-function randomD20(): number {
-  return Math.floor(Math.random() * 20) + 1;
-}
-
-function fixedRoller(values: readonly number[]) {
-  let index = 0;
-  return () => {
-    const value = values[index];
-    index += 1;
-    if (value === undefined) {
-      throw new Error(
-        "A resolução consumiu mais rolagens do que o fluxo suporta",
-      );
-    }
-    return value;
-  };
-}
-
-function createStableDamageRoller() {
-  const values: number[] = [];
-  return () => {
-    let index = 0;
-    return () => {
-      values[index] ??= randomD20();
-      return values[index++]!;
-    };
-  };
-}
-
-function createStableAreaPerceptionRoller() {
-  const values: number[] = [];
-  return () => {
-    let index = 0;
-    return () => {
-      values[index] ??= randomD20();
-      return values[index++]!;
-    };
-  };
-}
-
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ encounterId: string }> },
@@ -1261,28 +1222,9 @@ export async function POST(
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
 
-    // Firestore pode repetir a função da transação. Os resultados são estáveis
-    // por requisição; Split/Área reservam dados sob demanda após a validação.
-    const targetCount =
-      isMultiattackInput(input) || isSplitInput(input)
-        ? input.targetIds.length
-        : 1;
-    const checkRolls =
-      !("mode" in input) ||
-      isSplitInput(input) ||
-      isAreaInput(input) ||
-      isAreaCloseConeInput(input) ||
-      isAreaCloseLineInput(input) ||
-      isAreaPerceptionInput(input) ||
-      isAreaPerceptionLineInput(input) ||
-      isAreaRangedInput(input) ||
-      isAreaRangedLineInput(input)
-        ? []
-        : Array.from({ length: Math.max(2, targetCount * 2) }, randomD20);
-    const stableAreaRoller = createStableDamageRoller();
-    const stableAreaPerceptionRoller = createStableAreaPerceptionRoller();
-    const stableSplitRoller = createStableDamageRoller();
-    const stableDirectRoller = createStableDamageRoller();
+    // Inclui Fortitude imediata quando um alvo fica Moribundo. Cada
+    // tentativa da mesma transação repete a sequência sem limitar seus ramos.
+    const rollForAttempt = createRetryStableD20();
 
     const execution = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
@@ -1423,7 +1365,7 @@ export async function POST(
               actorCharacter,
               ...(holderCharacter === undefined ? {} : { holderCharacter }),
             },
-            fixedRoller(checkRolls),
+            rollForAttempt(),
           );
         } catch (cause) {
           throw new EncounterDamageHttpError(
@@ -1514,7 +1456,7 @@ export async function POST(
               damageMode: input.damageMode,
               actorCharacter,
             },
-            fixedRoller(checkRolls),
+            rollForAttempt(),
           );
         } catch (cause) {
           throw new EncounterDamageHttpError(
@@ -1673,7 +1615,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableAreaPerceptionRoller(),
+            rollForAttempt(),
           );
         } else if (isAreaPerceptionInput(input)) {
           result = executeCharacterDamagePerceptionArea(
@@ -1694,7 +1636,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableAreaPerceptionRoller(),
+            rollForAttempt(),
           );
         } else if (isAreaCloseConeInput(input)) {
           result = executeCharacterDamageCloseConeArea(
@@ -1713,7 +1655,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableAreaRoller(),
+            rollForAttempt(),
           );
         } else if (isAreaCloseLineInput(input)) {
           result = executeCharacterDamageCloseLineArea(
@@ -1732,7 +1674,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableAreaRoller(),
+            rollForAttempt(),
           );
         } else if (isAreaRangedInput(input)) {
           result = executeCharacterDamageRangedArea(
@@ -1751,7 +1693,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableAreaRoller(),
+            rollForAttempt(),
           );
         } else if (isAreaRangedLineInput(input)) {
           result = executeCharacterDamageRangedLineArea(
@@ -1771,7 +1713,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableAreaRoller(),
+            rollForAttempt(),
           );
         } else if (isAreaInput(input)) {
           result = executeCharacterDamageArea(
@@ -1789,7 +1731,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableAreaRoller(),
+            rollForAttempt(),
           );
         } else if (isSecondaryInput(input)) {
           result = executeCharacterDamageSecondary(
@@ -1803,7 +1745,7 @@ export async function POST(
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },
-            fixedRoller(checkRolls),
+            rollForAttempt(),
           );
         } else if (isSplitInput(input)) {
           result = executeCharacterDamageSplit(
@@ -1826,7 +1768,7 @@ export async function POST(
                 ]),
               ),
             },
-            stableSplitRoller(),
+            rollForAttempt(),
           );
         } else if (isMultiattackInput(input)) {
           result = executeCharacterDamageMultiattack(
@@ -1848,7 +1790,7 @@ export async function POST(
                 ]),
               ),
             },
-            fixedRoller(checkRolls),
+            rollForAttempt(),
           );
         } else {
           if (
@@ -1919,7 +1861,7 @@ export async function POST(
                   }
                 : {}),
             },
-            stableDirectRoller(),
+            rollForAttempt(),
             { id: String(current.version + 1), eligibleIds },
           );
         }

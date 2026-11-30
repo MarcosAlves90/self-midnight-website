@@ -230,6 +230,28 @@ describe("character Secondary Damage encounter integration", () => {
     expect(secondaryRoll).toHaveBeenCalledTimes(2);
   });
 
+  it("does not roll immediate Fortitude for Diehard while preserving the new Dying condition", () => {
+    const target = character("target");
+    target.advantages = [{ id: "diehard", advantageId: "duro_de_matar", ranks: 1 }];
+    const incapacitated = applySessionEvent(session(), {
+      type: "apply-condition",
+      condition: {
+        id: "fatigue-incapacity", conditionId: "incapacitado", label: "Incapacitado",
+        participantId: "target", source: "extra-effort-fatigue", components: ["condition"],
+      },
+    }).state;
+    const dice = vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1).mockReturnValue(20);
+    const result = executeCharacterDamageSecondary(startedEncounter(), incapacitated, {
+      actorId: "actor", targetId: "target", powerId: "power-secondary-damage-1", effectId: "dano",
+      actorCharacter: character("actor", [secondaryDamagePower()]), targetCharacter: target,
+    }, dice);
+    expect(dice).toHaveBeenCalledTimes(2);
+    expect(result.session.participants.target.conditions).toEqual([
+      expect.objectContaining({ id: "fatigue-incapacity" }),
+      expect.objectContaining({ conditionId: "moribundo", source: "damage-resistance" }),
+    ]);
+  });
+
   it("does not schedule a second occurrence after an initial miss", () => {
     const result = executeCharacterDamageSecondary(
       startedEncounter(),

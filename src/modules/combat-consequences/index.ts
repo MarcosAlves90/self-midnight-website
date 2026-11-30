@@ -16,7 +16,7 @@ export type {
   DamageResistanceConsequenceOptions,
   DamageResistanceConsequenceResult,
 } from "./domain/apply-damage-resistance-consequences";
-export { executeMoribundFortitudeCheck, getMoribundFortitudeModifiers } from "./domain/execute-moribund-fortitude-check";
+export { executeMoribundFortitudeCheck, getMoribundFortitudeModifiers, hasDiehardAdvantage } from "./domain/execute-moribund-fortitude-check";
 export type {
   MoribundFortitudeCheckRequest,
   MoribundFortitudeCheckResult,

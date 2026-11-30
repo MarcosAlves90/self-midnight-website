@@ -5,6 +5,7 @@ import {
   type DamageResistanceConsequenceResult,
   executeMoribundFortitudeCheck,
   getMoribundFortitudeModifiers,
+  hasDiehardAdvantage,
   type MoribundFortitudeCheckResult,
 } from "../../combat-consequences";
 import {
@@ -436,7 +437,8 @@ export function resolvePowerDamageResistance(
     },
   );
   const moribundFortitudeModifiers =
-    createsMoribundo(consequence, request.use.targetId)
+    createsMoribundo(consequence, request.use.targetId) &&
+    !hasDiehardAdvantage(request.targetCharacter)
       ? request.moribundFortitudeModifiers ??
         (request.targetCharacter
           ? getMoribundFortitudeModifiers(consequence.state, request.use.targetId, request.targetCharacter)

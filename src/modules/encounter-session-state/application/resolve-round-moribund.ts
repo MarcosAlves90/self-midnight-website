@@ -1,4 +1,4 @@
-import { getMoribundFortitudeModifiers } from "../../combat-consequences";
+import { getMoribundFortitudeModifiers, hasDiehardAdvantage } from "../../combat-consequences";
 import type { CharacterSavingThrowCharacter } from "../../combat-resolution/domain/types";
 import type { CheckModifier } from "../../check-resolution";
 import type { EncounterState } from "../../encounter-state";
@@ -33,10 +33,15 @@ export async function resolveRoundMoribund(input: {
       !current?.conditions.some((condition) => condition.conditionId === "morto")
     );
   });
+  const automaticStabilization = new Set<string>();
   const entries = await Promise.all(
     participants.map(async (participantId) => {
       const character = await input.loadCharacter(participantId);
       if (!character) return null;
+      if (hasDiehardAdvantage(character)) {
+        automaticStabilization.add(participantId);
+        return null;
+      }
       const modifiers = getMoribundFortitudeModifiers(
         input.nextSession, participantId, character,
       );
@@ -53,5 +58,6 @@ export async function resolveRoundMoribund(input: {
     input.nextSession,
     scheduled,
     input.roll,
+    automaticStabilization,
   ).session;
 }
