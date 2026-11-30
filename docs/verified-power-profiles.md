@@ -96,6 +96,28 @@ só o mestre vê as opções de material, colocação e massa. O autor pode
 manter ou recriar o próprio objeto. Um meio não confirmado, uma versão
 obsoleta ou uma fonte interrompida não validam uma ação.
 
+## Efeitos pessoais e defesas reativas (#264)
+
+Referências em páginas impressas do *Deluxe Hero’s Handbook*, 3ª edição. Os
+recortes abaixo não alteram a ficha comprada e distinguem regra do Handbook
+de limitações do modelo do encontro.
+
+| Perfil | Cobertura e limites |
+| --- | --- |
+| **Growth** (p. 162) e **Shrinking** (p. 180) | **Verificado** para uma fonte pessoal básica sustentada: ação livre, manutenção por turno, tamanho do token separado do tamanho normal, projeção de Força e Vigor, resistência do Construct sem Vigor, Esquiva/Aparar, velocidade terrestre e perícias pertinentes. Respeita o NP (p. 25), não salva o bônus temporário na ficha nem congela Força no recibo de um agarrão. O mapa não deduz a ocupação de veículos, uma massa de Shrinking não quantificada em p. 180, geometria 3D ou proporções fora do intervalo suportado. |
+| **Enhanced Trait** (pp. 158–159) | **Verificado** para fonte pessoal básica sustentada com distribuição explícita de habilidades, defesas ou perícias identificáveis. Verifica graduação, preço da categoria, ausência de traço, sobreposição direta, fonte e NP. Não se acumulam dois pagamentos no mesmo traço neste recorte. Iniciativa após início de combate, especializações sem chave exata, grupos de vantagens, extras e permanente são **adjudicados pelo mestre**. |
+| **Morph** (pp. 170–171) | **Verificado** Morfar 1 com uma aparência registrada na ficha, exibida no token durante a sustentação, sem mudar atributos ou tamanho. O bônus canônico de +20 só é aplicável a Enganação para se disfarçar como essa forma. A identificação desse contexto é **adjudicada pelo mestre**, não um bônus para toda Enganação. Grupos de formas, imagens e Metamorfose não são deduzidos. |
+| **Insubstantial** (pp. 166–167, 188) | **Parcial**: formas fluida e gasosa básicas, sustentadas, com uma mudança voluntária por rodada. A forma gasosa não usa Força e ignora Dano direto declarado Físico, salvo Afeta Intangível (metade ou todo o efeito); Energia e Área não recebem essa imunidade. Natureza ambígua não concede imunidade e requer adjudicação. Escapar por aberturas, respirar, travessia tridimensional e as formas Energia/Incorpórea (3/4) não são automatizados. Consumidores compostos, adiados e fora do perfil direto não herdam uma imunidade genérica. |
+| **Deflect** (pp. 25, 157) | **Verificado** o preparo de uma Deflexão pessoal independente para si ou outro personagem posicionado: uma ação padrão, alcance do defletor ao protegido, –2/–5 pelas faixas, recálculo de linha de efeito e NP. Contra Dano, Aflição e Enfraquecer diretos com Esquiva/Aparar, usa o teste oposto de Defend (d20 ≤ 10 soma 10), sem pagar de novo uma reação. Expira quando o turno retorna ao defletor ou a fonte se perde. O recorte não aumenta o limite de NP de ninguém, não soma duas Deflexões e conserva uma defesa normal melhor. Área, Percepção, Reflect/Redirect e resolução de alvos indefesos ficam fora dessa automação. |
+| **Immunity** (p. 165) | **Verificado** para os perfis permanentes comprados e declarados: doença/veneno (1), críticos/sufocamento (2), só Dano de fogo (5) e efeitos de fogo (10), nos consumidores diretos de Dano/Aflição e nas exposições tipadas de veneno/sufocamento. Não rola resistência quando a cobertura confere; imunidade a crítico não impede um acerto normal. Ausência de perfil, origem ambígua ou Device indisponível não confere imunidade. Outras coberturas, meia eficácia, reflexo e defesas contra efeitos compostos não são inferidos. |
+| **Luck Control**, Conceder (pp. 167–168) | **Verificado** na variante independente de uma graduação: o mestre confirma o assentimento do doador e a percepção precisa do destinatário, a linha de efeito é revalidada, e exatamente um ponto existente passa para o outro personagem. Uma vez por doador/destinatário/rodada, inclusive fora do próprio turno e sem gastar ação padrão, de movimento ou livre. Duplicidade, versão antiga, saldo vazio e fonte indisponível não mudam saldos. Gastar em nome do outro, forçar nova rolagem, negar outro gasto/complicação, Luck Extra e Área são **adjudicados pelo mestre**, não parte de Conceder. |
+
+**Proteção e Regeneração** (pp. 174–175) mantêm seus fluxos existentes. A
+expiração no encontro agora concilia efeitos pessoais, Deflexão e objetos
+sustentados nos caminhos que já reavaliam a disponibilidade da fonte. As
+opções mostram apenas perfis comprados compatíveis; isso não transforma
+qualquer arranjo ou modificador possível em uma opção de execução.
+
 ## Inventário do catálogo da ficha
 
 Custo base/rank e parâmetros abaixo são **metadados do catálogo local**, não preços canônicos para escolhas de subefeitos, variantes ou efeitos de custo variável. Resistência não é metadado uniforme do catálogo; só constam valores certificados/opiniões testáveis nos perfis acima. Não inferir resistência, alvo específico ou executor para as demais linhas.

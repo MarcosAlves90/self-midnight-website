@@ -121,6 +121,12 @@ export interface ParticipantSessionState {
   deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;
   protectionEffects?: readonly MaintainedProtection[];
   movementEffects?: readonly MaintainedMovement[];
+  activeEnhancedTraits?: readonly import("../../power-uses/domain/enhanced-trait-session").ActiveEnhancedTraitSource[];
+  luckBestowReceipt?: import("../../power-uses/domain/luck-control-profile").LuckBestowReceipt;
+  activeDeflect?: import("../../power-uses/domain/deflect-profile").ActiveDeflect;
+  activePersonalForm?: import("../../power-uses/domain/personal-form-session").ActivePersonalForm;
+  lastInsubstantialSwitchRound?: number;
+  activePersonalSize?: import("../../power-uses/domain/maintained-personal-size").PersonalSizeSnapshot;
   protectionReceipts?: ProtectionRoundReceipts;
   kind?: SessionParticipantKind;
   /** Constructs are characters without Stamina and therefore do not recover naturally from damage. */
@@ -145,6 +151,7 @@ export interface ParticipantSessionState {
 }
 
 export type HeroPointPurpose =
+  | "luck-control"
   | "reroll"
   | "inspiration"
   | "leadership"

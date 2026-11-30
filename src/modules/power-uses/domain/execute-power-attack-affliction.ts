@@ -1,3 +1,4 @@
+import { hasVerifiedImmunity } from "./immunity-profile";
 import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
 import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
 import type { AdvantageInstance } from "../../advantages/domain/types";
@@ -75,7 +76,7 @@ export interface PowerAttackWithAfflictionResult {
   request: PowerAttackWithAfflictionRequest;
   attack: PowerAttackUseResult;
   resistance: SavingThrowResolution | null;
-  immuneBy?: "fearless";
+  immuneBy?: "fearless" | "immunity";
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult | null;
   encounter: EncounterState;
@@ -544,6 +545,12 @@ export function executePowerAttackWithAffliction(
       events: [],
       ...(homing === undefined ? {} : { homing }),
     };
+  }
+
+  if (hasVerifiedImmunity({ encounter, session, targetId: request.use.targetId, targetPowers: request.targetCharacter?.powers,
+    cause: "affliction", descriptors: request.use.power.descriptors })) {
+    return { request, attack, resistance: null, immuneBy: "immunity", stages, application: null,
+      encounter: attack.execution.encounter, session, events: [] };
   }
 
   if (getAfflictionAdvantageContext(

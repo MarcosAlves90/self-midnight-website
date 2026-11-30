@@ -1,3 +1,5 @@
+import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
+import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { stageTakedownAfterDamage } from "@/modules/encounter-state/domain/takedown";
 import { consumeRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
@@ -12,7 +14,6 @@ import { consumeUltimateAim } from "@/modules/hero-point-uses/domain/execute-ult
 import type { RicochetWaypoint } from "./assess-ricochet-path";
 import { assessDirectSpatialTarget, assessRicochetSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
-  getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
 } from "../../advantages/domain/combat-advantage-profile";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
@@ -116,6 +117,7 @@ export interface ExecuteCharacterDamageAttackRequest {
 }
 
 export interface EncounterDamageAttackSummary {
+  immuneBy?: "immunity" | "intangibility";
   actorId: string;
   targetId: string;
   powerId: string;
@@ -495,7 +497,7 @@ export function executeCharacterDamageAttack(
     permanentAttack + capDamage > 2 * powerLevel)) {
     throw new Error("O ataque mais o Dano excede 2 × o Nível de Poder.");
   }
-  const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
+  const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
     advantages: request.actorCharacter.advantages,
     range: isClose ? "close" : "ranged",
     permanentAttackBonus: permanentAttack,
@@ -616,7 +618,7 @@ export function executeCharacterDamageAttack(
   }
 
   const grabDefense = getEncounterGrabDefense(encounter, targetId);
-  const targetDefense = createCharacterDefenseTarget({
+  const targetDefense = applyPreparedDeflect(positionedEncounter, session, targetId, request.targetCharacter, createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
@@ -627,7 +629,7 @@ export function executeCharacterDamageAttack(
       grabDefense === "vulnerable" ||
       targetOnMap.aimManeuver !== undefined ||
       isVulnerableToFeint(encounter, actorId, targetId),
-  });
+  }));
 
   const damageRequest: PowerAttackWithDamageResistanceRequest = {
     use: {
@@ -724,6 +726,7 @@ export function executeCharacterDamageAttack(
     attackTotal: engine.attack.execution.resolution.check.total,
     defenseClass: engine.attack.execution.resolution.check.request.target.value,
     criticalHit: engine.attack.execution.criticalHit,
+    ...(engine.immuneBy === undefined ? {} : { immuneBy: engine.immuneBy }),
     ...(engine.resistance === null
       ? {}
       : {

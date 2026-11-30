@@ -1,3 +1,4 @@
+import { getEnhancedTraitRank } from "../../power-uses/domain/enhanced-trait-session";
 import { getFavoredEnvironmentBonus } from "./favored-environment-stance";
 import { getInspirationModifier } from "./fortune-scene";
 import type {
@@ -73,9 +74,11 @@ export function collectSessionAttackAbilityModifiers(
   const weakened = getWeakenedAbilityRankLoss(
     getWeakenedTraitPoints(session, request.attackerId, ability.id),
   );
-  return weakened === 0
-    ? []
-    : [{ label: `${ability.label} enfraquecida`, value: -weakened }];
+  const enhanced = getEnhancedTraitRank(session, request.attackerId, "ability", ability.id);
+  return [
+    ...(weakened === 0 ? [] : [{ label: `${ability.label} enfraquecida`, value: -weakened }]),
+    ...(enhanced === 0 ? [] : [{ label: "Característica Aumentada", value: enhanced }]),
+  ];
 }
 
 export function collectSessionTargetProneModifiers(

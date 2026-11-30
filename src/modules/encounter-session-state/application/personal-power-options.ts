@@ -1,0 +1,47 @@
+import { isBasicBestowLuckControl } from "@/modules/power-uses/domain/luck-control-profile";
+import { readBasicDeflectSource } from "@/modules/power-uses/domain/deflect-profile";
+import type { CharacterDocument } from "@/lib/types/character";
+import { getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
+import { readBasicEnhancedTraitSource } from "@/modules/power-uses/domain/enhanced-trait-profile";
+import { readBasicPersonalSizeSource } from "@/modules/power-uses/domain/maintained-personal-size";
+import { readBasicPersonalFormSource } from "@/modules/power-uses/domain/personal-form-profile";
+import { canSustainPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
+import type { SessionState } from "@/modules/session-state";
+
+export type PersonalPowerKind = "manage-personal-size" | "manage-enhanced-trait" | "manage-personal-form" | "prepare-deflect" | "bestow-hero-point";
+export interface EncounterPersonalPowerOption { powerId: string; name: string; kind: PersonalPowerKind; hint: string }
+export interface EncounterPersonalPowerOptions { version: number; actorId: string | null; powers: readonly EncounterPersonalPowerOption[] }
+
+export function canInspectPersonalPowerOptions(
+  encounter: { adminId: string; participantUserIds: readonly string[]; state: EncounterState },
+  userId: string, isAdministrator: boolean, chosenActorId?: string,
+) {
+  const id = chosenActorId ?? encounter.state.activeParticipantId;
+  const actor = id && Object.hasOwn(encounter.state.participants, id) ? encounter.state.participants[id] : undefined;
+  return (isAdministrator && encounter.adminId === userId) ||
+    (id === encounter.state.activeParticipantId && !!actor && encounter.participantUserIds.includes(userId) && getEncounterParticipantUserId(actor) === userId);
+}
+
+export function listPersonalPowerOptions(state: EncounterState, session: SessionState, sheet: CharacterDocument, chosenActorId?: string): EncounterPersonalPowerOption[] {
+  const id = chosenActorId ?? state.activeParticipantId;
+  const actor = id && Object.hasOwn(state.participants, id) ? state.participants[id] : undefined;
+  if (!id || !state.started || !actor || actor.characterId !== sheet.id ||
+      getEncounterParticipantUserId(actor) !== sheet.userId || session.participants[id]?.kind !== "character") return [];
+  return sheet.powers.flatMap((power): EncounterPersonalPowerOption[] => {
+    if (sheet.powers.filter(({ id }) => id === power.id).length !== 1 ||
+        !canSustainPersonalForm(session, id, power.id, state.nullifySuppressions)) return [];
+    if (isBasicBestowLuckControl(power)) return [{ powerId: power.id, name: power.name, kind: "bestow-hero-point", hint: "Conceder um ponto heróico · reação" }];
+    if (id !== state.activeParticipantId) return [];
+    const size = readBasicPersonalSizeSource(power);
+    if (size) return [{ powerId: power.id, name: power.name, kind: "manage-personal-size", hint: `${size.effect === "crescimento" ? "Crescimento" : "Encolhimento"} ${size.rank}` }];
+    const enhanced = readBasicEnhancedTraitSource(power);
+    if (enhanced) return [{ powerId: power.id, name: power.name, kind: "manage-enhanced-trait",
+      hint: enhanced.additions.map(({ traitId, rank }) => `+${rank} ${traitId}`).join(", ") }];
+    const deflect = readBasicDeflectSource(power);
+    if (deflect) return [{ powerId: power.id, name: power.name, kind: "prepare-deflect", hint: `Deflexão ${deflect.rank} · ação padrão` }];
+    const form = readBasicPersonalFormSource(power);
+    if (form) return [{ powerId: power.id, name: power.name, kind: "manage-personal-form",
+      hint: form.effectId === "morfar" ? form.alternateAppearance : form.rank === 1 ? "Forma fluida" : "Forma gasosa" }];
+    return [];
+  });
+}

@@ -1,3 +1,4 @@
+import { setPersonalForm } from "./personal-form-session";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -1081,4 +1082,22 @@ describe("executePowerAttackWithDamageResistance", () => {
       kind: "cd",
     });
   });
+});
+
+it("honors a gaseous target only for confirmed physical damage and consumes no resistance roll on immunity", () => {
+  const plain = applySessionEvent(createSessionState(), { type: "register-participant", participantId: "villain-1", kind: "character" }).state;
+  const session = setPersonalForm(plain, "villain-1", {
+    powerId: "gas", effectId: "intangibilidade", rank: 2, maintainedRound: 1,
+  }, 1);
+  const incoming = request();
+  const roll = vi.fn().mockReturnValue(15);
+  const physical = { ...incoming, use: { ...incoming.use, power: { ...incoming.use.power, descriptors: ["Físico"] } } };
+  const resolved = executePowerAttackWithDamageResistance(createStartedEncounter(), session, physical, roll);
+  expect(resolved.attack.execution.resolution.outcome).toBe("hit");
+  expect(resolved.resistance).toBeNull();
+  expect(resolved.consequence).toBeNull();
+  expect(roll).toHaveBeenCalledTimes(1);
+  const mixed = { ...incoming, use: { ...incoming.use, power: { ...incoming.use.power, descriptors: ["Físico", "Energia"] } } };
+  expect(() => executePowerAttackWithDamageResistance(createStartedEncounter(), session, mixed, roll)).toThrow(/confirmar/);
+  expect(roll).toHaveBeenCalledTimes(1);
 });

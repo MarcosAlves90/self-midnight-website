@@ -1,4 +1,4 @@
-import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
+import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
@@ -828,7 +828,7 @@ export async function POST(
           );
         }
 
-        const objectEffects = reconcileEncounterObjectEffects(result.encounter, result.session);
+        const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
         const updated: EncounterDocument = {
           ...current,
           state: objectEffects.encounter,
@@ -1035,7 +1035,7 @@ export async function POST(
         );
       }
 
-      const objectEffects = reconcileEncounterObjectEffects(result.encounter, result.session);
+      const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
       const updated: EncounterDocument = {
         ...current,
         state: objectEffects.encounter,

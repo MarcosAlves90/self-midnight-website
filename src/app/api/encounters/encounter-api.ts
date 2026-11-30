@@ -86,6 +86,11 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "recover-hero-point",
   "manage-protection",
   "manage-movement-effect",
+  "manage-personal-size",
+  "manage-enhanced-trait",
+  "manage-personal-form",
+  "prepare-deflect",
+  "bestow-hero-point",
   "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
@@ -707,7 +712,31 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     return { type: eventType, ...parseGrabInput(input) };
   }
 
-  if (eventType === "manage-movement-effect") {
+  if (eventType === "bestow-hero-point") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "powerId", "targetId", "expectedVersion", "perceptionConfirmed"],
+      "Evento de Controle de Sorte contém campos inválidos.");
+    const { expectedVersion } = event;
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+        event.perceptionConfirmed !== true) throw new Error("Versão ou percepção de Controle de Sorte inválida.");
+    return { type: eventType, expectedVersion, perceptionConfirmed: true,
+      participantId: requiredString(event.participantId, "doador de Controle de Sorte"),
+      powerId: requiredString(event.powerId, "poder de Controle de Sorte"),
+      targetId: requiredString(event.targetId, "destinatário de Controle de Sorte") };
+  }
+
+  if (eventType === "prepare-deflect") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "powerId", "targetId", "expectedVersion"],
+      "Evento de Deflexão contém campos inválidos.");
+    const { expectedVersion } = event;
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Versão de Deflexão inválida.");
+    return { type: eventType, expectedVersion, participantId: requiredString(event.participantId, "titular da Deflexão"),
+      powerId: requiredString(event.powerId, "poder de Deflexão"), targetId: requiredString(event.targetId, "alvo da Deflexão") };
+  }
+
+  if (eventType === "manage-movement-effect" || eventType === "manage-personal-size" || eventType === "manage-enhanced-trait" || eventType === "manage-personal-form") {
     const event = body.event;
     assertExactFields(event, ["type", "participantId", "powerId", "operation", "expectedVersion"],
       "evento de movimento contém campos inválidos");

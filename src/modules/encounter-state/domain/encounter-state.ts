@@ -1,5 +1,6 @@
 import { isCreatedObjectParticipant, listCreatedObjectParticipantIds } from "./created-object-participants";
 import { addSustainedObjectEffect } from "../../power-uses/domain/sustained-object-effects";
+import { getSessionPersonalSizeProjection } from "../../power-uses/domain/personal-size-session";
 import { trackRoundMovement } from "./takedown";
 import { addConfirmedMovementZone } from "./confirmed-movement-terrain";
 import { pruneRedirectTricks } from "./redirect-trick";
@@ -3742,6 +3743,8 @@ function reduceEncounterEvent(
       if (!hasOwnParticipant(state.participants, event.participantId)) {
         throw new Error("participant was not found");
       }
+      if (getSessionPersonalSizeProjection(session, event.participantId))
+        throw new Error("Encerre o efeito de tamanho antes de editar o tamanho normal.");
       if (!isCharacterSizeRank(event.sizeRank)) {
         throw new Error("participant size rank must be a supported integer");
       }

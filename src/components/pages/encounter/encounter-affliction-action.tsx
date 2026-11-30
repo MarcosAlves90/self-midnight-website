@@ -123,6 +123,7 @@ function outcomeLabel(summary: EncounterAfflictionSummary): string {
   if (summary.outcome === "miss") return "A Aflição errou o alvo.";
   if ("immuneBy" in summary && summary.immuneBy === "fearless")
     return "Impassível: o alvo é imune a esta Aflição de medo.";
+  if ("immuneBy" in summary && summary.immuneBy === "immunity") return "O alvo é imune a esta Aflição.";
   if (!summary.resistance)
     return "A Aflição acertou sem resistência registrada.";
   return summary.resistance.outcome === "resisted"

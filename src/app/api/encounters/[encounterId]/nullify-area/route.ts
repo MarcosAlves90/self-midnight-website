@@ -1,4 +1,4 @@
-import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
+import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { normalizeConfirmedShapeableVolume, parseConfirmedShapeableElevation,
 } from "@/modules/encounter-session-state/application/confirmed-shapeable-nullify";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -747,7 +747,7 @@ export async function POST(
         );
       }
 
-      const objectEffects = reconcileEncounterObjectEffects(result.encounter, result.session);
+      const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
       const updated: EncounterDocument = {
         ...current,
         state: objectEffects.encounter,

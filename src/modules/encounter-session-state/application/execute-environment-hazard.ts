@@ -1,3 +1,4 @@
+import { hasVerifiedImmunity } from "@/modules/power-uses/domain/immunity-profile";
 import { hasSecondChanceFocus, resolveSecondChance, type SecondChanceHazard } from "@/modules/advantages/domain/second-chance";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
@@ -159,9 +160,15 @@ export function executeEnvironmentHazard(input: {
       typeof source.label !== "string" || !source.label.trim())
       throw new Error("Selecione um perigo registrado na preparação do encontro.");
     const { target, status } = checkCharacter(command.participantId);
-    if (command.profile.kind === "suffocation" && !command.immunityReason && !encounter.started)
+    const verifiedImmunity = command.profile.kind === "suffocation"
+      ? hasVerifiedImmunity({ encounter, session, targetId: command.participantId, targetPowers: target.powers, cause: "suffocation" })
+      : command.profile.kind === "poison-damage"
+        ? hasVerifiedImmunity({ encounter, session, targetId: command.participantId, targetPowers: target.powers, cause: "damage", descriptors: ["veneno"] })
+        : false;
+    const immunityReason = command.immunityReason ?? (verifiedImmunity ? "Imunidade comprada e disponível" : undefined);
+    if (command.profile.kind === "suffocation" && !immunityReason && !encounter.started)
       throw new Error("Inicie as rodadas do encontro antes de acompanhar o fôlego.");
-    if (!command.immunityReason && command.profile.kind !== "fall" && status.noStamina) {
+    if (!immunityReason && command.profile.kind !== "fall" && status.noStamina) {
       throw new Error("O alvo não possui Vigor. Adjudique a exposição na mesa.");
     }
     if (Object.values(stored.exposures).some((entry) => isActiveExposure(entry) &&
@@ -173,7 +180,7 @@ export function executeEnvironmentHazard(input: {
     const initial = { id: command.operationId, sourceId: command.sourceId,
       sourceLabel: source.label.slice(0, 160), participantId: command.participantId,
       startRound: encounter.round, status: "active" as const,
-      ...(command.immunityReason ? { immunityReason: command.immunityReason } : {}) };
+      ...(immunityReason ? { immunityReason: immunityReason } : {}) };
     let exposure: HazardExposure;
     if (command.profile.kind === "fall") exposure = { ...initial, profile: command.profile, progress: { kind: "fall" } };
     else if (command.profile.kind === "poison-damage") exposure = { ...initial, profile: command.profile, progress: { kind: "poison-damage" } };
@@ -181,12 +188,12 @@ export function executeEnvironmentHazard(input: {
     else {
       const current = getSessionAbilityRankProjection(session, command.participantId, "VIG");
       const stamina = current.status === "known" ? current.effectiveRank : target.attributes.find(({ id }) => id === "VIG")?.value;
-      if (typeof stamina !== "number" && !command.immunityReason) throw new Error("O Vigor do alvo não foi encontrado.");
+      if (typeof stamina !== "number" && !immunityReason) throw new Error("O Vigor do alvo não foi encontrado.");
       exposure = { ...initial, profile: command.profile, progress: {
         kind: "suffocation", breathRounds: getSuffocationBreathRounds(Math.max(-5, stamina ?? -5)), priorSuccesses: 0, lastElapsedRound: -1,
       } };
     }
-    if (command.immunityReason)
+    if (immunityReason)
       return save({ ...exposure, status: "ended" }, { exposureId: exposure.id, outcome: "immune" });
     return save(exposure, { exposureId: exposure.id, outcome: "started" });
   }

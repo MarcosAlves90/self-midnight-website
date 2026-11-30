@@ -1,3 +1,5 @@
+import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
+import { applyPreparedDeflect } from "./execute-deflect";
 import { captureReversibleAffliction } from "./reverse-affliction";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
@@ -6,7 +8,6 @@ import { countAttackConcentrationApplications } from "@/modules/power-uses/domai
 import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
-  getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
 } from "../../advantages/domain/combat-advantage-profile";
 import { assertNoAttackTradeoffForProfile, ATTACK_TRADEOFF_UNSUPPORTED_PROFILE } from "../../session-state/domain/attack-tradeoff-stance";
@@ -114,7 +115,7 @@ export interface EncounterAfflictionAttackSummary {
   defenseClass: number;
   spatialAssessment?: "verified" | "awaiting-map";
   criticalHit: boolean;
-  immuneBy?: "fearless";
+  immuneBy?: "fearless" | "immunity";
   resistance?: {
     save: AfflictionResistance;
     outcome: "resisted" | "failed";
@@ -481,7 +482,7 @@ export function executeCharacterAfflictionAttack(
       value: accurateRanks * 2,
     });
   }
-  const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
+  const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
     advantages: mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
     range: isClose ? "close" : "ranged",
     permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
@@ -636,7 +637,7 @@ export function executeCharacterAfflictionAttack(
   if (aim) attackModifiers.push(aim);
 
   const grabDefense = getEncounterGrabDefense(encounter, targetId);
-  const targetDefense = createCharacterDefenseTarget({
+  const targetDefense = applyPreparedDeflect(encounter, session, targetId, request.targetCharacter, createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
@@ -647,7 +648,7 @@ export function executeCharacterAfflictionAttack(
       grabDefense === "vulnerable" ||
       encounter.participants[targetId].aimManeuver !== undefined ||
       isVulnerableToFeint(encounter, actorId, targetId),
-  });
+  }));
 
   const engine = executePowerAttackWithAffliction(
     consumeEncounterFeint(attackEncounter, actorId, targetId),

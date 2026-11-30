@@ -1,7 +1,9 @@
 "use client";
 
+import { getSessionPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
+import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import {
   useCallback,
   useEffect,
@@ -632,9 +634,12 @@ export function EncounterSpatialPosition({
         participant.vehiclePosition !== undefined)) &&
     participant.vehicleProfile?.kind === "vehicle" &&
     (encounter.state.actionsByParticipant[participant.id]?.move ?? 0) > 0;
-  const selectedSizeRank = selectedParticipant
-    ? getEffectiveCharacterSizeRank(selectedParticipant.sizeRank)
-    : null;
+  const projectedSize = useCallback((participant: EncounterParticipant | undefined) =>
+    (participant ? getSessionPersonalSizeProjection(encounter.session, participant.id)?.sizeRank : undefined)
+      ?? participant?.sizeRank, [encounter.session]);
+  const selectedHasActiveSize = selectedParticipant &&
+    getSessionPersonalSizeProjection(encounter.session, selectedParticipant.id) !== undefined;
+  const selectedSizeRank = selectedParticipant ? getEffectiveCharacterSizeRank(projectedSize(selectedParticipant)) : null;
   const selectedFootprint =
     selectedSizeRank === null ? undefined : getTokenFootprint(selectedSizeRank);
   const positionedParticipants = participantIds.filter(
@@ -660,7 +665,7 @@ export function EncounterSpatialPosition({
     ? encounter.state.participants[tokenDragPreview.participantId]
     : undefined;
   const draggedFootprint = draggedParticipant
-    ? getTokenFootprint(draggedParticipant.sizeRank)
+    ? getTokenFootprint(projectedSize(draggedParticipant))
     : undefined;
   const visibleParticipantIds = useMemo(() => {
     const visible = positionedParticipants.filter((participantId) => {
@@ -668,7 +673,7 @@ export function EncounterSpatialPosition({
       if (!position) return false;
       const cell = getPositionCell(position);
       const footprint = getTokenFootprint(
-        encounter.state.participants[participantId]?.sizeRank,
+        projectedSize(encounter.state.participants[participantId]),
       );
       const occupiedCells = Math.max(1, Math.ceil(footprint.cellsPerSide));
       const lastOccupiedColumn = cell.column + occupiedCells - 1;
@@ -687,6 +692,7 @@ export function EncounterSpatialPosition({
   }, [
     encounter.state.participants,
     positionedParticipants,
+    projectedSize,
     tokenDragPreview,
     visibleMap,
   ]);
@@ -1113,6 +1119,7 @@ export function EncounterSpatialPosition({
       !isAdministrator ||
       isApplying ||
       !selectedParticipant ||
+      selectedHasActiveSize ||
       selectedSizeRank === null
     ) {
       return;
@@ -1240,8 +1247,12 @@ export function EncounterSpatialPosition({
         isHeroPointRecoverableConditionId(condition.conditionId),
       );
 
+    const form = getSessionPersonalForm(encounter.session, participant.id);
     return {
-      participant,
+      participant: {
+        ...participant, sizeRank: projectedSize(participant),
+        ...(form?.effectId === "morfar" ? { label: form.alternateAppearance } : {}),
+      },
       cellSize,
       isSelected: selectedId === participant.id,
       isApplying,
@@ -1331,7 +1342,7 @@ export function EncounterSpatialPosition({
             const cell =
               dragPreview ?? (position ? getPositionCell(position) : null);
             if (!cell) return null;
-            const footprint = getTokenFootprint(participant.sizeRank);
+            const footprint = getTokenFootprint(projectedSize(participant));
             const occupiedCells = Math.max(
               1,
               Math.ceil(footprint.cellsPerSide),
@@ -1517,7 +1528,7 @@ export function EncounterSpatialPosition({
                     <div className="flex items-center justify-between gap-3">
                       <div>
                         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
-                          Tamanho canônico
+                          {selectedHasActiveSize ? "Tamanho em efeito" : "Tamanho canônico"}
                         </p>
                         <p className="text-xs text-slate-400">
                           Rank {selectedSizeRank} ·{" "}
@@ -1533,7 +1544,7 @@ export function EncounterSpatialPosition({
                         {selectedSizeRank}
                       </output>
                     </div>
-                    {isAdministrator && (
+                    {isAdministrator && !selectedHasActiveSize && (
                       <div className="flex items-center gap-2">
                         <Button
                           type="button"

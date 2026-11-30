@@ -1,3 +1,4 @@
+import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 import type { RicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import type { EncounterCounteredDamageSummary } from "@/modules/encounter-session-state/application/execute-character-damage-attack";
@@ -1087,6 +1088,7 @@ export interface EncounterRepository {
     encounterId: string,
     input: EncounterArrayInput,
   ): Promise<EncounterDocument>;
+  listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions>;
   listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions>;
   listDamageAttackOptions(
     encounterId: string,

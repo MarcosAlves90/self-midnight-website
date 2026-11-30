@@ -1,3 +1,5 @@
+import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
+import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import { releaseUnlinkedGrabAirRestrictions } from "../domain/grab-suffocation-link";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getGroundMovementRank } from "./prepare-ground-charge";
@@ -185,12 +187,13 @@ export function executeGrabFromSheets(
     sheet: CharacterDocument,
     participantId: string,
     trait: "FOR" | "LUT" | "AGI" | "DES",
+    includesTemporarySize = true,
   ) {
     const value = sheet.attributes.find((entry) => entry.id === trait)?.value;
     if (value === undefined || !Number.isSafeInteger(value))
       throw new Error("A ficha não tem a habilidade necessária.");
     return (
-      value -
+      value + (trait === "FOR" && includesTemporarySize ? (getSessionPersonalSizeProjection(session, participantId)?.strength ?? 0) + getEnhancedTraitRank(session, participantId, "ability", "FOR") : 0) -
       getWeakenedAbilityRankLoss(
         getWeakenedTraitPoints(session, participantId, trait),
       )
@@ -233,7 +236,9 @@ export function executeGrabFromSheets(
     !Number.isSafeInteger(unmodifiedFighting)
   )
     throw new Error("A ficha não possui Luta válida.");
-  const grabRank = rank(actorSheet, actorId, basis);
+  // The hold stores a rank beyond this turn. Do not freeze a temporary
+  // size bonus in that receipt until grabs can recheck its live source.
+  const grabRank = rank(actorSheet, actorId, basis, false);
   const purchasedDodge = targetSheet.defenses?.esquiva ?? 0;
   let damage: ReturnType<typeof applyGrabStrengthDamage> | undefined;
   const result = executeResolvedGrabAction(
