@@ -1,3 +1,4 @@
+import type { SocialInteractionCommand } from "@/modules/encounter-session-state/application/resolve-social-interaction";
 import type { AdjudicateBenefitCommand } from "@/modules/encounter-session-state/application/adjudicate-benefit";
 import type { MeditativeTranceCommand } from "@/modules/encounter-session-state/application/execute-meditative-trance";
 import type { DazeCommand } from "@/modules/encounter-session-state/application/execute-daze";
@@ -79,6 +80,7 @@ export type EncounterEventCommand =
   | DazeCommand
   | MeditativeTranceCommand
   | AdjudicateBenefitCommand
+  | SocialInteractionCommand
   | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
@@ -270,7 +272,7 @@ export function assertEncounterEventAuthorized({
     throw new Error("o encontro exige um usuário autenticado");
   }
 
-  if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit") {
+  if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction") {
     if (actorId !== adminId)
       throw new Error("Somente o mestre do encontro pode adjudicar esta vantagem.");
     return;

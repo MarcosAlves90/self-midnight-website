@@ -1,3 +1,4 @@
+import { isSocialPurpose } from "@/modules/encounter-session-state/application/resolve-social-interaction";
 import { isBenefitKind } from "@/modules/advantages/domain/benefit-profile";
 import { isDazeSkillId } from "@/modules/advantages/domain/daze-focus";
 import { parseFeintInput } from "@/modules/encounter-session-state/application/execute-feint";
@@ -102,6 +103,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "daze",
   "meditative-trance",
   "adjudicate-benefit",
+  "social-interaction",
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
@@ -1701,6 +1703,27 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(body.event.participantId, "personagem"),
       conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
+  }
+
+  if (eventType === "social-interaction") {
+    const event = body.event;
+    const { purpose, targetNature, communication, appearanceMatters, expectedVersion } = event;
+    if (!isSocialPurpose(purpose) || (targetNature !== "animal" && targetNature !== "other") ||
+        (communication !== "understands" && communication !== "cannot-understand") ||
+        typeof appearanceMatters !== "boolean" || typeof expectedVersion !== "number" ||
+        !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Campos inválidos de interação social.");
+    const fields = ["type", "purpose", "targetNature", "communication", "appearanceMatters", "expectedVersion", "participantId", "targetId"];
+    const opposed = purpose === "deceive" || purpose === "coerce";
+    if (!opposed) fields.push("difficulty");
+    assertExactFields(event, fields, "Campos inválidos de interação social.");
+    const common = { type: eventType, targetNature, communication, appearanceMatters, expectedVersion,
+      participantId: requiredString(event.participantId, "autor"), targetId: requiredString(event.targetId, "alvo") } as const;
+    if (opposed) return { ...common, purpose };
+    const difficulty = event.difficulty;
+    if (typeof difficulty !== "number" || !Number.isSafeInteger(difficulty) || difficulty < 0 || difficulty > 100)
+      throw new Error("CD inválida.");
+    return { ...common, purpose, difficulty };
   }
 
   if (eventType === "adjudicate-benefit") {

@@ -1855,6 +1855,43 @@ describe("Cloud review authority at the turn boundary", () => {
   });
 });
 
+describe("Concrete social interaction event", () => {
+  it("only permits GM-confirmed contexts, taking ranks from both real sheets", async () => {
+    adminFirestore.reset();
+    const f = disarmFixture();
+    adminFirestore.setStoredDocument({
+      state: f.encounter, session: f.session, adminId: "gm", version: 3, status: "active",
+      participantUserIds: ["actor", "holder"], title: "Cena", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    adminFirestore.setCharacterDocument("actor", "char-actor", { ...f.actor, advantages: [
+      { id: "atrativo", advantageId: "atrativo", ranks: 2 },
+    ] });
+    adminFirestore.setCharacterDocument("holder", "char-holder", { ...f.holder });
+    const event = { type: "social-interaction", participantId: "actor", targetId: "holder", purpose: "seduce",
+      targetNature: "other", communication: "understands", appearanceMatters: true, difficulty: 15, expectedVersion: 3 };
+    const send = (body: unknown) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method: "POST", headers: {Authorization: "Bearer test"}, body: JSON.stringify({event: body}),
+    }), {params: Promise.resolve({encounterId: "encounter-1"})});
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      adminFirestore.setIdentity({ uid: "actor", admin: false });
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "gm", admin: true });
+      expect((await send({ ...event, attractiveBonus: 20 })).status).toBe(400);
+      expect((await send({ ...event, expectedVersion: 2 })).status).toBe(409);
+      expect((await send({ ...event, targetId: "fabricated" })).status).toBe(409);
+      expect(dice).not.toHaveBeenCalled();
+      expect((await send(event)).status).toBe(200);
+      expect(dice).toHaveBeenCalledTimes(1);
+      const writes = adminFirestore.transactionUpdate.mock.calls;
+      expect(writes[writes.length - 1]?.[1]).toMatchObject({
+        version: 4, session: f.session,
+        state: { lastSocialInteraction: { outcome: "success", total: 16, attractiveBonus: 5 } },
+      });
+    } finally { dice.mockRestore(); }
+  });
+});
+
 describe("Benefit event", () => {
   it("writes a GM decision only against a real allocation, without taking any die roll", async () => {
     adminFirestore.reset();

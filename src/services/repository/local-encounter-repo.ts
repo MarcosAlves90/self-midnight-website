@@ -1,3 +1,4 @@
+import { resolveSocialInteraction } from "@/modules/encounter-session-state/application/resolve-social-interaction";
 import { adjudicateBenefit } from "@/modules/encounter-session-state/application/adjudicate-benefit";
 import { executeMeditativeTrance } from "@/modules/encounter-session-state/application/execute-meditative-trance";
 import { executeDaze } from "@/modules/encounter-session-state/application/execute-daze";
@@ -3169,14 +3170,14 @@ export class LocalEncounterRepository implements EncounterRepository {
       }
     }
 
-    if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit") {
+    if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction") {
       if (current.adminId !== this.userId)
         throw new Error("Somente o mestre pode adjudicar esta vantagem.");
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("A versão ou sessão do encontro mudou.");
       const [actor, other] = await Promise.all([
         this.loadEncounterCharacter(current, event.participantId),
-        event.type === "daze" ? this.loadEncounterCharacter(current, event.targetId)
+        event.type === "daze" || event.type === "social-interaction" ? this.loadEncounterCharacter(current, event.targetId)
           : event.type === "meditative-trance" && event.operation === "assess" ? this.loadEncounterCharacter(current, event.observerId) : undefined,
       ]);
       if (encountersById.get(encounterId)?.version !== current.version)
@@ -3188,7 +3189,9 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? executeMeditativeTrance(current.state, current.session, event, actor, other, roll)
           : event.type === "adjudicate-benefit"
             ? { encounter: adjudicateBenefit(current.state, event, actor, this.userId), session: current.session }
-            : null;
+            : event.type === "social-interaction" && other
+              ? { encounter: resolveSocialInteraction(current.state, current.session, event, actor, other, roll), session: current.session }
+              : null;
       if (!resolved) throw new Error("Ficha vinculada não encontrada.");
       const updated = { ...current, state: resolved.encounter, session: resolved.session,
         version: current.version + 1, updatedAt: new Date() };
