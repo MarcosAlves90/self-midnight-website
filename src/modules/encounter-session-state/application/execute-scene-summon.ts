@@ -85,6 +85,12 @@ export function startSceneSummon(input: {
     throw new Error("Esta invocação já está em uso ou o encontro atingiu o limite de capangas.");
   const history = state.retiredSceneSummons ?? [];
   const archived = history.find((row) => row.token === token);
+  // One template represents the same minion for the entire encounter, not
+  // one disposable copy per purchased source. A different caster or power
+  // cannot circumvent its initiative, injuries or recovery requirement.
+  if (history.some((entry) => entry.templateOwnerId === templateSheet.userId &&
+      entry.templateId === templateSheet.id && entry.token !== token))
+    throw new Error("O capanga já está vinculado a outra fonte de Invocar neste encontro.");
   if (archived && (!archived.canReturn || archived.templateId !== templateSheet.id || archived.templateOwnerId !== templateSheet.userId ||
       archived.casterSheetId !== caster.id || archived.casterOwnerId !== caster.userId))
     throw new Error("O mesmo capanga precisa estar recuperado e vinculado para voltar.");

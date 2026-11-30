@@ -108,3 +108,30 @@ it("blocks incapacitated minions until the GM can confirm actual recovery", () =
   expect(confirmRetiredSummonRecovery(retired.encounter, token, true).retiredSceneSummons?.[0])
     .toMatchObject({ canReturn: true, damage: 0, fatigue: 0 });
 });
+
+it.each(["incapacitated", "dead", "injured"] as const)(
+  "does not let a second purchased source refresh the same retired template (%s)",
+  (status) => {
+    const input = fixture();
+    const other = { ...input.caster.powers[0], id: "other-summon" };
+    const caster = { ...input.caster, powers: [...input.caster.powers, other] };
+    const first = startSceneSummon({ ...input, caster });
+    const token = first.source.token;
+    let session = { ...first.session, participants: { ...first.session.participants,
+      [token]: { ...first.session.participants[token], damage: 2, fatigue: 1 } } };
+    if (status !== "injured") session = applySessionEvent(session, { type: "apply-condition", condition: {
+      id: "minion-end", participantId: token, conditionId: status, label: status, components: ["condition"],
+    } }).state;
+    const ended = reconcileSceneSummons({ ...first.state, round: 2 }, session, { participantId: "actor", round: 2 });
+    expect(ended.encounter.retiredSceneSummons).toMatchObject([{
+      token, damage: 2, fatigue: 1, initiative: 15, canReturn: status === "injured",
+      ...(status === "dead" ? { permanentlyUnavailable: true } : {}),
+    }]);
+    const ready = { ...ended.encounter, actionsByParticipant: { ...ended.encounter.actionsByParticipant,
+      actor: { standard: 1 as const, move: 1 as const, free: 1 as const } } };
+    expect(() => startSceneSummon({ ...input, caster, state: ready, session: ended.session, powerId: other.id })).toThrow(/outra fonte/);
+    expect(input.roll).toHaveBeenCalledTimes(1);
+    expect(ready.actionsByParticipant.actor.standard).toBe(1);
+    expect(ready.retiredSceneSummons).toHaveLength(1);
+  },
+);

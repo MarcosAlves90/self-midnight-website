@@ -5,6 +5,8 @@ import type { Campaign } from "@/modules/campaigns";
 import { createNpcTemplate } from "@/modules/gm-prep/prep";
 import { disarmCharacter } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { sceneEnvironmentFixture } from "@/modules/encounter-session-state/application/scene-environment.fixture";
+import { reconcileSceneSummons } from "@/modules/encounter-session-state/application/scene-summon-lifecycle";
+import { applySessionEvent } from "@/modules/session-state";
 import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
@@ -104,3 +106,33 @@ it("persists only a referee-authorized and budgeted Variable configuration", asy
   expect((await send("gm", variable)).status).toBe(409);
   expect(update).toHaveBeenCalledTimes(1);
 });
+
+it.each(["incapacitated", "dead", "injured"] as const)(
+  "preserves the first source binding across retired campaign templates at the HTTP boundary (%s)", async (status) => {
+    const { send, update, documents, record, actor } = setup();
+    const second = { ...actor.powers[0], id: "second-summon" };
+    actor.powers = [...actor.powers, second];
+    expect((await send("gm", summon)).status).toBe(200);
+    const path = "encounters/" + record.id;
+    const staged = documents.get(path) as EncounterDocument;
+    const token = staged.state.sceneSummons![0].token;
+    let session = { ...staged.session!, participants: { ...staged.session!.participants,
+      [token]: { ...staged.session!.participants[token], damage: 2, fatigue: 1 } } };
+    if (status !== "injured") session = applySessionEvent(session, { type: "apply-condition", condition: {
+      id: "minion-end", participantId: token, label: status, conditionId: status, components: ["condition"],
+    } }).state;
+    const retired = reconcileSceneSummons({ ...staged.state, round: 2 }, session, { participantId: "actor", round: 2 });
+    const ready = { ...staged, state: { ...retired.encounter, actionsByParticipant: { ...retired.encounter.actionsByParticipant,
+      actor: { standard: 1, move: 1, free: 1 } } }, session: retired.session, version: 6 };
+    documents.set(path, ready);
+    update.mockClear();
+    const denied = await send("gm", { ...summon, expectedVersion: 6, powerId: second.id });
+    expect(denied.status, await denied.clone().text()).toBe(409);
+    expect(await denied.json()).toMatchObject({ message: expect.stringContaining("outra fonte") });
+    expect(update).not.toHaveBeenCalled();
+    expect(documents.get(path)).toBe(ready);
+    expect(ready.state.retiredSceneSummons).toMatchObject([{ token, damage: 2, fatigue: 1,
+      canReturn: status === "injured", ...(status === "dead" ? { permanentlyUnavailable: true } : {}) }]);
+    expect(ready.state.actionsByParticipant.actor.standard).toBe(1);
+  },
+);
