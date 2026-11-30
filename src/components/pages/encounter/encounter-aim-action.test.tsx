@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   const navigator = globalThis.navigator;
   Object.defineProperty(globalThis, "navigator", {
@@ -14,7 +14,7 @@ vi.hoisted(() => {
   });
 });
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -24,6 +24,8 @@ import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterGrabAction } from "./encounter-grab-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
 import { EncounterAimAction } from "./encounter-aim-action";
+
+afterEach(cleanup);
 
 function fixture(): EncounterDocument {
   const { encounter: state, session } = disarmFixture();
@@ -111,6 +113,34 @@ it("submits Feint with target selected and the current version", () => {
     actorId: "actor",
     targetId: "holder",
     expectedVersion: 3,
+  });
+});
+
+it("submits the explicit Sobressaltar option without offering Redirecionar", () => {
+  const onApply = vi.fn().mockResolvedValue(undefined);
+  render(
+    <EncounterFeintAction
+      encounter={fixture()}
+      onApply={onApply}
+      currentUserId="actor"
+      isAdministrator={false}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Alvo da finta"), {
+    target: { value: "holder" },
+  });
+  fireEvent.click(screen.getByText("Usar outra perícia ou movimento"));
+  fireEvent.change(screen.getByLabelText("Método da finta"), {
+    target: { value: "startle" },
+  });
+  expect(screen.queryByText("Enganar para Redirecionar")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Fintar" }));
+  expect(onApply).toHaveBeenCalledWith({
+    type: "feint",
+    actorId: "actor",
+    targetId: "holder",
+    expectedVersion: 3,
+    method: "startle",
   });
 });
 

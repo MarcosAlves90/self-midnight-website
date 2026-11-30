@@ -518,7 +518,8 @@ export interface EncounterState {
     targetId: string;
     round: number;
     outcome: "blocked" | "failed" | "success";
-    opposeWith?: "ENGANACAO" | "INTUICAO";
+    method?: "deception" | "agile-acrobatics" | "agile-ground" | "agile-flight" | "startle";
+    opposeWith?: "ENGANACAO" | "INTUICAO" | "ACRO" | "INTIMIDACAO" | "VONTADE";
     setUpAllyIds?: readonly string[];
     redirectTrick?: true;
     backfired?: true;
