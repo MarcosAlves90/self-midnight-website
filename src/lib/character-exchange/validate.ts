@@ -1,3 +1,4 @@
+import { isBenefitSelection } from "@/modules/advantages/domain/benefit-profile";
 import { isAfflictionContextualNature } from "@/modules/advantages/domain/affliction-advantage-context";
 import { isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
 import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
@@ -165,6 +166,10 @@ function validateAdvantages(
         (item.advantageId !== "esforco_supremo" || typeof item.ranks !== "number" ||
           !isUltimateEffortFocusSelection(item.ultimateEffortFocuses, item.ranks, skillIds))) {
       add(errors, `${itemPath}.ultimateEffortFocuses`, "selecione testes distintos que existam na ficha");
+    }
+    if (item.benefitSelections !== undefined &&
+        (item.advantageId !== "beneficio" || !isBenefitSelection(item.benefitSelections, item.ranks))) {
+      add(errors, `${itemPath}.benefitSelections`, "distribua os graus entre benefícios distintos, sem exceder a compra na ficha");
     }
     if (item.secondChanceFocuses !== undefined &&
         (item.advantageId !== "segunda_chance" || !isSecondChanceFocusSelection(item.secondChanceFocuses, item.ranks) ||

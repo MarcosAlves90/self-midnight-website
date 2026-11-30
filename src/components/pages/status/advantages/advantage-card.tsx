@@ -1,6 +1,8 @@
 "use client";
 
 import { DAZE_SKILLS, DAZE_SKILL_LABELS, isDazeFocusSelection, type DazeSkillId } from "@/modules/advantages/domain/daze-focus";
+import { BenefitProfileEditor } from "./benefit-profile-editor";
+import type { BenefitSelection } from "@/modules/advantages/domain/benefit-profile";
 import { SecondChanceFocusEditor } from "./second-chance-focus-editor";
 import type { SecondChanceFocus } from "@/modules/advantages/domain/second-chance";
 import { UltimateEffortFocusEditor } from "./ultimate-effort-focus";
@@ -37,6 +39,7 @@ interface AdvantageCardProps {
   skills: readonly Skill[];
   powers?: readonly Power[];
   onCriticalAttack?: (attack: ImprovedCriticalAttack | undefined) => void;
+  onBenefitSelections?: (selection: BenefitSelection[]) => void;
   onSecondChanceFocuses?: (focuses: SecondChanceFocus[]) => void;
   onDazeSkills?: (skills: DazeSkillId[]) => void;
   onUltimateFocuses?: (focuses: UltimateEffortFocus[]) => void;
@@ -61,6 +64,7 @@ export default function AdvantageCard({
   onUltimateFocuses,
   onDazeSkills,
   onSecondChanceFocuses,
+  onBenefitSelections,
   definition,
   violations,
   isEditMode,
@@ -178,6 +182,9 @@ export default function AdvantageCard({
       )}
       {advantage.advantageId === "segunda_chance" && (
         <SecondChanceFocusEditor advantage={advantage} skills={skills} editing={isEditMode} update={onSecondChanceFocuses} />
+      )}
+      {advantage.advantageId === "beneficio" && (
+        <BenefitProfileEditor advantage={advantage} editing={isEditMode} update={onBenefitSelections} />
       )}
       <CombatAdvantageFocus
         advantage={advantage}

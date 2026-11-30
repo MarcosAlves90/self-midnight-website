@@ -1855,6 +1855,40 @@ describe("Cloud review authority at the turn boundary", () => {
   });
 });
 
+describe("Benefit event", () => {
+  it("writes a GM decision only against a real allocation, without taking any die roll", async () => {
+    adminFirestore.reset();
+    const f = disarmFixture();
+    adminFirestore.setStoredDocument({
+      state: f.encounter, session: f.session, adminId: "gm", version: 3, status: "active",
+      participantUserIds: ["actor", "holder"], title: "Cena", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    adminFirestore.setCharacterDocument("actor", "char-actor", { ...f.actor, advantages: [
+      { id: "benefit", advantageId: "beneficio", ranks: 1, benefitSelections: [{ kind: "wealth", ranks: 1 }] },
+    ] });
+    const event = { type: "adjudicate-benefit", participantId: "actor", benefitKind: "wealth",
+      decision: "accepted", publicSummary: "Acesso aprovado pela mesa.", expectedVersion: 3 };
+    const send = (body: unknown) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method: "POST", headers: {Authorization: "Bearer test"}, body: JSON.stringify({event: body}),
+    }), {params: Promise.resolve({encounterId: "encounter-1"})});
+    const dice = vi.spyOn(Math, "random");
+    try {
+      adminFirestore.setIdentity({ uid: "actor", admin: false });
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "gm", admin: true });
+      expect((await send({ ...event, ranks: 9 })).status).toBe(400);
+      expect((await send({ ...event, benefitKind: "ambidexterity" })).status).toBe(409);
+      expect((await send(event)).status).toBe(200);
+      expect(dice).not.toHaveBeenCalled();
+      const writes = adminFirestore.transactionUpdate.mock.calls;
+      expect(writes[writes.length - 1]?.[1]).toMatchObject({
+        version: 4, session: f.session,
+        state: { benefitAdjudications: [{ benefitKind: "wealth", ranks: 1, adjudicatorId: "gm" }] },
+      });
+    } finally { dice.mockRestore(); }
+  });
+});
+
 describe("Meditative Trance event", () => {
   it("does not admit invented observations or rolls supplied by request, and persists typed condition", async () => {
     adminFirestore.reset();

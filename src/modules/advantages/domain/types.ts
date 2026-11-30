@@ -1,3 +1,4 @@
+import type { BenefitSelection } from "./benefit-profile";
 import type { SecondChanceFocus } from "./second-chance";
 import type { DazeSkillId } from "./daze-focus";
 import type { UltimateEffortFocus } from "./fortune-advantage-profile";
@@ -29,6 +30,7 @@ export interface AdvantageInstance {
   /** Additional languages from the Idiomas advantage; native language is not counted. */
   additionalLanguages?: string[];
   masteredSkillIds?: Array<string | null>;
+  benefitSelections?: BenefitSelection[];
   dazeSkillIds?: DazeSkillId[];
   secondChanceFocuses?: SecondChanceFocus[];
   /** Sheet selection; free-text notes never grant a combat mechanic. */

@@ -1,3 +1,4 @@
+import { adjudicateBenefit } from "@/modules/encounter-session-state/application/adjudicate-benefit";
 import { executeMeditativeTrance } from "@/modules/encounter-session-state/application/execute-meditative-trance";
 import { executeDaze } from "@/modules/encounter-session-state/application/execute-daze";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
@@ -3168,7 +3169,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       }
     }
 
-    if (event.type === "daze" || event.type === "meditative-trance") {
+    if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit") {
       if (current.adminId !== this.userId)
         throw new Error("Somente o mestre pode adjudicar esta vantagem.");
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
@@ -3176,7 +3177,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const [actor, other] = await Promise.all([
         this.loadEncounterCharacter(current, event.participantId),
         event.type === "daze" ? this.loadEncounterCharacter(current, event.targetId)
-          : event.operation === "assess" ? this.loadEncounterCharacter(current, event.observerId) : undefined,
+          : event.type === "meditative-trance" && event.operation === "assess" ? this.loadEncounterCharacter(current, event.observerId) : undefined,
       ]);
       if (encountersById.get(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
@@ -3185,7 +3186,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         ? executeDaze(current.state, current.session, event, actor, other, roll)
         : event.type === "meditative-trance"
           ? executeMeditativeTrance(current.state, current.session, event, actor, other, roll)
-          : null;
+          : event.type === "adjudicate-benefit"
+            ? { encounter: adjudicateBenefit(current.state, event, actor, this.userId), session: current.session }
+            : null;
       if (!resolved) throw new Error("Ficha vinculada não encontrada.");
       const updated = { ...current, state: resolved.encounter, session: resolved.session,
         version: current.version + 1, updatedAt: new Date() };

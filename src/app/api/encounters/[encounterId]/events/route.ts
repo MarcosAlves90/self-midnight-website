@@ -1,3 +1,4 @@
+import { adjudicateBenefit } from "@/modules/encounter-session-state/application/adjudicate-benefit";
 import { executeMeditativeTrance } from "@/modules/encounter-session-state/application/execute-meditative-trance";
 import { executeDaze } from "@/modules/encounter-session-state/application/execute-daze";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
@@ -347,7 +348,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "daze" || event.type === "meditative-trance") {
+      if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit") {
         if (user.uid !== current.adminId)
           throw new EncounterHttpError(403, "Somente o mestre pode adjudicar esta vantagem.");
         if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
@@ -372,13 +373,15 @@ export async function POST(
           const [actor, other] = await Promise.all([
             load(event.participantId),
             event.type === "daze" ? load(event.targetId) :
-              event.operation === "assess" ? load(event.observerId) : undefined,
+              event.type === "meditative-trance" && event.operation === "assess" ? load(event.observerId) : undefined,
           ]);
           const resolved = event.type === "daze" && other
             ? executeDaze(current.state, current.session, event, actor, other, roll)
             : event.type === "meditative-trance"
               ? executeMeditativeTrance(current.state, current.session, event, actor, other, roll)
-              : null;
+              : event.type === "adjudicate-benefit"
+                ? { encounter: adjudicateBenefit(current.state, event, actor, user.uid), session: current.session }
+                : null;
           if (!resolved) throw new Error("Ficha vinculada não encontrada.");
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };

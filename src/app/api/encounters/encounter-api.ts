@@ -1,3 +1,4 @@
+import { isBenefitKind } from "@/modules/advantages/domain/benefit-profile";
 import { isDazeSkillId } from "@/modules/advantages/domain/daze-focus";
 import { parseFeintInput } from "@/modules/encounter-session-state/application/execute-feint";
 import { parseEncounterAwareness } from "@/modules/encounter-state/domain/surprise-round";
@@ -100,6 +101,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "treatment-revive",
   "daze",
   "meditative-trance",
+  "adjudicate-benefit",
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
@@ -1699,6 +1701,19 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(body.event.participantId, "personagem"),
       conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
+  }
+
+  if (eventType === "adjudicate-benefit") {
+    const event = body.event;
+    const { benefitKind, expectedVersion, decision } = event;
+    assertExactFields(event, ["type", "participantId", "benefitKind", "decision", "publicSummary", "expectedVersion"],
+      "Campos de Benefício inválidos.");
+    const publicSummary = requiredString(event.publicSummary, "justificativa pública").trim();
+    if (!isBenefitKind(benefitKind) || typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) ||
+        expectedVersion < 1 || (decision !== "accepted" && decision !== "not-applicable") || publicSummary.length > 240)
+      throw new Error("Informe uma decisão válida para o benefício escolhido.");
+    return { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      benefitKind, expectedVersion, decision, publicSummary };
   }
 
   if (eventType === "meditative-trance") {
