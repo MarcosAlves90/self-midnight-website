@@ -1,4 +1,7 @@
+import { isCreatedObjectParticipant, listCreatedObjectParticipantIds } from "./created-object-participants";
+import { addSustainedObjectEffect } from "../../power-uses/domain/sustained-object-effects";
 import { trackRoundMovement } from "./takedown";
+import { addConfirmedMovementZone } from "./confirmed-movement-terrain";
 import { pruneRedirectTricks } from "./redirect-trick";
 import { reconcileMoveBySequence } from "./move-by";
 import { clonePerceptionAreaReceipt } from "./perception-area-receipt";
@@ -774,6 +777,10 @@ function validateParticipant(participant: EncounterParticipant): void {
     ) {
       throw new Error("power attack maneuver penalty is invalid");
     }
+  }
+  if (participant.objectMassRank !== undefined &&
+    (participant.kind !== "object" || !Number.isSafeInteger(participant.objectMassRank))) {
+    throw new Error("Somente objetos inanimados podem ter uma graduação de massa confirmada.");
   }
   if (participant.kind === "object") {
     if (
@@ -2344,6 +2351,18 @@ function cloneState(state: EncounterState): EncounterState {
         ...record, attackerPosition: { ...record.attackerPosition }, targetPosition: { ...record.targetPosition },
       })),
     }),
+    ...(state.sustainedObjectEffects === undefined ? {} : {
+      sustainedObjectEffects: state.sustainedObjectEffects.reduce(
+        (effects, next) => addSustainedObjectEffect(effects, next),
+        [] as NonNullable<EncounterState["sustainedObjectEffects"]>,
+      ),
+    }),
+    ...(state.confirmedMovementZones === undefined ? {} : {
+      confirmedMovementZones: state.confirmedMovementZones.reduce(
+        (zones, zone) => addConfirmedMovementZone(zones, zone),
+        [] as NonNullable<EncounterState["confirmedMovementZones"]>,
+      ),
+    }),
     ...(state.lineOfEffectBlockers === undefined
       ? {}
       : {
@@ -2551,7 +2570,8 @@ function hasOwnParticipant(
 }
 
 function assertValidInitiativeOrder(state: EncounterState): void {
-  const participantIds = Object.keys(state.participants);
+  const createdIds = new Set(listCreatedObjectParticipantIds(state));
+  const participantIds = Object.keys(state.participants).filter((id) => !createdIds.has(id));
   const order = state.initiativeOrder;
   const uniqueIds = new Set(order);
 
@@ -2559,7 +2579,7 @@ function assertValidInitiativeOrder(state: EncounterState): void {
     order.length !== participantIds.length ||
     uniqueIds.size !== order.length ||
     order.some(
-      (participantId) => !hasOwnParticipant(state.participants, participantId),
+      (participantId) => createdIds.has(participantId) || !hasOwnParticipant(state.participants, participantId),
     )
   ) {
     throw new Error("initiative order must match participants");
@@ -2782,7 +2802,8 @@ function getValidActionBudgets(
     throw new Error("action budgets are required for a started encounter");
   }
 
-  const participantIds = Object.keys(state.participants);
+  const createdIds = new Set(listCreatedObjectParticipantIds(state));
+  const participantIds = Object.keys(state.participants).filter((id) => !createdIds.has(id));
   const budgetIds = Object.keys(actionsByParticipant);
   if (
     budgetIds.length !== participantIds.length ||
@@ -3148,6 +3169,9 @@ function reduceEncounterEvent(
     }
 
     case "set-position": {
+      if (isCreatedObjectParticipant(state, event.participantId))
+        throw new Error("Um objeto sustentado por Criar permanece onde apareceu.");
+
       assertNonEmpty(
         event.participantId,
         "participant id must be a non-empty string",
@@ -3880,6 +3904,39 @@ function reduceEncounterEvent(
         state: { ...state, participants, actionsByParticipant },
         changed: true,
       };
+    }
+
+    case "confirm-inanimate-object-mass": {
+      if (isCreatedObjectParticipant(state, event.participantId))
+        throw new Error("A massa deste objeto é determinada pelo volume usado em Criar.");
+
+      const target = Object.hasOwn(state.participants, event.participantId)
+        ? state.participants[event.participantId] : undefined;
+      if (!target || target.kind !== "object" || !Number.isSafeInteger(event.massRank))
+        throw new Error("Informe uma graduação de massa válida para um objeto inanimado.");
+      if (target.objectMassRank === event.massRank) return { state, changed: false };
+      return {
+        state: {
+          ...state,
+          participants: { ...state.participants, [target.id]: { ...target, objectMassRank: event.massRank } },
+        },
+        changed: true,
+      };
+    }
+
+    case "add-confirmed-movement-zone": {
+      const zones = state.confirmedMovementZones ?? [];
+      return {
+        state: { ...state, confirmedMovementZones: addConfirmedMovementZone(zones, event.zone) },
+        changed: true,
+      };
+    }
+    case "remove-confirmed-movement-zone": {
+      assertNonEmpty(event.zoneId, "Informe qual região deve ser removida.");
+      const zones = state.confirmedMovementZones ?? [];
+      const remaining = zones.filter(({ id }) => id !== event.zoneId);
+      if (remaining.length === zones.length) throw new Error("Região confirmada não encontrada.");
+      return { state: { ...state, confirmedMovementZones: remaining }, changed: true };
     }
 
     case "add-line-of-effect-blocker": {

@@ -124,6 +124,9 @@ export type EncounterEventCommand =
       type: "move-by-action";
       expectedVersion: number;
     } & import("../../encounter-session-state/application/execute-move-by-action").MoveByActionRequest)
+  | import("../../encounter-session-state/application/execute-basic-move-object").BasicMoveObjectCommand
+  | import("../../encounter-session-state/application/execute-sustained-object-action").SustainedObjectActionCommand
+  | import("../../encounter-session-state/application/execute-terrain-movement").TerrainMovementCommand
   | { type: "draw-session-weapon"; participantId: string; assetId: string; expectedVersion: number }
   | ConcentrationAfflictionCommand
   | ConcentrationWeakenCommand
@@ -176,6 +179,7 @@ export type EncounterEventCommand =
       position: { x: number; y: number };
       expectedVersion: number;
       gmConfirmedTeleportDestination: true;
+      mode?: "extended";
     }
   | {
       type: "leap";
@@ -222,6 +226,9 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "spend-action",
   "delay-turn",
   "spend-team-attack",
+  "confirm-inanimate-object-mass",
+  "add-confirmed-movement-zone",
+  "remove-confirmed-movement-zone",
   "add-line-of-effect-blocker",
   "remove-line-of-effect-blocker",
   "add-perception-blocker",
@@ -266,6 +273,38 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
+
+  if (event.type === "basic-create-object" || event.type === "basic-transform-object") {
+    if (!isAdministrator || !actorId || actorId !== adminId)
+      throw new Error("Só o mestre pode confirmar forma, material ou par de Transformação.");
+    return;
+  }
+  if (event.type === "maintain-object-effect" || event.type === "recreate-object") {
+    if (actorId && isAdministrator && actorId === adminId) return;
+    const actor = Object.hasOwn(state.participants, event.participantId) ? state.participants[event.participantId] : undefined;
+    if (!actorId || !participantUserIds.includes(actorId) || !actor || actor.kind === "object" ||
+        getEncounterParticipantUserId(actor) !== actorId)
+      throw new Error("Só o mestre ou o autor do efeito pode manter ou recriar este objeto.");
+    return;
+  }
+
+  if (event.type === "basic-move-object") {
+    if (!isAdministrator || !actorId || actorId !== adminId)
+      throw new Error("Só o mestre pode adjudicar o destino de Mover Objeto.");
+    return;
+  }
+
+  if (event.type === "confirm-inanimate-object-mass") {
+    if (!isAdministrator || !actorId || actorId !== adminId)
+      throw new Error("Só o mestre deste encontro pode confirmar a massa de um objeto.");
+    return;
+  }
+
+  if (event.type === "add-confirmed-movement-zone" || event.type === "remove-confirmed-movement-zone") {
+    if (!isAdministrator || !actorId || actorId !== adminId)
+      throw new Error("Só o mestre do encontro pode confirmar ou remover terreno.");
+    return;
+  }
 
   if (event.type === "wake-sleeper") {
     if (!isAdministrator || actorId !== adminId)
@@ -371,7 +410,7 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "draw-session-weapon" || event.type === "move-by-action") {
+  if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement") {
     const participant = state.participants[event.participantId];
     if (
       !state.started ||
@@ -384,7 +423,7 @@ export function assertEncounterEventAuthorized({
     )
       throw new Error(event.type === "draw-session-weapon"
         ? "Só o titular ativo ou o mestre pode sacar a arma."
-        : "Só o titular ativo ou o mestre pode usar Mover por Ação.");
+        : "Só o titular ativo ou o mestre pode registrar o deslocamento.");
     return;
   }
 

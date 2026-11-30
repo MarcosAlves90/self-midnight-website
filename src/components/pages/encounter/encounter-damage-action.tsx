@@ -7,6 +7,7 @@ import { areaTargetStatus } from "./spatial-result-label";
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
 import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
+import { getActiveElongation } from "@/modules/encounter-session-state/application/active-elongation";
 import { checkDirectDamageRange } from "@/modules/encounter-session-state/application/check-direct-damage-range";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useState } from "react";
@@ -616,8 +617,11 @@ export function EncounterDamageAction({
       return path.status === "verified" ? { eligible: true as const, attackPenalty: path.attackPenalty }
         : { eligible: false as const, message: path.message };
     }
+    const elongated = !chargeDestination && selectedAttack.range === "close" && encounter.session
+      ? getActiveElongation(encounter.state, encounter.session, options.actorId) : undefined;
     return checkDirectDamageRange(chargeDestination ?? encounter.state.participants[options.actorId]?.position,
-      encounter.state.participants[targetId]?.position, selectedAttack);
+      encounter.state.participants[targetId]?.position,
+      elongated ? { ...selectedAttack, closeReachFeet: elongated.reachFeet } : selectedAttack);
   };
   const selectedTargetRange = getDirectTargetRange(selectedTargetId);
   // This options field projects the server-stored EncounterParticipant.powerAttackManeuver.

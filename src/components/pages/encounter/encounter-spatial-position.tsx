@@ -1,5 +1,7 @@
 "use client";
 
+import { EncounterMovementTerrain } from "./encounter-movement-terrain";
+
 import {
   useCallback,
   useEffect,
@@ -30,7 +32,7 @@ import type {
   EncounterParticipant,
   EncounterPosition,
 } from "@/modules/encounter-state";
-import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { getEncounterParticipantUserId, isCreatedObjectParticipant, listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { isHeroPointRecoverableConditionId } from "@/modules/hero-point-uses";
 import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import {
@@ -173,7 +175,7 @@ function draftsFromEncounter(
   encounter: EncounterDocument,
 ): Record<string, PositionDraft> {
   return Object.fromEntries(
-    encounter.state.initiativeOrder.map((participantId) => {
+    listEncounterMapParticipantIds(encounter.state).map((participantId) => {
       const position = encounter.state.participants[participantId]?.position;
       return [
         participantId,
@@ -577,10 +579,7 @@ export function EncounterSpatialPosition({
   onSelectParticipant,
   onOpenAction,
 }: EncounterSpatialPositionProps) {
-  const participantIds =
-    encounter.state.initiativeOrder.length > 0
-      ? encounter.state.initiativeOrder
-      : Object.keys(encounter.state.participants);
+  const participantIds = listEncounterMapParticipantIds(encounter.state);
   const [drafts, setDrafts] = useState(() => draftsFromEncounter(encounter));
   const [validationError, setValidationError] = useState<string | null>(null);
   const [blockerDraft, setBlockerDraft] =
@@ -969,6 +968,7 @@ export function EncounterSpatialPosition({
       !isAdministrator ||
       isApplying ||
       !participantIds.includes(participantId) ||
+      isCreatedObjectParticipant(encounter.state, participantId) ||
       !isSafeCoordinate(x) ||
       !isSafeCoordinate(y)
     ) {
@@ -1001,7 +1001,7 @@ export function EncounterSpatialPosition({
     moveParticipant(participantId, x, y);
   };
 
-  const teleportToDraft = (participantId: string) => {
+  const teleportToDraft = (participantId: string, extended = false) => {
     if (
       !isAdministrator ||
       currentUserId !== encounter.adminId ||
@@ -1030,6 +1030,7 @@ export function EncounterSpatialPosition({
       position: { x, y },
       expectedVersion: encounter.version,
       gmConfirmedTeleportDestination: true,
+      ...(extended ? { mode: "extended" } : {}),
     });
   };
 
@@ -1066,7 +1067,7 @@ export function EncounterSpatialPosition({
   };
 
   const clearPosition = (participantId: string) => {
-    if (!isAdministrator || isApplying) return;
+    if (!isAdministrator || isApplying || isCreatedObjectParticipant(encounter.state, participantId)) return;
     setValidationError(null);
     void onApplyEvent({
       type: "set-position",
@@ -1244,7 +1245,7 @@ export function EncounterSpatialPosition({
       cellSize,
       isSelected: selectedId === participant.id,
       isApplying,
-      canDrag: isAdministrator,
+      canDrag: isAdministrator && !isCreatedObjectParticipant(encounter.state, participant.id),
       allowNaturalDamageRecovery: isAdministrator,
       allowComplication: isAdministrator,
       allowGmAdjudication: isAdministrator,
@@ -1676,7 +1677,7 @@ export function EncounterSpatialPosition({
                         </div>
                       </form>
                     )}
-                  {isAdministrator && (
+                  {isAdministrator && !isCreatedObjectParticipant(encounter.state, selectedParticipant.id) && (
                     <form
                       className="space-y-3 border-t border-border/60 pt-3"
                       onSubmit={(event) =>
@@ -1748,7 +1749,7 @@ export function EncounterSpatialPosition({
                                   leapToDraft(selectedParticipant.id)
                                 }
                               >
-                                Usar Salto simples
+                                Usar Salto
                               </Button>
                               <Button
                                 type="button"
@@ -1759,6 +1760,16 @@ export function EncounterSpatialPosition({
                                 }
                               >
                                 Usar Teleporte simples
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={isApplying ||
+                                  encounter.state.actionsByParticipant[selectedParticipant.id]?.standard !== 1 ||
+                                  encounter.state.actionsByParticipant[selectedParticipant.id]?.move !== 1}
+                                onClick={() => teleportToDraft(selectedParticipant.id, true)}
+                              >
+                                Teleporte estendido
                               </Button>
                             </>
                           )}
@@ -1823,6 +1834,10 @@ export function EncounterSpatialPosition({
                 encontrá-los.
               </p>
             )}
+
+            <EncounterMovementTerrain zones={encounter.state.confirmedMovementZones ?? []}
+              canConfirm={isAdministrator && encounter.adminId === currentUserId}
+              isApplying={isApplying} onApply={onApplyEvent} />
 
             <details className="border-t border-border/60 pt-3">
               <summary className="cursor-pointer text-sm font-medium text-slate-100">

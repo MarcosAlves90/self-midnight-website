@@ -1,3 +1,7 @@
+import { listBasicObjectPowerOptions, type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
+import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
+import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
+import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
@@ -34,7 +38,7 @@ import {
   resolveConfiguredInterposerIds,
 } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeExtraEffortAfflictionResistance } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
-import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
+import { resolveCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import {
   projectDynamicPowers,
@@ -69,6 +73,8 @@ import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/
 import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
 import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
+import { executeBasicMoveObject } from "@/modules/encounter-session-state/application/execute-basic-move-object";
+import { executeTerrainMovement } from "@/modules/encounter-session-state/application/execute-terrain-movement";
 import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
@@ -661,7 +667,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   private listObjectDamageTargets(
     current: EncounterDocument,
   ): EncounterDamageObjectTargetOption[] {
-    return current.state.initiativeOrder.flatMap<EncounterDamageObjectTargetOption>(
+    return listEncounterMapParticipantIds(current.state).flatMap<EncounterDamageObjectTargetOption>(
       (participantId): EncounterDamageObjectTargetOption[] => {
         const participant = current.state.participants[participantId];
         const sessionParticipant = current.session?.participants[participantId];
@@ -799,6 +805,14 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (updated.version !== current.version + 1) {
       throw new Error("O encontro mudou. Recarregue antes de tentar novamente.");
     }
+    // Persist both halves of an expired Create together. The freshly built
+    // document is also the one returned by callers, so subscribers and the
+    // command result observe the same token set.
+    if (updated.session && updated.state.sustainedObjectEffects?.length) {
+      const reconciled = reconcileEncounterObjectEffects(updated.state, updated.session);
+      updated.state = reconciled.encounter;
+      updated.session = reconciled.session;
+    }
     encountersById.set(encounterId, updated);
   }
 
@@ -893,6 +907,22 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(updated);
+  }
+
+  async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current || !this.isAdministrator || current.adminId !== this.userId)
+      throw new Error("Só o mestre deste encontro pode consultar essas opções.");
+    const actorId = current.state.activeParticipantId;
+    const actor = actorId && Object.hasOwn(current.state.participants, actorId) ? current.state.participants[actorId] : undefined;
+    const empty = { actorId, version: current.version, powers: [] };
+    if (current.status !== "active" || !current.session || !actorId || !actor?.characterId) return empty;
+    const owner = getEncounterParticipantUserId(actor);
+    if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return empty;
+    const sheet = await new LocalCharacterRepository(owner).getCharacter(actor.characterId);
+    if (!sheet) return empty;
+    if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
+    return { actorId, version: current.version, powers: listBasicObjectPowerOptions(current.state, current.session, sheet) };
   }
 
   async listDamageAttackOptions(
@@ -3340,7 +3370,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       return { encounter: clone(updated) };
     }
 
-    if (event.type === "draw-session-weapon" || event.type === "move-by-action") {
+    if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object" || isSustainedObjectAction(event)) {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error(event.type === "draw-session-weapon"
           ? "O encontro mudou. Recarregue antes de sacar a arma."
@@ -3350,7 +3380,15 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("A versão do encontro mudou.");
       const resolved = event.type === "draw-session-weapon"
         ? executeDrawSessionWeapon(current.state, current.session, event, character)
-        : { encounter: executeMoveByAction(current.state, current.session, event, character), session: current.session };
+        : isSustainedObjectAction(event)
+          ? executeSustainedObjectAction(current.state, current.session, current.version, event, character)
+          : { encounter: event.type === "terrain-movement"
+          ? executeTerrainMovement(current.state, current.session, current.version, event, character)
+          : event.type === "basic-move-object"
+            ? executeBasicMoveObject(current.state, current.session, current.version, event, character)
+            : executeMoveByAction(current.state, current.session, event, character), session: current.session };
+      if (resolved.encounter === current.state && resolved.session === current.session)
+        return { encounter: clone(current) };
       const updated = {
         ...current,
         state: resolved.encounter,
@@ -3523,7 +3561,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       );
       if (encountersById.get(encounterId)?.version !== current.version)
         throw new Error("O encontro mudou; confira o destino novamente.");
-      const state = executeCharacterTeleport(
+      const teleported = resolveCharacterTeleport(
         current.state,
         current.session,
         event,
@@ -3531,7 +3569,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       );
       const updated = {
         ...current,
-        state,
+        state: teleported.encounter,
+        session: teleported.session,
         version: current.version + 1,
         updatedAt: new Date(),
       };
@@ -3790,7 +3829,7 @@ export class LocalEncounterRepository implements EncounterRepository {
                   encounterEvent!,
                   current.session,
                 ).state);
-    const nextState =
+    const stateBeforeObjectExpiry =
       event.type === "advance-turn" && advanced === undefined
         ? pruneEncounterConcentration(reducedState, current.state)
         : event.type === "delay-turn" || event.type === "remove-participant"
@@ -3798,8 +3837,8 @@ export class LocalEncounterRepository implements EncounterRepository {
           : reducedState;
     const delayedSession = event.type === "delay-turn" && current.session !== undefined
       ? settleEncounterAfterDelay(
-          nextState,
-          advanceEncounterRoundDurations(current.state, nextState, current.session).session,
+          stateBeforeObjectExpiry,
+          advanceEncounterRoundDurations(current.state, stateBeforeObjectExpiry, current.session).session,
         )
       : undefined;
     const surpriseSession = event.type === "start-encounter" && started?.changed
@@ -3810,7 +3849,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       current.session !== undefined && turnSession !== undefined
         ? await resolveRoundMoribund({
             previous: current.state,
-            next: nextState,
+            next: stateBeforeObjectExpiry,
             previousSession: current.session,
             nextSession: turnSession,
             loadCharacter: async (participantId) => {
@@ -3838,10 +3877,15 @@ export class LocalEncounterRepository implements EncounterRepository {
         : resolvedTurnSession === undefined
           ? {}
           : { session: resolvedTurnSession };
+    const objectSession = sessionUpdate.session ?? current.session;
+    const reconciledObjects = objectSession === undefined
+      ? undefined : reconcileEncounterObjectEffects(stateBeforeObjectExpiry, objectSession);
+    const nextState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
     const updated: EncounterDocument = {
       ...current,
       state: nextState,
       ...sessionUpdate,
+      ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
       version: current.version + 1,
       updatedAt: new Date(),
     };

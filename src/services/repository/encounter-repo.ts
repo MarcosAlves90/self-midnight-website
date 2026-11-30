@@ -1,3 +1,4 @@
+import { type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 import type { RicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import type { EncounterCounteredDamageSummary } from "@/modules/encounter-session-state/application/execute-character-damage-attack";
 import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
@@ -1086,6 +1087,7 @@ export interface EncounterRepository {
     encounterId: string,
     input: EncounterArrayInput,
   ): Promise<EncounterDocument>;
+  listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions>;
   listDamageAttackOptions(
     encounterId: string,
   ): Promise<EncounterDamageAttackOptions>;

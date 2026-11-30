@@ -59,6 +59,43 @@ um ID desatualizado não ativa o principal por engano.
 | Indireto | **Adjudicado pelo mestre** (pp. 193–194) | A ficha não guarda origem/direção adquiridas nem existe confirmação da origem no mapa para estas variantes. Não inferir a trajetória pelo nome, pela posição do usuário ou por cobertura. |
 | Outras reversões, reações com Ligado, Interposição ou contraposição conjunta | **Não suportado neste perfil** (pp. 147–148, 194–196) | Os consumidores existentes continuam disponíveis para efeitos individuais válidos. Um efeito já imposto pode manter sua oposição histórica; a ação Ligada não dispara parcialmente como reação. Interposição elegível e anúncio aberto bloqueiam a ação conjunta, sem gasto. Não remover Dano por fonte ambígua. |
 
+## Mobilidade, alcance e objetos (#263)
+
+Páginas impressas do *Deluxe Hero’s Handbook*, 3ª edição. **Verificado** é um
+fluxo executável no Encontro; **parcial** indica que o motor executa apenas
+a parte indicada. **Adjudicado pelo mestre** exige uma decisão da mesa, não
+uma inferência por nome. **Não suportado** não se torna válido por estar na
+ficha.
+
+| Perfil e subseção canônica | Cobertura no Encontro |
+| --- | --- |
+| **Burrowing** (p. 151) | **Verificado** no plano de uma região confirmada: velocidade = graduação −5 em terra solta, −6 em terra compactada e −7 em rocha. Move uma vez e respeita redução de velocidade, impedimentos, posição ocupada e paredes mapeadas. Túneis reutilizáveis, profundidade, extras e transição entre meios são **adjudicados pelo mestre**. |
+| **Flight** (p. 161) e **Speed** (p. 180) | **Verificado** no corredor aéreo ou superfície terrestre confirmada, respectivamente: velocidade pela graduação e tabela da p. 11, uma ação de movimento e restrições vigentes. Os consumidores anteriores de Investida continuam. Altura, queda e transição aéreo/terrestre são **parciais**: o plano não modela altitude ou colisão em três dimensões. |
+| **Swimming** (p. 183) | **Verificado** em trecho confirmado de água comum: graduação −2, sem conceder respiração. Correnteza, resgate, testes excepcionais de Atletismo e exposição não são inferidos pelo mapa e ficam com o **mestre**. |
+| **Movement: Water-Walking** (p. 173) | **Verificado** na variante independente com 1 ou 2 graduações compradas, em pé, na superfície de água confirmada, à velocidade terrestre atual. A distinção passiva de afundar ou não ao cair, outros líquidos e os demais subefeitos de Movement são **adjudicados pelo mestre**, com viagem no tempo, espaço e dimensões explicitamente narrativa (pp. 172–173). |
+| **Elongation** (p. 158) | **Parcial:** ação livre para ativar, manter e recolher; soma o tamanho normal confirmado à graduação de distância. Aumenta o alcance de Dano, Aflição e Enfraquecer diretos de perto sem atravessar bloqueios; alcance básico e penalidades de ocultação continuam valendo. Agarrar (+1 por graduação limitado pelo NP), mudanças temporárias de tamanho, trajetos não retilíneos e outras composições ficam com o **mestre**. |
+| **Leaping: Full Power** (p. 167, não pp. 158–162) | **Verificado** o Salto plano básico e Potência Total: ação livre, graduação −2 pela tabela (p. 11); Potência Total exige exatamente o máximo adquirido, e não vira um salto menor. O mestre confirma aterrissagem e trajeto; o motor recusa uma posição ocupada ou parede registrada no recorte plano. Tempo no ar acima da distância 7, Acrobacia obrigatória, carregar outros e saltar por cima de uma parede sem altitude registrada são **adjudicados pelo mestre**. |
+| **Teleport: Extended, Easy** (pp. 183–184) | **Verificado:** básico continua cobrando uma ação de movimento; Estendido comprado soma oito graduações e exige o movimento e a ação padrão convertida no mesmo turno. Pasmo e Vulnerável duram até o início do próximo turno do autor, salvo Fácil comprado. Verifica destino e não atravessa as casas intermediárias. Portais, passageiros, Massa Aumentada, Meio, destino impreciso e uso narrativo sem coordenadas são **não suportados** no executor. |
+| **Create** (pp. 154–155) | **Verificado** objeto simples, básico, sustentado, com material e forma aceitos pelo mestre; volume limitado pela graduação, massa igual ao volume e Resistência do poder. Não ganha iniciativa. Pode sofrer Dano e ser recriado por nova ação padrão, sem teste fictício de Tecnologia; some ao terminar a sustentação ou perder a fonte. Cobertura, aprisionamento, carga estrutural, ataque por queda, extras e volumes com geometria complexa são **adjudicados pelo mestre**. |
+| **Move Object** (pp. 171–172) | **Verificado** reposicionar objeto inanimado, medido e desassistido: força efetiva igual à graduação, ação padrão e alcance/caminho confirmados. Não gera Dano, não prende nem suspende um objeto no ar. Inclui um token sustentado por Criar enquanto sua fonte estiver ativa. Arremesso, levitação, agarrar e extras são **não suportados** neste fluxo. |
+| **Transform** (p. 184) | **Verificado** material de objeto inanimado e desassistido, massa até graduação −6, de perto. A variante de 2 PP exige o par exato autorizado pelo mestre; a de 5 PP aceita os materiais tabelados. É sustentada: ao terminar, a matéria volta à original sem sobrescrevê-la. Categorias de 3/4 PP, superligas sem Resistência exata, objetos carregados, seres animados e regras variáveis são **adjudicados pelo mestre**. |
+| **Nullify sobre esses objetos e efeitos de alcance** (pp. 173–174) | **Parcial:** perda de Device, interrupção por condição e falta de manutenção realmente invalidam a projeção; as rotas de Nulificar reconciliam as fontes afetadas pelo motor já existente. O alvo direto de Nulificar sobre o token de Criar, Transformação, Alongamento ou demais variantes novas não é certificado como parte deste fluxo. |
+
+No MidNight, regiões são retângulos fechados e não se sobrepõem; o trecho
+retilíneo inteiro deve caber numa região compatível. O GM registra tipo e
+limites, não uma descrição interpretada pelo motor. São decisões do modelo
+2D, não regras do Handbook. Para alcance de perto, quando duas projeções
+são aplicáveis, usa-se o maior alcance verificado em vez de somar extensões
+sem uma regra conjunta confirmada. Fichas congeladas em encontros antigos
+podem precisar de um novo encontro para registrar coberturas de movimento
+adicionadas depois; o histórico do encontro não é regravado.
+
+No turno, **Movimento e alcance** ativa e mantém a fonte antes de pedir
+um destino. **Poderes sobre objetos** usa os poderes reais da ficha ativa;
+só o mestre vê as opções de material, colocação e massa. O autor pode
+manter ou recriar o próprio objeto. Um meio não confirmado, uma versão
+obsoleta ou uma fonte interrompida não validam uma ação.
+
 ## Inventário do catálogo da ficha
 
 Custo base/rank e parâmetros abaixo são **metadados do catálogo local**, não preços canônicos para escolhas de subefeitos, variantes ou efeitos de custo variável. Resistência não é metadado uniforme do catálogo; só constam valores certificados/opiniões testáveis nos perfis acima. Não inferir resistência, alvo específico ou executor para as demais linhas.
@@ -66,7 +103,7 @@ Custo base/rank e parâmetros abaixo são **metadados do catálogo local**, não
 | ID da ficha                | Base | Ação      | Alcance   | Duração     | Evidência                                                              |
 | -------------------------- | ---- | --------- | --------- | ----------- | ---------------------------------------------------------------------- |
 | `aflicao`                  | 1    | padrao    | perto     | instantaneo | consumidores seletivos; perfil acima                                   |
-| `alongamento`              | 1    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
+| `alongamento`              | 1    | livre     | pessoal   | sustentado  | perfil e limites na seção #263 |
 | `ambiente`                 | 1    | padrao    | graduacao | sustentado  | catálogo; runtime não auditado aqui                                    |
 | `camuflagem`               | 2    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
 | `caracteristica`           | 1    | nenhuma   | pessoal   | permanente  | catálogo; runtime não auditado aqui                                    |
@@ -75,13 +112,13 @@ Custo base/rank e parâmetros abaixo são **metadados do catálogo local**, não
 | `comunicacao`              | 4    | livre     | graduacao | sustentado  | catálogo; runtime não auditado aqui                                    |
 | `controle-sorte`           | 3    | reacao    | percepcao | instantaneo | catálogo; runtime não auditado aqui                                    |
 | `crescimento`              | 2    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
-| `criar`                    | 2    | padrao    | distancia | sustentado  | catálogo; runtime não auditado aqui                                    |
+| `criar`                    | 2    | padrao    | distancia | sustentado  | perfil e limites na seção #263 |
 | `cura`                     | 2    | padrao    | perto     | instantaneo | consumidores seletivos; perfil acima                                   |
 | `dano`                     | 1    | padrao    | perto     | instantaneo | consumidores seletivos; perfil auditado acima                          |
 | `deflexao`                 | 1    | padrao    | distancia | instantaneo | catálogo; runtime não auditado aqui                                    |
 | `encolhimento`             | 2    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
 | `enfraquecer`              | 1    | padrao    | perto     | instantaneo | consumidores seletivos; perfil acima                                   |
-| `escavacao`                | 1    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
+| `escavacao`                | 1    | livre     | pessoal   | sustentado  | perfil e limites na seção #263 |
 | `ilusao`                   | 1    | padrao    | percepcao | sustentado  | catálogo; runtime não auditado aqui                                    |
 | `imortalidade`             | 2    | nenhuma   | pessoal   | permanente  | catálogo; runtime não auditado aqui                                    |
 | `imunidade`                | 1    | nenhuma   | pessoal   | permanente  | projeções parciais; não certificado universalmente                     |
@@ -90,21 +127,21 @@ Custo base/rank e parâmetros abaixo são **metadados do catálogo local**, não
 | `leitura-mental`           | 2    | padrao    | percepcao | sustentado  | catálogo; runtime não auditado aqui                                    |
 | `membros-extras`           | 1    | nenhuma   | pessoal   | permanente  | catálogo; runtime não auditado aqui                                    |
 | `morfar`                   | 5    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
-| `mover-objeto`             | 2    | padrao    | distancia | sustentado  | consumidores seletivos; não certificado universalmente                 |
-| `movimento`                | 2    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
-| `natacao`                  | 1    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
+| `mover-objeto`             | 2    | padrao    | distancia | sustentado  | perfil e limites na seção #263 |
+| `movimento`                | 2    | livre     | pessoal   | sustentado  | perfil e limites na seção #263 |
+| `natacao`                  | 1    | livre     | pessoal   | sustentado  | perfil e limites na seção #263 |
 | `nulificar`                | 1    | padrao    | distancia | instantaneo | consumidores seletivos; perfil acima                                   |
 | `protecao`                 | 1    | nenhuma   | pessoal   | permanente  | projeção de defesa; não certificado universalmente                     |
 | `rapidez`                  | 1    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
 | `regeneracao`              | 1    | nenhuma   | pessoal   | permanente  | tick de sessão em advanceEncounterTurn; não certificado universalmente |
-| `salto`                    | 1    | livre     | pessoal   | instantaneo | catálogo; runtime não auditado aqui                                    |
+| `salto`                    | 1    | livre     | pessoal   | instantaneo | perfil e limites na seção #263 |
 | `sentidos`                 | 1    | nenhuma   | pessoal   | permanente  | catálogo; runtime não auditado aqui                                    |
 | `sentido-remoto`           | 1    | livre     | graduacao | sustentado  | catálogo; runtime não auditado aqui                                    |
-| `teleporte`                | 2    | movimento | graduacao | instantaneo | catálogo; runtime não auditado aqui                                    |
-| `transformacao`            | 2    | padrao    | perto     | sustentado  | catálogo; runtime não auditado aqui                                    |
+| `teleporte`                | 2    | movimento | graduacao | instantaneo | perfil e limites na seção #263 |
+| `transformacao`            | 2    | padrao    | perto     | sustentado  | perfil e limites na seção #263 |
 | `variavel`                 | 7    | padrao    | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
-| `velocidade`               | 1    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
-| `voo`                      | 2    | livre     | pessoal   | sustentado  | catálogo; runtime não auditado aqui                                    |
+| `velocidade`               | 1    | livre     | pessoal   | sustentado  | perfil e limites na seção #263 |
+| `voo`                      | 2    | livre     | pessoal   | sustentado  | perfil e limites na seção #263 |
 
 ## Inventário de extras e falhas
 
@@ -214,6 +251,9 @@ Preços abaixo são defaults do código, antes de opções e exceções por efei
 | `mudar-direcao-velocidade`    | extra | 1 fixo           | catalogado; composição não certificada                       |
 | `nao-condutor`                | extra | 1 fixo           | catalogado; composição não certificada                       |
 | `percepcao-extra`             | extra | 1 por graduação  | catalogado; composição não certificada                       |
+| `teleporte-estendido`        | extra | 1 por graduação  | executável no recorte independente, p. 183                   |
+| `teleporte-facil`            | extra | 1 por graduação  | executável com Estendido no mesmo poder, p. 183               |
+| `salto-potencia-total`       | falha | -1 fixo          | executável com distância exata no mapa plano, p. 167          |
 | `portal`                      | extra | 2 por graduação  | catalogado; composição não certificada                       |
 | `sacrificio`                  | extra | 1 fixo           | catalogado; composição não certificada                       |
 | `sem-esforco`                 | extra | 1 por graduação  | catalogado; composição não certificada                       |

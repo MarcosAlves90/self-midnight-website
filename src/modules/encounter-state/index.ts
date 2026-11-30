@@ -1,3 +1,4 @@
+export { isCreatedObjectParticipant, listEncounterMapParticipantIds } from "./domain/created-object-participants";
 export {
   calculateInitiativeModifier,
   compareInitiativeParticipants,

@@ -9,6 +9,7 @@ import {
 } from "@/modules/encounter-state";
 import { getPowerEffectProfile } from "@/modules/powers";
 import {
+  applySessionEvent,
   getSessionActionRestriction,
   isHinderedCondition,
   isImmobileCondition,
@@ -37,13 +38,15 @@ const TELEPORT_FEET = [
 
 function getSupportedTeleportFeet(
   character: Pick<CharacterDocument, "powers" | "assets">,
+  extended: boolean,
+  separationSquared: bigint,
 ) {
-  let maxFeet = 0;
+  let best: { maxFeet: number; easy: boolean } | undefined;
+  let easyInRange: { maxFeet: number; easy: true } | undefined;
   for (const power of character.powers) {
     if (
       power.effects.length !== 1 ||
       power.effects[0]?.id !== "teleporte" ||
-      power.modifiers.length !== 0 ||
       power.alternatives?.length ||
       power.primaryArrangementName !== undefined ||
       character.assets?.some((asset) =>
@@ -51,6 +54,16 @@ function getSupportedTeleportFeet(
       )
     )
       continue;
+
+    const modifierIds = power.modifiers.map((modifier) => modifier.modifierId);
+    if (new Set(modifierIds).size !== modifierIds.length ||
+        power.modifiers.some((modifier) =>
+          (modifier.modifierId !== "teleporte-estendido" && modifier.modifierId !== "teleporte-facil") ||
+          !(modifier.appliesTo ?? modifier.modifier.appliesTo)?.includes("teleporte") ||
+          Object.entries(modifier.options ?? {}).some(([key, value]) => key !== "rank" || value !== 1))) continue;
+    const canExtend = modifierIds.includes("teleporte-estendido");
+    const easy = modifierIds.includes("teleporte-facil");
+    if ((extended || easy) && !canExtend) continue;
 
     const options = power.effectOptions;
     if (
@@ -61,30 +74,35 @@ function getSupportedTeleportFeet(
       continue;
     try {
       const profile = getPowerEffectProfile(power, "teleporte");
+      const distanceRank = profile.rank + (extended ? 8 : 0);
       if (
         profile.action === "movimento" &&
         profile.range === "graduacao" &&
         profile.duration === "instantaneo" &&
         Number.isSafeInteger(profile.rank) &&
         profile.rank > 0 &&
-        profile.rank < TELEPORT_FEET.length
+        distanceRank < TELEPORT_FEET.length
       ) {
-        maxFeet = Math.max(maxFeet, TELEPORT_FEET[profile.rank]!);
+        const maxFeet = TELEPORT_FEET[distanceRank];
+        if (!best || maxFeet > best.maxFeet || (maxFeet === best.maxFeet && easy)) best = { maxFeet, easy };
+        if (extended && easy && separationSquared <= BigInt(maxFeet) ** BigInt(2) &&
+          (!easyInRange || easyInRange.maxFeet < maxFeet)) easyInRange = { maxFeet, easy: true };
       }
     } catch {
       // Unsupported or corrupt sheet data is not a usable power profile.
     }
   }
-  return maxFeet;
+  return easyInRange ?? best;
 }
 
-export function executeCharacterTeleport(
+export function resolveCharacterTeleport(
   encounter: EncounterState,
   session: SessionState | undefined,
   event: TeleportCommand,
   character: Pick<CharacterDocument, "id" | "userId" | "powers" | "assets">,
-): EncounterState {
+): { encounter: EncounterState; session: SessionState } {
   const { participantId, position } = event;
+  const extended = event.mode === "extended";
   const actor = encounter.participants[participantId];
   const combatant = session?.participants[participantId];
   if (
@@ -139,12 +157,13 @@ export function executeCharacterTeleport(
       "O mestre deve confirmar um destino livre, bem conhecido ou percebido com precisão.",
     );
   }
-  const maxFeet = getSupportedTeleportFeet(character);
-  if (maxFeet === 0)
-    throw new Error("A ficha não possui Teleporte simples independente.");
   const dx = BigInt(position.x) - BigInt(actor.position.x);
   const dy = BigInt(position.y) - BigInt(actor.position.y);
   const squared = dx * dx + dy * dy;
+  const selected = getSupportedTeleportFeet(character, extended, squared);
+  if (!selected)
+    throw new Error(extended ? "A ficha não possui Teleporte Estendido independente." : "A ficha não possui Teleporte simples independente.");
+  const { maxFeet, easy } = selected;
   if (squared === BigInt(0) || squared > BigInt(maxFeet) ** BigInt(2)) {
     throw new Error(
       `O destino deve estar a mais de 0 e até ${maxFeet} pés da origem.`,
@@ -168,14 +187,36 @@ export function executeCharacterTeleport(
     {
       type: "spend-action",
       participantId,
-      actionType: "move",
+      // Two move actions on this turn use its move plus the standard converted to movement.
+      actionType: extended ? "full" : "move",
       actionNature: "physical",
     },
     session,
   );
-  return applyEncounterEvent(action.state, {
-    type: "set-position",
-    participantId,
-    position,
-  }).state;
+  const moved = applyEncounterEvent(action.state, { type: "set-position", participantId, position }).state;
+  if (!extended || easy) return { encounter: moved, session };
+  const next = (["dazed", "vulnerable"] as const).reduce((active, conditionId) =>
+    applySessionEvent(active, {
+      type: "apply-condition", condition: {
+        id: "extended-teleport:" + encounter.round + ":" + participantId + ":" + conditionId,
+        participantId, conditionId, label: conditionId === "dazed" ? "Pasmo (Teleporte Estendido)" : "Vulnerável (Teleporte Estendido)",
+        source: "extended-teleport", components: [conditionId],
+      },
+    }).state, session);
+  return { encounter: moved, session: next };
+}
+
+/** Existing state-only consumers use this wrapper for basic Teleport. */
+export function executeCharacterTeleport(
+  encounter: EncounterState, session: SessionState | undefined, event: TeleportCommand,
+  character: Pick<CharacterDocument, "id" | "userId" | "powers" | "assets">,
+): EncounterState {
+  if (event.mode === "extended") throw new Error("Teleporte Estendido exige persistência da sessão.");
+  return resolveCharacterTeleport(encounter, session, event, character).encounter;
+}
+
+export function expireExtendedTeleportOnIncomingTurn(session: SessionState, participantId: string): SessionState {
+  const conditions = session.participants[participantId]?.conditions ?? [];
+  return conditions.reduce((next, condition) => condition.source !== "extended-teleport" ? next
+    : applySessionEvent(next, { type: "remove-condition", participantId, conditionInstanceId: condition.id }).state, session);
 }

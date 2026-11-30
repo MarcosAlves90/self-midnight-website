@@ -311,7 +311,7 @@ export function executeCharacterWeakenAttack(
   );
   const spatial = assessDirectSpatialTarget(
     encounter, actorId, targetId, getDirectPowerRangeProfile(power, profile),
-    request.actorCharacter.advantages,
+    request.actorCharacter.advantages, session,
   );
   if (spatial?.status === "outside-range" || spatial?.status === "unavailable" ||
     (spatial?.status === "awaiting-map" && !spatial.legacyFallback)) throw new Error(spatial.message);

@@ -218,6 +218,8 @@ export interface EncounterParticipant {
   /** Character participant currently holding or wearing this object, when applicable. */
   /** Bearer of a held or worn object. Legacy records default to held. */
   heldByParticipantId?: string;
+  /** Mass rank confirmed by the GM; absent when this object has not been weighed. */
+  objectMassRank?: number;
   objectAttachment?: "held" | "worn";
   /** Owning account for new character-backed participants; absent in legacy state. */
   userId?: string;
@@ -554,6 +556,9 @@ export interface EncounterState {
   /** Optional for legacy encounters; absent is equivalent to no blockers. */
   directAttackVisibility?: readonly DirectAttackVisibility[];
   lineOfEffectBlockers?: readonly EncounterLineOfEffectBlocker[];
+  /** Terrain zones explicitly confirmed by the encounter GM. */
+  confirmedMovementZones?: readonly import("./confirmed-movement-terrain").ConfirmedMovementZone[];
+  sustainedObjectEffects?: readonly import("../../power-uses/domain/sustained-object-effects").SustainedObjectEffect[];
   /** Optional for legacy encounters; absent is equivalent to no sensory blockers. */
   perceptionBlockers?: readonly EncounterPerceptionBlocker[];
   delayedTurnsByParticipant?: Readonly<Record<string, DelayedTurn>>;
@@ -654,6 +659,9 @@ export type EncounterEvent =
       participantId: string;
       sense: string;
     }
+  | { type: "add-confirmed-movement-zone"; zone: import("./confirmed-movement-terrain").ConfirmedMovementZone }
+  | { type: "remove-confirmed-movement-zone"; zoneId: string }
+  | { type: "confirm-inanimate-object-mass"; participantId: string; massRank: number }
   | { type: "start-encounter"; awareness?: readonly EncounterAwarenessChoice[] }
   | {
       type: "spend-action";

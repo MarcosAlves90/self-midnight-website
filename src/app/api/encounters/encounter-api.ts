@@ -15,6 +15,7 @@ import {
   PROTECTION_COMMANDS,
   type ProtectionOperation,
 } from "@/modules/power-uses/domain/maintained-protection";
+import { parseConfirmedMovementZone } from "@/modules/encounter-state/domain/confirmed-movement-terrain";
 import { parseVehicleCollisionCommand } from "@/modules/encounter-state/domain/vehicle-collision-types";
 import type {
   EncounterEventCommand,
@@ -35,6 +36,9 @@ import type {
   EncounterParticipantDraft,
 } from "@/services/repository/encounter-repo";
 import {
+  INANIMATE_OBJECT_MATERIALS,
+  INANIMATE_OBJECT_MATERIAL_TOUGHNESS,
+  type InanimateObjectMaterial,
   validateInanimateObjectProfile,
   type InanimateObjectProfile,
 } from "@/modules/session-state";
@@ -55,6 +59,9 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "board-vehicle",
   "leave-vehicle",
   "set-size-rank",
+  "confirm-inanimate-object-mass",
+  "add-confirmed-movement-zone",
+  "remove-confirmed-movement-zone",
   "add-line-of-effect-blocker",
   "remove-line-of-effect-blocker",
   "add-perception-blocker",
@@ -121,6 +128,12 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "redirect-attack",
   "takedown-attack",
   "move-by-action",
+  "terrain-movement",
+  "basic-move-object",
+  "basic-create-object",
+  "basic-transform-object",
+  "maintain-object-effect",
+  "recreate-object",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -848,6 +861,67 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "basic-create-object" || eventType === "basic-transform-object" ||
+      eventType === "maintain-object-effect" || eventType === "recreate-object") {
+    const { event } = body;
+    const commonFields = ["type", "participantId", "powerId", "expectedVersion"];
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("Versão inválida.");
+    const base = {
+      participantId: requiredString(event.participantId, "personagem"),
+      powerId: requiredString(event.powerId, "poder"), expectedVersion,
+    };
+    const error = "Comando de efeito de objeto inválido.";
+    if (eventType === "basic-create-object" || eventType === "basic-transform-object") {
+      const material = requiredString(event.material, "material") as Exclude<InanimateObjectMaterial, "super-alloy">;
+      if (!Object.hasOwn(INANIMATE_OBJECT_MATERIAL_TOUGHNESS, material)) throw new Error("Material não suportado.");
+      if (eventType === "basic-create-object") {
+        assertExactFields(event, [...commonFields, "label", "material", "volumeRank", "destination"], error);
+        const destination = parseSpatialPosition(event.destination);
+        if (!destination) throw new Error("Escolha uma posição.");
+        const label = requiredString(event.label, "nome");
+        if (label.length > 80) throw new Error("O nome deve ter até 80 caracteres.");
+        return { ...base, type: eventType, label, material, volumeRank: safeInteger(event.volumeRank, "volume"), destination };
+      }
+      const optionalPair = Object.hasOwn(event, "confirmedPair");
+      assertExactFields(event, [...commonFields, "targetId", "material", ...(optionalPair ? ["confirmedPair"] : [])], error);
+      const rawPair = event.confirmedPair;
+      let confirmedPair;
+      if (optionalPair) {
+        if (!isRecord(rawPair) || Array.isArray(rawPair)) throw new Error("Par de materiais inválido.");
+        assertExactFields(rawPair, ["from", "to"], "Par de materiais inválido.");
+        const { from, to } = rawPair as { from: InanimateObjectMaterial; to: InanimateObjectMaterial };
+        if (!INANIMATE_OBJECT_MATERIALS.includes(from) || to !== material || from === to)
+          throw new Error("Par de materiais inválido.");
+        confirmedPair = { from, to };
+      }
+      return { ...base, type: eventType, targetId: requiredString(event.targetId, "objeto"), material,
+        ...(confirmedPair === undefined ? {} : { confirmedPair }) };
+    }
+    assertExactFields(event, [...commonFields, "targetId"], error);
+    return { ...base, type: eventType, targetId: requiredString(event.targetId, "objeto") };
+  }
+
+  if (eventType === "basic-move-object") {
+    const { event } = body;
+    assertExactFields(event, ["type", "participantId", "targetId", "powerId", "destination", "expectedVersion"], "comando de Mover Objeto inválido");
+    const destination = parseSpatialPosition(event.destination);
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (!destination || expectedVersion < 1) throw new Error("Destino e versão válidos são obrigatórios.");
+    return { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      targetId: requiredString(event.targetId, "objeto"), powerId: requiredString(event.powerId, "poder"), destination, expectedVersion };
+  }
+
+  if (eventType === "terrain-movement") {
+    const { event } = body;
+    assertExactFields(event, ["type", "participantId", "powerId", "destination", "expectedVersion"], "comando de terreno inválido");
+    const destination = parseSpatialPosition(event.destination);
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (!destination || expectedVersion < 1) throw new Error("Destino e versão válidos são obrigatórios.");
+    return { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      powerId: requiredString(event.powerId, "poder"), destination, expectedVersion };
+  }
+
   if (eventType === "move-by-action") {
     const event = body.event;
     assertExactFields(
@@ -1408,12 +1482,14 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "position",
         "expectedVersion",
         "gmConfirmedTeleportDestination",
+        ...(Object.hasOwn(event, "mode") ? ["mode"] : []),
       ],
       "Teleporte recebeu campos inválidos",
     );
     const position = parseSpatialPosition(event.position);
     if (
       position === null ||
+      (Object.hasOwn(event, "mode") && event.mode !== "extended") ||
       event.gmConfirmedTeleportDestination !== true ||
       typeof event.expectedVersion !== "number" ||
       !Number.isSafeInteger(event.expectedVersion) ||
@@ -1432,6 +1508,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       position,
       expectedVersion: event.expectedVersion,
       gmConfirmedTeleportDestination: true,
+      ...(event.mode === "extended" ? { mode: "extended" } : {}),
     };
   }
 
@@ -1636,6 +1713,29 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         integer(event.sizeRank, "rank de tamanho"),
       ),
     };
+  }
+
+  if (eventType === "confirm-inanimate-object-mass") {
+    const { event } = body;
+    assertExactFields(event, ["type", "participantId", "massRank"], "evento de massa inválido");
+    return { type: eventType, participantId: requiredString(event.participantId, "objeto"),
+      massRank: safeInteger(event.massRank, "graduação de massa") };
+  }
+
+  if (eventType === "add-confirmed-movement-zone") {
+    const { event } = body;
+    if (Object.keys(event).length !== 2 || !Object.hasOwn(event, "zone"))
+      throw new Error("Evento de terreno com campos inválidos.");
+    return { type: eventType, zone: parseConfirmedMovementZone(event.zone) };
+  }
+
+  if (eventType === "remove-confirmed-movement-zone") {
+    const { event } = body;
+    if (Object.keys(event).length !== 2 || !Object.hasOwn(event, "zoneId") ||
+      typeof event.zoneId !== "string" || event.zoneId.trim() !== event.zoneId ||
+      !event.zoneId || event.zoneId.length > 128)
+      throw new Error("Informe apenas o ID da região confirmada.");
+    return { type: eventType, zoneId: event.zoneId };
   }
 
   if (eventType === "add-line-of-effect-blocker") {

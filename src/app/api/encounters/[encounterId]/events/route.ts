@@ -1,3 +1,5 @@
+import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
+import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
@@ -30,7 +32,7 @@ import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-st
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
 import { NextResponse } from "next/server";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
-import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
+import { resolveCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
@@ -39,6 +41,8 @@ import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/
 import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
 import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
+import { executeBasicMoveObject } from "@/modules/encounter-session-state/application/execute-basic-move-object";
+import { executeTerrainMovement } from "@/modules/encounter-session-state/application/execute-terrain-movement";
 import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
@@ -533,6 +537,7 @@ export async function POST(
           event.type === "stand-up" ||
           event.type === "draw-session-weapon" ||
           event.type === "move-by-action" ||
+          event.type === "terrain-movement" ||
           event.type === "trip-maneuver" ||
           event.type === "scene-object-attack" ||
           event.type === "weapon-defense-reaction" ||
@@ -637,7 +642,7 @@ export async function POST(
         return { document, cloudAreaResolutions: [] };
       }
 
-      if (event.type === "draw-session-weapon" || event.type === "move-by-action") {
+      if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object" || isSustainedObjectAction(event)) {
         const isDrawing = event.type === "draw-session-weapon";
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, isDrawing
@@ -656,12 +661,20 @@ export async function POST(
           const character = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
           resolved = event.type === "draw-session-weapon"
             ? executeDrawSessionWeapon(current.state, current.session, event, character)
-            : { encounter: executeMoveByAction(current.state, current.session, event, character) };
+            : event.type === "terrain-movement"
+              ? { encounter: executeTerrainMovement(current.state, current.session, current.version, event, character) }
+              : event.type === "basic-move-object"
+                ? { encounter: executeBasicMoveObject(current.state, current.session, current.version, event, character) }
+                : isSustainedObjectAction(event)
+                  ? executeSustainedObjectAction(current.state, current.session, current.version, event, character)
+                  : { encounter: executeMoveByAction(current.state, current.session, event, character) };
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : isDrawing
             ? "Não foi possível sacar a arma."
             : "Não foi possível mover.");
         }
+        if (resolved.encounter === current.state && (resolved.session ?? current.session) === current.session)
+          return { document: current, cloudAreaResolutions: [] };
         const patch = {
           state: resolved.encounter,
           ...(resolved.session === undefined ? {} : { session: resolved.session }),
@@ -913,9 +926,9 @@ export async function POST(
             409,
             "A ficha vinculada não está disponível.",
           );
-        let state;
+        let teleported;
         try {
-          state = executeCharacterTeleport(
+          teleported = resolveCharacterTeleport(
             current.state,
             current.session,
             event,
@@ -933,7 +946,8 @@ export async function POST(
           );
         }
         const changes = {
-          state,
+          state: teleported.encounter,
+          ...(teleported.session === current.session ? {} : { session: teleported.session }),
           version: current.version + 1,
           updatedAt: new Date(),
         };
@@ -1393,7 +1407,7 @@ export async function POST(
                     encounterEvent!,
                     current.session,
                   ).state);
-      const nextState =
+      const stateBeforeObjectExpiry =
         event.type === "advance-turn" && advanced === undefined
           ? pruneEncounterConcentration(reducedState, current.state)
           : event.type === "delay-turn" || event.type === "remove-participant"
@@ -1401,8 +1415,8 @@ export async function POST(
             : reducedState;
       const delayedSession = event.type === "delay-turn" && current.session !== undefined
         ? settleEncounterAfterDelay(
-            nextState,
-            advanceEncounterRoundDurations(current.state, nextState, current.session).session,
+            stateBeforeObjectExpiry,
+            advanceEncounterRoundDurations(current.state, stateBeforeObjectExpiry, current.session).session,
           )
         : undefined;
       const surpriseSession = event.type === "start-encounter" && started?.changed
@@ -1413,7 +1427,7 @@ export async function POST(
         current.session !== undefined && turnSession !== undefined
           ? await resolveRoundMoribund({
               previous: current.state,
-              next: nextState,
+              next: stateBeforeObjectExpiry,
               previousSession: current.session,
               nextSession: turnSession,
               roll: (participantId) =>
@@ -1455,10 +1469,15 @@ export async function POST(
           standUpCheck: failedStandUpCheck,
         };
       }
+      const objectSession = sessionUpdate.session ?? current.session;
+      const reconciledObjects = objectSession === undefined
+        ? undefined : reconcileEncounterObjectEffects(stateBeforeObjectExpiry, objectSession);
+      const nextState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
       const nextDocument: EncounterDocument = {
         ...current,
         state: nextState,
         ...sessionUpdate,
+        ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
         version: current.version + 1,
         updatedAt: new Date(),
       };
@@ -1473,6 +1492,7 @@ export async function POST(
       transaction.update(reference, {
         state: nextState,
         ...sessionUpdate,
+        ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
         version: nextDocument.version,
         updatedAt: nextDocument.updatedAt,
       });

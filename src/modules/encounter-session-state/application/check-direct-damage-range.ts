@@ -4,6 +4,7 @@ type DirectDamageRangeProfile = {
   range: "close" | "ranged";
   rank: number;
   rangeExtraRanks?: number;
+  closeReachFeet?: number;
   diminishedRangeRanks?: number;
 };
 
@@ -73,9 +74,9 @@ function assessAttackDistanceSquared(
   const [short, medium, long] = bands ?? RANGED_FEET_PER_RANK[0];
   const adjustedRank = profile.rank * 2 ** extraRanks;
   const maxFeet = isClose
-    ? DEFAULT_CLOSE_REACH_FEET * (1 + extraRanks)
+    ? Math.max(DEFAULT_CLOSE_REACH_FEET * (1 + extraRanks), profile.closeReachFeet ?? 0)
     : adjustedRank * long;
-  if (separationSquared > maxFeet ** 2) {
+  if (!Number.isFinite(maxFeet) || maxFeet < 0 || separationSquared > maxFeet ** 2) {
     return {
       eligible: false,
       message: `Alvo fora de alcance (máximo: ${maxFeet} pés).`,
