@@ -1,5 +1,6 @@
 "use client";
 
+import { EncounterSceneConditions } from "./encounter-scene-conditions";
 import { EncounterScenePowerOption } from "./encounter-scene-power-options";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
     } finally { setLoading(false); }
   };
   const optionsCurrent = options?.actorId === actorId;
+  const sceneListStale = optionsCurrent && options.version !== encounter.version;
   const scenePowers = optionsCurrent && options?.version === encounter.version ? options.scenePowers ?? [] : [];
   const powers = optionsCurrent ? (options?.powers ?? []).filter((entry) => isGm || entry.kind !== "bestow-hero-point") : [];
   const validActors = Object.values(encounter.state.participants).filter((entry) => entry.kind !== "object" && entry.characterId);
@@ -61,6 +63,9 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
           {loading ? "Consultando…" : optionsCurrent ? "Atualizar poderes" : "Consultar poderes"}
         </Button>
         {optionsCurrent && !powers.length && !scenePowers.length && <p className="text-sm text-muted-foreground">A ficha não tem poderes pessoais compatíveis disponíveis.</p>}
+        {sceneListStale && !!options.scenePowers?.length &&
+          <p className="text-xs text-muted-foreground">O encontro mudou. Atualize os poderes para continuar.</p>}
+        <EncounterSceneConditions encounter={encounter} actorId={actorId} isGM={isGm} />
         {scenePowers.length > 0 && <section aria-label="Poderes de cena" className="grid gap-2">
           <h3 className="text-sm font-medium">Poderes de cena</h3>
           <ul className="divide-y rounded-md border">

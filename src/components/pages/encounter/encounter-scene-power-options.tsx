@@ -6,6 +6,8 @@ import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { SceneControlOption } from "@/modules/encounter-session-state/application/scene-control-options";
 import type { SummonOrder } from "@/modules/encounter-session-state/application/execute-scene-summon";
 
+const orderLabels = { attack: "Atacar", defend: "Defender", stay: "Aguardar", move: "Mover" } as const;
+
 type Props = {
   option: SceneControlOption;
   actorId: string;
@@ -34,6 +36,8 @@ export function EncounterScenePowerOption({ option, actorId, version, disabled, 
   if (option.kind === "summon") return <li className="grid min-w-0 gap-2 px-3 py-2.5">
     <p className="break-words text-sm font-medium">{option.name}</p>
     <p className="text-xs text-muted-foreground">Capanga do modelo da campanha · {option.current ? "Em cena" : "Fora de cena"}</p>
+    {option.current && option.order && Object.hasOwn(orderLabels, option.order) &&
+      <p className="text-xs text-muted-foreground">Última ordem: {orderLabels[option.order as SummonOrder]}.</p>}
     {option.canConfirmRecovery ? <>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={recovered} onChange={({ target }) => setRecovered(target.checked)} /> O capanga se recuperou completamente.</label>
       <Button type="button" size="sm" disabled={disabled || !recovered} onClick={() =>
@@ -65,7 +69,8 @@ export function EncounterScenePowerOption({ option, actorId, version, disabled, 
   const cost = option.choices.reduce((total, item) => choices.includes(item.id) ? total + item.cost : total, 0);
   return <li className="grid min-w-0 gap-2 px-3 py-2.5">
     <p className="break-words text-sm font-medium">{option.name}</p>
-    <p className="text-xs text-muted-foreground">{cost} de {option.pool} PP selecionados · {option.current ? "Configuração ativa" : "Configuração usa ação padrão"}</p>
+    {option.current && <p className="break-words text-xs text-muted-foreground">Configuração ativa{option.activeNames?.length ? ": " + option.activeNames.join(", ") : ""}.</p>}
+    <p className="text-xs text-muted-foreground">Nova configuração: {cost} de {option.pool} PP selecionados · ação padrão.</p>
     <fieldset className="grid min-w-0 gap-2 rounded-md border p-2 sm:grid-cols-2">
       <legend className="px-1 text-xs font-medium">Aumentos permitidos pelo escopo</legend>
       {option.choices.map((item) => <label key={item.id} className="flex min-w-0 items-start gap-2 text-sm">

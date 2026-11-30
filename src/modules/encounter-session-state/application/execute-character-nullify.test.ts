@@ -746,3 +746,77 @@ it("migrates a previously frozen root-only Device and disables its actual altern
   expect(manageMovementEffect(allocated, objectRecovered, 1, activation)
     .session.participants.actor.movementEffects?.[0].status).toBe("active");
 });
+
+it("ends only the purchased Environment field on a successful instantaneous Nullify", async () => {
+  const { EFFECTS } = await import("@/lib/powers/effects");
+  const purchased = targetPower({
+    id: "storm", name: "Tempestade", rank: 2,
+    effects: EFFECTS.filter(({ id }) => id === "ambiente"),
+    effectOptions: { ambiente: { sceneEnvironmentMode: "visibility", ppCost: 2 } },
+  });
+  const base = startedEncounter();
+  const state = { ...base, participants: { ...base.participants,
+    target: { ...base.participants.target, position: { x: 10, y: 0 } },
+  }, activeSceneEnvironment: [
+    { participantId: "target", powerId: "storm", rank: 2, tier: 2, mode: "visibility", startedVersion: 2, maintainedRound: 1, ownerId: "target", sheetId: "char-target" },
+    { participantId: "target", powerId: "unrelated", rank: 1, tier: 1, mode: "light", startedVersion: 3, maintainedRound: 1, ownerId: "target", sheetId: "char-target" },
+  ] as const };
+  const input = { ...request(), targetPowerId: "storm", targetEffectId: "ambiente", targetCharacter: character("target", [purchased]) };
+  const resisted = executeCharacterNullify(state, session(), input, vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(1).mockReturnValueOnce(20));
+  expect(resisted.summary.outcome).not.toBe("nullified");
+  expect(resisted.encounter.activeSceneEnvironment).toEqual(state.activeSceneEnvironment);
+  const ended = executeCharacterNullify(state, session(), input, vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(20).mockReturnValueOnce(1));
+  expect(ended.summary.outcome).toBe("nullified");
+  expect(ended.encounter.activeSceneEnvironment?.map(({ powerId }) => powerId)).toEqual(["unrelated"]);
+  expect(ended.encounter.nullifySuppressions).toBeUndefined();
+});
+
+it("removes only the actual Variable allocation after successful Nullify and preserves its turn latch", async () => {
+  const { EFFECTS } = await import("@/lib/powers/effects");
+  const { executeSceneVariable } = await import("./execute-scene-variable");
+  const { getEnhancedTraitRank } = await import("@/modules/power-uses/domain/enhanced-trait-session");
+  const purchased = targetPower({
+    id: "adapt", rank: 1, effects: EFFECTS.filter(({ id }) => id === "variavel"),
+    effectOptions: { variavel: { variableScope: "adaptação-motora" } },
+  });
+  const targetCharacter = character("target", [purchased]);
+  const base = startedEncounter();
+  const targetTurn = applyEncounterEvent(base, { type: "advance-turn" }).state;
+  const configured = executeSceneVariable(targetTurn, session(), 4, {
+    type: "manage-scene-variable", participantId: "target", powerId: "adapt", expectedVersion: 4,
+    operation: "configure", choices: ["FOR:1"],
+  }, targetCharacter);
+  const next = applyEncounterEvent(configured.encounter, { type: "advance-turn" }).state;
+  const applied = executeCharacterNullify(next, configured.session, { ...request(),
+    targetPowerId: "adapt", targetEffectId: "variavel", targetCharacter,
+  }, vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(20).mockReturnValueOnce(1));
+  expect(applied.summary.outcome).toBe("nullified");
+  expect(getEnhancedTraitRank(applied.session, "target", "ability", "FOR")).toBe(0);
+  expect(applied.session.participants.target.variableConfiguredAt).toEqual({ adapt: targetTurn.round });
+});
+
+it("retires the one linked Summon without reusing or inventing its NPC sheet on direct Nullify", async () => {
+  const { EFFECTS } = await import("@/lib/powers/effects");
+  const purchased = targetPower({
+    id: "call", rank: 2, effects: EFFECTS.filter(({ id }) => id === "invocar"),
+    effectOptions: { invocar: { summonTemplateId: "char-helper" } },
+  });
+  const token = "scene-summon:target:call";
+  const base = startedEncounter();
+  const state = { ...base, participants: { ...base.participants,
+    [token]: { id: token, userId: "gm", characterId: "char-helper", npcCampaignId: "campaign", label: "Capanga", initiative: 5 },
+  }, initiativeOrder: [...base.initiativeOrder, token], pendingSceneSummonsById: { [token]: 1 },
+    actionsByParticipant: { ...base.actionsByParticipant, [token]: { move: 0, standard: 0, free: 0 } },
+    minionParticipantIds: [token], sceneSummons: [{ casterId: "target", casterSheetId: "char-target",
+      casterOwnerId: "target", powerId: "call", token, rank: 2, createdRound: 1, maintainedRound: 1 }],
+  };
+  const minion = applySessionEvent(session(), { type: "register-participant", participantId: token, kind: "character" }).state;
+  const result = executeCharacterNullify(state, minion, { ...request(), targetPowerId: "call", targetEffectId: "invocar",
+    targetCharacter: character("target", [purchased]),
+  }, vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(20).mockReturnValueOnce(1));
+  expect(result.summary.outcome).toBe("nullified");
+  expect(result.encounter.participants[token]).toBeUndefined();
+  expect(result.session.participants[token]).toBeUndefined();
+  expect(result.encounter.initiativeOrder).toEqual(base.initiativeOrder);
+  expect(result.encounter.retiredSceneSummons).toMatchObject([{ token, templateId: "char-helper", canReturn: true }]);
+});

@@ -30,16 +30,17 @@ export const AmbienteOptions: FC<AmbienteOptionsProps> = ({
     [],
   );
 
+  const legacy = !!options.selections && Object.keys(options.selections).length > 0;
   return (
     <div className="grid gap-4">
-    <EffectOptionsTemplate
-      options={options}
-      rank={rank}
-      onChange={onChange}
-      subOptions={AMBIENTE_SUBS}
-      config={config}
-    />
-    <EnvironmentScopeOptions options={options} rank={rank} onChange={onChange} />
+      <EnvironmentScopeOptions options={options} rank={rank} onChange={onChange} />
+      {legacy && (
+        <details className="rounded-md border border-zinc-700 p-3">
+          <summary className="cursor-pointer text-sm">Distribuição anterior da ficha</summary>
+          <p className="my-2 text-xs text-zinc-400">Estes dados anteriores não ativam um efeito no encontro.</p>
+          <EffectOptionsTemplate options={options} rank={rank} onChange={onChange} subOptions={AMBIENTE_SUBS} config={config} />
+        </details>
+      )}
     </div>
   );
 };

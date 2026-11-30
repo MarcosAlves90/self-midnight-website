@@ -17,14 +17,24 @@ export function EnvironmentScopeOptions({ options, onChange }: Props) {
     <select id={id} className={field} value={typeof options.sceneEnvironmentMode === "string" ? options.sceneEnvironmentMode : ""}
       onChange={({ target }) => {
         const next = { ...options };
-        if (modes.some(([key]) => key === target.value)) next.sceneEnvironmentMode = target.value;
-        else delete next.sceneEnvironmentMode;
+        if (modes.some(([key]) => key === target.value)) {
+          next.sceneEnvironmentMode = target.value;
+          if (next.ppCost !== 1 && next.ppCost !== 2) next.ppCost = 1;
+        } else delete next.sceneEnvironmentMode;
         onChange(next);
       }}>
       <option value="">Deixar para o mestre</option>
       {modes.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
     </select>
-    <p className="text-xs leading-relaxed text-zinc-400">Escolha um efeito. O custo de 1 ou 2 PP por graduação define a intensidade e a graduação define o raio.</p>
+    {typeof options.sceneEnvironmentMode === "string" && <label className="grid gap-1 text-sm font-medium">
+      Intensidade
+      <select className={field} value={options.ppCost === 2 ? "2" : "1"}
+        onChange={({ target }) => onChange({ ...options, ppCost: target.value === "2" ? 2 : 1 })}>
+        <option value="1">Básica · 1 PP por graduação</option>
+        <option value="2">Maior · 2 PP por graduação</option>
+      </select>
+    </label>}
+    <p className="text-xs leading-relaxed text-zinc-400">Um efeito por perfil básico. A graduação define o raio a partir do titular.</p>
   </div>;
 }
 

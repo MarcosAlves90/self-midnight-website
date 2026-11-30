@@ -10,8 +10,8 @@ import { listBasicVariableChoices } from "./execute-scene-variable";
 type Shared = { readonly powerId: string; readonly name: string; readonly rank: number; readonly current: boolean };
 export type SceneControlOption = Shared & (
   | { readonly kind: "environment"; readonly radius: number; readonly mode: string; readonly tier: number }
-  | { readonly kind: "summon"; readonly canConfirmRecovery: boolean }
-  | { readonly kind: "variable"; readonly pool: number; readonly choices: readonly { id: string; name: string; cost: number }[] }
+  | { readonly kind: "summon"; readonly canConfirmRecovery: boolean; readonly order?: string }
+  | { readonly kind: "variable"; readonly pool: number; readonly activeNames?: readonly string[]; readonly choices: readonly { id: string; name: string; cost: number }[] }
 );
 
 const labels = { heat: "Calor", cold: "Frio", "impeded-movement": "Movimento impedido", light: "Luz", visibility: "Visibilidade" };
@@ -40,13 +40,18 @@ export function listSceneControlOptions(
       const canConfirmRecovery = !!retired && !retired.canReturn && !retired.permanentlyUnavailable &&
         !Object.hasOwn(encounter.participants, retired.token);
       if (actorId !== encounter.activeParticipantId && !canConfirmRecovery) return [];
-      return [{ ...base, kind, canConfirmRecovery, current: encounter.sceneSummons?.some((row) =>
-        row.casterId === actorId && row.powerId === powerId && !row.retiring) ?? false }];
+      const active = encounter.sceneSummons?.find((row) =>
+        row.casterId === actorId && row.powerId === powerId && !row.retiring);
+      return [{ ...base, kind, canConfirmRecovery, current: !!active, ...(active?.order ? { order: active.order } : {}) }];
     }
     if (kind === "variable" && isOwnGM && actorId === encounter.activeParticipantId) {
       const choices = listBasicVariableChoices(setup.scope, rank).map(({ id, name, computedCost }) => ({ id, name, cost: computedCost }));
-      if (choices.length) return [{ ...base, kind, choices, pool: rank * 5, current:
-        session.participants[actorId].activeEnhancedTraits?.some((row) => row.powerId === powerId) ?? false }];
+      const active = session.participants[actorId].activeEnhancedTraits?.find((row) => row.powerId === powerId);
+      const activeNames = active?.additions.flatMap(({ traitId, rank }) => {
+        const choice = choices.find((entry) => entry.id === traitId + ":" + rank);
+        return choice ? [choice.name] : [];
+      }) ?? [];
+      if (choices.length) return [{ ...base, kind, choices, pool: rank * 5, current: !!active, activeNames }];
     }
     return [];
   });

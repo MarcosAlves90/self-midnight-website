@@ -19,6 +19,9 @@ export type EnvironmentHazardCommand = CommandIdentity & (
 
 const identifier = (input: unknown): input is string =>
   typeof input === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(input);
+// Roster keys include the separator and URI-encoded user/sheet segments.
+const participantIdentifier = (input: unknown): input is string =>
+  typeof input === "string" && /^[A-Za-z0-9][A-Za-z0-9_:%!'.()~*-]{0,767}$/.test(input);
 const integer = (input: unknown, minimum: number, maximum: number): input is number =>
   typeof input === "number" && Number.isSafeInteger(input) && input >= minimum && input <= maximum;
 function hasFields(input: Record<string, unknown>, ...fields: string[]): boolean {
@@ -54,7 +57,7 @@ export function parseEnvironmentHazardCommand(input: unknown): EnvironmentHazard
   }
   const snapshot = { operationId: input.operationId, expectedVersion: input.expectedVersion };
   const common = ["action", "operationId", "expectedVersion"];
-  if (input.action === "start" && identifier(input.sourceId) && identifier(input.participantId)) {
+  if (input.action === "start" && identifier(input.sourceId) && participantIdentifier(input.participantId)) {
     const startFields = [...common, "sourceId", "participantId", "profile"];
     const immune = hasFields(input, ...startFields, "immunityReason") &&
       typeof input.immunityReason === "string" &&
@@ -66,8 +69,7 @@ export function parseEnvironmentHazardCommand(input: unknown): EnvironmentHazard
   }
   if (input.action === "start-grab-suffocation" &&
     hasFields(input, ...common, "holderId") &&
-    typeof input.holderId === "string" &&
-    /^[A-Za-z0-9][A-Za-z0-9_:%!'.()~*-]{0,767}$/.test(input.holderId)) {
+    participantIdentifier(input.holderId)) {
     return { ...snapshot, action: "start-grab-suffocation", holderId: input.holderId };
   }
   if (input.action === "end" && hasFields(input, ...common, "exposureId") && identifier(input.exposureId)) {

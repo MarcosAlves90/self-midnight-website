@@ -1,3 +1,8 @@
+import { reconcileSceneEnvironmentFields } from "./execute-scene-environment";
+import { retireSceneSummon } from "./scene-summon-lifecycle";
+import { setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
+import { readSceneControlProfile } from "@/modules/power-uses/domain/scene-control-profile";
+import { isIncapacitatingCondition } from "@/modules/session-state/domain/condition-implications";
 import { interruptNullifiedArray } from "./interrupt-array-nullified";
 import { findAlternateArrayMembership } from "@/modules/powers/domain/alternate-array-membership";
 import { projectEncounterPowerOptions } from "./project-encounter-power-options";
@@ -613,6 +618,34 @@ export function executeCharacterNullify(
     } else {
       if (activeProtection) effectSession = interruptProtectionPower(effectSession, targetId, targetPowerId);
       if (activeMovement) effectSession = interruptSessionMovement(effectSession, targetId, targetPowerId);
+      // Instantaneous Nullify only ends the exact manifested scene source.
+      // It does not lock future purchases or erase resolved consequences.
+      const scene = readSceneControlProfile(targetPower);
+      if (scene?.kind === "environment" && targetEffectId === "ambiente") {
+        const fields = reconcileSceneEnvironmentFields(effectEncounter, effectSession).activeSceneEnvironment;
+        const remaining = fields?.filter((field) => field.participantId !== targetId || field.powerId !== targetPowerId);
+        if (fields && remaining && remaining.length !== fields.length) {
+          effectEncounter = { ...effectEncounter };
+          if (remaining.length) effectEncounter.activeSceneEnvironment = remaining;
+          else delete effectEncounter.activeSceneEnvironment;
+        }
+      } else if (scene?.kind === "summon" && targetEffectId === "invocar") {
+        const link = effectEncounter.sceneSummons?.find((entry) =>
+          entry.casterId === targetId && entry.powerId === targetPowerId && !entry.retiring);
+        if (link) {
+          const incapacitated = effectSession.participants[link.token]?.conditions.some(({ conditionId }) =>
+            isIncapacitatingCondition(conditionId)) ?? false;
+          const retired = retireSceneSummon(effectEncounter, effectSession, link, incapacitated);
+          effectEncounter = retired.encounter;
+          effectSession = retired.session;
+        }
+      } else if (scene?.kind === "variable" && targetEffectId === "variavel") {
+        const sources = effectSession.participants[targetId]?.activeEnhancedTraits;
+        const remaining = sources?.filter((entry) => entry.powerId !== targetPowerId);
+        if (sources && remaining && remaining.length !== sources.length)
+          effectSession = setEnhancedTraitSources(effectSession, targetId, remaining);
+      }
+
     }
   }
   if (activeTracked && engine.concentration) {
