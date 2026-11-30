@@ -2,6 +2,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import { projectCharacterDefenses } from "@/modules/character-defense";
 import type { D20Roller } from "@/modules/check-resolution";
 import { createAfflictionStages, executeAfflictionRecoverySave, type AfflictionRecoverySchedule } from "@/modules/power-uses";
+import { countModifierApplications } from "@/modules/powers";
 import { applyEncounterEvent, getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
@@ -41,7 +42,8 @@ export function listRecoverAfflictions(state: EncounterState, session: SessionSt
   return schedules.flatMap((schedule) => {
     const source = afflictionSource(schedule);
     const conditions = row?.conditions.filter((condition) => condition.source === source) ?? [];
-    if (schedules.filter((other) => afflictionSource(other) === source).length !== 1 ||
+    if (countModifierApplications(schedule.request.power.modifiers, schedule.request.effectId, "progressiva") > 0 ||
+        schedules.filter((other) => afflictionSource(other) === source).length !== 1 ||
         !conditions.length || conditions.some(({ stage }) => stage !== 1 && stage !== 2)) return [];
     return [{ schedule, label: conditions.map(({ label }) => label).join(", ") }];
   });
@@ -54,9 +56,7 @@ export function listEncounterRecoverChoices(state: EncounterState, session: Sess
   const row = session.participants[participantId];
   const budget = state.actionsByParticipant[participantId];
   if (!character?.characterId || character.kind === "object" || row?.kind !== "character" || row.noStamina ||
-      !budget?.standard || getSessionActionRestriction(session, participantId) === "stunned") return [];
-  const dazed = getSessionActionRestriction(session, participantId) === "dazed";
-  if (!budget.move && !dazed) return [];
+      !budget?.standard || !budget.move || getSessionActionRestriction(session, participantId) === "stunned") return [];
   const damage = getNaturalDamageRecoveryStep(session, participantId);
   return [
     ...(damage.kind === "condition" || damage.kind === "penalty" ? ["damage" as const] : []),

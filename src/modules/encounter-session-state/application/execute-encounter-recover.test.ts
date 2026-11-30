@@ -7,7 +7,7 @@ import { createAfflictionRecoverySchedule } from "@/modules/power-uses/domain/af
 import { applySessionEvent, type SessionState } from "@/modules/session-state";
 import { advanceEncounterTurn, settleEncounterAfterDelay } from "../domain/advance-encounter-turn";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
-import { executeEncounterRecover, listEncounterRecoverChoices } from "./execute-encounter-recover";
+import { executeEncounterRecover, listEncounterRecoverChoices, listRecoverAfflictions } from "./execute-encounter-recover";
 
 const command = { type: "recover-in-conflict", participantId: "actor", expectedVersion: 4 } as const;
 
@@ -64,6 +64,7 @@ it("rejects stale, already-spent, surprise and unable actors without removing co
   expect(() => executeEncounterRecover(moved, fatigued, 4, { ...command, choice: "fatigue" })).toThrow(/inteiro/);
   expect(listEncounterRecoverChoices({ ...encounter, surpriseRound: { actingIds: ["actor"] } }, fatigued, "actor")).toEqual([]);
   expect(listEncounterRecoverChoices(encounter, add(fatigued, "stun", "atordoado"), "actor")).toEqual([]);
+  expect(listEncounterRecoverChoices(moved, add(fatigued, "dazed", "tonto"), "actor")).toEqual([]);
   expect(fatigued.participants.actor.conditions.map(({ id }) => id)).toEqual(["fatigue"]);
 });
 
@@ -94,4 +95,23 @@ it.each([1, 20])("takes an extra native Affliction save without paying Extra Eff
   expect(result.encounter.recoverUsedByParticipant?.actor.resistance).toBe(value === 20 ? "ended" : "ongoing");
   expect(() => executeEncounterRecover(encounter, session, 4, { ...submitted, scheduleId: "unbound" }, actor, roll)).toThrow();
   expect(roll).toHaveBeenCalledTimes(1);
+});
+
+it("does not offer a legacy Progressive schedule that the ordinary save cannot resolve", () => {
+  const { actor, session, encounter, schedule } = againstAffliction();
+  const modified = createAfflictionRecoverySchedule({
+    ...schedule.request,
+    power: { ...schedule.request.power, modifiers: [{
+      id: "progressive", modifierId: "progressiva",
+      modifier: { id: "progressiva", name: "Progressiva", type: "extra",
+        costPerRank: 2, appliesTo: ["aflicao"], description: "Progressão em ciclo próprio" },
+    }] },
+  });
+  const state = { ...encounter, afflictionRecoverySchedule: { pending: [modified] } };
+  const roll = vi.fn(() => 20);
+  expect(listRecoverAfflictions(state, session, "actor")).toEqual([]);
+  expect(listEncounterRecoverChoices(state, session, "actor")).not.toContain("resistance");
+  expect(() => executeEncounterRecover(state, session, 4,
+    { ...command, choice: "resistance", scheduleId: modified.id }, actor, roll)).toThrow();
+  expect(roll).not.toHaveBeenCalled();
 });
