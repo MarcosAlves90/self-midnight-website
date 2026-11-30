@@ -1,3 +1,5 @@
+import { findAlternateArrayMembership } from "@/modules/powers/domain/alternate-array-membership";
+import { projectEncounterPowerOptions } from "./project-encounter-power-options";
 import { interruptSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { createNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { interruptProtectionPower } from "@/modules/power-uses/domain/maintained-protection";
@@ -505,8 +507,9 @@ export function executeCharacterNullify(
     "Nullify attack power was not found on the actor sheet",
   );
   const profile = getSupportedNullifyProfile(power, effectId);
+  const targetPowers = projectEncounterPowerOptions(encounter, session, targetId, request.targetCharacter);
   const targetPower = findPower(
-    request.targetCharacter,
+    targetPowers,
     targetPowerId,
     "selected target power was not found on the target sheet",
   );
@@ -600,14 +603,24 @@ export function executeCharacterNullify(
 
   let effectEncounter = engine.attack.execution.encounter;
   let effectSession = session;
+  const array = findAlternateArrayMembership(request.targetCharacter.powers, targetPowerId);
   if (engine.outcome === "nullified") {
-    if (activeProtection) effectSession = interruptProtectionPower(effectSession, targetId, targetPowerId);
-    if (activeMovement) effectSession = interruptSessionMovement(effectSession, targetId, targetPowerId);
+    if (array) {
+      // Shared interruption on a successful counter. Without Concentration
+      // this is an instantaneous shutdown, not a persistent group lock.
+      for (const memberId of array.memberIds) {
+        effectSession = interruptProtectionPower(effectSession, targetId, memberId);
+        effectSession = interruptSessionMovement(effectSession, targetId, memberId);
+      }
+    } else {
+      if (activeProtection) effectSession = interruptProtectionPower(effectSession, targetId, targetPowerId);
+      if (activeMovement) effectSession = interruptSessionMovement(effectSession, targetId, targetPowerId);
+    }
   }
   if (activeTracked && engine.concentration) {
     effectEncounter = applyEncounterEvent(effectEncounter, {
       type: "upsert-nullify-suppression",
-      suppression: createNullifySuppression(targetPowerId, targetPower.name.trim() || targetProfile.effect.name.trim() || targetEffectId, engine.concentration),
+      suppression: createNullifySuppression(targetPowerId, targetPower.name.trim() || targetProfile.effect.name.trim() || targetEffectId, engine.concentration, array),
     }).state;
   }
 

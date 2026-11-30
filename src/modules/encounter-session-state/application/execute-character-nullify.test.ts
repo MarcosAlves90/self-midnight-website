@@ -531,3 +531,49 @@ it.each([false, true])("interrupts Permanent Flight and restores it only after t
     expect(next.session.participants.target.movementEffects?.[0].status).toBe("active");
   }
 });
+
+it.each([false, true])("shares a successful Nullify across allocated members but only concentration locks the array (%s)", async (concentration) => {
+  const { projectEncounterPowerOptions } = await import("./project-encounter-power-options");
+  const { hasSuppressedActivePower } = await import("@/modules/power-uses/domain/nullify-suppression-ledger");
+  const { listDynamicArrays } = await import("@/modules/power-uses/domain/dynamic-alternate-effects");
+  const dynamicModifier = modifierInstance("efeito-alternativo-dinamico", []);
+  const nullify = nullifyPower({ modifiers: concentration ? [modifierInstance("concentracao-nulificar", ["nulificar"])] : [] });
+  const flight = targetPower({
+    id: "flight", name: "Voo", rank: 1, modifiers: [dynamicModifier],
+    effects: [effect("voo", "Voo", { category: "movimento", action: "livre", duration: "sustentado" })],
+  });
+  const protection = targetPower({
+    modifiers: [dynamicModifier], alternatives: [flight], effectOptions: { protecao: { duration: "continuo" } },
+  });
+  const target = character("target", [protection, targetPower({ id: "unrelated" })]);
+  const { createMaintainedMovementOptions } = await import("@/modules/power-uses/domain/maintained-movement");
+  const initial = session();
+  const stored = { ...initial, participants: { ...initial.participants,
+    target: { ...initial.participants.target,
+      movementEffects: createMaintainedMovementOptions([{ ...flight, modifiers: [] }]).map((entry) => ({
+        ...entry, status: "active" as const, maintainedRound: 1,
+      })),
+      protectionEffects: [{ powerId: protection.id, label: protection.name, duration: "continuo" as const,
+        status: "active" as const, rank: 2, impervious: 0 }],
+    },
+  } };
+  const encounter = { ...startedEncounter(), dynamicArrayHistory: [{
+    actorId: "target", arrayId: protection.id, round: 1, points: 3,
+    entries: [{ powerId: "barrier", effectId: "protecao", rank: 2 }, { powerId: "flight", effectId: "voo", rank: 1 }],
+  }] };
+  expect(projectEncounterPowerOptions(encounter, stored, "target", target).powers.map(({ id }) => id))
+    .toEqual(["barrier", "flight", "unrelated"]);
+  const result = executeCharacterNullify(encounter, stored, { ...request(),
+    actorCharacter: character("actor", [nullify]), targetCharacter: target,
+  }, vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(10).mockReturnValueOnce(1));
+  expect(result.summary.outcome).toBe("nullified");
+  expect(result.session.participants.target.movementEffects?.[0].status).toBe("interrupted");
+  expect(getActiveMaintainedProtectionRanks(result.session, "target").rank).toBe(0);
+  const reloaded = JSON.parse(JSON.stringify(result.encounter)) as typeof result.encounter;
+  expect(projectEncounterPowerOptions(reloaded, result.session, "target", target).powers.map(({ id }) => id))
+    .toEqual(concentration ? ["unrelated"] : ["barrier", "flight", "unrelated"]);
+  expect(hasSuppressedActivePower(reloaded.nullifySuppressions, "target", "flight")).toBe(concentration);
+  expect(hasSuppressedActivePower(reloaded.nullifySuppressions, "actor", "flight")).toBe(false);
+  if (concentration) expect(listDynamicArrays(reloaded, result.session, "target", target.powers)[0]?.changeBlockedReason)
+    .toMatch(/suprimido/);
+});

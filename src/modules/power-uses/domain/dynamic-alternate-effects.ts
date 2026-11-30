@@ -1,3 +1,4 @@
+import { hasSuppressedArray } from "./nullify-suppression-ledger";
 import { projectStaticArrayPowers } from "./static-alternate-effects";
 import { isSessionDevicePowerAvailable, requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
@@ -10,6 +11,7 @@ import {
   getPowerModifierCostPerRankDomain,
   getPowerModifierPricingDomain,
 } from "@/modules/powers/domain/power-cost";
+import { findAlternateArrayMembership } from "@/modules/powers/domain/alternate-array-membership";
 import type { Effect, Power } from "@/modules/powers/domain/types";
 
 const isDynamic = (power: Power) =>
@@ -136,19 +138,13 @@ function dynamicArrays(powers: readonly Power[]) {
     const dynamics = arrangements.filter(isDynamic);
     if (dynamics.length < 2) return [];
     if (arrangements.some(isPermanent)) return [];
-    const ids = new Set(arrangements.map((p) => p.id));
+    const membership = findAlternateArrayMembership(powers, base.id);
     if (
-      ids.size !== arrangements.length ||
+      membership?.arrayId !== base.id ||
       arrangements.some(
         (p) =>
           p.effects.length === 0 ||
           new Set(p.effects.map((e) => e.id)).size !== p.effects.length,
-      )
-    )
-      return [];
-    if (
-      arrangements.some((p) =>
-        powers.some((other) => other !== base && other.id === p.id),
       )
     )
       return [];
@@ -158,7 +154,7 @@ function dynamicArrays(powers: readonly Power[]) {
         dynamics.some((member) => arrangementCost(member, full(member)) > pool)
       )
         return [];
-      return [{ base, dynamics, pool }];
+      return [{ base, dynamics, pool, membership }];
     } catch {
       return [];
     }
@@ -230,10 +226,11 @@ export function listDynamicArrays(
   powers: readonly Power[],
 ): DynamicArrayOption[] {
   const restriction = freeActionBlock(state, session, actorId);
-  return dynamicArrays(powers).map(({ base, dynamics, pool }) => {
+  return dynamicArrays(powers).map(({ base, dynamics, pool, membership }) => {
     const last = previous(state, actorId, base.id);
     const unavailable = !isSessionDevicePowerAvailable(session, actorId, base.id);
     const changeBlockedReason =
+      (hasSuppressedArray(state.nullifySuppressions, actorId, membership) ? "O arranjo está suprimido." : undefined) ??
       (unavailable ? "O grupo está ligado a um Device indisponível." : undefined) ??
       restriction ??
       (last?.round === state.round ? ALREADY_CHANGED : undefined);
@@ -279,6 +276,8 @@ export function allocateDynamicArray(
     ({ base }) => base.id === input.arrayId,
   );
   if (!array) throw new Error("Grupo dinâmico não disponível na ficha.");
+  if (hasSuppressedArray(state.nullifySuppressions, actorId, array.membership))
+    throw new Error("O arranjo está suprimido.");
   requireEncounterDevicePowerAvailable(state, session, actorId, array.base.id);
   for (const entry of input.entries)
     requireEncounterDevicePowerAvailable(state, session, actorId, entry.powerId);
@@ -306,15 +305,18 @@ export function projectDynamicPowers(
   character: CharacterDocument,
 ): CharacterDocument {
   const projectedCharacter = projectStaticArrayPowers(state, actorId, character);
-  if (!state.dynamicArrayHistory?.some((record) => record.actorId === actorId))
+  if (!state.dynamicArrayHistory?.some((record) => record.actorId === actorId) &&
+      !state.nullifySuppressions?.some((entry) => entry.token.effectUserId === actorId))
     return projectedCharacter;
-  const arrays = dynamicArrays(projectedCharacter.powers);
+  // Verify IDs against the original sheet, including alternate IDs removed by static projection.
+  const arrays = dynamicArrays(character.powers);
   return {
     ...projectedCharacter,
     powers: projectedCharacter.powers.flatMap((power) => {
+      const array = arrays.find(({ base }) => base === power);
+      if (array && hasSuppressedArray(state.nullifySuppressions, actorId, array.membership)) return [];
       const last = previous(state, actorId, power.id);
       if (!last) return [power];
-      const array = arrays.find(({ base }) => base === power);
       if (!array) return [];
       try {
         calculateEntries(array.dynamics, array.pool, last.entries);
