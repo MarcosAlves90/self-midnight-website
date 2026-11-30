@@ -1,3 +1,4 @@
+import type { CounteringInterruptDecision, ConfirmedIncomingCounteringEffect } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import { consumeExtraordinaryDamageBonus } from "@/modules/extra-effort-uses/domain/execute-extraordinary-pair";
 import { consumeUltimateAim } from "@/modules/hero-point-uses/domain/execute-ultimate-effort";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
@@ -119,6 +120,35 @@ export interface EncounterDamageAttackSummary {
   effectiveDamageRank?: number;
   extraEffortBonus?: number;
   charge?: EncounterChargeResolution;
+}
+
+export interface EncounterCounteredDamageSummary {
+  mode: "countered";
+  actorId: string;
+  targetId: string;
+  powerId: string;
+  effectId: string;
+  receipt: CounteringInterruptDecision;
+}
+
+export interface ExecuteCounteredDamageAttackResult {
+  encounter: EncounterState;
+  session: SessionState;
+  summary: EncounterCounteredDamageSummary;
+}
+
+export interface DirectDamageCounteringHook {
+  occurrenceId: string;
+  beforeAttack: (input: {
+    encounter: EncounterState;
+    session: SessionState;
+    incoming: ConfirmedIncomingCounteringEffect;
+  }) => {
+    encounter: EncounterState;
+    session: SessionState;
+    receipt: CounteringInterruptDecision;
+    cancelIncoming: boolean;
+  } | undefined;
 }
 
 export interface ExecuteCharacterDamageAttackResult {
@@ -294,7 +324,23 @@ export function executeCharacterDamageAttack(
   request: ExecuteCharacterDamageAttackRequest,
   rollD20?: D20Roller,
   interpose?: { id: string; eligibleIds: readonly string[] },
-): ExecuteCharacterDamageAttackResult {
+): ExecuteCharacterDamageAttackResult;
+export function executeCharacterDamageAttack(
+  encounter: EncounterState,
+  session: SessionState,
+  request: ExecuteCharacterDamageAttackRequest,
+  rollD20: D20Roller | undefined,
+  interpose: { id: string; eligibleIds: readonly string[] } | undefined,
+  countering: DirectDamageCounteringHook | undefined,
+): ExecuteCharacterDamageAttackResult | ExecuteCounteredDamageAttackResult;
+export function executeCharacterDamageAttack(
+  encounter: EncounterState,
+  session: SessionState,
+  request: ExecuteCharacterDamageAttackRequest,
+  rollD20?: D20Roller,
+  interpose?: { id: string; eligibleIds: readonly string[] },
+  countering?: DirectDamageCounteringHook,
+): ExecuteCharacterDamageAttackResult | ExecuteCounteredDamageAttackResult {
   assertEncounterMutationAllowed(encounter);
   const actorId = normalizeRequiredString(
     request.actorId,
@@ -533,23 +579,48 @@ export function executeCharacterDamageAttack(
       isVulnerableToFeint(encounter, actorId, targetId),
   });
 
+  if (countering && (equipmentAttack || charge || !power.descriptors.length)) {
+    throw new Error("Contraposição reativa exige um ataque direto de Dano com descritores, sem Investida ou arma de equipamento.");
+  }
+  const interrupt = countering?.beforeAttack({
+    encounter: attackEncounter,
+    session: stance.session,
+    incoming: {
+      occurrenceId: countering.occurrenceId,
+      reference: { participantId: actorId, powerId, effectId },
+      subjectId: targetId,
+      label: `${power.name} · ${profile.effect.name}`,
+      effectiveRank: effectRank,
+      descriptors: power.descriptors,
+    },
+  });
+  if (interrupt?.cancelIncoming) {
+    return {
+      encounter: interrupt.encounter,
+      session: interrupt.session,
+      summary: { mode: "countered", actorId, targetId, powerId, effectId, receipt: interrupt.receipt },
+    };
+  }
+  const preAttackState = interrupt?.encounter ?? attackEncounter;
+  const preAttackSession = interrupt?.session ?? stance.session;
+
   const circumstances = [
     ...collectSessionAttackConditionModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), attackContext),
     ...aidAttackModifiers,
     { label: "Alcance", value: range.attackPenalty },
   ];
-  const extraordinary = consumeExtraordinaryDamageBonus(stance.session, encounter, actorId, circumstances);
+  const extraordinary = consumeExtraordinaryDamageBonus(preAttackSession, preAttackState, actorId, circumstances);
   const bonus = request.extraEffortBonus === true
-    ? resolveEncounterDamageExtraEffort(encounter, stance.session, actorId, circumstances)
+    ? resolveEncounterDamageExtraEffort(preAttackState, preAttackSession, actorId, circumstances)
     : extraordinary;
   if (bonus) attackModifiers.push(bonus.modifier);
 
   const ultimateAimSession = aim
-    ? consumeUltimateAim(bonus?.session ?? stance.session, positionedEncounter, actorId, request.actorCharacter)
+    ? consumeUltimateAim(bonus?.session ?? preAttackSession, preAttackState, actorId, request.actorCharacter)
     : undefined;
   const engine = executePowerAttackWithDamageResistance(
-    consumeEncounterFeint(attackEncounter, actorId),
-    ultimateAimSession ?? bonus?.session ?? stance.session,
+    consumeEncounterFeint(preAttackState, actorId),
+    ultimateAimSession ?? bonus?.session ?? preAttackSession,
     {
       use: {
         power: effectivePower,

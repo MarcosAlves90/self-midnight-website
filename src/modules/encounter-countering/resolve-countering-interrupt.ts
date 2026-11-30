@@ -7,6 +7,7 @@ import {
 } from "@/modules/encounter-state";
 import {
   commitEncounterReadyReaction,
+  expireEncounterReady,
   setEncounterReady,
 } from "@/modules/encounter-state/domain/ready-maneuver";
 import { getPowerEffectProfile, type Power } from "@/modules/powers";
@@ -19,6 +20,7 @@ export type CounteringInterruptMethod = "ready" | "reaction" | "hero-point";
 
 export interface CounteringInterruptRequest {
   id: string;
+  declarationId?: string;
   method: CounteringInterruptMethod;
   counter: CounteringEffectRef;
   incoming: CounteringEffectRef;
@@ -30,7 +32,9 @@ export interface CounteringInterruptDecision extends CounteringInterruptRequest 
   counterOwnerId: string;
   approvedBy?: string;
   counterFingerprint?: string;
+  counterDescription?: { label: string; descriptors: readonly string[] };
   incomingDescriptors?: string;
+  requestedTurn?: string;
   authorizedTurn?: string;
   resolvedAt?: string;
   result?: ReturnType<typeof resolveCounteringCheck>;
@@ -56,6 +60,20 @@ const descriptors = (values: readonly string[]) =>
 const readyKey = (id: string) => `Contrapor · ${id}`;
 const turn = (state: EncounterState) =>
   `${state.round}:${state.activeParticipantId}`;
+
+export function isPendingCounteringInterruptLive(
+  state: EncounterState,
+  record: CounteringInterruptDecision,
+): boolean {
+  if (record.status !== "pending") return false;
+  if (record.method === "ready") {
+    return (
+      state.participants[record.counter.participantId]?.readiedAction
+        ?.action === readyKey(record.id)
+    );
+  }
+  return record.requestedTurn === turn(state);
+}
 
 function sameEffect(left: CounteringEffectRef, right: CounteringEffectRef) {
   return (
@@ -122,6 +140,33 @@ function assertParticipants(
     throw new Error(
       "A contraposição precisa de personagens vinculados neste encontro.",
     );
+}
+
+export function describeCounteringInterruptCounter(
+  command: CounteringInterruptRequest,
+  power: Power,
+) {
+  const { profile, fingerprint } = getCounterProfile(command, power);
+  return {
+    counterFingerprint: fingerprint,
+    counterDescription: {
+      label: `${power.name} · ${profile.effect.name}`,
+      descriptors: [...power.descriptors],
+    },
+  };
+}
+
+export function releaseCounteringReady(
+  state: EncounterState,
+  record: CounteringInterruptDecision,
+): EncounterState {
+  if (
+    record.method !== "ready" ||
+    state.participants[record.counter.participantId]?.readiedAction?.action !==
+      readyKey(record.id)
+  )
+    return state;
+  return expireEncounterReady(state, record.counter.participantId);
 }
 
 export function prepareInterruptResources(
@@ -192,6 +237,10 @@ export function approveCounteringInterrupt(input: {
   }
   assertParticipants(encounter, session, pending);
   const { readyAction, fingerprint } = getCounterProfile(pending, counterPower);
+  if (pending.counterFingerprint && pending.counterFingerprint !== fingerprint)
+    throw new Error(
+      "A ficha de contrapartida mudou; peça uma nova resposta antes de aprovar.",
+    );
   getPowerEffectProfile(incomingPower, pending.incoming.effectId);
   const readied =
     encounter.participants[pending.counter.participantId]?.readiedAction;
@@ -244,6 +293,8 @@ export function resolveCounteringInterrupt(input: {
     approved.subjectId !== opportunity.subjectId ||
     encounter.activeParticipantId !== opportunity.reference.participantId ||
     !opportunity.occurrenceId ||
+    (approved.declarationId !== undefined &&
+      approved.declarationId !== opportunity.occurrenceId) ||
     !opportunity.descriptors.length ||
     approved.incomingDescriptors !== descriptors(opportunity.descriptors) ||
     !Number.isSafeInteger(opportunity.effectiveRank) ||

@@ -1,3 +1,13 @@
+import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
+import {
+  declareIncomingDamage,
+  requireCounteringDeclaration,
+  sameCounteringDescriptors,
+  replaceCounteringDeclaration,
+  type CounteringDeclarationRequest,
+} from "@/modules/encounter-countering/countering-declaration";
+import { listCharacterDamageAttackOptions } from "@/modules/encounter-session-state/application/execute-character-damage-attack";
+import { getPowerEffectProfile } from "@/modules/powers";
 import {
   proposeCounteringInterrupt,
   adjudicateCounteringInterrupt,
@@ -107,6 +117,8 @@ function parseCounteringCommand(
   value: unknown,
 ):
   | { action: "propose"; input: CounteringInput }
+  | { action: "declare-damage"; input: CounteringDeclarationRequest }
+  | { action: "withdraw-damage"; id: string }
   | { action: "propose-interrupt"; input: CounteringInterruptRequest }
   | { action: "approve" | "reject"; id: string }
   | { action: "approve-interrupt" | "reject-interrupt"; id: string } {
@@ -140,10 +152,30 @@ function parseCounteringCommand(
       },
     };
   }
+  if (action === "declare-damage") {
+    const body = record(value, ["action", "input"]);
+    const input = record(body.input, ["id", "incoming", "subjectId"]);
+    const id = readId(input.id);
+    if (!/^[a-zA-Z0-9_-]{1,96}$/.test(id))
+      throw new HttpError(400, "Identificador de anúncio inválido.");
+    return {
+      action,
+      input: {
+        id,
+        incoming: readRef(input.incoming),
+        subjectId: readId(input.subjectId),
+      },
+    };
+  }
+  if (action === "withdraw-damage") {
+    const body = record(value, ["action", "id"]);
+    return { action, id: readId(body.id) };
+  }
   if (action === "propose-interrupt") {
     const body = record(value, ["action", "input"]);
     const input = record(body.input, [
       "id",
+      "declarationId",
       "counter",
       "incoming",
       "subjectId",
@@ -159,6 +191,7 @@ function parseCounteringCommand(
       action,
       input: {
         id,
+        declarationId: readId(input.declarationId),
         method,
         counter: readRef(input.counter),
         incoming: readRef(input.incoming),
@@ -326,6 +359,66 @@ export async function GET(request: Request, { params }: Context) {
       await db.collection("encounters").doc(encounterId).get(),
       uid,
     );
+    const reactingParticipantId = new URL(request.url).searchParams.get(
+      "reactingParticipantId",
+    );
+    if (reactingParticipantId) {
+      const id = readId(reactingParticipantId);
+      if (participantOwner(encounter, id)?.userId !== uid)
+        throw new HttpError(
+          403,
+          "Só o titular pode consultar as reações da ficha.",
+        );
+      const sheet = await loadSheet(db, encounter, id);
+      if (!sheet) throw new HttpError(409, "Ficha vinculada indisponível.");
+      const powers = projectDynamicPowers(
+        encounter.state,
+        id,
+        sheet,
+      ).powers.filter(
+        (power) =>
+          power.descriptors.length &&
+          isEncounterDevicePowerAvailable(
+            encounter.state,
+            encounter.session,
+            id,
+            power.id,
+          ),
+      );
+      const options = powers.flatMap((power) =>
+        power.effects.flatMap((effect) => {
+          try {
+            const profile = getPowerEffectProfile(power, effect.id);
+            if (
+              effect.id === "nulificar" ||
+              profile.rank < 1 ||
+              !["padrao", "movimento", "livre", "reacao"].includes(
+                profile.action,
+              )
+            )
+              return [];
+            return [
+              {
+                powerId: power.id,
+                effectId: effect.id,
+                label: `${power.name} · ${effect.name}`,
+                rank: profile.rank,
+                nativeReaction: profile.action === "reacao",
+                personal: profile.range === "pessoal",
+              },
+            ];
+          } catch {
+            return [];
+          }
+        }),
+      );
+      return NextResponse.json({
+        options,
+        damageOptions: listCharacterDamageAttackOptions({ powers }).map(
+          ({ powerId, effectId, label }) => ({ powerId, effectId, label }),
+        ),
+      });
+    }
     const { activeParticipantId: actorId } = encounter.state;
     if (!actorId || participantOwner(encounter, actorId)?.userId !== uid) {
       return NextResponse.json({ actorId: null, counters: [], targets: [] });
@@ -442,7 +535,74 @@ export async function POST(request: Request, { params }: Context) {
       let state = encounter.state;
       let session = encounter.session;
       let result;
-      if (command.action === "propose-interrupt") {
+      if (command.action === "declare-damage") {
+        const input = command.input;
+        if (
+          participantOwner(encounter, input.incoming.participantId)?.userId !==
+          uid
+        )
+          throw new HttpError(
+            403,
+            "Só o titular pode anunciar o próprio ataque.",
+          );
+        const known = session.counteringDeclarations?.some(
+          ({ id }) => id === input.id,
+        );
+        const power = known
+          ? undefined
+          : await resolveActiveSheetPower(
+              db,
+              transaction,
+              encounter,
+              input.incoming,
+            );
+        if (
+          power &&
+          !listCharacterDamageAttackOptions({ powers: [power] }).some(
+            (option) =>
+              option.powerId === power.id &&
+              option.effectId === input.incoming.effectId,
+          )
+        )
+          throw new HttpError(
+            400,
+            "O poder não oferece um Dano direto compatível.",
+          );
+        ({ session, declaration: result } = declareIncomingDamage(
+          state,
+          session,
+          input,
+          uid,
+          power,
+        ));
+      } else if (command.action === "withdraw-damage") {
+        const declaration = session.counteringDeclarations?.find(
+          ({ id }) => id === command.id,
+        );
+        if (!declaration || declaration.ownerId !== uid)
+          throw new HttpError(404, "Anúncio não encontrado.");
+        if (
+          declaration.status === "announced" &&
+          session.counteringInterrupts?.some(
+            (row) =>
+              row.declarationId === declaration.id &&
+              (isPendingCounteringInterruptLive(state, row) ||
+                (row.status === "approved" &&
+                  row.authorizedTurn ===
+                    `${state.round}:${state.activeParticipantId}`)),
+          )
+        )
+          throw new HttpError(
+            409,
+            "O mestre precisa encerrar a resposta vinculada antes de retirar este anúncio.",
+          );
+        result =
+          declaration.status === "announced"
+            ? { ...declaration, status: "withdrawn" as const }
+            : declaration;
+        if (result !== declaration)
+          session = replaceCounteringDeclaration(session, result);
+      } else if (command.action === "propose-interrupt") {
         const input = command.input;
         if (
           participantOwner(encounter, input.counter.participantId)?.userId !==
@@ -455,6 +615,12 @@ export async function POST(request: Request, { params }: Context) {
         const known = session.counteringInterrupts?.some(
           ({ id }) => id === input.id,
         );
+        if (!known)
+          requireCounteringDeclaration(state, session, {
+            id: input.declarationId!,
+            incoming: input.incoming,
+            subjectId: input.subjectId,
+          });
         const power = known
           ? undefined
           : await resolveActiveSheetPower(
@@ -482,6 +648,11 @@ export async function POST(request: Request, { params }: Context) {
         const approve = command.action === "approve-interrupt";
         let powers;
         if (approve && pending.status === "pending") {
+          const declaration = requireCounteringDeclaration(state, session, {
+            id: pending.declarationId!,
+            incoming: pending.incoming,
+            subjectId: pending.subjectId,
+          });
           const owners = [
             pending.counter.participantId,
             pending.incoming.participantId,
@@ -505,6 +676,16 @@ export async function POST(request: Request, { params }: Context) {
               pending.incoming,
             ),
           ]);
+          if (
+            !sameCounteringDescriptors(
+              incomingPower.descriptors,
+              declaration.descriptors,
+            )
+          )
+            throw new HttpError(
+              409,
+              "Os descritores do anúncio mudaram; retire e anuncie novamente.",
+            );
           powers = { counterPower, incomingPower };
         }
         ({

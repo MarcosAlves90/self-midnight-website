@@ -5,7 +5,10 @@ import type { Power } from "@/modules/powers";
 import type { SessionState } from "@/modules/session-state";
 import {
   approveCounteringInterrupt,
+  describeCounteringInterruptCounter,
+  releaseCounteringReady,
   prepareInterruptResources,
+  isPendingCounteringInterruptLive,
   resolveCounteringInterrupt,
   type ConfirmedIncomingCounteringEffect,
   type CounteringInterruptDecision,
@@ -51,6 +54,7 @@ export function proposeCounteringInterrupt(
     if (
       previous.counterOwnerId !== ownerId ||
       previous.method !== request.method ||
+      previous.declarationId !== request.declarationId ||
       previous.subjectId !== request.subjectId ||
       !sameReference(previous.counter, request.counter) ||
       !sameReference(previous.incoming, request.incoming)
@@ -86,6 +90,8 @@ export function proposeCounteringInterrupt(
     ...request,
     status: "pending",
     counterOwnerId: ownerId,
+    requestedTurn: turn(encounter),
+    ...describeCounteringInterruptCounter(request, counterPower),
   };
   return {
     encounter: next,
@@ -107,14 +113,23 @@ export function adjudicateCounteringInterrupt(input: {
   const pending = records.find((row) => row.id === id);
   if (!pending)
     throw new Error("Pedido de contraposição reativa não encontrado.");
+  if (
+    !input.approve &&
+    (pending.status === "approved" || pending.status === "pending")
+  ) {
+    const receipt = { ...pending, status: "rejected" as const };
+    return {
+      encounter: releaseCounteringReady(encounter, pending),
+      session: replace(session, receipt),
+      receipt,
+    };
+  }
   if (pending.status !== "pending")
     return { encounter, session, receipt: pending };
-  if (!input.approve) {
-    const receipt = { ...pending, status: "rejected" as const };
-    return { encounter, session: replace(session, receipt), receipt };
-  }
   if (!input.powers)
     throw new Error("As fichas vinculadas precisam estar disponíveis.");
+  if (!isPendingCounteringInterruptLive(encounter, pending))
+    throw new Error("O turno ou a ação preparada desta resposta expirou.");
   if (
     records.some(
       (row) =>
@@ -142,10 +157,12 @@ export function findApprovedCounteringInterrupt(
   session: SessionState,
   reference: CounteringInterruptRequest["incoming"],
   subjectId: string,
+  occurrenceId?: string,
 ): CounteringInterruptDecision | undefined {
   return session.counteringInterrupts?.find(
     (row) =>
       row.status === "approved" &&
+      (row.declarationId === undefined || row.declarationId === occurrenceId) &&
       row.authorizedTurn === turn(encounter) &&
       row.subjectId === subjectId &&
       sameReference(row.incoming, reference),
@@ -181,6 +198,7 @@ export function applyApprovedCounteringInterrupt(input: {
     session,
     opportunity.reference,
     opportunity.subjectId,
+    opportunity.occurrenceId,
   );
   if (!approved) return undefined;
   // Assert budget before the counter rolls; the provisional state is not committed.

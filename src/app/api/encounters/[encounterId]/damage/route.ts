@@ -1,3 +1,18 @@
+import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
+import type { Power } from "@/modules/powers";
+import { isEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
+import {
+  findCounteringDamageReplay,
+  isCounteringDeclarationCurrent,
+  replaceCounteringDeclaration,
+  requireCounteringDeclaration,
+  sameCounteringDescriptors,
+} from "@/modules/encounter-countering/countering-declaration";
+import {
+  applyApprovedCounteringInterrupt,
+  findApprovedCounteringInterrupt,
+} from "@/modules/encounter-countering/countering-interrupt-ledger";
+import type { DirectDamageCounteringHook } from "@/modules/encounter-session-state/application/execute-character-damage-attack";
 import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
 import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
@@ -816,6 +831,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     "extraEffortBonusVersion",
     "chargeDestination",
     "chargeMode",
+    "counteringDeclarationId",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
@@ -836,6 +852,12 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
   ) {
     throw new Error("A penalidade de Ataque Poderoso é inválida");
   }
+  const counteringDeclarationId = input.counteringDeclarationId;
+  if (counteringDeclarationId !== undefined &&
+      (typeof counteringDeclarationId !== "string" || !/^[a-zA-Z0-9_-]{1,96}$/.test(counteringDeclarationId) ||
+       input.chargeDestination !== undefined || input.extraEffortBonusVersion !== undefined)) {
+    throw new Error("O anúncio só pode ser usado no ataque direto indicado, sem Investida ou bônus imediato.");
+  }
   const chargeMode = input.chargeMode;
   if (chargeMode !== undefined && ((chargeMode !== "ground" && chargeMode !== "flight") || input.chargeDestination === undefined))
     throw new Error("Modo de Investida inválido ou sem destino.");
@@ -844,6 +866,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     powerId,
     effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
+    ...(counteringDeclarationId === undefined ? {} : { counteringDeclarationId }),
     ...parseExtraEffortBonusVersion(input.extraEffortBonusVersion),
     ...(chargeMode === undefined ? {} : { chargeMode }),
     ...(input.chargeDestination === undefined
@@ -1237,6 +1260,25 @@ export async function POST(
         encounterSnapshot.data() ?? {},
       );
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
+      const declaredId = "counteringDeclarationId" in input ? input.counteringDeclarationId : undefined;
+      if (declaredId && current.session && "targetId" in input) {
+        const declaration = current.session.counteringDeclarations?.find(({ id }) => id === declaredId);
+        const declaredActor = declaration && current.state.participants[declaration.incoming.participantId];
+        if (!declaration || !declaredActor || declaration.ownerId !== user.uid ||
+            !current.participantUserIds.includes(user.uid) ||
+            getEncounterParticipantUserId(declaredActor) !== user.uid) {
+          throw new EncounterDamageHttpError(403, "Esse anúncio não pertence à sua ficha neste encontro.");
+        }
+        if (declaration.incoming.powerId !== input.powerId ||
+            declaration.incoming.effectId !== input.effectId || declaration.subjectId !== input.targetId) {
+          throw new EncounterDamageHttpError(409, "Os dados não correspondem ao anúncio original.");
+        }
+        const replay = findCounteringDamageReplay(current.session, {
+          id: declaredId, incoming: { participantId: declaration.incoming.participantId, powerId: input.powerId, effectId: input.effectId },
+          subjectId: input.targetId,
+        }, user.uid);
+        if (replay) return { encounter: current, summary: replay };
+      }
       const captureArchive = await prepareEncounterArchiveCapture(
         db,
         transaction,
@@ -1835,6 +1877,65 @@ export async function POST(
           });
           if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
             throw new EncounterDamageHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
+          const sourceRef = { participantId: actorId, powerId: input.powerId, effectId: input.effectId };
+          const declaration = declaredId ? requireCounteringDeclaration(current.state, current.session, {
+            id: declaredId, incoming: sourceRef, subjectId: input.targetId,
+          }) : undefined;
+          if (!declaration && current.session.counteringDeclarations?.some((row) =>
+                isCounteringDeclarationCurrent(current.state, row) && row.incoming.participantId === actorId &&
+                row.subjectId === input.targetId && row.incoming.powerId === input.powerId && row.incoming.effectId === input.effectId
+              )) throw new EncounterDamageHttpError(409, "Execute o ataque pelo anúncio aberto ou retire o anúncio primeiro.");
+          const approved = declaration && findApprovedCounteringInterrupt(current.state, current.session, sourceRef,
+            input.targetId, declaration.id);
+          if (declaration && !approved && current.session.counteringInterrupts?.some(
+            (row) => row.declarationId === declaration.id && isPendingCounteringInterruptLive(current.state, row),
+          )) throw new EncounterDamageHttpError(409, "O mestre ainda precisa julgar a contraposição antes do ataque.");
+          let defenderPower: Power | undefined;
+          if (approved) {
+            const member = current.state.participants[approved.counter.participantId];
+            if (member?.characterId) {
+              const owner = getEncounterParticipantUserId(member);
+              const sheetRef = db.collection("users").doc(owner).collection("characters").doc(member.characterId);
+              const sheet = await transaction.get(sheetRef);
+              if (sheet.exists && owner === approved.counterOwnerId) {
+                const character = mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+                if (character.id === member.characterId && character.userId === owner) {
+                  defenderPower = projectDynamicPowers(current.state, member.id, character).powers.find(
+                    (power) => power.id === approved.counter.powerId,
+                  );
+                  if (defenderPower && !isEncounterDevicePowerAvailable(current.state, current.session, member.id, defenderPower.id)) {
+                    defenderPower = undefined;
+                  }
+                }
+              }
+            }
+          }
+          const d20 = rollForAttempt();
+          const countering: DirectDamageCounteringHook | undefined = declaration ? {
+            occurrenceId: declaration.id,
+            beforeAttack: ({ encounter, session, incoming }) => {
+              if (!sameCounteringDescriptors(declaration.descriptors, incoming.descriptors))
+                throw new EncounterDamageHttpError(409, "Os descritores mudaram desde o anúncio. Peça ao mestre para encerrar a resposta e anuncie novamente.");
+              if (!approved) return undefined;
+              let drew = false;
+              if (defenderPower) {
+                try {
+                  return applyApprovedCounteringInterrupt({ encounter, session, opportunity: incoming,
+                    counterPower: defenderPower, roll: () => { drew = true; return d20(); },
+                  });
+                } catch (cause) {
+                  if (drew) throw cause;
+                }
+              }
+              // A stale/unavailable defense may not block the source's legal turn.
+              const receipt = { ...approved, status: "rejected" as const };
+              return { encounter, cancelIncoming: false, receipt,
+                session: { ...session, counteringInterrupts: session.counteringInterrupts?.map(
+                  (row) => row.id === approved.id ? receipt : row,
+                ) ?? [] },
+              };
+            },
+          } : undefined;
           result = executeCharacterDamageAttack(
             current.state,
             current.session,
@@ -1861,9 +1962,16 @@ export async function POST(
                   }
                 : {}),
             },
-            rollForAttempt(),
+            d20,
             { id: String(current.version + 1), eligibleIds },
+            countering,
           );
+          if (declaration) {
+            result = {
+              ...result,
+              session: replaceCounteringDeclaration(result.session, { ...declaration, status: "resolved", summary: result.summary }),
+            };
+          }
         }
       } catch (cause) {
         if (cause instanceof EncounterDamageHttpError) throw cause;

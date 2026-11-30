@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { EncounterCounteringReaction } from "./encounter-countering-reaction";
 import { Button } from "@/components/ui/button";
 import type {
   CounteringEffectRef,
@@ -153,6 +154,12 @@ export function EncounterCounteringAction({
         Contrapor um efeito
       </summary>
       <div className="mt-2 space-y-2 text-xs">
+        <EncounterCounteringReaction
+          encounter={encounter}
+          currentUserId={currentUserId}
+          getToken={getToken}
+        />
+        <h3 className="font-medium">Contrapor um efeito em andamento</h3>
         <p>
           O mestre verifica descritores e alcance. Você pode escolher uma
           Aflição ativa, um efeito secundário pendente ou uma concentração.

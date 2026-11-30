@@ -354,6 +354,7 @@ export type {
   ExecuteCharacterDamageSecondaryResult,
 } from "./application/execute-character-damage-secondary";
 export type EncounterDamageSummary =
+  | import("./application/execute-character-damage-attack").EncounterCounteredDamageSummary
   | import("./application/execute-character-damage-attack").EncounterDamageAttackSummary
   | import("./application/execute-vehicle-damage-attack").EncounterVehicleDamageAttackSummary
   | import("./application/execute-inanimate-object-damage-attack").EncounterObjectDamageAttackSummary

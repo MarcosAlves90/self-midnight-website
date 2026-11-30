@@ -367,7 +367,8 @@ describe("character Perception Line Area Damage route", () => {
       source.indexOf("const updated: EncounterDocument", directStart),
     );
     expect(directDispatch).toContain("current.state,");
-    expect(directDispatch).toContain("rollForAttempt()");
+    expect(directDispatch).toContain("d20,");
+    expect(source).toContain("const d20 = rollForAttempt()");
     expect(source).toContain("const rollForAttempt = createRetryStableD20()");
 
   });

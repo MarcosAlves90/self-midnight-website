@@ -1,3 +1,4 @@
+import type { CounteringDeclaration } from "@/modules/encounter-countering/countering-declaration";
 import type { CounteringInterruptDecision } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import type { DeferredResistanceFatigue } from "@/modules/extra-effort-uses/domain/deferred-resistance-fatigue";
 import type { DemoralizeOccurrence } from "./demoralize";
@@ -292,6 +293,7 @@ export interface SessionState {
   demoralizeHistory?: readonly DemoralizeOccurrence[];
   counteringRecords?: readonly CounteringRecord[];
   counteringInterrupts?: readonly CounteringInterruptDecision[];
+  counteringDeclarations?: readonly CounteringDeclaration[];
   /** Latest server-derived damage/repair transitions for Constructs. */
   constructDamageHistory?: readonly ConstructDamageMilestone[];
   participants: Readonly<Record<string, ParticipantSessionState>>;
