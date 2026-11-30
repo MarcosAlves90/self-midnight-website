@@ -145,3 +145,69 @@ it("stores exactly one GM Chokehold and reports it ended immediately when the bo
   expect((await post({ action: "resolve", exposureId: "held", operationId: "late", expectedVersion: 5 })).status).toBe(409);
   expect(rows.get(encounterPath)?.version).toBe(5);
 });
+
+const heat = { kind: "temperature", direction: "heat", intensity: "intense" } as const;
+const gmRequest = () => new Request(url, { headers: { Authorization: "Bearer admin" } });
+
+function setTargetDistance(distance: number) {
+  const row = rows.get(encounterPath)!;
+  const state = row.state as EncounterState;
+  rows.set(encounterPath, { ...row, state: { ...state, participants: { ...state.participants,
+    holder: { ...state.participants.holder, position: { x: distance, y: 0 } } } } });
+}
+
+async function prepareHeatField() {
+  const { encounter, session, actor, holder } = disarmFixture();
+  rows.set(encounterPath, { ...rows.get(encounterPath), session, state: { ...encounter,
+    activeSceneEnvironment: [{ participantId: "actor", powerId: "weather", ownerId: actor.userId,
+      sheetId: actor.id, rank: 1, mode: "heat", tier: 1, startedVersion: 2, maintainedRound: 1 }],
+  } });
+  rows.set("users/holder/characters/char-holder", { ...holder });
+  setTargetDistance(30);
+  const view = await GET(gmRequest(), context);
+  expect(view.status, await view.clone().text()).toBe(200);
+  const { sources } = await view.json();
+  expect(sources).toEqual([{ id: "gap", label: "Desnível de teste" }, {
+    id: expect.stringMatching(/^field-[a-f0-9]{64}$/),
+    label: expect.stringContaining("Calor intenso"),
+    profile: heat,
+  }]);
+  return sources[1].id as string;
+}
+
+it("binds the purchased thermal profile and live position, and preserves an exact retry", async () => {
+  const field = await prepareHeatField();
+  const expose = { ...start, sourceId: field, participantId: "holder", profile: heat };
+  expect((await post({ ...expose, profile: { ...heat, intensity: "extreme" } })).status).toBe(409);
+  expect((await post({ ...expose, sourceId: "field-" + "a".repeat(64) })).status).toBe(409);
+  setTargetDistance(31);
+  expect((await post(expose)).status).toBe(409);
+  expect(rows.has(ledgerPath)).toBe(false);
+  setTargetDistance(30);
+  const started = await post(expose);
+  expect(started.status, await started.clone().text()).toBe(200);
+  expect(rows.get(ledgerPath)).toHaveProperty("exposures.start.profile", heat);
+  const die = vi.spyOn(Math, "random").mockReturnValue(0.99);
+  setTargetDistance(31);
+  expect(await (await post(expose)).json()).toMatchObject({ repeated: true, version: 4 });
+  expect((await post({ ...resolve, elapsedSeconds: 600 })).status).toBe(409);
+  expect(die).not.toHaveBeenCalled();
+  setTargetDistance(30);
+  const resolved = await post({ ...resolve, elapsedSeconds: 600 });
+  expect(resolved.status, await resolved.clone().text()).toBe(200);
+  expect(die).toHaveBeenCalledTimes(1);
+});
+
+it("does not reuse the old exposure after an activation ends and restarts", async () => {
+  const field = await prepareHeatField();
+  expect((await post({ ...start, sourceId: field, participantId: "holder", profile: heat })).status).toBe(200);
+  const row = rows.get(encounterPath)!;
+  const state = row.state as EncounterState;
+  rows.set(encounterPath, { ...row, state: { ...state, activeSceneEnvironment: [
+    { ...state.activeSceneEnvironment![0], startedVersion: 4 },
+  ] } });
+  const { sources } = await (await GET(gmRequest(), context)).json();
+  expect(sources[1].id).not.toBe(field);
+  expect((await post({ ...resolve, elapsedSeconds: 600 })).status).toBe(409);
+  expect((await post({ action: "end", exposureId: "start", operationId: "end", expectedVersion: 4 })).status).toBe(200);
+});

@@ -1,13 +1,16 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { executeEnvironmentHazard, type EnvironmentalHazardState } from "@/modules/encounter-session-state/application/execute-environment-hazard";
-import { parseEnvironmentHazardCommand } from "@/modules/encounter-session-state/domain/environment-hazard-command";
+import { parseEnvironmentHazardCommand, type EnvironmentHazardProfile } from "@/modules/encounter-session-state/domain/environment-hazard-command";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 import { isGrabSuffocationLinked } from "@/modules/encounter-session-state/domain/grab-suffocation-link";
-import type { EncounterPrep } from "@/modules/gm-prep/prep";
+import { reconcileSceneEnvironmentFields } from "@/modules/encounter-session-state/application/execute-scene-environment";
+import { isInsideEnvironmentField } from "@/modules/encounter-state/domain/scene-environment-field";
+import type { EncounterPrep, PrepObstacle } from "@/modules/gm-prep/prep";
 import { assertAdministrator, EncounterRouteHttpError, mapStoredEncounter, verifyRequest } from "../encounter-route-support";
 
 export const runtime = "nodejs";
@@ -26,6 +29,41 @@ function errorResponse(error: unknown) {
     ? error.message : "Não foi possível acessar os perigos ambientais." }, { status });
 }
 
+const sceneSourceId = /^field-[a-f0-9]{64}$/;
+type ThermalProfile = Extract<EnvironmentHazardProfile, { kind: "temperature" }>;
+type StoredEncounter = ReturnType<typeof mapStoredEncounter>;
+
+function thermalSources(encounter: StoredEncounter) {
+  if (encounter.status !== "active" || !encounter.session) return [];
+  const state = reconcileSceneEnvironmentFields(encounter.state, encounter.session);
+  return (state.activeSceneEnvironment ?? []).flatMap((field) => {
+    if (field.mode !== "heat" && field.mode !== "cold") return [];
+    if (!Number.isSafeInteger(field.startedVersion) || field.startedVersion <= 0) return [];
+    const caster = state.participants[field.participantId];
+    const profile: ThermalProfile = {
+      kind: "temperature", direction: field.mode, intensity: field.tier === 1 ? "intense" : "extreme",
+    };
+    const key = createHash("sha256").update(JSON.stringify([
+      field.participantId, field.powerId, field.startedVersion, field.mode, field.tier,
+    ])).digest("hex");
+    const direction = field.mode === "heat" ? "Calor" : "Frio";
+    const intensity = profile.intensity === "extreme" ? "extremo" : "intenso";
+    return [{ id: "field-" + key, label: `Ambiente: ${direction} ${intensity} · ${caster.label}`,
+      profile, position: caster.position, rank: field.rank }];
+  });
+}
+
+function requireThermalSource(encounter: StoredEncounter, sourceId: string, targetId: string, profile: EnvironmentHazardProfile) {
+  const field = thermalSources(encounter).find((entry) => entry.id === sourceId);
+  const target = Object.hasOwn(encounter.state.participants, targetId) ? encounter.state.participants[targetId] : undefined;
+  if (!field || !isInsideEnvironmentField(field.position, target?.position, field.rank))
+    throw new EncounterRouteHttpError(409, "O participante não está no campo térmico ativo.");
+  if (profile.kind !== "temperature" || profile.direction !== field.profile.direction ||
+      profile.intensity !== field.profile.intensity)
+    throw new EncounterRouteHttpError(409, "A temperatura deve corresponder ao campo ativo de Ambiente.");
+  return field;
+}
+
 export async function GET(request: Request, { params }: Context) {
   const actor = await verifyRequest(request);
   if (!actor) return NextResponse.json({ message: "Autenticação necessária." }, { status: 401 });
@@ -42,7 +80,11 @@ export async function GET(request: Request, { params }: Context) {
     return NextResponse.json({
       version: encounter.version, active: encounter.status === "active" && !!encounter.session,
       round: encounter.state.round,
-      sources: (setup?.obstacles ?? []).filter(({ kind }) => kind === "hazard").map(({ id, label }) => ({ id, label })),
+      sources: [
+        ...(setup?.obstacles ?? []).filter(({ id, kind }) => kind === "hazard" && !sceneSourceId.test(id))
+          .map(({ id, label }) => ({ id, label })),
+        ...thermalSources(encounter).map(({ id, label, profile }) => ({ id, label, profile })),
+      ],
       targets: Object.values(encounter.state.participants).filter((entry) => entry.kind !== "object" &&
         entry.characterId && encounter.session?.participants[entry.id]?.kind !== "object")
         .map(({ id, label }) => ({ id, label })),
@@ -95,10 +137,18 @@ export async function POST(request: Request, { params }: Context) {
         : command.action === "start-grab-suffocation"
           ? findEncounterGrabHold(current.state, command.holderId)?.targetId
           : currentExposure?.participantId;
-      let source;
+      let source: PrepObstacle | undefined;
       if (!isRepeat && command.action === "start") {
-        const prep = (await tx.get(reference.prep)).data() as EncounterPrep | undefined;
-        source = prep?.obstacles.find(({ id, kind }) => id === command.sourceId && kind === "hazard");
+        if (sceneSourceId.test(command.sourceId)) {
+          const field = requireThermalSource(current, command.sourceId, command.participantId, command.profile);
+          source = { id: field.id, label: field.label, kind: "hazard", check: "Fortitude", difficulty: 10, trigger: "", effect: "" };
+        } else {
+          const prep = (await tx.get(reference.prep)).data() as EncounterPrep | undefined;
+          source = prep?.obstacles.find(({ id, kind }) => id === command.sourceId && kind === "hazard");
+        }
+      }
+      if (!isRepeat && command.action === "resolve" && currentExposure && sceneSourceId.test(currentExposure.sourceId)) {
+        requireThermalSource(current, currentExposure.sourceId, currentExposure.participantId, currentExposure.profile);
       }
       let target;
       if (!isRepeat && targetId) {

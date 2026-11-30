@@ -21,6 +21,7 @@ export type ActiveSceneEnvironmentField = Readonly<{
   rank: number;
   mode: SceneEnvironmentKind;
   tier: SceneEnvironmentTier;
+  startedVersion: number;
   maintainedRound: number;
 }>;
 
@@ -45,12 +46,15 @@ export function reconcileSceneEnvironmentFields(
   if (!stored?.length) return state;
   const keep = stored.filter((field) => {
     const caster = Object.hasOwn(state.participants, field.participantId) ? state.participants[field.participantId] : undefined;
+    const recordedTurn = Object.hasOwn(state.completedTurnRoundByParticipant ?? {}, field.participantId)
+      ? state.completedTurnRoundByParticipant?.[field.participantId] ?? 0 : 0;
+    const explicitlyCompleted = completedOwnTurn?.participantId === field.participantId ? completedOwnTurn.round : 0;
     return state.started && !!caster?.position && caster.kind !== "object" &&
       caster.characterId === field.sheetId && getEncounterParticipantUserId(caster) === field.ownerId &&
       session.participants[field.participantId]?.kind === "character" &&
       Number.isSafeInteger(field.maintainedRound) && field.maintainedRound > 0 &&
       field.maintainedRound <= state.round && state.round <= field.maintainedRound + 1 &&
-      (completedOwnTurn?.participantId !== field.participantId || completedOwnTurn.round <= field.maintainedRound) &&
+      Math.max(recordedTurn, explicitlyCompleted) <= field.maintainedRound &&
       sourceAvailable(state, session, field.participantId, field.powerId);
   });
   if (keep.length === stored.length) return state;
@@ -135,6 +139,6 @@ export function executeSceneEnvironment(
   return publish(spend(operation === "activate" ? "standard" : "free"), [
     ...fields.filter((field) => field !== previous),
     { participantId, powerId, ownerId: sheet.userId, sheetId: sheet.id, rank: bought.rank,
-      mode: bought.mode, tier: bought.tier, maintainedRound: current.round },
+      mode: bought.mode, tier: bought.tier, startedVersion: previous?.startedVersion ?? version, maintainedRound: current.round },
   ]);
 }

@@ -42,6 +42,8 @@ it("carries the field into the next own turn, then drops it on loss of source or
   const later = { ...next, round: 2 };
   expect(reconcileSceneEnvironmentFields(later, session, { participantId: "actor", round: 1 })).toBe(later);
   expect(reconcileSceneEnvironmentFields(later, session, { participantId: "actor", round: 2 }).activeSceneEnvironment).toBeUndefined();
+  expect(reconcileSceneEnvironmentFields({ ...later, completedTurnRoundByParticipant: { actor: 2 } }, session)
+    .activeSceneEnvironment).toBeUndefined();
   const disabled = applySessionEvent(session, { type: "apply-condition", condition: {
     id: "stopped", participantId: "actor", conditionId: "incapacitado", label: "Incapacitado", components: ["condition"],
   } }).state;
@@ -51,5 +53,6 @@ it("carries the field into the next own turn, then drops it on loss of source or
   ).state, { type: "advance-turn" }).state;
   const maintained = executeSceneEnvironment(nextActorTurn, session, 4, { ...base, operation: "maintain" }, actor);
   expect(maintained.activeSceneEnvironment?.[0]?.maintainedRound).toBe(nextActorTurn.round);
+  expect(maintained.activeSceneEnvironment?.[0]?.startedVersion).toBe(4);
   expect(maintained.actionsByParticipant.actor.standard).toBe(nextActorTurn.actionsByParticipant.actor.standard);
 });
