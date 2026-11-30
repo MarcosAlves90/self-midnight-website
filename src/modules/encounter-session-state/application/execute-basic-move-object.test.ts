@@ -1,3 +1,4 @@
+import { placeCreatedObjectToken } from "./created-object-topology";
 import { expect, it } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
@@ -51,4 +52,21 @@ it("does not let a player self-adjudicate a destination or inject mass into the 
   expect(() => parseEncounterEvent({ event: { ...command, massRank: -10 } })).toThrow(/comando/);
   expect(() => assertEncounterEventAuthorized({ ...fields, actorId: "actor", isAdministrator: false })).toThrow(/mestre/);
   expect(() => assertEncounterEventAuthorized({ ...fields, actorId: "gm", isAdministrator: true })).not.toThrow();
+});
+
+it("can move an active stationary creation as a separate effect, but not after the creation expires", () => {
+  const { actor, encounter, session } = disarmFixture();
+  const character = { ...actor, powers: [{
+    id: "telekinese", name: "Telecinese", rank: 3, effects: EFFECTS.filter(({ id }) => id === "mover-objeto"),
+    modifiers: [], descriptors: [],
+  }] };
+  const objectId = "created-object:telekinesis";
+  const placed = placeCreatedObjectToken(encounter, session, {
+    kind: "created", actorId: "actor", powerId: "create-power", objectId,
+    maintainedRound: encounter.round, volumeRank: 1, effectToughness: 2,
+  }, "Barreira", "stone", { x: 9, y: 0 });
+  const move = (state = placed.encounter) =>
+    executeBasicMoveObject(state, placed.session, 1, { ...command, targetId: objectId }, character);
+  expect(move().participants[objectId].position).toEqual(command.destination);
+  expect(() => move({ ...placed.encounter, round: encounter.round + 2 })).toThrow(/sustentado/);
 });

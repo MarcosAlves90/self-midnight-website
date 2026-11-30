@@ -1,3 +1,4 @@
+import { canSustainObjectEffect } from "./project-object-toughness";
 import type { CharacterDocument } from "@/lib/types/character";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { applyEncounterEvent, getEncounterParticipantUserId, isCreatedObjectParticipant, isLineOfEffectBlocked, isValidEncounterPosition, type EncounterPosition, type EncounterState } from "@/modules/encounter-state";
@@ -35,7 +36,12 @@ export function executeBasicMoveObject(
     !isValidEncounterPosition(target.position) || getInanimateObjectDamageStatus(objectSession) === "destroyed") {
     throw new Error("Escolha um objeto inanimado, presente no mapa e não destruído.");
   }
-  if (isCreatedObjectParticipant(state, targetId)) throw new Error("Um objeto sustentado por Criar não pode ser movido.");
+  const created = isCreatedObjectParticipant(state, targetId)
+    ? state.sustainedObjectEffects?.find((effect) => effect.kind === "created" && effect.objectId === targetId)
+    : undefined;
+  if (created && (created.maintainedRound > state.round || state.round > created.maintainedRound + 1 ||
+    !canSustainObjectEffect(state, session, created)))
+    throw new Error("O objeto criado não está mais sustentado.");
   const power = character.powers.find(({ id }) => id === powerId);
   if (!power || power.effects.length !== 1 || power.effects[0].id !== "mover-objeto" ||
     power.modifiers.length || power.alternatives?.length || power.primaryArrangementName !== undefined ||
@@ -64,5 +70,11 @@ export function executeBasicMoveObject(
   const spent = applyEncounterEvent(state, {
     type: "spend-action", participantId, actionType: "standard", actionNature: "physical",
   }, session).state;
+  // Create is stationary under its own effect. Another power can move it (Deluxe p.154).
+  if (created) return {
+    ...spent, participants: { ...spent.participants, [targetId]: {
+      ...target, position: { x: destination.x, y: destination.y },
+    } },
+  };
   return applyEncounterEvent(spent, { type: "set-position", participantId: targetId, position: destination }, session).state;
 }
