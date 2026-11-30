@@ -450,6 +450,14 @@ export interface EncounterState {
     outcome: "revived" | "failed"; total?: number;
   };
   lastDisarm?: EncounterDisarmOutcome;
+  defendedWeaponWindow?: import("./defended-weapon-window").DefendedWeaponWindow;
+  lastWeaponDefenseReaction?: {
+    defenderId: string;
+    objectId: string;
+    kind: "bind" | "break";
+    outcome: string;
+    round: number;
+  };
   lastSceneObjectAttack?: {
     participantId: string;
     targetId: string;
@@ -470,6 +478,7 @@ export interface EncounterState {
     defenderSkill?: string;
   };
   pendingDisarmCounter?: {
+    activeParticipantId?: string;
     attackerId: string;
     defenderId: string;
     weaponAssetId: string;

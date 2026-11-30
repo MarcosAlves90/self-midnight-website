@@ -1,6 +1,7 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import { getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
+import { closeDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
 import type { Power } from "@/modules/powers";
 import { getSessionCheckRestriction, getWeakenedTraitPoints, type SessionState } from "@/modules/session-state";
 import { getWeakenedAbilityRankLoss } from "@/modules/session-state/domain/weakened-ability-rank-loss";
@@ -16,6 +17,7 @@ export type SceneObjectAttackRequest = SceneObjectAttackChoice & {
   participantId: string;
   targetId: string;
   objectId: string;
+  expectedVersion: number;
 };
 
 function advantageRank(character: CharacterDocument, advantageId: string): number {
@@ -113,7 +115,20 @@ export function executeSceneObjectAttack(
       ...(rangeRank === undefined ? {} : { rangeRank }),
     },
   }, rollD20);
-  let next = resolved.encounter;
+  let next = closeDefendedWeaponWindow(resolved.encounter);
+  const defenseOptions = [
+    ...(advantageRank(targetSheet, "travar_arma") > 0 ? ["bind" as const] : []),
+    ...(advantageRank(targetSheet, "quebrar_arma") > 0 && objectState.objectProfile ? ["break" as const] : []),
+  ];
+  if (isClose && defenseOptions.length > 0 && resolved.summary.outcome === "miss" &&
+    resolved.engine.attack.execution.resolution.opposedDefense !== undefined &&
+    Number.isSafeInteger(request.expectedVersion) && request.expectedVersion > 0 &&
+    request.expectedVersion < Number.MAX_SAFE_INTEGER) {
+    next = { ...next, defendedWeaponWindow: {
+      attackerId: participantId, defenderId: targetId, objectId,
+      round: encounter.round, allowedVersion: request.expectedVersion + 1, options: defenseOptions,
+    } };
+  }
   if (!isClose) {
     const { heldByParticipantId: _holder, objectAttachment: _attachment, position: _position, ...released } = object;
     const targetPosition = next.participants[targetId]?.position;

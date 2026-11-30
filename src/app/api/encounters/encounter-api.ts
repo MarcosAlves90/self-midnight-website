@@ -100,6 +100,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "draw-session-weapon",
   "trip-maneuver",
   "scene-object-attack",
+  "weapon-defense-reaction",
   "move-by-action",
 ]);
 
@@ -703,6 +704,26 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       operation: operation as ProtectionOperation,
       round: event.round,
       requestId: event.requestId,
+    };
+  }
+
+  if (eventType === "weapon-defense-reaction") {
+    const event = body.event;
+    const kind = event.kind;
+    if (kind !== "bind" && kind !== "break") throw new Error("Reação contra arma inválida.");
+    const allowed = ["type", "defenderId", "expectedVersion", "kind"];
+    if (kind === "bind" && Object.hasOwn(event, "weaponAssetId")) allowed.push("weaponAssetId");
+    if (kind === "bind" && Object.hasOwn(event, "weaponAssetId") &&
+      Object.hasOwn(event, "weaponObjectId")) allowed.push("weaponObjectId");
+    assertExactFields(event, allowed, "A reação contém campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const defenderId = requiredString(event.defenderId, "defensor");
+    const base = { type: eventType, defenderId, expectedVersion } as const;
+    if (kind === "break") return { ...base, kind };
+    return { ...base, kind,
+      ...(event.weaponAssetId === undefined ? {} : { weaponAssetId: requiredString(event.weaponAssetId, "arma") }),
+      ...(event.weaponObjectId === undefined ? {} : { weaponObjectId: requiredString(event.weaponObjectId, "objeto representando a arma") }),
     };
   }
 

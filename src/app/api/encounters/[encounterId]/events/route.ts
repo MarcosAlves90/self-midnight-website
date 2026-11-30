@@ -31,6 +31,8 @@ import { executeCharacterLeap } from "@/modules/encounter-session-state/applicat
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
 import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
+import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
+import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
 import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
@@ -488,6 +490,7 @@ export async function POST(
           event.type === "move-by-action" ||
           event.type === "trip-maneuver" ||
           event.type === "scene-object-attack" ||
+          event.type === "weapon-defense-reaction" ||
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
@@ -520,13 +523,21 @@ export async function POST(
         );
       }
 
-      if (event.type === "trip-maneuver" || event.type === "scene-object-attack") {
+      if (event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction") {
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes da manobra.");
         let resolved: { encounter: EncounterState; session: typeof current.session };
         try {
+          const window = event.type === "weapon-defense-reaction"
+            ? getDefendedWeaponWindow(current.state, event.defenderId, event.expectedVersion)
+            : undefined;
+          if (event.type === "weapon-defense-reaction" && !window)
+            throw new Error("A defesa recente não pertence a esta reação.");
+          const ids = event.type === "weapon-defense-reaction"
+            ? [event.defenderId, window!.attackerId]
+            : [event.participantId, event.targetId];
           const [actor, target] = await Promise.all(
-            [event.participantId, event.targetId].map(async (participantId) => {
+            ids.map(async (participantId) => {
               const participant = Object.hasOwn(current.state.participants, participantId)
                 ? current.state.participants[participantId] : undefined;
               const ownerId = participant && getEncounterParticipantUserId(participant);
@@ -545,7 +556,9 @@ export async function POST(
           };
           resolved = event.type === "trip-maneuver"
             ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
-            : executeSceneObjectAttack(current.state, current.session, event, actor, target, roll);
+            : event.type === "scene-object-attack"
+              ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll)
+              : executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll);
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
         }

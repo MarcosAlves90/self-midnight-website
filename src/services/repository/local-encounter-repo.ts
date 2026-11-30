@@ -61,6 +61,8 @@ import {
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
 import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
+import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
+import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
 import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
@@ -3252,19 +3254,29 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
-    if (event.type === "trip-maneuver" || event.type === "scene-object-attack") {
+    if (event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction") {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("O encontro mudou. Recarregue antes da manobra.");
+      const window = event.type === "weapon-defense-reaction"
+        ? getDefendedWeaponWindow(current.state, event.defenderId, event.expectedVersion)
+        : undefined;
+      if (event.type === "weapon-defense-reaction" && !window)
+        throw new Error("A defesa recente não pertence a esta reação.");
+      const [actorId, targetId] = event.type === "weapon-defense-reaction"
+        ? [event.defenderId, window!.attackerId]
+        : [event.participantId, event.targetId];
       const [actor, target] = await Promise.all([
-        this.loadEncounterCharacter(current, event.participantId),
-        this.loadEncounterCharacter(current, event.targetId),
+        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, targetId),
       ]);
       if (encountersById.get(encounterId) !== current)
         throw new Error("A versão do encontro mudou.");
       const roll = () => Math.floor(Math.random() * 20) + 1;
       const resolved = event.type === "trip-maneuver"
         ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
-        : executeSceneObjectAttack(current.state, current.session, event, actor, target, roll);
+        : event.type === "scene-object-attack"
+          ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll)
+          : executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll);
       const updated = {
         ...current,
         state: resolved.encounter,

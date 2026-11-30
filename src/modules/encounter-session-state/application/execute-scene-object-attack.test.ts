@@ -1,22 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyEncounterEvent } from "@/modules/encounter-state";
+import { applyEncounterEvent, type EncounterState } from "@/modules/encounter-state";
 import { applySessionEvent } from "@/modules/session-state";
+import { executeDefenseWeaponReaction } from "./execute-defense-weapon-reaction";
 import { executeSceneObjectAttack } from "./execute-scene-object-attack";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
 
-const request = { participantId: "actor", targetId: "holder", objectId: "object" };
+const request = { participantId: "actor", targetId: "holder", objectId: "object", expectedVersion: 3 };
 const mastery = { id: "adv-throw", advantageId: "maestria_em_arremesso", ranks: 2 };
 const improvised = { id: "adv-close", advantageId: "arma_improvisada", ranks: 3 };
 
-function fixture() {
+function fixture(): ReturnType<typeof disarmFixture> {
   const original = disarmFixture();
   return {
     ...original,
     encounter: { ...original.encounter, participants: { ...original.encounter.participants,
       object: { ...original.encounter.participants.object, heldByParticipantId: "actor" },
-    } },
+    } } satisfies EncounterState,
     session: applySessionEvent(original.session, {
       type: "register-participant", participantId: "object", kind: "object",
+      objectProfile: { material: "wood", baseToughness: 3, thicknessRankAdjustment: 0 },
     }).state,
   };
 }
@@ -81,5 +83,57 @@ describe("fictional improvised and thrown encounter objects", () => {
     }, { ...actor, advantages: [improvised], status: { ...actor.status, powerLevel: 4 } }, holder, die))
       .toThrow(/Nível de Poder/);
     expect(die).not.toHaveBeenCalled();
+  });
+});
+
+describe("exact successful Defend reactions against the held scene weapon", () => {
+  function defended() {
+    const { encounter, session, actor, holder } = fixture();
+    const target = { ...holder, advantages: [
+      { id: "b", advantageId: "travar_arma", ranks: 1 },
+      { id: "q", advantageId: "quebrar_arma", ranks: 1 },
+      { id: "s", advantageId: "quebrar_aprimorado", ranks: 1 },
+    ] };
+    const state = { ...encounter, participants: { ...encounter.participants,
+      holder: { ...encounter.participants.holder, defending: true as const },
+    } };
+    const outcome = executeSceneObjectAttack(state, session, {
+      ...request, mode: "improvised-close", baseDamageRank: 2, strengthBased: false,
+    }, actor, target, vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1));
+    return { state, encounter, after: outcome.encounter, session: outcome.session, actor, target };
+  }
+
+  it("consumes the exact Bind reaction once, with normal Disarm but no additional standard action", () => {
+    const { after, session, actor, target } = defended();
+    expect(after.defendedWeaponWindow).toMatchObject({
+      attackerId: "actor", defenderId: "holder", objectId: "object",
+      allowedVersion: 4, options: ["bind", "break"],
+    });
+    const trial = { kind: "bind", defenderId: "holder", expectedVersion: 4 } as const;
+    const staleDie = vi.fn(() => 20);
+    expect(() => executeDefenseWeaponReaction(after, session, { ...trial, expectedVersion: 5 }, target, actor, staleDie))
+      .toThrow(/recente/);
+    expect(staleDie).not.toHaveBeenCalled();
+    const result = executeDefenseWeaponReaction(after, session, trial, target, actor,
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(19).mockReturnValueOnce(1));
+    expect(result.encounter.lastWeaponDefenseReaction?.outcome).toBe("dropped");
+    expect(result.encounter.participants.object.heldByParticipantId).toBeUndefined();
+    expect(result.encounter.actionsByParticipant).toEqual(after.actionsByParticipant);
+    expect(() => executeDefenseWeaponReaction(result.encounter, result.session, trial, target, actor, staleDie))
+      .toThrow(/recente/);
+  });
+
+  it("breaks only the held object using normal durability, and an ordinary miss cannot open the reaction", () => {
+    const { after, session, actor, target, encounter } = defended();
+    const reaction = { kind: "break", defenderId: "holder", expectedVersion: 4 } as const;
+    const result = executeDefenseWeaponReaction(after, session, reaction, target, actor,
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1));
+    expect(result.encounter.lastWeaponDefenseReaction?.outcome).toBe("damaged");
+    expect(result.session.participants.actor.damage).toBe(0);
+    expect(result.encounter.defendedWeaponWindow).toBeUndefined();
+    const ordinary = executeSceneObjectAttack(encounter, session, {
+      ...request, mode: "improvised-close", baseDamageRank: 2, strengthBased: false,
+    }, actor, target, () => 1);
+    expect(ordinary.encounter.defendedWeaponWindow).toBeUndefined();
   });
 });

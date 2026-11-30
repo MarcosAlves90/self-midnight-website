@@ -331,6 +331,54 @@ describe("Versioned maneuver events", () => {
     }
   });
 
+  it("commits only one versioned Weapon Bind after a real Defend against an exact held close weapon", async () => {
+    const { actor, holder, encounter, session } = disarmFixture();
+    const state = { ...encounter, participants: { ...encounter.participants,
+      object: { ...encounter.participants.object, heldByParticipantId: "actor" },
+      holder: { ...encounter.participants.holder, defending: true },
+    } };
+    const registered = applySessionEvent(session, {
+      type: "register-participant", participantId: "object", kind: "object",
+      objectProfile: { material: "wood", baseToughness: 3, thicknessRankAdjustment: 0 },
+    }).state;
+    h.store.set(doc, { ...h.store.get(doc), state, session: registered });
+    h.store.set("users/actor/characters/char-actor", actor as unknown as Record<string, unknown>);
+    h.store.set("users/holder/characters/char-holder", {
+      ...holder, advantages: [{ id: "bind", advantageId: "travar_arma", ranks: 1 }],
+    });
+    const attack = { type: "scene-object-attack", participantId: "actor", targetId: "holder",
+      objectId: "object", mode: "improvised-close", baseDamageRank: 2, strengthBased: false, expectedVersion: 3 };
+    const bind = { type: "weapon-defense-reaction", kind: "bind", defenderId: "holder", expectedVersion: 4 };
+    const dice = vi.spyOn(Math, "random")
+      .mockReturnValueOnce(0.95).mockReturnValueOnce(0.02)
+      .mockReturnValueOnce(0.99).mockReturnValueOnce(0.98).mockReturnValueOnce(0.01);
+    try {
+      expect((await request({ ...bind, expectedVersion: 3 })).status).toBe(409);
+      expect(dice).not.toHaveBeenCalled();
+      h.replay(true);
+      const attempted = await request(attack);
+      expect(attempted.status).toBe(200);
+      expect(await attempted.json()).toMatchObject({ encounter: { version: 4, state: {
+        lastSceneObjectAttack: { outcome: "miss" }, defendedWeaponWindow: { objectId: "object", options: ["bind"] },
+      } } });
+      h.identity("holder");
+      expect((await request(bind)).status).toBe(403);
+      h.identity("gm");
+      expect((await request({ ...bind, objectId: "replacement" })).status).toBe(400);
+      const response = await request(bind);
+      expect(response.status, await response.clone().text()).toBe(200);
+      expect(await response.json()).toMatchObject({ encounter: { version: 5, state: {
+        lastWeaponDefenseReaction: { kind: "bind", objectId: "object", outcome: "dropped" },
+        actionsByParticipant: { holder: { standard: 1 } },
+      } } });
+      expect((await request(bind)).status).toBe(409);
+      expect(h.write).toHaveBeenCalledTimes(2);
+      expect(dice).toHaveBeenCalledTimes(5);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
   it("authorizes the active owner to feint once, with stable dice under transaction retry", async () => {
     const dice = vi
       .spyOn(Math, "random")

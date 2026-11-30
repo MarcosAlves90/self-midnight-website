@@ -80,6 +80,9 @@ export type EncounterEventCommand =
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
   | ({
+      type: "weapon-defense-reaction";
+    } & import("../../encounter-session-state/application/execute-defense-weapon-reaction").DefenseWeaponReactionRequest)
+  | ({
       type: "scene-object-attack";
       expectedVersion: number;
     } & import("../../encounter-session-state/application/execute-scene-object-attack").SceneObjectAttackRequest)
@@ -288,6 +291,12 @@ export function assertEncounterEventAuthorized({
           ? "Só o titular ativo ou o mestre do encontro pode fintar."
           : "Só o titular ativo ou o mestre do encontro pode executar esta manobra.",
       );
+    return;
+  }
+
+  if (event.type === "weapon-defense-reaction") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode registrar a reação contra a arma.");
     return;
   }
 

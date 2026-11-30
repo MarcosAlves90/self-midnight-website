@@ -206,7 +206,7 @@ function createAttackModifiers(
   return modifiers;
 }
 
-function getFailureDegrees(resistance: SavingThrowResolution): number {
+export function getObjectDamageFailureDegrees(resistance: SavingThrowResolution): number {
   if (resistance.outcome !== "failed") return 0;
   return Math.min(4, Math.max(1, Math.abs(resistance.check.degree)));
 }
@@ -422,7 +422,7 @@ export function executeInanimateObjectDamageAttack(
         type: "adjudicate-object-damage",
         participantId: targetId,
         intent: request.intent,
-        failureDegrees: getFailureDegrees(resistance),
+        failureDegrees: getObjectDamageFailureDegrees(resistance),
         source: "toughness-check",
       };
       finalSession = applySessionEvent(finalSession, event).state;

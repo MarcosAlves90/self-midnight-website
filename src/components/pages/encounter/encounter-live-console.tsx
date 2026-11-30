@@ -120,6 +120,7 @@ import { EncounterGrabAction } from "./encounter-grab-action";
 import { EncounterDrawWeaponAction } from "./encounter-draw-weapon-action";
 import { EncounterTripAction } from "./encounter-trip-action";
 import { EncounterSceneObjectAction } from "./encounter-scene-object-action";
+import { EncounterDefendedWeaponAction } from "./encounter-defended-weapon-action";
 import { EncounterMoveByAction } from "./encounter-move-by-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
 import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
@@ -1239,6 +1240,12 @@ export function EncounterLiveConsole({
                           />
                           {currentUserId === encounter.adminId && (
                             <>
+                              <EncounterDefendedWeaponAction
+                                key={`${encounter.id}:${encounter.state.defendedWeaponWindow?.allowedVersion ?? "-"}:defended-weapon`}
+                                encounter={encounter}
+                                isApplying={isApplying}
+                                onApply={onApplyEvent}
+                              />
                               <EncounterSceneObjectAction
                                 key={`${encounter.id}:${activeParticipantId}:scene-object`}
                                 encounter={encounter}
