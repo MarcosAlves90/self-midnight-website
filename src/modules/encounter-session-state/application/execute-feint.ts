@@ -1,3 +1,5 @@
+import { recordRedirectTrick } from "@/modules/encounter-state/domain/redirect-trick";
+import { hasPositiveAdvantage } from "@/modules/advantages";
 import { grantEncounterSetUpFeints } from "@/modules/encounter-state/domain/feint-maneuver";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
@@ -30,13 +32,17 @@ export interface FeintInput {
   targetId: string;
   expectedVersion: number;
   setUpAllyIds?: readonly string[];
+  redirectTrick?: true;
 }
 
 export function parseFeintInput(raw: unknown): FeintInput {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
     throw new Error("Informe o autor, o alvo e a versão do encontro.");
   const input = raw as Record<string, unknown>;
-  const keys = ["actorId", "targetId", "expectedVersion", ...(Object.hasOwn(input, "setUpAllyIds") ? ["setUpAllyIds"] : [])];
+  const keys = ["actorId", "targetId", "expectedVersion",
+    ...(Object.hasOwn(input, "setUpAllyIds") ? ["setUpAllyIds"] : []),
+    ...(Object.hasOwn(input, "redirectTrick") ? ["redirectTrick"] : []),
+  ];
   if (
     Object.keys(input).length !== keys.length ||
     keys.some((k) => !Object.hasOwn(input, k))
@@ -57,7 +63,11 @@ export function parseFeintInput(raw: unknown): FeintInput {
   const setUpAllyIds = Object.hasOwn(input, "setUpAllyIds")
     ? validateSetUpAllyIds(input.setUpAllyIds)
     : undefined;
+  if (Object.hasOwn(input, "redirectTrick") &&
+    (input.redirectTrick !== true || setUpAllyIds !== undefined))
+    throw new Error("Enganar para Redirecionar não se combina com Preparar Aliado.");
   return { actorId, targetId, expectedVersion,
+    ...(input.redirectTrick === true ? { redirectTrick: true } : {}),
     ...(setUpAllyIds === undefined ? {} : { setUpAllyIds }),
   };
 }
@@ -162,6 +172,10 @@ export function executeFeint(
   )
     throw new Error("O autor não pode realizar esta ação.");
 
+  if (request.redirectTrick !== undefined &&
+    (request.redirectTrick !== true || request.setUpAllyIds !== undefined ||
+      !hasPositiveAdvantage(actorSheet.advantages, "redirecionar")))
+    throw new Error("Enganar para Redirecionar exige a vantagem e não transfere o benefício.");
   const beneficiaries = validateSetUp(encounter, session, request, actorSheet);
 
   const after = applyEncounterEvent(encounter, {
@@ -170,7 +184,9 @@ export function executeFeint(
     actionType: "standard",
     actionNature: "mental",
   }, session).state;
-  const base = { actorId, targetId, round: encounter.round };
+  const base = { actorId, targetId, round: encounter.round,
+    ...(request.redirectTrick === true ? { redirectTrick: true as const } : {}),
+  };
   if (
     getSessionAwareness(session, targetId) === "unaware" ||
     (["INT", "PRO", "PRE"] as const).some(
@@ -222,6 +238,17 @@ export function executeFeint(
     checkTotal: result.first.total,
     resistanceTotal: result.second.total,
   } as const;
+  if (request.redirectTrick === true) {
+    if (result.winner === "first") return {
+      encounter: recordRedirectTrick(after, actorId, targetId, "ready"),
+      summary: { ...totals, outcome: "success" },
+    };
+    const backfired = result.second.total - result.first.total >= 5;
+    return {
+      encounter: backfired ? recordRedirectTrick(after, actorId, targetId, "backfired") : after,
+      summary: { ...totals, outcome: "failed", ...(backfired ? { backfired: true } : {}) },
+    };
+  }
   if (result.winner !== "first")
     return {
       encounter: after,

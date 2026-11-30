@@ -6,6 +6,7 @@ import {
   consumeEncounterFeint,
   isVulnerableToFeint,
 } from "@/modules/encounter-state/domain/feint-maneuver";
+import { consumeRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
 import { executeFeint, parseFeintInput } from "./execute-feint";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
 
@@ -97,6 +98,37 @@ describe("Feint (Deluxe Hero's Handbook, pp. 119 and 249)", () => {
     expect(() => executeFeint(withAlly, sleeping, request, sheet, holder, dice)).toThrow(/aptos/);
     expect(() => parseFeintInput({ ...action, setUpAllyIds: ["ally", "ally"] })).toThrow(/distintos/);
     expect(dice).not.toHaveBeenCalled();
+  });
+
+  it("records successful Trick separately from Feint and binds it to the exact opponent", () => {
+    const { encounter, session, actor, holder } = disarmFixture();
+    const sheet = { ...actor, advantages: [{ id: "redirect", advantageId: "redirecionar", ranks: 1 }] };
+    const request = { ...action, redirectTrick: true as const };
+    const ready = executeFeint(encounter, session, request, sheet, holder, roll(19, 3));
+    expect(ready.summary).toMatchObject({ redirectTrick: true, outcome: "success" });
+    expect(ready.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(isVulnerableToFeint(ready.encounter, "actor", "holder")).toBe(false);
+    expect(wasTrickedForRedirect(ready.encounter, "holder", "actor")).toBe(true);
+    expect(wasTrickedForRedirect(ready.encounter, "object", "actor")).toBe(false);
+    expect(wasTrickedForRedirect(consumeRedirectTrick(ready.encounter, "holder", "actor"), "holder", "actor")).toBe(false);
+    let round = applyEncounterEvent(ready.encounter, { type: "advance-turn" }).state;
+    expect(wasTrickedForRedirect(round, "holder", "actor")).toBe(true);
+    while (round.round === 1) round = applyEncounterEvent(round, { type: "advance-turn" }).state;
+    expect(round.activeParticipantId).toBe("actor");
+    expect(round.redirectTricks).toBeUndefined();
+  });
+
+  it("applies Trick backfire only against that opponent when failing by two degrees", () => {
+    const { encounter, session, actor, holder } = disarmFixture();
+    const sheet = { ...actor, advantages: [{ id: "redirect", advantageId: "redirecionar", ranks: 1 }] };
+    const request = { ...action, redirectTrick: true as const };
+    expect(() => executeFeint(encounter, session, request, actor, holder, roll(18, 2))).toThrow(/vantagem/);
+    const failed = executeFeint(encounter, session, request, sheet, holder, roll(2, 19));
+    expect(failed.summary).toMatchObject({ redirectTrick: true, outcome: "failed", backfired: true });
+    expect(isVulnerableToFeint(failed.encounter, "holder", "actor")).toBe(true);
+    expect(isVulnerableToFeint(failed.encounter, "object", "actor")).toBe(false);
+    expect(wasTrickedForRedirect(failed.encounter, "holder", "actor")).toBe(false);
+    expect(() => parseFeintInput({ ...request, setUpAllyIds: ["someone"] })).toThrow(/combina/);
   });
 
   it("expires at the end of the actor's next turn and survives the preceding turns", () => {

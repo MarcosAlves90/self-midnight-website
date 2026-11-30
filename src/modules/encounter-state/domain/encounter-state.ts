@@ -1,3 +1,4 @@
+import { pruneRedirectTricks } from "./redirect-trick";
 import { reconcileMoveBySequence } from "./move-by";
 import { clonePerceptionAreaReceipt } from "./perception-area-receipt";
 import { getAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
@@ -2423,6 +2424,7 @@ function cloneState(state: EncounterState): EncounterState {
     ...(state.staticArraySelections === undefined ? {} : {
       staticArraySelections: state.staticArraySelections.map((entry) => ({ ...entry })),
     }),
+    ...(state.redirectTricks === undefined ? {} : { redirectTricks: state.redirectTricks.map((row) => ({ ...row })) }),
     ...(state.setUpFeints === undefined ? {} : { setUpFeints: state.setUpFeints.map((row) => ({ ...row })) }),
     ...(state.lastFeint?.setUpAllyIds === undefined ? {} : { lastFeint: {
       ...state.lastFeint,
@@ -2881,7 +2883,7 @@ export function applyEncounterEvent(
 ): { state: EncounterState; changed: boolean } {
   const reduced = reduceEncounterEvent(state, event, session);
   const reconciled = reduced.changed
-    ? pruneEncounterSetUpFeints(reconcileMoveBySequence(reduced.state, event))
+    ? pruneRedirectTricks(pruneEncounterSetUpFeints(reconcileMoveBySequence(reduced.state, event)))
     : reduced.state;
   const result = reconciled === reduced.state ? reduced : { ...reduced, state: reconciled };
   if (!result.changed || !result.state.directAttackVisibility?.length) return result;

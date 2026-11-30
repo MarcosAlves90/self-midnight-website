@@ -1,3 +1,4 @@
+import { hasRedirectTrickBackfire } from "./redirect-trick";
 import type { EncounterState } from "./types";
 
 export interface SetUpFeint {
@@ -37,7 +38,7 @@ export function isVulnerableToFeint(
   includeOrdinary = true,
 ): boolean {
   const feint = encounter.participants[actorId]?.feintManeuver;
-  return (includeOrdinary && feint !== undefined && feint.targetId === targetId &&
+  return hasRedirectTrickBackfire(encounter, actorId, targetId) || (includeOrdinary && feint !== undefined && feint.targetId === targetId &&
     encounter.round <= feint.expiresAfterRound) ||
     (encounter.setUpFeints?.some((row) =>
       row.beneficiaryId === actorId && row.targetId === targetId && isCurrentSetUpFeint(encounter, row),

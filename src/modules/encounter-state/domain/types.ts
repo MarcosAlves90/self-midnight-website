@@ -444,6 +444,7 @@ export interface EncounterState {
   lastCharge?: EncounterChargeResolution;
   moveBySequence?: import("./move-by").MoveBySequence;
   setUpFeints?: readonly import("./feint-maneuver").SetUpFeint[];
+  redirectTricks?: readonly import("./redirect-trick").RedirectTrick[];
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastTreatmentRevive?: {
     actorId: string; targetId: string; conditionLabel: string; round: number;
@@ -509,6 +510,8 @@ export interface EncounterState {
     outcome: "blocked" | "failed" | "success";
     opposeWith?: "ENGANACAO" | "INTUICAO";
     setUpAllyIds?: readonly string[];
+    redirectTrick?: true;
+    backfired?: true;
     checkTotal?: number;
     resistanceTotal?: number;
     expiresAfterRound?: number;
