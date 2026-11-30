@@ -1,3 +1,4 @@
+import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
@@ -491,6 +492,12 @@ export function executeCharacterAfflictionAttack(
     encounter, actorId, targetId, getDirectPowerRangeProfile(power, profile),
     request.actorCharacter.advantages,
   ) : undefined;
+  if (mountedVehicle !== undefined) {
+    // Mounted equipment keeps the existing GM visibility judgment, not the rider's advantages.
+    attackModifiers.push(...getDirectAttackVisibilityModifiers(
+      encounter, actorId, targetId, isClose ? "close" : "ranged", undefined,
+    ));
+  }
   if (spatial?.status === "outside-range" || spatial?.status === "unavailable" ||
     (spatial?.status === "awaiting-map" && !spatial.legacyFallback)) throw new Error(spatial.message);
   if (spatial?.status === "verified") {

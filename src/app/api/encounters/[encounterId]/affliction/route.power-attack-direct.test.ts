@@ -413,6 +413,26 @@ it("persists a mounted Affliction for the authorized actor and rejects client-ow
   });
 });
 
+it.each([
+  ["complete", "none"],
+  ["none", "unknown-location"],
+] as const)("rejects mounted Affliction with GM visibility veto (%s / %s) before rolling or writing", async (cover, concealment) => {
+  const { transaction, data } = fixture(undefined, true);
+  data.state = applyEncounterEvent(data.state, {
+    type: "set-direct-attack-visibility", attackerId: "actor-participant",
+    targetId: "target-participant", cover, concealment, expectedVersion: 1,
+  }).state;
+  const die = vi.spyOn(Math, "random").mockReturnValue(0.9);
+  const response = await execute({
+    powerId: "mounted-affliction:car", effectId: "aflicao",
+    targetId: "target-participant", mountedVehicleAssetId: "car",
+  });
+  expect(response.status).toBe(400);
+  expect(await response.text()).toMatch(/não está disponível/);
+  expect(die).not.toHaveBeenCalled();
+  expect(transaction.update).not.toHaveBeenCalled();
+});
+
 describe("versioned attack tradeoffs on direct Affliction", () => {
   const choice = {
     powerId: payload.powerId, effectId: payload.effectId, targetId: payload.targetId,
