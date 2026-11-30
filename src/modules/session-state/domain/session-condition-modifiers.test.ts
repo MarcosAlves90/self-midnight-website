@@ -141,3 +141,14 @@ describe("session condition check modifiers", () => {
     },
   );
 });
+
+it("keeps overlapping sources independent without doubling the same basic condition", () => {
+  const bound = condition("bound");
+  const exhausted = condition("exhausted");
+  const first = condition("disabled");
+  const next = { ...condition("perception-disabled"), id: "different-source" };
+  expect(collectSessionConditionModifiers([bound, exhausted], "pericia")).toEqual([{ label: "bound", value: -2 }]);
+  expect(collectSessionConditionModifiers([bound, first, next], "pericia", "perception")).toEqual([{ label: "disabled", value: -5 }]);
+  expect(collectSessionConditionModifiers([bound, next], "pericia", "perception")).toEqual([{ label: "perception-disabled", value: -5 }]);
+  expect(collectSessionConditionModifiers([bound, next], "pericia", "fighting")).toEqual([{ label: "bound", value: -2 }]);
+});

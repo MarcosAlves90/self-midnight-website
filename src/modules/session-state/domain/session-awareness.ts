@@ -19,7 +19,8 @@ export function getSessionAwareness(
     (condition) =>
       isAsleepCondition(condition.conditionId) ||
       isIncapacitatingCondition(condition.conditionId) ||
-      isUnawareCondition(condition.conditionId),
+      isUnawareCondition(condition.conditionId) ||
+      condition.conditionId === "inconsciente" || condition.conditionId === "unconscious",
   ) ||
     UNAWARE_DEBILITATED_ABILITY_IDS.some((abilityId) =>
       hasSessionDebilitatedAbility(session, participantId, abilityId),

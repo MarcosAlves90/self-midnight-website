@@ -6,7 +6,7 @@ import { checkCommunicationLink, comprehendsLanguage } from "@/modules/encounter
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { readEncounterSensoryProfile, type SensoryEffectId } from "@/modules/power-uses/domain/encounter-sensory-profile";
 import { hasSuppressedActivePower } from "@/modules/power-uses/domain/nullify-suppression-ledger";
-import { INCAPACITATING_CONDITION_IDS } from "@/modules/session-state/domain/condition-implications";
+import { isSessionSenseUnavailable } from "@/modules/session-state/domain/session-sense-availability";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import type { SensoryEncounterCommand } from "./sensory-encounter-command";
 import { buildPrivateSensoryReceipt, type PrivateSensoryReceipt } from "./sensory-private-receipt";
@@ -53,12 +53,6 @@ export function selectEncounterSensoryOptions(
   };
 }
 
-const unaware = new Set<string>([...INCAPACITATING_CONDITION_IDS, "unaware", "inconsciente", "unconscious", "adormecido", "asleep"]);
-
-function canReceiveSignal(current: SensoryEncounter, targetId: string) {
-  return !current.session.participants[targetId].conditions.some(({ conditionId }) => unaware.has(conditionId));
-}
-
 /** Application engine for the GM-adjudicated point-to-point and comprehension cases.
  * Admission, transaction writes, recipient filtering and archival are caller duties.
  */
@@ -102,7 +96,7 @@ export function executeSensoryContact(
   const rank = selected.rank;
   if (rank !== 1 && rank !== 2 && rank !== 3 && rank !== 4 && rank !== 5)
     throw new Error("Graduação de Comunicação indisponível.");
-  const canReceive = canReceiveSignal(current, command.targetId);
+  const canReceive = !isSessionSenseUnavailable(current.session, command.targetId, selected.senseType);
   const link = checkCommunicationLink({
     rank, senderOrigin: caster.position, recipientOrigin: target.position, medium: selected.senseType,
     receiverMediums, channel: command.channel, confirmedScope: command.scale, recipientConscious: canReceive,

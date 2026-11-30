@@ -22,7 +22,10 @@ export function isEntrancedCondition(conditionId: unknown): boolean {
 
 export const DEFENSELESS_CONDITION_IDS = ["indefeso", "defenseless"] as const;
 
-export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable"] as const;
+export const BLIND_CONDITION_IDS = ["blind", "cego"] as const;
+export const DEAF_CONDITION_IDS = ["deaf", "surdo"] as const;
+
+export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable", ...BLIND_CONDITION_IDS] as const;
 
 export const DISABLED_CONDITION_IDS = ["disabled"] as const;
 
@@ -63,6 +66,7 @@ export const PERCEPTION_IMPAIRED_CONDITION_IDS = [
 ] as const;
 
 export const HINDERED_CONDITION_IDS = [
+  ...BLIND_CONDITION_IDS,
   "impedido",
   "hindered",
   ...FATIGUED_CONDITION_IDS,
