@@ -1,3 +1,4 @@
+import { isSceneSummonReady, nextReadySceneParticipant, pruneSceneSummonReadiness } from "./scene-summon-readiness";
 import { isCreatedObjectParticipant, listCreatedObjectParticipantIds } from "./created-object-participants";
 import { addSustainedObjectEffect } from "../../power-uses/domain/sustained-object-effects";
 import { getSessionPersonalSizeProjection } from "../../power-uses/domain/personal-size-session";
@@ -4204,6 +4205,8 @@ function reduceEncounterEvent(
     }
 
     case "spend-action": {
+      if (!isSceneSummonReady(state, event.participantId))
+        throw new Error("O capanga invocado só pode agir na próxima rodada.");
       if (!state.started) {
         throw new Error("encounter must be started before spending an action");
       }
@@ -4320,9 +4323,7 @@ function reduceEncounterEvent(
         throw new Error("delay requires another participant");
       }
       const activeIndex = state.initiativeOrder.indexOf(event.participantId);
-      const nextIndex = (activeIndex + 1) % state.initiativeOrder.length;
-      const wrapsRound = nextIndex === 0;
-      const nextParticipantId = state.initiativeOrder[nextIndex];
+      const { id: nextParticipantId, wrapsRound } = nextReadySceneParticipant(state, activeIndex);
       const nextState = cloneState(state);
       const delayedTurns = cloneDelayedTurns(state.delayedTurnsByParticipant);
       delayedTurns[event.participantId] = {
@@ -4333,6 +4334,7 @@ function reduceEncounterEvent(
         delete delayedTurns[nextParticipantId];
         nextState.round += 1;
       }
+      pruneSceneSummonReadiness(nextState);
       if (nextState.participants[nextParticipantId]?.defending) {
         const { defending: _defend, ...nextParticipant } = nextState.participants[nextParticipantId];
         nextState.participants = { ...nextState.participants, [nextParticipantId]: nextParticipant };
@@ -5952,14 +5954,8 @@ function reduceEncounterEvent(
         throw new Error("active participant is not in initiative order");
       }
 
-      const nextSurpriseActor = state.surpriseRound
-        ? state.initiativeOrder.slice(activeIndex + 1).find((id) => state.surpriseRound!.actingIds.includes(id))
-        : undefined;
-      const wrapsRound = state.surpriseRound
-        ? nextSurpriseActor === undefined
-        : activeIndex === state.initiativeOrder.length - 1;
-      const nextParticipantId =
-        nextSurpriseActor ?? state.initiativeOrder[wrapsRound ? 0 : activeIndex + 1];
+      const { id: nextParticipantId, wrapsRound } = nextReadySceneParticipant(state, activeIndex,
+        state.surpriseRound ? new Set(state.surpriseRound.actingIds) : undefined);
       const nextState = cloneState(state);
       if (wrapsRound && state.surpriseRound) delete nextState.surpriseRound;
       const nextParticipant = nextState.participants[nextParticipantId];
@@ -5993,6 +5989,7 @@ function reduceEncounterEvent(
       }
       nextState.actionsByParticipant = nextActionsByParticipant;
       nextState.round = nextRound;
+      pruneSceneSummonReadiness(nextState);
       if (Object.keys(delayedTurns).length === 0) {
         delete nextState.delayedTurnsByParticipant;
       } else {

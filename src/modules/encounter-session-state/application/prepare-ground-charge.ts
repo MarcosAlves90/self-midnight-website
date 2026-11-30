@@ -1,3 +1,4 @@
+import { getEnvironmentSpeedReduction } from "./execute-scene-environment";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import { movementEffectSourceAvailable } from "@/modules/power-uses/domain/movement-effect-session";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -196,8 +197,9 @@ export function prepareGroundCharge(
   const selected = modes.find((option) => option.mode === mode);
   if (!selected)
     throw new Error("A ficha não autoriza este modo de Investida.");
+  const environment = getEnvironmentSpeedReduction(encounter, session, from, destination);
   const maxFeet = BigInt(getCombatMovementFeet(
-    selected.rank, movement === "hindered" ? 1 : 0,
+    selected.rank, environment + (movement === "hindered" ? 1 : 0),
   ));
   if (dx * dx + dy * dy > maxFeet * maxFeet) {
     throw new Error(`A Investida ultrapassa o limite de ${maxFeet} pés.`);

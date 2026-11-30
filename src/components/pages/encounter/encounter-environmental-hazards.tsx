@@ -10,7 +10,7 @@ import type { TemperatureIntensity } from "@/modules/encounter-session-state/dom
 type Named = { id: string; label: string };
 type View = {
   version: number; round: number; active: boolean;
-  sources: Named[]; targets: Named[]; exposures: HazardExposure[];
+  sources: (Named & { profile?: Extract<EnvironmentHazardProfile, { kind: "temperature" }> })[]; targets: Named[]; exposures: HazardExposure[];
   grabSuffocation?: { holderId: string; targetLabel: string };
 };
 type ActionInput = EnvironmentHazardCommand extends infer T
@@ -104,10 +104,12 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
   }
   const distanceRank = Number(distance);
   const poisonRank = Number(poisonRankText);
-  const formReady = view?.active && !!sourceId && !!participantId &&
+  const selectedSource = view?.sources.find((source) => source.id === sourceId);
+  const fixedProfile = selectedSource?.profile;
+  const formReady = view?.active && !!selectedSource && view.targets.some((target) => target.id === participantId) &&
     (!showImmunity || immunity.trim().length > 0) &&
-    (kind !== "poison-damage" || (poisonRankText !== "" && Number.isSafeInteger(poisonRank) && poisonRank >= 1 && poisonRank <= 100)) &&
-    (kind !== "fall" || (distance !== "" && Number.isSafeInteger(distanceRank) && distanceRank >= -100 && distanceRank <= 100));
+    (!!fixedProfile || (kind !== "poison-damage" || (poisonRankText !== "" && Number.isSafeInteger(poisonRank) && poisonRank >= 1 && poisonRank <= 100)) &&
+    (kind !== "fall" || (distance !== "" && Number.isSafeInteger(distanceRank) && distanceRank >= -100 && distanceRank <= 100)));
   const exposures = view?.exposures.filter(({ status }) => status === "active") ?? [];
 
   return <details className="rounded-lg border bg-card/40 p-3"
@@ -147,9 +149,9 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
       {view?.active && view.sources.length > 0 && <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
         if (formReady) run({ action: "start", sourceId, participantId,
-          profile: kind === "fall" ? { kind, distanceRank } :
+          profile: fixedProfile ?? (kind === "fall" ? { kind, distanceRank } :
             kind === "temperature" ? { kind, direction, intensity } :
-              kind === "poison-damage" ? { kind, rank: poisonRank } : { kind },
+              kind === "poison-damage" ? { kind, rank: poisonRank } : { kind }),
           ...(showImmunity ? { immunityReason: immunity.trim() } : {}),
         });
       }}>
@@ -160,21 +162,25 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
           <label>Participante <select className={inputClass} value={participantId} onChange={(event) => { setTarget(event.target.value); resetImmunity(); }}>
             <option value="">Selecione</option>{view.targets.map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}
           </select></label>
-          <label>Tipo <select className={inputClass} value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); resetImmunity(); }}>
-            {Object.entries(labels).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select></label>
-          {kind === "fall" && <label>Graduação da distância <input className={inputClass}
-            min="-100" max="100" type="number" value={distance} onChange={(event) => setDistance(event.target.value)} /></label>}
-          {kind === "poison-damage" && <label>Graduação do Dano <input className={inputClass}
-            min="1" max="100" type="number" value={poisonRankText} onChange={(event) => setPoisonRank(event.target.value)} /></label>}
-          {kind === "temperature" && <>
-            <label>Temperatura <select className={inputClass} value={direction} onChange={(event) => setDirection(event.target.value as typeof direction)}>
-              <option value="heat">Calor</option><option value="cold">Frio</option>
-            </select></label>
-            <label>Intensidade <select className={inputClass} value={intensity} onChange={(event) => setIntensity(event.target.value as typeof intensity)}>
-              <option value="uncomfortable">Desconfortável (1 h)</option><option value="intense">Intensa (10 min)</option><option value="extreme">Extrema (1 min)</option>
-            </select></label>
-          </>}
+          {fixedProfile
+            ? <p className="self-center text-muted-foreground">A intensidade vem do poder ativo; confirme se o alvo permaneceu na área antes de resolver.</p>
+            : <>
+              <label>Tipo <select className={inputClass} value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); resetImmunity(); }}>
+                {Object.entries(labels).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select></label>
+              {kind === "fall" && <label>Graduação da distância <input className={inputClass}
+                min="-100" max="100" type="number" value={distance} onChange={(event) => setDistance(event.target.value)} /></label>}
+              {kind === "poison-damage" && <label>Graduação do Dano <input className={inputClass}
+                min="1" max="100" type="number" value={poisonRankText} onChange={(event) => setPoisonRank(event.target.value)} /></label>}
+              {kind === "temperature" && <>
+                <label>Temperatura <select className={inputClass} value={direction} onChange={(event) => setDirection(event.target.value as typeof direction)}>
+                  <option value="heat">Calor</option><option value="cold">Frio</option>
+                </select></label>
+                <label>Intensidade <select className={inputClass} value={intensity} onChange={(event) => setIntensity(event.target.value as typeof intensity)}>
+                  <option value="uncomfortable">Desconfortável (1 h)</option><option value="intense">Intensa (10 min)</option><option value="extreme">Extrema (1 min)</option>
+                </select></label>
+              </>}
+            </>}
         </div>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={showImmunity} onChange={(event) => setShowImmunity(event.target.checked)} />

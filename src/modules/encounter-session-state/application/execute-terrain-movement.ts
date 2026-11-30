@@ -6,6 +6,7 @@ import { createMaintainedMovementOptions } from "@/modules/power-uses/domain/mai
 import { movementEffectSourceAvailable } from "@/modules/power-uses/domain/movement-effect-session";
 import { resolveTerrainMovementRank } from "@/modules/power-uses/domain/terrain-movement-rank";
 import { getSessionMovementRestriction, isImmobileCondition, isParalyzedCondition, isProneCondition, isHinderedCondition, type SessionState } from "@/modules/session-state";
+import { getEnvironmentSpeedReduction } from "./execute-scene-environment";
 import { assertGrabMovementPath } from "./grab-movement";
 import { getCombatMovementFeet, getGroundMovementRank } from "./prepare-ground-charge";
 
@@ -60,7 +61,9 @@ export function executeTerrainMovement(
         : undefined;
   if (movement?.status !== "verified") throw new Error("O caminho precisa estar numa região compatível confirmada pelo mestre.");
   const hindered = grab === "hindered" || restriction === "hindered" || conditions.some(isHinderedCondition);
-  assertGrabMovementPath(state, actor.position, destination, getCombatMovementFeet(movement.rank, hindered ? 1 : 0));
+  const environmentalReduction = getEnvironmentSpeedReduction(state, session, actor.position, destination);
+  assertGrabMovementPath(state, actor.position, destination, getCombatMovementFeet(movement.rank,
+    environmentalReduction + (hindered ? 1 : 0)));
   if (Object.values(state.participants).some((other) =>
     other.id !== participantId && other.position?.x === destination.x && other.position.y === destination.y)) {
     throw new Error("O destino já está ocupado.");

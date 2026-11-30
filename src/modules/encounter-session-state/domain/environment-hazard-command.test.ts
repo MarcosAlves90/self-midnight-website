@@ -30,3 +30,12 @@ describe("GM hazard command envelope", () => {
     expect(() => parseEnvironmentHazardCommand(value)).toThrow();
   });
 });
+
+it("keeps encoded character roster IDs distinct from hazard and receipt identifiers", () => {
+  const participantId = "character:player:sheet%3Aone";
+  const command = { action: "start", expectedVersion: 3, operationId: "test", sourceId: "ice",
+    participantId, profile: { kind: "temperature", direction: "cold", intensity: "intense" } };
+  expect(parseEnvironmentHazardCommand(command)).toEqual(command);
+  expect(() => parseEnvironmentHazardCommand({ ...command, sourceId: participantId })).toThrow();
+  expect(() => parseEnvironmentHazardCommand({ ...command, participantId: "characters/other" })).toThrow();
+});

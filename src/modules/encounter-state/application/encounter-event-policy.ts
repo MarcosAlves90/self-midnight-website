@@ -1,3 +1,6 @@
+import type { SceneSummonCommand } from "@/modules/encounter-session-state/application/execute-scene-summon";
+import type { SceneVariableCommand } from "@/modules/encounter-session-state/application/execute-scene-variable";
+import type { SceneEnvironmentCommand } from "@/modules/encounter-session-state/application/execute-scene-environment";
 import type { LuckBestowCommand } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import type { DeflectCommand } from "@/modules/encounter-session-state/application/execute-deflect";
 import type { PersonalFormCommand } from "@/modules/encounter-session-state/application/execute-personal-form";
@@ -138,6 +141,9 @@ export type EncounterEventCommand =
   | ConcentrationNullifyCommand
   | ManageProtectionCommand
   | ManageMovementEffectCommand
+  | SceneEnvironmentCommand
+  | SceneVariableCommand
+  | SceneSummonCommand
   | PersonalSizeCommand
   | EnhancedTraitCommand
   | PersonalFormCommand
@@ -466,12 +472,22 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
+  if (event.type === "manage-scene-summon") {
+    if (!isAdministrator || adminId !== actorId) throw new Error("Somente o mestre deste encontro pode gerir a invocação da campanha.");
+    return;
+  }
+
+  if (event.type === "manage-scene-variable") {
+    if (!isAdministrator || adminId !== actorId) throw new Error("Somente o mestre deste encontro pode aprovar Variável.");
+    return;
+  }
+
   if (event.type === "bestow-hero-point") {
     if (!isAdministrator || adminId !== actorId) throw new Error("Somente o mestre deste encontro pode confirmar a transferência.");
     return;
   }
 
-  if (event.type === "manage-protection" || event.type === "manage-movement-effect" || event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect") {
+  if (event.type === "manage-protection" || event.type === "manage-movement-effect" || event.type === "manage-scene-environment" || event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect") {
     const participant = state.participants[event.participantId];
     if (
       !participant ||
@@ -484,7 +500,7 @@ export function assertEncounterEventAuthorized({
       throw new Error(
         event.type === "manage-protection"
           ? "Somente o titular da ficha ou o mestre deste encontro pode gerenciar sua Proteção."
-          : event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect"
+          : event.type === "manage-scene-environment" || event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect"
             ? "Somente o titular da ficha ou o mestre deste encontro pode gerenciar o efeito pessoal."
             : "Somente o titular da ficha ou o mestre deste encontro pode gerenciar seu poder de movimento.",
       );

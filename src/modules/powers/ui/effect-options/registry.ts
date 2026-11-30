@@ -1,3 +1,4 @@
+import { SummonScopeOptions, VariableScopeOptions } from "./scene-control-scope-options";
 import { LuckControlOptions } from "./luck-control-options";
 import { ImmunityOptions } from "./immunity-options";
 import { CamuflagemScopeOptions, RemoteScopeOptions, CommunicationScopeOptions, IllusionScopeOptions } from "./sensory-scope-options";
@@ -26,6 +27,14 @@ interface EffectOptionConfig {
 }
 
 export const EFFECT_OPTIONS_REGISTRY: Record<string, EffectOptionConfig> = {
+  invocar: {
+    component: SummonScopeOptions, title: "Modelo de capanga",
+    description: "Defina a ficha do capanga.", infoTip: "O mestre precisa aprovar o modelo vinculado à campanha.",
+  },
+  variavel: {
+    component: VariableScopeOptions, title: "Escopo de Variável",
+    description: "Selecione o tipo de adaptação.", infoTip: "O repertório precisa respeitar o descritor e o Nível de Poder.",
+  },
   camuflagem: {
     component: CamuflagemScopeOptions, title: "Camuflagem",
     description: "Escolha o sentido ocultado.", infoTip: "O efeito não oculta automaticamente de outros sentidos.",

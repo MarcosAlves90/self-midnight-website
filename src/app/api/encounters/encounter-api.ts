@@ -87,6 +87,9 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "manage-protection",
   "manage-movement-effect",
   "manage-personal-size",
+  "manage-scene-environment",
+  "manage-scene-variable",
+  "manage-scene-summon",
   "manage-enhanced-trait",
   "manage-personal-form",
   "prepare-deflect",
@@ -736,7 +739,50 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       powerId: requiredString(event.powerId, "poder de Deflexão"), targetId: requiredString(event.targetId, "alvo da Deflexão") };
   }
 
-  if (eventType === "manage-movement-effect" || eventType === "manage-personal-size" || eventType === "manage-enhanced-trait" || eventType === "manage-personal-form") {
+  if (eventType === "manage-scene-summon") {
+    const event = body.event;
+    const { operation, expectedVersion, task } = event;
+    const common = ["type", "participantId", "powerId", "operation", "expectedVersion"];
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Versão de Invocar inválida.");
+    const base = { type: eventType, expectedVersion, participantId: requiredString(event.participantId, "invocador"),
+      powerId: requiredString(event.powerId, "fonte de Invocar") } as const;
+    if (operation === "order") {
+      assertExactFields(event, [...common, "task"], "Ordem de Invocar inválida.");
+      if (task !== "attack" && task !== "defend" && task !== "stay" && task !== "move") throw new Error("Ordem inválida.");
+      return { ...base, operation, task };
+    }
+    if (operation === "confirm-recovery") {
+      assertExactFields(event, [...common, "confirmed"], "Recuperação de capanga inválida.");
+      if (event.confirmed !== true) throw new Error("Confirme a recuperação completa do capanga.");
+      return { ...base, operation, confirmed: true };
+    }
+    assertExactFields(event, common, "Comando de Invocar inválido.");
+    if (operation !== "activate" && operation !== "maintain" && operation !== "end") throw new Error("Comando de Invocar inválido.");
+    return { ...base, operation };
+  }
+
+  if (eventType === "manage-scene-variable") {
+    const event = body.event;
+    const { operation, expectedVersion, choices } = event;
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Versão de Variável inválida.");
+    const common = { type: eventType, expectedVersion,
+      participantId: requiredString(event.participantId, "titular de Variável"),
+      powerId: requiredString(event.powerId, "fonte de Variável") } as const;
+    if (operation === "configure") {
+      assertExactFields(event, ["type", "participantId", "powerId", "operation", "expectedVersion", "choices"], "Configuração de Variável inválida.");
+      if (!Array.isArray(choices) || choices.length < 1 || choices.length > 20 ||
+          !choices.every((value) => typeof value === "string" && /^[A-Z]{3}:[1-3]$/.test(value)) ||
+          new Set(choices).size !== choices.length) throw new Error("Escolha opções válidas e distintas de Variável.");
+      return { ...common, operation, choices: [...choices] };
+    }
+    assertExactFields(event, ["type", "participantId", "powerId", "operation", "expectedVersion"], "Comando de Variável inválido.");
+    if (operation !== "maintain" && operation !== "end") throw new Error("Comando de Variável inválido.");
+    return { ...common, operation };
+  }
+
+  if (eventType === "manage-movement-effect" || eventType === "manage-scene-environment" || eventType === "manage-personal-size" || eventType === "manage-enhanced-trait" || eventType === "manage-personal-form") {
     const event = body.event;
     assertExactFields(event, ["type", "participantId", "powerId", "operation", "expectedVersion"],
       "evento de movimento contém campos inválidos");

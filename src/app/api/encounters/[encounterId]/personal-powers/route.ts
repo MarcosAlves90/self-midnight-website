@@ -1,3 +1,4 @@
+import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -33,6 +34,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     const character = mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
     return NextResponse.json({
       actorId, version: encounter.version, powers: listPersonalPowerOptions(encounter.state, encounter.session, character, actorId ?? undefined),
+      scenePowers: listSceneControlOptions(encounter.state, encounter.session, character, actorId ?? undefined,
+        user.isAdministrator && user.uid === encounter.adminId, true),
     });
   } catch (error) {
     console.error("[EncounterAPI] personal powers unavailable", error);

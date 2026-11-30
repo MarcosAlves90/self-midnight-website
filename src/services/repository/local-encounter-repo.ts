@@ -1,3 +1,5 @@
+import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
+import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import { executeSensoryAction as executeSensoryCommand, isSensoryChallenge, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
 import { reconcilePrivateSensoryEffects } from "@/modules/encounter-session-state/application/sensory-scene-state";
@@ -6,6 +8,7 @@ import { bindSensoryChallenge, readSensoryChallenge, type PrivateSensoryChalleng
 import { bindPrivateSensoryEffect, readBoundPrivateSensoryEffect, type PrivateSensoryEffectRecord } from "@/modules/encounter-session-state/application/sensory-private-effect-record";
 import { parseSensoryEncounterCommand, type SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import { getSensoryReceiptView, type PrivateSensoryReceipt, type SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
+import { executeSceneEnvironment } from "@/modules/encounter-session-state/application/execute-scene-environment";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { canInspectPersonalPowerOptions, listPersonalPowerOptions, type EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
@@ -1036,7 +1039,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const sheet = await new LocalCharacterRepository(owner).getCharacter(actor.characterId);
     if (!sheet) return empty;
     if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
-    return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet, actorId) };
+    return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet, actorId),
+      scenePowers: listSceneControlOptions(current.state, current.session, sheet, actorId,
+        this.isAdministrator && this.userId === current.adminId, false) };
   }
 
   async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {
@@ -3734,6 +3739,44 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "manage-scene-summon")
+      throw new Error("Invocar usa um modelo verificado da campanha no modo online.");
+
+    if (event.type === "manage-scene-variable") {
+      if (!this.isAdministrator || current.adminId !== this.userId)
+        throw new Error("Somente o mestre deste encontro pode aprovar Variável.");
+      if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Confira Variável novamente.");
+      const sheet = await this.loadEncounterCharacter(current, event.participantId);
+      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+      const result = executeSceneVariable(current.state, current.session, current.version, event, sheet);
+      if (result.encounter === current.state && result.session === current.session) return { encounter: clone(current) };
+      const updated = { ...current, state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "manage-scene-environment") {
+      const actor = Object.hasOwn(current.state.participants, event.participantId)
+        ? current.state.participants[event.participantId] : undefined;
+      if (!(this.isAdministrator && current.adminId === this.userId) &&
+          (!current.participantUserIds.includes(this.userId) || !actor || getEncounterParticipantUserId(actor) !== this.userId))
+        throw new Error("Somente o titular ou o mestre vinculado pode gerenciar Ambiente.");
+      if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Confira o poder novamente.");
+      const sheet = await this.loadEncounterCharacter(current, event.participantId);
+      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+      const state = executeSceneEnvironment(current.state, current.session, current.version, event, sheet);
+      if (state === current.state) return { encounter: clone(current) };
+      const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
