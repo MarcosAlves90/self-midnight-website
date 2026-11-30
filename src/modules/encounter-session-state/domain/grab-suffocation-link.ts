@@ -28,7 +28,20 @@ export function isGrabSuffocationLinked(
   return encounter.started && hold?.targetId === targetId && hold.suffocationExposureId === exposureId;
 }
 
-/** Keep medical/game consequences already applied; release only the ongoing
+export function unbindGrabSuffocation(
+  encounter: EncounterState,
+  holderId: string,
+  targetId: string,
+  exposureId: string,
+): EncounterState {
+  const hold = findEncounterGrabHold(encounter, holderId);
+  if (hold?.targetId !== targetId || hold.suffocationExposureId !== exposureId)
+    return encounter;
+  const { suffocationExposureId: _exposureId, ...remaining } = hold;
+  return changeEncounterGrabHold(encounter, holderId, remaining);
+}
+
+/** Keep game consequences already applied; release only the ongoing
  * source of lack of air, never a different hold or environmental exposure. */
 export function releaseUnlinkedGrabAirRestrictions(
   encounter: EncounterState,
