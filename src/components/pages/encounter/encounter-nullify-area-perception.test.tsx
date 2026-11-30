@@ -91,6 +91,12 @@ it("requires fresh Perception answers after the live encounter advances before s
     screen.getByRole("combobox", {
       name: "Percepção de Rouxinol",
     }) as HTMLSelectElement;
+  fireEvent.change(await screen.findByRole("combobox", { name: "Rouxinol" }), {
+    target: { value: "barreira:protecao" },
+  });
+  expect(launch().disabled).toBe(true);
+  fireEvent.click(launch());
+  expect(onExecute).not.toHaveBeenCalled();
   await pickShape();
   fireEvent.change(witness(), { target: { value: "yes" } });
   expect(launch().disabled).toBe(false);

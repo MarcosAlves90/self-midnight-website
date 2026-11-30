@@ -571,6 +571,14 @@ export function EncounterNullifyAreaAction({
         isPerceptionBlocked(participantId) ||
         perceptionWitness[participantId] !== undefined,
     );
+  const hasGeometryOrigin = burstOrigin.x !== null && burstOrigin.y !== null;
+  const geometryReady =
+    areaMode === "manual"
+      ? manualAvailable
+      : availableGeometry[areaMode] &&
+        hasGeometryOrigin &&
+        ((areaMode !== "line" && areaMode !== "cone") || lineDirectionReady) &&
+        (areaMode !== "shapeable" || shapeableCellsReady);
   const canSubmit =
     canNullifyArea &&
     loadState === "ready" &&
@@ -580,22 +588,7 @@ export function EncounterNullifyAreaAction({
     perceptionEvidenceReady &&
     hasHeights &&
     !outsideElevatedRange &&
-    ((areaMode === "manual" && manualAvailable) ||
-      (burstAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
-      (lineAvailable &&
-        lineDirectionReady &&
-        burstOrigin.x !== null &&
-        burstOrigin.y !== null) ||
-      (coneAvailable &&
-        lineDirectionReady &&
-        burstOrigin.x !== null &&
-        burstOrigin.y !== null) ||
-      (cylinderAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
-      (cloudAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
-      (perceptionAvailable &&
-        burstOrigin.x !== null &&
-        burstOrigin.y !== null) ||
-      shapeableCellsReady) &&
+    geometryReady &&
     !isExecuting;
 
   const execute = async () => {
