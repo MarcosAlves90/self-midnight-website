@@ -1,3 +1,4 @@
+import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
 import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
 import { manageWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
@@ -461,7 +462,8 @@ export async function POST(
           event.type === "begin-aim" ||
           event.type === "maintain-aim" ||
           event.type === "delay-turn" ||
-          event.type === "extra-effort-affliction-resistance"
+          event.type === "extra-effort-affliction-resistance" ||
+          event.type === "set-extra-effort-fatigue-recovery"
             ? user.uid
             : (getActiveEncounterParticipantIdForUser(
                 current.state,
@@ -480,6 +482,24 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "set-extra-effort-fatigue-recovery") {
+        if (current.status !== "active" || current.version !== event.expectedVersion || !current.session) {
+          throw new EncounterHttpError(409, "O encontro mudou. Recarregue e tente novamente.");
+        }
+        let result;
+        try {
+          result = applySessionEvent(current.session, event);
+        } catch (error) {
+          throw new EncounterHttpError(409, error instanceof Error ? error.message : "Escolha indisponível.");
+        }
+        if (!result.changed) return { document: current, cloudAreaResolutions: [] };
+        const patch = { session: result.state, version: current.version + 1, updatedAt: new Date() };
+        const updated = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document: updated, cloudAreaResolutions: [] };
       }
 
       if (
@@ -1150,14 +1170,12 @@ export async function POST(
           : event.type === "delay-turn" || event.type === "remove-participant"
             ? pruneEncounterConcentration(reducedState)
             : reducedState;
-      const delayedSession =
-        event.type === "delay-turn"
-          ? advanceDemoralizeAfterDelay(
-              current.state,
-              nextState,
-              current.session,
-            )
-          : undefined;
+      const delayedSession = event.type === "delay-turn"
+        ? settleExtraEffortAfterDelay(
+            nextState,
+            advanceDemoralizeAfterDelay(current.state, nextState, current.session) ?? current.session,
+          )
+        : undefined;
       const sessionUpdate =
         sourceSession !== undefined
           ? { session: sourceSession }

@@ -1,7 +1,9 @@
+import { isControlCondition } from "@/modules/extra-effort-uses/domain/deferred-resistance-fatigue";
 import type { SavingThrowResolution } from "../../combat-resolution";
 import { applySavingThrowConsequence } from "./apply-saving-throw-consequence";
 import {
   applySessionEvent,
+  settleDeferredResistanceFatigue,
   type ConditionInstance,
   type SessionEvent,
   type SessionState,
@@ -26,6 +28,7 @@ export interface AfflictionStageResult {
 export interface AfflictionStageOptions {
   cumulative?: boolean;
   forcedFailureDegree?: number;
+  resistanceDescriptors?: readonly string[];
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -155,6 +158,12 @@ function validateOptions(options: AfflictionStageOptions): void {
   if (typeof options !== "object" || options === null) {
     throw new Error("affliction stage options must be an object");
   }
+  if (options.resistanceDescriptors !== undefined && (
+    !Object.prototype.hasOwnProperty.call(options, "resistanceDescriptors") ||
+    !Array.isArray(options.resistanceDescriptors) ||
+    options.resistanceDescriptors.some((descriptor) => typeof descriptor !== "string")
+  )) throw new Error("affliction resistance descriptors must be an own string list");
+
   if (
     "cumulative" in options &&
     !Object.prototype.hasOwnProperty.call(options, "cumulative")
@@ -163,7 +172,7 @@ function validateOptions(options: AfflictionStageOptions): void {
   }
   if (
     Object.keys(options).some(
-      (field) => field !== "cumulative" && field !== "forcedFailureDegree",
+      (field) => field !== "cumulative" && field !== "forcedFailureDegree" && field !== "resistanceDescriptors",
     )
   ) {
     throw new Error("affliction stage option fields must be own properties");
@@ -292,7 +301,7 @@ export function applyAfflictionStage(
       participantId: resolution.request.targetId,
       conditionInstanceId: condition.id,
     };
-    const removed = applySessionEvent(nextState, event);
+    const removed = applySessionEvent(nextState, event, { replacingAfflictionConditions: true });
     nextState = removed.state;
     if (removed.changed) events.push(event);
   }
@@ -300,10 +309,24 @@ export function applyAfflictionStage(
   let appliedState = nextState;
   let firstEvent: SessionEvent | null = null;
   let changed = false;
-  for (const condition of [
-    stage.condition,
-    ...(stage.additionalConditions ?? []),
-  ]) {
+  const members = [stage.condition, ...(stage.additionalConditions ?? [])];
+  const { attackerId, effectId, save, difficulty } = resolution.request;
+  const captureControl = stage.failureDegree === 3 &&
+    options.resistanceDescriptors !== undefined &&
+    members.some(({ conditionId }) => isControlCondition(conditionId)) &&
+    (save === "fortitude" || save === "vontade");
+  for (const member of members) {
+    const condition: ConditionInstance = captureControl ? {
+      ...member,
+      controlAfflictionResistance: {
+        groupId: stage.condition.id,
+        actorId: attackerId,
+        effectId,
+        save,
+        difficulty: difficulty.value,
+        descriptors: options.resistanceDescriptors!,
+      },
+    } : member;
     const applied: SavingThrowConsequenceResult = applySavingThrowConsequence(
       appliedState,
       resolution,
@@ -319,7 +342,7 @@ export function applyAfflictionStage(
   return {
     resolution,
     stage,
-    state: appliedState,
+    state: settleDeferredResistanceFatigue(appliedState, resolution.request.targetId),
     event: firstEvent,
     events,
     changed,

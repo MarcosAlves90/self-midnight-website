@@ -1,3 +1,4 @@
+import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { applyEncounterArrayInput, listEncounterArrayOptions, parseEncounterArrayInput, type EncounterArrayInput, type EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
 import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
@@ -3194,6 +3195,21 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
+    if (event.type === "set-extra-effort-fatigue-recovery") {
+      if (current.status !== "active" || current.version !== event.expectedVersion || !current.session) {
+        throw new Error("O encontro mudou. Recarregue e tente novamente.");
+      }
+      const result = applySessionEvent(current.session, event);
+      if (!result.changed) return { encounter: clone(current) };
+      const updated = {
+        ...current, session: result.state, version: current.version + 1, updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
     if (
       (event.type === "begin-aim" || event.type === "maintain-aim") &&
       (current.status !== "active" ||
@@ -3584,10 +3600,12 @@ export class LocalEncounterRepository implements EncounterRepository {
         : event.type === "delay-turn" || event.type === "remove-participant"
           ? pruneEncounterConcentration(reducedState)
           : reducedState;
-    const delayedSession =
-      event.type === "delay-turn"
-        ? advanceDemoralizeAfterDelay(current.state, nextState, current.session)
-        : undefined;
+    const delayedSession = event.type === "delay-turn"
+      ? settleExtraEffortAfterDelay(
+          nextState,
+          advanceDemoralizeAfterDelay(current.state, nextState, current.session) ?? current.session,
+        )
+      : undefined;
     const sessionUpdate =
       sourceSession !== undefined
         ? { session: sourceSession }

@@ -1,3 +1,4 @@
+import { startExtraEffortResistanceFatigue } from "@/modules/session-state";
 import { pruneEncounterConcentration } from "../application/prune-encounter-concentration";
 import { listElevatedCloudReviews, validateElevatedCloudReview, type ElevatedCloudReview } from "../application/elevated-cloud-review";
 import { isWithinElevatedArea } from "../application/elevated-nullify-cylinder";
@@ -415,6 +416,70 @@ function getPendingFatigue(
   participantId: string,
 ): number {
   return session.participants[participantId]?.extraEffort.pendingFatigue ?? 0;
+}
+
+function settleIncomingExtraEffortFatigue(
+  session: SessionState,
+  activeParticipantId: string,
+  recoverPendingExtraEffortFatigue = false,
+) {
+  let nextSession = session;
+  let fatigueApplied = 0;
+  let extraEffortFatigueRecovered = 0;
+  const normalFatigue = getPendingFatigue(nextSession, activeParticipantId);
+  const newDeferred = nextSession.participants[activeParticipantId]?.extraEffort
+    .deferredResistance?.some((entry) => !entry.due) === true;
+  const incoming = nextSession.participants[activeParticipantId];
+  const optedIn = incoming?.extraEffort.useHeroPointForFatigue === true;
+  if (optedIn) {
+    nextSession = applySessionEvent(nextSession, {
+      type: "set-extra-effort-fatigue-recovery", participantId: activeParticipantId, enabled: false,
+    }).state;
+  }
+  let recoverDeferred = false;
+  const requestedRecovery = recoverPendingExtraEffortFatigue ||
+    (optedIn && incoming.heroPoints > 0);
+  if (requestedRecovery && (normalFatigue > 0 || newDeferred)) {
+    nextSession = applySessionEvent(nextSession, {
+      type: "spend-hero-point",
+      participantId: activeParticipantId,
+      purpose: "recovery",
+    }).state;
+    if (normalFatigue > 0) {
+      nextSession = applySessionEvent(nextSession, {
+        type: "cancel-extra-effort-fatigue",
+        participantId: activeParticipantId,
+      }).state;
+      extraEffortFatigueRecovered = 1;
+    } else {
+      recoverDeferred = true;
+    }
+  }
+
+  const pendingFatigue = getPendingFatigue(nextSession, activeParticipantId);
+  if (pendingFatigue > 0) {
+    nextSession = applySessionEvent(nextSession, {
+      type: "apply-extra-effort-fatigue",
+      participantId: activeParticipantId,
+    }).state;
+    fatigueApplied = pendingFatigue;
+  }
+
+  const deferred = startExtraEffortResistanceFatigue(nextSession, activeParticipantId, recoverDeferred);
+  nextSession = deferred.state;
+  fatigueApplied += deferred.applied;
+  extraEffortFatigueRecovered += deferred.recovered;
+
+  return { session: nextSession, fatigueApplied, extraEffortFatigueRecovered };
+}
+
+export function settleExtraEffortAfterDelay(
+  next: EncounterState,
+  session: SessionState | undefined,
+): SessionState | undefined {
+  return session && next.activeParticipantId
+    ? settleIncomingExtraEffortFatigue(session, next.activeParticipantId).session
+    : session;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -1929,32 +1994,11 @@ export function advanceEncounterTurn(
           finishProtectionTurn(session, endingParticipantId, encounter.round),
           endingParticipantId,
         );
-  let fatigueApplied = 0;
-  let extraEffortFatigueRecovered = 0;
-  if (
-    options?.recoverPendingExtraEffortFatigue === true &&
-    getPendingFatigue(nextSession, activeParticipantId) > 0
-  ) {
-    nextSession = applySessionEvent(nextSession, {
-      type: "spend-hero-point",
-      participantId: activeParticipantId,
-      purpose: "recovery",
-    }).state;
-    nextSession = applySessionEvent(nextSession, {
-      type: "cancel-extra-effort-fatigue",
-      participantId: activeParticipantId,
-    }).state;
-    extraEffortFatigueRecovered = 1;
-  }
-
-  const pendingFatigue = getPendingFatigue(nextSession, activeParticipantId);
-  if (pendingFatigue > 0) {
-    nextSession = applySessionEvent(nextSession, {
-      type: "apply-extra-effort-fatigue",
-      participantId: activeParticipantId,
-    }).state;
-    fatigueApplied = pendingFatigue;
-  }
+  const fatigue = settleIncomingExtraEffortFatigue(
+    nextSession, activeParticipantId, options?.recoverPendingExtraEffortFatigue,
+  );
+  nextSession = fatigue.session;
+  const { fatigueApplied, extraEffortFatigueRecovered } = fatigue;
 
   const roundAdvanced = nextEncounter.round > encounter.round;
   const regeneration: RegenerationAdvanceResult[] = [];

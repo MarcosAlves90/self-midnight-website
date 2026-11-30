@@ -90,6 +90,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { EncounterTurnSidebar } from "./encounter-console";
+import { EncounterExtraEffortRecovery } from "./encounter-extra-effort-recovery";
 import { EncounterExtraEffortResistance } from "./encounter-extra-effort-resistance";
 import { EncounterDemoralizeAction } from "./encounter-demoralize-action";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
@@ -1480,6 +1481,13 @@ export function EncounterLiveConsole({
         <>
           <EncounterExtraEffortResistance
             key={`resistance:${encounter.id}:${encounter.state.round}:${activeParticipantId}`}
+            encounter={encounter}
+            currentUserId={currentUserId}
+            isApplying={isApplying}
+            onApplyEvent={onApplyEventWithResult}
+          />
+          <EncounterExtraEffortRecovery
+            key={encounter.id}
             encounter={encounter}
             currentUserId={currentUserId}
             isApplying={isApplying}

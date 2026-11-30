@@ -6,7 +6,7 @@ import {
   getEncounterParticipantUserId,
   type EncounterEventCommand,
 } from "@/modules/encounter-state";
-import { getExtraEffortAfflictionResistanceOptions } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
+import { getExtraEffortAfflictionResistanceOptions, hasExtraEffortAfflictionResistanceSource } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 export function EncounterExtraEffortResistance({
@@ -60,8 +60,8 @@ export function EncounterExtraEffortResistance({
         expectedVersion: encounter.version,
       });
       if (!updated) return;
-      const remains = updated.state.afflictionRecoverySchedule?.pending.some(
-        ({ id }) => id === candidate.id,
+      const remains = hasExtraEffortAfflictionResistanceSource(
+        updated.state, updated.session, active, candidate.id,
       );
       setFeedback(remains ? "A Aflição continua." : "Você resistiu à Aflição.");
       setConfirmed("");
@@ -87,7 +87,7 @@ export function EncounterExtraEffortResistance({
           <label className="block">
             Aflição para Resistência por Esforço Extra
             <select
-              className="ml-2 rounded border p-1"
+              className="mt-1 block w-full rounded-md border border-input bg-background px-2 py-1.5"
               value={candidate.id}
               onChange={(event) => {
                 select(event.target.value);
@@ -112,7 +112,9 @@ export function EncounterExtraEffortResistance({
               }
               disabled={submitted || isApplying}
             />
-            Confirmo a resistência adicional e a fadiga no próximo turno.
+            {candidate.defersFatigue
+              ? "Confirmo o teste extra. A fadiga não se aplica antes do próximo turno nem enquanto este efeito controlar o personagem."
+              : "Confirmo a resistência adicional e a fadiga no próximo turno."}
           </label>
           <Button type="submit" disabled={!confirm || submitted || isApplying}>
             Resistir com Esforço Extra

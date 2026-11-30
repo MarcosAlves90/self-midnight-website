@@ -426,6 +426,7 @@ export function resolvePowerAfflictionAfterHit(
     resistance,
     input.stages,
     {
+      resistanceDescriptors: request.use.power.descriptors,
       cumulative: hasPowerModifier(
         request.use.power,
         request.use.rule.effectId,

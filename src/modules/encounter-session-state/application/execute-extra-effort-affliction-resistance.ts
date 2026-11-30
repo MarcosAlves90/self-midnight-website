@@ -1,3 +1,6 @@
+import { resolveSavingThrow } from "@/modules/combat-resolution";
+import type { ControlAfflictionResistance } from "@/modules/session-state/domain/types";
+import { doesControlSourceRemain, isControlCondition } from "@/modules/extra-effort-uses/domain/deferred-resistance-fatigue";
 import type { CharacterDocument } from "@/lib/types/character";
 import { projectCharacterDefenses } from "@/modules/character-defense";
 import {
@@ -13,24 +16,32 @@ import {
 } from "@/modules/power-uses";
 import {
   applySessionEvent,
+  consumeTemporaryModifiersForCheck,
   getSessionActionRestriction,
   hasSessionAbsentAbility,
   type SessionState,
 } from "@/modules/session-state";
 
-const CONTROL_CONDITIONS = new Set([
-  "compelled",
-  "compulsao",
-  "controlled",
-  "controlado",
-  "controlada",
-]);
+function sourceFor({ request }: AfflictionRecoverySchedule) {
+  return `power:${request.power.id}:effect:${request.effectId}`;
+}
 
-export function getExtraEffortAfflictionResistanceOptions(
+const controlledPrefix = "control-affliction:";
+type ResistanceCandidate = {
+  id: string;
+  label: string;
+  source: string;
+  defersFatigue: boolean;
+} & (
+  | { kind: "ordinary"; schedule: AfflictionRecoverySchedule }
+  | { kind: "controlled"; proof: ControlAfflictionResistance; conditionIds: string[] }
+);
+
+function getCandidates(
   encounter: EncounterState,
   session: SessionState | undefined,
   participantId: string,
-) {
+): ResistanceCandidate[] {
   if (
     !session ||
     !encounter.started ||
@@ -47,19 +58,14 @@ export function getExtraEffortAfflictionResistanceOptions(
     combatant.extraEffort.usedTurnKey ===
       `${encounter.round}:${participantId}` ||
     getSessionActionRestriction(session, participantId) === "stunned" ||
-    hasSessionAbsentAbility(session, participantId, "VIG") ||
-    combatant.conditions.some(({ conditionId }) =>
-      CONTROL_CONDITIONS.has(conditionId),
-    )
+    hasSessionAbsentAbility(session, participantId, "VIG")
   )
     return [];
 
   const schedules = (
     encounter.afflictionRecoverySchedule?.pending ?? []
   ).filter(({ request }) => request.targetId === participantId);
-  const sourceFor = ({ request }: AfflictionRecoverySchedule) =>
-    `power:${request.power.id}:effect:${request.effectId}`;
-  return schedules.flatMap((schedule) => {
+  const options = schedules.flatMap<ResistanceCandidate>((schedule) => {
     // Current engine-generated schedules store no base defense. A legacy
     // nonempty modifier snapshot cannot safely be combined with live defenses.
     if (schedule.request.modifiers.length > 0) return [];
@@ -71,16 +77,74 @@ export function getExtraEffortAfflictionResistanceOptions(
     const conditions = combatant.conditions.filter(
       (item) => item.source === source,
     );
+    // Resist the source of control itself, not an unrelated Affliction while
+    // the character's other choices are controlled.
+    const defersFatigue = doesControlSourceRemain(combatant.conditions, source);
+    if (!defersFatigue && combatant.conditions.some(({ conditionId }) =>
+      isControlCondition(conditionId),
+    )) return [];
     return conditions.length > 0 &&
       conditions.every(({ stage }) => stage === 1 || stage === 2)
       ? [
           {
             id: schedule.id,
+            kind: "ordinary",
             label: conditions.map(({ label }) => label).join(", "),
+            source,
+            schedule,
+            defersFatigue,
           },
         ]
       : [];
   });
+
+  const seen = new Set<string>();
+  for (const condition of combatant.conditions) {
+    const proof = condition.controlAfflictionResistance;
+    const source = condition.source;
+    if (!proof || !source || condition.stage !== 3 || !isControlCondition(condition.conditionId) ||
+      seen.has(proof.groupId) || !encounter.participants[proof.actorId]) continue;
+    const siblings = combatant.conditions.filter((member) => member.source === source);
+    if (siblings.some((member) => member.stage !== 3 ||
+      member.controlAfflictionResistance?.groupId !== proof.groupId ||
+      member.controlAfflictionResistance.actorId !== proof.actorId ||
+      member.controlAfflictionResistance.effectId !== proof.effectId ||
+      member.controlAfflictionResistance.save !== proof.save ||
+      member.controlAfflictionResistance.difficulty !== proof.difficulty ||
+      JSON.stringify(member.controlAfflictionResistance.descriptors) !== JSON.stringify(proof.descriptors),
+    )) continue;
+    seen.add(proof.groupId);
+    options.push({
+      kind: "controlled", id: controlledPrefix + proof.groupId,
+      label: siblings.map(({ label }) => label).join(", "),
+      source, proof, defersFatigue: true,
+      conditionIds: siblings.map(({ id }) => id),
+    });
+  }
+  return options;
+}
+
+export function getExtraEffortAfflictionResistanceOptions(
+  encounter: EncounterState,
+  session: SessionState | undefined,
+  participantId: string,
+) {
+  return getCandidates(encounter, session, participantId).map(({ id, label, defersFatigue }) =>
+    ({ id, label, defersFatigue }));
+}
+
+export function hasExtraEffortAfflictionResistanceSource(
+  encounter: EncounterState,
+  session: SessionState | undefined,
+  participantId: string,
+  id: string,
+) {
+  if (id.startsWith(controlledPrefix)) {
+    const groupId = id.slice(controlledPrefix.length);
+    return session?.participants[participantId]?.conditions.some((condition) =>
+      condition.controlAfflictionResistance?.groupId === groupId);
+  }
+  return encounter.afflictionRecoverySchedule?.pending.some((schedule) => schedule.id === id);
 }
 
 export function executeExtraEffortAfflictionResistance(
@@ -93,15 +157,9 @@ export function executeExtraEffortAfflictionResistance(
   >,
   rollD20?: D20Roller,
 ) {
-  const eligible = getExtraEffortAfflictionResistanceOptions(
-    encounter,
-    session,
-    input.participantId,
-  );
-  const schedule = encounter.afflictionRecoverySchedule?.pending.find(
-    ({ id }) => id === input.scheduleId,
-  );
-  if (!schedule || !eligible.some(({ id }) => id === schedule.id)) {
+  const candidate = getCandidates(encounter, session, input.participantId)
+    .find(({ id }) => id === input.scheduleId);
+  if (!candidate) {
     throw new Error(
       "Esta Aflição não está disponível para Resistência por Esforço Extra neste turno.",
     );
@@ -115,12 +173,12 @@ export function executeExtraEffortAfflictionResistance(
       "A ficha vinculada ao encontro não corresponde ao participante.",
     );
   }
-  const { save } = createAfflictionStages(
-    schedule.request.power,
-    schedule.request.effectId,
+  const save = candidate.kind === "controlled" ? candidate.proof.save : createAfflictionStages(
+    candidate.schedule.request.power,
+    candidate.schedule.request.effectId,
     input.participantId,
     "extra-effort-resistance",
-  );
+  ).save;
   const defense = projectCharacterDefenses({
     attributes: character.attributes,
     defenses: character.defenses,
@@ -147,17 +205,41 @@ export function executeExtraEffortAfflictionResistance(
     participantId: input.participantId,
     turnKey: `${encounter.round}:${input.participantId}`,
     benefit: "save",
+    ...(candidate.defersFatigue ? { deferResistanceFatigueBySource: candidate.source } : {}),
   });
+  const modifiers = [{
+    label: save === "vontade" ? "Vontade" : "Fortitude",
+    value: defense.total,
+  }];
+  if (candidate.kind === "controlled") {
+    const { proof } = candidate;
+    const temporary = consumeTemporaryModifiersForCheck(
+      used.state, input.participantId, "salvamento", proof.descriptors,
+    );
+    const resolved = resolveSavingThrow({
+      attackerId: proof.actorId,
+      targetId: input.participantId,
+      effectId: proof.effectId,
+      save,
+      difficulty: { kind: "cd", label: "CD", value: proof.difficulty },
+      modifiers: [...modifiers, ...temporary.modifiers],
+    }, rollD20);
+    let nextSession = temporary.state;
+    if (resolved.outcome === "resisted") {
+      for (const conditionInstanceId of candidate.conditionIds) {
+        nextSession = applySessionEvent(nextSession, {
+          type: "remove-condition", participantId: input.participantId, conditionInstanceId,
+        }).state;
+      }
+    }
+    return { encounter: action.state, session: nextSession };
+  }
+  const { schedule } = candidate;
   const result = executeAfflictionRecoverySave(
     used.state,
     {
       ...schedule.request,
-      modifiers: [
-        {
-          label: save === "vontade" ? "Vontade" : "Fortitude",
-          value: defense.total,
-        },
-      ],
+      modifiers,
     },
     rollD20,
   );
