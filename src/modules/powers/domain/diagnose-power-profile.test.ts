@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
 import { getHandbookModifierDefinition } from "./handbook-modifier-catalog";
 import { diagnosePowerProfile } from "./diagnose-power-profile";
+import { calculatePowerCostDomain } from "./power-cost";
 import type { Power } from "./types";
 
 function draft(effectId: string): Power {
@@ -61,6 +62,25 @@ describe("power profile diagnostics", () => {
       }];
       expect(diagnosePowerProfile(power).find(({ component }) => component === accurate.name)?.configurationProblem)
         .toBe(variant === "canonical" ? undefined : true);
+    },
+  );
+
+  it.each(["legacy-undercharge", "separate", "aggregate-override"] as const)(
+    "audits the actual charge of two Accurate ranks: %s", (variant) => {
+      const power = draft("dano");
+      const accurate = structuredClone(getHandbookModifierDefinition("acurado")!);
+      const mod = { id: "accurate-1", modifierId: accurate.id, modifier: accurate };
+      if (variant === "separate") power.modifiers = [mod, { ...mod, id: "accurate-2" }];
+      else power.modifiers = [{ ...mod, options: { rank: 2,
+        ...(variant === "aggregate-override" ? { costPerRank: 2 } : {}),
+      } }];
+      const charge = () => calculatePowerCostDomain(power.effects, power.modifiers, {}, power.rank);
+      const before = structuredClone(power);
+      const disclosed = diagnosePowerProfile(power);
+      expect(charge()).toBe(variant === "legacy-undercharge" ? 5 : 6);
+      expect(disclosed.some(({ component, configurationProblem }) =>
+        component === accurate.name && configurationProblem)).toBe(variant === "legacy-undercharge");
+      expect(power).toEqual(before);
     },
   );
 

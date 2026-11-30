@@ -77,6 +77,22 @@ it("advises about impossible option/flat prices and unrestricted legacy scope wi
   expect(plan).toEqual(before);
 });
 
+it("advises when a legacy Accurate modifier charges only once for two ranks", () => {
+  const plan = minimalPlan();
+  const modifier = getHandbookModifierDefinition("acurado")!;
+  plan.characters[0].data.powers = [{
+    id: "legacy-accurate", name: "Golpe legado", rank: 4, descriptors: [],
+    effects: [{ ...EFFECTS.find(({ id }) => id === "dano")! }],
+    modifiers: [{ id: "m", modifierId: modifier.id, modifier, options: { rank: 2 } }],
+  }];
+  const before = structuredClone(plan);
+  expect(inspectImportedBuilds(plan)).toContainEqual(expect.objectContaining({
+    code: "power.profile-configuration-unverified",
+    message: expect.stringContaining("deve cobrar 2 PP no total"),
+  }));
+  expect(plan).toEqual(before);
+});
+
 it("reports mechanical budget and PL violations at the original character index", () => {
   const plan = minimalPlan();
   const data = plan.characters[0].data;

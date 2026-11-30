@@ -153,12 +153,15 @@ function diagnoseProfile(
         message: "O modificador tem valor ou graduação incompatíveis com um orçamento verificável." });
       continue;
     }
+    const fixedRanks = typeof instance.options?.rank === "number" ? instance.options.rank : 1;
     if (fixedPage && applied.some((effect) => {
       const price = getPowerModifierPricingDomain(effect, instance);
-      return price.costPerRank !== 1 || !price.isFlat || price.rankBasis !== "modifier";
+      // The budgeting engine adds a flat instance once. An override here is
+      // the charge for the entire instance, not a rate it multiplies by ranks.
+      return price.costPerRank !== fixedRanks || !price.isFlat || price.rankBasis !== "modifier";
     })) {
       result.push({ state: "not-evaluable", configurationProblem: true, component, source,
-        message: "O livro cobra 1 PP fixo por graduação deste modificador; o custo ou a base de cálculo salva é diferente. Nenhum valor foi alterado." });
+        message: `O livro cobra 1 PP fixo por graduação deste modificador. A instância de graduação ${fixedRanks} deve cobrar ${fixedRanks} PP no total. Confira o valor e a base de cálculo salvos; nada foi alterado.` });
       continue;
     }
     const runtime = getHandbookModifierRuntime(instance.modifierId)
