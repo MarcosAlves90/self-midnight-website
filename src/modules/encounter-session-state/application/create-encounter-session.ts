@@ -38,6 +38,7 @@ export function createCharacterEncounterSessionRegistration(
 ): EncounterSessionRegistration {
   const normalizedParticipantId = assertParticipantId(participantId);
   const proneFighting = hasPositiveAdvantage(character.advantages ?? [], "lutar_caido");
+  const moveByAction = hasPositiveAdvantage(character.advantages ?? [], "mover_por_acao");
   const baseAbilityRanks = createBaseAbilityRankSnapshot(
     character.attributes.map((attribute) => ({
       id: attribute.id,
@@ -66,6 +67,7 @@ export function createCharacterEncounterSessionRegistration(
       ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
       ...(protectionEffects.length ? { protectionEffects } : {}),
       ...(proneFighting ? { proneFighting: true } : {}),
+      ...(moveByAction ? { moveByAction: true } : {}),
     };
   }
 
@@ -78,6 +80,7 @@ export function createCharacterEncounterSessionRegistration(
     ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
     ...(protectionEffects.length ? { protectionEffects } : {}),
     ...(proneFighting ? { proneFighting: true } : {}),
+    ...(moveByAction ? { moveByAction: true } : {}),
   };
 }
 

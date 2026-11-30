@@ -215,6 +215,44 @@ describe("Versioned maneuver events", () => {
     expect((await request(event)).status).toBe(409);
   });
 
+  it("persists Move-by across an actual standard action, without a second move or forged budget", async () => {
+    const { actor } = disarmFixture();
+    h.store.set("users/actor/characters/char-actor", {
+      ...actor,
+      advantages: [{ id: "move", advantageId: "mover_por_acao", ranks: 1 }],
+    });
+    const before = { type: "move-by-action", participantId: "actor", phase: "before",
+      destination: { x: 12, y: 0 }, expectedVersion: 3 };
+    const after = { ...before, phase: "after", destination: { x: 30, y: 0 }, expectedVersion: 4 };
+    h.identity("holder");
+    expect((await request(before)).status).toBe(403);
+    h.identity("actor");
+    expect((await request({ ...before, maximumFeet: 100 })).status).toBe(400);
+    const started = await request(before);
+    expect(started.status).toBe(200);
+    expect(await started.json()).toMatchObject({
+      encounter: { version: 4, state: {
+        moveBySequence: { standardUsed: false, maximumFeet: 30 },
+        actionsByParticipant: { actor: { standard: 1, move: 0 } },
+      } },
+    });
+    expect((await request(after)).status).toBe(409);
+    expect(h.write).toHaveBeenCalledTimes(1);
+    expect((await request({ type: "begin-defend", participantId: "actor", expectedVersion: 4 })).status).toBe(200);
+    expect((await request(after)).status).toBe(409);
+    const finished = await request({ ...after, expectedVersion: 5 });
+    expect(finished.status).toBe(200);
+    const payload = await finished.json();
+    expect(payload).toMatchObject({
+      encounter: { version: 6, state: {
+        actionsByParticipant: { actor: { standard: 0, move: 0 } },
+        participants: { actor: { position: { x: 30, y: 0 } } },
+      } },
+    });
+    expect(payload.encounter.state.moveBySequence).toBeUndefined();
+    expect(h.write).toHaveBeenCalledTimes(3);
+  });
+
   it("authorizes the active owner to feint once, with stable dice under transaction retry", async () => {
     const dice = vi
       .spyOn(Math, "random")

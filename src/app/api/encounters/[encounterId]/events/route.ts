@@ -30,6 +30,7 @@ import { executeCharacterTeleport } from "@/modules/encounter-session-state/appl
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
+import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
   getUnarmedDisarmTarget,
@@ -483,6 +484,7 @@ export async function POST(
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
           event.type === "draw-session-weapon" ||
+          event.type === "move-by-action" ||
           event.type === "trip-maneuver" ||
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
@@ -554,10 +556,13 @@ export async function POST(
         return { document, cloudAreaResolutions: [] };
       }
 
-      if (event.type === "draw-session-weapon") {
+      if (event.type === "draw-session-weapon" || event.type === "move-by-action") {
+        const isDrawing = event.type === "draw-session-weapon";
         if (!current.session || current.version !== event.expectedVersion)
-          throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de sacar a arma.");
-        let resolved;
+          throw new EncounterHttpError(409, isDrawing
+            ? "O encontro mudou. Recarregue antes de sacar a arma."
+            : "O encontro mudou. Recarregue antes de mover.");
+        let resolved: { encounter: EncounterState; session?: typeof current.session };
         try {
           const participant = current.state.participants[event.participantId];
           const ownerId = getEncounterParticipantUserId(participant);
@@ -568,13 +573,17 @@ export async function POST(
           );
           if (!snapshot.exists) throw new Error("Ficha vinculada não encontrada.");
           const character = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
-          resolved = executeDrawSessionWeapon(current.state, current.session, event, character);
+          resolved = event.type === "draw-session-weapon"
+            ? executeDrawSessionWeapon(current.state, current.session, event, character)
+            : { encounter: executeMoveByAction(current.state, current.session, event, character) };
         } catch (cause) {
-          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Não foi possível sacar a arma.");
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : isDrawing
+            ? "Não foi possível sacar a arma."
+            : "Não foi possível mover.");
         }
         const patch = {
           state: resolved.encounter,
-          session: resolved.session,
+          ...(resolved.session === undefined ? {} : { session: resolved.session }),
           version: current.version + 1,
           updatedAt: new Date(),
         };

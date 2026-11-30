@@ -1,3 +1,4 @@
+import { reconcileMoveBySequence } from "./move-by";
 import { clonePerceptionAreaReceipt } from "./perception-area-receipt";
 import { getAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
 import { cloneNullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
@@ -2422,6 +2423,11 @@ function cloneState(state: EncounterState): EncounterState {
     ...(state.staticArraySelections === undefined ? {} : {
       staticArraySelections: state.staticArraySelections.map((entry) => ({ ...entry })),
     }),
+    ...(state.moveBySequence === undefined ? {} : { moveBySequence: {
+      ...state.moveBySequence,
+      from: { ...state.moveBySequence.from },
+      intermediate: { ...state.moveBySequence.intermediate },
+    } }),
     ...(state.lastTrip === undefined ? {} : { lastTrip: { ...state.lastTrip } }),
     ...(state.lastDisarm === undefined
       ? {}
@@ -2865,7 +2871,11 @@ export function applyEncounterEvent(
   event: EncounterEvent,
   session?: SessionState,
 ): { state: EncounterState; changed: boolean } {
-  const result = reduceEncounterEvent(state, event, session);
+  const reduced = reduceEncounterEvent(state, event, session);
+  const reconciled = reduced.changed
+    ? reconcileMoveBySequence(reduced.state, event)
+    : reduced.state;
+  const result = reconciled === reduced.state ? reduced : { ...reduced, state: reconciled };
   if (!result.changed || !result.state.directAttackVisibility?.length) return result;
   const current = result.state.directAttackVisibility.filter((row) => {
     const from = result.state.participants[row.attackerId]?.position;

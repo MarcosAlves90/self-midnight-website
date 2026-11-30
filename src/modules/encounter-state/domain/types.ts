@@ -442,6 +442,7 @@ export interface EncounterState {
   dynamicArrayHistory?: readonly DynamicAllocationRecord[];
   staticArraySelections?: readonly StaticArraySelection[];
   lastCharge?: EncounterChargeResolution;
+  moveBySequence?: import("./move-by").MoveBySequence;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastTreatmentRevive?: {
     actorId: string; targetId: string; conditionLabel: string; round: number;

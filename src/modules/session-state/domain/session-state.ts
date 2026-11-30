@@ -1997,9 +1997,10 @@ function applySessionEventTransition(
     case "register-participant": {
       assertNonEmpty(event.participantId, "participant id must not be empty");
       validateSessionParticipantKind(event.kind);
-      const proneFighting = event.proneFighting;
-      if (proneFighting !== undefined && (proneFighting !== true || event.kind !== "character")) {
-        throw new Error("Prone Fighting is valid only for character participants.");
+      const { proneFighting, moveByAction } = event;
+      for (const flag of [proneFighting, moveByAction]) {
+        if (flag !== undefined && (flag !== true || event.kind !== "character"))
+          throw new Error("Combat advantages are valid only for character participants.");
       }
       const requestedBaseAbilityRanks = cloneBaseAbilityRankSnapshot(
         event.baseAbilityRanks,
@@ -2149,9 +2150,11 @@ function applySessionEventTransition(
           participant.objectDamageState === undefined &&
           (requestedObjectProfile !== undefined ||
             participant.objectProfile !== undefined);
+        const shouldBackfillMoveBy = participant.moveByAction === undefined && moveByAction === true;
         const shouldBackfillProneFighting = participant.proneFighting === undefined && proneFighting === true;
         if (
           shouldBackfillProneFighting ||
+          shouldBackfillMoveBy ||
           shouldBackfillBaseAbilityRanks ||
           shouldBackfillAbsentAbilities ||
           shouldBackfillRegeneration ||
@@ -2164,6 +2167,7 @@ function applySessionEventTransition(
             state: withParticipant(state, event.participantId, {
               ...participant,
               ...(shouldBackfillProneFighting ? { proneFighting } : {}),
+              ...(shouldBackfillMoveBy ? { moveByAction } : {}),
               ...(shouldBackfillBaseAbilityRanks
                 ? { baseAbilityRanks: requestedBaseAbilityRanks }
                 : {}),
@@ -2200,6 +2204,7 @@ function applySessionEventTransition(
           ...participant,
           kind: event.kind,
           ...(proneFighting === true ? { proneFighting } : {}),
+          ...(moveByAction === true ? { moveByAction } : {}),
           ...(requestedBaseAbilityRanks === undefined
             ? {}
             : { baseAbilityRanks: requestedBaseAbilityRanks }),

@@ -98,6 +98,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "adjudicate-session-equipment",
   "draw-session-weapon",
   "trip-maneuver",
+  "move-by-action",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -733,6 +734,28 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       landing,
       ...(counterLanding === undefined ? {} : { counterLanding }),
       ...(defenderSkill === undefined ? {} : { defenderSkill }),
+    };
+  }
+
+  if (eventType === "move-by-action") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "phase", "destination", "expectedVersion"],
+      "comando de Mover por Ação inválido",
+    );
+    const phase = event.phase;
+    if (phase !== "before" && phase !== "after") throw new Error("A etapa é inválida.");
+    const destination = parseSpatialPosition(event.destination);
+    if (destination === null) throw new Error("O destino é obrigatório.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "personagem"),
+      expectedVersion,
+      destination,
+      phase,
     };
   }
 

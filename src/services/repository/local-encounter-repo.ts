@@ -60,6 +60,7 @@ import {
 } from "@/modules/encounter-session-state";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
+import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
   getUnarmedDisarmTarget,
@@ -3276,13 +3277,17 @@ export class LocalEncounterRepository implements EncounterRepository {
       return { encounter: clone(updated) };
     }
 
-    if (event.type === "draw-session-weapon") {
+    if (event.type === "draw-session-weapon" || event.type === "move-by-action") {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
-        throw new Error("O encontro mudou. Recarregue antes de sacar a arma.");
+        throw new Error(event.type === "draw-session-weapon"
+          ? "O encontro mudou. Recarregue antes de sacar a arma."
+          : "O encontro mudou. Recarregue antes de mover.");
       const character = await this.loadEncounterCharacter(current, event.participantId);
       if (encountersById.get(encounterId) !== current)
         throw new Error("A versão do encontro mudou.");
-      const resolved = executeDrawSessionWeapon(current.state, current.session, event, character);
+      const resolved = event.type === "draw-session-weapon"
+        ? executeDrawSessionWeapon(current.state, current.session, event, character)
+        : { encounter: executeMoveByAction(current.state, current.session, event, character), session: current.session };
       const updated = {
         ...current,
         state: resolved.encounter,
