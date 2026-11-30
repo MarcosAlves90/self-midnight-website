@@ -1,3 +1,5 @@
+import { includeFrozenArrayMembers } from "./array-device-links";
+import type { Power } from "@/modules/powers/domain/types";
 import type { EncounterState } from "@/modules/encounter-state";
 import type { CharacterAsset } from "@/modules/character-assets/domain/types";
 import {
@@ -132,6 +134,7 @@ export function adjudicateDeviceLifecycle(
   sheetAssets: readonly CharacterAsset[],
   sheetPowerIds: ReadonlySet<string>,
   command: DeviceLifecycleCommand,
+  sheetPowers: readonly Power[] = [],
 ): SessionState {
   const participant = session.participants[command.participantId];
   if (!participant || participant.kind === "object")
@@ -145,7 +148,10 @@ export function adjudicateDeviceLifecycle(
     );
   if (!currentAsset)
     throw new Error("Device não encontrado na ficha vinculada.");
-  const asset = snapshotDevice(currentAsset);
+  const linkedAsset = frozen && existing
+    ? includeFrozenArrayMembers(frozen, sheetPowers, existing.assets)
+    : currentAsset;
+  const asset = snapshotDevice(linkedAsset);
   if (!frozen && asset.linkedPowerIds!.some((id) => !sheetPowerIds.has(id)))
     throw new Error("O Device referencia poderes que não pertencem à ficha.");
 
@@ -187,7 +193,22 @@ export function adjudicateDeviceLifecycle(
   const restoring =
     command.operation === "recover" ||
     command.operation === "repair-or-replace";
-  if (restoring && condition === "intact") return session;
+  const assets = frozen
+    ? existing!.assets.map((entry) => entry === frozen && linkedAsset !== frozen ? asset : entry)
+    : [...(existing?.assets ?? []), asset];
+  const updateLifecycle = (lifecycle: EquipmentLifecycleState): SessionState => ({
+    ...session,
+    participants: {
+      ...session.participants,
+      [identity.participantId]: {
+        ...participant,
+        deviceLifecycle: { assets, lifecycle },
+      },
+    },
+  });
+
+  if (restoring && condition === "intact")
+    return frozen && linkedAsset !== frozen ? updateLifecycle(state) : session;
   if (command.operation === "recover" && condition !== "lost")
     throw new Error(
       "Somente um Device perdido pode ser recuperado dessa forma.",
@@ -207,9 +228,6 @@ export function adjudicateDeviceLifecycle(
   )
     throw new Error("O estado atual impede esse resultado para o Device.");
 
-  const assets = frozen
-    ? existing!.assets
-    : [...(existing?.assets ?? []), asset];
   const applied = applyEquipmentLifecycleEvent(
     state,
     assets,
@@ -223,15 +241,6 @@ export function adjudicateDeviceLifecycle(
         },
     "device",
   );
-  if (!applied.changed) return session;
-  return {
-    ...session,
-    participants: {
-      ...session.participants,
-      [identity.participantId]: {
-        ...participant,
-        deviceLifecycle: { assets, lifecycle: applied.state },
-      },
-    },
-  };
+  if (!applied.changed && (!frozen || linkedAsset === frozen)) return session;
+  return updateLifecycle(applied.state);
 }

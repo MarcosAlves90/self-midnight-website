@@ -52,3 +52,25 @@ export function expandDeviceArrayLinks(
   }
   return { ...asset, linkedPowerIds: [...ids] };
 }
+
+
+/** Upgrade old snapshots from their already frozen root only. Current asset
+ * declarations cannot retarget the frozen Device to a different power. */
+export function includeFrozenArrayMembers(
+  asset: CharacterAsset,
+  powers: readonly Power[],
+  frozenAssets: readonly CharacterAsset[],
+): CharacterAsset {
+  const existing = asset.linkedPowerIds ?? [];
+  const ids = new Set(existing);
+  for (const id of existing) {
+    const group = findAlternateArrayMembership(powers, id);
+    if (!group || group.arrayId !== id) continue;
+    // Only extend an unambiguous frozen root. A second frozen Device must
+    // not silently inherit or share the same source.
+    if (frozenAssets.some((entry) => entry !== asset &&
+      entry.linkedPowerIds?.some((link) => group.memberIds.includes(link)))) continue;
+    for (const member of group.memberIds) ids.add(member);
+  }
+  return ids.size === existing.length ? asset : { ...asset, linkedPowerIds: [...ids] };
+}

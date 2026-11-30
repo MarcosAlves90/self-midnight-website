@@ -240,6 +240,7 @@ export async function POST(
           assets,
           new Set(assets.flatMap((asset) => asset.linkedPowerIds ?? [])),
           command,
+          character.powers,
         );
       } catch (cause) {
         throw new EncounterRouteHttpError(

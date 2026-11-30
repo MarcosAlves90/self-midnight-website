@@ -411,11 +411,8 @@ export function projectDynamicPowers<T extends Pick<CharacterDocument, "powers" 
         );
         if (entries.length === 0) return [];
         const projected: Power = {
-          ...member,
+          ...asIndependentPower(member),
           rank: Math.max(...entries.map((entry) => entry.rank)),
-          modifiers: member.modifiers.filter(
-            (modifier) => modifier.modifierId !== DYNAMIC,
-          ),
           effects: member.effects.filter((effect) =>
             entries.some((entry) => effect.id === entry.effectId),
           ),
@@ -426,7 +423,6 @@ export function projectDynamicPowers<T extends Pick<CharacterDocument, "powers" 
             ]),
           ),
         };
-        delete projected.alternatives;
         return [projected];
       });
     });

@@ -646,3 +646,103 @@ it("seeds only the initial dynamic member's movement and Protection options", as
   expect(protectionFirst.movementEffects).toEqual([]);
   expect(protectionFirst.protectionEffects).toMatchObject([{ powerId: "barrier", status: "inactive", rank: 4 }]);
 });
+
+it("keeps a named primary Flight active at its newly allocated rank but never restarts it after zero", async () => {
+  const { createCharacterEncounterSessionRegistration } = await import("./create-encounter-session");
+  const { reconcileArrayMaintenance } = await import("./reconcile-array-maintenance");
+  const { manageMovementEffect } = await import("./manage-movement-effect");
+  const { applyEncounterArrayInput } = await import("@/modules/power-uses/domain/encounter-array-selection");
+  const dynamic = modifierInstance("efeito-alternativo-dinamico", []);
+  const wing = targetPower({ id: "flight", name: "Emitter", primaryArrangementName: "Asas",
+    modifiers: [dynamic], effects: [effect("voo", "Voo", { category: "movimento", action: "livre", duration: "sustentado" })],
+    alternatives: [targetPower({ modifiers: [dynamic], effectOptions: { protecao: { duration: "continuo" } } })],
+  });
+  const sheet = character("actor", [wing]);
+  const encounter = startedEncounter();
+  const registered = applySessionEvent(createSessionState(), createCharacterEncounterSessionRegistration("actor", sheet)).state;
+  const activate = { type: "manage-movement-effect" as const, participantId: "actor", operation: "activate" as const,
+    powerId: wing.id, expectedVersion: 1 };
+  const active = manageMovementEffect(encounter, registered, 1, activate);
+  expect(active.session.participants.actor.movementEffects?.[0].status).toBe("active");
+  const choose = (rank: number) => ({ arrayId: wing.id, encounterVersion: 1,
+    entries: rank ? [{ powerId: wing.id, effectId: "voo", rank }] : [] });
+  const allocated = applyEncounterArrayInput(active.state, active.session, "actor", sheet, choose(2));
+  const reduced = reconcileArrayMaintenance(active.state, allocated, active.session, "actor", sheet, wing.id);
+  expect(reduced.participants.actor.movementEffects?.[0]).toMatchObject({ rank: 2, status: "active", maintainedRound: 1 });
+  const round2 = { ...allocated, round: 2 };
+  const zero = applyEncounterArrayInput(round2, reduced, "actor", sheet, choose(0));
+  const dropped = reconcileArrayMaintenance(round2, zero, reduced, "actor", sheet, wing.id);
+  expect(dropped.participants.actor.movementEffects).toEqual([]);
+  const reloaded = JSON.parse(JSON.stringify({ ...zero, round: 3 })) as typeof zero;
+  const returned = applyEncounterArrayInput(reloaded, dropped, "actor", sheet, choose(2));
+  expect(reconcileArrayMaintenance(reloaded, returned, dropped, "actor", sheet, wing.id)
+    .participants.actor.movementEffects?.[0]).toMatchObject({ rank: 2, status: "inactive" });
+});
+
+it("migrates a previously frozen root-only Device and disables its actual alternate after a second loss", async () => {
+  const { adjudicateDeviceLifecycle } = await import("@/modules/asset-uses/domain/device-lifecycle");
+  const { reconcileSessionMovement } = await import("@/modules/power-uses/domain/movement-effect-session");
+  const { interruptUnavailableProtection } = await import("@/modules/power-uses/domain/maintained-protection");
+  const { reconcileArrayMaintenance } = await import("./reconcile-array-maintenance");
+  const { manageMovementEffect } = await import("./manage-movement-effect");
+  const { applyEncounterArrayInput } = await import("@/modules/power-uses/domain/encounter-array-selection");
+  const { EFFECTS } = await import("@/lib/powers/effects");
+  const dynamic = modifierInstance("efeito-alternativo-dinamico", []);
+  const wing = targetPower({ id: "flight", name: "Asas", rank: 2, modifiers: [dynamic],
+    effects: [effect("voo", "Voo", { category: "movimento", action: "livre", duration: "sustentado" })],
+  });
+  const shield = targetPower({ rank: 2, modifiers: [dynamic], effectOptions: { protecao: { duration: "continuo" } } });
+  const root = targetPower({ id: "beam", rank: 6, modifiers: [dynamic], alternatives: [wing, shield],
+    effects: [EFFECTS.find(({ id }) => id === "dano")!],
+  });
+  const asset = { id: "old-emitter", name: "Emissor", kind: "device" as const, pointCost: 6,
+    linkedPowerIds: [root.id] };
+  const sheet = { ...character("actor", [root]), assets: [asset] };
+  const firstLossCommand = { participantId: "actor", assetId: asset.id, operation: "off-action-loss" as const };
+  const firstLoss = adjudicateDeviceLifecycle(session(), [asset], new Set([root.id]), firstLossCommand);
+  const legacy = JSON.parse(JSON.stringify(firstLoss)) as typeof firstLoss;
+  expect(legacy.participants.actor.deviceLifecycle?.assets[0].linkedPowerIds).toEqual([root.id]);
+  const editedAsset = { ...asset, name: "Não usar edição", linkedPowerIds: ["independent"] };
+  const recovered = adjudicateDeviceLifecycle(legacy, [editedAsset], new Set(["independent"]), {
+    ...firstLossCommand, operation: "recover",
+  }, sheet.powers);
+  expect(recovered.participants.actor.deviceLifecycle?.assets[0]).toMatchObject({
+    name: "Emissor", linkedPowerIds: ["beam", "flight", "barrier"],
+  });
+  const encounter = startedEncounter();
+  const allocated = applyEncounterArrayInput(encounter, recovered, "actor", sheet, {
+    arrayId: "beam", encounterVersion: 1, entries: [
+      { powerId: wing.id, effectId: "voo", rank: 2 }, { powerId: shield.id, effectId: "protecao", rank: 2 },
+    ],
+  });
+  const ready = reconcileArrayMaintenance(encounter, allocated, recovered, "actor", sheet, root.id);
+  const activation = { type: "manage-movement-effect" as const, participantId: "actor", operation: "activate" as const,
+    powerId: wing.id, expectedVersion: 1 };
+  const active = executeProtectionCommand(manageMovementEffect(allocated, ready, 1, activation).session, allocated, {
+    type: "manage-protection", participantId: "actor", powerId: shield.id,
+    operation: "activate", round: allocated.round, requestId: "legacy-before-loss",
+  });
+  expect(getActiveMaintainedProtectionRanks(active, "actor").rank).toBe(2);
+  const independent = { ...active.participants.actor.movementEffects![0], powerId: "independent" };
+  const withUnrelated = { ...active, participants: { ...active.participants,
+    actor: { ...active.participants.actor, movementEffects: [...active.participants.actor.movementEffects!, independent] },
+    target: { ...active.participants.target, movementEffects: [independent] },
+  } };
+  const lostAgain = reconcileSessionMovement(interruptUnavailableProtection(
+    adjudicateDeviceLifecycle(withUnrelated, [], new Set(), firstLossCommand, sheet.powers),
+  ));
+  const restored = JSON.parse(JSON.stringify(lostAgain)) as typeof lostAgain;
+  expect(restored.participants.actor.movementEffects?.map(({ powerId, status }) => [powerId, status]))
+    .toEqual([["flight", "interrupted"], ["independent", "active"]]);
+  expect(restored.participants.target.movementEffects?.[0].status).toBe("active");
+  expect(restored.participants.actor.protectionEffects?.[0].status).toBe("interrupted");
+  expect(getActiveMaintainedProtectionRanks(restored, "actor").rank).toBe(0);
+  expect(() => manageMovementEffect(allocated, restored, 1, activation)).toThrow(/indisponível/);
+  const objectRecovered = reconcileSessionMovement(adjudicateDeviceLifecycle(restored, [], new Set(), {
+    ...firstLossCommand, operation: "recover",
+  }, sheet.powers));
+  expect(objectRecovered.participants.actor.movementEffects?.[0].status).toBe("interrupted");
+  expect(getActiveMaintainedProtectionRanks(objectRecovered, "actor").rank).toBe(0);
+  expect(manageMovementEffect(allocated, objectRecovered, 1, activation)
+    .session.participants.actor.movementEffects?.[0].status).toBe("active");
+});
