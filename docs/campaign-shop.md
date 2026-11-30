@@ -33,3 +33,15 @@ Equipment) separate repair/replacement from purchase. Printed pp. 209–210
 describe how Devices use Power Points separately. A service refund or record
 never provides Equipment Points, Power Points, a Device, or an equipment
 asset, and cannot invoke repairs by inference.
+
+
+Shop collections under a campaign are server-only, including for site-admin
+Firestore clients. The authenticated API applies the campaign role, filters
+buyer history, and checks both the acting GM and the recorded buyer’s account
+fences inside the same service settlement transaction. Historical ledgers
+remain subject to the account erasure inventory's existing conservative
+treatment of shared records.
+
+Release order: publish the checked-in Firestore rules before enabling the
+service UI in an environment that deploys the web application separately.
+The POLIS emulator check verifies the rules but does not publish them.

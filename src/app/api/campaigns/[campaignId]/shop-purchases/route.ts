@@ -1,4 +1,4 @@
-import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { AccountErasureWriteLocked, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -23,6 +23,8 @@ function member(snapshot: FirebaseFirestore.DocumentSnapshot, uid: string) {
 }
 
 function fail(error: unknown) {
+  if (error instanceof AccountErasureWriteLocked)
+    return NextResponse.json({ message: "Este pedido não pode ser alterado no momento." }, { status: 409 });
   return NextResponse.json(
     { message: error instanceof ShopError ? error.message : "Não foi possível concluir a operação da loja." },
     { status: error instanceof ShopError ? error.status : 500 },

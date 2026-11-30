@@ -176,3 +176,15 @@ it("quarantines malformed legacy service records without blocking receipt histor
   expect((await post("gm", { ...action, decision: "cancel" })).status).toBe(409);
   expect([...docs.entries()]).toEqual(before);
 });
+
+it.each(["gm", "alice"])("leaves the complete, cancel and refund records untouched when %s has an active erasure lock", async (lockedUser) => {
+  const { action } = await pendingService();
+  docs.set(`privateAccountErasureLocks/${lockedUser}`, { jobId: "fixture-erasure" });
+  const before = structuredClone([...docs.entries()]);
+  for (const decision of ["complete", "cancel"]) {
+    const response = await post("gm", { ...action, decision });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ message: "Este pedido não pode ser alterado no momento." });
+  }
+  expect([...docs.entries()]).toEqual(before);
+});

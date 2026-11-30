@@ -7,7 +7,7 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const projectId = "demo-midnight";
@@ -109,6 +109,32 @@ firestoreRulesDescribe("Firestore security rules", () => {
     }
     await assertSucceeds(setDoc(doc(other, "users/other/notes/new"), { text: "available" }));
     expect((await adminServer().doc("users/player/notes/before").get()).exists).toBe(true);
+  });
+
+  it("keeps campaign shop collections behind server authorization without changing campaign access", async () => {
+    const member = testEnvironment!.authenticatedContext("player").firestore();
+    const campaignGm = testEnvironment!.authenticatedContext("campaign-gm").firestore();
+    const outsider = testEnvironment!.authenticatedContext("outsider").firestore();
+    const siteAdmin = adminClient();
+    await adminServer().doc("campaigns/shop-campaign").set({ memberUserIds: ["player", "campaign-gm"] });
+    for (const client of [member, campaignGm, siteAdmin])
+      await assertSucceeds(getDoc(doc(client, "campaigns/shop-campaign")));
+    await assertFails(getDoc(doc(outsider, "campaigns/shop-campaign")));
+    await assertSucceeds(getDoc(doc(siteAdmin, "campaigns/c1/powerPointGrants/existing")));
+
+    for (const name of ["shopReceipts", "shopWallets", "shopCounts", "shopCreditGrants", "shopListings"]) {
+      const path = `campaigns/shop-campaign/${name}`;
+      const adminDocument = adminServer().doc(`${path}/fixture`);
+      await adminDocument.set({ fixture: true });
+      for (const client of [member, campaignGm, outsider, siteAdmin]) {
+        await assertFails(getDocs(collection(client, path)));
+        await assertFails(getDoc(doc(client, `${path}/fixture`)));
+        await assertFails(setDoc(doc(client, `${path}/attempt`), { fixture: false }));
+        await assertFails(updateDoc(doc(client, `${path}/fixture`), { fixture: false }));
+        await assertFails(deleteDoc(doc(client, `${path}/fixture`)));
+      }
+      expect((await adminDocument.get()).data()).toEqual({ fixture: true });
+    }
   });
 
   it("keeps Luck pools and encounter roll links private even to site-admin clients", async () => {
