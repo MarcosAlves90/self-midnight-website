@@ -1,3 +1,4 @@
+import { type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 "use client";
 
 import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
@@ -693,6 +694,10 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       { method: "POST", body: JSON.stringify(input) },
     );
     return mapResponse(body.encounter);
+  }
+
+  async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {
+    return this.request<EncounterObjectPowerOptions>(`/api/encounters/${encodeURIComponent(encounterId)}/object-powers`, { method: "GET" });
   }
 
   async listDamageAttackOptions(

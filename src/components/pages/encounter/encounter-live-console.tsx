@@ -1,5 +1,7 @@
 "use client";
 
+import { EncounterObjectPowers } from "./encounter-object-powers";
+import type { EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 import { EncounterWakeSleeper } from "./encounter-wake-sleeper";
 import { EncounterCloudAdvanceReview } from "./encounter-cloud-advance-review";
 import { listElevatedCloudReviews } from "@/modules/encounter-session-state/application/elevated-cloud-review";
@@ -175,6 +177,7 @@ export interface EncounterLiveConsoleProps {
   ) => Promise<EncounterDocument | undefined>;
   onInterpose?: (command: InterposeCommand) => Promise<void>;
   dynamicArrayHandlers?: DynamicArrayPanelHandlers;
+  onLoadObjectPowerOptions?: () => Promise<EncounterObjectPowerOptions>;
   onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (
     input: ExecuteEncounterDamageInput,
@@ -710,6 +713,7 @@ export function EncounterLiveConsole({
   onApplyEventWithResult,
   onInterpose,
   dynamicArrayHandlers,
+  onLoadObjectPowerOptions,
   onLoadDamageAttackOptions,
   onExecuteDamageAttack,
   onLoadCureOptions,
@@ -1501,6 +1505,15 @@ export function EncounterLiveConsole({
                 currentUserId={currentUserId}
                 isAdministrator={isAdministrator}
                 isApplying={isApplying}
+                onApply={onApplyEvent}
+              />
+              <EncounterObjectPowers
+                key={`${encounter.id}:${activeParticipantId}:object-powers`}
+                encounter={encounter}
+                userId={currentUserId}
+                isAdmin={isAdministrator}
+                isApplying={isApplying}
+                onLoad={onLoadObjectPowerOptions}
                 onApply={onApplyEvent}
               />
               <EncounterStandUpAction

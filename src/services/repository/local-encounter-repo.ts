@@ -1,3 +1,4 @@
+import { listBasicObjectPowerOptions, type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
 import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
@@ -898,6 +899,22 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(updated);
+  }
+
+  async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current || !this.isAdministrator || current.adminId !== this.userId)
+      throw new Error("Só o mestre deste encontro pode consultar essas opções.");
+    const actorId = current.state.activeParticipantId;
+    const actor = actorId && Object.hasOwn(current.state.participants, actorId) ? current.state.participants[actorId] : undefined;
+    const empty = { actorId, version: current.version, powers: [] };
+    if (current.status !== "active" || !current.session || !actorId || !actor?.characterId) return empty;
+    const owner = getEncounterParticipantUserId(actor);
+    if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return empty;
+    const sheet = await new LocalCharacterRepository(owner).getCharacter(actor.characterId);
+    if (!sheet) return empty;
+    if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
+    return { actorId, version: current.version, powers: listBasicObjectPowerOptions(current.state, current.session, sheet) };
   }
 
   async listDamageAttackOptions(
@@ -3803,7 +3820,7 @@ export class LocalEncounterRepository implements EncounterRepository {
                   encounterEvent!,
                   current.session,
                 ).state);
-    const nextState =
+    const stateBeforeObjectExpiry =
       event.type === "advance-turn" && advanced === undefined
         ? pruneEncounterConcentration(reducedState, current.state)
         : event.type === "delay-turn" || event.type === "remove-participant"
@@ -3811,8 +3828,8 @@ export class LocalEncounterRepository implements EncounterRepository {
           : reducedState;
     const delayedSession = event.type === "delay-turn" && current.session !== undefined
       ? settleEncounterAfterDelay(
-          nextState,
-          advanceEncounterRoundDurations(current.state, nextState, current.session).session,
+          stateBeforeObjectExpiry,
+          advanceEncounterRoundDurations(current.state, stateBeforeObjectExpiry, current.session).session,
         )
       : undefined;
     const surpriseSession = event.type === "start-encounter" && started?.changed
@@ -3823,7 +3840,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       current.session !== undefined && turnSession !== undefined
         ? await resolveRoundMoribund({
             previous: current.state,
-            next: nextState,
+            next: stateBeforeObjectExpiry,
             previousSession: current.session,
             nextSession: turnSession,
             loadCharacter: async (participantId) => {
@@ -3853,10 +3870,11 @@ export class LocalEncounterRepository implements EncounterRepository {
           : { session: resolvedTurnSession };
     const objectSession = sessionUpdate.session ?? current.session;
     const reconciledObjects = objectSession === undefined
-      ? undefined : reconcileEncounterObjectEffects(nextState, objectSession);
+      ? undefined : reconcileEncounterObjectEffects(stateBeforeObjectExpiry, objectSession);
+    const nextState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
     const updated: EncounterDocument = {
       ...current,
-      state: reconciledObjects?.encounter ?? nextState,
+      state: nextState,
       ...sessionUpdate,
       ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
       version: current.version + 1,

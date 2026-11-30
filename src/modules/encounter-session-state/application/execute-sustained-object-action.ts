@@ -4,7 +4,7 @@ import {
   applyEncounterEvent, getEncounterParticipantUserId, isLineOfEffectBlocked, isValidEncounterPosition,
   type EncounterPosition, type EncounterState,
 } from "@/modules/encounter-state";
-import { getPowerEffectProfile } from "@/modules/powers";
+import { readBasicObjectPower } from "./object-power-profile";
 import { hasSuppressedActivePower } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { assertBasicTransformCapacity, getCreatedObjectCapacity, type ExactTransformPair } from "@/modules/power-uses/domain/object-effect-capacity";
 import { addSustainedObjectEffect, maintainSustainedObjectEffect } from "@/modules/power-uses/domain/sustained-object-effects";
@@ -56,16 +56,8 @@ export function executeSustainedObjectAction(
     (event.type === "maintain-object-effect" && match?.kind === "transformed") ? "transformacao" : "criar";
   const power = character.powers.find(({ id }) => id === powerId);
   const baseRange = effectId === "criar" ? "distancia" : "perto";
-  if (!power || power.effects.length !== 1 || power.effects[0].id !== effectId ||
-      power.modifiers.length || power.alternatives?.length || power.primaryArrangementName !== undefined ||
-      Object.entries(power.effectOptions ?? {}).some(([id, options]) =>
-        id !== effectId || Object.keys(options ?? {}).some((key) => key !== "rank" &&
-          (key !== "ppCost" || effectId !== "transformacao"))))
-    throw new Error("Escolha uma fonte básica e verificável deste efeito de objeto.");
-  const profile = getPowerEffectProfile(power, effectId);
-  if (profile.action !== "padrao" || profile.range !== baseRange || profile.duration !== "sustentado" ||
-      !Number.isSafeInteger(profile.rank) || profile.rank < 1)
-    throw new Error("Este perfil precisa de adjudicação fora da automação.");
+  const profile = readBasicObjectPower(power, effectId);
+  if (!profile) throw new Error("Escolha uma fonte básica verificável; variantes especiais exigem o mestre.");
   requireEncounterDevicePowerAvailable(encounter, activeSession, participantId, powerId);
   if (hasSuppressedActivePower(encounter.nullifySuppressions, participantId, powerId))
     throw new Error("A fonte do poder está suprimida.");
@@ -102,9 +94,8 @@ export function executeSustainedObjectAction(
       throw new Error("Transformação requer um objeto inanimado desassistido, não destruído e com massa confirmada.");
     if (!Object.hasOwn(INANIMATE_OBJECT_MATERIAL_TOUGHNESS, event.material))
       throw new Error("Escolha um material suportado pela tabela.");
-    const cost = power.effectOptions?.transformacao?.ppCost ?? power.effects[0].baseCost;
-    if (cost !== 2 && cost !== 3 && cost !== 4 && cost !== 5)
-      throw new Error("A taxa-base de Transformação precisa ser de 2 a 5 PP por graduação.");
+    const cost = profile.transformCost;
+    if (cost === undefined) throw new Error("A variante de Transformação não está confirmada.");
     assertBasicTransformCapacity(profile.rank, cost,
       { massRank: target.objectMassRank, unattended: true, material: targetSession.objectProfile.material },
       event.material, event.confirmedPair);

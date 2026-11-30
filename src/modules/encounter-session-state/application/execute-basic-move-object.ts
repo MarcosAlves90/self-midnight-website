@@ -2,11 +2,11 @@ import { canSustainObjectEffect } from "./project-object-toughness";
 import type { CharacterDocument } from "@/lib/types/character";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { applyEncounterEvent, getEncounterParticipantUserId, isCreatedObjectParticipant, isLineOfEffectBlocked, isValidEncounterPosition, type EncounterPosition, type EncounterState } from "@/modules/encounter-state";
-import { getPowerEffectProfile } from "@/modules/powers";
+import { readBasicObjectPower } from "./object-power-profile";
 import { hasSuppressedActivePower } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { assertBasicMoveObjectCapacity } from "@/modules/power-uses/domain/object-effect-capacity";
 import { getInanimateObjectDamageStatus, type SessionState } from "@/modules/session-state";
-import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
+import { assessDirectSpatialTarget } from "./spatial-target-eligibility";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
 
 export interface BasicMoveObjectCommand {
@@ -43,21 +43,14 @@ export function executeBasicMoveObject(
     !canSustainObjectEffect(state, session, created)))
     throw new Error("O objeto criado não está mais sustentado.");
   const power = character.powers.find(({ id }) => id === powerId);
-  if (!power || power.effects.length !== 1 || power.effects[0].id !== "mover-objeto" ||
-    power.modifiers.length || power.alternatives?.length || power.primaryArrangementName !== undefined ||
-    Object.entries(power.effectOptions ?? {}).some(([id, options]) =>
-      id !== "mover-objeto" || Object.keys(options ?? {}).some((key) => key !== "rank"))) {
-    throw new Error("Selecione um perfil básico verificável de Mover Objeto.");
-  }
-  const profile = getPowerEffectProfile(power, "mover-objeto");
-  if (profile.action !== "padrao" || profile.range !== "distancia" || profile.duration !== "sustentado")
-    throw new Error("Este perfil de Mover Objeto precisa ser adjudicado pelo mestre.");
+  const profile = readBasicObjectPower(power, "mover-objeto");
+  if (!profile) throw new Error("Selecione um perfil básico verificável de Mover Objeto.");
   requireEncounterDevicePowerAvailable(state, session, participantId, powerId);
   if (hasSuppressedActivePower(state.nullifySuppressions, participantId, powerId))
     throw new Error("A fonte do poder está suprimida.");
   if (target.objectMassRank === undefined) throw new Error("O mestre ainda não confirmou a massa deste objeto.");
   assertBasicMoveObjectCapacity(profile.rank, { massRank: target.objectMassRank, unattended: target.heldByParticipantId === undefined });
-  const range = getDirectPowerRangeProfile(power, { ...profile, range: "distancia" });
+  const range = { range: "ranged" as const, rank: profile.rank };
   const spatial = assessDirectSpatialTarget(state, participantId, targetId, range, character.advantages);
   if (spatial.status !== "verified") throw new Error(spatial.message);
   if (!isValidEncounterPosition(destination) ||

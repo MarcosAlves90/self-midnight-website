@@ -1406,7 +1406,7 @@ export async function POST(
                     encounterEvent!,
                     current.session,
                   ).state);
-      const nextState =
+      const stateBeforeObjectExpiry =
         event.type === "advance-turn" && advanced === undefined
           ? pruneEncounterConcentration(reducedState, current.state)
           : event.type === "delay-turn" || event.type === "remove-participant"
@@ -1414,8 +1414,8 @@ export async function POST(
             : reducedState;
       const delayedSession = event.type === "delay-turn" && current.session !== undefined
         ? settleEncounterAfterDelay(
-            nextState,
-            advanceEncounterRoundDurations(current.state, nextState, current.session).session,
+            stateBeforeObjectExpiry,
+            advanceEncounterRoundDurations(current.state, stateBeforeObjectExpiry, current.session).session,
           )
         : undefined;
       const surpriseSession = event.type === "start-encounter" && started?.changed
@@ -1426,7 +1426,7 @@ export async function POST(
         current.session !== undefined && turnSession !== undefined
           ? await resolveRoundMoribund({
               previous: current.state,
-              next: nextState,
+              next: stateBeforeObjectExpiry,
               previousSession: current.session,
               nextSession: turnSession,
               roll: (participantId) =>
@@ -1470,10 +1470,11 @@ export async function POST(
       }
       const objectSession = sessionUpdate.session ?? current.session;
       const reconciledObjects = objectSession === undefined
-        ? undefined : reconcileEncounterObjectEffects(nextState, objectSession);
+        ? undefined : reconcileEncounterObjectEffects(stateBeforeObjectExpiry, objectSession);
+      const nextState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
       const nextDocument: EncounterDocument = {
         ...current,
-        state: reconciledObjects?.encounter ?? nextState,
+        state: nextState,
         ...sessionUpdate,
         ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
         version: current.version + 1,
@@ -1488,7 +1489,7 @@ export async function POST(
         event.type,
       );
       transaction.update(reference, {
-        state: nextDocument.state,
+        state: nextState,
         ...sessionUpdate,
         ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
         version: nextDocument.version,

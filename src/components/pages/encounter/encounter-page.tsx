@@ -279,6 +279,11 @@ export function EncounterPage() {
     }
   };
 
+  const loadObjectPowerOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) throw new Error("Encontro indisponível.");
+    return repository.listObjectPowerOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
   const loadDamageAttackOptions = useCallback(async () => {
     if (!repository || !activeEncounter) {
       throw new Error("Encontro indisponível para executar Dano.");
@@ -1076,6 +1081,7 @@ export function EncounterPage() {
               }
             : undefined
         }
+        onLoadObjectPowerOptions={loadObjectPowerOptions}
         onLoadDamageAttackOptions={loadDamageAttackOptions}
         onExecuteDamageAttack={executeDamageAttack}
         onLoadCureOptions={loadCureOptions}
