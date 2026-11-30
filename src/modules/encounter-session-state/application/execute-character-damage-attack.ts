@@ -1,3 +1,4 @@
+import { consumeRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import {
   assertDamageAttackPreflight,
@@ -96,6 +97,8 @@ export interface ExecuteCharacterDamageAttackRequest {
   extraEffortBonus?: true;
   chargeDestination?: EncounterPosition;
   chargeMode?: ChargeMovementMode;
+  /** Version of the authoritative source attack, assigned by the repository. */
+  redirectSourceVersion?: number;
   /** Server-assembled only, never parsed from a power attack payload. */
   sceneAttack?: {
     rangeRank?: number;
@@ -733,8 +736,29 @@ export function executeCharacterDamageAttack(
           eligibleIds,
         )
       : withCharge;
+  let finished = pending;
+  const sourceVersion = request.redirectSourceVersion;
+  if (!charge && sourceVersion !== undefined && Number.isSafeInteger(sourceVersion) &&
+    sourceVersion > 0 && sourceVersion < Number.MAX_SAFE_INTEGER &&
+    wasTrickedForRedirect(pending, actorId, targetId)) {
+    finished = consumeRedirectTrick(pending, actorId, targetId);
+    const descriptors = engine.request.use.power.descriptors;
+    if (summary.outcome === "miss" && descriptors.length <= 32 &&
+      descriptors.every((item) => typeof item === "string" && item.length <= 96)) {
+      finished = { ...finished, redirectAttackWindow: {
+        attackerId: actorId, tricksterId: targetId, round: encounter.round,
+        allowedVersion: sourceVersion + 1,
+        damageRank: effectRank,
+        attackModifier: engine.attack.execution.resolution.request.modifiers.reduce((sum, item) => sum + item.value, 0),
+        criticalThreatMinimum: threatMinimum,
+        penetratingRank: countModifierApplications(power.modifiers, effectId, PENETRATING_MODIFIER_ID),
+        descriptors: [...descriptors],
+        range: sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
+      } };
+    }
+  }
   return {
-    encounter: pending,
+    encounter: finished,
     session: engine.session,
     summary: {
       ...summary,

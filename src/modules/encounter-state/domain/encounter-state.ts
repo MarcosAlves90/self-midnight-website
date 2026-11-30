@@ -2424,6 +2424,10 @@ function cloneState(state: EncounterState): EncounterState {
     ...(state.staticArraySelections === undefined ? {} : {
       staticArraySelections: state.staticArraySelections.map((entry) => ({ ...entry })),
     }),
+    ...(state.redirectAttackWindow === undefined ? {} : { redirectAttackWindow: {
+      ...state.redirectAttackWindow, range: { ...state.redirectAttackWindow.range },
+      descriptors: [...state.redirectAttackWindow.descriptors],
+    } }),
     ...(state.redirectTricks === undefined ? {} : { redirectTricks: state.redirectTricks.map((row) => ({ ...row })) }),
     ...(state.setUpFeints === undefined ? {} : { setUpFeints: state.setUpFeints.map((row) => ({ ...row })) }),
     ...(state.lastFeint?.setUpAllyIds === undefined ? {} : { lastFeint: {

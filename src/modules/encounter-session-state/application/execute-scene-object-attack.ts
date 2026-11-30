@@ -106,7 +106,7 @@ export function executeSceneObjectAttack(
       category: "ataque", action: "padrao", duration: "instantaneo", range: isClose ? "perto" : "distancia" }],
   };
   const resolved = executeCharacterDamageAttack(encounter, session, {
-    actorId: participantId, targetId, powerId: id, effectId: "dano",
+    actorId: participantId, targetId, powerId: id, effectId: "dano", redirectSourceVersion: request.expectedVersion,
     actorCharacter: { ...actorSheet, powers: [syntheticPower] },
     targetCharacter: targetSheet,
     sceneAttack: {

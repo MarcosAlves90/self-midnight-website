@@ -1944,6 +1944,7 @@ export async function POST(
               targetId: input.targetId,
               powerId: input.powerId,
               effectId: input.effectId,
+              redirectSourceVersion: current.version,
               attackTradeoff: stance.attackTradeoff,
               ...(input.powerAttackPenalty === undefined
                 ? {}

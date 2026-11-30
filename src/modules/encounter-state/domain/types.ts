@@ -445,6 +445,7 @@ export interface EncounterState {
   moveBySequence?: import("./move-by").MoveBySequence;
   setUpFeints?: readonly import("./feint-maneuver").SetUpFeint[];
   redirectTricks?: readonly import("./redirect-trick").RedirectTrick[];
+  redirectAttackWindow?: import("./redirect-trick").RedirectAttackWindow;
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastTreatmentRevive?: {
     actorId: string; targetId: string; conditionLabel: string; round: number;

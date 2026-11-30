@@ -1527,6 +1527,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         targetId,
         powerId: input.powerId,
         effectId: input.effectId,
+        redirectSourceVersion: current.version,
         attackTradeoff: stance.attackTradeoff,
         ...(input.powerAttackPenalty === undefined
           ? {}

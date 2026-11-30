@@ -7,6 +7,19 @@ export interface RedirectTrick {
   outcome: "ready" | "backfired";
 }
 
+export interface RedirectAttackWindow {
+  attackerId: string;
+  tricksterId: string;
+  round: number;
+  allowedVersion: number;
+  damageRank: number;
+  attackModifier: number;
+  criticalThreatMinimum: 16 | 17 | 18 | 19 | 20;
+  penetratingRank: number;
+  range: { range: "close" | "ranged"; rank: number; rangeExtraRanks?: number; diminishedRangeRanks?: number };
+  descriptors: readonly string[];
+}
+
 function current(encounter: EncounterState, trick: RedirectTrick): boolean {
   return trick.attemptRound <= encounter.round && encounter.round <= trick.attemptRound + 1 &&
     !(encounter.round > trick.attemptRound && encounter.activeParticipantId === trick.tricksterId) &&
