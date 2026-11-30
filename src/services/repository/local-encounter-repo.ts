@@ -2,6 +2,9 @@ import { listSceneControlOptions } from "@/modules/encounter-session-state/appli
 import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
 import { executeSceneAgency } from "@/modules/encounter-session-state/application/execute-scene-agency";
+import { executeFinishingAttack } from "@/modules/encounter-session-state/application/execute-finishing-attack";
+import { executeSlamAttack } from "@/modules/encounter-session-state/application/execute-slam-attack";
+import { executeEncounterRecover } from "@/modules/encounter-session-state/application/execute-encounter-recover";
 import { selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import { executeSensoryAction as executeSensoryCommand, isSensoryChallenge, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
 import { reconcilePrivateSensoryEffects } from "@/modules/encounter-session-state/application/sensory-scene-state";
@@ -3297,6 +3300,44 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("A condição ou a versão do encontro mudou.");
       const state = executeSceneAgency(current.state, current.session, current.version, event, this.userId);
       const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "slam-attack" || event.type === "finishing-attack") {
+      assertEncounterEventAuthorized({ actorId: this.userId, isAdministrator: this.isAdministrator,
+        adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event });
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Confira o ataque novamente.");
+      const [actor, target] = await Promise.all([
+        this.loadEncounterCharacter(current, event.participantId), this.loadEncounterCharacter(current, event.targetId),
+      ]);
+      if (encountersById.get(encounterId) !== current) throw new Error("A versão do encontro mudou.");
+      const roll = () => Math.floor(Math.random() * 20) + 1;
+      const result = event.type === "slam-attack"
+        ? executeSlamAttack(current.state, current.session, current.version, event, actor, target, roll)
+        : executeFinishingAttack(current.state, current.session, current.version, event, actor, target, roll);
+      const resolved = reconcileSustainedEncounterEffects(result.encounter, result.session);
+      const updated = { ...current, state: resolved.encounter, session: resolved.session,
+        version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "recover-in-conflict") {
+      assertEncounterEventAuthorized({ actorId: this.userId, isAdministrator: this.isAdministrator,
+        adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event });
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Confira Recuperar novamente.");
+      const sheet = event.choice === "resistance" ? await this.loadEncounterCharacter(current, event.participantId) : undefined;
+      if (encountersById.get(encounterId) !== current) throw new Error("A versão do encontro mudou.");
+      const result = executeEncounterRecover(current.state, current.session, current.version, event, sheet);
+      const updated = { ...current, state: result.encounter, session: result.session,
+        version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();

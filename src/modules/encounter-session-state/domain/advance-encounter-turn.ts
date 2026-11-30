@@ -1,3 +1,4 @@
+import { expireRecoverDefenseOnIncomingTurn } from "../application/execute-encounter-recover";
 import { clearDeflectForIncomingTurn } from "../application/execute-deflect";
 import { expireExtendedTeleportOnIncomingTurn } from "../application/execute-character-teleport";
 import { reconcileSustainedEncounterEffects, reconcileSustainedPersonalEffects } from "../application/reconcile-sustained-personal-effects";
@@ -500,7 +501,7 @@ export function settleEncounterAfterDelay(
   const matured = reconcileSessionMovement(expireExtendedTeleportOnIncomingTurn(restored, next.activeParticipantId), {
     startingParticipantId: next.activeParticipantId, currentRound: next.round, suppressions: next.nullifySuppressions,
   });
-  return reconcileSustainedPersonalEffects(next, clearDeflectForIncomingTurn(matured, next.activeParticipantId));
+  return reconcileSustainedPersonalEffects(next, expireRecoverDefenseOnIncomingTurn(clearDeflectForIncomingTurn(matured, next.activeParticipantId), next.activeParticipantId));
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -2870,7 +2871,7 @@ export function advanceEncounterTurn(
     options?.rollMoribundFortitude,
   );
   ({ encounter: nextEncounter, session: nextSession } = reconcileSustainedEncounterEffects(
-    nextEncounter, clearDeflectForIncomingTurn(roundFortitude.session, nextEncounter.activeParticipantId),
+    nextEncounter, expireRecoverDefenseOnIncomingTurn(clearDeflectForIncomingTurn(roundFortitude.session, nextEncounter.activeParticipantId), nextEncounter.activeParticipantId),
     endingParticipantId === null ? undefined : { participantId: endingParticipantId, round: encounter.round },
   ));
 

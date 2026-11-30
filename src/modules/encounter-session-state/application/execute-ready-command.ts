@@ -1,3 +1,4 @@
+import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -157,6 +158,7 @@ export function executeReadyCommand(
   // at the table. It cannot bypass a dedicated damage or movement endpoint.
   if (getSessionActionRestriction(session, actorId) === "stunned")
     throw new Error("O personagem não pode realizar a reação.");
+  assertSessionActionAllowed(session, actorId, "reaction", action.destination ? "physical" : undefined);
   if (action.destination)
     assertReadyMovement(encounter, session, actorId, action.destination, character);
   const reacted = commitEncounterReadyReaction(
@@ -216,6 +218,9 @@ function assertReadyMovement(
     )
   )
     throw new Error("O personagem não pode se deslocar no mapa.");
+  if (Object.values(encounter.participants).some((row) =>
+    row.id !== participantId && row.position?.x === destination.x && row.position.y === destination.y))
+    throw new Error("O destino da reação preparada está ocupado.");
   assertGrabMovementPath(
     encounter,
     actor.position,

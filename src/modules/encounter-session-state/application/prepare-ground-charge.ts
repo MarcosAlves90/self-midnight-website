@@ -198,9 +198,8 @@ export function prepareGroundCharge(
   if (!selected)
     throw new Error("A ficha não autoriza este modo de Investida.");
   const environment = getEnvironmentSpeedReduction(encounter, session, from, destination);
-  const maxFeet = BigInt(getCombatMovementFeet(
-    selected.rank, environment + (movement === "hindered" ? 1 : 0),
-  ));
+  const effectiveMovementRank = selected.rank - environment - (movement === "hindered" ? 1 : 0);
+  const maxFeet = BigInt(getCombatMovementFeet(effectiveMovementRank));
   if (dx * dx + dy * dy > maxFeet * maxFeet) {
     throw new Error(`A Investida ultrapassa o limite de ${maxFeet} pés.`);
   }
@@ -228,6 +227,7 @@ export function prepareGroundCharge(
       session,
     ).state,
     mode,
+    effectiveMovementRank,
     from: { ...from },
     to: { ...destination },
   };

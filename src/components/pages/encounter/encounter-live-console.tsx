@@ -2,6 +2,7 @@
 
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
 import { EncounterAgencyPanel } from "./encounter-agency-panel";
+import { EncounterConflictManeuvers } from "./encounter-conflict-maneuvers";
 import { EncounterPersonalPowers } from "./encounter-personal-powers";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { EncounterObjectPowers } from "./encounter-object-powers";
@@ -1521,6 +1522,8 @@ export function EncounterLiveConsole({
                 isApplying={isApplying}
                 onApply={onApplyEvent}
               />
+              <EncounterConflictManeuvers key={`${encounter.id}:${activeParticipantId}:conflict-actions`}
+                encounter={encounter} userId={currentUserId} isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
               <EncounterPersonalPowers
                 key={`${encounter.id}:${activeParticipantId}:personal-powers`}
                 encounter={encounter}

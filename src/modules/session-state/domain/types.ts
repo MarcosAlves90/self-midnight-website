@@ -115,6 +115,7 @@ export interface ConditionInstance {
 
 export interface ParticipantSessionState {
   variableConfiguredAt?: Readonly<Record<string, number>>;
+  recoverDefenseGuard?: true;
   activeSensoryDefense?: import("../../power-uses/domain/sensory-defense-window").SensoryDefenseWindow;
   proneFighting?: true;
   favoredEnvironmentStance?: FavoredEnvironmentStance;

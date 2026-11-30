@@ -6,6 +6,9 @@ import { executeSceneVariable } from "@/modules/encounter-session-state/applicat
 import { executeSceneEnvironment } from "@/modules/encounter-session-state/application/execute-scene-environment";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
 import { executeSceneAgency } from "@/modules/encounter-session-state/application/execute-scene-agency";
+import { executeFinishingAttack } from "@/modules/encounter-session-state/application/execute-finishing-attack";
+import { executeSlamAttack } from "@/modules/encounter-session-state/application/execute-slam-attack";
+import { executeEncounterRecover } from "@/modules/encounter-session-state/application/execute-encounter-recover";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
@@ -221,6 +224,8 @@ export async function POST(
           ] as const)
         : undefined;
     let extraEffortResistanceRoll: number | undefined;
+    let recoverAfflictionRoll: number | undefined;
+    const slamRolls: number[] = [];
     const concentrationDice: number[] = [];
     const disarmDice: number[] = [];
     const tripDice: number[] = [];
@@ -271,6 +276,75 @@ export async function POST(
         await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
         transaction.update(reference, patch);
         return { document, cloudAreaResolutions: [] };
+      }
+
+      if (event.type === "slam-attack" || event.type === "finishing-attack") {
+        try {
+          assertEncounterEventAuthorized({ actorId: user.uid, isAdministrator: user.isAdministrator,
+            adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event });
+        } catch (error) {
+          throw new EncounterHttpError(403, error instanceof Error ? error.message : "Colisão não autorizada.");
+        }
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Confira o ataque novamente.");
+        try {
+          const load = async (id: string) => {
+            const participant = Object.hasOwn(current.state.participants, id) ? current.state.participants[id] : undefined;
+            const owner = participant && getEncounterParticipantUserId(participant);
+            if (!participant?.characterId || !owner || participant.kind === "object" ||
+                (owner !== current.adminId && !current.participantUserIds.includes(owner)))
+              throw new Error("Ficha vinculada não encontrada.");
+            const sheet = await transaction.get(db.collection("users").doc(owner).collection("characters").doc(participant.characterId));
+            if (!sheet.exists) throw new Error("Ficha vinculada não encontrada.");
+            return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+          };
+          const [actor, target] = await Promise.all([load(event.participantId), load(event.targetId)]);
+          let index = 0;
+          const roll = () => {
+            const slot = index++;
+            return (slamRolls[slot] ??= Math.floor(Math.random() * 20) + 1);
+          };
+          const result = event.type === "slam-attack"
+            ? executeSlamAttack(current.state, current.session, current.version, event, actor, target, roll)
+            : executeFinishingAttack(current.state, current.session, current.version, event, actor, target, roll);
+          const resolved = reconcileSustainedEncounterEffects(result.encounter, result.session);
+          const patch = { state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
+          const document = { ...current, ...patch };
+          await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+          transaction.update(reference, patch);
+          return { document, cloudAreaResolutions: [] };
+        } catch (error) {
+          throw new EncounterHttpError(409, error instanceof Error ? error.message : "Colisão indisponível.");
+        }
+      }
+
+      if (event.type === "recover-in-conflict") {
+        try {
+          assertEncounterEventAuthorized({ actorId: user.uid, isAdministrator: user.isAdministrator,
+            adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event });
+        } catch (error) {
+          throw new EncounterHttpError(403, error instanceof Error ? error.message : "Recuperar não autorizado.");
+        }
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Confira Recuperar novamente.");
+        try {
+          const participant = current.state.participants[event.participantId];
+          let sheet;
+          if (event.choice === "resistance" && participant?.characterId) {
+            const owner = getEncounterParticipantUserId(participant);
+            const character = await transaction.get(db.collection("users").doc(owner).collection("characters").doc(participant.characterId));
+            if (character.exists) sheet = mapFirestoreToCharacter(character.id, character.data() ?? {});
+          }
+          const result = executeEncounterRecover(current.state, current.session, current.version, event,
+            sheet, () => (recoverAfflictionRoll ??= Math.floor(Math.random() * 20) + 1));
+          const patch = { state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
+          const document = { ...current, ...patch };
+          await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+          transaction.update(reference, patch);
+          return { document, cloudAreaResolutions: [] };
+        } catch (error) {
+          throw new EncounterHttpError(409, error instanceof Error ? error.message : "Recuperar indisponível.");
+        }
       }
 
       if (event.type === "wake-sleeper") {

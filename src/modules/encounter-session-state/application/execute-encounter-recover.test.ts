@@ -1,0 +1,97 @@
+import { expect, it, vi } from "vitest";
+import { projectCharacterDefenses } from "@/modules/character-defense";
+import { applyEncounterEvent } from "@/modules/encounter-state";
+import { EFFECTS } from "@/lib/powers/effects";
+import type { Power } from "@/modules/powers";
+import { createAfflictionRecoverySchedule } from "@/modules/power-uses/domain/affliction-recovery-schedule";
+import { applySessionEvent, type SessionState } from "@/modules/session-state";
+import { advanceEncounterTurn, settleEncounterAfterDelay } from "../domain/advance-encounter-turn";
+import { disarmFixture } from "./unarmed-disarm.test-fixture";
+import { executeEncounterRecover, listEncounterRecoverChoices } from "./execute-encounter-recover";
+
+const command = { type: "recover-in-conflict", participantId: "actor", expectedVersion: 4 } as const;
+
+function add(session: SessionState, id: string, conditionId: string, source?: string, stage?: number) {
+  return applySessionEvent(session, { type: "apply-condition", condition: {
+    id, participantId: "actor", conditionId, label: conditionId, components: ["condition"],
+    ...(source ? { source } : {}), ...(stage ? { stage } : {}),
+  } }).state;
+}
+
+it("removes exactly one highest genuine Damage level, uses the whole turn, and persists one use", () => {
+  const { encounter, session: original } = disarmFixture();
+  const session = add(add(add(original, "dazed", "tonto", "damage-resistance"),
+    "staggered", "abatido", "damage-resistance"), "different", "tonto", "power:other");
+  const result = executeEncounterRecover(encounter, session, 4, { ...command, choice: "damage" });
+  expect(result.session.participants.actor.conditions.map(({ id }) => id)).toEqual(["dazed", "different"]);
+  expect(result.encounter.actionsByParticipant.actor).toMatchObject({ standard: 0, move: 0 });
+  expect(result.encounter.recoverUsedByParticipant?.actor).toMatchObject({ choice: "damage", consequenceId: "staggered", round: 1 });
+  const reloaded = JSON.parse(JSON.stringify(result.encounter)) as typeof encounter;
+  const next = { ...reloaded, round: 4, actionsByParticipant: { ...reloaded.actionsByParticipant, actor: { standard: 1 as const, move: 1 as const, free: 1 as const } }};
+  expect(listEncounterRecoverChoices(next, result.session, "actor")).toEqual([]);
+});
+
+it("decreases only the worst fatigue source and adds two to Dodge and Parry until the user's next turn", () => {
+  const { actor, encounter, session: original } = disarmFixture();
+  const session = add(add(original, "little", "fatigado", "outside"), "complete", "exausto", "effort");
+  const result = executeEncounterRecover(encounter, session, 4, { ...command, choice: "fatigue" });
+  expect(result.session.participants.actor.conditions.map(({ id, conditionId, source }) => ({ id, conditionId, source })))
+    .toEqual([{ id: "little", conditionId: "fatigado", source: "outside" }, { id: "complete", conditionId: "fatigado", source: "effort" }]);
+  const project = (input: SessionState) => projectCharacterDefenses({
+    attributes: actor.attributes, defenses: actor.defenses, participantId: "actor", session: input,
+  });
+  const after = project(result.session), before = project(session);
+  expect(after.aparar.total - before.aparar.total).toBe(2);
+  expect(after.esquiva.total - before.esquiva.total).toBe(2);
+  expect(after.vontade.total).toBe(before.vontade.total);
+  let next = advanceEncounterTurn(result.encounter, result.session);
+  expect(next.encounter.activeParticipantId).not.toBe("actor");
+  expect(next.session.participants.actor.recoverDefenseGuard).toBe(true);
+  for (let count = 0; next.encounter.activeParticipantId !== "actor" && count < 6; count++)
+    next = advanceEncounterTurn(next.encounter, next.session);
+  expect(next.encounter.activeParticipantId).toBe("actor");
+  expect(next.session.participants.actor.recoverDefenseGuard).toBeUndefined();
+  expect(settleEncounterAfterDelay({ ...result.encounter, activeParticipantId: "actor", round: 2 },
+    result.session)?.participants.actor.recoverDefenseGuard).toBeUndefined();
+});
+
+it("rejects stale, already-spent, surprise and unable actors without removing conditions", () => {
+  const { encounter, session } = disarmFixture();
+  const fatigued = add(session, "fatigue", "fatigado");
+  const attempt = () => executeEncounterRecover(encounter, fatigued, 5, { ...command, choice: "fatigue" });
+  expect(attempt).toThrow(/mudou/);
+  const moved = applyEncounterEvent(encounter, { type: "spend-action", participantId: "actor", actionType: "move" }, fatigued).state;
+  expect(() => executeEncounterRecover(moved, fatigued, 4, { ...command, choice: "fatigue" })).toThrow(/inteiro/);
+  expect(listEncounterRecoverChoices({ ...encounter, surpriseRound: { actingIds: ["actor"] } }, fatigued, "actor")).toEqual([]);
+  expect(listEncounterRecoverChoices(encounter, add(fatigued, "stun", "atordoado"), "actor")).toEqual([]);
+  expect(fatigued.participants.actor.conditions.map(({ id }) => id)).toEqual(["fatigue"]);
+});
+
+function againstAffliction() {
+  const f = disarmFixture();
+  const power: Power = { id: "bruise", name: "Pressão", rank: 3, descriptors: ["pressão"], modifiers: [],
+    effects: EFFECTS.filter(({ id }) => id === "aflicao"),
+    effectOptions: { aflicao: { resistance: "fortitude", stages: ["tonto", "atordoado", "incapacitado"] } } };
+  const schedule = createAfflictionRecoverySchedule({
+    actorId: "holder", targetId: "actor", power, effectId: "aflicao", modifiers: [],
+    difficulty: { kind: "cd", value: 13, label: "CD" },
+  });
+  const encounter = { ...f.encounter, afflictionRecoverySchedule: { pending: [schedule] } };
+  const session = add(add(f.session, "ongoing", "tonto", "power:bruise:effect:aflicao", 1),
+    "independent", "tonto", "power:independent", 1);
+  return { ...f, encounter, session, schedule };
+}
+
+it.each([1, 20])("takes an extra native Affliction save without paying Extra Effort (die=%d)", (value) => {
+  const { actor, encounter, session, schedule } = againstAffliction();
+  const roll = vi.fn(() => value);
+  const submitted = { ...command, choice: "resistance", scheduleId: schedule.id } as const;
+  const result = executeEncounterRecover(encounter, session, 4, submitted, actor, roll);
+  expect(roll).toHaveBeenCalledTimes(1);
+  expect(result.session.participants.actor.extraEffort).toEqual(session.participants.actor.extraEffort);
+  expect(result.session.participants.actor.conditions.some(({ id }) => id === "independent")).toBe(true);
+  expect(result.encounter.afflictionRecoverySchedule?.pending.length ?? 0).toBe(value === 20 ? 0 : 1);
+  expect(result.encounter.recoverUsedByParticipant?.actor.resistance).toBe(value === 20 ? "ended" : "ongoing");
+  expect(() => executeEncounterRecover(encounter, session, 4, { ...submitted, scheduleId: "unbound" }, actor, roll)).toThrow();
+  expect(roll).toHaveBeenCalledTimes(1);
+});

@@ -12,6 +12,8 @@ export const BASIC_IMMUNITIES = {
   "critical-hits": { label: "Acertos críticos", rank: 2 },
   suffocation: { label: "Sufocamento", rank: 2 },
   "fire-damage": { label: "Dano de fogo", rank: 5 },
+  "own-slam": { label: "Impacto das próprias Investidas de colisão", rank: 2 },
+  "all-slam": { label: "Dano de Investidas de colisão", rank: 5 },
   "fire-effects": { label: "Efeitos de fogo", rank: 10 },
 } as const;
 export type BasicImmunity = keyof typeof BASIC_IMMUNITIES;
@@ -37,7 +39,7 @@ export function hasVerifiedImmunity(input: {
   session: SessionState;
   targetId: string;
   targetPowers?: readonly Power[];
-  cause: "damage" | "affliction" | "critical" | "suffocation";
+  cause: "damage" | "affliction" | "critical" | "suffocation" | "own-slam";
   descriptors?: readonly string[];
 }): boolean {
   const { encounter, session, targetId, cause, targetPowers } = input;
@@ -51,6 +53,8 @@ export function hasVerifiedImmunity(input: {
     const choice = readBasicImmunity(power);
     if (cause === "critical") return choice === "critical-hits";
     if (cause === "suffocation") return choice === "suffocation";
+    if (cause === "own-slam") return choice === "own-slam" || choice === "all-slam";
+    if (choice === "all-slam") return cause === "damage" && descriptors.has("slam");
     if (choice === "disease") return isExact("doenca", "disease");
     if (choice === "poison") return isExact("veneno", "poison");
     if (choice === "fire-effects") return isExact("fogo", "fire");
