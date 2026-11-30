@@ -18,6 +18,17 @@ const collectionGroupsWithSharedState = [
   "shopListings", "shopCounts", "adventures", "transmissions", "rolls",
   "pools", "bases", "sessions", "npcTemplates", "history", "items",
 ] as const;
+const PRIVATE_ENCOUNTER_LEDGERS = [
+  ["encounterAssessments", ["ownerId", "targetOwnerId", "gmId"]],
+  ["encounterInventionProjects", ["ownerId", "gmId"]],
+  ["encounterInformationOpportunities", ["ownerId", "targetOwnerId", "gmId"]],
+] as const;
+
+export function isPrivateEncounterLedgerPath(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^(encounterAssessments|encounterInventionProjects|encounterInformationOpportunities)\/[a-f0-9]{64}$/.test(value);
+}
+
 const privateCollectionsWithMedia = ["characters", "powers", "notes", "folders", "note_folders"];
 
 type Subject = { uid: string; characterIds: ReadonlySet<string>; email?: string };
@@ -149,19 +160,16 @@ export function createAccountErasureInventory(
       grantPaths.push(grant.ref.path);
     }
 
-    // Each private assessment records the owning accounts on all sides. Use
-    // indexed equality lookups; unrelated tables must not consume the shared scan budget.
-    const assessments = await Promise.all(["ownerId", "targetOwnerId", "gmId"].map((field) =>
-      transaction.get(db.collection("encounterAssessments").where(field, "==", uid).limit(1))));
-    if (assessments.some((snapshot) => snapshot.size !== 0)) return unresolved;
-    const inventions = await Promise.all(["ownerId", "gmId"].map((field) =>
-      transaction.get(db.collection("encounterInventionProjects").where(field, "==", uid).limit(1))));
-    if (inventions.some((snapshot) => snapshot.size !== 0)) return unresolved;
-    const information = await Promise.all(["ownerId", "targetOwnerId", "gmId"].map((field) =>
-      transaction.get(db.collection("encounterInformationOpportunities").where(field, "==", uid).limit(maximumRows + 1))));
-    if (overBudget(information)) return unresolved;
-    const informationOpportunityPaths = [...new Set(information.flatMap((rows) => rows.docs.map((doc) => doc.ref.path)))];
-    if (informationOpportunityPaths.some((path) => !/^encounterInformationOpportunities\/[a-f0-9]{64}$/.test(path)))
+    const privateLookups = PRIVATE_ENCOUNTER_LEDGERS.flatMap(([collection, fields]) =>
+      fields.map((field) =>
+        transaction.get(db.collection(collection).where(field, "==", uid).limit(maximumRows + 1)),
+      ));
+    const privateTables = await Promise.all(privateLookups);
+    if (overBudget(privateTables)) return unresolved;
+    const privateEncounterLedgerPaths = [...new Set(privateTables.flatMap((rows) =>
+      rows.docs.map((doc) => doc.ref.path)))];
+    if (privateEncounterLedgerPaths.length > maximumRows ||
+        privateEncounterLedgerPaths.some((path) => !isPrivateEncounterLedgerPath(path)))
       return unresolved;
 
     // Until each historical schema has its own scrubber, never treat a
@@ -177,7 +185,7 @@ export function createAccountErasureInventory(
 
     return {
       status: "complete", campaignIds, mediaKeys, grantPaths,
-      ...(informationOpportunityPaths.length > 0 ? { informationOpportunityPaths } : {}),
+      ...(privateEncounterLedgerPaths.length > 0 ? { privateEncounterLedgerPaths } : {}),
       ownedCharacterIds: Array.from(subject.characterIds),
       ...(subject.email ? { subjectEmail: subject.email } : {}),
     };

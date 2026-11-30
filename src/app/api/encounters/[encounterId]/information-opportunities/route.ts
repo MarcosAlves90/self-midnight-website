@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { AccountErasureWriteLocked, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { canBindPrepToEncounter } from "@/modules/gm-prep/prep";
+import { campaignFromDocument } from "@/app/api/campaigns/campaign-api";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { assertEncounterMutationAllowed, InterposePendingError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { parseInformationCommand, type InformationResponse } from "@/modules/encounter-session-state/application/information-opportunity-command";
@@ -15,9 +17,14 @@ const json = (body: object, status = 200) => NextResponse.json(body, {
   status, headers: { "Cache-Control": "no-store" },
 });
 
+type OpportunityScope =
+  | { kind: "campaign"; id: string }
+  | { kind: "encounter"; id: string; gmId: string };
+
 type StoredOpportunity = {
+  scope: OpportunityScope;
   ownerId: string;
-  gmId: string;
+  gmId?: string;
   targetOwnerId?: string;
   ledger: InformationOpportunityLedger;
 };
@@ -59,10 +66,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
       // Participant aliases are encounter-local; ownership and sheet identity are stable.
       const subjectKey = target ? ["participant", target.ownerId, target.sheetId]
         : command.subject.kind !== "participant" ? ["collective", command.subject.canonicalName] : [];
-      const prep = (await tx.get(db.collection("gmEncounterPrep").doc(encounterId))).data();
-      const campaignId = typeof prep?.campaignId === "string" && prep.campaignId ? prep.campaignId : null;
+      const prep = await tx.get(db.collection("gmEncounterPrep").doc(encounterId));
+      let scope: OpportunityScope = { kind: "encounter", id: encounterId, gmId: current.adminId };
+      if (prep.exists) {
+        const campaignId = prep.data()?.campaignId;
+        if (typeof campaignId !== "string" || !campaignId.trim() || campaignId.includes("/") ||
+            campaignId === "." || campaignId === "..")
+          throw new EncounterRouteHttpError(409, "O vínculo do encontro com a campanha é inválido.");
+        const snapshot = await tx.get(db.collection("campaigns").doc(campaignId));
+        if (!snapshot.exists)
+          throw new EncounterRouteHttpError(409, "A campanha vinculada não está disponível.");
+        const campaign = campaignFromDocument(snapshot.id, snapshot.data() ?? {});
+        if (!campaign.members.some((member) => member.userId === user.uid && member.role === "administrator"))
+          throw new EncounterRouteHttpError(403, "Somente o mestre da campanha pode acessar suas oportunidades.");
+        if (!canBindPrepToEncounter(campaign, current.state))
+          throw new EncounterRouteHttpError(409, "O encontro não corresponde à campanha vinculada.");
+        scope = { kind: "campaign", id: campaign.id };
+      }
+      // Never read an old hash without a verified scope, even on a miss.
       const key = createHash("sha256").update(JSON.stringify([
-        campaignId, actor.ownerId, actor.sheetId, subjectKey,
+        "v2", scope.kind, scope.id, scope.kind === "encounter" ? scope.gmId : null,
+        actor.ownerId, actor.sheetId, subjectKey,
       ])).digest("hex");
       const ref = db.collection("encounterInformationOpportunities").doc(key);
       const owners = [user.uid, actor.ownerId, ...(target ? [target.ownerId] : [])];
@@ -80,8 +104,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
         if (!subject.exists) throw new EncounterRouteHttpError(409, "A ficha do assunto não está disponível.");
       }
       const stored = prior.data() as StoredOpportunity | undefined;
-      if (stored && (stored.ownerId !== actor.ownerId || stored.targetOwnerId !== target?.ownerId))
-        throw new EncounterRouteHttpError(409, "A oportunidade não corresponde ao personagem.");
+      const scopedGm = scope.kind === "encounter" ? scope.gmId : undefined;
+      if (stored && (stored.scope?.kind !== scope.kind || stored.scope?.id !== scope.id ||
+          (stored.scope.kind === "encounter" ? stored.scope.gmId : undefined) !== scopedGm ||
+          stored.gmId !== scopedGm || stored.ownerId !== actor.ownerId ||
+          stored.targetOwnerId !== target?.ownerId))
+        throw new EncounterRouteHttpError(409, "A oportunidade não corresponde ao contexto.");
       let cursor = 0;
       let resolved;
       try {
@@ -94,7 +122,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
         throw new EncounterRouteHttpError(409, error instanceof Error ? error.message : "Oportunidade indisponível.");
       }
       const record: StoredOpportunity = {
-        ownerId: actor.ownerId, gmId: user.uid, ledger: resolved.ledger,
+        scope, ownerId: actor.ownerId, ledger: resolved.ledger,
+        ...(scopedGm ? { gmId: scopedGm } : {}),
         ...(target ? { targetOwnerId: target.ownerId } : {}),
       };
       // Do not store results, lore, subject names, or any private narrative in shared encounters or archives.

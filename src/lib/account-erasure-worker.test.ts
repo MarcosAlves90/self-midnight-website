@@ -150,12 +150,18 @@ describe("account erasure with a credential-free Firestore test double", () => {
     expect(operation).not.toHaveBeenCalled();
   });
 
-  it("erases only information opportunity ledgers referencing the subject, before deleting Auth", async () => {
+  it("erases only private encounter ledgers referencing the subject, before deleting Auth", async () => {
     const db = memoryFirestore();
     const uid = "synthetic-intel-owner";
     const owned = db.doc("encounterInformationOpportunities/" + "a".repeat(64));
     const targeting = db.doc("encounterInformationOpportunities/" + "b".repeat(64));
     const unrelated = db.doc("encounterInformationOpportunities/" + "c".repeat(64));
+    const assessment = db.doc("encounterAssessments/" + "d".repeat(64));
+    const project = db.doc("encounterInventionProjects/" + "e".repeat(64));
+    const unrelatedProject = db.doc("encounterInventionProjects/" + "f".repeat(64));
+    await assessment.set({ ownerId: "other", targetOwnerId: uid, gmId: "other", draft: { degree: 2 } });
+    await project.set({ ownerId: "other", gmId: uid, ledger: { status: "rush-offer" } });
+    await unrelatedProject.set({ ownerId: "other", gmId: "another", ledger: { status: "active" } });
     await owned.set({ ownerId: uid, gmId: "other", ledger: { investigated: true } });
     await targeting.set({ ownerId: "other", targetOwnerId: uid, gmId: "other", ledger: { investigated: true } });
     await unrelated.set({ ownerId: "other", gmId: "other", ledger: { investigated: true } });
@@ -166,11 +172,14 @@ describe("account erasure with a credential-free Firestore test double", () => {
       deleteUser: vi.fn().mockImplementation(async () => {
         expect((await owned.get()).exists).toBe(false);
         expect((await targeting.get()).exists).toBe(false);
+        expect((await assessment.get()).exists).toBe(false);
+        expect((await project.get()).exists).toBe(false);
       }),
     };
     expect(await runAccountErasureJob(accepted.jobId, { db, auth, deleteOwnedImage: vi.fn(), cloudName: "synthetic" }))
       .toEqual({ status: "complete" });
     expect((await unrelated.get()).exists).toBe(true);
+    expect((await unrelatedProject.get()).exists).toBe(true);
     expect(auth.deleteUser).toHaveBeenCalledWith(uid);
   });
 

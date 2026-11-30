@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
@@ -41,6 +42,9 @@ beforeEach(() => {
     }),
   });
   const f = disarmFixture();
+  rows.set("campaigns/campaign", { members: [
+    { userId: "gm", role: "administrator" }, { userId: "actor", role: "member", characterIds: ["char-actor"] },
+  ] });
   for (const scene of ["first", "second"]) {
     rows.set(`gmEncounterPrep/${scene}`, { campaignId: "campaign" });
     rows.set(`encounters/${scene}`, {
@@ -69,8 +73,50 @@ describe("private information opportunities", () => {
     expect(await response.json()).toMatchObject({ encounterVersion: 4, result: { outcome: "learned", tier: "specific", total: 19 } });
     expect(mock.randomInt).toHaveBeenCalledTimes(1);
     const stored = [...rows.entries()].find(([key]) => key.startsWith("encounterInformationOpportunities/"));
-    expect(stored?.[1]).toEqual({ ownerId: "actor", gmId: "gm", targetOwnerId: "holder", ledger: { investigated: true } });
+    expect(stored?.[1]).toEqual({
+      scope: { kind: "campaign", id: "campaign" },
+      ownerId: "actor", targetOwnerId: "holder", ledger: { investigated: true },
+    });
     expect(rows.get("encounters/first")).not.toHaveProperty("result");
+  });
+
+  it("isolates standalone GMs with the same actor and subject and ignores legacy mixed history", async () => {
+    rows.delete("gmEncounterPrep/first");
+    rows.delete("gmEncounterPrep/second");
+    rows.set("encounters/second", { ...rows.get("encounters/second"), adminId: "other-admin" });
+    const short = { ...command, subject: { kind: "group", canonicalName: "Liga do Eclipse" } };
+    const oldKey = createHash("sha256").update(JSON.stringify([
+      null, "actor", "char-actor", ["collective", "liga do eclipse"],
+    ])).digest("hex");
+    const oldPath = `encounterInformationOpportunities/${oldKey}`;
+    const old = { ownerId: "actor", gmId: "third-gm", ledger: { investigated: true } };
+    rows.set(oldPath, old);
+    expect((await send(short)).status).toBe(200);
+    const firstPath = [...rows.keys()].find(key => key.startsWith("encounterInformationOpportunities/") && key !== oldPath)!;
+    const firstRow = rows.get(firstPath);
+    expect(firstRow).toMatchObject({ scope: { kind: "encounter", id: "first", gmId: "gm" } });
+    const repeat = { ...short, opportunity: {
+      method: "well-informed", skill: "INVESTIGACAO", difficulty: 10, sceneConfirmed: true,
+    } };
+    expect((await send({ ...repeat, expectedVersion: 4 })).status).toBe(200);
+    const firstAfterWellInformed = rows.get(firstPath);
+    expect((await send(short, "other-admin", "second")).status).toBe(200);
+    expect((await send({ ...repeat, expectedVersion: 4 }, "other-admin", "second")).status).toBe(200);
+    expect((await send({ ...short, expectedVersion: 5 }, "other-admin", "second")).status).toBe(409);
+    expect(rows.get(firstPath)).toEqual(firstAfterWellInformed);
+    expect(rows.get(oldPath)).toEqual(old);
+    expect(mock.randomInt).toHaveBeenCalledTimes(4);
+  });
+
+  it("checks live campaign GM authority and rejects stale linkage before consulting or rolling", async () => {
+    rows.set("encounters/second", { ...rows.get("encounters/second"), adminId: "other-admin" });
+    expect((await send(command, "other-admin", "second")).status).toBe(403);
+    rows.set("gmEncounterPrep/second", { campaignId: "missing" });
+    expect((await send(command, "other-admin", "second")).status).toBe(409);
+    rows.set("gmEncounterPrep/second", { campaignId: "campaign" });
+    rows.set("campaigns/campaign", { members: [{ userId: "other-admin", role: "administrator" }] });
+    expect((await send(command, "other-admin", "second")).status).toBe(409);
+    expect(mock.randomInt).not.toHaveBeenCalled();
   });
 
   it("does not reset the shortened Contacts roll when maps or participant aliases change", async () => {
@@ -81,6 +127,24 @@ describe("private information opportunities", () => {
       ...f.encounter.participants, witness: { ...f.encounter.participants.holder, id: "witness" },
     } } });
     expect((await send({ ...command, subject: { kind: "participant", participantId: "witness" } }, "gm", "second")).status).toBe(409);
+    expect(mock.randomInt).toHaveBeenCalledTimes(1);
+  });
+
+  it("continues across authorized campaign GMs but never reads a row with a conflicting scope", async () => {
+    expect((await send()).status).toBe(200);
+    const campaign = rows.get("campaigns/campaign")!;
+    rows.set("campaigns/campaign", { members: [
+      ...(campaign.members as Row[]), { userId: "other-admin", role: "administrator" },
+    ] });
+    rows.set("encounters/second", { ...rows.get("encounters/second"), adminId: "other-admin" });
+    expect((await send(command, "other-admin", "second")).status).toBe(409);
+    const key = [...rows.keys()].find((path) => path.startsWith("encounterInformationOpportunities/"))!;
+    expect(rows.get(key)).not.toHaveProperty("gmId");
+    const mislabeled = { ...rows.get(key), scope: { kind: "campaign", id: "another" } };
+    rows.set(key, mislabeled);
+    const next = { ...command, opportunity: { ...command.opportunity, method: "investigate", elapsedSeconds: 3600 } };
+    expect((await send(next, "other-admin", "second")).status).toBe(409);
+    expect(rows.get(key)).toEqual(mislabeled);
     expect(mock.randomInt).toHaveBeenCalledTimes(1);
   });
 
