@@ -56,6 +56,12 @@ export function getSessionActionRestriction(
 
 export class SessionActionRestrictionError extends Error {}
 
+/** Admission for voluntary choices, not a test of physical capacity. */
+export function assertVoluntarySessionAgency(session: SessionState, participantId: string): void {
+  if (getImposedActionConditions(session, participantId).length)
+    throw new SessionActionRestrictionError("Ação imposta: o mestre precisa confirmar a escolha do controlador.");
+}
+
 /** Shared condition gate for direct commands and higher-level combat actions. */
 export function assertSessionActionAllowed(
   session: SessionState | undefined,
@@ -64,8 +70,7 @@ export function assertSessionActionAllowed(
   actionNature?: EncounterActionNature,
 ): void {
   if (session === undefined) return;
-  if (getImposedActionConditions(session, participantId).length)
-    throw new SessionActionRestrictionError("Ação imposta: o mestre precisa confirmar a escolha do controlador.");
+  assertVoluntarySessionAgency(session, participantId);
 
   const restriction = getSessionActionRestriction(session, participantId);
   if (restriction === "stunned") {

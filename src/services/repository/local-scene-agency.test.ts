@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { protectionAgencyCases, protectionAgencyFixture } from "@/test/fixtures/protection-agency";
 import { afterEach, expect, it } from "vitest";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { getActiveSceneTransformation } from "@/modules/encounter-session-state/application/execute-scene-agency";
@@ -35,4 +36,25 @@ it("applies and persists a source-bound appearance in the actual local repositor
   });
   const clean = applySessionEvent(reopened.session!, { type: "remove-condition", participantId: "actor", conditionInstanceId: "change" }).state;
   expect(getActiveSceneTransformation(reopened.state, clean, "actor")).toBeUndefined();
+});
+
+it.each(protectionAgencyCases)("does not persist $operation while $conditionId locally", async ({ conditionId, operation }) => {
+  const { document, event } = protectionAgencyFixture(conditionId, operation);
+  const sceneKey = "midnight-local-encounters";
+  const original = JSON.stringify([document]);
+  localStorage.setItem(sceneKey, original);
+  const repository = new LocalEncounterRepository("actor", false);
+  await expect(repository.applyEvent(document.id, event)).rejects.toThrow(/Ação imposta/);
+  await expect(new LocalEncounterRepository("gm", true).applyEvent(document.id, event)).rejects.toThrow(/Ação imposta/);
+  expect(localStorage.getItem(sceneKey)).toBe(original);
+
+  resetLocalEncounterRepositoryForTests();
+  const session = applySessionEvent(document.session!, {
+    type: "remove-condition", participantId: "actor", conditionInstanceId: "imposed",
+  }).state;
+  localStorage.setItem(sceneKey, JSON.stringify([{ ...document, session }]));
+  const saved = await new LocalEncounterRepository("actor", false).applyEvent(document.id, event);
+  expect(saved.version).toBe(8);
+  const [reopened] = JSON.parse(localStorage.getItem(sceneKey)!) as EncounterDocument[];
+  expect(reopened.session!.participants.actor?.protectionReceipts?.commands).toHaveLength(1);
 });

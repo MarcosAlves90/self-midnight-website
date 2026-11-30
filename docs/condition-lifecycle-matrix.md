@@ -61,6 +61,13 @@ Referências impressas do *Mutants & Masterminds Deluxe Hero’s Handbook*, 3ª 
 | **Compelled e Controlled** (p. 17) | **Verificado** no próprio turno do afetado, com origem vigente e mestre desse encontro. Controle prevalece sobre Compulsão. Compulsão tem uma padrão ou movimento, mais livres; Controle usa o orçamento normal. O mestre confirma quem impõe a ação; se a Aflição já preservou o autor, não pode substituí-lo. O comando não muda dono, não abre ficha e não envia resultado fictício. Defender chama a manobra real; demais escolhas registram o gasto e a origem, sem simular um movimento ou ataque que a mesa não executou. A resistência à própria fonte por Esforço Extra continua disponível. **Adjudicado pelo mestre:** o conteúdo das ações livres e ações não implementadas, distintos de autorização para jogar com a ficha. |
 | **Transformed** (p. 18) | **Verificado** apenas o recorte visual: o mestre vincula uma aparência no jogo a uma instância ativa; retirar a condição ou encerrar a projeção restaura a apresentação sem reescrever a ficha, orçamento ou outra origem. **Não suportado** substituir atributos, poderes ou pontos por texto; uma transformação mecânica exigiria validar a nova ficha e nunca elevar o total de PP. **Adjudicado pelo mestre:** a escolha e as consequências narrativas da aparência. |
 
+**Proteção sob Compulsão/Controle:** o comando voluntário não ativa, mantém
+nem encerra a Proteção enquanto a origem estiver vigente. O painel do mestre
+permite registrar a escolha de uma ação livre, mas não altera a Proteção por
+esse comando; a execução de Proteção imposta não está automatizada. As rotinas
+de interrupção e expiração continuam avaliando a capacidade física e a
+duração, sem tratar a perda de agência como incapacidade física.
+
 Em **Controle e transformação**, o participante lê a condição e o que
 foi adjudicado; apenas o mestre confirma um controlador, registra uma
 ação ou muda a aparência. A janela da ação é o turno atual, vinculado

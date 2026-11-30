@@ -1,7 +1,7 @@
 import { hasSuppressedProtection, type NullifySuppression } from "./nullify-suppression-ledger";
 import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { isParalyzedCondition } from "@/modules/session-state/domain/condition-implications";
-import { getSessionActionRestriction } from "@/modules/session-state/domain/session-action-restriction";
+import { assertVoluntarySessionAgency, getSessionActionRestriction } from "@/modules/session-state/domain/session-action-restriction";
 import type { Power } from "@/modules/powers/domain/types";
 import {
   countModifierApplications,
@@ -238,6 +238,8 @@ export function executeProtectionCommand(
       throw new Error("Identificador de ação de Proteção já utilizado.");
     return session;
   }
+  // An existing receipt is a read-only replay, not another voluntary action.
+  assertVoluntarySessionAgency(session, command.participantId);
   if (command.operation !== "end" && hasSuppressedProtection(turn.nullifySuppressions, command.participantId, command.powerId))
     throw new Error("A Proteção está suprimida por Nulificar.");
   if (command.operation !== "end" &&
