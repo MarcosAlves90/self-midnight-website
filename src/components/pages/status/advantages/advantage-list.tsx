@@ -17,6 +17,7 @@ import {
   type AdvantageDefinition,
   type AdvantageInstance,
 } from "@/modules/advantages";
+import { getFascinateSkillIds } from "@/modules/advantages/domain/fascinate-focus";
 import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { getBenefitSelections, isBenefitSelection, resizeBenefitSelections } from "@/modules/advantages/domain/benefit-profile";
@@ -153,6 +154,9 @@ export function changeAdvantageRanks(
         : {}),
       ...(advantage.advantageId === "segunda_chance"
         ? { secondChanceFocuses: getSecondChanceFocuses(advantage).slice(0, ranks) }
+        : {}),
+      ...(advantage.advantageId === "fascinar"
+        ? { fascinateSkillIds: Array.isArray(advantage.fascinateSkillIds) ? advantage.fascinateSkillIds.slice(0, ranks) : [] }
         : {}),
       ...(advantage.advantageId === "atordoar"
         ? { dazeSkillIds: isDazeFocusSelection(advantage.dazeSkillIds, advantage.ranks) ? advantage.dazeSkillIds.slice(0, ranks) : [] }
@@ -453,6 +457,11 @@ export default function AdvantageList({
                     ? { ...item, ultimateEffortFocuses: ultimateEffortFocuses.slice(0, item.ranks) }
                     : item),
                 )}
+                onFascinateSkills={(fascinateSkillIds) => onAdvantagesChange((previous) => previous.map((item) => {
+                  if (item.id !== advantage.id || item.advantageId !== "fascinar") return item;
+                  const next = { ...item, fascinateSkillIds };
+                  return getFascinateSkillIds(next, skills).length === fascinateSkillIds.length ? next : item;
+                }))}
                 onFavoredEnvironment={(focus) => onAdvantagesChange((previous) => previous.map((item) => {
                   if (item.id !== advantage.id || item.advantageId !== "ambiente_favorito") return item;
                   const next = parseFavoredEnvironmentFocus(focus);

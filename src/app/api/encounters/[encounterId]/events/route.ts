@@ -1,4 +1,4 @@
-import { executeContextualAdvantage, getContextualAdvantageOtherParticipant } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
+import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
@@ -369,12 +369,11 @@ export async function POST(
             const dieIndex = index++;
             return (contextualAdvantageRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1);
           };
-          const otherId = getContextualAdvantageOtherParticipant(event);
-          const [actor, other] = await Promise.all([
-            load(event.participantId), otherId === undefined ? undefined : load(otherId),
-          ]);
+          const relatedIds = getContextualAdvantageRelatedParticipants(event, current.state, current.session);
+          const [actor, ...relatedSheets] = await Promise.all([load(event.participantId), ...relatedIds.map(load)]);
+          const related = new Map(relatedIds.map((id, index) => [id, relatedSheets[index]]));
           const resolved = executeContextualAdvantage({
-            encounter: current.state, session: current.session, event, actor, other, gmId: user.uid, roll,
+            encounter: current.state, session: current.session, event, actor, related, gmId: user.uid, roll,
           });
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };

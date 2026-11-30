@@ -1,3 +1,4 @@
+import { FASCINATE_SKILLS, isFascinateFocusSelection } from "@/modules/advantages/domain/fascinate-focus";
 import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { isBenefitSelection } from "@/modules/advantages/domain/benefit-profile";
@@ -66,6 +67,7 @@ function validateAdvantages(
   value: unknown,
   path: string,
   skillIds: ReadonlySet<string>,
+  fascinateSkillIds: ReadonlySet<string>,
   attackKeys: ReadonlySet<string>,
   errors: CharacterPackError[],
 ): void {
@@ -185,6 +187,10 @@ function validateAdvantages(
         (item.advantageId !== "segunda_chance" || !isSecondChanceFocusSelection(item.secondChanceFocuses, item.ranks) ||
           item.secondChanceFocuses.some((focus) => focus.kind === "skill" && !skillIds.has(focus.skillId)))) {
       add(errors, `${itemPath}.secondChanceFocuses`, "selecione focos distintos existentes até o número de graus");
+    }
+    if (item.fascinateSkillIds !== undefined &&
+        (item.advantageId !== "fascinar" || !isFascinateFocusSelection(item.fascinateSkillIds, item.ranks, fascinateSkillIds))) {
+      add(errors, `${itemPath}.fascinateSkillIds`, "escolha perícias diferentes da ficha até o número de graus");
     }
     if (item.dazeSkillIds !== undefined &&
         (item.advantageId !== "atordoar" || !isDazeFocusSelection(item.dazeSkillIds, item.ranks))) {
@@ -826,10 +832,19 @@ export function validateCharacterPack(
         );
       }) : [],
     );
+    const fascinateSkillIds = new Set([
+      ...Object.keys(FASCINATE_SKILLS),
+      ...(Array.isArray(character.skills) ? character.skills.flatMap((skill) =>
+        isObject(skill) && typeof skill.id === "string" && skill.parentId === "ESPECIALIDADE" &&
+         typeof skill.specialization === "string" && skill.specialization.trim() && characterSkillIds.has(skill.id)
+          ? [skill.id] : [],
+      ) : []),
+    ]);
     validateAdvantages(
       character.advantages,
       `${path}.advantages`,
       characterSkillIds,
+      fascinateSkillIds,
       attackKeys,
       errors,
     );

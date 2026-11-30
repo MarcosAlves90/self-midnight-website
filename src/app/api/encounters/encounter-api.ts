@@ -1,3 +1,4 @@
+import { isFascinateSkill, type FascinateChoice } from "@/modules/advantages/domain/fascinate-focus";
 import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { isSocialPurpose } from "@/modules/encounter-session-state/application/resolve-social-interaction";
@@ -108,6 +109,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "social-interaction",
   "favored-environment",
   "hide-in-plain-sight",
+  "fascinate",
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
@@ -1707,6 +1709,32 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(body.event.participantId, "personagem"),
       conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
+  }
+
+  if (eventType === "fascinate") {
+    const event = body.event;
+    const { operation, expectedVersion } = event;
+    if ((operation !== "start" && operation !== "maintain" && operation !== "stop") ||
+      typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Operação de Fascinar inválida.");
+    const fields = ["type", "operation", "expectedVersion", "participantId"];
+    if (operation !== "stop") fields.push("noImmediateDanger");
+    if (operation === "start") fields.push("targetIds", "skill");
+    assertExactFields(event, fields, "Campos de Fascinar inválidos.");
+    const identity = { type: eventType, expectedVersion, participantId: requiredString(event.participantId, "personagem") } as const;
+    if (operation === "stop") return { ...identity, operation };
+    if (event.noImmediateDanger !== true) throw new Error("Confirme que não há perigo imediato.");
+    if (operation === "maintain") return { ...identity, operation, noImmediateDanger: true };
+    if (!Array.isArray(event.targetIds) || event.targetIds.length < 1 || event.targetIds.length > 12 || !isRecord(event.skill))
+      throw new Error("Selecione alvos e uma perícia.");
+    const targetIds = event.targetIds.map((value) => requiredString(value, "alvo"));
+    if (new Set(targetIds).size !== targetIds.length || targetIds.includes(identity.participantId))
+      throw new Error("Selecione alvos diferentes.");
+    if (Object.keys(event.skill).length !== 1) throw new Error("Perícia inválida.");
+    const skill: FascinateChoice = isFascinateSkill(event.skill.skillId) ? { skillId: event.skill.skillId }
+      : { expertise: requiredString(event.skill.expertise, "especialidade").trim() };
+    if ("expertise" in skill && skill.expertise.length > 100) throw new Error("Especialidade inválida.");
+    return { ...identity, operation, noImmediateDanger: true, targetIds, skill };
   }
 
   if (eventType === "hide-in-plain-sight") {

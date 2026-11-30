@@ -1,4 +1,4 @@
-import { executeContextualAdvantage, getContextualAdvantageOtherParticipant } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
+import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, parseFortuneCommand, projectFortuneOptions, type FortuneCommand, type FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
@@ -3173,15 +3173,14 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("Somente o mestre pode adjudicar esta vantagem.");
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("A versão ou sessão do encontro mudou.");
-      const otherId = getContextualAdvantageOtherParticipant(event);
-      const [actor, other] = await Promise.all([
-        this.loadEncounterCharacter(current, event.participantId),
-        otherId === undefined ? undefined : this.loadEncounterCharacter(current, otherId),
-      ]);
+      const relatedIds = getContextualAdvantageRelatedParticipants(event, current.state, current.session);
+      const load = (id: string) => this.loadEncounterCharacter(current, id);
+      const [actor, ...relatedSheets] = await Promise.all([load(event.participantId), ...relatedIds.map(load)]);
+      const related = new Map(relatedIds.map((id, index) => [id, relatedSheets[index]]));
       if (encountersById.get(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
       const resolved = executeContextualAdvantage({
-        encounter: current.state, session: current.session, event, actor, other, gmId: this.userId,
+        encounter: current.state, session: current.session, event, actor, related, gmId: this.userId,
         roll: () => Math.floor(Math.random() * 20) + 1,
       });
       const updated = { ...current, state: resolved.encounter, session: resolved.session,

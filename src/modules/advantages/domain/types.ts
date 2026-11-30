@@ -35,6 +35,7 @@ export interface AdvantageInstance {
   favoredEnvironmentFocus?: FavoredEnvironmentFocus;
   favoredFoeFocus?: FavoredFoeFocus;
   benefitSelections?: BenefitSelection[];
+  fascinateSkillIds?: string[];
   dazeSkillIds?: DazeSkillId[];
   secondChanceFocuses?: SecondChanceFocus[];
   /** Sheet selection; free-text notes never grant a combat mechanic. */

@@ -1,6 +1,7 @@
 "use client";
 
 import { DAZE_SKILLS, DAZE_SKILL_LABELS, isDazeFocusSelection, type DazeSkillId } from "@/modules/advantages/domain/daze-focus";
+import { FascinateFocusEditor } from "./fascinate-focus-editor";
 import { FavoredEnvironmentField } from "@/components/shared/favored-environment-field";
 import { FAVORED_ENVIRONMENTS, parseFavoredEnvironmentFocus, type FavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { FavoredFoeFocusField } from "@/components/shared/favored-foe-focus-field";
@@ -43,6 +44,7 @@ interface AdvantageCardProps {
   skills: readonly Skill[];
   powers?: readonly Power[];
   onCriticalAttack?: (attack: ImprovedCriticalAttack | undefined) => void;
+  onFascinateSkills?: (ids: string[]) => void;
   onFavoredEnvironment?: (focus: FavoredEnvironmentFocus | undefined) => void;
   onFavoredFoe?: (focus: FavoredFoeFocus | undefined) => void;
   onBenefitSelections?: (selection: BenefitSelection[]) => void;
@@ -73,6 +75,7 @@ export default function AdvantageCard({
   onBenefitSelections,
   onFavoredFoe,
   onFavoredEnvironment,
+  onFascinateSkills,
   definition,
   violations,
   isEditMode,
@@ -211,6 +214,9 @@ export default function AdvantageCard({
             Ambiente: {environment ? environment.environment === "custom" ? environment.label
               : FAVORED_ENVIRONMENTS[environment.environment] : "não configurado"}.
           </p>
+      )}
+      {advantage.advantageId === "fascinar" && (
+        <FascinateFocusEditor advantage={advantage} skills={skills} editing={isEditMode} update={onFascinateSkills} />
       )}
       <CombatAdvantageFocus
         advantage={advantage}

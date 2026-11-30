@@ -1,3 +1,4 @@
+import { executeFascinate, getActiveFascinateTargets } from "./execute-fascinate";
 import { executeHideInPlainSight } from "./execute-hide-in-plain-sight";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -10,25 +11,30 @@ import { executeFavoredEnvironment } from "./execute-favored-environment";
 import { executeMeditativeTrance } from "./execute-meditative-trance";
 import { resolveSocialInteraction } from "./resolve-social-interaction";
 
-export function getContextualAdvantageOtherParticipant(event: ContextualAdvantageCommand): string | undefined {
+export function getContextualAdvantageRelatedParticipants(
+  event: ContextualAdvantageCommand, encounter: EncounterState, session: SessionState,
+): readonly string[] {
   switch (event.type) {
     case "daze":
-    case "social-interaction": return event.targetId;
-    case "hide-in-plain-sight": return event.observerId;
-    case "meditative-trance": return event.operation === "assess" ? event.observerId : undefined;
-    default: return undefined;
+    case "social-interaction": return [event.targetId];
+    case "hide-in-plain-sight": return [event.observerId];
+    case "meditative-trance": return event.operation === "assess" ? [event.observerId] : [];
+    case "fascinate": return event.operation === "start" ? event.targetIds : event.operation === "maintain"
+      ? getActiveFascinateTargets(encounter, session, event.participantId) : [];
+    default: return [];
   }
 }
 
-export function executeContextualAdvantage({ encounter, session, event, actor, other, gmId, roll }: {
+export function executeContextualAdvantage({ encounter, session, event, actor, related, gmId, roll }: {
   encounter: EncounterState;
   session: SessionState;
   event: ContextualAdvantageCommand;
   actor: CharacterDocument;
-  other?: CharacterDocument;
+  related: ReadonlyMap<string, CharacterDocument>;
   gmId: string;
   roll: D20Roller;
 }): { encounter: EncounterState; session: SessionState } {
+  const other = related.values().next().value;
   switch (event.type) {
     case "daze":
       if (!other) break;
@@ -38,6 +44,8 @@ export function executeContextualAdvantage({ encounter, session, event, actor, o
       return { encounter: resolveSocialInteraction(encounter, session, event, actor, other, roll), session };
     case "meditative-trance":
       return executeMeditativeTrance(encounter, session, event, actor, other, roll);
+    case "fascinate":
+      return executeFascinate(encounter, session, event, actor, related, roll);
     case "adjudicate-benefit":
       return { encounter: adjudicateBenefit(encounter, event, actor, gmId), session };
     case "hide-in-plain-sight":
