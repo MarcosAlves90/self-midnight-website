@@ -1,13 +1,17 @@
 import { countModifierApplications, getPowerEffectProfile, type Power } from "../../powers";
 import { INCREASED_DURATION_MODIFIER_ID } from "./attack-concentration-profile";
 
-export type MaintainedMovementMode = "ground" | "flight";
+const MODES = { velocidade: "ground", voo: "flight", escavacao: "burrow", natacao: "swim" } as const;
+type MaintainedMovementEffectId = keyof typeof MODES;
+export type MaintainedMovementMode = (typeof MODES)[MaintainedMovementEffectId];
+const isMovementEffect = (id: string | undefined): id is MaintainedMovementEffectId =>
+  id !== undefined && Object.hasOwn(MODES, id);
 export type MovementEffectDuration = "sustentado" | "continuo" | "permanente";
 export type MovementEffectOperation = "activate" | "maintain" | "end";
 
 export interface MaintainedMovement {
   powerId: string;
-  effectId: "velocidade" | "voo";
+  effectId: MaintainedMovementEffectId;
   duration: MovementEffectDuration;
   mode: MaintainedMovementMode;
   label: string;
@@ -18,11 +22,11 @@ export interface MaintainedMovement {
 
 const MOVEMENT_MODIFIERS = new Set([INCREASED_DURATION_MODIFIER_ID, "permanente"]);
 
-/** Personal Speed and Flight, in the planar encounter profiles. Deluxe pp. 147, 161, 180, 193, 200. */
+/** Personal planar movement profiles. Deluxe pp. 147, 151, 161, 180, 183, 193, 200. */
 export function createMaintainedMovementOptions(powers: readonly Power[]): readonly MaintainedMovement[] {
   return powers.flatMap((power): MaintainedMovement[] => {
     const effectId = power.effects[0]?.id;
-    if ((effectId !== "voo" && effectId !== "velocidade") || power.effects.length !== 1 ||
+    if (!isMovementEffect(effectId) || power.effects.length !== 1 ||
       power.alternatives?.length || power.primaryArrangementName !== undefined ||
       power.modifiers.some((modifier) => !MOVEMENT_MODIFIERS.has(modifier.modifierId))) return [];
     let profile;
@@ -41,13 +45,13 @@ export function createMaintainedMovementOptions(powers: readonly Power[]): reado
       (profile.action !== "livre" && !(duration === "permanente" && profile.action === "nenhuma"))) return [];
     return [{
       powerId: power.id, effectId, duration, rank: profile.rank, label: power.name || profile.effect.name,
-      mode: effectId === "voo" ? "flight" : "ground", status: permanent ? "active" : "inactive",
+      mode: MODES[effectId], status: permanent ? "active" : "inactive",
     }];
   });
 }
 
 export function isPermanentMovementPower(power: Power, effectId: string): boolean {
-  if (effectId !== "voo" && effectId !== "velocidade") return false;
+  if (!isMovementEffect(effectId)) return false;
   return countModifierApplications(power.modifiers, effectId, INCREASED_DURATION_MODIFIER_ID) === 1 &&
     countModifierApplications(power.modifiers, effectId, "permanente") === 1 &&
     getPowerEffectProfile(power, effectId).effect.duration === "sustentado";

@@ -124,6 +124,7 @@ export type EncounterEventCommand =
       type: "move-by-action";
       expectedVersion: number;
     } & import("../../encounter-session-state/application/execute-move-by-action").MoveByActionRequest)
+  | import("../../encounter-session-state/application/execute-terrain-movement").TerrainMovementCommand
   | { type: "draw-session-weapon"; participantId: string; assetId: string; expectedVersion: number }
   | ConcentrationAfflictionCommand
   | ConcentrationWeakenCommand
@@ -379,7 +380,7 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "draw-session-weapon" || event.type === "move-by-action") {
+  if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement") {
     const participant = state.participants[event.participantId];
     if (
       !state.started ||
@@ -392,7 +393,7 @@ export function assertEncounterEventAuthorized({
     )
       throw new Error(event.type === "draw-session-weapon"
         ? "Só o titular ativo ou o mestre pode sacar a arma."
-        : "Só o titular ativo ou o mestre pode usar Mover por Ação.");
+        : "Só o titular ativo ou o mestre pode registrar o deslocamento.");
     return;
   }
 

@@ -44,7 +44,7 @@ export function listChargeMovementModes(
   const stored = context?.session.participants[context.participantId]?.movementEffects;
   if (context && stored !== undefined) {
     for (const effect of stored) {
-      if (effect.status !== "active" ||
+      if ((effect.mode !== "ground" && effect.mode !== "flight") || effect.status !== "active" ||
         !movementEffectSourceAvailable(context.session, context.participantId, effect.powerId, context.suppressions)) continue;
       try {
         getCombatMovementFeet(effect.rank);

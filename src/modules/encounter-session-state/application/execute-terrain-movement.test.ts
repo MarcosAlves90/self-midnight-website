@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { applyEncounterEvent, type EncounterPosition } from "@/modules/encounter-state";
+import { EFFECTS } from "@/lib/powers/effects";
+import { createMaintainedMovementOptions } from "@/modules/power-uses/domain/maintained-movement";
+import { applySessionEvent } from "@/modules/session-state";
+import { executeTerrainMovement } from "./execute-terrain-movement";
+import { listChargeMovementModes } from "./prepare-ground-charge";
+import { disarmFixture } from "./unarmed-disarm.test-fixture";
+
+const command = {
+  type: "terrain-movement", participantId: "actor", powerId: "water-power",
+  destination: { x: 30, y: 0 }, expectedVersion: 3,
+} as const;
+function fixture(medium: "water" | "rock" = "water") {
+  const { encounter, session, actor } = disarmFixture();
+  const effectId = medium === "water" ? "natacao" : "escavacao";
+  const power = {
+    id: "water-power", name: "Poder", rank: medium === "water" ? 2 : 7,
+    descriptors: [], modifiers: [], effects: EFFECTS.filter(({ id }) => id === effectId),
+  };
+  const character = { ...actor, powers: [power] };
+  const state = applyEncounterEvent(encounter, {
+    type: "add-confirmed-movement-zone", zone: {
+      id: "confirmed", medium, min: { x: 0, y: -1 }, max: { x: 40, y: 5 },
+    },
+  }).state;
+  const effect = createMaintainedMovementOptions(character.powers)[0];
+  const seeded = { ...session, participants: {
+    ...session.participants, actor: {
+      ...session.participants.actor, movementEffects: [{ ...effect, status: "active" as const, maintainedRound: state.round }],
+    },
+  } };
+  return { state, seeded, character };
+}
+
+describe("typed terrain movement", () => {
+  it.each(["water", "rock"] as const)("uses a current active power and spends exactly one move in %s", (medium) => {
+    const { state, seeded, character } = fixture(medium);
+    const moved = executeTerrainMovement(state, seeded, 3, command, character);
+    expect(moved.participants.actor.position).toEqual(command.destination);
+    expect(moved.actionsByParticipant.actor).toMatchObject({ move: 0, standard: 1 });
+    expect(state.participants.actor.position).toEqual({ x: 0, y: 0 });
+    expect(listChargeMovementModes(character, { session: seeded, participantId: "actor" }))
+      .toEqual([{ mode: "ground", rank: 0, label: "A pé" }]);
+    expect(() => executeTerrainMovement(moved, seeded, 4, command, character)).toThrow(/mudou/);
+  });
+
+  it("rejects forged capability, uncovered medium, solid route, occupation and limited distance", () => {
+    const { state, seeded, character } = fixture();
+    const run = (next = state, destination: EncounterPosition = command.destination, nextSession = seeded, sheet = character) =>
+      executeTerrainMovement(next, nextSession, 3, { ...command, destination }, sheet);
+    expect(() => run(state, { x: 41, y: 0 })).toThrow(/região/);
+    expect(() => run(state, { x: 31, y: 0 })).toThrow(/30 pés/);
+    expect(() => run(state, { x: 3, y: 4 })).toThrow(/ocupado/);
+    expect(() => run(state, command.destination, seeded, { ...character, powers: [] })).toThrow(/fonte/);
+    expect(() => run(applyEncounterEvent(state, { type: "add-line-of-effect-blocker",
+      blocker: { id: "barreira", start: { x: 10, y: -1 }, end: { x: 10, y: 2 } },
+    }).state)).toThrow(/obstáculo/);
+    const hindered = applySessionEvent(seeded, { type: "apply-condition", condition: {
+      id: "slowed", participantId: "actor", conditionId: "hindered", label: "Lento", components: ["hindered"],
+    } }).state;
+    expect(() => executeTerrainMovement(state, hindered, 3, command, character)).toThrow(/15 pés/);
+    expect(state.actionsByParticipant.actor).toMatchObject({ move: 1, standard: 1 });
+  });
+});

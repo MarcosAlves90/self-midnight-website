@@ -1,5 +1,7 @@
 "use client";
 
+import type { TerrainMovementCommand } from "@/modules/encounter-session-state/application/execute-terrain-movement";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import type { ManageMovementEffectCommand } from "@/modules/encounter-session-state/application/manage-movement-effect";
@@ -20,7 +22,7 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
   userId: string;
   isAdmin: boolean;
   isApplying: boolean;
-  onApply: (command: ManageMovementEffectCommand) => Promise<unknown>;
+  onApply: (command: ManageMovementEffectCommand | TerrainMovementCommand) => Promise<unknown>;
 }) {
   const { state, session } = encounter;
   const id = state.activeParticipantId;
@@ -68,6 +70,35 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
                       aria-label={"Ativar " + effect.label} onClick={() => run("activate")}>Ativar</Button>
                   )}
                 </div>
+              )}
+              {available && effect.status === "active" && (effect.mode === "swim" || effect.mode === "burrow") && (
+                <form className="grid min-w-0 gap-2 sm:col-span-2" onSubmit={(event) => {
+                  event.preventDefault();
+                  const values = new FormData(event.currentTarget);
+                  const x = values.get("destination-x");
+                  const y = values.get("destination-y");
+                  if (typeof x !== "string" || typeof y !== "string" || !x.trim() || !y.trim()) return;
+                  const destination = { x: Number(x), y: Number(y) };
+                  if (!Number.isSafeInteger(destination.x) || !Number.isSafeInteger(destination.y)) return;
+                  void onApply({ type: "terrain-movement", participantId: id, powerId: effect.powerId,
+                    expectedVersion: encounter.version, destination }).catch(() => {
+                    // The encounter page displays the server's error.
+                  });
+                }}>
+                  <p className="text-xs text-muted-foreground">
+                    {effect.mode === "swim"
+                      ? "O caminho deve estar em água confirmada pelo mestre. Não concede respiração subaquática."
+                      : "O caminho deve estar em solo confirmado pelo mestre. Não deixa um túnel permanente."}
+                  </p>
+                  <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,6rem)_minmax(0,6rem)_auto]">
+                    <label className="grid gap-1 text-xs">Destino X (pés)<Input name="destination-x" type="number" step={1} required /></label>
+                    <label className="grid gap-1 text-xs">Destino Y (pés)<Input name="destination-y" type="number" step={1} required /></label>
+                    <Button type="submit" size="sm" className="col-span-2 sm:col-span-1"
+                      disabled={isApplying || (state.actionsByParticipant[id]?.move ?? 0) < 1 || !state.confirmedMovementZones?.length}>
+                      {effect.mode === "swim" ? "Nadar" : "Escavar"}
+                    </Button>
+                  </div>
+                </form>
               )}
             </li>
           );
