@@ -1439,3 +1439,61 @@ it("reverses only the original actor's live Affliction and its exact recovery sc
     powerId: power.id, targetId: "target",
   })).toThrow(/já não/);
 });
+
+it("keeps all live receipt IDs after a new application without stacking the normal stage", async () => {
+  const { reverseAffliction } = await import("./reverse-affliction");
+  const power = afflictionPower({ modifiers: [{
+    id: "reverse", modifierId: "reversivel", modifier: {
+      id: "reversivel", name: "Reversível", description: "", type: "extra", costPerRank: 1, isFlat: true,
+    },
+  }] });
+  const actorCharacter = character("actor", power);
+  let encounter = applyEncounterEvent(startedEncounter(), { type: "set-position", participantId: "actor", position: { x: 0, y: 0 } }).state;
+  encounter = applyEncounterEvent(encounter, { type: "set-position", participantId: "target", position: { x: 5, y: 0 } }).state;
+  const setup = (id: string, source: string) => ({
+    type: "apply-condition" as const, condition: {
+      id, source, participantId: "target", conditionId: "vulnerable", label: id, components: ["defense"],
+    },
+  });
+  // Some persisted instances can outlive a source label change. Trust the exact
+  // recorded ownership, not the current effect's label or an arbitrary new ID.
+  const oldSession = [setup("earlier", "persisted-affliction"), setup("other", "other-source")]
+    .reduce((current, event) => applySessionEvent(current, event).state, session());
+  const unrelatedSchedule = createAfflictionRecoverySchedule({
+    power: afflictionPower({ id: "other-source" }), actorId: "actor", targetId: "target", effectId: "aflicao", modifiers: [],
+  });
+  encounter = applyEncounterEvent(encounter, {
+    type: "enqueue-affliction-recovery-schedules", schedules: [unrelatedSchedule],
+  }).state;
+  encounter = { ...encounter, reversibleAfflictions: [
+    { actorId: "actor", targetId: "target", powerId: power.id, conditionIds: ["earlier", "expired"] },
+    { actorId: "actor", targetId: "target", powerId: "other-source", conditionIds: ["other"] },
+  ] };
+  const attack = (state: typeof encounter, stateOfSession: typeof oldSession, prefix: string, resistance: number) =>
+    executeCharacterAfflictionAttack(state, stateOfSession, {
+      actorId: "actor", targetId: "target", powerId: power.id, effectId: "aflicao",
+      conditionInstanceIdPrefix: prefix, actorCharacter, targetCharacter: character("target"),
+    }, vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(resistance));
+  const first = attack(encounter, oldSession, "new-use", 12);
+  const firstId = first.encounter.reversibleAfflictions?.find(({ powerId }) => powerId === power.id)?.conditionIds
+    .find((id) => id !== "earlier");
+  expect(firstId).toBeDefined();
+  expect(first.encounter.reversibleAfflictions?.find(({ powerId }) => powerId === power.id)?.conditionIds)
+    .toEqual(expect.arrayContaining([firstId, "earlier"]));
+  const nextTurn = { ...first.encounter, actionsByParticipant: {
+    ...first.encounter.actionsByParticipant, actor: encounter.actionsByParticipant.actor,
+  } };
+  const second = attack(nextTurn, first.session, "stronger-use", 7);
+  const ownedIds = second.encounter.reversibleAfflictions?.find(({ powerId }) => powerId === power.id)?.conditionIds;
+  expect(ownedIds).toHaveLength(2);
+  expect(ownedIds).toContain("earlier");
+  expect(ownedIds).not.toContain("expired");
+  expect(ownedIds).not.toContain(firstId);
+  const request = { powerId: power.id, targetId: "target" };
+  const result = reverseAffliction(second.encounter, second.session, "actor", actorCharacter, request);
+  expect(result.removed).toBe(2);
+  expect(result.session.participants.target.conditions.map(({ id }) => id)).toEqual(["other"]);
+  expect(result.encounter.afflictionRecoverySchedule?.pending).toEqual([unrelatedSchedule]);
+  expect(result.encounter.actionsByParticipant.actor).toEqual(second.encounter.actionsByParticipant.actor);
+  expect(() => reverseAffliction(result.encounter, result.session, "actor", actorCharacter, request)).toThrow(/já não/);
+});

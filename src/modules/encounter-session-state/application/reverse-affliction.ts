@@ -32,9 +32,17 @@ export function captureReversibleAffliction(
   const conditionIds = application.state.participants[targetId]?.conditions
     .filter(({ id }) => candidates.includes(id)).map(({ id }) => id) ?? [];
   if (!conditionIds.length) return state;
-  const receipts = (state.reversibleAfflictions ?? []).filter((row) =>
-    row.actorId !== actorId || row.targetId !== targetId || row.powerId !== power.id);
-  return { ...state, reversibleAfflictions: [...receipts.slice(-63), { actorId, targetId, powerId: power.id, conditionIds }] };
+  const owned = new Set(conditionIds);
+  const receipts = (state.reversibleAfflictions ?? []).flatMap((row) => {
+    const liveIds = activeConditionIds(application.state, row);
+    if (row.actorId === actorId && row.targetId === targetId && row.powerId === power.id) {
+      for (const id of liveIds) owned.add(id);
+      return [];
+    }
+    // Receipt size is bounded by live conditions, not by evicting other authors' effects.
+    return liveIds.length ? [{ ...row, conditionIds: liveIds }] : [];
+  });
+  return { ...state, reversibleAfflictions: [...receipts, { actorId, targetId, powerId: power.id, conditionIds: [...owned] }] };
 }
 
 function activeConditionIds(session: SessionState, receipt: ReversibleAfflictionReceipt) {
