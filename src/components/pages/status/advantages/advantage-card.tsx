@@ -1,6 +1,8 @@
 "use client";
 
 import { DAZE_SKILLS, DAZE_SKILL_LABELS, isDazeFocusSelection, type DazeSkillId } from "@/modules/advantages/domain/daze-focus";
+import { FavoredFoeFocusField } from "@/components/shared/favored-foe-focus-field";
+import { FAVORED_FOE_CATEGORIES, parseFavoredFoeFocus, type FavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { BenefitProfileEditor } from "./benefit-profile-editor";
 import type { BenefitSelection } from "@/modules/advantages/domain/benefit-profile";
 import { SecondChanceFocusEditor } from "./second-chance-focus-editor";
@@ -39,6 +41,7 @@ interface AdvantageCardProps {
   skills: readonly Skill[];
   powers?: readonly Power[];
   onCriticalAttack?: (attack: ImprovedCriticalAttack | undefined) => void;
+  onFavoredFoe?: (focus: FavoredFoeFocus | undefined) => void;
   onBenefitSelections?: (selection: BenefitSelection[]) => void;
   onSecondChanceFocuses?: (focuses: SecondChanceFocus[]) => void;
   onDazeSkills?: (skills: DazeSkillId[]) => void;
@@ -65,6 +68,7 @@ export default function AdvantageCard({
   onDazeSkills,
   onSecondChanceFocuses,
   onBenefitSelections,
+  onFavoredFoe,
   definition,
   violations,
   isEditMode,
@@ -95,6 +99,7 @@ export default function AdvantageCard({
   }`;
   const costText = definition ? `${advantage.ranks} PP` : "Custo não avaliado";
   const dazeSkills = isDazeFocusSelection(advantage.dazeSkillIds, advantage.ranks) ? advantage.dazeSkillIds : [];
+  const favoredFoe = parseFavoredFoeFocus(advantage.favoredFoeFocus);
   const isRankLocked = Boolean(definition && !definition.ranked);
 
   return (
@@ -185,6 +190,14 @@ export default function AdvantageCard({
       )}
       {advantage.advantageId === "beneficio" && (
         <BenefitProfileEditor advantage={advantage} editing={isEditMode} update={onBenefitSelections} />
+      )}
+      {advantage.advantageId === "inimigo_favorito" && (
+        isEditMode ? <FavoredFoeFocusField value={favoredFoe} legend="Categoria de Inimigo Favorito"
+          onChange={(focus) => onFavoredFoe?.(focus)} />
+          : <p className="text-xs text-muted-foreground">
+            Categoria: {favoredFoe ? favoredFoe.category === "custom" ? favoredFoe.label
+              : FAVORED_FOE_CATEGORIES[favoredFoe.category] : "não configurada"}.
+          </p>
       )}
       <CombatAdvantageFocus
         advantage={advantage}

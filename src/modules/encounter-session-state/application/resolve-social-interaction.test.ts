@@ -55,3 +55,30 @@ describe("Social circumstances (Deluxe pp. 114, 118, 122, 125 and 131–132)", (
     expect(roll).not.toHaveBeenCalled();
   });
 });
+
+describe("Inimigo Favorito (Deluxe p. 136)", () => {
+  it.each(["deceive", "coerce", "read-target", "observe"] as const)(
+    "adds a +2 bonus for %s against a matching specific opponent only",
+    (purpose) => {
+      const f = disarmFixture();
+      const custom = { category: "custom" as const, label: "Cultistas do Éclipse" };
+      const actor = { ...f.actor, advantages: [
+        { id: "favored", advantageId: "inimigo_favorito", ranks: 1, favoredFoeFocus: custom },
+      ] };
+      const common = { type: "social-interaction", expectedVersion: 3, participantId: "actor",
+        targetId: "holder", targetNature: "other", communication: "understands", appearanceMatters: false,
+        foeContext: { category: "custom", label: "cultistas do eclipse" } } as const;
+      const action: SocialInteractionCommand = purpose === "observe"
+        ? { ...common, purpose, difficulty: 15 } : { ...common, purpose };
+      const dice = () => vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(4);
+      const result = resolveSocialInteraction(f.encounter, f.session, action, actor, f.holder, dice());
+      expect(result.lastSocialInteraction).toMatchObject({ total: 14, favoredFoe: true });
+      expect(resolveSocialInteraction(f.encounter, f.session, {
+        ...action, foeContext: { category: "soldier" },
+      }, actor, f.holder, dice()).lastSocialInteraction?.total).toBe(12);
+      expect(resolveSocialInteraction(f.encounter, f.session, {
+        ...common, purpose: "change-attitude", difficulty: 15,
+      }, actor, f.holder, dice()).lastSocialInteraction?.total).toBe(12);
+    },
+  );
+});

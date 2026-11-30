@@ -1,6 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
+import { FavoredFoeFocusField } from "@/components/shared/favored-foe-focus-field";
+import type { FavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { Button } from "@/components/ui/button";
 import {
   isSocialPurpose, SOCIAL_PURPOSES, type SocialInteractionCommand, type SocialPurpose,
@@ -14,6 +16,7 @@ export function EncounterSocialInteraction({ encounter, isApplying, onApply }: {
 }) {
   const [participantId, setParticipant] = useState("");
   const [targetId, setTarget] = useState("");
+  const [foeContext, setFoeContext] = useState<FavoredFoeFocus>();
   const [purpose, setPurpose] = useState<SocialPurpose>("deceive");
   const [nature, setNature] = useState<SocialInteractionCommand["targetNature"]>("other");
   const [interprets, setInterprets] = useState(true);
@@ -27,7 +30,9 @@ export function EncounterSocialInteraction({ encounter, isApplying, onApply }: {
   if (candidates.length < 2) return null;
   const participant = candidates.find((entry) => entry.id === participantId);
   const target = candidates.find((entry) => entry.id === targetId && entry.id !== participantId);
-  const needsDc = purpose === "seduce" || purpose === "change-attitude";
+  const needsDc = purpose === "seduce" || purpose === "change-attitude" || purpose === "observe";
+  const observational = purpose === "observe" || purpose === "read-target";
+  const showsFoe = purpose === "deceive" || purpose === "coerce" || observational;
   const dc = Number(difficulty);
   const invalidDc = needsDc && (difficulty.trim() === "" || !Number.isSafeInteger(dc) || dc < 0 || dc > 100);
   const disabled = isApplying || !!state.interposeWindow;
@@ -44,9 +49,10 @@ export function EncounterSocialInteraction({ encounter, isApplying, onApply }: {
           type: "social-interaction", expectedVersion: encounter.version,
           participantId: participant.id, targetId: target.id, targetNature: nature,
           communication: interprets ? "understands" : "cannot-understand",
-          appearanceMatters: purpose !== "coerce" && appealing,
+          appearanceMatters: !observational && purpose !== "coerce" && appealing,
+          ...(showsFoe && foeContext ? { foeContext } : {}),
         } as const;
-        if (purpose === "seduce" || purpose === "change-attitude")
+        if (purpose === "seduce" || purpose === "change-attitude" || purpose === "observe")
           void onApply({ ...base, purpose, difficulty: dc });
         else void onApply({ ...base, purpose });
       }}>
@@ -57,7 +63,7 @@ export function EncounterSocialInteraction({ encounter, isApplying, onApply }: {
           <label htmlFor={`${id}-actor`} className="grid gap-1 text-xs">Quem age
             <select id={`${id}-actor`} className={controls} disabled={disabled} value={participant?.id ?? ""}
               onChange={(event) => {
-                setParticipant(event.target.value); setTarget(""); setAppealing(false); setInterprets(true); setNature("other");
+                setParticipant(event.target.value); setTarget(""); setAppealing(false); setInterprets(true); setNature("other"); setFoeContext(undefined);
               }}>
               <option value="">Selecione</option>
               {candidates.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
@@ -65,7 +71,7 @@ export function EncounterSocialInteraction({ encounter, isApplying, onApply }: {
           </label>
           <label htmlFor={`${id}-target`} className="grid gap-1 text-xs">Alvo
             <select id={`${id}-target`} className={controls} disabled={disabled || !participant} value={target?.id ?? ""}
-              onChange={(event) => { setTarget(event.target.value); setAppealing(false); setInterprets(true); setNature("other"); }}>
+              onChange={(event) => { setTarget(event.target.value); setAppealing(false); setInterprets(true); setNature("other"); setFoeContext(undefined); }}>
               <option value="">Selecione</option>
               {candidates.filter((entry) => entry.id !== participantId).map((entry) =>
                 <option key={entry.id} value={entry.id}>{entry.label}</option>)}
@@ -90,20 +96,23 @@ export function EncounterSocialInteraction({ encounter, isApplying, onApply }: {
             checked={nature === "animal"} onChange={(event) => setNature(event.target.checked ? "animal" : "other")} />
             O alvo é um animal
           </label>
-          {nature === "other" && <label className="flex items-start gap-2"><input type="checkbox"
+          {!observational && nature === "other" && <label className="flex items-start gap-2"><input type="checkbox"
             checked={!interprets} onChange={(event) => setInterprets(!event.target.checked)} />
             O alvo percebe a tentativa, mas não entende a comunicação
           </label>}
-          {purpose !== "coerce" && <label className="flex items-start gap-2"><input type="checkbox"
+          {!observational && purpose !== "coerce" && <label className="flex items-start gap-2"><input type="checkbox"
             checked={appealing} onChange={(event) => setAppealing(event.target.checked)} />
             A aparência influencia este alvo e esta tentativa
           </label>}
         </fieldset>}
+        {target && showsFoe && <FavoredFoeFocusField key={`${participantId}:${targetId}`} value={foeContext}
+          legend="Categoria do alvo confirmada (Inimigo Favorito)" disabled={disabled} onChange={setFoeContext} />}
         <Button type="submit" variant="outline" className="min-h-11 justify-self-start"
           disabled={disabled || !participant || !target || invalidDc}>Resolver teste social</Button>
         {last && <p role="status" className="break-words rounded-md bg-muted/40 p-2 text-xs">
           {SOCIAL_PURPOSES[last.purpose]}: {last.outcome === "success" ? "sucesso" : "falha"} ({last.total}
           {last.opposingTotal !== undefined ? ` contra ${last.opposingTotal}` : ` contra CD ${last.difficulty}`}).
+          {last.favoredFoe && " Inimigo Favorito +2."}
           {last.animalEmpathy && " Empatia Animal removeu a penalidade."}
           {last.attractiveBonus !== undefined && ` Atrativo +${last.attractiveBonus}.`}
         </p>}

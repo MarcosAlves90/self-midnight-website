@@ -1,3 +1,4 @@
+import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { isSocialPurpose } from "@/modules/encounter-session-state/application/resolve-social-interaction";
 import { isBenefitKind } from "@/modules/advantages/domain/benefit-profile";
 import { isDazeSkillId } from "@/modules/advantages/domain/daze-focus";
@@ -1714,10 +1715,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
       throw new Error("Campos inválidos de interação social.");
     const fields = ["type", "purpose", "targetNature", "communication", "appearanceMatters", "expectedVersion", "participantId", "targetId"];
-    const opposed = purpose === "deceive" || purpose === "coerce";
+    const opposed = purpose === "deceive" || purpose === "coerce" || purpose === "read-target";
+    const hasFoeContext = Object.hasOwn(event, "foeContext");
+    const foeContext = hasFoeContext ? parseFavoredFoeFocus(event.foeContext) : undefined;
+    if (hasFoeContext && !foeContext) throw new Error("Categoria de inimigo inválida.");
+    if (foeContext) fields.push("foeContext");
     if (!opposed) fields.push("difficulty");
     assertExactFields(event, fields, "Campos inválidos de interação social.");
     const common = { type: eventType, targetNature, communication, appearanceMatters, expectedVersion,
+      ...(foeContext ? { foeContext } : {}),
       participantId: requiredString(event.participantId, "autor"), targetId: requiredString(event.targetId, "alvo") } as const;
     if (opposed) return { ...common, purpose };
     const difficulty = event.difficulty;

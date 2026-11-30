@@ -1,3 +1,4 @@
+import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { isBenefitSelection } from "@/modules/advantages/domain/benefit-profile";
 import { isAfflictionContextualNature } from "@/modules/advantages/domain/affliction-advantage-context";
 import { isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
@@ -166,6 +167,10 @@ function validateAdvantages(
         (item.advantageId !== "esforco_supremo" || typeof item.ranks !== "number" ||
           !isUltimateEffortFocusSelection(item.ultimateEffortFocuses, item.ranks, skillIds))) {
       add(errors, `${itemPath}.ultimateEffortFocuses`, "selecione testes distintos que existam na ficha");
+    }
+    if (item.favoredFoeFocus !== undefined &&
+        (item.advantageId !== "inimigo_favorito" || !parseFavoredFoeFocus(item.favoredFoeFocus))) {
+      add(errors, `${itemPath}.favoredFoeFocus`, "defina uma categoria específica de Inimigo Favorito");
     }
     if (item.benefitSelections !== undefined &&
         (item.advantageId !== "beneficio" || !isBenefitSelection(item.benefitSelections, item.ranks))) {
