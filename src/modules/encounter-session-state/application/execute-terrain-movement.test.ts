@@ -81,3 +81,25 @@ it("uses bought Water-Walking only on confirmed water and preserves ground speed
     expect(createMaintainedMovementOptions([{ ...character.powers[0], effectOptions: { movimento: { selections } } }])).toEqual([]);
   }
 });
+
+it.each([
+  ["velocidade", "open-ground", "open-air"],
+  ["voo", "open-air", "open-ground"],
+] as const)("uses purchased %s only on its confirmed movement plane", (effectId, medium, wrongMedium) => {
+  const fixtures = fixture();
+  const power = { id: command.powerId, name: "Rota", rank: 1, descriptors: [], modifiers: [],
+    effects: EFFECTS.filter(({ id }) => id === effectId) };
+  const sheet = { ...fixtures.character, powers: [power] };
+  const seed = createMaintainedMovementOptions(sheet.powers)[0];
+  const session = { ...fixtures.seeded, participants: { ...fixtures.seeded.participants, actor: {
+    ...fixtures.seeded.participants.actor, movementEffects: [{ ...seed, status: "active" as const, maintainedRound: fixtures.state.round }],
+  } } };
+  const state = applyEncounterEvent({ ...fixtures.state, confirmedMovementZones: [] }, {
+    type: "add-confirmed-movement-zone", zone: { id: "plane", medium, min: { x: 0, y: -5 }, max: { x: 70, y: 5 } },
+  }).state;
+  const boundary = { ...command, destination: { x: 60, y: 0 } };
+  expect(executeTerrainMovement(state, session, 3, boundary, sheet).participants.actor.position).toEqual(boundary.destination);
+  expect(() => executeTerrainMovement(state, session, 3, { ...boundary, destination: { x: 61, y: 0 } }, sheet)).toThrow(/60 pés/);
+  const wrong = { ...state, confirmedMovementZones: state.confirmedMovementZones?.map((zone) => ({ ...zone, medium: wrongMedium })) };
+  expect(() => executeTerrainMovement(wrong, session, 3, boundary, sheet)).toThrow(/região/);
+});

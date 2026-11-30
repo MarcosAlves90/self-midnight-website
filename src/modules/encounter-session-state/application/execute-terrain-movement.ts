@@ -17,7 +17,7 @@ export interface TerrainMovementCommand {
   expectedVersion: number;
 }
 
-/** Deluxe pp.151, 173 & 183. One planar move. No waves, prone traversal or persistent tunnels are inferred. */
+/** Deluxe pp.151, 161, 173, 180 & 183. One planar move. No waves, prone traversal or persistent tunnels are inferred. */
 export function executeTerrainMovement(
   state: EncounterState, session: SessionState, version: number, event: TerrainMovementCommand, character: CharacterDocument,
 ): EncounterState {
@@ -34,12 +34,12 @@ export function executeTerrainMovement(
   const fresh = createMaintainedMovementOptions(character.powers).find((option) => option.powerId === powerId);
   const held = row.movementEffects?.find((option) => option.powerId === powerId);
   if (!fresh || !held || held.status !== "active" ||
-    (fresh.effectId !== "natacao" && fresh.effectId !== "escavacao" && fresh.effectId !== "movimento") ||
+    (fresh.effectId === "alongamento") ||
     fresh.effectId !== held.effectId || fresh.mode !== held.mode || fresh.rank !== held.rank || fresh.duration !== held.duration ||
     (held.duration === "sustentado" && (held.maintainedRound === undefined || held.maintainedRound > state.round ||
       state.round > held.maintainedRound + 1)) ||
     !movementEffectSourceAvailable(session, participantId, powerId, state.nullifySuppressions)) {
-    throw new Error("Ative uma Natação, Escavação ou Movimento sobre a Água verificável, com a fonte disponível.");
+    throw new Error("Ative um poder de deslocamento verificável, com a fonte disponível.");
   }
   const grab = projectEncounterGrabMovement(state, session, participantId);
   const conditions = row.conditions.flatMap(({ conditionId, components }) => [conditionId, ...components]);
@@ -49,11 +49,15 @@ export function executeTerrainMovement(
     throw new Error("O personagem não pode usar esse deslocamento no estado atual.");
   }
   const medium = mediumAlongConfirmedPath(state.confirmedMovementZones ?? [], actor.position, destination);
-  const movement = fresh.effectId === "movimento"
-    ? medium === "water" ? { status: "verified" as const, rank: getGroundMovementRank(character, {
-        session, participantId, suppressions: state.nullifySuppressions,
-      }) } : undefined
-    : resolveTerrainMovementRank(fresh.effectId, fresh.rank, [medium]);
+  const movement = fresh.effectId === "natacao" || fresh.effectId === "escavacao"
+    ? resolveTerrainMovementRank(fresh.effectId, fresh.rank, [medium])
+    : fresh.mode === "water-walk" && medium === "water"
+      ? { status: "verified" as const, rank: getGroundMovementRank(character, {
+          session, participantId, suppressions: state.nullifySuppressions,
+        }) }
+      : (fresh.mode === "ground" && medium === "open-ground") || (fresh.mode === "flight" && medium === "open-air")
+        ? { status: "verified" as const, rank: fresh.rank }
+        : undefined;
   if (movement?.status !== "verified") throw new Error("O caminho precisa estar numa região compatível confirmada pelo mestre.");
   const hindered = grab === "hindered" || restriction === "hindered" || conditions.some(isHinderedCondition);
   assertGrabMovementPath(state, actor.position, destination, getCombatMovementFeet(movement.rank, hindered ? 1 : 0));

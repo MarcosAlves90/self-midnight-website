@@ -2,7 +2,7 @@ import { isValidEncounterPosition } from "./area-geometry";
 import type { EncounterPosition } from "./types";
 
 export const CONFIRMED_MOVEMENT_MEDIA = [
-  "loose-soil", "packed-earth", "rock", "water",
+  "loose-soil", "packed-earth", "rock", "water", "open-ground", "open-air",
 ] as const;
 export type ConfirmedMovementMedium = (typeof CONFIRMED_MOVEMENT_MEDIA)[number];
 

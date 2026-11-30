@@ -16,6 +16,8 @@ const mediumLabels: Record<ConfirmedMovementMedium, string> = {
   "packed-earth": "Terra compactada ou argila dura",
   rock: "Rocha sólida",
   water: "Água",
+  "open-ground": "Superfície terrestre livre",
+  "open-air": "Corredor aéreo livre",
 };
 
 const coordinates = [
@@ -38,7 +40,7 @@ export function EncounterMovementTerrain({ zones, canConfirm, isApplying, onAppl
       <summary id={title} className="cursor-pointer text-sm font-medium">Terreno confirmado</summary>
       <div className="mt-3 space-y-3" aria-labelledby={title}>
         <p className="text-xs text-muted-foreground">
-          Natação e Escavação usam regiões retangulares confirmadas pelo mestre. O trecho inteiro deve caber numa região.
+          Poderes de movimento usam regiões confirmadas pelo mestre. O trecho inteiro deve caber numa região compatível.
         </p>
         {zones.length === 0 ? <p className="text-sm">Ainda não há regiões confirmadas.</p> : (
           <ul className="space-y-2">

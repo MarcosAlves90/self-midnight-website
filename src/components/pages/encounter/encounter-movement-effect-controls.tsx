@@ -17,6 +17,14 @@ const durationLabel: Record<MaintainedMovement["duration"], string> = {
   sustentado: "Exige manutenção a cada rodada", continuo: "Não exige manutenção", permanente: "Sempre ativo, salvo interrupção externa",
 };
 
+const moveCopy: Partial<Record<MaintainedMovement["mode"], { label: string; help: string }>> = {
+  ground: { label: "Mover por terra", help: "Use uma superfície terrestre livre confirmada. O poder não atravessa obstáculos." },
+  flight: { label: "Voar", help: "Use um corredor aéreo livre confirmado. Mudanças de altura não são simuladas aqui." },
+  swim: { label: "Nadar", help: "Use água confirmada. O poder não concede respiração subaquática." },
+  burrow: { label: "Escavar", help: "Use solo confirmado. O traçado não cria um túnel permanente." },
+  "water-walk": { label: "Andar sobre a água", help: "Ande em pé sobre água confirmada à sua velocidade terrestre. Quedas são decididas pelo mestre." },
+};
+
 export function EncounterMovementEffectControls({ encounter, userId, isAdmin, isApplying, onApply }: {
   encounter: EncounterDocument;
   userId: string;
@@ -40,6 +48,7 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
       </div>
       <ul className="divide-y text-sm">
         {effects.map((effect) => {
+          const movement = moveCopy[effect.mode];
           const available = movementEffectSourceAvailable(session, id, effect.powerId, state.nullifySuppressions);
           const run = (operation: ManageMovementEffectCommand["operation"]) => {
             void onApply({ type: "manage-movement-effect", participantId: id, powerId: effect.powerId,
@@ -72,7 +81,7 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
                   )}
                 </div>
               )}
-              {available && effect.status === "active" && (effect.mode === "swim" || effect.mode === "burrow" || effect.mode === "water-walk") && (
+              {available && effect.status === "active" && movement && (
                 <form className="grid min-w-0 gap-2 sm:col-span-2" onSubmit={(event) => {
                   event.preventDefault();
                   const values = new FormData(event.currentTarget);
@@ -87,18 +96,14 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
                   });
                 }}>
                   <p className="text-xs text-muted-foreground">
-                    {effect.mode === "swim"
-                      ? "O caminho deve estar em água confirmada pelo mestre. Não concede respiração subaquática."
-                      : effect.mode === "water-walk"
-                        ? "Ande em pé sobre água confirmada à sua velocidade terrestre. Situações em que o personagem cai são decididas pelo mestre."
-                        : "O caminho deve estar em solo confirmado pelo mestre. Não deixa um túnel permanente."}
+                    {movement.help}
                   </p>
                   <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,6rem)_minmax(0,6rem)_auto]">
                     <label className="grid gap-1 text-xs">Destino X (pés)<Input name="destination-x" type="number" step={1} required /></label>
                     <label className="grid gap-1 text-xs">Destino Y (pés)<Input name="destination-y" type="number" step={1} required /></label>
                     <Button type="submit" size="sm" className="col-span-2 sm:col-span-1"
                       disabled={isApplying || (state.actionsByParticipant[id]?.move ?? 0) < 1 || !state.confirmedMovementZones?.length}>
-                      {effect.mode === "swim" ? "Nadar" : effect.mode === "water-walk" ? "Andar sobre a água" : "Escavar"}
+                      {movement.label}
                     </Button>
                   </div>
                 </form>
