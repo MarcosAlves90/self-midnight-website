@@ -1421,6 +1421,37 @@ describe("advanceEncounterTurn", () => {
     ).toBe(1);
   });
 
+  it("skips a scheduled Moribundo source that expired before the round check", () => {
+    const first = advanceEncounterTurn(
+      createStartedEncounter(),
+      createSessionWithMoribundParticipants(),
+    );
+    const initial = first.session.participants.alice.conditions[0];
+    const withoutInitial = applySessionEvent(first.session, {
+      type: "remove-condition",
+      conditionInstanceId: initial.id,
+      participantId: "alice",
+    }).state;
+    const session = applySessionEvent(withoutInitial, {
+      type: "apply-condition",
+      condition: {
+        ...initial,
+        duration: { kind: "rounds", remaining: 1 },
+      },
+    }).state;
+    const roll = vi.fn(() => 20);
+
+    const result = advanceEncounterTurn(first.encounter, session, {
+      moribundFortitude: { alice: [], bob: [] },
+      rollMoribundFortitude: roll,
+    });
+
+    expect(result.roundAdvanced).toBe(true);
+    expect(result.session.participants.alice.conditions).toHaveLength(0);
+    expect(roll.mock.calls).toEqual([["bob"]]);
+    expect(result.moribundFortitude[0].status).toBe("stabilized");
+  });
+
   it("rejects a scheduled participant before advancing the encounter", () => {
     const encounter = createStartedEncounter();
     const session = createSessionWithMoribundParticipants();
