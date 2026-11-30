@@ -106,6 +106,16 @@ function validateAttackRequest(request: AttackRequest): void {
   if (request.checkTrait !== undefined && !isCheckTrait(request.checkTrait)) {
     throw new Error("attack check trait is invalid");
   }
+  if (
+    ("criticalThreatMinimum" in request &&
+      !Object.hasOwn(request, "criticalThreatMinimum")) ||
+    (request.criticalThreatMinimum !== undefined &&
+      (!Number.isInteger(request.criticalThreatMinimum) ||
+        request.criticalThreatMinimum < 16 ||
+        request.criticalThreatMinimum > 20))
+  ) {
+    throw new Error("critical threat range must start between 16 and 20");
+  }
   validateTarget(request.targetDefense);
   if (request.targetDefense.kind !== "defesa") {
     throw new Error("attack target must be a defense");

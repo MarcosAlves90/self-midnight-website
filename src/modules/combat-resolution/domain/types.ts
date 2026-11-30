@@ -20,6 +20,8 @@ export interface AttackRequest {
   effectId: string;
   checkTrait?: CheckTrait;
   modifiers: readonly CheckModifier[];
+  /** Authoritative per-attack threat range; does not change automatic-hit rules. */
+  criticalThreatMinimum?: number;
   targetDefense: AttackTarget;
 }
 
