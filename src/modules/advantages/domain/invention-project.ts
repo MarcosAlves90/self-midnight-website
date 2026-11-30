@@ -131,6 +131,7 @@ export function applyInventionProjectAction(
     return {
       ...project,
       phase: margin >= 0 || hidesFailure ? "appears-designed" : "failed",
+      clock: action.clock,
       flawedDesign: hidesFailure,
       mishapCandidate,
     };
@@ -138,6 +139,7 @@ export function applyInventionProjectAction(
   return {
     ...project,
     phase: margin >= 0 ? "ready" : "failed",
+    clock: action.clock,
     mishapCandidate,
   };
 }
@@ -197,6 +199,8 @@ export function projectInventionForOwner(
     phase: project.phase,
     work: { ...project.plan.work },
     step: project.plan.step,
-    usedInScene: project.usedInScene,
+    ...(project.usedInScene === undefined
+      ? {}
+      : { usedInScene: project.usedInScene }),
   };
 }

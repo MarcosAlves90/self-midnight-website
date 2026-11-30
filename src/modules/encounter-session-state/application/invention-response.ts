@@ -6,7 +6,13 @@ export interface InventionView {
   project: ReturnType<typeof projectInventionForOwner>;
   thisScene: boolean;
   canAcceptRenew: boolean;
-  ruling?: { flaw: boolean; mayHaveMishap: boolean };
+  canAcceptRush: boolean;
+  ruling?: {
+    flaw: boolean;
+    mayHaveMishap: boolean;
+    clockStart: number;
+    difficulty: number;
+  };
 }
 export interface InventionOptions {
   methods: readonly InventionMethod[];

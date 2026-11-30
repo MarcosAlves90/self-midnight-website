@@ -80,6 +80,8 @@ function view(row: Stored, viewerId: string, sceneId: string): InventionView {
     stage: row.ledger.status,
     project: projectInventionForOwner(project, viewerId),
     thisScene: project.usedInScene === sceneId && project.phase === "spent",
+    canAcceptRush:
+      row.ledger.status === "rush-offer" && row.ledger.sceneId === sceneId,
     canAcceptRenew:
       row.ledger.status === "active" &&
       row.ledger.nextSceneApproval === sceneId,
@@ -88,6 +90,8 @@ function view(row: Stored, viewerId: string, sceneId: string): InventionView {
           ruling: {
             flaw: project.flawedDesign,
             mayHaveMishap: project.mishapCandidate,
+            clockStart: project.clock,
+            difficulty: project.plan.difficulty,
           },
         }
       : {}),

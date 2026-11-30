@@ -181,6 +181,7 @@ export interface EncounterLiveConsoleProps {
   ) => Promise<EncounterNaturalDamageRecoverySummary>;
   onExecuteDemoralize?: (input: DemoralizeInput) => Promise<void>;
   assessmentPanel?: React.ReactNode;
+  inventionPanel?: React.ReactNode;
   complicationProposals?: React.ReactNode;
   onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
   onExecuteComplication: (
@@ -707,6 +708,7 @@ export function EncounterLiveConsole({
   onExecuteNaturalDamageRecovery,
   onExecuteDemoralize,
   assessmentPanel,
+  inventionPanel,
   complicationProposals,
   onLoadComplicationOptions,
   onExecuteComplication,
@@ -1575,6 +1577,7 @@ export function EncounterLiveConsole({
       )}
 
       {assessmentPanel}
+      {inventionPanel}
       {complicationProposals}
 
       {encounter.state.started && (

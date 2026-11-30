@@ -38,6 +38,12 @@ describe("private invention adjudication", () => {
     expect(() => projectInventionForOwner(apparent, "stranger")).toThrow(
       /não disponível/,
     );
+    expect(() =>
+      applyInventionProjectAction(apparent, "gm", {
+        kind: "prepare-execution",
+        clock: 17_999,
+      }),
+    ).toThrow(/Relógio/);
     const build = applyInventionProjectAction(apparent, "gm", {
       kind: "prepare-execution",
       clock: 18_000,

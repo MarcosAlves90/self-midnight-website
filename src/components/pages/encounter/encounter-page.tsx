@@ -72,6 +72,7 @@ import { EncounterHeroPointAdjudications } from "./encounter-hero-point-adjudica
 import { EncounterSkeleton } from "./encounter-skeleton";
 import { EncounterComplicationProposals } from "./encounter-complication-proposals";
 import { EncounterAssessment } from "./encounter-assessment";
+import { EncounterInvention } from "./encounter-invention";
 import type { ComplicationProposalCommand } from "@/modules/encounter-session-state/application/complication-proposals";
 
 function localUserProfile(user: User): UserProfile {
@@ -941,6 +942,13 @@ export function EncounterPage() {
   }
 
   if (!activeEncounter) return <EncounterSkeleton />;
+  const linkedParticipants = Object.values(activeEncounter.state.participants).flatMap((participant) =>
+    participant.kind !== "object" && participant.characterId &&
+    activeEncounter.session?.participants[participant.id]?.kind === "character"
+      ? [{ id: participant.id, label: participant.label, ownerId: getEncounterParticipantUserId(participant) }]
+      : [],
+  );
+
 
   return (
     <>
@@ -1081,12 +1089,22 @@ export function EncounterPage() {
               activeParticipantId={activeEncounter.state.activeParticipantId}
               active={activeEncounter.status === "active"}
               version={activeEncounter.version}
-              participants={Object.values(activeEncounter.state.participants).flatMap((participant) =>
-                participant.kind !== "object" && participant.characterId &&
-                activeEncounter.session?.participants[participant.id]?.kind === "character"
-                  ? [{ id: participant.id, label: participant.label, ownerId: getEncounterParticipantUserId(participant) }]
-                  : [],
-              )}
+              participants={linkedParticipants}
+            />
+          )
+        }
+        inventionPanel={
+          !isLocalMode && activeEncounter.session && (
+            <EncounterInvention
+              key={`${activeEncounter.id}:${user.uid}:${activeEncounter.adminId}`}
+              encounterId={activeEncounter.id}
+              viewerId={user.uid}
+              canReview={activeEncounter.adminId === user.uid}
+              active={activeEncounter.status === "active"}
+              started={activeEncounter.state.started}
+              round={activeEncounter.state.round}
+              version={activeEncounter.version}
+              participants={linkedParticipants}
             />
           )
         }
