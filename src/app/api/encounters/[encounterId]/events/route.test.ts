@@ -1892,3 +1892,45 @@ describe("Revive treatment event", () => {
     } finally { random.mockRestore(); }
   });
 });
+
+describe("authenticated opening surprise", () => {
+  it("requires the encounter GM, applies start and conditions once, and clears them at the next round", async () => {
+    const initial = createEncounterDocument({
+      title: "Unexpected arrival",
+      prepareInitiative: true,
+      participants: [
+        { userId: "owner-1", label: "First initiative", initiative: 16 },
+        { userId: "owner-2", label: "Aware", initiative: 10 },
+      ],
+    }, "encounter-1", "admin-1");
+    adminFirestore.setStoredDocument({ ...initial });
+    const [first, second] = initial.state.initiativeOrder;
+    const start = { type: "start-encounter", awareness: [
+      { participantId: first, status: "surprised" },
+      { participantId: second, status: "ready", sense: "vision" },
+    ] };
+    const post = (event: object) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method: "POST",
+      headers: { Authorization: "Bearer id-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ event }),
+    }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+    adminFirestore.setIdentity({ uid: "owner-1", admin: true });
+    expect((await post(start)).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+    adminFirestore.setIdentity({ uid: "admin-1", admin: true });
+    const res = await post(start);
+    expect(res.status).toBe(200);
+    const started = (await res.json()).encounter;
+    expect(started.state.activeParticipantId).toBe(second);
+    expect(started.session.participants[first].conditions[0].conditionId).toBe("surprised");
+    adminFirestore.setStoredDocument(started);
+    expect((await post(start)).status).toBe(200);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+    const response = await post({ type: "advance-turn" });
+    expect(response.status).toBe(200);
+    const next = (await response.json()).encounter;
+    expect(next.state.activeParticipantId).toBe(first);
+    expect(next.state.surpriseRound).toBeUndefined();
+    expect(next.session.participants[first].conditions).toEqual([]);
+  });
+});

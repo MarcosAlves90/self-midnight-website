@@ -1,3 +1,4 @@
+import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
 import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
 import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
@@ -1141,13 +1142,17 @@ export async function POST(
               rollCloudArea: createEncounterCloudRoller(recoveryRollSeed),
             })
           : undefined;
+      if (event.type === "start-encounter" && event.awareness !== undefined && current.adminId !== user.uid)
+        throw new EncounterHttpError(403, "Só o mestre pode confirmar a surpresa.");
       const started =
         event.type === "start-encounter"
           ? startEncounterStateWithInitiative(
               current.state,
               createEncounterInitiativeRoller(initiativeRollSeed),
+              event.awareness,
             )
           : undefined;
+      if (started?.changed === false) return { document: current, cloudAreaResolutions: [] };
       const reducedState =
         vehicleDeployment !== null
           ? vehicleDeployment.encounter
@@ -1176,8 +1181,13 @@ export async function POST(
             advanceDemoralizeAfterDelay(current.state, nextState, current.session) ?? current.session,
           )
         : undefined;
+      const surpriseSession = event.type === "start-encounter" && started?.changed
+        ? applyOpeningSurprise(started.state, current.session, event.awareness)
+        : undefined;
       const sessionUpdate =
-        sourceSession !== undefined
+        surpriseSession !== undefined
+          ? { session: surpriseSession }
+          : sourceSession !== undefined
           ? { session: sourceSession }
           : advanced !== undefined
             ? { session: advanced.session }

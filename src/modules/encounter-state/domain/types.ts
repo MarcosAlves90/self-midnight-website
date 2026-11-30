@@ -247,6 +247,8 @@ export interface EncounterParticipant {
   initiativeProfile?: InitiativeProfile;
   /** Server-resolved Seize Initiative eligibility; absent on legacy encounters. */
   canSeizeInitiative?: boolean;
+  /** Frozen sheet advantage; removes Vulnerable only, never grants a surprise turn. */
+  canAvoidSurpriseVulnerability?: boolean;
   /** Frozen trained Acrobatics profile; absent on legacy or untrained characters. */
   standUpProfile?: EncounterStandUpProfile;
   /** Server-resolved Instant Up eligibility; absent on legacy encounters. */
@@ -409,7 +411,17 @@ export interface EncounterChargeResolution {
   outcome: "hit" | "miss";
 }
 
+export type EncounterAwareness = "ready" | "warned" | "surprised";
+export type EncounterAwarenessSense = "vision" | "hearing" | "smell" | "touch" | "radio" | "mental" | "other";
+export interface EncounterAwarenessChoice {
+  participantId: string;
+  status: EncounterAwareness;
+  sense?: EncounterAwarenessSense;
+}
+
 export interface EncounterState {
+  /** Exists only while the opening round is in progress. No private perception evidence. */
+  surpriseRound?: Readonly<{ actingIds: readonly string[] }>;
   interposeAllies?: readonly InterposeAlly[];
   interposeWindow?: InterposeWindow;
   interposeUsedRound?: Readonly<Record<string, number>>;
@@ -571,7 +583,7 @@ export type EncounterEvent =
       participantId: string;
       sense: string;
     }
-  | { type: "start-encounter" }
+  | { type: "start-encounter"; awareness?: readonly EncounterAwarenessChoice[] }
   | {
       type: "spend-action";
       participantId: string;

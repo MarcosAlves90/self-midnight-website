@@ -1027,7 +1027,7 @@ export function EncounterLiveConsole({
         }
         status={
           encounter.state.started
-            ? "Rodada " + encounter.state.round
+            ? encounter.state.surpriseRound ? "Rodada de surpresa" : "Rodada " + encounter.state.round
             : "Em preparação"
         }
         busy={isApplying}
@@ -1268,7 +1268,12 @@ export function EncounterLiveConsole({
       />
       {encounter.state.started && actor && (
         <p role="status" className="sr-only">
-          Rodada {encounter.state.round}. Vez de {actor.label}.
+          {encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${encounter.state.round}`}. Vez de {actor.label}.
+        </p>
+      )}
+      {encounter.state.surpriseRound && (
+        <p className="rounded-lg border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          Quem percebeu a ameaça pode usar uma ação padrão ou trocá-la por movimento, além de ações livres.
         </p>
       )}
       {encounter.state.round === 1 && automaticFirstParticipant && (
