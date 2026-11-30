@@ -436,6 +436,8 @@ export interface EncounterAwarenessChoice {
 }
 
 export interface EncounterState {
+  /** Last round in which each participant actually finished a turn (not Delayed). */
+  completedTurnRoundByParticipant?: Readonly<Record<string, number>>;
   reversibleAfflictions?: readonly import("@/modules/encounter-session-state/application/reverse-affliction").ReversibleAfflictionReceipt[];
   /** Exists only while the opening round is in progress. No private perception evidence. */
   surpriseRound?: Readonly<{ actingIds: readonly string[] }>;

@@ -5999,6 +5999,7 @@ function reduceEncounterEvent(
         nextState.delayedTurnsByParticipant = delayedTurns;
       }
       const activeId = state.initiativeOrder[activeIndex];
+      nextState.completedTurnRoundByParticipant = { ...state.completedTurnRoundByParticipant, [activeId]: state.round };
       const feint = state.participants[activeId]?.feintManeuver;
       const afterGrab = expireUnmaintainedGrab(
         expireEncounterReady(nextState, nextParticipantId),

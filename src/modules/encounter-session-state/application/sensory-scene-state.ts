@@ -33,7 +33,9 @@ export function reconcilePrivateSensoryEffects(
   const round = encounter.state.round;
   return effects.filter((row) => {
     const current = Object.hasOwn(encounter.state.participants, row.actorId) && encounter.state.participants[row.actorId];
-    const last = completedOwnTurn?.participantId === row.actorId ? completedOwnTurn.round : undefined;
+    const completed = encounter.state.completedTurnRoundByParticipant;
+    const stored = completed && Object.hasOwn(completed, row.actorId) ? completed[row.actorId] : undefined;
+    const last = completedOwnTurn?.participantId === row.actorId ? completedOwnTurn.round : stored;
     return !!current && current.kind !== "object" &&
       Number.isSafeInteger(row.maintainedRound) && row.maintainedRound > 0 &&
       row.maintainedRound <= round && round <= row.maintainedRound + 1 &&
