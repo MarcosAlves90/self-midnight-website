@@ -5,8 +5,8 @@ import { applyEncounterEvent } from "@/modules/encounter-state";
 import { executeSceneEnvironment, getEnvironmentSpeedReduction, projectEnvironmentAt, reconcileSceneEnvironmentFields } from "./execute-scene-environment";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
 
-const base = { kind: "environment", participantId: "actor", powerId: "weather", expectedVersion: 4 } as const;
-const begin = { ...base, operation: "start" } as const;
+const base = { type: "manage-scene-environment", participantId: "actor", powerId: "weather", expectedVersion: 4 } as const;
+const begin = { ...base, operation: "activate" } as const;
 function scene() {
   const result = disarmFixture();
   result.actor.powers = [{ id: "weather", name: "Campo de vento", rank: 1, descriptors: [], modifiers: [],

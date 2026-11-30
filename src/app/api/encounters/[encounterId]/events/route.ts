@@ -1,3 +1,4 @@
+import { executeSceneEnvironment } from "@/modules/encounter-session-state/application/execute-scene-environment";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
@@ -551,6 +552,7 @@ export async function POST(
           event.type === "manage-protection" ||
           event.type === "manage-movement-effect" ||
           event.type === "manage-personal-size" ||
+          event.type === "manage-scene-environment" ||
           event.type === "manage-enhanced-trait" ||
           event.type === "manage-personal-form" ||
           event.type === "prepare-deflect" ||
@@ -1065,7 +1067,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "bestow-hero-point") {
+      if (event.type === "manage-scene-environment" || event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "bestow-hero-point") {
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Confira o poder novamente.");
         const actor = current.state.participants[event.participantId];
@@ -1077,7 +1079,9 @@ export async function POST(
         let result;
         try {
           const sheet = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
-          result = event.type === "manage-personal-size"
+          result = event.type === "manage-scene-environment"
+            ? { encounter: executeSceneEnvironment(current.state, current.session, current.version, event, sheet), session: current.session }
+            : event.type === "manage-personal-size"
             ? executePersonalSize(current.state, current.session, current.version, event, sheet)
             : event.type === "manage-enhanced-trait"
               ? executeEnhancedTrait(current.state, current.session, current.version, event, sheet)
@@ -1087,7 +1091,7 @@ export async function POST(
                   ? executeDeflect(current.state, current.session, current.version, event, sheet)
                   : executeLuckBestow(current.state, current.session, current.version, event, sheet);
         } catch (cause) {
-          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Não foi possível ajustar o tamanho.");
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Não foi possível executar o poder.");
         }
         if (result.session === current.session && result.encounter === current.state)
           return { document: current, cloudAreaResolutions: [] };

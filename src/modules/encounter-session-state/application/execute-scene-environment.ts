@@ -25,11 +25,11 @@ export type ActiveSceneEnvironmentField = Readonly<{
 }>;
 
 export interface SceneEnvironmentCommand {
-  kind: "environment";
+  type: "manage-scene-environment";
   participantId: string;
   powerId: string;
   expectedVersion: number;
-  operation: "start" | "maintain" | "end";
+  operation: "activate" | "maintain" | "end";
 }
 
 function sourceAvailable(state: EncounterState, session: SessionState, participantId: string, powerId: string) {
@@ -106,7 +106,7 @@ export function executeSceneEnvironment(
       session.participants[participantId]?.kind !== "character" || caster.characterId !== sheet.id ||
       getEncounterParticipantUserId(caster) !== sheet.userId)
     throw new Error("Ambiente exige a ficha vinculada e posicionada no próprio turno.");
-  if (operation !== "start" && operation !== "maintain" && operation !== "end")
+  if (operation !== "activate" && operation !== "maintain" && operation !== "end")
     throw new Error("Operação de Ambiente inválida.");
   const current = reconcileSceneEnvironmentFields(state, session);
   const fields = current.activeSceneEnvironment ?? [];
@@ -127,12 +127,12 @@ export function executeSceneEnvironment(
   const bought = matching.length === 1 ? readSceneControlProfile(matching[0]) : undefined;
   if (bought?.kind !== "environment" || !sourceAvailable(current, session, participantId, powerId))
     throw new Error("A ficha não tem uma fonte de Ambiente disponível com este perfil.");
-  if (operation === "start" && (previous || fields.length >= 32))
+  if (operation === "activate" && (previous || fields.length >= 32))
     throw new Error("Esse efeito já está ativo ou o encontro atingiu o limite de campos.");
   if (operation === "maintain" && (!previous || bought.rank !== previous.rank || bought.mode !== previous.mode ||
       bought.tier !== previous.tier)) throw new Error("A fonte não foi mantida ou mudou.");
   if (previous?.maintainedRound === current.round) return current;
-  return publish(spend(operation === "start" ? "standard" : "free"), [
+  return publish(spend(operation === "activate" ? "standard" : "free"), [
     ...fields.filter((field) => field !== previous),
     { participantId, powerId, ownerId: sheet.userId, sheetId: sheet.id, rank: bought.rank,
       mode: bought.mode, tier: bought.tier, maintainedRound: current.round },

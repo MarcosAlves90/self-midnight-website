@@ -87,6 +87,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "manage-protection",
   "manage-movement-effect",
   "manage-personal-size",
+  "manage-scene-environment",
   "manage-enhanced-trait",
   "manage-personal-form",
   "prepare-deflect",
@@ -736,7 +737,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       powerId: requiredString(event.powerId, "poder de Deflexão"), targetId: requiredString(event.targetId, "alvo da Deflexão") };
   }
 
-  if (eventType === "manage-movement-effect" || eventType === "manage-personal-size" || eventType === "manage-enhanced-trait" || eventType === "manage-personal-form") {
+  if (eventType === "manage-movement-effect" || eventType === "manage-scene-environment" || eventType === "manage-personal-size" || eventType === "manage-enhanced-trait" || eventType === "manage-personal-form") {
     const event = body.event;
     assertExactFields(event, ["type", "participantId", "powerId", "operation", "expectedVersion"],
       "evento de movimento contém campos inválidos");

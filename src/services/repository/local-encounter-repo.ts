@@ -6,6 +6,7 @@ import { bindSensoryChallenge, readSensoryChallenge, type PrivateSensoryChalleng
 import { bindPrivateSensoryEffect, readBoundPrivateSensoryEffect, type PrivateSensoryEffectRecord } from "@/modules/encounter-session-state/application/sensory-private-effect-record";
 import { parseSensoryEncounterCommand, type SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import { getSensoryReceiptView, type PrivateSensoryReceipt, type SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
+import { executeSceneEnvironment } from "@/modules/encounter-session-state/application/execute-scene-environment";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { canInspectPersonalPowerOptions, listPersonalPowerOptions, type EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
@@ -3734,6 +3735,25 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "manage-scene-environment") {
+      const actor = Object.hasOwn(current.state.participants, event.participantId)
+        ? current.state.participants[event.participantId] : undefined;
+      if (!(this.isAdministrator && current.adminId === this.userId) &&
+          (!current.participantUserIds.includes(this.userId) || !actor || getEncounterParticipantUserId(actor) !== this.userId))
+        throw new Error("Somente o titular ou o mestre vinculado pode gerenciar Ambiente.");
+      if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Confira o poder novamente.");
+      const sheet = await this.loadEncounterCharacter(current, event.participantId);
+      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+      const state = executeSceneEnvironment(current.state, current.session, current.version, event, sheet);
+      if (state === current.state) return { encounter: clone(current) };
+      const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
