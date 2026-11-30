@@ -60,6 +60,7 @@ import {
 } from "@/modules/encounter-session-state";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
+import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
 import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
@@ -3251,19 +3252,19 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
-    if (event.type === "trip-maneuver") {
+    if (event.type === "trip-maneuver" || event.type === "scene-object-attack") {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
-        throw new Error("O encontro mudou. Recarregue antes de Derrubar.");
+        throw new Error("O encontro mudou. Recarregue antes da manobra.");
       const [actor, target] = await Promise.all([
         this.loadEncounterCharacter(current, event.participantId),
         this.loadEncounterCharacter(current, event.targetId),
       ]);
       if (encountersById.get(encounterId) !== current)
         throw new Error("A versão do encontro mudou.");
-      const resolved = executeTripManeuver(
-        current.state, current.session, event, actor, target,
-        () => Math.floor(Math.random() * 20) + 1,
-      );
+      const roll = () => Math.floor(Math.random() * 20) + 1;
+      const resolved = event.type === "trip-maneuver"
+        ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
+        : executeSceneObjectAttack(current.state, current.session, event, actor, target, roll);
       const updated = {
         ...current,
         state: resolved.encounter,

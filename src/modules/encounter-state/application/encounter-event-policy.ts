@@ -80,6 +80,10 @@ export type EncounterEventCommand =
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
   | ({
+      type: "scene-object-attack";
+      expectedVersion: number;
+    } & import("../../encounter-session-state/application/execute-scene-object-attack").SceneObjectAttackRequest)
+  | ({
       type: "trip-maneuver";
       expectedVersion: number;
     } & import("../../encounter-session-state/application/execute-trip-maneuver").TripManeuverRequest)
@@ -287,9 +291,11 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "trip-maneuver") {
+  if (event.type === "trip-maneuver" || event.type === "scene-object-attack") {
     if (!isAdministrator || actorId !== adminId)
-      throw new Error("Somente o mestre deste encontro pode resolver Derrubar.");
+      throw new Error(event.type === "trip-maneuver"
+        ? "Somente o mestre deste encontro pode resolver Derrubar."
+        : "Somente o mestre deste encontro pode adjudicar o uso de um objeto de cena.");
     return;
   }
 

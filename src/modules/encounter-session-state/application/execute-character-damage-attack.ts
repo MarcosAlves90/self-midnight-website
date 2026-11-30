@@ -96,6 +96,12 @@ export interface ExecuteCharacterDamageAttackRequest {
   extraEffortBonus?: true;
   chargeDestination?: EncounterPosition;
   chargeMode?: ChargeMovementMode;
+  /** Server-assembled only, never parsed from a power attack payload. */
+  sceneAttack?: {
+    rangeRank?: number;
+    permanentDamageRank: number;
+    skill?: { label: string; base: number; effective: number };
+  };
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
 }
@@ -432,8 +438,11 @@ export function executeCharacterDamageAttack(
         .filter((id) => interpose.eligibleIds.includes(id))
     : [];
   const hold = eligibleIds.length > 0;
+  const sceneAttack = request.sceneAttack;
+  const normalRange = getDirectPowerRangeProfile(power, profile);
   const range = assessDirectSpatialTarget(
-    positionedEncounter, actorId, targetId, getDirectPowerRangeProfile(power, profile),
+    positionedEncounter, actorId, targetId,
+    sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
     request.actorCharacter.advantages,
   );
   if (range.status !== "verified") throw new Error(range.message);
@@ -456,14 +465,24 @@ export function executeCharacterDamageAttack(
       value: accurateRanks * 2,
     });
   }
+  const permanentAttack = attackModifiers.reduce((total, modifier) => total + modifier.value, 0) +
+    (sceneAttack?.skill?.base ?? 0);
+  const capDamage = sceneAttack?.permanentDamageRank ?? profile.rank;
+  const powerLevel = request.actorCharacter.status.powerLevel;
+  if (sceneAttack && (!Number.isSafeInteger(powerLevel) || powerLevel < 1 ||
+    permanentAttack + capDamage > 2 * powerLevel)) {
+    throw new Error("O ataque mais o Dano excede 2 × o Nível de Poder.");
+  }
   const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
     advantages: request.actorCharacter.advantages,
     range: isClose ? "close" : "ranged",
-    permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
-    effectRank: profile.rank,
-    powerLevel: request.actorCharacter.status.powerLevel,
+    permanentAttackBonus: permanentAttack,
+    effectRank: capDamage,
+    powerLevel,
   });
   if (generalAdvantage) attackModifiers.push(generalAdvantage);
+  if (sceneAttack?.skill)
+    attackModifiers.push({ label: sceneAttack.skill.label, value: sceneAttack.skill.effective });
   const threatMinimum = getImprovedCriticalThreatMinimum(
     request.actorCharacter.advantages,
     { powerId, effectId },
@@ -597,6 +616,7 @@ export function executeCharacterDamageAttack(
       modifiers: attackModifiers,
       ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
       targetDefense,
+      ...(sceneAttack ? { actionNature: "physical" as const } : {}),
       ...(isClose ? { checkTrait: "fighting" as const } : {}),
     },
     resistanceModifiers: [],
@@ -605,7 +625,7 @@ export function executeCharacterDamageAttack(
     targetCharacter: request.targetCharacter,
   };
   if (countering) assertDamageAttackPreflight(damageRequest, stance.session);
-  if (countering && (equipmentAttack || charge || !power.descriptors.length)) {
+  if (countering && (equipmentAttack || sceneAttack || charge || !power.descriptors.length)) {
     throw new Error("Contraposição reativa exige um ataque direto de Dano com descritores, sem Investida ou arma de equipamento.");
   }
   const interrupt = countering?.beforeAttack({

@@ -30,6 +30,7 @@ import { executeCharacterTeleport } from "@/modules/encounter-session-state/appl
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
+import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
 import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
@@ -486,6 +487,7 @@ export async function POST(
           event.type === "draw-session-weapon" ||
           event.type === "move-by-action" ||
           event.type === "trip-maneuver" ||
+          event.type === "scene-object-attack" ||
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
@@ -518,10 +520,10 @@ export async function POST(
         );
       }
 
-      if (event.type === "trip-maneuver") {
+      if (event.type === "trip-maneuver" || event.type === "scene-object-attack") {
         if (!current.session || current.version !== event.expectedVersion)
-          throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de Derrubar.");
-        let resolved: ReturnType<typeof executeTripManeuver>;
+          throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes da manobra.");
+        let resolved: { encounter: EncounterState; session: typeof current.session };
         try {
           const [actor, target] = await Promise.all(
             [event.participantId, event.targetId].map(async (participantId) => {
@@ -537,12 +539,15 @@ export async function POST(
             }),
           );
           let dieIndex = 0;
-          resolved = executeTripManeuver(current.state, current.session, event, actor, target, () => {
+          const roll = () => {
             const index = dieIndex++;
             return tripDice[index] ?? (tripDice[index] = Math.floor(Math.random() * 20) + 1);
-          });
+          };
+          resolved = event.type === "trip-maneuver"
+            ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
+            : executeSceneObjectAttack(current.state, current.session, event, actor, target, roll);
         } catch (cause) {
-          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Derrubar indisponível.");
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
         }
         const patch = {
           state: resolved.encounter,

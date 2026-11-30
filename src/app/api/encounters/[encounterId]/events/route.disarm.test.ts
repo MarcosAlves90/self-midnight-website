@@ -293,6 +293,44 @@ describe("Versioned maneuver events", () => {
     }
   });
 
+  it("only the encounter GM can convert one held scene object into a thrown attack", async () => {
+    const { actor, encounter, session } = disarmFixture();
+    const state = { ...encounter, participants: { ...encounter.participants,
+      object: { ...encounter.participants.object, heldByParticipantId: "actor" },
+    } };
+    const registered = applySessionEvent(session, {
+      type: "register-participant", participantId: "object", kind: "object",
+    }).state;
+    h.store.set(doc, { ...h.store.get(doc), state, session: registered });
+    h.store.set("users/actor/characters/char-actor", {
+      ...actor, advantages: [{ id: "mastery", advantageId: "maestria_em_arremesso", ranks: 2 }],
+    });
+    const command = { type: "scene-object-attack", participantId: "actor", targetId: "holder",
+      objectId: "object", mode: "harmless-thrown", expectedVersion: 3 };
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.9).mockReturnValueOnce(0.9);
+    try {
+      h.identity("actor");
+      expect((await request(command)).status).toBe(403);
+      h.identity("gm");
+      expect((await request({ ...command, baseDamageRank: 40 })).status).toBe(400);
+      expect(dice).not.toHaveBeenCalled();
+      h.replay(true);
+      const attempted = await request(command);
+      expect(attempted.status, await attempted.clone().text()).toBe(200);
+      const body = await attempted.json();
+      expect(body.encounter).toMatchObject({ version: 4, state: {
+        lastSceneObjectAttack: { participantId: "actor", objectId: "object", damageRank: 2, outcome: "hit" },
+        actionsByParticipant: { actor: { standard: 0 } },
+      } });
+      expect(body.encounter.state.participants.object.heldByParticipantId).toBeUndefined();
+      expect((await request(command)).status).toBe(409);
+      expect(dice).toHaveBeenCalledTimes(2);
+      expect(h.write).toHaveBeenCalledTimes(1);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
   it("authorizes the active owner to feint once, with stable dice under transaction retry", async () => {
     const dice = vi
       .spyOn(Math, "random")

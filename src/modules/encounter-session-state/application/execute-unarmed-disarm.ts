@@ -121,7 +121,7 @@ function ability(
 
 export function unarmedSkill(
   character: CharacterDocument,
-  session: SessionState,
+  session: SessionState | undefined,
   participantId: string,
 ): number {
   const bonus = character.skills.flatMap((skill) => {
@@ -139,7 +139,7 @@ export function unarmedSkill(
       throw new Error("A especialização desarmada tem graduação inválida.");
     }
     return [
-      ranks + others - getWeakenedTraitPoints(session, participantId, skill.id),
+      ranks + others - (session ? getWeakenedTraitPoints(session, participantId, skill.id) : 0),
     ];
   });
   return bonus.length > 0 ? Math.max(...bonus) : 0;
@@ -470,9 +470,9 @@ export function executeUnarmedDisarm(
   };
 }
 
-function weaponSpecialization(
+export function weaponSpecialization(
   character: CharacterDocument,
-  session: SessionState,
+  session: SessionState | undefined,
   participantId: string,
   name: string,
   range: "close" | "ranged",
@@ -494,7 +494,7 @@ function weaponSpecialization(
       if (!Number.isSafeInteger(ranks) || !Number.isSafeInteger(other))
         throw new Error("A especialização da arma é inválida.");
       return (
-        ranks + other - getWeakenedTraitPoints(session, participantId, skill.id)
+        ranks + other - (session ? getWeakenedTraitPoints(session, participantId, skill.id) : 0)
       );
     }),
   );

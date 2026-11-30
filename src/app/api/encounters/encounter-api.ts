@@ -99,6 +99,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "adjudicate-session-equipment",
   "draw-session-weapon",
   "trip-maneuver",
+  "scene-object-attack",
   "move-by-action",
 ]);
 
@@ -703,6 +704,34 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       round: event.round,
       requestId: event.requestId,
     };
+  }
+
+  if (eventType === "scene-object-attack") {
+    const event = body.event;
+    const mode = event.mode;
+    const common = ["type", "participantId", "targetId", "objectId", "mode", "expectedVersion"];
+    if (mode !== "improvised-close" && mode !== "thrown-weapon" && mode !== "harmless-thrown")
+      throw new Error("Selecione um perfil de objeto válido.");
+    if (mode !== "harmless-thrown") common.push("baseDamageRank", "strengthBased");
+    if (mode === "thrown-weapon") common.push("baseRangeRank");
+    assertExactFields(event, common, "O ataque com objeto contém campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const request = {
+      type: eventType,
+      participantId: requiredString(event.participantId, "atacante"),
+      targetId: requiredString(event.targetId, "alvo"),
+      objectId: requiredString(event.objectId, "objeto"),
+      expectedVersion,
+    } as const;
+    if (mode === "harmless-thrown") return { ...request, mode };
+    const baseDamageRank = safeInteger(event.baseDamageRank, "Dano de base");
+    if (baseDamageRank < 0 || baseDamageRank > 60 || typeof event.strengthBased !== "boolean")
+      throw new Error("Dano de base ou uso de Força inválido.");
+    if (mode === "improvised-close") return { ...request, mode, baseDamageRank, strengthBased: event.strengthBased };
+    const baseRangeRank = safeInteger(event.baseRangeRank, "alcance de base");
+    if (baseRangeRank < 1 || baseRangeRank > 60) throw new Error("Alcance de base inválido.");
+    return { ...request, mode, baseDamageRank, strengthBased: event.strengthBased, baseRangeRank };
   }
 
   if (eventType === "trip-maneuver") {

@@ -450,6 +450,16 @@ export interface EncounterState {
     outcome: "revived" | "failed"; total?: number;
   };
   lastDisarm?: EncounterDisarmOutcome;
+  lastSceneObjectAttack?: {
+    participantId: string;
+    targetId: string;
+    objectId: string;
+    mode: "improvised-close" | "thrown-weapon" | "harmless-thrown";
+    round: number;
+    outcome: "hit" | "miss";
+    attackTotal: number;
+    damageRank: number;
+  };
   lastTrip?: {
     actorId: string;
     targetId: string;
