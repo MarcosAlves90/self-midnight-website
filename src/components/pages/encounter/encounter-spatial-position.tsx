@@ -1001,7 +1001,7 @@ export function EncounterSpatialPosition({
     moveParticipant(participantId, x, y);
   };
 
-  const teleportToDraft = (participantId: string) => {
+  const teleportToDraft = (participantId: string, extended = false) => {
     if (
       !isAdministrator ||
       currentUserId !== encounter.adminId ||
@@ -1030,6 +1030,7 @@ export function EncounterSpatialPosition({
       position: { x, y },
       expectedVersion: encounter.version,
       gmConfirmedTeleportDestination: true,
+      ...(extended ? { mode: "extended" } : {}),
     });
   };
 
@@ -1759,6 +1760,16 @@ export function EncounterSpatialPosition({
                                 }
                               >
                                 Usar Teleporte simples
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={isApplying ||
+                                  encounter.state.actionsByParticipant[selectedParticipant.id]?.standard !== 1 ||
+                                  encounter.state.actionsByParticipant[selectedParticipant.id]?.move !== 1}
+                                onClick={() => teleportToDraft(selectedParticipant.id, true)}
+                              >
+                                Teleporte estendido
                               </Button>
                             </>
                           )}

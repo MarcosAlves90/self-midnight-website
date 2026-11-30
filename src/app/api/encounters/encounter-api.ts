@@ -1482,12 +1482,14 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         "position",
         "expectedVersion",
         "gmConfirmedTeleportDestination",
+        ...(Object.hasOwn(event, "mode") ? ["mode"] : []),
       ],
       "Teleporte recebeu campos inválidos",
     );
     const position = parseSpatialPosition(event.position);
     if (
       position === null ||
+      (Object.hasOwn(event, "mode") && event.mode !== "extended") ||
       event.gmConfirmedTeleportDestination !== true ||
       typeof event.expectedVersion !== "number" ||
       !Number.isSafeInteger(event.expectedVersion) ||
@@ -1506,6 +1508,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       position,
       expectedVersion: event.expectedVersion,
       gmConfirmedTeleportDestination: true,
+      ...(event.mode === "extended" ? { mode: "extended" } : {}),
     };
   }
 

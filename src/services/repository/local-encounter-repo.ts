@@ -38,7 +38,7 @@ import {
   resolveConfiguredInterposerIds,
 } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeExtraEffortAfflictionResistance } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
-import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
+import { resolveCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import {
   projectDynamicPowers,
@@ -3561,7 +3561,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       );
       if (encountersById.get(encounterId)?.version !== current.version)
         throw new Error("O encontro mudou; confira o destino novamente.");
-      const state = executeCharacterTeleport(
+      const teleported = resolveCharacterTeleport(
         current.state,
         current.session,
         event,
@@ -3569,7 +3569,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       );
       const updated = {
         ...current,
-        state,
+        state: teleported.encounter,
+        session: teleported.session,
         version: current.version + 1,
         updatedAt: new Date(),
       };

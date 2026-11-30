@@ -32,7 +32,7 @@ import { resolveEncounterVehicleCollision } from "@/modules/encounter-session-st
 import { SessionActionRestrictionError } from "@/modules/session-state/domain/session-action-restriction";
 import { NextResponse } from "next/server";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
-import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
+import { resolveCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
@@ -926,9 +926,9 @@ export async function POST(
             409,
             "A ficha vinculada não está disponível.",
           );
-        let state;
+        let teleported;
         try {
-          state = executeCharacterTeleport(
+          teleported = resolveCharacterTeleport(
             current.state,
             current.session,
             event,
@@ -946,7 +946,8 @@ export async function POST(
           );
         }
         const changes = {
-          state,
+          state: teleported.encounter,
+          ...(teleported.session === current.session ? {} : { session: teleported.session }),
           version: current.version + 1,
           updatedAt: new Date(),
         };

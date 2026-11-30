@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { EFFECT_SPECIFIC_EXTRAS } from "@/lib/powers/modifiers";
+import { advanceEncounterTurn } from "../domain/advance-encounter-turn";
 import { EFFECTS } from "@/lib/powers/effects";
 import {
   applyEncounterEvent,
@@ -6,7 +8,7 @@ import {
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
-import { executeCharacterTeleport } from "./execute-character-teleport";
+import { executeCharacterTeleport, resolveCharacterTeleport } from "./execute-character-teleport";
 
 const power: Power = {
   id: "natural-teleport",
@@ -254,5 +256,50 @@ describe("basic Teleport (Handbook pp. 11, 183)", () => {
         character,
       ),
     ).toThrow();
+  });
+});
+
+describe("Extended and Easy Teleport (Deluxe p.183)", () => {
+  const extra = (id: string) => ({
+    id, modifierId: id, modifier: EFFECT_SPECIFIC_EXTRAS.find((modifier) => modifier.id === id)!,
+  });
+  const extended = extra("teleporte-estendido");
+  const easy = extra("teleporte-facil");
+  const command = { ...event, mode: "extended", position: { x: 10560, y: 0 } } as const;
+  const sheet = { ...character, powers: [{ ...power, modifiers: [extended] }] };
+
+  it("costs two movements, adds eight ranks and expires its two conditions at the actor’s next turn", () => {
+    const { state, session } = fixture();
+    const other = { id: "other", label: "Vigia", initiative: 4 };
+    const before = { ...state, participants: { ...state.participants, other }, initiativeOrder: ["hero", other.id],
+      actionsByParticipant: { ...state.actionsByParticipant, other: { move: 1, free: 1, standard: 1 } } };
+    const all = applySessionEvent(session, { type: "register-participant", participantId: other.id, kind: "character" }).state;
+    const resolved = resolveCharacterTeleport(before, all, command, sheet);
+    expect(resolved.encounter.participants.hero.position).toEqual(command.position);
+    expect(resolved.encounter.actionsByParticipant.hero).toEqual({ standard: 0, move: 0, free: 1 });
+    expect(resolved.session.participants.hero.conditions.map(({ conditionId }) => conditionId)).toEqual(["dazed", "vulnerable"]);
+    const next = advanceEncounterTurn(resolved.encounter, resolved.session);
+    expect(next.activeParticipantId).toBe(other.id);
+    expect(next.session.participants.hero.conditions).toHaveLength(2);
+    const after = advanceEncounterTurn(next.encounter, next.session);
+    expect(after.activeParticipantId).toBe("hero");
+    expect(after.session.participants.hero.conditions).toEqual([]);
+    expect(() => resolveCharacterTeleport(before, all, { ...command, position: { x: 10561, y: 0 } }, sheet)).toThrow(/10560/);
+    const spent = applyEncounterEvent(before, { type: "spend-action", participantId: "hero", actionType: "standard" }, all).state;
+    expect(() => resolveCharacterTeleport(spent, all, command, sheet)).toThrow(/full action/);
+  });
+
+  it("requires the bought variant and lets an applicable Easy source avoid the conditions", () => {
+    const { state, session } = fixture();
+    expect(() => resolveCharacterTeleport(state, session, command, character)).toThrow(/Estendido/);
+    expect(() => resolveCharacterTeleport(state, session, command, { ...character, powers: [{ ...power, modifiers: [easy] }] })).toThrow(/Estendido/);
+    const options = { ...character, powers: [
+      { ...power, rank: 2, modifiers: [extended] },
+      { ...power, id: "easy", modifiers: [extended, easy] },
+    ] };
+    expect(resolveCharacterTeleport(state, session, command, options).session).toBe(session);
+    expect(resolveCharacterTeleport(state, session, { ...command, position: { x: 20_000, y: 0 } }, options)
+      .session.participants.hero.conditions).toHaveLength(2);
+    expect(executeCharacterTeleport(state, session, event, sheet).actionsByParticipant.hero.standard).toBe(1);
   });
 });

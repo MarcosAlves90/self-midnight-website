@@ -1,3 +1,4 @@
+import { expireExtendedTeleportOnIncomingTurn } from "../application/execute-character-teleport";
 import { reconcileEncounterObjectEffects } from "../application/created-object-topology";
 import { expireIncomingFavoredEnvironment } from "../../session-state/domain/favored-environment-stance";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
@@ -495,7 +496,7 @@ export function settleEncounterAfterDelay(
   ).session;
   // Delay starts the incoming turn but does not complete the outgoing turn in
   // the same round. Only a genuinely crossed deadline lapses that power.
-  return reconcileSessionMovement(restored, {
+  return reconcileSessionMovement(expireExtendedTeleportOnIncomingTurn(restored, next.activeParticipantId), {
     startingParticipantId: next.activeParticipantId,
     currentRound: next.round,
     suppressions: next.nullifySuppressions,
@@ -2086,6 +2087,7 @@ export function advanceEncounterTurn(
       expireIncomingAttackTradeoffStance(nextSession, activeParticipantId), activeParticipantId, nextEncounter.round,
     ), activeParticipantId,
   );
+  nextSession = expireExtendedTeleportOnIncomingTurn(nextSession, activeParticipantId);
   const fatigue = settleIncomingExtraEffortFatigue(
     nextSession, activeParticipantId, options?.recoverPendingExtraEffortFatigue,
   );

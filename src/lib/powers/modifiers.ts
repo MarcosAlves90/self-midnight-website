@@ -860,6 +860,22 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
       "Permite mover objetos criados usando a graduação de Criar. (+1 PP)",
   },
   {
+    id: "teleporte-estendido",
+    name: "Teleporte Estendido",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["teleporte"],
+    description: "Duas ações de movimento para Teleporte com +8 graduações de distância. Fica pasmo e vulnerável por uma rodada.",
+  },
+  {
+    id: "teleporte-facil",
+    name: "Teleporte Fácil",
+    type: "extra",
+    costPerRank: 1,
+    appliesTo: ["teleporte"],
+    description: "Remove as condições depois de um Teleporte Estendido. Requer Teleporte Estendido.",
+  },
+  {
     id: "mudar-direcao-velocidade",
     name: "Mudar Direção/Velocidade",
     type: "extra",

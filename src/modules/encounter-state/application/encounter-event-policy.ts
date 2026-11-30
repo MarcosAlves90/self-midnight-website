@@ -179,6 +179,7 @@ export type EncounterEventCommand =
       position: { x: number; y: number };
       expectedVersion: number;
       gmConfirmedTeleportDestination: true;
+      mode?: "extended";
     }
   | {
       type: "leap";
