@@ -13,7 +13,7 @@ const mock = vi.hoisted(() => ({
 vi.mock("@/lib/firebaseAdmin", () => mock);
 import { POST } from "./route";
 
-function fixture(atWrap: boolean, missingCharacter = false, asleep = false) {
+function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retry = false) {
   vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
   let stored = resistanceFixture(false, false);
   let session = applySessionEvent(stored.session!, {
@@ -75,12 +75,22 @@ function fixture(atWrap: boolean, missingCharacter = false, asleep = false) {
   const baseCharacter = resistanceCharacter();
   const character = {
     ...baseCharacter,
-    defenses: { ...baseCharacter.defenses, fortitude: 30 },
+    defenses: { ...baseCharacter.defenses, fortitude: retry ? 0 : 30 },
   };
   const loadSheet = vi.fn();
   const update = vi.fn((_: unknown, patch: Partial<typeof stored>) => {
     stored = { ...stored, ...patch };
   });
+  const get = (target: unknown) => {
+        if (target === lock) return { exists: false, data: () => undefined };
+        if (target === sheet) {
+          loadSheet();
+          return { id: sheet.id, exists: !missingCharacter, data: () => character };
+        }
+        if (target !== reference) throw new Error("Unexpected test document");
+        return { id: reference.id, exists: true, data: () => stored };
+      };
+  const abandonedPatches: Partial<typeof stored>[] = [];
   mock.getAdminDb.mockReturnValue({
     collection: (name: string) => {
       if (name === "privateAccountErasureLocks") return { doc: () => lock };
@@ -97,20 +107,17 @@ function fixture(atWrap: boolean, missingCharacter = false, asleep = false) {
       };
       throw new Error("Unexpected test collection " + name);
     },
-    runTransaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
-      get: (target: unknown) => {
-        if (target === lock) return { exists: false, data: () => undefined };
-        if (target === sheet) {
-          loadSheet();
-          return { id: sheet.id, exists: !missingCharacter, data: () => character };
-        }
-        if (target !== reference) throw new Error("Unexpected test document");
-        return { id: reference.id, exists: true, data: () => stored };
-      },
-      update,
-    }),
+    runTransaction: async (callback: (tx: unknown) => Promise<unknown>) => {
+      if (retry) await callback({
+        get,
+        update: (_reference: unknown, patch: Partial<typeof stored>) => {
+          abandonedPatches.push(patch);
+        },
+      });
+      return callback({ get, update });
+    },
   });
-  return { update, loadSheet, read: () => stored };
+  return { update, loadSheet, abandonedPatches, read: () => stored };
 }
 
 function send(event: object, uid = "admin") {
@@ -144,6 +151,20 @@ describe("recovery-cycle turn events", () => {
     expect((await send(event)).status).toBe(409);
     expect(update).toHaveBeenCalledTimes(1);
     expect(loadSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the periodic Fortitude result stable across a Firestore retry", async () => {
+    const { read, update, abandonedPatches } = fixture(true, false, false, true);
+    const randomness = vi.spyOn(Math, "random").mockReturnValueOnce(0.04).mockReturnValue(0.99);
+    try {
+      expect((await send({ type: "advance-turn", expectedVersion: 3 })).status).toBe(200);
+      expect(abandonedPatches).toHaveLength(1);
+      expect(abandonedPatches[0].session).toEqual(read().session);
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(randomness).toHaveBeenCalledTimes(1);
+    } finally {
+      randomness.mockRestore();
+    }
   });
 
   it("requires a confirmed wake trigger from the GM and preserves independent conditions", async () => {

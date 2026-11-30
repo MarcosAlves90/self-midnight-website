@@ -1524,7 +1524,7 @@ export function EncounterLiveConsole({
           />
           {isAdministrator && currentUserId === encounter.adminId && (
             <EncounterWakeSleeper
-              key={encounter.id}
+              key={`wake:${encounter.id}`}
               encounter={encounter}
               disabled={isApplying}
               onConfirm={apply}

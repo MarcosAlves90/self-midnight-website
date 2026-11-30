@@ -289,10 +289,15 @@ export function applyDamageResistanceConsequences(
 
   const degree = Math.min(4, Math.abs(resolution.check.degree));
   const current = getCurrentDamageCondition(wake.session, targetId);
-  const nextConditionId = getNextConditionId(
-    degree,
-    current?.conditionId as DamageConditionId | undefined,
-  );
+  const allConditions = wake.session.participants[targetId]?.conditions ?? [];
+  const currentSeverity = allConditions.some(
+    ({ conditionId }) => conditionId === "morto" || conditionId === "dead",
+  ) ? "morto" : allConditions.some(
+    ({ conditionId }) => conditionId === "moribundo" || conditionId === "dying",
+  ) ? "moribundo" : allConditions.some(
+    ({ conditionId }) => conditionId === "incapacitado" || conditionId === "incapacitated",
+  ) ? "incapacitado" : current?.conditionId as DamageConditionId | undefined;
+  const nextConditionId = getNextConditionId(degree, currentSeverity);
   const penalty = applyDamagePenalty(
     wake.session,
     targetId,
