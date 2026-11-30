@@ -1,5 +1,7 @@
 "use client";
 
+import { EncounterMovementTerrain } from "./encounter-movement-terrain";
+
 import {
   useCallback,
   useEffect,
@@ -1823,6 +1825,10 @@ export function EncounterSpatialPosition({
                 encontrá-los.
               </p>
             )}
+
+            <EncounterMovementTerrain zones={encounter.state.confirmedMovementZones ?? []}
+              canConfirm={isAdministrator && encounter.adminId === currentUserId}
+              isApplying={isApplying} onApply={onApplyEvent} />
 
             <details className="border-t border-border/60 pt-3">
               <summary className="cursor-pointer text-sm font-medium text-slate-100">
