@@ -805,6 +805,14 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (updated.version !== current.version + 1) {
       throw new Error("O encontro mudou. Recarregue antes de tentar novamente.");
     }
+    // Persist both halves of an expired Create together. The freshly built
+    // document is also the one returned by callers, so subscribers and the
+    // command result observe the same token set.
+    if (updated.session && updated.state.sustainedObjectEffects?.length) {
+      const reconciled = reconcileEncounterObjectEffects(updated.state, updated.session);
+      updated.state = reconciled.encounter;
+      updated.session = reconciled.session;
+    }
     encountersById.set(encounterId, updated);
   }
 

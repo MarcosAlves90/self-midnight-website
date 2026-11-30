@@ -32,7 +32,7 @@ import type {
   EncounterParticipant,
   EncounterPosition,
 } from "@/modules/encounter-state";
-import { getEncounterParticipantUserId, listEncounterMapParticipantIds } from "@/modules/encounter-state";
+import { getEncounterParticipantUserId, isCreatedObjectParticipant, listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { isHeroPointRecoverableConditionId } from "@/modules/hero-point-uses";
 import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import {
@@ -968,6 +968,7 @@ export function EncounterSpatialPosition({
       !isAdministrator ||
       isApplying ||
       !participantIds.includes(participantId) ||
+      isCreatedObjectParticipant(encounter.state, participantId) ||
       !isSafeCoordinate(x) ||
       !isSafeCoordinate(y)
     ) {
@@ -1065,7 +1066,7 @@ export function EncounterSpatialPosition({
   };
 
   const clearPosition = (participantId: string) => {
-    if (!isAdministrator || isApplying) return;
+    if (!isAdministrator || isApplying || isCreatedObjectParticipant(encounter.state, participantId)) return;
     setValidationError(null);
     void onApplyEvent({
       type: "set-position",
@@ -1243,7 +1244,7 @@ export function EncounterSpatialPosition({
       cellSize,
       isSelected: selectedId === participant.id,
       isApplying,
-      canDrag: isAdministrator,
+      canDrag: isAdministrator && !isCreatedObjectParticipant(encounter.state, participant.id),
       allowNaturalDamageRecovery: isAdministrator,
       allowComplication: isAdministrator,
       allowGmAdjudication: isAdministrator,
@@ -1675,7 +1676,7 @@ export function EncounterSpatialPosition({
                         </div>
                       </form>
                     )}
-                  {isAdministrator && (
+                  {isAdministrator && !isCreatedObjectParticipant(encounter.state, selectedParticipant.id) && (
                     <form
                       className="space-y-3 border-t border-border/60 pt-3"
                       onSubmit={(event) =>

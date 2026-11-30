@@ -1,3 +1,4 @@
+import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
 import { expandDeviceArrayLinks } from "@/modules/asset-uses/domain/array-device-links";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { pruneDeviceWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
@@ -252,7 +253,10 @@ export async function POST(
       }
       if (session === current.session) return current;
       session = reconcileSessionMovement(interruptUnavailableProtection(session), { suppressions: current.state.nullifySuppressions });
-      const state = pruneDeviceWeakenConcentration(pruneDeviceAfflictionConcentration(current.state, session), session);
+      const prunedState = pruneDeviceWeakenConcentration(pruneDeviceAfflictionConcentration(current.state, session), session);
+      const reconciled = reconcileEncounterObjectEffects(prunedState, session);
+      const state = reconciled.encounter;
+      session = reconciled.session;
       const next = {
         ...current,
         state,

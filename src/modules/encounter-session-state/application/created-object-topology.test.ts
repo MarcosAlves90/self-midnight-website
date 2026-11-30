@@ -1,3 +1,4 @@
+import { adjudicateDeviceLifecycle } from "@/modules/asset-uses/domain/device-lifecycle";
 import { expect, it } from "vitest";
 import { applyEncounterEvent, createEncounterState, listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { applySessionEvent } from "@/modules/session-state";
@@ -61,4 +62,22 @@ it("discards a lost source atomically, preserving permanent and transformed obje
   expect(pruned.encounter.actionsByParticipant).toBe(encounter.actionsByParticipant);
   expect(() => placeCreatedObjectToken(encounter, session, { ...effect, objectId: "actor" }, "Objeto", "wood", position)).toThrow(/novo objeto/);
   expect(() => placeCreatedObjectToken(encounter, { ...stopped, participants: { ...session.participants, actor: stopped.participants.actor } }, effect, "Objeto", "wood", position)).toThrow(/fonte/);
+});
+
+it("removes a creation when its linked Device is lost and does not revive it on recovery", () => {
+  const { encounter, session } = disarmFixture();
+  const placed = placeCreatedObjectToken(encounter, session, effect, "Barreira", "stone", position);
+  const emitter = { id: "device", name: "Emissor", kind: "device" as const,
+    pointCost: 5, linkedPowerIds: [effect.powerId] };
+  const powers = new Set([effect.powerId]);
+  const lost = adjudicateDeviceLifecycle(placed.session, [emitter], powers, {
+    participantId: "actor", assetId: emitter.id, operation: "off-action-loss",
+  });
+  const removed = reconcileEncounterObjectEffects(placed.encounter, lost);
+  expect(removed.encounter.participants[id]).toBeUndefined();
+  expect(removed.session.participants[id]).toBeUndefined();
+  const restored = adjudicateDeviceLifecycle(removed.session, [emitter], powers, {
+    participantId: "actor", assetId: emitter.id, operation: "recover",
+  });
+  expect(reconcileEncounterObjectEffects(removed.encounter, restored).encounter.sustainedObjectEffects).toBeUndefined();
 });
