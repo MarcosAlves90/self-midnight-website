@@ -79,6 +79,7 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | { type: "draw-session-weapon"; participantId: string; assetId: string; expectedVersion: number }
   | ConcentrationAfflictionCommand
   | ConcentrationWeakenCommand
   | ConcentrationNullifyCommand
@@ -276,6 +277,21 @@ export function assertEncounterEventAuthorized({
           ? "Só o titular ativo ou o mestre do encontro pode fintar."
           : "Só o titular ativo ou o mestre do encontro pode executar esta manobra.",
       );
+    return;
+  }
+
+  if (event.type === "draw-session-weapon") {
+    const participant = state.participants[event.participantId];
+    if (
+      !state.started ||
+      state.activeParticipantId !== event.participantId ||
+      !participant?.characterId ||
+      participant.kind === "object" ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    )
+      throw new Error("Só o titular ativo ou o mestre pode sacar a arma.");
     return;
   }
 

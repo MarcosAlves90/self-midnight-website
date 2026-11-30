@@ -28,6 +28,7 @@ import { NextResponse } from "next/server";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
+import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
 import {
   executeUnarmedDisarm,
   getUnarmedDisarmTarget,
@@ -479,6 +480,7 @@ export async function POST(
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
+          event.type === "draw-session-weapon" ||
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
@@ -509,6 +511,36 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "draw-session-weapon") {
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de sacar a arma.");
+        let resolved;
+        try {
+          const participant = current.state.participants[event.participantId];
+          const ownerId = getEncounterParticipantUserId(participant);
+          if (!ownerId || !participant.characterId)
+            throw new Error("Ficha vinculada inválida.");
+          const snapshot = await transaction.get(
+            db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
+          );
+          if (!snapshot.exists) throw new Error("Ficha vinculada não encontrada.");
+          const character = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
+          resolved = executeDrawSessionWeapon(current.state, current.session, event, character);
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Não foi possível sacar a arma.");
+        }
+        const patch = {
+          state: resolved.encounter,
+          session: resolved.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const document = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document, cloudAreaResolutions: [] };
       }
 
       if (event.type === "set-extra-effort-fatigue-recovery") {

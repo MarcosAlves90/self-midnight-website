@@ -130,6 +130,25 @@ export function listUsableSessionWeapons(
   );
 }
 
+export function listDrawableSessionWeapons(
+  session: SessionState,
+  participantId: string,
+): readonly CharacterAsset[] {
+  const participant = Object.hasOwn(session.participants, participantId)
+    ? session.participants[participantId]
+    : undefined;
+  if (participant?.kind !== "character") return [];
+  const gear = participant.sessionEquipment;
+  return (participant.equipmentAssets ?? []).filter(
+    (asset) =>
+      asset.profile?.kind === "weapon" &&
+      getSessionEquipmentPreset(asset) !== undefined &&
+      gear?.stowedWeaponIds?.includes(asset.id) &&
+      !gear.readyWeaponIds?.includes(asset.id) &&
+      isOperationalGearIntact(session, participantId, asset.id),
+  );
+}
+
 export function getSessionArmorRank(
   session: SessionState | undefined,
   participantId: string | undefined,

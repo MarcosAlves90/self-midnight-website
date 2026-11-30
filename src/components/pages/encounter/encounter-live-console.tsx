@@ -117,6 +117,7 @@ import { EncounterDefendAction } from "./encounter-defend-action";
 import { EncounterAimAction } from "./encounter-aim-action";
 import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterGrabAction } from "./encounter-grab-action";
+import { EncounterDrawWeaponAction } from "./encounter-draw-weapon-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
 import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
@@ -1385,6 +1386,13 @@ export function EncounterLiveConsole({
               />
               <EncounterGrabAction
                 key={`${encounter.id}:${activeParticipantId}:grab`}
+                encounter={encounter}
+                currentUserId={currentUserId}
+                isAdministrator={isAdministrator}
+                isApplying={isApplying}
+                onApply={onApplyEvent}
+              />
+              <EncounterDrawWeaponAction
                 encounter={encounter}
                 currentUserId={currentUserId}
                 isAdministrator={isAdministrator}

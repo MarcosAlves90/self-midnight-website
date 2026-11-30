@@ -96,6 +96,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
+  "draw-session-weapon",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -698,6 +699,23 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       operation: operation as ProtectionOperation,
       round: event.round,
       requestId: event.requestId,
+    };
+  }
+
+  if (eventType === "draw-session-weapon") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "expectedVersion"],
+      "comando para sacar arma inválido",
+    );
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "participante"),
+      assetId: requiredString(event.assetId, "arma"),
+      expectedVersion,
     };
   }
 
