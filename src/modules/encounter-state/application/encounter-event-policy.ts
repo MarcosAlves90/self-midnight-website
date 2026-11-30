@@ -79,6 +79,10 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | ({
+      type: "trip-maneuver";
+      expectedVersion: number;
+    } & import("../../encounter-session-state/application/execute-trip-maneuver").TripManeuverRequest)
   | { type: "draw-session-weapon"; participantId: string; assetId: string; expectedVersion: number }
   | ConcentrationAfflictionCommand
   | ConcentrationWeakenCommand
@@ -277,6 +281,12 @@ export function assertEncounterEventAuthorized({
           ? "Só o titular ativo ou o mestre do encontro pode fintar."
           : "Só o titular ativo ou o mestre do encontro pode executar esta manobra.",
       );
+    return;
+  }
+
+  if (event.type === "trip-maneuver") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode resolver Derrubar.");
     return;
   }
 

@@ -29,6 +29,7 @@ import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
+import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
 import {
   executeUnarmedDisarm,
   getUnarmedDisarmTarget,
@@ -195,6 +196,7 @@ export async function POST(
     let extraEffortResistanceRoll: number | undefined;
     const concentrationDice: number[] = [];
     const disarmDice: number[] = [];
+    const tripDice: number[] = [];
     const combatManeuverDice: number[] = [];
     let treatmentReviveDie: number | undefined;
     const collisionRolls: number[] = [];
@@ -481,6 +483,7 @@ export async function POST(
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
           event.type === "draw-session-weapon" ||
+          event.type === "trip-maneuver" ||
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
@@ -511,6 +514,44 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "trip-maneuver") {
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de Derrubar.");
+        let resolved: ReturnType<typeof executeTripManeuver>;
+        try {
+          const [actor, target] = await Promise.all(
+            [event.participantId, event.targetId].map(async (participantId) => {
+              const participant = Object.hasOwn(current.state.participants, participantId)
+                ? current.state.participants[participantId] : undefined;
+              const ownerId = participant && getEncounterParticipantUserId(participant);
+              if (!ownerId || !participant.characterId) throw new Error("Ficha vinculada inválida.");
+              const sheet = await transaction.get(
+                db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
+              );
+              if (!sheet.exists) throw new Error("Ficha vinculada não encontrada.");
+              return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+            }),
+          );
+          let dieIndex = 0;
+          resolved = executeTripManeuver(current.state, current.session, event, actor, target, () => {
+            const index = dieIndex++;
+            return tripDice[index] ?? (tripDice[index] = Math.floor(Math.random() * 20) + 1);
+          });
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Derrubar indisponível.");
+        }
+        const patch = {
+          state: resolved.encounter,
+          session: resolved.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const document = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document, cloudAreaResolutions: [] };
       }
 
       if (event.type === "draw-session-weapon") {

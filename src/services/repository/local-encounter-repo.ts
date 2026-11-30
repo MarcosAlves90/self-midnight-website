@@ -59,6 +59,7 @@ import {
   type DemoralizeInput,
 } from "@/modules/encounter-session-state";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
+import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
 import {
   executeUnarmedDisarm,
   getUnarmedDisarmTarget,
@@ -3248,6 +3249,32 @@ export class LocalEncounterRepository implements EncounterRepository {
       state: current.state,
       event,
     });
+
+    if (event.type === "trip-maneuver") {
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Recarregue antes de Derrubar.");
+      const [actor, target] = await Promise.all([
+        this.loadEncounterCharacter(current, event.participantId),
+        this.loadEncounterCharacter(current, event.targetId),
+      ]);
+      if (encountersById.get(encounterId) !== current)
+        throw new Error("A versão do encontro mudou.");
+      const resolved = executeTripManeuver(
+        current.state, current.session, event, actor, target,
+        () => Math.floor(Math.random() * 20) + 1,
+      );
+      const updated = {
+        ...current,
+        state: resolved.encounter,
+        session: resolved.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     if (event.type === "draw-session-weapon") {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)

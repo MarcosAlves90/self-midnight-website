@@ -118,6 +118,7 @@ import { EncounterAimAction } from "./encounter-aim-action";
 import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterGrabAction } from "./encounter-grab-action";
 import { EncounterDrawWeaponAction } from "./encounter-draw-weapon-action";
+import { EncounterTripAction } from "./encounter-trip-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
 import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
@@ -1236,6 +1237,12 @@ export function EncounterLiveConsole({
                           />
                           {currentUserId === encounter.adminId && (
                             <>
+                              <EncounterTripAction
+                                key={`${encounter.id}:${activeParticipantId}:trip`}
+                                encounter={encounter}
+                                isApplying={isApplying}
+                                onApply={onApplyEvent}
+                              />
                               <EncounterDisarmAction
                                 encounter={encounter}
                                 isApplying={isApplying}

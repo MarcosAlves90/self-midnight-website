@@ -448,6 +448,15 @@ export interface EncounterState {
     outcome: "revived" | "failed"; total?: number;
   };
   lastDisarm?: EncounterDisarmOutcome;
+  lastTrip?: {
+    actorId: string;
+    targetId: string;
+    round: number;
+    outcome: "miss" | "tripped" | "resisted" | "counter-tripped";
+    attackTotal: number;
+    attackerSkill?: string;
+    defenderSkill?: string;
+  };
   pendingDisarmCounter?: {
     attackerId: string;
     defenderId: string;

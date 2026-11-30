@@ -2422,6 +2422,7 @@ function cloneState(state: EncounterState): EncounterState {
     ...(state.staticArraySelections === undefined ? {} : {
       staticArraySelections: state.staticArraySelections.map((entry) => ({ ...entry })),
     }),
+    ...(state.lastTrip === undefined ? {} : { lastTrip: { ...state.lastTrip } }),
     ...(state.lastDisarm === undefined
       ? {}
       : { lastDisarm: { ...state.lastDisarm } }),

@@ -97,6 +97,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "wake-sleeper",
   "adjudicate-session-equipment",
   "draw-session-weapon",
+  "trip-maneuver",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -699,6 +700,39 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       operation: operation as ProtectionOperation,
       round: event.round,
       requestId: event.requestId,
+    };
+  }
+
+  if (eventType === "trip-maneuver") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "targetId", "landing", "expectedVersion",
+        ...(event.counterLanding === undefined ? [] : ["counterLanding"]),
+        ...(event.defenderSkill === undefined ? [] : ["defenderSkill"])],
+      "comando de Derrubar inválido",
+    );
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const landing = parseSpatialPosition(event.landing);
+    if (landing === null) throw new Error("A posição da queda é obrigatória.");
+    const counterLanding = event.counterLanding === undefined
+      ? undefined
+      : parseSpatialPosition(event.counterLanding);
+    if (counterLanding === null) throw new Error("A posição da reação é inválida.");
+    const defenderSkill = event.defenderSkill;
+    if (defenderSkill !== undefined && defenderSkill !== "acrobatics" && defenderSkill !== "athletics")
+      throw new Error("A perícia do defensor é inválida.");
+    if (counterLanding !== undefined && defenderSkill !== undefined)
+      throw new Error("Derrubar Aprimorado não admite resposta imediata.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "atacante"),
+      targetId: requiredString(event.targetId, "alvo"),
+      expectedVersion,
+      landing,
+      ...(counterLanding === undefined ? {} : { counterLanding }),
+      ...(defenderSkill === undefined ? {} : { defenderSkill }),
     };
   }
 

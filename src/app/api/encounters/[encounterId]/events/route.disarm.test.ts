@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
+import { SESSION_EQUIPMENT_PRESETS } from "@/modules/character-assets/domain/session-equipment";
+import { applySessionEvent } from "@/modules/session-state";
 import { POST } from "./route";
 
 const h = vi.hoisted(() => {
@@ -134,6 +136,85 @@ describe("Versioned maneuver events", () => {
       dice.mockRestore();
     }
   });
+  it("commits GM Trip once, retains the landing and condition, and never rerolls a retry", async () => {
+    const dice = vi.spyOn(Math, "random")
+      .mockReturnValueOnce(0.6)
+      .mockReturnValueOnce(0.9)
+      .mockReturnValueOnce(0.1);
+    const event = {
+      type: "trip-maneuver", participantId: "actor", targetId: "holder",
+      landing: { x: 0, y: 5 }, expectedVersion: 3,
+    };
+    try {
+      h.identity("actor");
+      expect((await request(event)).status).toBe(403);
+      h.identity("gm");
+      expect((await request({ ...event, attackTotal: 100 })).status).toBe(400);
+      expect((await request({ ...event, landing: { x: 70, y: 5 } })).status).toBe(409);
+      expect(dice).not.toHaveBeenCalled();
+      expect(h.write).not.toHaveBeenCalled();
+      h.replay(true);
+      const response = await request(event);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        encounter: {
+          version: 4,
+          state: {
+            lastTrip: { actorId: "actor", targetId: "holder", outcome: "tripped" },
+            participants: { holder: { position: { x: 0, y: 5 } } },
+          },
+          session: { participants: { holder: { conditions: [{ conditionId: "prone" }] } } },
+        },
+      });
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect(dice).toHaveBeenCalledTimes(3);
+      expect((await request(event)).status).toBe(409);
+      expect(dice).toHaveBeenCalledTimes(3);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
+  it("reads Quick Draw from the owned sheet in the same transaction, not from the command", async () => {
+    const { actor, session } = disarmFixture();
+    const preset = SESSION_EQUIPMENT_PRESETS["light-pistol"];
+    const equipment = applySessionEvent(session, {
+      type: "register-participant",
+      participantId: "actor",
+      kind: "character",
+      equipmentAssets: [{ id: "sidearm", name: preset.label, kind: "equipment",
+        pointCost: preset.pointCost, profile: preset.profile }],
+    }).state;
+    const stowed = applySessionEvent(equipment, {
+      type: "adjudicate-session-equipment", participantId: "actor", assetId: "sidearm", mode: "put-away",
+    }).state;
+    h.store.set(doc, { ...h.store.get(doc), session: stowed });
+    h.store.set("users/actor/characters/char-actor", {
+      ...actor,
+      advantages: [{ id: "quick", advantageId: "sacar_rapido", ranks: 1 }],
+    });
+    const event = { type: "draw-session-weapon", participantId: "actor", assetId: "sidearm", expectedVersion: 3 };
+    h.identity("holder");
+    expect((await request(event)).status).toBe(403);
+    h.identity("actor");
+    expect((await request({ ...event, actionType: "free" })).status).toBe(400);
+    expect(h.write).not.toHaveBeenCalled();
+    h.replay(true);
+    const result = await request(event);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({
+      encounter: {
+        version: 4,
+        state: { actionsByParticipant: { actor: { move: 1, standard: 1 } } },
+        session: { participants: { actor: { sessionEquipment: {
+          readyWeaponIds: ["sidearm"], stowedWeaponIds: [],
+        } } } },
+      },
+    });
+    expect(h.write).toHaveBeenCalledTimes(1);
+    expect((await request(event)).status).toBe(409);
+  });
+
   it("authorizes the active owner to feint once, with stable dice under transaction retry", async () => {
     const dice = vi
       .spyOn(Math, "random")
