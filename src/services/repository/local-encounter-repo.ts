@@ -1,5 +1,7 @@
 import { selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import { executeSensoryAction as executeSensoryCommand, isSensoryChallenge, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
+import { reconcilePrivateSensoryEffects } from "@/modules/encounter-session-state/application/sensory-scene-state";
+import { setSensoryDefenseWindow } from "@/modules/power-uses/domain/sensory-defense-window";
 import { bindSensoryChallenge, readSensoryChallenge, type PrivateSensoryChallengeRecord } from "@/modules/encounter-session-state/application/sensory-private-challenge-record";
 import { bindPrivateSensoryEffect, readBoundPrivateSensoryEffect, type PrivateSensoryEffectRecord } from "@/modules/encounter-session-state/application/sensory-private-effect-record";
 import { parseSensoryEncounterCommand, type SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
@@ -328,6 +330,7 @@ function readStorage(): EncounterDocument[] {
       return {
         ...document,
         status: document.status === "ended" ? "ended" : "active",
+        session: stripTransientSensoryDefense(document.session),
         createdAt: new Date(document.createdAt),
         updatedAt: new Date(document.updatedAt),
       };
@@ -337,9 +340,19 @@ function readStorage(): EncounterDocument[] {
   }
 }
 
+function stripTransientSensoryDefense(session: EncounterDocument["session"]) {
+  if (!session) return;
+  let next = session;
+  for (const [id, participant] of Object.entries(session.participants)) {
+    if (participant.activeSensoryDefense) next = setSensoryDefenseWindow(next, id);
+  }
+  return next;
+}
+
 function serializeLocalEncounters(): string {
   return JSON.stringify([...encountersById.values()].map((document) => ({
     ...document,
+    session: stripTransientSensoryDefense(document.session),
     complicationProposals: localProposals.get(document.id),
   })));
 }
@@ -967,11 +980,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     ]);
     if (encountersById.get(encounterId) !== current)
       throw new Error("O encontro mudou. Confira a ação sensorial novamente.");
-    const sourceRows = isSensoryLedgerCommand(command) ? [...localSensoryEffects.values()].filter((row) => row.encounterId === encounterId) : [];
-    const effects = sourceRows.flatMap((record) => {
-      const bound = readBoundPrivateSensoryEffect(current, record);
-      return bound ? [bound] : [];
-    });
+    const scene = { ...current, session: current.session };
+    const sourceRows = isSensoryLedgerCommand(command) ? [...localSensoryEffects.entries()]
+      .filter(([, row]) => row.encounterId === encounterId)
+      .map(([key, row]) => ({ key, effect: readBoundPrivateSensoryEffect(current, row) })) : [];
+    const effects = reconcilePrivateSensoryEffects(scene, sourceRows.flatMap(({ effect }) => effect ? [effect] : []));
+    const active = new Set(effects);
     const contest = isSensoryChallenge(command) ? command : undefined;
     const keyFor = (targetId: string) => JSON.stringify([encounterId, command.actorId, command.powerId, targetId]);
     const read = (targetId: string) => readSensoryChallenge(current, command.actorId, targetId,
@@ -987,13 +1001,16 @@ export class LocalEncounterRepository implements EncounterRepository {
     const mutation = result.effectMutation;
     const key = mutation && JSON.stringify([encounterId, command.actorId, command.powerId]);
     const bound = mutation?.kind === "set" ? bindPrivateSensoryEffect(current, mutation.effect) : undefined;
-    if (key && bound && !localSensoryEffects.has(key) && sourceRows.length >= 64)
+    if (key && bound && !localSensoryEffects.has(key) && effects.length >= 64)
       throw new Error("O encontro atingiu o limite de efeitos sensoriais.");
     const contestRecord = contest && result.challenge
       ? bindSensoryChallenge(current, contest.actorId, contest.targetId, contest.powerId, result.challenge) : undefined;
     const updated = { ...current, state: result.state, session: result.session ?? current.session,
       version: result.receipt.actionVersion, updatedAt: new Date() };
     this.commitEncounterMutation(encounterId, updated);
+    for (const row of sourceRows) {
+      if (row.key !== key && (!row.effect || !active.has(row.effect))) localSensoryEffects.delete(row.key);
+    }
     if (key) {
       if (bound) localSensoryEffects.set(key, bound);
       else localSensoryEffects.delete(key);

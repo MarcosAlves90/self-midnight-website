@@ -13,7 +13,10 @@ it("keeps contact hidden from other players, not durable in browser-local plaint
   const { encounter: state, session, actor, holder } = disarmFixture();
   actor.powers = [{ id: "mental", name: "Contato", rank: 1, modifiers: [], descriptors: [],
     effects: EFFECTS.filter(({ id }) => id === "comunicacao"),
-    effectOptions: { comunicacao: { encounterSensoryScope: "mental" } } }];
+    effectOptions: { comunicacao: { encounterSensoryScope: "mental" } } },
+    { id: "remote", name: "Sentido Remoto", rank: 1, modifiers: [], descriptors: [],
+      effects: EFFECTS.filter(({ id }) => id === "sentido-remoto"),
+      effectOptions: { "sentido-remoto": { encounterSensoryScope: "visual", ppCost: 2 } } }];
   const base = { id: state.id, adminId: "gm", title: "Teste", participantUserIds: ["actor", "holder", "other"],
     state, session, status: "active", version: 4, createdAt: new Date(0), updatedAt: new Date(0) };
   localStorage.setItem("midnight-local-characters:actor", JSON.stringify([actor]));
@@ -34,4 +37,11 @@ it("keeps contact hidden from other players, not durable in browser-local plaint
   }
   expect(localStorage.getItem("midnight-local-encounters")).not.toContain("Segredo local");
   expect(JSON.parse(localStorage.getItem("midnight-local-encounters")!)[0].version).toBe(5);
+  await gm.executeSensoryAction(state.id, { kind: "set-remote-origin", actorId: "actor", powerId: "remote",
+    expectedVersion: 5, origin: { x: 58, y: 0 } });
+  const persisted = JSON.parse(localStorage.getItem("midnight-local-encounters")!)[0];
+  expect(persisted.version).toBe(6);
+  expect(persisted.session.participants.actor.conditions).toEqual([]);
+  expect(persisted.session.participants.actor.activeSensoryDefense).toBeUndefined();
+  expect(JSON.stringify(persisted)).not.toContain('"origin"');
 });

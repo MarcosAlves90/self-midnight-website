@@ -10,6 +10,7 @@ import { executeSensoryAction, isSensoryChallenge, isSensoryLedgerCommand } from
 import { bindSensoryChallenge, readSensoryChallenge, type PrivateSensoryChallengeRecord } from "@/modules/encounter-session-state/application/sensory-private-challenge-record";
 import { bindPrivateSensoryEffect, readBoundPrivateSensoryEffect, type PrivateSensoryEffectRecord } from "@/modules/encounter-session-state/application/sensory-private-effect-record";
 import { parseSensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
+import { reconcilePrivateSensoryEffects } from "@/modules/encounter-session-state/application/sensory-scene-state";
 import { getSensoryReceiptView, type PrivateSensoryReceipt } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 import { assertAdministrator, EncounterRouteHttpError, mapStoredEncounter, verifyRequest } from "../encounter-route-support";
 
@@ -130,10 +131,11 @@ export async function POST(request: Request, { params }: Route) {
         ? await tx.get(db.collection(PRIVATE_EFFECTS).where("encounterId", "==", encounterId).limit(65))
         : undefined;
       if (active && active.size > 64) throw new EncounterRouteHttpError(409, "Muitos efeitos sensoriais neste encontro.");
-      const effects = active?.docs.flatMap((doc) => {
-        const row = readBoundPrivateSensoryEffect(current, doc.data() as PrivateSensoryEffectRecord);
-        return row ? [row] : [];
-      }) ?? [];
+      const entries = active?.docs.map((doc) => ({ doc,
+        effect: readBoundPrivateSensoryEffect(current, doc.data() as PrivateSensoryEffectRecord),
+      })) ?? [];
+      const effects = reconcilePrivateSensoryEffects(current, entries.flatMap(({ effect }) => effect ? [effect] : []));
+      const liveRows = new Set(effects);
       const contest = isSensoryChallenge(command) ? command : undefined;
       const contestRef = contest && db.collection(PRIVATE_TESTS).doc(challengeIdFor(encounterId, contest.actorId, contest.powerId, contest.targetId));
       const readPrior = async (targetId: string) => {
@@ -158,15 +160,14 @@ export async function POST(request: Request, { params }: Route) {
       const view = getSensoryReceiptView(current, user.uid, result.receipt);
       if (!view) throw new EncounterRouteHttpError(409, "A ação sensorial está indisponível.");
       const mutation = result.effectMutation;
-      if (mutation) {
-        const effect = mutation.kind === "set" ? mutation.effect : mutation;
-        const ref = db.collection(PRIVATE_EFFECTS).doc(effectIdFor(encounterId, effect.actorId, effect.powerId));
-        if (mutation.kind === "set") {
-          if (active?.size === 64 && !active.docs.some((doc) => doc.id === ref.id))
-            throw new EncounterRouteHttpError(409, "O encontro atingiu o limite de efeitos sensoriais.");
-          tx.set(ref, bindPrivateSensoryEffect(current, mutation.effect));
-        } else tx.delete(ref);
-      }
+      const effect = mutation && (mutation.kind === "set" ? mutation.effect : mutation);
+      const ref = effect && db.collection(PRIVATE_EFFECTS).doc(effectIdFor(encounterId, effect.actorId, effect.powerId));
+      const expired = entries.filter(({ doc, effect: saved }) => doc.id !== ref?.id && (!saved || !liveRows.has(saved)));
+      if (mutation?.kind === "set" && ref && effects.length >= 64 && !entries.some(({ doc }) => doc.id === ref.id))
+        throw new EncounterRouteHttpError(409, "O encontro atingiu o limite de efeitos sensoriais.");
+      for (const { doc } of expired) tx.delete(db.collection(PRIVATE_EFFECTS).doc(doc.id));
+      if (ref && mutation?.kind === "set") tx.set(ref, bindPrivateSensoryEffect(current, mutation.effect));
+      if (ref && mutation?.kind === "delete") tx.delete(ref);
       if (contest && contestRef && result.challenge) {
         tx.set(contestRef, bindSensoryChallenge(current, contest.actorId, contest.targetId, contest.powerId, result.challenge));
       }

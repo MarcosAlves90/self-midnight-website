@@ -6,7 +6,7 @@ import { reconcileSensoryDefenseWindows, setSensoryDefenseWindow } from "./senso
 
 it("halves actual active defenses and preserves other conditions after expiry", () => {
   const { session, encounter, actor } = disarmFixture();
-  actor.defenses.aparar = 8;
+  actor.defenses = { aparar: 8, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 };
   const parry = (value: typeof session) => projectCharacterDefenses({
     attributes: actor.attributes, defenses: actor.defenses, session: value, participantId: "actor",
   }).aparar.total;
