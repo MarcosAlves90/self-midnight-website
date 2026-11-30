@@ -42,19 +42,19 @@ export const COMPREENDER_SUBS = [
     id: "idiomas",
     label: "Idiomas",
     maxRank: 4,
-    tip: "1 Graduação: Entende um idioma.\n2 Graduações: Fala um idioma.\n3 Graduações: Lê um idioma.\n4 Graduações: Entende todos, fala todos, lê todos.",
+    tip: "1 Graduação: Fala ou compreende os idiomas de seres inteligentes.\n2 Graduações: Fala e compreende.\n3 Graduações: Quem o ouve também pode entendê-lo, independentemente do idioma.\nLer um idioma que você compreende custa 1 graduação adicional.",
   },
   {
     id: "maquinas",
     label: "Máquinas",
     maxRank: 2,
-    tip: "1 Graduação: Você pode entender máquinas.\n2 Graduações: Você pode entender e falar com máquinas.",
+    tip: "2 Graduações: Você pode consultar aparelhos eletrônicos e entender suas respostas.",
   },
   {
     id: "objetos",
     label: "Objetos",
     maxRank: 2,
-    tip: "1 Graduação: Você pode entender objetos.\n2 Graduações: Você pode entender e falar com objetos.",
+    tip: "2 Graduações: Você pode entender as impressões de objetos sobre o que os afetou ou ocorreu nas imediações.",
   },
   {
     id: "plantas",
@@ -292,7 +292,7 @@ export const SENTIDOS_SUBS = [
     id: "radio",
     label: "Rádio",
     maxRank: 1,
-    tip: "Rádio (1 graduação): Sente frequências de rádio, TV, celular. É à distância, radial e acurado por padrão.",
+    tip: "Rádio (1 graduação): Sente frequências de rádio, TV, celular. É à distância, radial e aguçado por padrão, mas não acurado.",
   },
   {
     id: "radial",

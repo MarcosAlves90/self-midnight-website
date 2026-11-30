@@ -1,3 +1,4 @@
+import { reconcileSensoryDefenseWindows } from "@/modules/power-uses/domain/sensory-defense-window";
 import { reconcilePreparedDeflect } from "./execute-deflect";
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
@@ -13,7 +14,7 @@ export function reconcileSustainedPersonalEffects(
   const personal = reconcileSessionPersonalForms(
     reconcileSessionEnhancedTraits(reconcileSessionPersonalSize(session, options), options), options,
   );
-  return reconcilePreparedDeflect(encounter, personal);
+  return reconcilePreparedDeflect(encounter, reconcileSensoryDefenseWindows(encounter, personal, completedOwnTurn));
 }
 
 export function reconcileSustainedEncounterEffects(

@@ -67,6 +67,7 @@ import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterLuck } from "./encounter-luck";
 import { PageHeading } from "@/components/ui/page-heading";
 import { EncounterConsole } from "./encounter-console";
+import { EncounterSensoryPanel } from "./encounter-sensory-panel";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
@@ -1086,6 +1087,9 @@ export function EncounterPage() {
               }
             : undefined
         }
+        sensoryPanel={repository ? <EncounterSensoryPanel
+          key={activeEncounter.id + ":" + user.uid} encounter={activeEncounter} repository={repository} userId={user.uid}
+        /> : undefined}
         onLoadPersonalPowerOptions={loadPersonalPowerOptions}
         onLoadObjectPowerOptions={loadObjectPowerOptions}
         onLoadDamageAttackOptions={loadDamageAttackOptions}

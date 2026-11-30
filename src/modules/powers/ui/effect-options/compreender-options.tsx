@@ -3,6 +3,7 @@
 import { FC, useMemo } from "react";
 import { EffectOptions } from "../types";
 import { COMPREENDER_SUBS } from "@/lib/powers/effect-constants";
+import { SensoryScopeOptions } from "./sensory-scope-options";
 import { EffectOptionsTemplate } from "./effect-options-template";
 
 interface CompreenderOptionsProps {
@@ -30,6 +31,7 @@ export const CompreenderOptions: FC<CompreenderOptionsProps> = ({
   );
 
   return (
+    <div className="grid gap-4">
     <EffectOptionsTemplate
       options={options}
       rank={rank}
@@ -37,5 +39,7 @@ export const CompreenderOptions: FC<CompreenderOptionsProps> = ({
       subOptions={COMPREENDER_SUBS}
       config={config}
     />
+    <SensoryScopeOptions options={options} rank={rank} onChange={onChange} kind="compreender" />
+    </div>
   );
 };

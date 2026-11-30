@@ -1,4 +1,7 @@
 "use client";
+import type { EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
+import type { SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
+import type { SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import type { EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
@@ -696,6 +699,27 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       { method: "POST", body: JSON.stringify(input) },
     );
     return mapResponse(body.encounter);
+  }
+
+  async listSensoryActionOptions(encounterId: string, actorId: string): Promise<EncounterSensoryOptions> {
+    return this.request<EncounterSensoryOptions>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/sensory?ator=${encodeURIComponent(actorId)}`, { method: "GET" },
+    );
+  }
+
+  async listSensoryReceipts(encounterId: string, versions: readonly number[]): Promise<readonly SensoryReceiptView[]> {
+    if (!versions.length) return [];
+    const result = await this.request<{ views: readonly SensoryReceiptView[] }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/sensory?versoes=${encodeURIComponent(versions.join(","))}`, { method: "GET" },
+    );
+    return result.views;
+  }
+
+  async executeSensoryAction(encounterId: string, command: SensoryEncounterCommand): Promise<SensoryReceiptView> {
+    const result = await this.request<{ view: SensoryReceiptView }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/sensory`, { method: "POST", body: JSON.stringify(command) },
+    );
+    return result.view;
   }
 
   async listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions> {

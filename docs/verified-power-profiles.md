@@ -118,6 +118,35 @@ sustentados nos caminhos que já reavaliam a disponibilidade da fonte. As
 opções mostram apenas perfis comprados compatíveis; isso não transforma
 qualquer arranjo ou modificador possível em uma opção de execução.
 
+## Sentidos e informação no Encontro (#266)
+
+As páginas abaixo são as impressas no *Deluxe Hero’s Handbook*, 3ª edição.
+O mestre abre **Sentidos e mensagens privadas** no console, escolhe o titular
+e consulta as opções compradas naquela ficha. Ver um vulto, identificá-lo e
+ter linha de efeito são decisões diferentes. O painel não revela por conta
+própria onde há um alvo desconhecido nem altera o mapa compartilhado.
+
+| Perfil | Cobertura e limites |
+| --- | --- |
+| **Sentidos** (pp. 145, 176–179) | **Verificado:** visão comum localiza, audição comum nota sem localizar, Rádio comprado detecta o canal sem ficar Acurado, Acurado 2 pode ser vinculado à audição comum, Contra-Ataca Ilusão 2 pode ser vinculado à visão. O mestre confirma o estímulo e se o sentido está obstruído. Alcance de testes comuns, detalhamento narrativo, sentidos especializados e outras combinações são **adjudicados pelo mestre**. |
+| **Camuflagem** (p. 153; pp. 244–245) | **Verificado:** perfil pessoal básico, sustentado, contra audição comum (1), visão comum (2), tipo não visual elegível (2) ou visual (4); não concede Camuflagem tátil. O resultado aplica o sentido ou tipo exato, não torna a pessoa invisível para todos. Flaws, Área, Ataque e combinações são **fora deste perfil automatizado**. |
+| **Sentido Remoto** (pp. 11, 175–176) | **Verificado:** um tipo comprado; visual requer 2 PP por graduação. Desloca o ponto com ação livre, valida a distância em pés pela tabela (60/120/250 nas três primeiras graduações), usa o sentido compatível e deixa o titular Vulnerável. A defesa volta ao normal ao encerrar, perder a fonte ou deixar de manter o efeito; outras causas de Vulnerável permanecem. O ponto e o alvo da observação não são publicados. Percepção tridimensional, Insight de quem sente a observação, Conduit, Simultaneous e efeitos lançados à distância por essa via são **adjudicados pelo mestre**, não automatizados. |
+| **Comunicação** (pp. 151–152) | **Verificado:** transmissão básica individual com meio comprado, alcance, destinatário capaz de receber, anuência, entendimento e canal confirmado. Mede 100 pés ou uma milha no mapa; escalas 3–5 são **confirmadas pelo mestre**. Recepção mental exige consciência; recepção por rádio pode vir do Sentido Rádio comprado. Outras formas de recepção não identificadas, interceptação, Área, comunicação em paralelo e diferenças de plano ficam na mesa. O recurso registra a transmissão aprovada, não substitui as falas dos jogadores. |
+| **Compreender** (pp. 152–153) | **Verificado:** a direção de uso compatível com a distribuição em Idiomas, sem gastar ação nem inventar a mensagem. Uma única graduação não concede falar e compreender juntos. Falar deve ser distinguido de interpretar quem fala. Animais, espíritos, plantas, máquinas e objetos continuam sob **adjudicação do mestre**. |
+| **Leitura Mental** (pp. 169–170) | **Verificado:** alvo e sentido preciso local, linha de efeito, ação padrão, efeito oposto à Vontade, quatro graus de contato e Esforço Extra real após falha grave. O mestre registra a resistência de Vontade no fim do turno concluído do alvo, apenas uma vez para aquele turno; é possível manter no turno do titular. Só o leitor recebe o grau de contato. Memórias e pensamentos não são fabricados; cabe ao mestre revelá-los. A variante por Sentido Remoto, Cumulativo, Elo Sensorial e outros modificadores ficam **fora da automação**. |
+| **Ilusão** (pp. 163–164; p. 177) | **Verificado:** um tipo comprado, inclusive visual com preço correto, volume no limite da graduação, ação padrão inicial e manutenção livre (estática) ou padrão (ativa). Intuição contra 10 + graduação após interação, prova ou sentido que detecta ilusão, e +5 mediante aviso confirmado de quem desvendou. Renovar a mesma ilusão não libera nova rolagem de graça. A revelação não identifica o autor da ilusão; nenhuma ilusão vira objeto, luz, ferimento ou obstáculo no mapa. A área percebida e a interação real são **confirmadas pelo mestre**. Versões com múltiplos tipos/extras não são inferidas. |
+
+**Audiência e persistência:** online, a mensagem e os recibos vinculados às
+fichas ficam fora do documento compartilhado e do histórico público. O
+servidor revalida o mestre do encontro e o vínculo atual de cada pessoa; um
+administrador geral não recebe acesso por seu cargo. A mensagem vai a quem
+envia e a quem recebe, além do mestre. Uma tentativa de Leitura Mental não
+avisa o alvo por padrão; uma observação sem êxito não confirma a existência
+do personagem investigado. A leitura da caixa de entrada é limitada às
+versões recentes. No modo local (sem servidor), registros privados ficam
+apenas na memória da aba e desaparecem ao recarregar. A ficha original não
+é reescrita.
+
 ## Inventário do catálogo da ficha
 
 Custo base/rank e parâmetros abaixo são **metadados do catálogo local**, não preços canônicos para escolhas de subefeitos, variantes ou efeitos de custo variável. Resistência não é metadado uniforme do catálogo; só constam valores certificados/opiniões testáveis nos perfis acima. Não inferir resistência, alvo específico ou executor para as demais linhas.

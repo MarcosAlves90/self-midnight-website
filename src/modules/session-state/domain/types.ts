@@ -114,6 +114,7 @@ export interface ConditionInstance {
 }
 
 export interface ParticipantSessionState {
+  activeSensoryDefense?: import("../../power-uses/domain/sensory-defense-window").SensoryDefenseWindow;
   proneFighting?: true;
   favoredEnvironmentStance?: FavoredEnvironmentStance;
   moveByAction?: true;
@@ -177,6 +178,7 @@ export type ExtraEffortBenefit =
   | "cure-retry"
   | "nullify-retry"
   | "nullify-reactivation"
+  | "mind-reading-retry"
   | "speed"
   | "strength";
 

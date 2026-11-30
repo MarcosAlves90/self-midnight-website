@@ -3,6 +3,7 @@
 import { FC, useMemo } from "react";
 import { EffectOptions } from "../types";
 import { SENTIDOS_SUBS } from "@/lib/powers/effect-constants";
+import { SensoryScopeOptions } from "./sensory-scope-options";
 import { EffectOptionsTemplate } from "./effect-options-template";
 
 interface SentidosOptionsProps {
@@ -30,6 +31,7 @@ export const SentidosOptions: FC<SentidosOptionsProps> = ({
   );
 
   return (
+    <div className="grid gap-4">
     <EffectOptionsTemplate
       options={options}
       rank={rank}
@@ -37,5 +39,7 @@ export const SentidosOptions: FC<SentidosOptionsProps> = ({
       subOptions={SENTIDOS_SUBS}
       config={config}
     />
+    <SensoryScopeOptions kind="sentidos" options={options} rank={rank} onChange={onChange} />
+    </div>
   );
 };

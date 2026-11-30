@@ -1,5 +1,6 @@
 import { LuckControlOptions } from "./luck-control-options";
 import { ImmunityOptions } from "./immunity-options";
+import { CamuflagemScopeOptions, RemoteScopeOptions, CommunicationScopeOptions, IllusionScopeOptions } from "./sensory-scope-options";
 import { FC } from "react";
 import { EffectOptions } from "../types";
 import { AmbienteOptions } from "./ambiente-options";
@@ -25,6 +26,22 @@ interface EffectOptionConfig {
 }
 
 export const EFFECT_OPTIONS_REGISTRY: Record<string, EffectOptionConfig> = {
+  camuflagem: {
+    component: CamuflagemScopeOptions, title: "Camuflagem",
+    description: "Escolha o sentido ocultado.", infoTip: "O efeito não oculta automaticamente de outros sentidos.",
+  },
+  "sentido-remoto": {
+    component: RemoteScopeOptions, title: "Sentido Remoto",
+    description: "Escolha o sentido deslocado.", infoTip: "O ponto de observação é escolhido no encontro.",
+  },
+  comunicacao: {
+    component: CommunicationScopeOptions, title: "Comunicação",
+    description: "Escolha o meio de transmissão.", infoTip: "O alcance depende da graduação comprada.",
+  },
+  ilusao: {
+    component: IllusionScopeOptions, title: "Ilusão",
+    description: "Escolha o tipo de sentido afetado.", infoTip: "O efeito não cria barreiras, luz ou dano reais.",
+  },
   aflicao: {
     component: AflicaoOptions,
     title: "Configuração de Aflição",

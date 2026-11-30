@@ -179,6 +179,20 @@ firestoreRulesDescribe("Firestore security rules", () => {
     }
   });
 
+  it("keeps sensory receipts server-only for both endpoints, spectators and global admins", async () => {
+    const clients = ["sender", "recipient", "spectator"].map((id) => testEnvironment!.authenticatedContext(id).firestore());
+    for (const collection of ["encounterSensoryReceipts", "encounterSensoryEffects", "encounterSensoryChallenges"]) {
+      const path = collection + "/" + "a".repeat(64);
+      await adminServer().doc(path).set({ ownerId: "sender", targetOwnerId: "recipient", outcome: { text: "private" } });
+      for (const db of [...clients, adminClient()]) {
+        await assertFails(getDoc(doc(db, path)));
+        await assertFails(updateDoc(doc(db, path), { outcome: { text: "forged" } }));
+        await assertFails(deleteDoc(doc(db, path)));
+        await assertFails(setDoc(doc(db, collection + "/forged"), { ownerId: "sender" }));
+      }
+    }
+  });
+
   it("keeps inventions inaccessible directly even to the owner and site admins", async () => {
     const path = "encounterInventionProjects/project-a";
     const owner = testEnvironment!.authenticatedContext("actor").firestore();

@@ -1,3 +1,11 @@
+import { selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
+import { executeSensoryAction as executeSensoryCommand, isSensoryChallenge, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
+import { reconcilePrivateSensoryEffects } from "@/modules/encounter-session-state/application/sensory-scene-state";
+import { setSensoryDefenseWindow } from "@/modules/power-uses/domain/sensory-defense-window";
+import { bindSensoryChallenge, readSensoryChallenge, type PrivateSensoryChallengeRecord } from "@/modules/encounter-session-state/application/sensory-private-challenge-record";
+import { bindPrivateSensoryEffect, readBoundPrivateSensoryEffect, type PrivateSensoryEffectRecord } from "@/modules/encounter-session-state/application/sensory-private-effect-record";
+import { parseSensoryEncounterCommand, type SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
+import { getSensoryReceiptView, type PrivateSensoryReceipt, type SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { canInspectPersonalPowerOptions, listPersonalPowerOptions, type EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
@@ -269,6 +277,11 @@ import {
 
 const STORAGE_KEY = "midnight-local-encounters";
 const localProposals = new Map<string, readonly ComplicationProposal[]>();
+// Browser-only mode has no authenticated private database. Keep plaintext out
+// of localStorage and shared encounter objects; the bounded inbox is in-memory.
+const localSensoryReceipts: PrivateSensoryReceipt[] = [];
+const localSensoryEffects = new Map<string, PrivateSensoryEffectRecord>();
+const localSensoryChallenges = new Map<string, PrivateSensoryChallengeRecord>();
 
 interface EncounterListener {
   userId: string;
@@ -317,6 +330,7 @@ function readStorage(): EncounterDocument[] {
       return {
         ...document,
         status: document.status === "ended" ? "ended" : "active",
+        session: stripTransientSensoryDefense(document.session),
         createdAt: new Date(document.createdAt),
         updatedAt: new Date(document.updatedAt),
       };
@@ -326,9 +340,19 @@ function readStorage(): EncounterDocument[] {
   }
 }
 
+function stripTransientSensoryDefense(session: EncounterDocument["session"]) {
+  if (!session) return;
+  let next = session;
+  for (const [id, participant] of Object.entries(session.participants)) {
+    if (participant.activeSensoryDefense) next = setSensoryDefenseWindow(next, id);
+  }
+  return next;
+}
+
 function serializeLocalEncounters(): string {
   return JSON.stringify([...encountersById.values()].map((document) => ({
     ...document,
+    session: stripTransientSensoryDefense(document.session),
     complicationProposals: localProposals.get(document.id),
   })));
 }
@@ -377,6 +401,9 @@ function ensureStorageLoaded(): void {
       storageLoaded = false;
       encountersById.clear();
       localProposals.clear();
+  localSensoryReceipts.length = 0;
+  localSensoryEffects.clear();
+  localSensoryChallenges.clear();
       ensureStorageLoaded();
       emit();
     });
@@ -913,6 +940,87 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(updated);
+  }
+
+  async listSensoryActionOptions(encounterId: string, actorId: string): Promise<EncounterSensoryOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current || current.adminId !== this.userId)
+      throw new Error("Somente o administrador do encontro pode consultar as opções sensoriais.");
+    if (!current.session || current.status !== "active")
+      throw new Error("O encontro não está ativo.");
+    const actor = await this.loadEncounterCharacter(current, actorId);
+    if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+    return selectEncounterSensoryOptions({ ...current, session: current.session }, actorId, actor);
+  }
+
+  async listSensoryReceipts(encounterId: string, versions: readonly number[]): Promise<readonly SensoryReceiptView[]> {
+    if (versions.length > 20 || versions.some((item) => !Number.isSafeInteger(item) || item < 1)) {
+      throw new Error("Informe até 20 versões do encontro.");
+    }
+    const current = encountersById.get(encounterId);
+    if (!current) return [];
+    return localSensoryReceipts.flatMap((receipt) => {
+      if (receipt.encounterId !== encounterId || !versions.includes(receipt.actionVersion) ||
+          receipt.actionVersion > current.version) return [];
+      const view = getSensoryReceiptView(current, this.userId, receipt);
+      return view ? [clone(view)] : [];
+    });
+  }
+
+  async executeSensoryAction(encounterId: string, raw: SensoryEncounterCommand): Promise<SensoryReceiptView> {
+    const command = parseSensoryEncounterCommand(raw);
+    const current = encountersById.get(encounterId);
+    if (!current || current.adminId !== this.userId)
+      throw new Error("Somente o administrador do encontro pode registrar ações sensoriais.");
+    if (!current.session || current.status !== "active" || current.version !== command.expectedVersion)
+      throw new Error("O encontro mudou. Confira a ação sensorial novamente.");
+    const [actor, recipient] = await Promise.all([
+      this.loadEncounterCharacter(current, command.actorId),
+      "targetId" in command ? this.loadEncounterCharacter(current, command.targetId) : undefined,
+    ]);
+    if (encountersById.get(encounterId) !== current)
+      throw new Error("O encontro mudou. Confira a ação sensorial novamente.");
+    const scene = { ...current, session: current.session };
+    const sourceRows = isSensoryLedgerCommand(command) ? [...localSensoryEffects.entries()]
+      .filter(([, row]) => row.encounterId === encounterId)
+      .map(([key, row]) => ({ key, effect: readBoundPrivateSensoryEffect(current, row) })) : [];
+    const effects = reconcilePrivateSensoryEffects(scene, sourceRows.flatMap(({ effect }) => effect ? [effect] : []));
+    const active = new Set(effects);
+    const contest = isSensoryChallenge(command) ? command : undefined;
+    const keyFor = (targetId: string) => JSON.stringify([encounterId, command.actorId, command.powerId, targetId]);
+    const read = (targetId: string) => readSensoryChallenge(current, command.actorId, targetId,
+      command.powerId, localSensoryChallenges.get(keyFor(targetId)));
+    const contestKey = contest && keyFor(contest.targetId);
+    if (contestKey && !localSensoryChallenges.has(contestKey) && localSensoryChallenges.size >= 150)
+      throw new Error("Limite de testes sensoriais locais atingido.");
+    const challenge = contest && { prior: read(contest.targetId), informant: contest.kind === "observe-illusion" && contest.informedById
+      ? read(contest.informedById) : undefined, roll: () => Math.floor(Math.random() * 20) + 1 };
+    const result = executeSensoryCommand({ ...current, session: current.session }, command, actor, recipient, effects, challenge);
+    const view = getSensoryReceiptView(current, this.userId, result.receipt);
+    if (!view) throw new Error("A ação sensorial está indisponível.");
+    const mutation = result.effectMutation;
+    const key = mutation && JSON.stringify([encounterId, command.actorId, command.powerId]);
+    const bound = mutation?.kind === "set" ? bindPrivateSensoryEffect(current, mutation.effect) : undefined;
+    if (key && bound && !localSensoryEffects.has(key) && effects.length >= 64)
+      throw new Error("O encontro atingiu o limite de efeitos sensoriais.");
+    const contestRecord = contest && result.challenge
+      ? bindSensoryChallenge(current, contest.actorId, contest.targetId, contest.powerId, result.challenge) : undefined;
+    const updated = { ...current, state: result.state, session: result.session ?? current.session,
+      version: result.receipt.actionVersion, updatedAt: new Date() };
+    this.commitEncounterMutation(encounterId, updated);
+    for (const row of sourceRows) {
+      if (row.key !== key && (!row.effect || !active.has(row.effect))) localSensoryEffects.delete(row.key);
+    }
+    if (key) {
+      if (bound) localSensoryEffects.set(key, bound);
+      else localSensoryEffects.delete(key);
+    }
+    if (contestKey && contestRecord) localSensoryChallenges.set(contestKey, contestRecord);
+    if (localSensoryReceipts.length >= 100) localSensoryReceipts.shift();
+    localSensoryReceipts.push(result.receipt);
+    persist();
+    emit();
+    return clone(view);
   }
 
   async listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions> {
@@ -4408,6 +4516,9 @@ export function resetLocalEncounterRepositoryForTests(): void {
   // snapshots containing a turn-scoped Power Attack posture.
   encountersById.clear();
   localProposals.clear();
+  localSensoryReceipts.length = 0;
+  localSensoryEffects.clear();
+  localSensoryChallenges.clear();
   listeners.clear();
   storageLoaded = false;
   if (
