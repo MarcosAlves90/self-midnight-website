@@ -66,6 +66,8 @@ export interface EncounterTurnViewProps {
 export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
   onConvertSurpriseMove?: () => void;
   surpriseMovementBlocked?: boolean;
+  actionsRequireReferee?: boolean;
+  canRefereeDirectedTurns?: boolean;
   extraActions?: ReactNode;
   encounterVersion?: number;
 }
@@ -1204,6 +1206,8 @@ export function EncounterTurnSidebar({
   encounterVersion,
   onConvertSurpriseMove,
   surpriseMovementBlocked = false,
+  actionsRequireReferee = false,
+  canRefereeDirectedTurns = false,
   extraActions,
 }: EncounterTurnSidebarProps) {
   const [openPanel, setOpenPanel] = useState<"initiative" | "actions" | null>(
@@ -1221,8 +1225,10 @@ export function EncounterTurnSidebar({
     currentUserId,
   );
   const canControlTurn = isAdministrator || actorParticipantId !== null;
+  const canChooseAction = canControlTurn && !actionsRequireReferee;
+  const canAdvanceTurn = canControlTurn && (!actionsRequireReferee || canRefereeDirectedTurns);
   const canDelay =
-    canControlTurn &&
+    canChooseAction &&
     activeBudget !== undefined &&
     activeBudget.standard === 1 &&
     activeBudget.move === 1 &&
@@ -1276,7 +1282,7 @@ export function EncounterTurnSidebar({
             type="button"
             variant="outline"
             className="min-h-11 whitespace-normal"
-            disabled={!canControlTurn || surpriseMovementBlocked || (activeBudget?.standard ?? 0) < 1}
+            disabled={!canChooseAction || surpriseMovementBlocked || (activeBudget?.standard ?? 0) < 1}
             aria-describedby={surpriseMovementBlocked ? "surprise-move-blocked" : undefined}
             onClick={onConvertSurpriseMove}
           >
@@ -1303,7 +1309,7 @@ export function EncounterTurnSidebar({
           data-turn-control="true"
           title="Próximo turno"
           aria-label="Próximo turno"
-          disabled={!canControlTurn}
+          disabled={!canAdvanceTurn}
           onClick={onAdvance}
         >
           <ArrowRight className="size-4" aria-hidden="true" />
@@ -1410,21 +1416,20 @@ export function EncounterTurnSidebar({
           <div className="mb-3 border-b border-border pb-3">
             <p className="text-sm font-semibold">Ações do turno</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {canControlTurn
-                ? "Veja as ações disponíveis neste turno."
-                : "Aguarde a vez do seu personagem."}
+              {actionsRequireReferee ? "Ações impostas são confirmadas pelo mestre no painel Controle e transformação."
+                : canControlTurn ? "Veja as ações disponíveis neste turno." : "Aguarde a vez do seu personagem."}
             </p>
           </div>
           <TurnActionControls
             showTurnNavigation={false}
             activeBudget={activeBudget}
-            canControlTurn={canControlTurn}
+            canControlTurn={canChooseAction}
             canDelay={canDelay}
             onAdvance={onAdvance}
             onDelay={onDelay}
             onSpendAction={onSpendAction}
           />
-          {extraActions && (
+          {extraActions && !actionsRequireReferee && (
             <div className="mt-3 grid gap-2">{extraActions}</div>
           )}
         </section>

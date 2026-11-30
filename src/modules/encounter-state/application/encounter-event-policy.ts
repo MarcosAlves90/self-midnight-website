@@ -103,6 +103,7 @@ export function isContextualAdvantageCommand(event: EncounterEventCommand): even
 }
 
 export type EncounterEventCommand =
+  | import("../../encounter-session-state/application/execute-scene-agency").SceneAgencyCommand
   | WakeSleeperCommand
   | EncounterVehicleCollisionCommand
   | ExtraEffortActionCommand
@@ -319,6 +320,12 @@ export function assertEncounterEventAuthorized({
   if (event.type === "add-confirmed-movement-zone" || event.type === "remove-confirmed-movement-zone") {
     if (!isAdministrator || !actorId || actorId !== adminId)
       throw new Error("Só o mestre do encontro pode confirmar ou remover terreno.");
+    return;
+  }
+
+  if (event.type === "confirm-imposed-scene-action" || event.type === "manage-scene-transformation") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode adjudicar a condição.");
     return;
   }
 

@@ -45,3 +45,25 @@ it("never applies a condition from a translated label, free-form component or a 
   const unaware = condition(fake, "unconscious-1", "inconsciente");
   expect(isSessionSenseUnavailable(unaware, "hero", "mental")).toBe(true);
 });
+
+it("treats the exact stored Desatento ID as global Unaware, not an annotation named Desatento", () => {
+  const annotation = condition(scene(), "note", "my-story-note", "Desatento");
+  expect(getSessionAwareness(annotation, "hero")).toBe("aware");
+  const unaware = condition(annotation, "affliction", "desatento");
+  expect(getSessionAwareness(unaware, "hero")).toBe("unaware");
+  expect(isSessionSenseUnavailable(unaware, "hero", "radio")).toBe(true);
+});
+
+it("keeps Paralyzed Defenseless and immobile without incorrectly removing unrelated senses", () => {
+  const paralyzed = condition(scene(), "paralyzed", "paralisado");
+  expect(getSessionMovementRestriction(paralyzed, "hero")).toBe("immobile");
+  expect(getActiveDefenseCondition(paralyzed, "hero")).toBe("indefeso");
+  expect(getSessionAwareness(paralyzed, "hero")).toBe("aware");
+  expect(isSessionSenseUnavailable(paralyzed, "hero", "mental")).toBe(false);
+});
+
+it.each(["moribundo", "morto", "dead"] as const)("keeps %s Defenseless and unaware", (conditionId) => {
+  const dyingOrDead = condition(scene(), "from-damage", conditionId);
+  expect(getActiveDefenseCondition(dyingOrDead, "hero")).toBe("indefeso");
+  expect(getSessionAwareness(dyingOrDead, "hero")).toBe("unaware");
+});

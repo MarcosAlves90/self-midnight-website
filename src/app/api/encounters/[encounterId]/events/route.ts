@@ -4,6 +4,8 @@ import { campaignFromDocument } from "@/app/api/campaigns/campaign-api";
 import { canBindPrepToEncounter, type NpcTemplate } from "@/modules/gm-prep/prep";
 import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { executeSceneEnvironment } from "@/modules/encounter-session-state/application/execute-scene-environment";
+import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
+import { executeSceneAgency } from "@/modules/encounter-session-state/application/execute-scene-agency";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
@@ -245,6 +247,30 @@ export async function POST(
         current.participantUserIds.includes(user.uid)
       ) {
         assertEncounterMutationAllowed(current.state);
+      }
+
+      if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
+          current.state.activeParticipantId &&
+          getImposedActionConditions(current.session, current.state.activeParticipantId).length > 0 &&
+          !(user.isAdministrator && current.adminId === user.uid))
+        throw new EncounterHttpError(403, "Somente o mestre pode encerrar o turno sob controle.");
+
+      if (event.type === "confirm-imposed-scene-action" || event.type === "manage-scene-transformation") {
+        if (!user.isAdministrator || current.adminId !== user.uid)
+          throw new EncounterHttpError(403, "Somente o mestre deste encontro pode adjudicar a condição.");
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "A condição ou a versão do encontro mudou.");
+        let state;
+        try {
+          state = executeSceneAgency(current.state, current.session, current.version, event, user.uid);
+        } catch (error) {
+          throw new EncounterHttpError(409, error instanceof Error ? error.message : "Não foi possível adjudicar a condição.");
+        }
+        const patch = { state, version: current.version + 1, updatedAt: new Date() };
+        const document = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document, cloudAreaResolutions: [] };
       }
 
       if (event.type === "wake-sleeper") {

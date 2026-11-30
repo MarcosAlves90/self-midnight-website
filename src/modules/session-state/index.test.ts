@@ -110,7 +110,7 @@ describe("session state public barrel", () => {
     expect(isDefenselessCondition).toBeTypeOf("function");
     expect(isDefenselessCondition("indefeso")).toBe(true);
     expect(isDefenselessCondition("defenseless")).toBe(true);
-    expect(VULNERABLE_CONDITION_IDS).toEqual(["vulneravel", "vulnerable"]);
+    expect(VULNERABLE_CONDITION_IDS).toEqual(["vulneravel", "vulnerable", "blind", "cego"]);
     expect(isVulnerableCondition).toBeTypeOf("function");
     expect(isVulnerableCondition("vulneravel")).toBe(true);
     expect(isVulnerableCondition("vulnerable")).toBe(true);
@@ -134,7 +134,7 @@ describe("session state public barrel", () => {
   });
 
   it("exposes the Disabled condition catalog and predicate", () => {
-    expect(DISABLED_CONDITION_IDS).toEqual(["disabled"]);
+    expect(DISABLED_CONDITION_IDS).toEqual(["disabled", "desabilitado"]);
     expect(isDisabledCondition).toBeTypeOf("function");
     expect(isDisabledCondition("disabled")).toBe(true);
   });
@@ -221,7 +221,7 @@ describe("session state public barrel", () => {
   });
 
   it("exposes the Unaware condition catalog and predicate", () => {
-    expect(UNAWARE_CONDITION_IDS).toEqual(["unaware"]);
+    expect(UNAWARE_CONDITION_IDS).toEqual(["unaware", "desatento"]);
     expect(isUnawareCondition).toBeTypeOf("function");
     expect(isUnawareCondition("unaware")).toBe(true);
   });
@@ -253,6 +253,8 @@ describe("session state public barrel", () => {
       "incapacitated",
       "moribundo",
       "dying",
+      "morto",
+      "dead",
     ]);
     expect(isIncapacitatingCondition("incapacitado")).toBe(true);
     const condition: ConditionInstance = {

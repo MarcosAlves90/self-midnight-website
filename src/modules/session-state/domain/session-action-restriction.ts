@@ -1,3 +1,4 @@
+import { getImposedActionConditions } from "./session-agency";
 import { isMeditativeTrance } from "./meditative-trance";
 import type {
   EncounterActionType,
@@ -62,6 +63,8 @@ export function assertSessionActionAllowed(
   actionNature?: EncounterActionNature,
 ): void {
   if (session === undefined) return;
+  if (getImposedActionConditions(session, participantId).length)
+    throw new SessionActionRestrictionError("Ação imposta: o mestre precisa confirmar a escolha do controlador.");
 
   const restriction = getSessionActionRestriction(session, participantId);
   if (restriction === "stunned") {

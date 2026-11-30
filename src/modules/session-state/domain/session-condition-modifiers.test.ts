@@ -152,3 +152,12 @@ it("keeps overlapping sources independent without doubling the same basic condit
   expect(collectSessionConditionModifiers([bound, next], "pericia", "perception")).toEqual([{ label: "perception-disabled", value: -5 }]);
   expect(collectSessionConditionModifiers([bound, next], "pericia", "fighting")).toEqual([{ label: "bound", value: -2 }]);
 });
+
+it("projects exact Portuguese Affliction IDs without interpreting display labels", () => {
+  const note = condition("any-note", "Desabilitado");
+  expect(collectSessionConditionModifiers([note], "salvamento")).toEqual([]);
+  expect(collectSessionConditionModifiers([condition("prejudicado"), note], "salvamento"))
+    .toEqual([{ label: "prejudicado", value: -2 }]);
+  expect(collectSessionConditionModifiers([condition("prejudicado"), condition("desabilitado")], "salvamento"))
+    .toEqual([{ label: "desabilitado", value: -5 }]);
+});

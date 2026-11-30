@@ -436,6 +436,8 @@ export interface EncounterAwarenessChoice {
 }
 
 export interface EncounterState {
+  lastImposedAction?: import("@/modules/encounter-session-state/application/execute-scene-agency").SceneImposedReceipt;
+  sceneTransformations?: Readonly<Record<string, import("@/modules/encounter-session-state/application/execute-scene-agency").SceneTransformation>>;
   /** Last round in which each participant actually finished a turn (not Delayed). */
   completedTurnRoundByParticipant?: Readonly<Record<string, number>>;
   /** Summoned roster tokens can be targeted immediately but act only on the following round. */

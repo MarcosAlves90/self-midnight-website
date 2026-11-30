@@ -1,3 +1,4 @@
+import { withoutAgencyActionGate } from "@/modules/session-state/domain/session-agency";
 import { resolveSavingThrow } from "@/modules/combat-resolution";
 import type { ControlAfflictionResistance } from "@/modules/session-state/domain/types";
 import { doesControlSourceRemain, isControlCondition } from "@/modules/extra-effort-uses/domain/deferred-resistance-fatigue";
@@ -198,7 +199,7 @@ export function executeExtraEffortAfflictionResistance(
       actionType: "free",
       actionNature: "mental",
     },
-    session,
+    candidate.defersFatigue ? withoutAgencyActionGate(session, input.participantId) : session,
   );
   const used = applySessionEvent(session, {
     type: "use-extra-effort",

@@ -3,6 +3,8 @@ export const INCAPACITATING_CONDITION_IDS = [
   "incapacitated",
   "moribundo",
   "dying",
+  "morto",
+  "dead",
 ] as const;
 
 export const SURPRISED_CONDITION_IDS = ["surpreso", "surprised"] as const;
@@ -27,7 +29,7 @@ export const DEAF_CONDITION_IDS = ["deaf", "surdo"] as const;
 
 export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable", ...BLIND_CONDITION_IDS] as const;
 
-export const DISABLED_CONDITION_IDS = ["disabled"] as const;
+export const DISABLED_CONDITION_IDS = ["disabled", "desabilitado"] as const;
 
 export const ATTACK_DISABLED_CONDITION_IDS = ["attack-disabled"] as const;
 
@@ -47,12 +49,13 @@ export const PARALYZED_CONDITION_IDS = ["paralisado", "paralyzed"] as const;
 
 export const PRONE_CONDITION_IDS = ["caido", "prone"] as const;
 
-export const UNAWARE_CONDITION_IDS = ["unaware"] as const;
+export const UNAWARE_CONDITION_IDS = ["unaware", "desatento"] as const;
 
 export const RESTRAINED_CONDITION_IDS = ["restrained"] as const;
 
 export const IMPAIRED_CONDITION_IDS = [
   "impaired",
+  "prejudicado",
   ...EXHAUSTED_CONDITION_IDS,
   ...BOUND_CONDITION_IDS,
 ] as const;
