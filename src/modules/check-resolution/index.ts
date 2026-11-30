@@ -1,5 +1,6 @@
 export {
   resolveCheck,
+  resolveUltimateEffortCheck,
   resolveComparativeCheck,
   resolveOpposedCheck,
   resolveRoutineOpposedCheck,

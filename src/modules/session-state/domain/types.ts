@@ -132,6 +132,7 @@ export interface ParticipantSessionState {
 export type HeroPointPurpose =
   | "reroll"
   | "inspiration"
+  | "leadership"
   | "edit-scene"
   | "heroic-feat"
   | "instant-counter"
@@ -397,6 +398,13 @@ export type SessionEvent =
       turnKey: string;
       benefit: ExtraEffortBenefit;
       deferResistanceFatigueBySource?: string;
+    }
+  | {
+      /** Internal command emitted only once by an authorized paired-benefit executor. */
+      type: "use-extraordinary-effort";
+      participantId: string;
+      turnKey: string;
+      benefits: readonly [ExtraEffortBenefit, ExtraEffortBenefit];
     }
   | { type: "set-extra-effort-fatigue-recovery"; participantId: string; enabled: boolean }
   | { type: "cancel-extra-effort-fatigue"; participantId: string }

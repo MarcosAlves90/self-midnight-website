@@ -83,6 +83,7 @@ export {
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
   "inspiration",
+  "leadership",
   "edit-scene",
   "heroic-feat",
   "instant-counter",
@@ -2716,10 +2717,19 @@ function applySessionEventTransition(
       };
     }
 
+    case "use-extraordinary-effort":
     case "use-extra-effort": {
       assertNonEmpty(event.participantId, "participant id must not be empty");
       assertNonEmpty(event.turnKey, "turn key must not be empty");
-      validateExtraEffortBenefit(event.benefit);
+      const extraordinary = event.type === "use-extraordinary-effort";
+      if (extraordinary) {
+        if (!Array.isArray(event.benefits) || event.benefits.length !== 2)
+          throw new Error("Esforço Extraordinário exige exatamente dois benefícios.");
+        validateExtraEffortBenefit(event.benefits[0]);
+        validateExtraEffortBenefit(event.benefits[1]);
+      } else {
+        validateExtraEffortBenefit(event.benefit);
+      }
       const participant = hasOwnParticipant(state, event.participantId)
         ? state.participants[event.participantId]
         : undefined;
@@ -2730,9 +2740,13 @@ function applySessionEventTransition(
       if (nextParticipant.extraEffort.usedTurnKey === event.turnKey) {
         throw new Error("extra effort already used this turn");
       }
-      const source = event.deferResistanceFatigueBySource;
+      if (extraordinary && (nextParticipant.kind !== "character" || nextParticipant.conditions.some(
+        ({ conditionId }) => isExhaustedCondition(conditionId) || isIncapacitatingCondition(conditionId),
+      ))) throw new Error("O personagem exausto ou incapacitado não pode usar Esforço Extraordinário.");
+
+      const source = extraordinary ? undefined : event.deferResistanceFatigueBySource;
       if (source !== undefined && (
-        event.benefit !== "save" || typeof source !== "string" || !source.trim() ||
+        event.type !== "use-extra-effort" || event.benefit !== "save" || typeof source !== "string" || !source.trim() ||
         !doesControlSourceRemain(nextParticipant.conditions, source)
       )) throw new Error("deferred fatigue requires an active control source and resistance benefit");
 
@@ -2740,7 +2754,7 @@ function applySessionEventTransition(
       nextParticipant.extraEffort = {
         ...extraEffort,
         usedTurnKey: event.turnKey,
-        pendingFatigue: extraEffort.pendingFatigue + (source === undefined ? 1 : 0),
+        pendingFatigue: extraEffort.pendingFatigue + (extraordinary ? 2 : source === undefined ? 1 : 0),
         ...(source === undefined ? {} : {
           deferredResistance: [...(extraEffort.deferredResistance ?? []), { source, due: false }],
         }),

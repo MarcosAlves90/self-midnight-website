@@ -291,7 +291,7 @@ const seeds = [
     category: "sorte",
     ranked: false,
     summary:
-      "Como ação padrão, gasta um ponto heroico para remover Abalado, Fatigado ou Atordoado de um aliado com quem interaja.",
+      "Como ação padrão, gasta um ponto heroico para remover Tonto, Fatigado ou Atordoado de um aliado com quem interaja.",
   },
   {
     id: "sorte",

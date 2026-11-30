@@ -1,7 +1,6 @@
 import { rollCheck, type D20Roller } from "../application/roll-check";
 import { resolveCheck } from "./resolve-check";
 import type {
-  CheckRequest,
   RerollCheckRequest,
   RerollCheckResolution,
 } from "./types";
@@ -27,6 +26,9 @@ function validateRequest(request: RerollCheckRequest): void {
   }
 
   resolveCheck(request.previous.request);
+  if (request.previous.request.rollSource === "ultimate-effort") {
+    throw new Error("O 20 efetivo de Esforço Supremo não foi uma rolagem.");
+  }
 }
 
 function validateRoller(rollD20: D20Roller | undefined): void {
@@ -42,8 +44,8 @@ export function rerollCheck(
   validateRequest(request);
   validateRoller(rollD20);
 
-  const { d20: _previousD20, ...context } = request.previous.request;
-  const result = rollCheck(context as Omit<CheckRequest, "d20">, rollD20);
+  const { d20: _previousD20, rollSource: _source, ...context } = request.previous.request;
+  const result = rollCheck(context, rollD20);
 
   return { request, result };
 }

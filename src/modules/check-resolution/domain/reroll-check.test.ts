@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { rerollCheck } from "./reroll-check";
-import { resolveCheck } from "./resolve-check";
+import { resolveCheck, resolveUltimateEffortCheck } from "./resolve-check";
 
 const previous = resolveCheck({
   kind: "pericia",
@@ -39,6 +39,15 @@ describe("rerollCheck", () => {
     expect(result.result.request.kind).toBe("ataque");
     expect(result.result.naturalResult).toBe("attack-threat");
     expect(result.result.outcome).toBe("success");
+  });
+
+  it("does not reroll an effective result that never rolled a die", () => {
+    const replaced = resolveUltimateEffortCheck({
+      kind: "pericia", modifiers: [], target: { label: "CD", value: 21, kind: "cd" },
+    });
+    const die = vi.fn(() => 20);
+    expect(() => rerollCheck({ previous: replaced }, die)).toThrow(/não foi uma rolagem/);
+    expect(die).not.toHaveBeenCalled();
   });
 
   it("rejects a missing previous result before rolling", () => {
