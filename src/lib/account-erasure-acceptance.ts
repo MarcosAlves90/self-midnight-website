@@ -20,6 +20,7 @@ export type ErasureInventory =
       campaignIds: string[];
       mediaKeys: string[];
       grantPaths?: string[];
+      informationOpportunityPaths?: string[];
       ownedCharacterIds?: string[];
       subjectEmail?: string;
     };

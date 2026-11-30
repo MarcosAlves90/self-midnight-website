@@ -50,6 +50,7 @@ function memoryFirestore() {
       return !query.filter || records.get(path)?.[query.filter.field] === query.filter.value;
     }).slice(0, query.maximum ?? Infinity).map((path) => ({
       ...snapshot(records, { path, kind: "doc" }),
+      ref: doc(path),
       id: path.split("/").at(-1)!,
     }));
     return { docs, size: docs.length };
@@ -147,6 +148,30 @@ describe("account erasure with a credential-free Firestore test double", () => {
     await expect(assertAccountNotUnderErasure(db, uid)).rejects.toThrow();
     await expect(assertAccountNotUnderErasure(db, "other")).resolves.toBeUndefined();
     expect(operation).not.toHaveBeenCalled();
+  });
+
+  it("erases only information opportunity ledgers referencing the subject, before deleting Auth", async () => {
+    const db = memoryFirestore();
+    const uid = "synthetic-intel-owner";
+    const owned = db.doc("encounterInformationOpportunities/" + "a".repeat(64));
+    const targeting = db.doc("encounterInformationOpportunities/" + "b".repeat(64));
+    const unrelated = db.doc("encounterInformationOpportunities/" + "c".repeat(64));
+    await owned.set({ ownerId: uid, gmId: "other", ledger: { investigated: true } });
+    await targeting.set({ ownerId: "other", targetOwnerId: uid, gmId: "other", ledger: { investigated: true } });
+    await unrelated.set({ ownerId: "other", gmId: "other", ledger: { investigated: true } });
+    const accepted = await acceptAccountErasure(db, uid, createAccountErasureInventory(db, "synthetic"));
+    if (accepted.status !== "accepted") throw new Error("Unexpected block: " + accepted.status);
+    const auth = {
+      updateUser: vi.fn().mockResolvedValue(undefined), revokeRefreshTokens: vi.fn().mockResolvedValue(undefined),
+      deleteUser: vi.fn().mockImplementation(async () => {
+        expect((await owned.get()).exists).toBe(false);
+        expect((await targeting.get()).exists).toBe(false);
+      }),
+    };
+    expect(await runAccountErasureJob(accepted.jobId, { db, auth, deleteOwnedImage: vi.fn(), cloudName: "synthetic" }))
+      .toEqual({ status: "complete" });
+    expect((await unrelated.get()).exists).toBe(true);
+    expect(auth.deleteUser).toHaveBeenCalledWith(uid);
   });
 
   it("anonymizes a shared grant, retries partial deletion, then deletes Auth last", async () => {

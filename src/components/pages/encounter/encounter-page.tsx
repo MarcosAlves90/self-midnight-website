@@ -72,6 +72,7 @@ import { EncounterHeroPointAdjudications } from "./encounter-hero-point-adjudica
 import { EncounterSkeleton } from "./encounter-skeleton";
 import { EncounterComplicationProposals } from "./encounter-complication-proposals";
 import { EncounterAssessment } from "./encounter-assessment";
+import { EncounterInformationOpportunity } from "./encounter-information-opportunity";
 import { EncounterInvention } from "./encounter-invention";
 import type { ComplicationProposalCommand } from "@/modules/encounter-session-state/application/complication-proposals";
 
@@ -1090,6 +1091,19 @@ export function EncounterPage() {
               active={activeEncounter.status === "active"}
               version={activeEncounter.version}
               participants={linkedParticipants}
+            />
+          )
+        }
+        informationPanel={
+          !isLocalMode && activeEncounter.session && activeEncounter.adminId === user.uid &&
+          activeEncounter.status === "active" && (
+            <EncounterInformationOpportunity
+              key={`${activeEncounter.id}:${user.uid}:information`}
+              encounterId={activeEncounter.id}
+              version={activeEncounter.version}
+              participants={linkedParticipants}
+              onVersion={(version) => setEncounters((current) => current.map((entry) =>
+                entry.id === activeEncounter.id && entry.version === version - 1 ? { ...entry, version } : entry))}
             />
           )
         }

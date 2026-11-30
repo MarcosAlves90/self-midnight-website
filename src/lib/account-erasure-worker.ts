@@ -125,6 +125,22 @@ export async function runAccountErasureJob(jobId: string, dependencies: AccountE
         await deleteOwnedImage(tree.publicId);
         await ref.delete();
       }
+      const opportunities: unknown = inventory.informationOpportunityPaths ?? [];
+      if (!Array.isArray(opportunities) || opportunities.some((path) =>
+        typeof path !== "string" || !/^encounterInformationOpportunities\/[a-f0-9]{64}$/.test(path)))
+        throw new Error("Information opportunity inventory invalid");
+      for (const path of opportunities) {
+        const ref = db.doc(path);
+        await db.runTransaction(async (tx) => {
+          if ((await tx.get(lockFor(uid))).data()?.jobId !== jobId)
+            throw new Error("Account erasure lock no longer matches the job");
+          const row = (await tx.get(ref)).data();
+          if (!row) return;
+          if (![row.ownerId, row.gmId, row.targetOwnerId].includes(uid))
+            throw new Error("Information opportunity ownership could not be verified");
+          tx.delete(ref);
+        });
+      }
       await db.recursiveDelete(db.collection("users").doc(uid));
     },
     async deleteAuthentication(uid) {

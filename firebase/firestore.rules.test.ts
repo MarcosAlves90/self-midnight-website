@@ -167,6 +167,18 @@ firestoreRulesDescribe("Firestore security rules", () => {
     expect((await reference.get()).data()?.status).toBe("pending");
   });
 
+  it("keeps attempted information opportunities server-only for the owner and for site admins", async () => {
+    const path = "encounterInformationOpportunities/private-ledger";
+    const owner = testEnvironment!.authenticatedContext("actor").firestore();
+    await adminServer().doc(path).set({ ownerId: "actor", ledger: { investigated: true } });
+    for (const db of [owner, adminClient()]) {
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(updateDoc(doc(db, path), { ledger: { investigated: false } }));
+      await assertFails(deleteDoc(doc(db, path)));
+      await assertFails(setDoc(doc(db, "encounterInformationOpportunities/forged"), { ownerId: "actor" }));
+    }
+  });
+
   it("keeps inventions inaccessible directly even to the owner and site admins", async () => {
     const path = "encounterInventionProjects/project-a";
     const owner = testEnvironment!.authenticatedContext("actor").firestore();

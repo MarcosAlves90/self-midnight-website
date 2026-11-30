@@ -157,6 +157,12 @@ export function createAccountErasureInventory(
     const inventions = await Promise.all(["ownerId", "gmId"].map((field) =>
       transaction.get(db.collection("encounterInventionProjects").where(field, "==", uid).limit(1))));
     if (inventions.some((snapshot) => snapshot.size !== 0)) return unresolved;
+    const information = await Promise.all(["ownerId", "targetOwnerId", "gmId"].map((field) =>
+      transaction.get(db.collection("encounterInformationOpportunities").where(field, "==", uid).limit(maximumRows + 1))));
+    if (overBudget(information)) return unresolved;
+    const informationOpportunityPaths = [...new Set(information.flatMap((rows) => rows.docs.map((doc) => doc.ref.path)))];
+    if (informationOpportunityPaths.some((path) => !/^encounterInformationOpportunities\/[a-f0-9]{64}$/.test(path)))
+      return unresolved;
 
     // Until each historical schema has its own scrubber, never treat a
     // reference in those ledgers as anonymous or discard another player's data.
@@ -171,6 +177,7 @@ export function createAccountErasureInventory(
 
     return {
       status: "complete", campaignIds, mediaKeys, grantPaths,
+      ...(informationOpportunityPaths.length > 0 ? { informationOpportunityPaths } : {}),
       ownedCharacterIds: Array.from(subject.characterIds),
       ...(subject.email ? { subjectEmail: subject.email } : {}),
     };
