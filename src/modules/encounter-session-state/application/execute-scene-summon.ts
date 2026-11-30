@@ -25,6 +25,7 @@ export interface SceneSummonSource {
   rank: number;
   createdRound: number;
   maintainedRound: number;
+  order?: SummonOrder;
 }
 
 const nearby = [
@@ -108,4 +109,42 @@ export function startSceneSummon(input: {
     sceneSummons: [...(spent.sceneSummons ?? []), source],
     pendingSceneSummonsById: { ...spent.pendingSceneSummonsById, [token]: state.round },
   }, session: next, source };
+}
+
+export type SummonOrder = "attack" | "defend" | "stay" | "move";
+
+export function managePresentSceneSummon(input: {
+  state: EncounterState;
+  session: SessionState;
+  currentVersion: number;
+  expectedVersion: number;
+  casterId: string;
+  powerId: string;
+  caster: CharacterDocument;
+  action: { kind: "maintain" } | { kind: "order"; task: SummonOrder };
+}): EncounterState {
+  const { state, session, casterId, powerId, caster, action } = input;
+  assertEncounterMutationAllowed(state);
+  const link = state.sceneSummons?.find((row) => row.casterId === casterId && row.powerId === powerId);
+  const owner = Object.hasOwn(state.participants, casterId) ? state.participants[casterId] : undefined;
+  const minion = link && Object.hasOwn(state.participants, link.token) ? state.participants[link.token] : undefined;
+  if (input.currentVersion !== input.expectedVersion || !Number.isSafeInteger(input.currentVersion) ||
+      !state.started || state.activeParticipantId !== casterId || !link || !minion?.position ||
+      owner?.characterId !== caster.id || getEncounterParticipantUserId(owner) !== caster.userId ||
+      link.casterSheetId !== caster.id || link.casterOwnerId !== caster.userId ||
+      state.round < link.maintainedRound || state.round > link.maintainedRound + 1)
+    throw new Error("A invocação não está disponível no turno do titular.");
+  const powers = caster.powers.filter((power) => power.id === powerId);
+  const bought = powers.length === 1 ? readSceneControlProfile(powers[0]) : undefined;
+  if (bought?.kind !== "summon" || bought.rank !== link.rank || bought.templateId !== minion.characterId ||
+      !isEncounterDevicePowerAvailable(state, session, casterId, powerId) ||
+      hasSuppressedActivePower(state.nullifySuppressions, casterId, powerId))
+    throw new Error("A fonte de Invocar não está mais disponível.");
+  if (action.kind === "maintain" && link.maintainedRound === state.round) return state;
+  if (action.kind === "order" && !["attack", "defend", "stay", "move"].includes(action.task))
+    throw new Error("Ordem do capanga inválida.");
+  const encounter = consumeEncounterAction(state, casterId, action.kind === "maintain" ? "free" : "move", session,
+    undefined, "physical").encounter;
+  const next = action.kind === "maintain" ? { ...link, maintainedRound: state.round } : { ...link, order: action.task };
+  return { ...encounter, sceneSummons: (encounter.sceneSummons ?? []).map((row) => row.casterId === casterId && row.powerId === powerId && row.token === link.token ? next : row) };
 }

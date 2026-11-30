@@ -4,7 +4,7 @@ import type { Campaign } from "@/modules/campaigns";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { createNpcTemplate } from "@/modules/gm-prep/prep";
 import { disarmCharacter, disarmFixture } from "./unarmed-disarm.test-fixture";
-import { findClosestSummonPosition, startSceneSummon } from "./execute-scene-summon";
+import { findClosestSummonPosition, managePresentSceneSummon, startSceneSummon } from "./execute-scene-summon";
 
 function fixture() {
   const { actor: caster, encounter: state, session } = disarmFixture();
@@ -56,4 +56,17 @@ it("does not place a summoned token on an occupied space", () => {
     holder: { ...state.participants.holder, position: { x: 0, y: -5 } },
   } };
   expect(findClosestSummonPosition(occupied, { x: 0, y: 0 })).toEqual({ x: 5, y: 0 });
+});
+
+
+it("charges the caster a move action for an order without granting the minion a premature turn", () => {
+  const input = fixture();
+  const spawned = startSceneSummon(input);
+  const ordered = managePresentSceneSummon({ ...input, state: spawned.state, session: spawned.session,
+    action: { kind: "order", task: "defend" } });
+  expect(ordered.actionsByParticipant.actor.move).toBe(0);
+  expect(ordered.sceneSummons?.[0]?.order).toBe("defend");
+  expect(ordered.actionsByParticipant[spawned.source.token].standard).toBe(0);
+  expect(() => managePresentSceneSummon({ ...input, state: ordered, session: spawned.session,
+    action: { kind: "order", task: "move" } })).toThrow();
 });
