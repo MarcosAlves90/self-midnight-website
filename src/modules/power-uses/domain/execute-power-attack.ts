@@ -276,12 +276,11 @@ function validateHomingRequest(request: PowerHomingAttackRequest): void {
   assertNonEmpty(request.nextTurnKey, "homing next turn key must not be empty");
 }
 
-export function executePowerAttack(
-  encounter: EncounterState,
+/** Validate the same attack contract before any dice or pre-attack reaction. */
+export function assertPowerAttackPreflight(
   request: PowerAttackUseRequest,
-  rollD20?: D20Roller,
   session?: SessionState,
-): PowerAttackUseResult {
+) {
   validatePowerAttackUseRequest(request);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
   assertPowerReactionActionMatches(effect, request.rule.actionType);
@@ -297,6 +296,17 @@ export function executePowerAttack(
       request.actionNature,
     );
   }
+
+  return { effect, homingApplications };
+}
+
+export function executePowerAttack(
+  encounter: EncounterState,
+  request: PowerAttackUseRequest,
+  rollD20?: D20Roller,
+  session?: SessionState,
+): PowerAttackUseResult {
+  const { effect, homingApplications } = assertPowerAttackPreflight(request, session);
 
   const sessionModifiers =
     session === undefined

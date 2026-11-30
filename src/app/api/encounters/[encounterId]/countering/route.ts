@@ -1,3 +1,4 @@
+import { ATTACKED_REACTION_TRIGGER_KIND } from "@/modules/encounter-state/domain/reaction-trigger-catalog";
 import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import {
   declareIncomingDamage,
@@ -397,6 +398,7 @@ export async function GET(request: Request, { params }: Context) {
               )
             )
               return [];
+            if (profile.action === "reacao" && profile.reactionTrigger?.kind !== ATTACKED_REACTION_TRIGGER_KIND) return [];
             return [
               {
                 powerId: power.id,

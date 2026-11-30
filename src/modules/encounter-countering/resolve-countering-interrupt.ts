@@ -1,3 +1,5 @@
+import { ATTACKED_REACTION_TRIGGER_KIND } from "@/modules/encounter-state/domain/reaction-trigger-catalog";
+import { assertPowerReactionTriggerMatches } from "@/modules/power-uses/domain/validate-power-reaction-trigger";
 import { consumeEncounterAction } from "@/modules/combat-actions";
 import type { D20Roller } from "@/modules/check-resolution";
 import {
@@ -32,7 +34,11 @@ export interface CounteringInterruptDecision extends CounteringInterruptRequest 
   counterOwnerId: string;
   approvedBy?: string;
   counterFingerprint?: string;
-  counterDescription?: { label: string; descriptors: readonly string[] };
+  counterDescription?: {
+    label: string;
+    descriptors: readonly string[];
+    reactionTrigger?: string;
+  };
   incomingDescriptors?: string;
   requestedTurn?: string;
   authorizedTurn?: string;
@@ -107,6 +113,18 @@ function getCounterProfile(command: CounteringInterruptRequest, power: Power) {
     command.counter.participantId !== command.subjectId
   )
     throw new Error("Um efeito pessoal só alcança seu usuário.");
+  if (command.method === "reaction") {
+    if (command.counter.participantId !== command.subjectId)
+      throw new Error(
+        "O gatilho Ao ser atacado exige que a ficha seja o alvo.",
+      );
+    assertPowerReactionTriggerMatches(profile, {
+      id: command.id,
+      kind: ATTACKED_REACTION_TRIGGER_KIND,
+      participantId: command.counter.participantId,
+      sourceParticipantId: command.incoming.participantId,
+    });
+  }
   const fingerprint = JSON.stringify([
     power.id,
     profile.effectId,
@@ -114,6 +132,9 @@ function getCounterProfile(command: CounteringInterruptRequest, power: Power) {
     profile.action,
     profile.range,
     descriptors(power.descriptors),
+    profile.reactionTrigger
+      ? [profile.reactionTrigger.kind, profile.reactionTrigger.description]
+      : null,
   ]);
   return { profile, readyAction, fingerprint };
 }
@@ -152,6 +173,9 @@ export function describeCounteringInterruptCounter(
     counterDescription: {
       label: `${power.name} · ${profile.effect.name}`,
       descriptors: [...power.descriptors],
+      ...(command.method === "reaction" && profile.reactionTrigger
+        ? { reactionTrigger: profile.reactionTrigger.description }
+        : {}),
     },
   };
 }
@@ -340,10 +364,11 @@ export function resolveCounteringInterrupt(input: {
   } else {
     const trigger: EncounterReactionTrigger = {
       id: JSON.stringify(["countering", opportunity.occurrenceId, approved.id]),
-      kind: "countering-incoming",
+      kind: ATTACKED_REACTION_TRIGGER_KIND,
       participantId: id,
       sourceParticipantId: opportunity.reference.participantId,
     };
+    assertPowerReactionTriggerMatches(profile, trigger);
     nextEncounter = applyEncounterEvent(encounter, {
       type: "record-reaction-trigger",
       trigger,

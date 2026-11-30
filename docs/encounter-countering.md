@@ -32,8 +32,11 @@ aceita uma resposta aprovada por ataque.
   vincula o efeito que poderá usar como ação padrão, de movimento ou
   livre. Ao reagir, sua posição na iniciativa passa para antes da fonte;
   ele não ganha um novo turno completo.
-- **Reação do poder:** usa um efeito cuja ficha indica ação de reação.
-  Não cobra uma ação Preparar nem Ponto Heroico.
+- **Reação do poder:** exige o gatilho **Ao ser atacado** na ficha e
+  que o defensor seja o alvo do Dano. Gatilhos de toque ou Dano
+  sofrido não acontecem antes da rolagem. O mestre vê o gatilho
+  configurado; mudá-lo invalida a aprovação. Não cobra Preparar
+  nem Ponto Heroico.
 - **Ponto Heroico:** só o alvo escolhe a resposta instantânea e paga um
   ponto quando a oposição é tentada, mesmo em falha. Abrir o pedido ou
   aprová-lo não gasta o ponto.

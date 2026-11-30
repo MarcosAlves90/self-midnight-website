@@ -1,3 +1,4 @@
+import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
 import { expect, it } from "vitest";
 import {
   applyEncounterEvent,
@@ -176,4 +177,87 @@ it("ends a concentration from its exact origin without ending a second cast on t
     match.binding,
   );
   expect(next.concentrationAfflictions).toEqual([second]);
+});
+
+it("separates Affliction and Weaken secondary pulses even when they have the same target", () => {
+  const base = pulse("subject").request;
+  const secondaryPower = (effectId: string): Power => ({
+    ...power,
+    id: effectId,
+    effects: [{ ...power.effects[0]!, id: effectId, name: effectId }],
+  });
+  const affliction = createSecondaryEffectSchedule("affliction", {
+    use: {
+      ...base.use,
+      power: secondaryPower("aflicao"),
+      rule: { ...base.use.rule, effectId: "aflicao" },
+    },
+    resistanceModifiers: [],
+    initialTurnKey: base.initialTurnKey,
+    effectRank: 6,
+    save: "fortitude",
+    stages: [],
+    conditionInstanceIdPrefix: "exact-affliction",
+  });
+  const weaken = createSecondaryEffectSchedule("weaken", {
+    use: {
+      ...base.use,
+      power: secondaryPower("enfraquecer"),
+      rule: { ...base.use.rule, effectId: "enfraquecer" },
+    },
+    resistanceModifiers: [],
+    initialTurnKey: base.initialTurnKey,
+    effectRank: 8,
+    traitId: "FOR",
+  });
+  const before = applyEncounterEvent(setup(), {
+    type: "enqueue-secondary-effect-schedules",
+    schedules: [affliction, weaken],
+  }).state;
+  const listed = listPersistentCounteringManifestations(before);
+  expect(listed.map(({ rank }) => rank)).toEqual([6, 8]);
+  const selected = listed[1]!;
+  const result = endPersistentCounteringManifestation(
+    before,
+    selected.reference,
+    selected.binding,
+  );
+  expect(result.secondaryEffectSchedule?.pending).toEqual([affliction]);
+});
+
+it("ends only the identified Concentration Weaken maintenance, keyed by its actual trait and occurrence", () => {
+  const source: Power = {
+    ...power,
+    id: "weaken",
+    effects: [{ ...power.effects[0]!, id: "enfraquecer", name: "Enfraquecer" }],
+  };
+  const start = setup();
+  const records = ["FOR", "DES"].map((traitId) =>
+    createConcentrationWeakenRecord(start.id, start.round, {
+      power: source,
+      actorId: "owner",
+      targetId: "subject",
+      effectId: "enfraquecer",
+      traitId,
+      resistanceModifiers: [],
+      confirmedHitRank: 7,
+    }),
+  );
+  const before = records.reduce(
+    (state, concentration) =>
+      applyEncounterEvent(state, {
+        type: "upsert-concentration-weaken",
+        concentration,
+      }).state,
+    start,
+  );
+  const found = listPersistentCounteringManifestations(before)[0]!;
+  expect(found).toMatchObject({
+    rank: 7,
+    reference: { kind: "concentration-weaken", occurrenceId: records[0]!.id },
+  });
+  expect(
+    endPersistentCounteringManifestation(before, found.reference, found.binding)
+      .concentrationWeakens,
+  ).toEqual([records[1]]);
 });

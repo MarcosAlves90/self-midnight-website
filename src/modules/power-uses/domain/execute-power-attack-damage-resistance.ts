@@ -35,6 +35,7 @@ import {
 import { getMultiattackResistanceBonus } from "./multiattack-resolution";
 import {
   executePowerAttack,
+  assertPowerAttackPreflight,
   getCurrentTurnKey,
   getNextTurnKey,
   type PowerAttackUseRequest,
@@ -471,16 +472,8 @@ export function resolvePowerDamageResistance(
   };
 }
 
-export function executePowerAttackWithDamageResistance(
-  encounter: EncounterState,
-  session: SessionState,
-  request: PowerAttackWithDamageResistanceRequest,
-  rollD20?: D20Roller,
-  rollMoribundFortitude?: D20Roller,
-  holdSuccessfulDirectAttack = false,
-): PowerAttackWithDamageResistanceResult {
+function validateDamageAttackRequest(request: PowerAttackWithDamageResistanceRequest) {
   validateRequest(request);
-  validateMoribundFortitudeRoller(rollMoribundFortitude);
   const damageProfile = validateDamageEffect(
     request.use.power,
     request.use.rule.effectId,
@@ -491,6 +484,29 @@ export function executePowerAttackWithDamageResistance(
     request.use.rule.effectId,
     PENETRATING_MODIFIER_ID,
   );
+
+  return { damageProfile, penetratingRank };
+}
+
+/** Share deterministic Damage and power eligibility checks with the countering boundary. */
+export function assertDamageAttackPreflight(
+  request: PowerAttackWithDamageResistanceRequest,
+  session: SessionState,
+): void {
+  validateDamageAttackRequest(request);
+  assertPowerAttackPreflight(request.use, session);
+}
+
+export function executePowerAttackWithDamageResistance(
+  encounter: EncounterState,
+  session: SessionState,
+  request: PowerAttackWithDamageResistanceRequest,
+  rollD20?: D20Roller,
+  rollMoribundFortitude?: D20Roller,
+  holdSuccessfulDirectAttack = false,
+): PowerAttackWithDamageResistanceResult {
+  validateMoribundFortitudeRoller(rollMoribundFortitude);
+  const { damageProfile, penetratingRank } = validateDamageAttackRequest(request);
 
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.execution.resolution.outcome === "miss") {

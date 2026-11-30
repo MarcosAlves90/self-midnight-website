@@ -90,6 +90,7 @@ export function EncounterCounteringReaction({
         (state.actionsByParticipant[actorId]?.standard ?? 0) > 0
       : declaration !== undefined &&
         activeId === declaration.incoming.participantId &&
+        (method !== "reaction" || declaration.subjectId === actorId) &&
         (method !== "hero-point" ||
           (declaration.subjectId === actorId &&
             (session?.participants[actorId]?.heroPoints ?? 0) > 0));
@@ -377,7 +378,7 @@ export function EncounterCounteringReaction({
                 ? "Preparar usa uma ação padrão agora, no seu turno."
                 : method === "hero-point"
                   ? "Somente o alvo no turno da fonte; cobra 1 ponto ao tentar a oposição."
-                  : "Use um efeito de reação no turno da fonte; não exige Preparar nem Ponto Heroico."}
+                  : "Use um efeito com o gatilho Ao ser atacado se você for o alvo. Não exige Preparar nem Ponto Heroico."}
             </p>
             <div>
               <Button
@@ -442,6 +443,9 @@ export function EncounterCounteringReaction({
                     {row.counterDescription.label} (
                     {row.counterDescription.descriptors.join(", ")}){" × "}
                     {announced.label} ({announced.descriptors.join(", ")}).
+                    {row.counterDescription.reactionTrigger
+                      ? ` Gatilho da ficha: ${row.counterDescription.reactionTrigger}.`
+                      : ""}
                   </p>
                 )}
                 {isGm &&

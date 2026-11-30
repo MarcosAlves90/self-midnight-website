@@ -1,3 +1,7 @@
+import {
+  assertDamageAttackPreflight,
+  type PowerAttackWithDamageResistanceRequest,
+} from "@/modules/power-uses/domain/execute-power-attack-damage-resistance";
 import type { CounteringInterruptDecision, ConfirmedIncomingCounteringEffect } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import { consumeExtraordinaryDamageBonus } from "@/modules/extra-effort-uses/domain/execute-extraordinary-pair";
 import { consumeUltimateAim } from "@/modules/hero-point-uses/domain/execute-ultimate-effort";
@@ -579,6 +583,23 @@ export function executeCharacterDamageAttack(
       isVulnerableToFeint(encounter, actorId, targetId),
   });
 
+  const damageRequest: PowerAttackWithDamageResistanceRequest = {
+    use: {
+      power: effectivePower,
+      actorId,
+      targetId,
+      rule: { effectId, actionType: "standard" },
+      modifiers: attackModifiers,
+      ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
+      targetDefense,
+      ...(isClose ? { checkTrait: "fighting" as const } : {}),
+    },
+    resistanceModifiers: [],
+    ...(effectRank === profile.rank ? {} : { damageRank: effectRank }),
+    criticalEffect: "increased-effect",
+    targetCharacter: request.targetCharacter,
+  };
+  if (countering) assertDamageAttackPreflight(damageRequest, stance.session);
   if (countering && (equipmentAttack || charge || !power.descriptors.length)) {
     throw new Error("Contraposição reativa exige um ataque direto de Dano com descritores, sem Investida ou arma de equipamento.");
   }
@@ -621,23 +642,9 @@ export function executeCharacterDamageAttack(
   const engine = executePowerAttackWithDamageResistance(
     consumeEncounterFeint(preAttackState, actorId),
     ultimateAimSession ?? bonus?.session ?? preAttackSession,
-    {
-      use: {
-        power: effectivePower,
-        actorId,
-        targetId,
-        rule: { effectId, actionType: "standard" },
-        modifiers: attackModifiers,
-        ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
-        ...(ultimateAimSession ? { attackRollSource: "ultimate-effort" as const } : {}),
-        targetDefense,
-        ...(isClose ? { checkTrait: "fighting" as const } : {}),
-      },
-      resistanceModifiers: [],
-      ...(effectRank === profile.rank ? {} : { damageRank: effectRank }),
-      criticalEffect: "increased-effect",
-      targetCharacter: request.targetCharacter,
-    },
+    ultimateAimSession
+      ? { ...damageRequest, use: { ...damageRequest.use, attackRollSource: "ultimate-effort" } }
+      : damageRequest,
     rollD20,
     undefined,
     hold,

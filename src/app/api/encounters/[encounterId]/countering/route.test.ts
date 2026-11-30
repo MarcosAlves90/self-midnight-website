@@ -218,6 +218,39 @@ describe("Countering HTTP authority", () => {
       expect(dice).not.toHaveBeenCalled();
       expect((mock.data.session as typeof session).participants.hero.heroPoints).toBe(1);
       mock.sheets.set(sourcePath, originalSource);
+      const originalSession = mock.data.session as typeof session;
+      const originalWrites = mock.write.mock.calls.length;
+      for (const restriction of ["fighting", "dexterity"] as const) {
+        mock.data.session = {
+          ...originalSession,
+          participants: {
+            ...originalSession.participants,
+            enemy: {
+              ...originalSession.participants.enemy,
+              ...(restriction === "fighting" ? { baseAbilityRanks: { LUT: -6 } } : { absentAbilities: ["DES"] }),
+            },
+          },
+        };
+        const originalPower = originalSource.powers[0]!;
+        mock.sheets.set(sourcePath, { ...originalSource, powers: [{
+          ...originalPower,
+          effects: originalPower.effects.map((effect) => ({
+            ...effect, range: restriction === "fighting" ? "perto" : "distancia",
+          })),
+        }] });
+        const forbidden = await execute(attack);
+        expect(forbidden.status).toBe(400);
+        expect((await forbidden.json()).message).toMatch(
+          restriction === "fighting" ? /debilitated Fighting/ : /absent Dexterity/,
+        );
+        expect(dice).not.toHaveBeenCalled();
+        expect(mock.write).toHaveBeenCalledTimes(originalWrites);
+        expect((mock.data.session as typeof session).participants.hero.heroPoints).toBe(1);
+        expect((mock.data.session as typeof session).counteringInterrupts?.[0]?.status).toBe("approved");
+        expect((mock.data.state as typeof state).actionsByParticipant.enemy.standard).toBe(1);
+      }
+      mock.data.session = originalSession;
+      mock.sheets.set(sourcePath, originalSource);
       const response = await execute(attack);
       const outcome = await response.json();
       expect(response.status, outcome.message).toBe(200);

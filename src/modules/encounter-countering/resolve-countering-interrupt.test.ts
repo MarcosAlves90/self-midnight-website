@@ -188,7 +188,29 @@ it("native Reaction needs neither Ready nor a Hero Point but cannot replay the s
   const { encounter, session } = setup(),
     active = next(encounter),
     pending = proposal("reaction");
-  const counterPower = power("agua", "reacao");
+  const unconfigured = power("agua", "reacao");
+  const reaction = (
+    kind: string,
+    description = "Quando eu for alvo de um ataque",
+  ): Power => ({
+    ...unconfigured,
+    effectOptions: { dano: { reactionTrigger: { kind, description } } },
+  });
+  const counterPower = reaction("attacked");
+  expect(() =>
+    prepareInterruptResources(active, session, pending, unconfigured),
+  ).toThrow(/not configured/);
+  expect(() =>
+    prepareInterruptResources(active, session, pending, reaction("damaged")),
+  ).toThrow(/does not match/);
+  expect(() =>
+    prepareInterruptResources(
+      active,
+      session,
+      { ...pending, subjectId: "other" },
+      counterPower,
+    ),
+  ).toThrow(/seja o alvo/);
   expect(
     prepareInterruptResources(active, session, pending, counterPower),
   ).toBe(active);
@@ -211,6 +233,27 @@ it("native Reaction needs neither Ready nor a Hero Point but cannot replay the s
       roll: rejected,
     }),
   ).toThrow(/mudou/);
+  expect(rejected).not.toHaveBeenCalled();
+  expect(() =>
+    resolveCounteringInterrupt({
+      encounter: active,
+      session,
+      approved,
+      opportunity: future,
+      counterPower: reaction("attacked", "Gatilho modificado na ficha"),
+      roll: rejected,
+    }),
+  ).toThrow(/mudou/);
+  expect(() =>
+    resolveCounteringInterrupt({
+      encounter: active,
+      session,
+      approved,
+      opportunity: future,
+      counterPower: reaction("touched"),
+      roll: rejected,
+    }),
+  ).toThrow(/does not match/);
   expect(rejected).not.toHaveBeenCalled();
   const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1);
   const result = resolveCounteringInterrupt({
