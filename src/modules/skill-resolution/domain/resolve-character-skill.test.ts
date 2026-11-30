@@ -479,7 +479,7 @@ it("lets verified Jack-of-All-Trades use an untrained skill without discarding t
   expect(() => resolveCharacterSkillCheck(input, dice)).toThrow(/training/);
   expect(dice).not.toHaveBeenCalled();
   const resolved = resolveCharacterSkillCheck({ ...input,
-    advantages: [{ advantageId: "faz_tudo", ranks: 1 }],
+    advantages: [{ id: "jack", advantageId: "faz_tudo", ranks: 1 }],
   }, dice);
   expect(resolved.skill.check.total).toBe(11);
   expect(resolved.skill.check.request.modifiers).toContainEqual({

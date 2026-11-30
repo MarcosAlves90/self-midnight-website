@@ -50,7 +50,7 @@ export interface SkillCheckDialogProps {
   onOpenChange: (open: boolean) => void;
   skill: Skill | null;
   attributes: readonly Attribute[];
-  advantages?: readonly Pick<AdvantageInstance, "advantageId" | "ranks">[];
+  advantages?: readonly AdvantageInstance[];
   masteredSkillIds?: readonly string[];
   initialUnderPressure?: boolean;
 }
