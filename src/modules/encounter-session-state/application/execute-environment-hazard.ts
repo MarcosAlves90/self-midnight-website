@@ -104,7 +104,8 @@ export function executeEnvironmentHazard(input: {
   };
 
   if (command.action === "start") {
-    if (!source || source.id !== command.sourceId || source.kind !== "hazard")
+    if (!source || source.id !== command.sourceId || source.kind !== "hazard" ||
+      typeof source.label !== "string" || !source.label.trim())
       throw new Error("Selecione um perigo registrado na preparação do encontro.");
     const { target, status } = checkCharacter(command.participantId);
     if (command.profile.kind === "suffocation" && !command.immunityReason && !encounter.started)
