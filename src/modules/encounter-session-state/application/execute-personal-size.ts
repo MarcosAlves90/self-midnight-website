@@ -1,3 +1,4 @@
+import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import { unarmedSkill } from "./execute-unarmed-disarm";
@@ -61,6 +62,13 @@ export function executePersonalSize(
 
   const normalSizeRank = getEffectiveCharacterSizeRank(actor.sizeRank);
   const size = resolvePersonalSizeProjection({ ...source, normalSizeRank, constructWithoutStamina: row.noStamina === true });
+  if ((size.strength !== 0 && getEnhancedTraitRank(current, participantId, "ability", "FOR")) ||
+      (size.stamina !== 0 && getEnhancedTraitRank(current, participantId, "ability", "VIG")) ||
+      (size.dodge !== 0 && getEnhancedTraitRank(current, participantId, "defense", "ESQUIVA")) ||
+      (size.parry !== 0 && getEnhancedTraitRank(current, participantId, "defense", "APARAR")) ||
+      (size.stealth !== 0 && getEnhancedTraitRank(current, participantId, "skill", "FURTIVIDADE")) ||
+      (size.intimidation !== 0 && getEnhancedTraitRank(current, participantId, "skill", "INTIMIDACAO")))
+    throw new Error("Esse traço já está sob uma Característica Aumentada.");
   const snapshot = clonePersonalSizeSnapshot({ ...source, maintainedRound: encounter.round, normalSizeRank })!;
   const planned = setPersonalSizeSnapshot(current, participantId, snapshot);
 
@@ -80,7 +88,7 @@ export function executePersonalSize(
   const strength = character.attributes.find(({ id }) => id === "FOR")?.value;
   const fighting = character.attributes.find(({ id }) => id === "LUT")?.value;
   if (strength === undefined || fighting === undefined || !Number.isSafeInteger(strength) || !Number.isSafeInteger(fighting) ||
-      strength + size.strength + fighting + unarmedSkill(character, undefined, participantId) > character.status.powerLevel * 2)
+      strength + size.strength + fighting + getEnhancedTraitRank(neutral, participantId, "ability", "LUT") + unarmedSkill(character, undefined, participantId) > character.status.powerLevel * 2)
     throw new Error("O Dano de Força e o ataque desarmado ultrapassam o Nível de Poder.");
   for (const id of ["ATLETISMO", "FURTIVIDADE", "INTIMIDACAO"] as const) {
     const skill = character.skills.find((row) => row.id === id) ?? INITIAL_SKILLS.find((row) => row.id === id);

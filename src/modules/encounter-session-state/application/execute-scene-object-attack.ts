@@ -1,3 +1,4 @@
+import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -74,7 +75,7 @@ export function executeSceneObjectAttack(
   if (mode !== "harmless-thrown" && typeof request.strengthBased !== "boolean")
     throw new Error("Confirme se o Dano usa Força.");
   const originalStrength = actorSheet.attributes.find(({ id }) => id === "FOR")?.value;
-  const baseStrength = originalStrength === undefined ? undefined : originalStrength + (getSessionPersonalSizeProjection(session, participantId)?.strength ?? 0);
+  const baseStrength = originalStrength === undefined ? undefined : originalStrength + (getSessionPersonalSizeProjection(session, participantId)?.strength ?? 0) + getEnhancedTraitRank(session, participantId, "ability", "FOR");
   if (baseStrength === undefined || !Number.isSafeInteger(baseStrength))
     throw new Error("A ficha não tem uma graduação válida de Força.");
   const canUseStrength = getSessionCheckRestriction(session, participantId, "FOR") !== "automatic-failure";

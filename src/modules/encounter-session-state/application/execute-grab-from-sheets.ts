@@ -1,3 +1,4 @@
+import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import { releaseUnlinkedGrabAirRestrictions } from "../domain/grab-suffocation-link";
 import { withGrabCheckConditions } from "./grab-check-conditions";
@@ -192,7 +193,7 @@ export function executeGrabFromSheets(
     if (value === undefined || !Number.isSafeInteger(value))
       throw new Error("A ficha não tem a habilidade necessária.");
     return (
-      value + (trait === "FOR" && includesTemporarySize ? getSessionPersonalSizeProjection(session, participantId)?.strength ?? 0 : 0) -
+      value + (trait === "FOR" && includesTemporarySize ? (getSessionPersonalSizeProjection(session, participantId)?.strength ?? 0) + getEnhancedTraitRank(session, participantId, "ability", "FOR") : 0) -
       getWeakenedAbilityRankLoss(
         getWeakenedTraitPoints(session, participantId, trait),
       )

@@ -1,5 +1,6 @@
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
 import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
+import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
@@ -547,6 +548,7 @@ export async function POST(
           event.type === "manage-protection" ||
           event.type === "manage-movement-effect" ||
           event.type === "manage-personal-size" ||
+          event.type === "manage-enhanced-trait" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
           event.type === "feint" ||
@@ -1057,7 +1059,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "manage-personal-size") {
+      if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait") {
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Confira o poder novamente.");
         const actor = current.state.participants[event.participantId];
@@ -1068,7 +1070,10 @@ export async function POST(
         if (!snapshot.exists) throw new EncounterHttpError(409, "Ficha vinculada não disponível.");
         let result;
         try {
-          result = executePersonalSize(current.state, current.session, current.version, event, mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {}));
+          const sheet = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
+          result = event.type === "manage-personal-size"
+            ? executePersonalSize(current.state, current.session, current.version, event, sheet)
+            : executeEnhancedTrait(current.state, current.session, current.version, event, sheet);
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Não foi possível ajustar o tamanho.");
         }
