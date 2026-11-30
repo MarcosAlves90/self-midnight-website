@@ -122,6 +122,7 @@ export interface ParticipantSessionState {
   protectionEffects?: readonly MaintainedProtection[];
   movementEffects?: readonly MaintainedMovement[];
   activeEnhancedTraits?: readonly import("../../power-uses/domain/enhanced-trait-session").ActiveEnhancedTraitSource[];
+  luckBestowReceipt?: import("../../power-uses/domain/luck-control-profile").LuckBestowReceipt;
   activeDeflect?: import("../../power-uses/domain/deflect-profile").ActiveDeflect;
   activePersonalForm?: import("../../power-uses/domain/personal-form-session").ActivePersonalForm;
   lastInsubstantialSwitchRound?: number;
@@ -150,6 +151,7 @@ export interface ParticipantSessionState {
 }
 
 export type HeroPointPurpose =
+  | "luck-control"
   | "reroll"
   | "inspiration"
   | "leadership"

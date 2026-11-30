@@ -1,3 +1,4 @@
+import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { canInspectPersonalPowerOptions, listPersonalPowerOptions, type EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
@@ -914,11 +915,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     return clone(updated);
   }
 
-  async listPersonalPowerOptions(encounterId: string): Promise<EncounterPersonalPowerOptions> {
+  async listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions> {
     const current = encountersById.get(encounterId);
-    if (!current || !canInspectPersonalPowerOptions(current, this.userId, this.isAdministrator))
+    if (!current || !canInspectPersonalPowerOptions(current, this.userId, this.isAdministrator, chosenActorId))
       throw new Error("Somente o titular da ficha ativa ou o mestre do encontro pode consultar essas opções.");
-    const actorId = current.state.activeParticipantId;
+    const actorId = chosenActorId ?? current.state.activeParticipantId;
     const actor = actorId && Object.hasOwn(current.state.participants, actorId) ? current.state.participants[actorId] : undefined;
     const empty = { actorId, version: current.version, powers: [] };
     if (current.status !== "active" || !current.session || !actorId || !actor?.characterId) return empty;
@@ -927,7 +928,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const sheet = await new LocalCharacterRepository(owner).getCharacter(actor.characterId);
     if (!sheet) return empty;
     if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
-    return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet) };
+    return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet, actorId) };
   }
 
   async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {
@@ -3631,7 +3632,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       return { encounter: clone(updated) };
     }
 
-    if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect") {
+    if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "bestow-hero-point") {
       if (!current.session || current.version !== event.expectedVersion || current.status !== "active")
         throw new Error("O encontro mudou. Confira o poder novamente.");
       const character = await this.loadEncounterCharacter(current, event.participantId);
@@ -3642,7 +3643,9 @@ export class LocalEncounterRepository implements EncounterRepository {
               ? executeEnhancedTrait(current.state, current.session, current.version, event, character)
               : event.type === "manage-personal-form"
                 ? executePersonalForm(current.state, current.session, current.version, event, character)
-                : executeDeflect(current.state, current.session, current.version, event, character);
+                : event.type === "prepare-deflect"
+                  ? executeDeflect(current.state, current.session, current.version, event, character)
+                  : executeLuckBestow(current.state, current.session, current.version, event, character);
       if (result.session === current.session && result.encounter === current.state) return { encounter: clone(current) };
       const updated = { ...current, state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);

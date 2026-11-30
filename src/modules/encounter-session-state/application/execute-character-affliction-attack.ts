@@ -115,7 +115,7 @@ export interface EncounterAfflictionAttackSummary {
   defenseClass: number;
   spatialAssessment?: "verified" | "awaiting-map";
   criticalHit: boolean;
-  immuneBy?: "fearless";
+  immuneBy?: "fearless" | "immunity";
   resistance?: {
     save: AfflictionResistance;
     outcome: "resisted" | "failed";

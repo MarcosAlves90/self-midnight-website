@@ -90,6 +90,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "manage-enhanced-trait",
   "manage-personal-form",
   "prepare-deflect",
+  "bestow-hero-point",
   "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
@@ -709,6 +710,19 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   if (eventType === "grab-maneuver") {
     const { type: _type, ...input } = body.event;
     return { type: eventType, ...parseGrabInput(input) };
+  }
+
+  if (eventType === "bestow-hero-point") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "powerId", "targetId", "expectedVersion", "perceptionConfirmed"],
+      "Evento de Controle de Sorte contém campos inválidos.");
+    const { expectedVersion } = event;
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+        event.perceptionConfirmed !== true) throw new Error("Versão ou percepção de Controle de Sorte inválida.");
+    return { type: eventType, expectedVersion, perceptionConfirmed: true,
+      participantId: requiredString(event.participantId, "doador de Controle de Sorte"),
+      powerId: requiredString(event.powerId, "poder de Controle de Sorte"),
+      targetId: requiredString(event.targetId, "destinatário de Controle de Sorte") };
   }
 
   if (eventType === "prepare-deflect") {

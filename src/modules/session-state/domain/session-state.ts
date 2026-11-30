@@ -1,3 +1,4 @@
+import { cloneLuckBestowReceipt } from "../../power-uses/domain/luck-control-profile";
 import { cloneActiveDeflect } from "../../power-uses/domain/deflect-profile";
 import { cloneActivePersonalForm } from "../../power-uses/domain/personal-form-session";
 import { cloneEnhancedTraitSources } from "../../power-uses/domain/enhanced-trait-session";
@@ -88,6 +89,7 @@ export {
 } from "./inanimate-object";
 
 const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
+  "luck-control",
   "reroll",
   "inspiration",
   "leadership",
@@ -1449,7 +1451,7 @@ function cloneParticipant(
   if (participant.kind !== undefined) {
     validateSessionParticipantKind(participant.kind);
   }
-  if ((participant.activePersonalSize !== undefined || participant.activeEnhancedTraits !== undefined || participant.activePersonalForm !== undefined || participant.activeDeflect !== undefined || participant.lastInsubstantialSwitchRound !== undefined) && participant.kind !== "character")
+  if ((participant.activePersonalSize !== undefined || participant.activeEnhancedTraits !== undefined || participant.activePersonalForm !== undefined || participant.activeDeflect !== undefined || participant.luckBestowReceipt !== undefined || participant.lastInsubstantialSwitchRound !== undefined) && participant.kind !== "character")
     throw new Error("active size is valid only for a character participant");
   if (participant.lastInsubstantialSwitchRound !== undefined &&
       (!Number.isSafeInteger(participant.lastInsubstantialSwitchRound) || participant.lastInsubstantialSwitchRound < 1))
@@ -1507,6 +1509,7 @@ function cloneParticipant(
 
   return {
     ...participant,
+    ...(participant.luckBestowReceipt === undefined ? {} : { luckBestowReceipt: cloneLuckBestowReceipt(participant.luckBestowReceipt) }),
     ...(participant.activeDeflect === undefined ? {} : { activeDeflect: cloneActiveDeflect(participant.activeDeflect) }),
     ...(participant.activePersonalForm === undefined ? {} : { activePersonalForm: cloneActivePersonalForm(participant.activePersonalForm) }),
     ...(participant.activePersonalSize === undefined ? {} : { activePersonalSize: clonePersonalSizeSnapshot(participant.activePersonalSize) }),

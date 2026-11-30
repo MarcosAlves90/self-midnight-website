@@ -279,9 +279,9 @@ export function EncounterPage() {
     }
   };
 
-  const loadPersonalPowerOptions = useCallback(async () => {
+  const loadPersonalPowerOptions = useCallback(async (actorId?: string) => {
     if (!repository || !activeEncounter) throw new Error("Encontro indisponível.");
-    return repository.listPersonalPowerOptions(activeEncounter.id);
+    return repository.listPersonalPowerOptions(activeEncounter.id, actorId);
   }, [activeEncounter, repository]);
 
   const loadObjectPowerOptions = useCallback(async () => {

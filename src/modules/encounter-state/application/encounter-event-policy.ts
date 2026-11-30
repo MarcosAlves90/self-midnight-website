@@ -1,3 +1,4 @@
+import type { LuckBestowCommand } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import type { DeflectCommand } from "@/modules/encounter-session-state/application/execute-deflect";
 import type { PersonalFormCommand } from "@/modules/encounter-session-state/application/execute-personal-form";
 import type { EnhancedTraitCommand } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
@@ -141,6 +142,7 @@ export type EncounterEventCommand =
   | EnhancedTraitCommand
   | PersonalFormCommand
   | DeflectCommand
+  | LuckBestowCommand
   | { type: "drop-prone"; participantId: string }
   | ({ type: "grab-maneuver" } & GrabInput)
   | ({ type: "ready-maneuver" } & ReadyInput)
@@ -461,6 +463,11 @@ export function assertEncounterEventAuthorized({
       throw new Error(
         "Somente o mestre deste encontro pode adjudicar o desarme.",
       );
+    return;
+  }
+
+  if (event.type === "bestow-hero-point") {
+    if (!isAdministrator || adminId !== actorId) throw new Error("Somente o mestre deste encontro pode confirmar a transferência.");
     return;
   }
 

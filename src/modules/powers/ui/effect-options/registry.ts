@@ -1,3 +1,5 @@
+import { LuckControlOptions } from "./luck-control-options";
+import { ImmunityOptions } from "./immunity-options";
 import { FC } from "react";
 import { EffectOptions } from "../types";
 import { AmbienteOptions } from "./ambiente-options";
@@ -38,6 +40,15 @@ export const EFFECT_OPTIONS_REGISTRY: Record<string, EffectOptionConfig> = {
       "Escolha a resistência e a característica que perderá pontos temporariamente.",
     infoTip:
       "Enfraquecer exige Fortitude ou Vontade contra CD (Graduação + 10). A falha reduz a característica pela margem, até o limite da graduação.",
+  },
+  "controle-sorte": {
+    component: LuckControlOptions, title: "Controle de Sorte", description: "Registre a capacidade comprada.",
+    infoTip: "Conceder move um ponto heróico do doador para outro personagem. Não cria pontos.",
+  },
+  imunidade: {
+    component: ImmunityOptions, title: "Cobertura de Imunidade",
+    description: "Selecione a proteção comprada para esta graduação.",
+    infoTip: "O encontro não deduz a cobertura pelo nome do poder.",
   },
   morfar: {
     component: MorphOptions,

@@ -1088,7 +1088,7 @@ export interface EncounterRepository {
     encounterId: string,
     input: EncounterArrayInput,
   ): Promise<EncounterDocument>;
-  listPersonalPowerOptions(encounterId: string): Promise<EncounterPersonalPowerOptions>;
+  listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions>;
   listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions>;
   listDamageAttackOptions(
     encounterId: string,

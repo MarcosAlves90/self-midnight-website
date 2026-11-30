@@ -14,10 +14,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     const snapshot = await db.collection("encounters").doc(encounterId).get();
     if (!snapshot.exists) return NextResponse.json({ message: "Encontro não encontrado." }, { status: 404 });
     const encounter = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
-    if (!canInspectPersonalPowerOptions(encounter, user.uid, user.isAdministrator))
+    const requestedActor = new URL(request.url).searchParams.get("actor") ?? undefined;
+    if (requestedActor !== undefined && (!requestedActor.trim() || requestedActor.length > 250))
+      return NextResponse.json({ message: "Titular inválido." }, { status: 400 });
+    if (!canInspectPersonalPowerOptions(encounter, user.uid, user.isAdministrator, requestedActor))
       return NextResponse.json({ message: "Somente o titular da ficha ativa ou o mestre do encontro pode consultar essas opções." }, { status: 403 });
 
-    const actorId = encounter.state.activeParticipantId;
+    const actorId = requestedActor ?? encounter.state.activeParticipantId;
     const active = actorId && Object.hasOwn(encounter.state.participants, actorId) ? encounter.state.participants[actorId] : undefined;
     const empty = { actorId, version: encounter.version, powers: [] };
     if (encounter.status !== "active" || !encounter.session || !active?.characterId)
@@ -29,7 +32,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     if (!sheet.exists) return NextResponse.json(empty);
     const character = mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
     return NextResponse.json({
-      actorId, version: encounter.version, powers: listPersonalPowerOptions(encounter.state, encounter.session, character),
+      actorId, version: encounter.version, powers: listPersonalPowerOptions(encounter.state, encounter.session, character, actorId ?? undefined),
     });
   } catch (error) {
     console.error("[EncounterAPI] personal powers unavailable", error);

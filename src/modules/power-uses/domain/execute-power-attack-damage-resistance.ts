@@ -1,3 +1,4 @@
+import { hasVerifiedImmunity } from "./immunity-profile";
 import { classifyBasicInsubstantialDamage } from "./personal-form-profile";
 import { getSessionPersonalForm } from "./personal-form-session";
 import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
@@ -83,6 +84,7 @@ export interface PowerHomingDamageResistanceRequest {
 export interface PowerAttackWithDamageResistanceResult {
   request: PowerAttackWithDamageResistanceRequest;
   attack: PowerAttackUseResult;
+  immuneBy?: "immunity" | "intangibility";
   resistance: SavingThrowResolution | null;
   consequence: DamageResistanceConsequenceResult | null;
   moribundFortitude: MoribundFortitudeCheckResult | null;
@@ -550,7 +552,10 @@ export function executePowerAttackWithDamageResistance(
   const { damageProfile, penetratingRank } = validateDamageAttackRequest(request);
 
   const formDamage = getDirectDamageFormOutcome(request, session);
-  const attack = executePowerAttack(encounter, request.use, rollD20, session);
+  const rolledAttack = executePowerAttack(encounter, request.use, rollD20, session);
+  const immunityContext = { encounter, session, targetId: request.use.targetId, targetPowers: request.targetCharacter?.powers };
+  const attack = rolledAttack.execution.criticalHit && hasVerifiedImmunity({ ...immunityContext, cause: "critical" })
+    ? { ...rolledAttack, execution: { ...rolledAttack.execution, criticalHit: false } } : rolledAttack;
   if (attack.execution.resolution.outcome === "miss") {
     const homing = createHomingDamageRetry(request, attack);
     return {
@@ -579,8 +584,8 @@ export function executePowerAttackWithDamageResistance(
     };
   }
 
-  if (formDamage === "immune") {
-    return { request, attack, resistance: null, consequence: null, moribundFortitude: null,
+  if (formDamage === "immune" || hasVerifiedImmunity({ ...immunityContext, cause: "damage", descriptors: request.use.power.descriptors })) {
+    return { request, attack, immuneBy: formDamage === "immune" ? "intangibility" : "immunity", resistance: null, consequence: null, moribundFortitude: null,
       encounter: attack.execution.encounter, session, events: [] };
   }
 

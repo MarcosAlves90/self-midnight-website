@@ -117,6 +117,7 @@ export interface ExecuteCharacterDamageAttackRequest {
 }
 
 export interface EncounterDamageAttackSummary {
+  immuneBy?: "immunity" | "intangibility";
   actorId: string;
   targetId: string;
   powerId: string;
@@ -725,6 +726,7 @@ export function executeCharacterDamageAttack(
     attackTotal: engine.attack.execution.resolution.check.total,
     defenseClass: engine.attack.execution.resolution.check.request.target.value,
     criticalHit: engine.attack.execution.criticalHit,
+    ...(engine.immuneBy === undefined ? {} : { immuneBy: engine.immuneBy }),
     ...(engine.resistance === null
       ? {}
       : {

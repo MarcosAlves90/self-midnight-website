@@ -1,3 +1,4 @@
+import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
@@ -553,6 +554,7 @@ export async function POST(
           event.type === "manage-enhanced-trait" ||
           event.type === "manage-personal-form" ||
           event.type === "prepare-deflect" ||
+          event.type === "bestow-hero-point" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
           event.type === "feint" ||
@@ -1063,7 +1065,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect") {
+      if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "bestow-hero-point") {
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Confira o poder novamente.");
         const actor = current.state.participants[event.participantId];
@@ -1081,7 +1083,9 @@ export async function POST(
               ? executeEnhancedTrait(current.state, current.session, current.version, event, sheet)
               : event.type === "manage-personal-form"
                 ? executePersonalForm(current.state, current.session, current.version, event, sheet)
-                : executeDeflect(current.state, current.session, current.version, event, sheet);
+                : event.type === "prepare-deflect"
+                  ? executeDeflect(current.state, current.session, current.version, event, sheet)
+                  : executeLuckBestow(current.state, current.session, current.version, event, sheet);
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Não foi possível ajustar o tamanho.");
         }

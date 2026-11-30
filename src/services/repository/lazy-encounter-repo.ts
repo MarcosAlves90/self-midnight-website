@@ -222,8 +222,8 @@ export class LazyEncounterRepository implements EncounterRepository {
     );
   }
 
-  async listPersonalPowerOptions(encounterId: string): Promise<EncounterPersonalPowerOptions> {
-    return (await this.getRepository()).listPersonalPowerOptions(encounterId);
+  async listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions> {
+    return (await this.getRepository()).listPersonalPowerOptions(encounterId, chosenActorId);
   }
 
   async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {

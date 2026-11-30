@@ -76,6 +76,8 @@ function outcomeLabel(
       ? "Acerto pendente de Interposição; nenhuma resistência foi rolada ainda."
       : "Acerto encaminhado pela janela de Interposição.";
   if (summary.outcome === "miss") return "O ataque errou o alvo.";
+  if (summary.immuneBy === "immunity") return "O alvo é imune a este Dano.";
+  if (summary.immuneBy === "intangibility") return "A forma gasosa é imune a este Dano físico.";
   if (!summary.resistance) return "O ataque acertou sem exigir resistência.";
   return summary.resistance.outcome === "resisted"
     ? "O alvo resistiu ao Dano."

@@ -698,8 +698,8 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return mapResponse(body.encounter);
   }
 
-  async listPersonalPowerOptions(encounterId: string): Promise<EncounterPersonalPowerOptions> {
-    return this.request<EncounterPersonalPowerOptions>(`/api/encounters/${encodeURIComponent(encounterId)}/personal-powers`, { method: "GET" });
+  async listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions> {
+    return this.request<EncounterPersonalPowerOptions>(`/api/encounters/${encodeURIComponent(encounterId)}/personal-powers${chosenActorId ? "?actor=" + encodeURIComponent(chosenActorId) : ""}`, { method: "GET" });
   }
 
   async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {

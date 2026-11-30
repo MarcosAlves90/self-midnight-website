@@ -179,7 +179,7 @@ export interface EncounterLiveConsoleProps {
   ) => Promise<EncounterDocument | undefined>;
   onInterpose?: (command: InterposeCommand) => Promise<void>;
   dynamicArrayHandlers?: DynamicArrayPanelHandlers;
-  onLoadPersonalPowerOptions?: () => Promise<EncounterPersonalPowerOptions>;
+  onLoadPersonalPowerOptions?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   onLoadObjectPowerOptions?: () => Promise<EncounterObjectPowerOptions>;
   onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (

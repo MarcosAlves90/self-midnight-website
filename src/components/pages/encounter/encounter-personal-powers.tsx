@@ -8,25 +8,29 @@ import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 type Props = {
   encounter: EncounterDocument; userId: string; isAdmin: boolean; isApplying: boolean;
-  onLoad?: () => Promise<EncounterPersonalPowerOptions>;
+  onLoad?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   onApply: (command: EncounterEventCommand) => Promise<void>;
 };
 
 export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying, onLoad, onApply }: Props) {
   const [options, setOptions] = useState<EncounterPersonalPowerOptions>();
+  const [donor, setDonor] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const [perception, setPerception] = useState(false);
   const [ward, setWard] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
-  const actorId = encounter.state.activeParticipantId;
+  const isGm = isAdmin && encounter.adminId === userId;
+  const actorId = isGm && donor ? donor : encounter.state.activeParticipantId;
   const actor = actorId ? encounter.state.participants[actorId] : undefined;
   const participant = actorId ? encounter.session?.participants[actorId] : undefined;
   if (!actorId || !actor?.characterId || !participant || !encounter.state.started || !onLoad ||
-      (!(isAdmin && encounter.adminId === userId) && getEncounterParticipantUserId(actor) !== userId)) return null;
+      (!isGm && getEncounterParticipantUserId(actor) !== userId)) return null;
   const load = async () => {
     setLoading(true);
     setError(undefined);
     try {
-      const data = await onLoad();
+      const data = await onLoad(actorId);
       if (data.actorId !== actorId) throw new Error("O turno mudou. Atualize os poderes.");
       setOptions(data);
     } catch (cause) {
@@ -34,7 +38,8 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
     } finally { setLoading(false); }
   };
   const optionsCurrent = options?.actorId === actorId;
-  const powers = optionsCurrent ? options?.powers ?? [] : [];
+  const powers = optionsCurrent ? (options?.powers ?? []).filter((entry) => isGm || entry.kind !== "bestow-hero-point") : [];
+  const validActors = Object.values(encounter.state.participants).filter((entry) => entry.kind !== "object" && entry.characterId);
   const activeEffect = (powerId: string) => [participant.activePersonalSize, participant.activePersonalForm, ...(participant.activeEnhancedTraits ?? [])]
     .find((entry) => entry?.powerId === powerId);
   return (
@@ -42,6 +47,14 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
       <summary className="cursor-pointer text-sm font-medium">Poderes pessoais</summary>
       <div className="mt-2 space-y-2">
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {isGm && <label className="grid gap-1 text-xs">
+          Titular do poder
+          <select className="h-9 max-w-full rounded-md border bg-background px-2" value={actorId} onChange={(event) => {
+            setDonor(event.target.value); setOptions(undefined); setRecipient(""); setPerception(false);
+          }}>
+            {validActors.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+          </select>
+        </label>}
         <Button type="button" size="sm" variant="outline" disabled={loading || isApplying} onClick={() => void load()}>
           {loading ? "Consultando…" : optionsCurrent ? "Atualizar poderes" : "Consultar poderes"}
         </Button>
@@ -49,6 +62,33 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
         {!!powers.length && (
           <ul className="divide-y rounded-md border" aria-label="Poderes disponíveis">
             {powers.map(({ powerId, name, kind, hint }) => {
+              if (kind === "bestow-hero-point") {
+                const candidates = validActors.filter((entry) => entry.id !== actorId && entry.position);
+                return (
+                  <li key={powerId} className="space-y-2 px-2 py-2">
+                    <p className="text-sm font-medium">{name}</p>
+                    <p className="text-xs text-muted-foreground">{hint} · saldo: {participant.heroPoints}</p>
+                    <label className="grid gap-1 text-xs">
+                      Destinatário
+                      <select className="h-9 max-w-full rounded-md border bg-background px-2" value={recipient} onChange={(event) => {
+                        setRecipient(event.target.value); setPerception(false);
+                      }}>
+                        <option value="">Selecione</option>
+                        {candidates.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+                      </select>
+                    </label>
+                    <label className="flex items-start gap-2 text-xs">
+                      <input type="checkbox" checked={perception} onChange={(event) => setPerception(event.target.checked)} />
+                      O doador confirmou e percebe o destinatário com precisão.
+                    </label>
+                    <Button type="button" size="sm" disabled={isApplying || !perception || participant.heroPoints < 1 || !candidates.some((entry) => entry.id === recipient)}
+                      onClick={() => { setPerception(false); void onApply({ type: "bestow-hero-point", participantId: actorId, powerId, targetId: recipient,
+                        expectedVersion: encounter.version, perceptionConfirmed: true }); }}>
+                      Conceder ponto heróico
+                    </Button>
+                  </li>
+                );
+              }
               if (kind === "prepare-deflect") {
                 const targets = Object.values(encounter.state.participants).filter((entry) => entry.kind !== "object" && entry.characterId && entry.position);
                 return (
