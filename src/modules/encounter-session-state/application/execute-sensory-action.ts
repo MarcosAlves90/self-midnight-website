@@ -1,3 +1,4 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { D20Roller } from "@/modules/check-resolution";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -30,6 +31,7 @@ export function executeSensoryAction(
   challenge?: { prior?: PrivateChallengeState; informant?: PrivateChallengeState; roll: D20Roller },
 ): { state: EncounterDocument["state"]; receipt: PrivateSensoryReceipt; effectMutation?: SensoryEffectMutation;
      session?: Encounter["session"]; challenge?: PrivateChallengeState } {
+  assertEncounterMutationAllowed(current.state);
   if (isSensoryChallenge(command)) {
     if (!target || !challenge) throw new Error("O teste sensorial precisa do alvo vinculado.");
     return executeSensoryChallenge(current, command, actor, target, effects, challenge.prior, challenge.informant, challenge.roll);

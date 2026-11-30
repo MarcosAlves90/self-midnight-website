@@ -160,3 +160,18 @@ it("privately persists a Mind Reading contest using server rolls and the actual 
   expect(JSON.stringify(rows.get("encounters/" + record.id))).not.toContain('"contact"');
   expect(mocks.randomInt).toHaveBeenCalledTimes(2);
 });
+
+it("projects observation from the confirmed remote point without disclosing the subject ID", async () => {
+  const { context, request } = rig();
+  const origin = { kind: "set-remote-origin", actorId: "actor", powerId: "remote", expectedVersion: 4, origin: { x: 58, y: 0 } };
+  expect((await POST(request("gm", origin), context)).status).toBe(200);
+  const observe = { kind: "observe-sense", actorId: "actor", targetId: "holder", powerId: "remote", expectedVersion: 5,
+    observedSenseId: "normal-sight", path: "clear" };
+  expect((await POST(request("gm", { ...observe, observedSenseId: "normal-hearing" }), context)).status).toBe(409);
+  const detected = await POST(request("gm", observe), context);
+  expect(detected.status).toBe(200);
+  expect((await detected.json()).view).toMatchObject({ targetId: "holder", outcome: { kind: "observation", result: "pinpointed" } });
+  const actorView = await (await GET(request("actor", undefined, "versoes=6"), context)).json();
+  expect(actorView.views).toEqual([{ encounterVersion: 6, actorId: "actor", outcome: { kind: "observation", result: "pinpointed" } }]);
+  expect(await (await GET(request("holder", undefined, "versoes=6"), context)).json()).toEqual({ views: [] });
+});
