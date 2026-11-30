@@ -16,12 +16,25 @@ interface OrientedAreaVolume {
   widthFeet: number;
 }
 
-function geometry({ origin, direction, target, lengthFeet, widthFeet }: OrientedAreaVolume) {
+function geometry({
+  origin,
+  direction,
+  target,
+  lengthFeet,
+  widthFeet,
+}: OrientedAreaVolume) {
   if (
-    !isValidEncounterShapeableCell(origin) || !isValidEncounterShapeableCell(target) ||
-    !isValidEncounterDirection(direction) || !Number.isSafeInteger(lengthFeet) ||
-    lengthFeet <= 0 || !Number.isSafeInteger(widthFeet) || widthFeet <= 0
-  ) throw new Error("Confirme direção, dimensões e posições tridimensionais inteiras.");
+    !isValidEncounterShapeableCell(origin) ||
+    !isValidEncounterShapeableCell(target) ||
+    !isValidEncounterDirection(direction) ||
+    !Number.isSafeInteger(lengthFeet) ||
+    lengthFeet <= 0 ||
+    !Number.isSafeInteger(widthFeet) ||
+    widthFeet <= 0
+  )
+    throw new Error(
+      "Confirme direção, dimensões e posições tridimensionais inteiras.",
+    );
   const dx = BigInt(direction.x);
   const dy = BigInt(direction.y);
   const x = BigInt(target.x) - BigInt(origin.x);
@@ -32,9 +45,15 @@ function geometry({ origin, direction, target, lengthFeet, widthFeet }: Oriented
   const cross = dx * y - dy * x;
   const length = BigInt(lengthFeet);
   return {
-    axial: projection >= BigInt(0) && projection * projection <= length * length * heading2,
+    axial:
+      projection >= BigInt(0) &&
+      projection * projection <= length * length * heading2,
     radial2: cross * cross + z * z * heading2,
-    z, heading2, projection, length, width: BigInt(widthFeet),
+    z,
+    heading2,
+    projection,
+    length,
+    width: BigInt(widthFeet),
   };
 }
 
@@ -45,7 +64,10 @@ export function isWithinConfirmedElevatedCone(
 ): boolean {
   const { axial, radial2, z, projection, length, width } = geometry(definition);
   if (!axial || (definition.groundSurface && z < BigInt(0))) return false;
-  return BigInt(4) * radial2 * length * length <= width * width * projection * projection;
+  return (
+    BigInt(4) * radial2 * length * length <=
+    width * width * projection * projection
+  );
 }
 
 /** Product projection for an opted-in elevated Line: the bought width is its cross-section diameter.
@@ -54,12 +76,55 @@ export function isWithinConfirmedElevatedLine(
   definition: Omit<OrientedAreaVolume, "widthFeet"> & { widthFeet?: number },
 ): boolean {
   const { axial, radial2, heading2, width } = geometry({
-    ...definition, widthFeet: definition.widthFeet ?? LINE_AREA_WIDTH_FEET,
+    ...definition,
+    widthFeet: definition.widthFeet ?? LINE_AREA_WIDTH_FEET,
   });
   return axial && BigInt(4) * radial2 <= width * width * heading2;
 }
 
 const key = ({ x, y, z }: EncounterShapeableCell) => `${x}:${y}:${z}`;
+
+export function normalizeConfirmedShapeableVolume(
+  origin: EncounterShapeableCell,
+  volumeCells: unknown,
+): readonly EncounterShapeableCell[] {
+  if (
+    !isValidEncounterShapeableCell(origin) ||
+    !Array.isArray(volumeCells) ||
+    volumeCells.length > SHAPEABLE_AREA_VOLUME_CUBIC_FEET ||
+    volumeCells.some((cell) => !isValidEncounterShapeableCell(cell))
+  ) {
+    throw new Error("Confirme células tridimensionais inteiras para o volume.");
+  }
+  const shifted = volumeCells.map((cell: EncounterShapeableCell) => ({
+    x: cell.x,
+    y: cell.y,
+    z: cell.z - origin.z,
+  }));
+  validateShapeableArea({ x: origin.x, y: origin.y }, shifted);
+  return volumeCells.map((cell: EncounterShapeableCell) => ({ ...cell }));
+}
+
+export function normalizeConfirmedShapeableOccupancy(
+  occupiedCells: unknown,
+): readonly EncounterShapeableCell[] {
+  if (
+    !Array.isArray(occupiedCells) ||
+    occupiedCells.length === 0 ||
+    occupiedCells.length > 512 ||
+    occupiedCells.some((cell) => !isValidEncounterShapeableCell(cell))
+  ) {
+    throw new Error(
+      "Confirme entre 1 e 512 células inteiras ocupadas pelo alvo.",
+    );
+  }
+  const occupied = occupiedCells.map((cell: EncounterShapeableCell) => ({
+    ...cell,
+  }));
+  if (new Set(occupied.map(key)).size !== occupied.length)
+    throw new Error("A ocupação do alvo tem células repetidas.");
+  return occupied;
+}
 
 /** Handbook p. 191: the base Shapeable area is contiguous 30 ft³; an average-sized
  *  target needs 4 ft³. Occupied cells are confirmed, never inferred from legacy X/Y. */
@@ -70,23 +135,19 @@ export function hasConfirmedShapeableCoverage(input: {
   minimumCubicFeet: number;
 }): boolean {
   const { origin, volumeCells, occupiedCells, minimumCubicFeet } = input;
-  if (!isValidEncounterShapeableCell(origin) || !Number.isSafeInteger(minimumCubicFeet) ||
-    minimumCubicFeet < 1 || minimumCubicFeet > SHAPEABLE_AREA_VOLUME_CUBIC_FEET ||
-    !Array.isArray(volumeCells) || !Array.isArray(occupiedCells) ||
-    occupiedCells.length === 0 || occupiedCells.length > 512 ||
-    occupiedCells.some((cell) => !isValidEncounterShapeableCell(cell))) {
-    throw new Error("Confirme a origem, as células ocupadas e o volume mínimo do alvo.");
+  if (
+    !Number.isSafeInteger(minimumCubicFeet) ||
+    minimumCubicFeet < 1 ||
+    minimumCubicFeet > 512
+  ) {
+    throw new Error("Confirme o volume mínimo aplicável ao alvo.");
   }
-  const planarOrigin = { x: origin.x, y: origin.y };
-  const shifted = volumeCells.map((cell) => {
-    if (!isValidEncounterShapeableCell(cell)) throw new Error("Célula do volume inválida.");
-    return { x: cell.x, y: cell.y, z: cell.z - origin.z };
-  });
-  validateShapeableArea(planarOrigin, shifted);
-  const placed = new Set(volumeCells.map(key));
-  const occupied = new Set(occupiedCells.map(key));
-  if (occupied.size !== occupiedCells.length) throw new Error("A ocupação do alvo tem células repetidas.");
+  const placed = new Set(
+    normalizeConfirmedShapeableVolume(origin, volumeCells).map(key),
+  );
+  const occupied = normalizeConfirmedShapeableOccupancy(occupiedCells);
   let overlap = 0;
-  for (const cell of occupied) if (placed.has(cell) && ++overlap >= minimumCubicFeet) return true;
+  for (const cell of occupied)
+    if (placed.has(key(cell)) && ++overlap >= minimumCubicFeet) return true;
   return false;
 }

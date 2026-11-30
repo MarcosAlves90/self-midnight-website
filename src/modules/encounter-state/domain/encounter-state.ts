@@ -1,3 +1,4 @@
+import { clonePerceptionAreaReceipt } from "./perception-area-receipt";
 import { getAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
 import { cloneNullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
 import { cloneConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
@@ -2467,6 +2468,9 @@ function cloneState(state: EncounterState): EncounterState {
               state.progressiveSimultaneousWeakenSchedule,
             ),
         }),
+    ...(state.lastPerceptionArea === undefined ? {} : {
+      lastPerceptionArea: clonePerceptionAreaReceipt(state.lastPerceptionArea),
+    }),
     ...(state.lastElevatedArea === undefined ? {} : {
       lastElevatedArea: cloneElevatedAreaReceipt(state.lastElevatedArea),
     }),
@@ -5422,6 +5426,16 @@ function reduceEncounterEvent(
         },
         changed: true,
       };
+    }
+
+    case "record-perception-area": {
+      const receipt = clonePerceptionAreaReceipt(event.receipt);
+      if (!state.started || state.round !== receipt.round ||
+          state.activeParticipantId !== receipt.actorId ||
+          receipt.targets.some(({ targetId }) => !Object.hasOwn(state.participants, targetId))) {
+        throw new Error("O registro de Área de Percepção pertence a outro turno ou encontro.");
+      }
+      return { state: { ...state, lastPerceptionArea: receipt }, changed: true };
     }
 
     case "record-elevated-area": {

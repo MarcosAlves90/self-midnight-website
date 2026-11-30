@@ -57,7 +57,7 @@ vi.mock("@/lib/encounter-archive/storage", () => ({
   prepareEncounterArchiveCapture: async () => () => {},
 }));
 
-function setup() {
+function setup(shape: "cylinder" | "line" | "cone" | "shapeable" | "perception" = "cylinder") {
   let state = createEncounterState("elevation");
   let session = createSessionState();
   for (const [id, userId, initiative, x] of [
@@ -111,7 +111,7 @@ function setup() {
                 costPerRank: 1,
                 description: "",
               },
-              options: { rank: 1, areaShape: "cylinder" },
+              options: { rank: 1, areaShape: shape, ...(shape === "perception" ? { perceptionSense: "visual" } : {}) },
             },
           ],
         },
@@ -222,6 +222,74 @@ describe("real elevated-cylinder HTTP transaction with in-memory Firestore", () 
       dice.mockRestore();
     }
   });
+  it("authorizes the full Shapeable payload, refuses stale/forged values, and persists only accepted evidence", async () => {
+    setup("shapeable");
+    const cells = Array.from({ length: 4 }, (_, i) => ({ x: 30, y: 0, z: -3 + i }));
+    const shapedElevation = {
+      ...elevation, targets: [{ participantId: "target", z: -3, solidBarrier: false, size: "average", occupiedCells: cells }],
+    };
+    const shaped = { shape: "shapeable", origin: { x: 30, y: 0 }, cells, elevation: shapedElevation };
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      back.uid = "player";
+      expect((await submit(shaped)).status).toBe(403);
+      back.uid = "gm";
+      expect((await submit({ ...shaped, volumeCubicFeet: 300 })).status).toBe(400);
+      expect((await submit({ ...shaped, elevation: { ...shapedElevation, expectedVersion: 3 } })).status).toBe(409);
+      expect((await submit({ ...shaped, elevation: { ...shapedElevation, targets: [
+        { ...shapedElevation.targets[0], minimumCubicFeet: 1 },
+      ] } })).status).toBe(400);
+      expect(dice).not.toHaveBeenCalled();
+      expect(back.update).not.toHaveBeenCalled();
+      const response = await submit(shaped);
+      const body = await response.json();
+      expect(response.status, body.message).toBe(200);
+      expect(body.encounter.state.lastElevatedArea).toMatchObject({
+        shape: "shapeable", cells, selectedTargetIds: ["target"],
+      });
+      expect(back.update).toHaveBeenCalledOnce();
+      dice.mockClear();
+      expect((await submit(shaped)).status).toBe(409);
+      expect(dice).not.toHaveBeenCalled();
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
+  it.each(["line", "cone"] as const)("validates actual elevated %s shape payload, preserving server dimensions", async (shape) => {
+    setup(shape);
+    const directed = { shape, origin: { x: 0, y: 0 }, direction: { x: 1, y: 0 },
+      elevation: { ...elevation, ...(shape === "cone" ? { groundSurface: true } : {}),
+        targets: [{ participantId: "target", z: 0, solidBarrier: false }] },
+    };
+    expect((await submit({ ...directed, widthFeet: 100 })).status).toBe(400);
+    expect((await submit({ ...directed, direction: { x: 0, y: 0 } })).status).toBe(400);
+    expect(back.update).not.toHaveBeenCalled();
+    const response = await submit(directed);
+    const body = await response.json();
+    expect(response.status, body.message).toBe(200);
+    expect(body.encounter.state.lastElevatedArea).toMatchObject({
+      shape, widthFeet: shape === "cone" ? 60 : 6,
+      lengthFeet: shape === "cone" ? 60 : 30, selectedTargetIds: ["target"],
+    });
+  });
+
+  it("separates Shape Perception witness from range and returns no Dodge when the target cannot perceive", async () => {
+    setup("perception");
+    const evidence = [{ targetId: "target", sense: "visual", targetPointPerceived: false }];
+    const sensed = { shape: "perception", origin: { x: 0, y: 0 }, evidence };
+    expect((await submit({ ...sensed, elevation })).status).toBe(400);
+    expect((await submit({ ...sensed, evidence: [{ ...evidence[0], sense: "auditory" }] })).status).toBe(400);
+    expect(back.update).not.toHaveBeenCalled();
+    const response = await submit(sensed);
+    const body = await response.json();
+    expect(response.status, body.message).toBe(200);
+    expect(body.summary.targets[0]).not.toHaveProperty("dodge");
+    expect(body.encounter.state.lastPerceptionArea).toMatchObject({ sense: "visual",
+      targets: [{ targetId: "target", couldPerceive: false, outcome: "not-selected" }],
+    });
+  });
+
   it("accepts legacy planar input without a perception field", async () => {
     setup();
     const response = await submit({

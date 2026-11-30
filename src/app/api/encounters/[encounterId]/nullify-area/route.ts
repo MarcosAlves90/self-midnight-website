@@ -1,3 +1,5 @@
+import { normalizeConfirmedShapeableVolume, parseConfirmedShapeableElevation,
+} from "@/modules/encounter-session-state/application/confirmed-shapeable-nullify";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
@@ -226,7 +228,9 @@ function parseGeometry(
           ? ["shape", "origin", "direction", "elevation"]
           : ["shape", "origin", "direction"])
       : geometry.shape === "shapeable"
-        ? new Set(["shape", "origin", "cells"])
+        ? new Set(Object.prototype.hasOwnProperty.call(geometry, "elevation")
+            ? ["shape", "origin", "cells", "elevation"]
+            : ["shape", "origin", "cells"])
         : geometry.shape === "perception"
           ? new Set(["shape", "origin", "evidence"])
           : isElevatableAreaShape(geometry.shape) &&
@@ -247,6 +251,12 @@ function parseGeometry(
     );
   }
   if (geometry.shape === "shapeable") {
+    if (Object.prototype.hasOwnProperty.call(geometry, "elevation")) {
+      const elevation = parseConfirmedShapeableElevation(geometry.elevation);
+      const origin = { x: geometry.origin.x, y: geometry.origin.y };
+      const cells = normalizeConfirmedShapeableVolume({ ...origin, z: elevation.originZ }, geometry.cells);
+      return { shape: "shapeable", origin, cells, elevation };
+    }
     const cells = geometry.cells;
     validateShapeableArea(
       { x: geometry.origin.x, y: geometry.origin.y },

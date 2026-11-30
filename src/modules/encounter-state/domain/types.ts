@@ -1,3 +1,4 @@
+import type { PerceptionAreaReceipt } from "./perception-area-receipt";
 import type { StaticArraySelection } from "../../power-uses/domain/static-alternate-effects";
 import type { NullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
 import type { ConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
@@ -516,6 +517,7 @@ export interface EncounterState {
   progressiveSimultaneousWeakenSchedule?: ProgressiveSimultaneousWeakenScheduleState;
   /** Optional for legacy encounters; stores the server-owned one-round Cloud linger. */
   lastElevatedArea?: ElevatedAreaReceipt;
+  lastPerceptionArea?: PerceptionAreaReceipt;
   cloudAreaSchedule?: CloudAreaScheduleState;
   /** Optional append-only audit of Cloud re-evaluations. */
   cloudAreaResolutions?: readonly CloudAreaResolutionRecord[];
@@ -825,4 +827,5 @@ export type EncounterEvent =
       source: "extra-effort";
     }
   | { type: "record-elevated-area"; receipt: ElevatedAreaReceipt }
+  | { type: "record-perception-area"; receipt: PerceptionAreaReceipt }
   | { type: "advance-turn"; cloudReview?: ElevatedCloudReview; expectedVersion?: number };

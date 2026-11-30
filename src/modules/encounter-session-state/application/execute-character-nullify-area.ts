@@ -1,3 +1,7 @@
+import { normalizeConfirmedShapeableVolume, parseConfirmedShapeableElevation,
+  selectConfirmedShapeableTarget,
+  type ConfirmedShapeableElevation,
+} from "./confirmed-shapeable-nullify";
 import { assessPerceptionShapeTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
@@ -163,6 +167,7 @@ export type EncounterNullifyAreaGeometryInput =
       shape: "shapeable";
       origin: EncounterPosition;
       cells: readonly EncounterShapeableCell[];
+      elevation?: ConfirmedShapeableElevation;
     }
   | {
       shape: "perception";
@@ -281,7 +286,8 @@ export type EncounterNullifyAreaGeometrySummary =
     }
   | {
       shape: "shapeable";
-      projection: "ground-level";
+      projection: "ground-level" | "elevated-v1";
+      elevation?: ConfirmedShapeableElevation;
       origin: EncounterPosition;
       cells: readonly EncounterShapeableCell[];
       volumeCubicFeet: number;
@@ -450,7 +456,9 @@ function normalizeGeometry(
           ? ["shape", "origin", "direction", "elevation"]
           : ["shape", "origin", "direction"])
       : geometry.shape === "shapeable"
-        ? new Set(["shape", "origin", "cells"])
+        ? new Set(Object.prototype.hasOwnProperty.call(geometry, "elevation")
+            ? ["shape", "origin", "cells", "elevation"]
+            : ["shape", "origin", "cells"])
         : geometry.shape === "perception"
           ? new Set(["shape", "origin", "evidence"])
           : isElevatableAreaShape(geometry.shape) &&
@@ -469,6 +477,12 @@ function normalizeGeometry(
     );
   }
   if (geometry.shape === "shapeable") {
+    if (Object.prototype.hasOwnProperty.call(geometry, "elevation")) {
+      const elevation = parseConfirmedShapeableElevation(geometry.elevation);
+      const origin = { x: geometry.origin.x, y: geometry.origin.y };
+      const cells = normalizeConfirmedShapeableVolume({ ...origin, z: elevation.originZ }, geometry.cells);
+      return { shape: "shapeable", origin, cells, elevation };
+    }
     const cells = geometry.cells;
     validateShapeableArea(
       { x: geometry.origin.x, y: geometry.origin.y },
@@ -1406,9 +1420,10 @@ export function executeCharacterNullifyArea(
           "Nullify area Perception evidence must match the configured sense and targets",
         );
       }
-      if (targets.some((target) => !availableTargetIds.has(target.targetId))) {
+      if (targets.length > 100 || targets.length !== availableTargetIds.size ||
+          targets.some((target) => !availableTargetIds.has(target.targetId))) {
         throw new Error(
-          "Nullify area Perception targets must be eligible linked effects",
+          "A Área de Percepção precisa avaliar todos os alvos compatíveis.",
         );
       }
       selectedTargetIds = targets
@@ -1504,7 +1519,7 @@ export function executeCharacterNullifyArea(
           elevation && isElevatableAreaShape(geometry.shape)
             ? isWithinElevatedArea(
                 geometry.shape, geometry.origin, elevation.originZ, position,
-                targetElevations.get(target.participantId)!.z, areaRadiusFeet!, elevation.groundSurface,
+                targetElevations.get(target.participantId)!.z, areaRadiusFeet!, "groundSurface" in elevation && elevation.groundSurface,
               )
             : elevation && "direction" in geometry
               ? isWithinElevatedDirectedArea(geometry.shape, geometry.origin,
@@ -1540,11 +1555,10 @@ export function executeCharacterNullifyArea(
                       cloudAreaDistance!.radiusFeet,
                     )
                   : geometry.shape === "shapeable"
-                    ? isWithinShapeableArea(
-                        geometry.origin,
-                        position,
-                        geometry.cells,
-                      )
+                    ? geometry.elevation
+                      ? selectConfirmedShapeableTarget(geometry.origin, geometry.cells,
+                          geometry.elevation, position, target.participantId)
+                      : isWithinShapeableArea(geometry.origin, position, geometry.cells)
                     : isWithinDistance(
                         geometry.origin,
                         position,
@@ -1624,7 +1638,28 @@ export function executeCharacterNullifyArea(
     session,
   );
   let nextEncounter = engine.encounter;
-  if (geometry && elevation && (geometry.shape === "burst" || geometry.shape === "cylinder" || geometry.shape === "cloud" || "direction" in geometry)) {
+  if (geometry?.shape === "perception") {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "record-perception-area",
+      receipt: {
+        actorId, round: encounter.round, origin: geometry.origin, sense: perceptionSense!,
+        targets: engine.targets.map(({ target, selected, outcome, dodge }) => ({
+          targetId: target.targetId, couldPerceive: selected, outcome,
+          ...(dodge ? { dodge: { outcome: dodge.outcome, total: dodge.total, dc: dodge.dc } } : {}),
+        })),
+      },
+    }).state;
+  }
+  if (geometry?.shape === "shapeable" && geometry.elevation) {
+    nextEncounter = applyEncounterEvent(nextEncounter, {
+      type: "record-elevated-area",
+      receipt: {
+        actorId, round: encounter.round, origin: geometry.origin,
+        shape: "shapeable", cells: geometry.cells, elevation: geometry.elevation,
+        selectedTargetIds: selectedTargetIds ?? [],
+      },
+    }).state;
+  } else if (geometry && elevation && (geometry.shape === "burst" || geometry.shape === "cylinder" || geometry.shape === "cloud" || "direction" in geometry)) {
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "record-elevated-area",
       receipt: {
@@ -1649,7 +1684,7 @@ export function executeCharacterNullifyArea(
         origin: geometry.origin,
         radiusFeet: cloudAreaDistance!.radiusFeet,
         ...(elevation === undefined ? {} : {
-          elevation: { originZ: elevation.originZ, groundSurface: elevation.groundSurface === true },
+          elevation: { originZ: elevation.originZ, groundSurface: "groundSurface" in elevation && elevation.groundSurface === true },
         }),
         powerCheck: engine.powerCheck,
       }),
@@ -1734,7 +1769,8 @@ export function executeCharacterNullifyArea(
                       : geometry.shape === "shapeable"
                         ? {
                             shape: "shapeable" as const,
-                            projection: "ground-level" as const,
+                            projection: geometry.elevation ? "elevated-v1" as const : "ground-level" as const,
+                            ...(geometry.elevation ? { elevation: geometry.elevation } : {}),
                             origin: geometry.origin,
                             cells: geometry.cells.map((cell) => ({ ...cell })),
                             volumeCubicFeet: SHAPEABLE_AREA_VOLUME_CUBIC_FEET,
