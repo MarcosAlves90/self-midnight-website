@@ -1,4 +1,9 @@
 import {
+  proposeCounteringInterrupt,
+  adjudicateCounteringInterrupt,
+} from "@/modules/encounter-countering/countering-interrupt-ledger";
+import type { CounteringInterruptRequest } from "@/modules/encounter-countering/resolve-countering-interrupt";
+import {
   counteringManifestationRef,
   findPersistentCounteringManifestation,
   listPersistentCounteringManifestations,
@@ -102,7 +107,9 @@ function parseCounteringCommand(
   value: unknown,
 ):
   | { action: "propose"; input: CounteringInput }
-  | { action: "approve" | "reject"; id: string } {
+  | { action: "propose-interrupt"; input: CounteringInterruptRequest }
+  | { action: "approve" | "reject"; id: string }
+  | { action: "approve-interrupt" | "reject-interrupt"; id: string } {
   const action =
     value && typeof value === "object" && "action" in value
       ? value.action
@@ -132,6 +139,36 @@ function parseCounteringCommand(
           : {}),
       },
     };
+  }
+  if (action === "propose-interrupt") {
+    const body = record(value, ["action", "input"]);
+    const input = record(body.input, [
+      "id",
+      "counter",
+      "incoming",
+      "subjectId",
+      "method",
+    ]);
+    const { method } = input;
+    if (method !== "ready" && method !== "reaction" && method !== "hero-point")
+      throw new HttpError(400, "Escolha um método reativo válido.");
+    const id = readId(input.id);
+    if (id.length > 96)
+      throw new HttpError(400, "Identificador reativo muito longo.");
+    return {
+      action,
+      input: {
+        id,
+        method,
+        counter: readRef(input.counter),
+        incoming: readRef(input.incoming),
+        subjectId: readId(input.subjectId),
+      },
+    };
+  }
+  if (action === "approve-interrupt" || action === "reject-interrupt") {
+    const body = record(value, ["action", "id"]);
+    return { action, id: readId(body.id) };
   }
   if (action === "approve" || action === "reject") {
     const body = record(value, ["action", "id"]);
@@ -242,6 +279,29 @@ async function resolvePowers(
   // The opposing condition is already on its subject. It can still be
   // countered when the Device which produced it is no longer available.
   return { counter: counterPower, source: sourcePower };
+}
+
+async function resolveActiveSheetPower(
+  db: FirebaseFirestore.Firestore,
+  tx: FirebaseFirestore.Transaction,
+  encounter: ReturnType<typeof requireEncounter>,
+  ref: CounteringEffectRef,
+) {
+  const sheet = await loadSheet(db, encounter, ref.participantId, tx);
+  const power =
+    sheet &&
+    projectDynamicPowers(encounter.state, ref.participantId, sheet).powers.find(
+      ({ id }) => id === ref.powerId,
+    );
+  if (!power)
+    throw new HttpError(409, "Poder não encontrado na ficha vinculada.");
+  requireEncounterDevicePowerAvailable(
+    encounter.state,
+    encounter.session,
+    ref.participantId,
+    power.id,
+  );
+  return power;
 }
 
 function failure(cause: unknown) {
@@ -382,7 +442,84 @@ export async function POST(request: Request, { params }: Context) {
       let state = encounter.state;
       let session = encounter.session;
       let result;
-      if (command.action === "propose") {
+      if (command.action === "propose-interrupt") {
+        const input = command.input;
+        if (
+          participantOwner(encounter, input.counter.participantId)?.userId !==
+          uid
+        )
+          throw new HttpError(
+            403,
+            "Só o titular pode escolher a reação da própria ficha.",
+          );
+        const known = session.counteringInterrupts?.some(
+          ({ id }) => id === input.id,
+        );
+        const power = known
+          ? undefined
+          : await resolveActiveSheetPower(
+              db,
+              transaction,
+              encounter,
+              input.counter,
+            );
+        ({
+          encounter: state,
+          session,
+          receipt: result,
+        } = proposeCounteringInterrupt(state, session, input, uid, power));
+      } else if (
+        command.action === "approve-interrupt" ||
+        command.action === "reject-interrupt"
+      ) {
+        if (encounter.adminId !== uid)
+          throw new HttpError(403, "Só o mestre pode julgar a reação.");
+        const pending = session.counteringInterrupts?.find(
+          ({ id }) => id === command.id,
+        );
+        if (!pending)
+          throw new HttpError(404, "Pedido reativo não encontrado.");
+        const approve = command.action === "approve-interrupt";
+        let powers;
+        if (approve && pending.status === "pending") {
+          const owners = [
+            pending.counter.participantId,
+            pending.incoming.participantId,
+            pending.subjectId,
+          ].flatMap((id) => {
+            const owner = participantOwner(encounter, id);
+            return owner ? [owner.userId] : [];
+          });
+          await assertAccountsNotUnderErasure(db, owners, transaction);
+          const [counterPower, incomingPower] = await Promise.all([
+            resolveActiveSheetPower(
+              db,
+              transaction,
+              encounter,
+              pending.counter,
+            ),
+            resolveActiveSheetPower(
+              db,
+              transaction,
+              encounter,
+              pending.incoming,
+            ),
+          ]);
+          powers = { counterPower, incomingPower };
+        }
+        ({
+          encounter: state,
+          session,
+          receipt: result,
+        } = adjudicateCounteringInterrupt({
+          encounter: state,
+          session,
+          id: command.id,
+          approve,
+          masterId: uid,
+          powers,
+        }));
+      } else if (command.action === "propose") {
         if (
           participantOwner(encounter, command.input.counter.participantId)
             ?.userId !== uid

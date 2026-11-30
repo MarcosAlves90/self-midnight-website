@@ -1,3 +1,4 @@
+import type { CounteringInterruptDecision } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import type { DeferredResistanceFatigue } from "@/modules/extra-effort-uses/domain/deferred-resistance-fatigue";
 import type { DemoralizeOccurrence } from "./demoralize";
 import type { ContextualSkillUseId } from "../../skill-resolution/domain/contextual-skill-uses";
@@ -290,6 +291,7 @@ export interface SessionState {
   fortuneScene?: import("./fortune-scene").FortuneScene;
   demoralizeHistory?: readonly DemoralizeOccurrence[];
   counteringRecords?: readonly CounteringRecord[];
+  counteringInterrupts?: readonly CounteringInterruptDecision[];
   /** Latest server-derived damage/repair transitions for Constructs. */
   constructDamageHistory?: readonly ConstructDamageMilestone[];
   participants: Readonly<Record<string, ParticipantSessionState>>;
