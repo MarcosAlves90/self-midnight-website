@@ -39,6 +39,7 @@ import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/
 import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
 import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
+import { executeBasicMoveObject } from "@/modules/encounter-session-state/application/execute-basic-move-object";
 import { executeTerrainMovement } from "@/modules/encounter-session-state/application/execute-terrain-movement";
 import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
@@ -639,7 +640,7 @@ export async function POST(
         return { document, cloudAreaResolutions: [] };
       }
 
-      if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement") {
+      if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object") {
         const isDrawing = event.type === "draw-session-weapon";
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, isDrawing
@@ -660,7 +661,9 @@ export async function POST(
             ? executeDrawSessionWeapon(current.state, current.session, event, character)
             : event.type === "terrain-movement"
               ? { encounter: executeTerrainMovement(current.state, current.session, current.version, event, character) }
-              : { encounter: executeMoveByAction(current.state, current.session, event, character) };
+              : event.type === "basic-move-object"
+                ? { encounter: executeBasicMoveObject(current.state, current.session, current.version, event, character) }
+                : { encounter: executeMoveByAction(current.state, current.session, event, character) };
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : isDrawing
             ? "Não foi possível sacar a arma."

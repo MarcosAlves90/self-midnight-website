@@ -126,6 +126,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "takedown-attack",
   "move-by-action",
   "terrain-movement",
+  "basic-move-object",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -851,6 +852,16 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       ...(counterLanding === undefined ? {} : { counterLanding }),
       ...(defenderSkill === undefined ? {} : { defenderSkill }),
     };
+  }
+
+  if (eventType === "basic-move-object") {
+    const { event } = body;
+    assertExactFields(event, ["type", "participantId", "targetId", "powerId", "destination", "expectedVersion"], "comando de Mover Objeto inválido");
+    const destination = parseSpatialPosition(event.destination);
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (!destination || expectedVersion < 1) throw new Error("Destino e versão válidos são obrigatórios.");
+    return { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      targetId: requiredString(event.targetId, "objeto"), powerId: requiredString(event.powerId, "poder"), destination, expectedVersion };
   }
 
   if (eventType === "terrain-movement") {

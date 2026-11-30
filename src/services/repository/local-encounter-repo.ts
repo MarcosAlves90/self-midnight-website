@@ -69,6 +69,7 @@ import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/
 import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
 import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
+import { executeBasicMoveObject } from "@/modules/encounter-session-state/application/execute-basic-move-object";
 import { executeTerrainMovement } from "@/modules/encounter-session-state/application/execute-terrain-movement";
 import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
@@ -3341,7 +3342,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       return { encounter: clone(updated) };
     }
 
-    if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement") {
+    if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object") {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error(event.type === "draw-session-weapon"
           ? "O encontro mudou. Recarregue antes de sacar a arma."
@@ -3353,7 +3354,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         ? executeDrawSessionWeapon(current.state, current.session, event, character)
         : { encounter: event.type === "terrain-movement"
           ? executeTerrainMovement(current.state, current.session, current.version, event, character)
-          : executeMoveByAction(current.state, current.session, event, character), session: current.session };
+          : event.type === "basic-move-object"
+            ? executeBasicMoveObject(current.state, current.session, current.version, event, character)
+            : executeMoveByAction(current.state, current.session, event, character), session: current.session };
       const updated = {
         ...current,
         state: resolved.encounter,

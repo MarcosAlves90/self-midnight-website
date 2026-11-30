@@ -124,6 +124,7 @@ export type EncounterEventCommand =
       type: "move-by-action";
       expectedVersion: number;
     } & import("../../encounter-session-state/application/execute-move-by-action").MoveByActionRequest)
+  | import("../../encounter-session-state/application/execute-basic-move-object").BasicMoveObjectCommand
   | import("../../encounter-session-state/application/execute-terrain-movement").TerrainMovementCommand
   | { type: "draw-session-weapon"; participantId: string; assetId: string; expectedVersion: number }
   | ConcentrationAfflictionCommand
@@ -270,6 +271,12 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
+
+  if (event.type === "basic-move-object") {
+    if (!isAdministrator || !actorId || actorId !== adminId)
+      throw new Error("Só o mestre pode adjudicar o destino de Mover Objeto.");
+    return;
+  }
 
   if (event.type === "confirm-inanimate-object-mass") {
     if (!isAdministrator || !actorId || actorId !== adminId)
