@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { EncounterEnvironmentalHazards } from "./encounter-environmental-hazards";
 import type {
   EncounterPrep,
   NpcTemplate,
@@ -495,6 +496,7 @@ export function EncounterGmPrep({
             ))}
           </section>
         )}
+        {view?.prep && <EncounterEnvironmentalHazards encounterId={encounterId} getToken={getToken} />}
         {error && (
           <p role="alert" className="text-red-300">
             {error}

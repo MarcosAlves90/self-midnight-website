@@ -1,3 +1,4 @@
+import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import type {
   CheckModifier,
   CheckTarget,
@@ -453,7 +454,11 @@ function getDamageConditions(
   allowIncurable = false,
 ): readonly ConditionInstance[] {
   const conditions = session.participants[participantId]?.conditions ?? [];
+  const lacksAir = hasEnvironmentalAirRestriction(session, participantId);
   return [...conditions]
+    .filter((condition) => !lacksAir ||
+      (condition.conditionId !== "moribundo" &&
+        (condition.conditionId !== "incapacitado" || condition.source !== "environmental-hazard")))
     .filter((condition) =>
       DAMAGE_CONDITION_ORDER.includes(
         condition.conditionId as DamageConditionId,

@@ -1,3 +1,4 @@
+import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import { getMoribundFortitudeModifiers, hasDiehardAdvantage } from "../../combat-consequences";
 import type { CharacterSavingThrowCharacter } from "../../combat-resolution/domain/types";
 import type { CheckModifier } from "../../check-resolution";
@@ -38,7 +39,7 @@ export async function resolveRoundMoribund(input: {
     participants.map(async (participantId) => {
       const character = await input.loadCharacter(participantId);
       if (!character) return null;
-      if (hasDiehardAdvantage(character)) {
+      if (hasDiehardAdvantage(character) && !hasEnvironmentalAirRestriction(input.nextSession, participantId)) {
         automaticStabilization.add(participantId);
         return null;
       }

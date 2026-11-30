@@ -1,3 +1,4 @@
+import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import { getInspirationModifier } from "../../session-state/domain/fortune-scene";
 import {
   createCharacterSavingThrowModifier,
@@ -180,7 +181,7 @@ export function executeMoribundFortitudeCheck(
   );
 
   if (resolution.outcome === "resisted") {
-    if (resolution.check.degree < 2) {
+    if (resolution.check.degree < 2 || hasEnvironmentalAirRestriction(session, request.participantId)) {
       return {
         request,
         resolution,

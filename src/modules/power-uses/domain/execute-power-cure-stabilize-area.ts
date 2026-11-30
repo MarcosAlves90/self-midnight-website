@@ -1,3 +1,4 @@
+import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import type {
   EncounterActionType,
   EncounterEvent,
@@ -170,7 +171,7 @@ export function executePowerCureStabilizeArea(
       "power cure stabilize area requires afeta-objetos for object target",
       "power cure stabilize area affects only objects",
     );
-    return [targetId, getMoribundCondition(session, targetId)] as const;
+    return [targetId, hasEnvironmentalAirRestriction(session, targetId) ? undefined : getMoribundCondition(session, targetId)] as const;
   });
   if (!conditionsByTarget.some(([, condition]) => condition !== undefined)) {
     throw new Error("power cure stabilize area has no moribundo target");

@@ -55,7 +55,7 @@ function assertOwnProperties(
   }
 }
 
-function validateResolution(resolution: SavingThrowResolution): void {
+function validateResolution(resolution: SavingThrowResolution, expectedSave: "resistencia" | "fortitude"): void {
   if (typeof resolution !== "object" || resolution === null) {
     throw new Error("damage resistance resolution must be an object");
   }
@@ -76,8 +76,8 @@ function validateResolution(resolution: SavingThrowResolution): void {
     resolution.request.targetId,
     "damage resistance target id must not be empty",
   );
-  if (resolution.request.save !== "resistencia") {
-    throw new Error("damage resistance resolution must use resistencia");
+  if (resolution.request.save !== expectedSave) {
+    throw new Error(`damage resistance resolution must use ${expectedSave}`);
   }
   if (resolution.outcome !== "resisted" && resolution.outcome !== "failed") {
     throw new Error("damage resistance outcome is invalid");
@@ -266,7 +266,27 @@ export function applyDamageResistanceConsequences(
   activeParticipantId: string | null,
   options: DamageResistanceConsequenceOptions = {},
 ): DamageResistanceConsequenceResult {
-  validateResolution(resolution);
+  return applyDamageConsequencesWithSave(state, resolution, activeParticipantId, options, "resistencia");
+}
+
+export function applyEnvironmentalPoisonDamageConsequences(
+  state: SessionState,
+  resolution: SavingThrowResolution,
+  activeParticipantId: string | null,
+  sourceId: string,
+): DamageResistanceConsequenceResult {
+  return applyDamageConsequencesWithSave(state, resolution, activeParticipantId,
+    { effectSource: `environmental-hazard:${sourceId}:poison-damage` }, "fortitude");
+}
+
+function applyDamageConsequencesWithSave(
+  state: SessionState,
+  resolution: SavingThrowResolution,
+  activeParticipantId: string | null,
+  options: DamageResistanceConsequenceOptions,
+  expectedSave: "resistencia" | "fortitude",
+): DamageResistanceConsequenceResult {
+  validateResolution(resolution, expectedSave);
   if (options.effectSource !== undefined) {
     assertNonEmpty(
       options.effectSource,

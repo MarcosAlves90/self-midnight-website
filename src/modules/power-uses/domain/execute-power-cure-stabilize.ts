@@ -1,3 +1,4 @@
+import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import type {
   EncounterActionType,
   EncounterEvent,
@@ -125,6 +126,8 @@ function getMoribundCondition(
   session: SessionState,
   participantId: string,
 ): ConditionInstance {
+  if (hasEnvironmentalAirRestriction(session, participantId))
+    throw new Error("O alvo precisa voltar a respirar antes de ser estabilizado.");
   const condition = session.participants[participantId]?.conditions.find(
     (candidate) => candidate.conditionId === "moribundo",
   );
