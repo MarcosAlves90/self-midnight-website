@@ -1,7 +1,7 @@
 import { countModifierApplications, getPowerEffectProfile, type Power } from "../../powers";
 import { INCREASED_DURATION_MODIFIER_ID } from "./attack-concentration-profile";
 
-const MODES = { velocidade: "ground", voo: "flight", escavacao: "burrow", natacao: "swim", alongamento: "reach" } as const;
+const MODES = { velocidade: "ground", voo: "flight", escavacao: "burrow", natacao: "swim", alongamento: "reach", movimento: "water-walk" } as const;
 type MaintainedMovementEffectId = keyof typeof MODES;
 export type MaintainedMovementMode = (typeof MODES)[MaintainedMovementEffectId];
 const isMovementEffect = (id: string | undefined): id is MaintainedMovementEffectId =>
@@ -37,6 +37,18 @@ export function createMaintainedMovementOptions(powers: readonly Power[]): reado
     }
     if (profile.effect.duration !== "sustentado" || profile.range !== "pessoal" ||
       !Number.isSafeInteger(profile.rank) || profile.rank < 1) return [];
+    if (effectId === "movimento") {
+      const options = power.effectOptions?.movimento;
+      const selections = options?.selections;
+      // Basic Water-Walking only: do not infer a Movement option from a title
+      // or silently grant other variants bought on the same power.
+      if (power.modifiers.length ||
+        Object.keys(power.effectOptions ?? {}).some((id) => id !== effectId) ||
+        Object.keys(options ?? {}).some((key) => key !== "rank" && key !== "selections") ||
+        !selections || typeof selections !== "object" || Array.isArray(selections) ||
+        Object.keys(selections).length !== 1 || !Object.hasOwn(selections, "andar-agua") ||
+        (profile.rank !== 1 && profile.rank !== 2) || (selections as Record<string, unknown>)["andar-agua"] !== profile.rank) return [];
+    }
     const increase = countModifierApplications(power.modifiers, effectId, INCREASED_DURATION_MODIFIER_ID);
     const permanent = countModifierApplications(power.modifiers, effectId, "permanente");
     if (effectId === "alongamento" && (power.modifiers.length || Object.entries(power.effectOptions ?? {})

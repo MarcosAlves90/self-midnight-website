@@ -72,7 +72,7 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
                   )}
                 </div>
               )}
-              {available && effect.status === "active" && (effect.mode === "swim" || effect.mode === "burrow") && (
+              {available && effect.status === "active" && (effect.mode === "swim" || effect.mode === "burrow" || effect.mode === "water-walk") && (
                 <form className="grid min-w-0 gap-2 sm:col-span-2" onSubmit={(event) => {
                   event.preventDefault();
                   const values = new FormData(event.currentTarget);
@@ -89,14 +89,16 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
                   <p className="text-xs text-muted-foreground">
                     {effect.mode === "swim"
                       ? "O caminho deve estar em água confirmada pelo mestre. Não concede respiração subaquática."
-                      : "O caminho deve estar em solo confirmado pelo mestre. Não deixa um túnel permanente."}
+                      : effect.mode === "water-walk"
+                        ? "Ande em pé sobre água confirmada à sua velocidade terrestre. Situações em que o personagem cai são decididas pelo mestre."
+                        : "O caminho deve estar em solo confirmado pelo mestre. Não deixa um túnel permanente."}
                   </p>
                   <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,6rem)_minmax(0,6rem)_auto]">
                     <label className="grid gap-1 text-xs">Destino X (pés)<Input name="destination-x" type="number" step={1} required /></label>
                     <label className="grid gap-1 text-xs">Destino Y (pés)<Input name="destination-y" type="number" step={1} required /></label>
                     <Button type="submit" size="sm" className="col-span-2 sm:col-span-1"
                       disabled={isApplying || (state.actionsByParticipant[id]?.move ?? 0) < 1 || !state.confirmedMovementZones?.length}>
-                      {effect.mode === "swim" ? "Nadar" : "Escavar"}
+                      {effect.mode === "swim" ? "Nadar" : effect.mode === "water-walk" ? "Andar sobre a água" : "Escavar"}
                     </Button>
                   </div>
                 </form>

@@ -5,9 +5,9 @@ import { findEncounterGrabHold, projectEncounterGrabMovement } from "@/modules/e
 import { createMaintainedMovementOptions } from "@/modules/power-uses/domain/maintained-movement";
 import { movementEffectSourceAvailable } from "@/modules/power-uses/domain/movement-effect-session";
 import { resolveTerrainMovementRank } from "@/modules/power-uses/domain/terrain-movement-rank";
-import { isImmobileCondition, isParalyzedCondition, isProneCondition, isHinderedCondition, type SessionState } from "@/modules/session-state";
+import { getSessionMovementRestriction, isImmobileCondition, isParalyzedCondition, isProneCondition, isHinderedCondition, type SessionState } from "@/modules/session-state";
 import { assertGrabMovementPath } from "./grab-movement";
-import { getCombatMovementFeet } from "./prepare-ground-charge";
+import { getCombatMovementFeet, getGroundMovementRank } from "./prepare-ground-charge";
 
 export interface TerrainMovementCommand {
   type: "terrain-movement";
@@ -17,7 +17,7 @@ export interface TerrainMovementCommand {
   expectedVersion: number;
 }
 
-/** Deluxe pp. 151 and 183. One planar move; exceptional water and tunnel persistence are GM adjudication. */
+/** Deluxe pp.151, 173 & 183. One planar move. No waves, prone traversal or persistent tunnels are inferred. */
 export function executeTerrainMovement(
   state: EncounterState, session: SessionState, version: number, event: TerrainMovementCommand, character: CharacterDocument,
 ): EncounterState {
@@ -33,21 +33,29 @@ export function executeTerrainMovement(
   }
   const fresh = createMaintainedMovementOptions(character.powers).find((option) => option.powerId === powerId);
   const held = row.movementEffects?.find((option) => option.powerId === powerId);
-  if (!fresh || !held || held.status !== "active" || (fresh.effectId !== "natacao" && fresh.effectId !== "escavacao") ||
-    fresh.effectId !== held.effectId || fresh.rank !== held.rank || fresh.duration !== held.duration ||
+  if (!fresh || !held || held.status !== "active" ||
+    (fresh.effectId !== "natacao" && fresh.effectId !== "escavacao" && fresh.effectId !== "movimento") ||
+    fresh.effectId !== held.effectId || fresh.mode !== held.mode || fresh.rank !== held.rank || fresh.duration !== held.duration ||
+    (held.duration === "sustentado" && (held.maintainedRound === undefined || held.maintainedRound > state.round ||
+      state.round > held.maintainedRound + 1)) ||
     !movementEffectSourceAvailable(session, participantId, powerId, state.nullifySuppressions)) {
-    throw new Error("Ative uma Natação ou Escavação verificável, com a fonte disponível.");
+    throw new Error("Ative uma Natação, Escavação ou Movimento sobre a Água verificável, com a fonte disponível.");
   }
   const grab = projectEncounterGrabMovement(state, session, participantId);
   const conditions = row.conditions.flatMap(({ conditionId, components }) => [conditionId, ...components]);
-  if (findEncounterGrabHold(state, participantId) || grab === "immobile" ||
+  const restriction = getSessionMovementRestriction(session, participantId);
+  if (findEncounterGrabHold(state, participantId) || grab === "immobile" || restriction === "immobile" ||
     conditions.some((id) => isImmobileCondition(id) || isParalyzedCondition(id) || isProneCondition(id))) {
     throw new Error("O personagem não pode usar esse deslocamento no estado atual.");
   }
   const medium = mediumAlongConfirmedPath(state.confirmedMovementZones ?? [], actor.position, destination);
-  const movement = resolveTerrainMovementRank(fresh.effectId, fresh.rank, [medium]);
-  if (movement.status !== "verified") throw new Error("O caminho precisa estar numa região compatível confirmada pelo mestre.");
-  const hindered = grab === "hindered" || conditions.some(isHinderedCondition);
+  const movement = fresh.effectId === "movimento"
+    ? medium === "water" ? { status: "verified" as const, rank: getGroundMovementRank(character, {
+        session, participantId, suppressions: state.nullifySuppressions,
+      }) } : undefined
+    : resolveTerrainMovementRank(fresh.effectId, fresh.rank, [medium]);
+  if (movement?.status !== "verified") throw new Error("O caminho precisa estar numa região compatível confirmada pelo mestre.");
+  const hindered = grab === "hindered" || restriction === "hindered" || conditions.some(isHinderedCondition);
   assertGrabMovementPath(state, actor.position, destination, getCombatMovementFeet(movement.rank, hindered ? 1 : 0));
   if (Object.values(state.participants).some((other) =>
     other.id !== participantId && other.position?.x === destination.x && other.position.y === destination.y)) {

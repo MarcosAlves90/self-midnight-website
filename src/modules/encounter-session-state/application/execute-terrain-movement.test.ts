@@ -11,11 +11,12 @@ const command = {
   type: "terrain-movement", participantId: "actor", powerId: "water-power",
   destination: { x: 30, y: 0 }, expectedVersion: 3,
 } as const;
-function fixture(medium: "water" | "rock" = "water") {
+function fixture(medium: "water" | "rock" = "water", waterWalk = false) {
   const { encounter, session, actor } = disarmFixture();
-  const effectId = medium === "water" ? "natacao" : "escavacao";
+  const effectId = waterWalk ? "movimento" : medium === "water" ? "natacao" : "escavacao";
   const power = {
-    id: "water-power", name: "Poder", rank: medium === "water" ? 2 : 7,
+    id: "water-power", name: "Poder", rank: waterWalk ? 1 : medium === "water" ? 2 : 7,
+    ...(waterWalk ? { effectOptions: { movimento: { selections: { "andar-agua": 1 } } } } : {}),
     descriptors: [], modifiers: [], effects: EFFECTS.filter(({ id }) => id === effectId),
   };
   const character = { ...actor, powers: [power] };
@@ -62,4 +63,21 @@ describe("typed terrain movement", () => {
     expect(() => executeTerrainMovement(state, hindered, 3, command, character)).toThrow(/15 pés/);
     expect(state.actionsByParticipant.actor).toMatchObject({ move: 1, standard: 1 });
   });
+});
+
+it("uses bought Water-Walking only on confirmed water and preserves ground speed and posture limits", () => {
+  const { state, seeded, character } = fixture("water", true);
+  expect(executeTerrainMovement(state, seeded, 3, command, character).participants.actor.position).toEqual(command.destination);
+  expect(() => executeTerrainMovement(state, seeded, 3, { ...command, destination: { x: 31, y: 0 } }, character)).toThrow(/30 pés/);
+  expect(() => executeTerrainMovement({ ...state, confirmedMovementZones: [] }, seeded, 3, command, character)).toThrow(/região/);
+  expect(() => executeTerrainMovement({ ...state, round: 3 }, seeded, 3, command, character)).toThrow(/fonte/);
+  const prone = applySessionEvent(seeded, { type: "apply-condition", condition: {
+    id: "on-water", participantId: "actor", conditionId: "prone", label: "Caído", components: ["prone"],
+  } }).state;
+  expect(() => executeTerrainMovement(state, prone, 3, command, character)).toThrow(/estado atual/);
+  const seaRock = fixture("rock", true);
+  expect(() => executeTerrainMovement(seaRock.state, seaRock.seeded, 3, command, seaRock.character)).toThrow(/região/);
+  for (const selections of [{}, { "andar-agua": 2 }, { "andar-agua": 1, deslizar: 1 }, { another: 1 }]) {
+    expect(createMaintainedMovementOptions([{ ...character.powers[0], effectOptions: { movimento: { selections } } }])).toEqual([]);
+  }
 });
