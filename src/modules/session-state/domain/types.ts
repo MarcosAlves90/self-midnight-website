@@ -121,6 +121,7 @@ export interface ParticipantSessionState {
   deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;
   protectionEffects?: readonly MaintainedProtection[];
   movementEffects?: readonly MaintainedMovement[];
+  activeEnhancedTraits?: readonly import("../../power-uses/domain/enhanced-trait-session").ActiveEnhancedTraitSource[];
   activePersonalSize?: import("../../power-uses/domain/maintained-personal-size").PersonalSizeSnapshot;
   protectionReceipts?: ProtectionRoundReceipts;
   kind?: SessionParticipantKind;

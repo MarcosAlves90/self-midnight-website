@@ -1,3 +1,4 @@
+import { getEnhancedTraitRank } from "../../power-uses/domain/enhanced-trait-session";
 import { getSessionPersonalSizeProjection } from "../../power-uses/domain/personal-size-session";
 import { hasSecondChanceFocus, resolveSecondChance } from "../../advantages/domain/second-chance";
 import { resolveEideticSkillUse } from "./eidetic-memory";
@@ -316,8 +317,10 @@ export function getCharacterSkillCheckModifiers({
 }: SkillModifierProjectionInput): readonly CheckModifier[] {
   const attribute = getAttribute(attributes, skill.attribute);
   const temporaryRanks = getBeginnersLuckSceneRanks(session, participantId, skill.id);
+  const enhancedRanks = getEnhancedTraitRank(session, participantId, "skill", skill.id);
+  const enhancedAbility = getEnhancedTraitRank(session, participantId, "ability", attribute.id);
   validateSkillValues(
-    temporaryRanks === 0 ? skill : { ...skill, value: (skill.value ?? 0) + temporaryRanks }, attribute,
+    temporaryRanks + enhancedRanks === 0 ? skill : { ...skill, value: (skill.value ?? 0) + temporaryRanks + enhancedRanks }, attribute,
   );
 
   const attributePoints = getWeakenedPoints(
@@ -344,6 +347,9 @@ export function getCharacterSkillCheckModifiers({
   const sizeSkill = (skill.id === "FURTIVIDADE" ? size?.stealth : skill.id === "INTIMIDACAO" ? size?.intimidation : undefined) ?? 0;
   const sizeAbility = (attribute.id === "FOR" ? size?.strength : attribute.id === "VIG" ? size?.stamina : undefined) ?? 0;
   if (sizeSkill + sizeAbility !== 0) modifiers.push({ label: "Tamanho em efeito", value: sizeSkill + sizeAbility });
+
+  if (enhancedRanks + enhancedAbility > 0)
+    modifiers.push({ label: "Característica Aumentada", value: enhancedRanks + enhancedAbility });
 
   const conditionModifiers =
     session === undefined || participantId === undefined
