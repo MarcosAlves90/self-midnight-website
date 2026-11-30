@@ -1,5 +1,6 @@
 import { expireExtendedTeleportOnIncomingTurn } from "../application/execute-character-teleport";
 import { reconcileEncounterObjectEffects } from "../application/created-object-topology";
+import { reconcileSessionPersonalSize } from "@/modules/power-uses/domain/personal-size-session";
 import { expireIncomingFavoredEnvironment } from "../../session-state/domain/favored-environment-stance";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { releaseUnlinkedGrabAirRestrictions } from "./grab-suffocation-link";
@@ -496,11 +497,11 @@ export function settleEncounterAfterDelay(
   ).session;
   // Delay starts the incoming turn but does not complete the outgoing turn in
   // the same round. Only a genuinely crossed deadline lapses that power.
-  return reconcileSessionMovement(expireExtendedTeleportOnIncomingTurn(restored, next.activeParticipantId), {
+  return reconcileSessionPersonalSize(reconcileSessionMovement(expireExtendedTeleportOnIncomingTurn(restored, next.activeParticipantId), {
     startingParticipantId: next.activeParticipantId,
     currentRound: next.round,
     suppressions: next.nullifySuppressions,
-  });
+  }), { currentRound: next.round, suppressions: next.nullifySuppressions });
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -2869,8 +2870,13 @@ export function advanceEncounterTurn(
     options?.moribundFortitude,
     options?.rollMoribundFortitude,
   );
+  nextSession = reconcileSessionPersonalSize(roundFortitude.session, {
+    currentRound: nextEncounter.round,
+    completedOwnTurn: endingParticipantId === null ? undefined : { participantId: endingParticipantId, round: encounter.round },
+    suppressions: nextEncounter.nullifySuppressions,
+  });
   ({ encounter: nextEncounter, session: nextSession } = reconcileEncounterObjectEffects(
-    nextEncounter, roundFortitude.session,
+    nextEncounter, nextSession,
     endingParticipantId === null ? undefined : { participantId: endingParticipantId, round: encounter.round },
   ));
 

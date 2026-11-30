@@ -1,3 +1,4 @@
+import type { PersonalSizeCommand } from "@/modules/encounter-session-state/application/execute-personal-size";
 import type { ConnectedFavorCommand } from "@/modules/encounter-session-state/application/execute-connected-favor";
 import type { FascinateCommand } from "@/modules/encounter-session-state/application/execute-fascinate";
 import type { HideInPlainSightCommand } from "@/modules/encounter-session-state/application/execute-hide-in-plain-sight";
@@ -133,6 +134,7 @@ export type EncounterEventCommand =
   | ConcentrationNullifyCommand
   | ManageProtectionCommand
   | ManageMovementEffectCommand
+  | PersonalSizeCommand
   | { type: "drop-prone"; participantId: string }
   | ({ type: "grab-maneuver" } & GrabInput)
   | ({ type: "ready-maneuver" } & ReadyInput)
@@ -456,7 +458,7 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "manage-protection" || event.type === "manage-movement-effect") {
+  if (event.type === "manage-protection" || event.type === "manage-movement-effect" || event.type === "manage-personal-size") {
     const participant = state.participants[event.participantId];
     if (
       !participant ||
@@ -469,7 +471,9 @@ export function assertEncounterEventAuthorized({
       throw new Error(
         event.type === "manage-protection"
           ? "Somente o titular da ficha ou o mestre deste encontro pode gerenciar sua Proteção."
-          : "Somente o titular da ficha ou o mestre deste encontro pode gerenciar seu poder de movimento.",
+          : event.type === "manage-personal-size"
+            ? "Somente o titular da ficha ou o mestre deste encontro pode gerenciar o efeito de tamanho."
+            : "Somente o titular da ficha ou o mestre deste encontro pode gerenciar seu poder de movimento.",
       );
     }
     return;

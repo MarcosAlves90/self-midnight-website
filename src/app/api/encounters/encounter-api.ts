@@ -86,6 +86,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "recover-hero-point",
   "manage-protection",
   "manage-movement-effect",
+  "manage-personal-size",
   "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
@@ -707,7 +708,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     return { type: eventType, ...parseGrabInput(input) };
   }
 
-  if (eventType === "manage-movement-effect") {
+  if (eventType === "manage-movement-effect" || eventType === "manage-personal-size") {
     const event = body.event;
     assertExactFields(event, ["type", "participantId", "powerId", "operation", "expectedVersion"],
       "evento de movimento contém campos inválidos");

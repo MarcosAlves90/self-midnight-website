@@ -2,6 +2,7 @@ import { listBasicObjectPowerOptions, type EncounterObjectPowerOptions } from "@
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
 import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
+import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
@@ -3604,6 +3605,20 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "manage-personal-size") {
+      if (!current.session || current.version !== event.expectedVersion || current.status !== "active")
+        throw new Error("O encontro mudou. Confira o poder novamente.");
+      const character = await this.loadEncounterCharacter(current, event.participantId);
+      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou. Confira o poder novamente.");
+      const result = executePersonalSize(current.state, current.session, current.version, event, character);
+      if (result.session === current.session && result.encounter === current.state) return { encounter: clone(current) };
+      const updated = { ...current, state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();

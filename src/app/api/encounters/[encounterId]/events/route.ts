@@ -1,5 +1,6 @@
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
 import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
+import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
@@ -545,6 +546,7 @@ export async function POST(
           event.type === "takedown-attack" ||
           event.type === "manage-protection" ||
           event.type === "manage-movement-effect" ||
+          event.type === "manage-personal-size" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
           event.type === "feint" ||
@@ -1053,6 +1055,30 @@ export async function POST(
             );
           }
         }
+      }
+
+      if (event.type === "manage-personal-size") {
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Confira o poder novamente.");
+        const actor = current.state.participants[event.participantId];
+        const ownerId = actor ? getEncounterParticipantUserId(actor) : undefined;
+        if (!ownerId || !actor?.characterId || (ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
+          throw new EncounterHttpError(409, "Ficha vinculada não disponível.");
+        const snapshot = await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(actor.characterId));
+        if (!snapshot.exists) throw new EncounterHttpError(409, "Ficha vinculada não disponível.");
+        let result;
+        try {
+          result = executePersonalSize(current.state, current.session, current.version, event, mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {}));
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Não foi possível ajustar o tamanho.");
+        }
+        if (result.session === current.session && result.encounter === current.state)
+          return { document: current, cloudAreaResolutions: [] };
+        const patch = { state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
+        const updated = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document: updated, cloudAreaResolutions: [] };
       }
 
       if (event.type === "manage-movement-effect") {
