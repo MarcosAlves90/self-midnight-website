@@ -1,3 +1,5 @@
+import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
+import { resolveEncounterAttackTradeoff } from "./resolve-encounter-attack-tradeoff";
 import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
 import { createConcentrationPowerWeakenRequest } from "@/modules/power-uses/domain/execute-concentration-power-weaken";
 import { withGrabCheckConditions } from "./grab-check-conditions";
@@ -72,6 +74,7 @@ export interface ExecuteCharacterWeakenAttackRequest {
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
   powerAttackPenalty?: number;
+  attackTradeoff?: AttackTradeoffChoice;
 }
 
 export interface EncounterWeakenAttackSummary {
@@ -328,12 +331,21 @@ export function executeCharacterWeakenAttack(
     "aid",
     [targetId],
   );
+  const attackBonus = [
+    ...attackModifiers,
+    ...sessionAttackModifiers,
+    ...aidAttackModifiers,
+  ].reduce((total, modifier) => total + modifier.value, 0);
+  const stance = resolveEncounterAttackTradeoff(
+    encounter, session, actorId, request.actorCharacter, {
+      choice: request.attackTradeoff,
+      attackBonus,
+      effectRank: profile.rank,
+      powerAttackPenalty: request.powerAttackPenalty,
+    },
+  );
   const tradeoff = resolvePowerAttackTradeoff({
-    attackBonus: [
-      ...attackModifiers,
-      ...sessionAttackModifiers,
-      ...aidAttackModifiers,
-    ].reduce((total, modifier) => total + modifier.value, 0),
+    attackBonus,
     effectRank: profile.rank,
     hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
     selectedPenalty:
@@ -345,17 +357,18 @@ export function executeCharacterWeakenAttack(
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
       ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
       : encounter;
+  const effectRank = stance.effectRank - profile.rank + tradeoff.effectRank;
   const effectivePower: Power =
-    tradeoff.attackPenalty === 0
+    effectRank === profile.rank
       ? power
       : {
           ...power,
-          rank: Math.max(power.rank, tradeoff.effectRank),
+          rank: Math.max(power.rank, effectRank),
           effectOptions: {
             ...(power.effectOptions ?? {}),
             [effectId]: {
               ...(power.effectOptions?.[effectId] ?? {}),
-              rank: tradeoff.effectRank,
+              rank: effectRank,
             },
           },
         };
@@ -365,6 +378,8 @@ export function executeCharacterWeakenAttack(
       value: -tradeoff.attackPenalty,
     });
   }
+
+  if (stance.attackModifier) attackModifiers.push(stance.attackModifier);
 
   const aim = resolveMaintainedAimBonus(
     encounter,
@@ -377,7 +392,7 @@ export function executeCharacterWeakenAttack(
 
   const engine = executePowerAttackWithWeakenOutcome(
     consumeEncounterFeint(attackEncounter, actorId),
-    session,
+    stance.session,
     {
       use: {
         power: effectivePower,
@@ -391,9 +406,7 @@ export function executeCharacterWeakenAttack(
       traitId: targetTrait,
       resistanceModifiers: [],
       targetCharacter: request.targetCharacter,
-      ...(tradeoff.attackPenalty > 0
-        ? { effectRank: tradeoff.effectRank }
-        : {}),
+      ...(effectRank === profile.rank ? {} : { effectRank }),
     },
     rollD20,
   );
@@ -461,11 +474,11 @@ export function executeCharacterWeakenAttack(
         : {}),
       lostPoints,
       powerAttackPenalty: tradeoff.attackPenalty,
-      effectiveWeakenRank: tradeoff.effectRank,
+      effectiveWeakenRank: effectRank,
       target: {
         traitId: targetTrait,
         weakenedPoints: weakenedTrait?.points ?? 0,
-        weakenedMaximum: weakenedTrait?.maximum ?? tradeoff.effectRank,
+        weakenedMaximum: weakenedTrait?.maximum ?? effectRank,
       },
     },
     engine,

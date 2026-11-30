@@ -244,7 +244,7 @@ describe("EncounterDamageAction Perception Line seam", () => {
     expect(source).toContain("powerAttackManeuver");
     expect(source).toContain("mantém até seu próximo turno");
     expect(source.replace(/\s+/g, "")).toContain(
-      "disabled={isExecuting||!selectedAttack||hasActivePowerAttack}",
+      "disabled={(Boolean(selectedAttack)&&Boolean(attackTradeoff||activeTradeoff))||isExecuting||!selectedAttack||hasActivePowerAttack}",
     );
   });
 
