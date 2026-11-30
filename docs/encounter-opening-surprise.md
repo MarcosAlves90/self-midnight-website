@@ -4,7 +4,7 @@
 
 ## Uso
 
-Em um novo Encontro, o mestre pode abrir **Verificar surpresa antes de começar** na preparação da iniciativa. O mestre confirma a percepção da mesa e, quando pertinente, informa o sentido. O motor não presume distâncias, pistas ocultas, NPCs fora do Encontro nem o resultado de uma rolagem não realizada.
+Em um novo Encontro, o mestre pode abrir **Verificar surpresa antes de começar** na preparação da iniciativa. Durante a fase, **Trocar por movimento** converte o único direito a uma ação padrão em movimento sem gastá-lo. O mestre confirma a percepção da mesa e, quando pertinente, informa o sentido. O motor não presume distâncias, pistas ocultas, NPCs fora do Encontro nem o resultado de uma rolagem não realizada.
 
 Para **Sentido de Perigo** (p. 177), o mestre usa a Percepção correspondente (CD 10 de partida, ajustável nas situações que o livro descreve), respeitando o sentido afetado. Um grau de sucesso significa **Alertado, sem ação**, sem sofrer as condições de surpresa. Dois ou mais permitem **Percebeu e pode agir**, e falha significa **Surpreendido**. A entrada confirma um resultado de mesa; não rola nem concede a capacidade a uma ficha.
 

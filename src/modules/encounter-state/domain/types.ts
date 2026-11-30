@@ -793,6 +793,7 @@ export type EncounterEvent =
   | ({
       type: "convert-action";
       participantId: string;
+      expectedVersion?: number;
     } & EncounterActionConversion)
   | {
       type: "grant-action";

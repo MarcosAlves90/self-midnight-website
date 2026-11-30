@@ -5,7 +5,7 @@ import { expireUnmaintainedGrab, hasValidGrabHold } from "./grab-maneuver";
 import { consumeEncounterFeint } from "./feint-maneuver";
 import { cloneElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
 import { resolveEncounterSurprise } from "./surprise-round";
-import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
+import { assertSessionActionAllowed, getSessionActionRestriction } from "../../session-state/domain/session-action-restriction";
 import {
   compareInitiativeParticipants,
   startEncounterWithInitiative as resolveStartInitiative,
@@ -1324,6 +1324,8 @@ function cloneParticipants(
     ]),
   );
 }
+
+export class EncounterActionBudgetError extends Error {}
 
 function createActionBudget(): ActionBudget {
   return { standard: 1, move: 1, free: 1 };
@@ -4082,25 +4084,28 @@ export function applyEncounterEvent(
         event.actionType === "full" &&
         (budget.standard === 0 || budget.move === 0)
       ) {
-        throw new Error("full action requires standard and move actions");
+        throw new EncounterActionBudgetError("full action requires standard and move actions");
       }
       if (event.actionType !== "full" && budget[event.actionType] === 0) {
-        throw new Error(`${event.actionType} action has no remaining balance`);
+        throw new EncounterActionBudgetError(`${event.actionType} action has no remaining balance`);
       }
 
+      const dazed = session !== undefined &&
+        getSessionActionRestriction(session, event.participantId) === "dazed";
+      if (dazed && event.actionType === "standard" && !state.surpriseRound && budget.move === 0) {
+        throw new EncounterActionBudgetError("dazed participant has already used the round's action");
+      }
       const actionsByParticipant = cloneActionBudgets(
         currentActionsByParticipant,
       );
       actionsByParticipant[event.participantId] = {
         ...budget,
-        standard:
-          budget.standard -
-          (event.actionType === "standard" || event.actionType === "full"
-            ? 1
-            : 0),
-        move:
-          budget.move -
-          (event.actionType === "move" || event.actionType === "full" ? 1 : 0),
+        standard: dazed
+          ? 0
+          : budget.standard - (event.actionType === "standard" || event.actionType === "full" ? 1 : 0),
+        move: dazed
+          ? 0
+          : budget.move - (event.actionType === "move" || event.actionType === "full" ? 1 : 0),
       };
       return {
         state: withoutAimParticipant(

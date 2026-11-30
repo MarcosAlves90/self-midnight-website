@@ -3414,3 +3414,37 @@ describe("local direct encounter actions while Entranced", () => {
     },
   );
 });
+
+describe("local surprise action conversion", () => {
+  afterEach(() => resetLocalEncounterRepositoryForTests());
+
+  it("offers an active owner exactly one persisted conversion before movement", async () => {
+    const gm = new LocalEncounterRepository("surprise-gm", true);
+    const acting = new LocalEncounterRepository("surprise-aware", false);
+    const surprised = new LocalEncounterRepository("surprise-other", false);
+    const prepared = await gm.createEncounter({
+      title: "Abertura local",
+      prepareInitiative: true,
+      participants: [
+        { userId: "surprise-other", label: "Primeiro na iniciativa", initiative: 20 },
+        { userId: "surprise-aware", label: "Atento", initiative: 10 },
+      ],
+    });
+    const [first, second] = prepared.state.initiativeOrder;
+    const started = await gm.applyEvent(prepared.id, {
+      type: "start-encounter",
+      awareness: [{ participantId: first, status: "surprised" }, { participantId: second, status: "ready" }],
+    });
+    const event = { type: "convert-action", participantId: second, from: "standard", to: "move", expectedVersion: started.version } as const;
+    await expect(surprised.applyEvent(prepared.id, event)).rejects.toThrow();
+    const converted = await acting.applyEvent(prepared.id, event);
+    expect(converted.state.actionsByParticipant[second]).toEqual({ standard: 0, move: 1, free: 1 });
+    await expect(acting.applyEvent(prepared.id, event)).rejects.toThrow("mudou");
+    const result = await acting.applyEvent(prepared.id, { type: "spend-action", participantId: second, actionType: "move" });
+    expect(result.state.actionsByParticipant[second].move).toBe(0);
+    await expect(acting.applyEvent(prepared.id, { type: "spend-action", participantId: second, actionType: "standard" })).rejects.toThrow();
+    const normal = await gm.applyEvent(prepared.id, { type: "advance-turn" });
+    expect(normal.state.activeParticipantId).toBe(first);
+    expect(normal.state.actionsByParticipant[first]).toEqual({ standard: 1, move: 1, free: 1 });
+  });
+});

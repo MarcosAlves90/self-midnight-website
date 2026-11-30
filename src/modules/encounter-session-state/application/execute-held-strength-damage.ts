@@ -12,7 +12,6 @@ import {
   resolvePowerDamageResistance,
 } from "@/modules/power-uses/domain/execute-power-attack-damage-resistance";
 import {
-  getSessionActionRestriction,
   type SessionState,
 } from "@/modules/session-state";
 
@@ -52,12 +51,9 @@ export function executeHeldStrengthDamage(
   const spent = applyEncounterEvent(encounter, {
     type: "spend-action",
     participantId: actorId,
-    actionType:
-      getSessionActionRestriction(session, actorId) === "dazed"
-        ? "full"
-        : "standard",
+    actionType: "standard",
     actionNature: "physical",
-  }).state;
+  }, session).state;
   return applyGrabStrengthDamage(
     spent,
     session,

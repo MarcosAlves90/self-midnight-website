@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { applySessionEvent } from "@/modules/session-state";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { executeReadyCommand, parseReadyInput } from "./execute-ready-command";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
@@ -48,6 +49,23 @@ describe("ready a real map movement", () => {
       move: 1,
     });
     expect(() => executeReadyCommand(moved, session, react)).toThrow();
+  });
+
+  it("uses a real standard allowance for a dazed combatant in the opening round", () => {
+    const { encounter, session } = disarmFixture();
+    const dazed = applySessionEvent(session, {
+      type: "apply-condition",
+      condition: { id: "opening-daze", participantId: "actor", conditionId: "dazed", label: "Tonto", components: ["dazed"] },
+    }).state;
+    const opening = {
+      ...encounter,
+      surpriseRound: { actingIds: ["actor"] },
+      actionsByParticipant: { ...encounter.actionsByParticipant, actor: { standard: 1, move: 0, free: 1 } },
+    };
+    const result = executeReadyCommand(opening, dazed, declare);
+    expect(result.participants.actor.readiedAction).toBeDefined();
+    expect(result.actionsByParticipant.actor).toEqual({ standard: 0, move: 0, free: 1 });
+    expect(() => executeReadyCommand(result, dazed, declare)).toThrow();
   });
 
   it("checks the path again at reaction time before any initiative or movement changes", () => {

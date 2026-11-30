@@ -3571,6 +3571,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (current.version !== event.cloudReview.expectedVersion || !current.session)
         throw new Error("O encontro mudou; confirme as alturas atuais novamente.");
     }
+    if (event.type === "convert-action" && event.expectedVersion !== current.version)
+      throw new Error("O encontro mudou. Confirme a troca de ação novamente.");
     const advanced =
       event.type === "advance-turn" && current.session !== undefined
         ? advanceEncounterTurn(current.state, current.session, { cloudReview: event.cloudReview })
