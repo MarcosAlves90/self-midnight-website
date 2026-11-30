@@ -1,5 +1,7 @@
 import { isEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import { isLineOfEffectBlocked } from "@/modules/encounter-state";
+import { isEncounterPerceptionBlocked } from "@/modules/encounter-state/domain/encounter-state";
+import { isIncapacitatingCondition, isPerceptionDisabledCondition, isUnawareCondition } from "@/modules/session-state/domain/condition-implications";
 import {
   evaluateSensoryPath, NORMAL_RANGED_SENSES, selectObservationOrigin,
   type EncounterSense, type SensoryConcealment, type SenseType, type SensoryPath,
@@ -79,6 +81,13 @@ export function assessEncounterSensoryPath(
   if (!origin || !target) return { observation: { state: "unconfirmed" } as const, lineOfEffect: false, remote: false };
   const concealments = live.flatMap((row) => row.actorId === targetId && row.kind === "concealment" ? [row.concealment] : []);
   const lineOfEffect = !isLineOfEffectBlocked(origin, target, encounter.state.lineOfEffectBlockers);
+  const disabled = encounter.session.participants[actorId]?.conditions.some(({ conditionId }) =>
+    isIncapacitatingCondition(conditionId) || isPerceptionDisabledCondition(conditionId) || isUnawareCondition(conditionId) ||
+    conditionId === "adormecido" || conditionId === "asleep" || conditionId === "inconsciente");
+  const blocked = isEncounterPerceptionBlocked(encounter.state, actorId, sight.id) ||
+    isEncounterPerceptionBlocked(encounter.state, actorId, sight.type);
+  if (disabled || blocked)
+    return { observation: { state: "unconfirmed" } as const, lineOfEffect, remote: remoteOrigin !== undefined };
   return {
     observation: evaluateSensoryPath(sight, path, concealments),
     lineOfEffect,
