@@ -1,3 +1,4 @@
+import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
@@ -53,7 +54,7 @@ export async function POST(
     const { encounterId } = await context.params;
     const db = getAdminDb();
     const ref = db.collection("encounters").doc(encounterId);
-    let die: number | undefined;
+    const rollForAttempt = createRetryStableD20();
     const result = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
       const snapshot = await transaction.get(ref);
@@ -124,7 +125,7 @@ export async function POST(
             current.session,
             command,
             character,
-            () => (die ??= Math.floor(Math.random() * 20) + 1),
+            rollForAttempt(),
           );
           resolved = { state: outcome.encounter, session: outcome.session };
         }

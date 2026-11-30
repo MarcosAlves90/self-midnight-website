@@ -504,6 +504,51 @@ describe("Direct Damage Interpose transaction", () => {
     ).toBeUndefined();
     expect(random).toHaveBeenCalledTimes(2);
   });
+  it("rolls distinct Toughness and Fortitude dice across a retried Interpose finish", async () => {
+    const { data, transaction, database } = fixture(undefined, true);
+    Object.assign(data, { createdAt: new Date(0), updatedAt: new Date(0) });
+    data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+    data.state.participants["first-participant"].position = { x: 10, y: 0 };
+    data.state.participants["second-participant"].position = { x: 5, y: 3 };
+    data.state.interposeAllies = [{
+      interposerId: "second-participant", allyId: "first-participant", movementFeet: 30,
+    }];
+    grantSecondInterpose();
+    transaction.update.mockImplementation((_, patch) => Object.assign(data, structuredClone(patch)));
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.99);
+    const open = await execute({ powerId: payload.powerId, effectId: payload.effectId, targetId: "first-participant" });
+    expect(open.status, await open.text()).toBe(200);
+    const recipient = "first-participant";
+    data.session = applySessionEvent(data.session, {
+      type: "apply-condition",
+      condition: {
+        id: "independent-incapacity", source: "extra-effort-fatigue", participantId: recipient,
+        conditionId: "incapacitado", label: "Incapacitado", components: ["condition"],
+      },
+    }).state;
+    const abandoned: (typeof data)[] = [];
+    database.runTransaction.mockImplementation(async (callback) => {
+      await callback({ ...transaction, update: vi.fn((_, patch) => { abandoned.push(patch); }) });
+      return callback(transaction);
+    });
+    transaction.update.mockClear();
+    random.mockClear().mockReturnValueOnce(0).mockReturnValueOnce(0.99).mockReturnValue(0);
+    mocks.verifyIdToken.mockResolvedValue({ uid: "admin", admin: true });
+    const result = await interposeCommand({
+      command: "finish", version: 2, windowId: "2",
+    });
+    expect(result.status, await result.text()).toBe(200);
+    expect(random).toHaveBeenCalledTimes(2);
+    expect(abandoned[0].session).toEqual(data.session);
+    expect(abandoned[0].state).toEqual(data.state);
+    expect(transaction.update).toHaveBeenCalledTimes(1);
+    expect(data.version).toBe(3);
+    expect(data.state.interposeWindow).toBeUndefined();
+    expect(data.session.participants[recipient].conditions).not.toContainEqual(expect.objectContaining({ conditionId: "morto" }));
+    expect(data.session.participants[recipient].conditions).not.toContainEqual(expect.objectContaining({ conditionId: "moribundo" }));
+    expect(data.session.participants[recipient].conditions).toContainEqual(expect.objectContaining({ id: "independent-incapacity" }));
+  });
+
   it("lets only the GM finish an unclaimed hit on the original target", async () => {
     const { data, transaction } = fixture(undefined, true);
     Object.assign(data, { createdAt: new Date(0), updatedAt: new Date(0) });
