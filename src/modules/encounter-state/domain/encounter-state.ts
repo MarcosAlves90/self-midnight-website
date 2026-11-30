@@ -4,6 +4,7 @@ import { expireEncounterReady } from "./ready-maneuver";
 import { expireUnmaintainedGrab, hasValidGrabHold } from "./grab-maneuver";
 import { consumeEncounterFeint } from "./feint-maneuver";
 import { cloneElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
+import { resolveEncounterSurprise } from "./surprise-round";
 import { assertSessionActionAllowed } from "../../session-state/domain/session-action-restriction";
 import {
   compareInitiativeParticipants,
@@ -14,6 +15,7 @@ import {
 } from "./initiative";
 import type {
   ActionBudget,
+  EncounterAwarenessChoice,
   EncounterGrantableActionType,
   EncounterEvent,
   EncounterActionType,
@@ -974,6 +976,12 @@ function validateParticipant(participant: EncounterParticipant): void {
     typeof participant.canSeizeInitiative !== "boolean"
   ) {
     throw new Error("Seize Initiative eligibility must be a boolean");
+  }
+  if (
+    participant.canAvoidSurpriseVulnerability !== undefined &&
+    (typeof participant.canAvoidSurpriseVulnerability !== "boolean" || participant.kind === "object")
+  ) {
+    throw new Error("Uncanny Dodge eligibility is invalid");
   }
   if (
     participant.seizeInitiativeUsed !== undefined &&
@@ -2316,6 +2324,9 @@ function cloneState(state: EncounterState): EncounterState {
     ...state,
     participants: cloneParticipants(state.participants),
     initiativeOrder: [...state.initiativeOrder],
+    ...(state.surpriseRound === undefined
+      ? {}
+      : { surpriseRound: { actingIds: [...state.surpriseRound.actingIds] } }),
     actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
     ...(state.lineOfEffectBlockers === undefined
       ? {}
@@ -2516,6 +2527,7 @@ function defaultInitiativeRoller(): number {
 export function startEncounterStateWithInitiative(
   state: EncounterState,
   roller: InitiativeRoller = defaultInitiativeRoller,
+  awareness?: readonly EncounterAwarenessChoice[],
 ): { state: EncounterState; changed: boolean } {
   if (state.started) return { state, changed: false };
 
@@ -2554,7 +2566,7 @@ export function startEncounterStateWithInitiative(
       participants,
       initiativeOrder: resolution.initiativeOrder,
     },
-    { type: "start-encounter" },
+    { type: "start-encounter", awareness },
   );
 }
 
@@ -3927,11 +3939,18 @@ export function applyEncounterEvent(
       const nextState = cloneState(state);
       nextState.started = true;
       nextState.round = 1;
-      nextState.activeParticipantId = nextState.initiativeOrder[0];
+      const surprise = resolveEncounterSurprise(nextState, event.awareness);
+      if (surprise) nextState.surpriseRound = { actingIds: surprise.actingIds };
+      nextState.activeParticipantId =
+        surprise?.actingIds[0] ?? nextState.initiativeOrder[0];
       nextState.actionsByParticipant = Object.fromEntries(
         nextState.initiativeOrder.map((participantId) => [
           participantId,
-          createActionBudget(),
+          surprise
+            ? surprise.actingIds.includes(participantId)
+              ? { standard: 1, move: 0, free: 1 }
+              : { standard: 0, move: 0, free: 0 }
+            : createActionBudget(),
         ]),
       );
       return { state: nextState, changed: true };
@@ -4017,6 +4036,9 @@ export function applyEncounterEvent(
       if (!hasOwnParticipant(state.participants, event.participantId)) {
         throw new Error("participant was not found");
       }
+      if (state.surpriseRound && !state.surpriseRound.actingIds.includes(event.participantId)) {
+        throw new Error("Este participante não age na rodada de surpresa.");
+      }
       assertSessionActionAllowed(
         session,
         event.participantId,
@@ -4090,6 +4112,7 @@ export function applyEncounterEvent(
     }
 
     case "delay-turn": {
+      if (state.surpriseRound) throw new Error("O adiamento de turno não está disponível na rodada de surpresa.");
       if (!state.started) {
         throw new Error("encounter must be started before delaying a turn");
       }
@@ -5730,10 +5753,16 @@ export function applyEncounterEvent(
         throw new Error("active participant is not in initiative order");
       }
 
-      const wrapsRound = activeIndex === state.initiativeOrder.length - 1;
+      const nextSurpriseActor = state.surpriseRound
+        ? state.initiativeOrder.slice(activeIndex + 1).find((id) => state.surpriseRound!.actingIds.includes(id))
+        : undefined;
+      const wrapsRound = state.surpriseRound
+        ? nextSurpriseActor === undefined
+        : activeIndex === state.initiativeOrder.length - 1;
       const nextParticipantId =
-        state.initiativeOrder[wrapsRound ? 0 : activeIndex + 1];
+        nextSurpriseActor ?? state.initiativeOrder[wrapsRound ? 0 : activeIndex + 1];
       const nextState = cloneState(state);
+      if (wrapsRound && state.surpriseRound) delete nextState.surpriseRound;
       const nextParticipant = nextState.participants[nextParticipantId];
       if (nextParticipant?.powerAttackManeuver !== undefined) {
         const clearedParticipant = { ...nextParticipant };
@@ -5753,7 +5782,15 @@ export function applyEncounterEvent(
       if (delayedTurn !== undefined && delayedTurn.round < nextRound) {
         delete delayedTurns[nextParticipantId];
       }
-      nextActionsByParticipant[nextParticipantId] = createActionBudget();
+      if (wrapsRound && state.surpriseRound) {
+        for (const id of state.initiativeOrder) {
+          nextActionsByParticipant[id] = createActionBudget();
+        }
+      } else {
+        nextActionsByParticipant[nextParticipantId] = nextState.surpriseRound
+          ? { standard: 1, move: 0, free: 1 }
+          : createActionBudget();
+      }
       nextState.actionsByParticipant = nextActionsByParticipant;
       nextState.round = nextRound;
       if (Object.keys(delayedTurns).length === 0) {

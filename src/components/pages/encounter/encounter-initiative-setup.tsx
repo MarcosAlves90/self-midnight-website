@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import type { EncounterAwarenessChoice } from "@/modules/encounter-state/domain/types";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
@@ -19,6 +21,10 @@ export function EncounterInitiativeSetup({
   isApplying,
   onApplyEvent,
 }: EncounterInitiativeSetupProps) {
+  const [useSurprise, setUseSurprise] = useState(false);
+  const [selections, setSelections] = useState<
+    Record<string, EncounterAwarenessChoice>
+  >({});
   if (encounter.state.started) return null;
 
   const participants = encounter.state.initiativeOrder.flatMap(
@@ -27,6 +33,20 @@ export function EncounterInitiativeSetup({
       return participant === undefined ? [] : [{ participantId, participant }];
     },
   );
+
+  const combatants = participants.filter(
+    ({ participant }) => participant.kind !== "object",
+  );
+  const awareness = combatants.map(
+    ({ participantId }): EncounterAwarenessChoice =>
+      selections[participantId] ?? { participantId, status: "ready" },
+  );
+  const missingSense =
+    useSurprise &&
+    awareness.some((entry) => entry.status === "warned" && !entry.sense);
+  const hasSurpriseTurn =
+    awareness.some((entry) => entry.status === "surprised") &&
+    awareness.some((entry) => entry.status === "ready");
 
   return (
     <section
@@ -110,14 +130,118 @@ export function EncounterInitiativeSetup({
       </ul>
 
       {isAdministrator && (
-        <div className="mt-3 flex justify-end border-t border-border pt-3">
-          <Button
-            type="button"
-            disabled={isApplying || participants.length === 0}
-            onClick={() => void onApplyEvent({ type: "start-encounter" })}
-          >
-            {isApplying ? "Iniciando…" : "Iniciar combate"}
-          </Button>
+        <div className="space-y-3 border-t border-border pt-3">
+          {combatants.length > 1 && (
+            <fieldset className="space-y-3">
+              <legend className="sr-only">Surpresa</legend>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={useSurprise}
+                  onChange={(event) => setUseSurprise(event.target.checked)}
+                  disabled={isApplying}
+                  className="size-4 shrink-0"
+                />
+                Verificar surpresa antes de começar
+              </label>
+              {useSurprise && (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    Confirme quem percebeu a ameaça. Com um grau de sucesso em
+                    Sentido de Perigo, escolha “Alertado, sem ação”.
+                  </p>
+                  <ul className="grid gap-2">
+                    {combatants.map(({ participantId, participant }, index) => {
+                      const choice = awareness[index];
+                      return (
+                        <li
+                          key={participantId}
+                          className="min-w-0 space-y-2 rounded-lg border p-3"
+                        >
+                          <label className="block break-words text-sm font-medium">
+                            {participant.label}
+                            <select
+                              className="mt-2 min-h-11 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
+                              value={choice.status}
+                              disabled={isApplying}
+                              onChange={(event) => {
+                                const status = event.target
+                                  .value as EncounterAwarenessChoice["status"];
+                                setSelections((current) => ({
+                                  ...current,
+                                  [participantId]: { participantId, status },
+                                }));
+                              }}
+                            >
+                              <option value="ready">
+                                Percebeu e pode agir
+                              </option>
+                              <option value="warned">Alertado, sem ação</option>
+                              <option value="surprised">Surpreendido</option>
+                            </select>
+                          </label>
+                          {choice.status !== "surprised" && (
+                            <label className="block text-xs text-muted-foreground">
+                              Sentido{" "}
+                              {choice.status === "warned"
+                                ? "(obrigatório)"
+                                : "(opcional)"}
+                              <select
+                                aria-label={`Sentido: ${participant.label}`}
+                                className="mt-1 min-h-11 w-full min-w-0 rounded-md border bg-background px-2 text-sm text-foreground"
+                                value={choice.sense ?? ""}
+                                disabled={isApplying}
+                                onChange={(event) => {
+                                  const sense = (event.target.value ||
+                                    undefined) as EncounterAwarenessChoice["sense"];
+                                  setSelections((current) => ({
+                                    ...current,
+                                    [participantId]: { ...choice, sense },
+                                  }));
+                                }}
+                              >
+                                <option value="">Selecionar sentido</option>
+                                <option value="vision">Visão</option>
+                                <option value="hearing">Audição</option>
+                                <option value="smell">Olfato</option>
+                                <option value="touch">Tato</option>
+                                <option value="radio">Rádio</option>
+                                <option value="mental">Mental</option>
+                                <option value="other">Outro</option>
+                              </select>
+                            </label>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {missingSense
+                      ? "Indique o sentido de quem foi alertado, mas não age."
+                      : hasSurpriseTurn
+                        ? "Haverá uma rodada de surpresa antes dos turnos normais."
+                        : "O combate começará sem uma rodada de surpresa."}
+                  </p>
+                </>
+              )}
+            </fieldset>
+          )}
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              disabled={isApplying || participants.length === 0 || missingSense}
+              onClick={() =>
+                void onApplyEvent({
+                  type: "start-encounter",
+                  ...(useSurprise && combatants.length > 1
+                    ? { awareness }
+                    : {}),
+                })
+              }
+            >
+              {isApplying ? "Iniciando…" : "Iniciar combate"}
+            </Button>
+          </div>
         </div>
       )}
     </section>
