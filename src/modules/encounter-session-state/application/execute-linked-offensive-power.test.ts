@@ -58,3 +58,22 @@ describe("direct Damage and Affliction Linked execution", () => {
     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
   });
 });
+
+it("uses one frozen Fortitude check for two components and compares their individual DCs", () => {
+  const { encounter, session, request } = setup();
+  const linked: Power = { ...power, effects: [...power.effects, EFFECTS.find(({ id }) => id === "enfraquecer")!],
+    effectOptions: {
+      aflicao: { ...power.effectOptions?.aflicao, aflicaoResistencia: "fortitude" },
+      enfraquecer: { rank: 3, enfraquecerAlvo: "VIG" },
+    },
+  };
+  const roll = vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(13).mockReturnValueOnce(20);
+  const result = executeLinkedOffensivePower(encounter, session, {
+    ...request, actorCharacter: { ...request.actorCharacter, powers: [linked] },
+  }, roll);
+  expect(roll).toHaveBeenCalledTimes(3); // attack, Fortitude for both, Toughness
+  const [affliction, weaken, damage] = result.components;
+  expect(affliction.resistance).toMatchObject({ outcome: "failed", check: { total: 13 } });
+  expect(weaken.resistance).toMatchObject({ outcome: "resisted", check: { total: 13 } });
+  expect(damage.resistance).toMatchObject({ outcome: "resisted", check: { total: 20 } });
+});

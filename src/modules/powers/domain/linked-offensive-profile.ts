@@ -97,6 +97,8 @@ export function reviewLinkedOffensivePower(power: Power): LinkedOffensiveReview 
     if (effect.id === "enfraquecer") {
       fields.add("enfraquecerAlvo");
       fields.add("enfraquecerResistencia");
+      if (options.enfraquecerResistencia !== undefined && options.enfraquecerResistencia !== "fortitude")
+        return unsupported("Enfraquecer no recorte Ligado mantém Fortitude.");
       if (typeof options.enfraquecerAlvo !== "string" || !simpleTraits.has(options.enfraquecerAlvo))
         return unsupported("Escolha um atributo ou defesa individual para Enfraquecer.");
     }
