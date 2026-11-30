@@ -49,13 +49,11 @@ export function StaticArrayReadiness({ power }: { power: Power }) {
         ))}
       </select>
       <p>
-        Graduação {member.rank} · {member.cost} PP · ação padrão · de perto ·
-        instantâneo · um alvo · Resistência CD {member.resistanceDC} (antes de
-        crítico).
+        Graduação {member.rank} · {member.cost} PP · ação padrão · {member.range === "perto" ? "de perto" : "à distância"} ·
+        instantâneo · um alvo · {member.resistance} CD {member.resistanceDC}.
       </p>
       <p>
-        Verificação da ficha, não aprovação do tema pelo mestre. Troca e
-        supressão compartilhada no encontro ainda não são avaliáveis.
+        Verificação da ficha, não aprovação do tema pelo mestre. A seleção na ficha não altera o membro ativo no encontro.
       </p>
     </div>
   );

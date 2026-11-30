@@ -1,3 +1,6 @@
+import {
+  AFLICAO_GRAU_1_CONDICOES, AFLICAO_GRAU_2_CONDICOES, AFLICAO_GRAU_3_CONDICOES,
+} from "@/lib/powers/effect-constants";
 import { calculatePowerCostDomain } from "./power-cost";
 import { getPowerEffectProfile } from "./power-effect-profile";
 import type { Power } from "./types";
@@ -15,6 +18,22 @@ export interface VerifiedStaticDamageProfile {
   target: "um alvo";
 }
 
+export type VerifiedStaticArrayMemberProfile =
+  | VerifiedStaticDamageProfile
+  | {
+      id: string;
+      name: string;
+      rank: number;
+      cost: number;
+      action: "padrao";
+      range: "perto" | "distancia";
+      duration: "instantaneo";
+      resistance: "Resistência" | "Fortitude" | "Vontade" | "Teste de Cura";
+      resistanceDC: number;
+      target: "um alvo";
+      effectKind: "ranged-damage" | "affliction" | "weaken" | "healing";
+    };
+
 export type StaticArrayReview =
   | { status: "not-an-array" }
   | { status: "not-evaluable" | "ineligible"; reason: string }
@@ -22,7 +41,7 @@ export type StaticArrayReview =
       status: "eligible";
       primaryBudget: number;
       constructionCost: number;
-      members: readonly VerifiedStaticDamageProfile[];
+      members: readonly VerifiedStaticArrayMemberProfile[];
     };
 
 const verifiedFlatExtras = new Set(["acurado", "alcance", "penetrante"]);
@@ -117,6 +136,86 @@ export function reviewDirectDamageMember(
   }
 }
 
+const individualWeakenTraits = new Set([
+  "FOR", "VIG", "AGI", "DES", "LUT", "INT", "PRO", "PRE", "forca", "vigor",
+  "agilidade", "destreza", "luta", "intelecto", "prontidao", "presenca",
+  "esquiva", "aparar", "fortitude", "resistencia", "vontade",
+]);
+const afflictionFields = [
+  ["aflicaoGrau1", AFLICAO_GRAU_1_CONDICOES],
+  ["aflicaoGrau2", AFLICAO_GRAU_2_CONDICOES],
+  ["aflicaoGrau3", AFLICAO_GRAU_3_CONDICOES],
+] as const;
+
+/** Independently price only shapes served by existing, tested encounter consumers. */
+function reviewAdditionalMember(power: Power): VerifiedStaticArrayMemberProfile | undefined {
+  try {
+    if (power.effects.length !== 1 || !Array.isArray(power.modifiers)) return;
+    const effect = power.effects[0];
+    const profile = getPowerEffectProfile(power, effect.id);
+    const options = power.effectOptions?.[effect.id] ?? {};
+    if (Object.keys(power.effectOptions ?? {}).some((id) => id !== effect.id) ||
+      !Number.isSafeInteger(profile.rank) || profile.rank < 1 ||
+      profile.action !== "padrao" || profile.duration !== "instantaneo" ||
+      profile.reactionTrigger !== undefined || effect.range !== "perto") return;
+
+    let effectKind: "ranged-damage" | "affliction" | "weaken" | "healing";
+    let resistance: "Resistência" | "Fortitude" | "Vontade" | "Teste de Cura";
+    let range: "perto" | "distancia" = "perto";
+    let steps = 1;
+    let dc = 10 + profile.rank;
+    const fields = new Set(displayOptions);
+    if (effect.id === "dano" && effect.category === "ataque" && profile.range === "distancia") {
+      // Increasing Close to Ranged is +1 PP/rank, not a storage override or flat Reach.
+      const [extra] = power.modifiers;
+      const targets = extra?.appliesTo ?? extra?.modifier.appliesTo;
+      if (power.modifiers.length !== 1 || extra.modifierId !== "distancia-aumentada" ||
+          extra.modifier.id !== extra.modifierId || extra.modifier.type !== "extra" ||
+          extra.modifier.isFlat === true || extra.modifier.costPerRank !== 1 ||
+          Object.keys(extra.modifier.pricingByEffect ?? {}).length > 0 ||
+          Object.keys(extra.options ?? {}).some((key) => key !== "rank") ||
+          (extra.options?.rank !== undefined && extra.options.rank !== profile.rank) ||
+          (targets && (targets.length !== 1 || targets[0] !== effect.id))) return;
+      effectKind = "ranged-damage"; resistance = "Resistência"; range = "distancia"; steps = 2; dc = 15 + profile.rank;
+    } else {
+      if (power.modifiers.length || profile.range !== "perto") return;
+      if (effect.id === "cura" && effect.category === "geral") {
+        effectKind = "healing"; resistance = "Teste de Cura"; steps = 2; dc = 10;
+      } else if (effect.id === "aflicao" && effect.category === "ataque") {
+        effectKind = "affliction";
+        fields.add("aflicaoResistencia");
+        if (options.aflicaoResistencia !== undefined && options.aflicaoResistencia !== "fortitude" &&
+            options.aflicaoResistencia !== "vontade") return;
+        resistance = options.aflicaoResistencia === "vontade" ? "Vontade" : "Fortitude";
+        for (const [key, choices] of afflictionFields) {
+          fields.add(key);
+          if (options[key] !== undefined && !choices.some((choice) => choice.id === options[key])) return;
+        }
+      } else if (effect.id === "enfraquecer" && effect.category === "ataque") {
+        effectKind = "weaken"; resistance = "Fortitude";
+        fields.add("enfraquecerAlvo"); fields.add("enfraquecerResistencia");
+        if (typeof options.enfraquecerAlvo !== "string" ||
+            !individualWeakenTraits.has(options.enfraquecerAlvo) ||
+            (options.enfraquecerResistencia !== undefined && options.enfraquecerResistencia !== "fortitude")) return;
+      } else return;
+    }
+
+    const base = effectKind === "healing" ? 2 : 1;
+    const cost = steps * profile.rank;
+    if (effect.baseCost !== base || (options.ppCost !== undefined && options.ppCost !== base) ||
+        Object.keys(options).some((key) => !fields.has(key)) || !Number.isSafeInteger(cost) || !Number.isSafeInteger(dc) ||
+        calculatePowerCostDomain(power.effects, power.modifiers, power.effectOptions ?? {}, power.rank) !== cost) return;
+    return { id: power.id, name: power.name, rank: profile.rank, cost, action: "padrao", range,
+      duration: "instantaneo", resistance, resistanceDC: dc, target: "um alvo", effectKind };
+  } catch {
+    return;
+  }
+}
+
+export function reviewStaticArrayMember(power: Power): VerifiedStaticArrayMemberProfile | undefined {
+  return reviewDirectDamageMember(power) ?? reviewAdditionalMember(power);
+}
+
 export function reviewStaticDamageArray(power: Power): StaticArrayReview {
   if (
     power.alternatives === undefined ||
@@ -200,15 +299,15 @@ export function reviewStaticDamageArray(power: Power): StaticArrayReview {
     }
   }
 
-  const profiles = members.map(reviewDirectDamageMember);
+  const profiles = members.map(reviewStaticArrayMember);
   if (profiles.some((profile) => profile === undefined)) {
     return {
       status: "not-evaluable",
       reason:
-        "Só Dano Direto simples de perto e extras auditados são avaliados nesta etapa.",
+        "Há um membro sem perfil de execução e preço verificados nesta etapa.",
     };
   }
-  const [primary, ...alternatives] = profiles as VerifiedStaticDamageProfile[];
+  const [primary, ...alternatives] = profiles as VerifiedStaticArrayMemberProfile[];
   if (alternatives.some((member) => member.cost > primary.cost)) {
     return {
       status: "ineligible",

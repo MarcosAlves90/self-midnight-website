@@ -158,3 +158,45 @@ describe("verified static damage arrays", () => {
     });
   });
 });
+
+describe("expanded verified alternate profiles", () => {
+  const ranged = (rank: number): Power => ({
+    ...power("ranged", rank), effectOptions: { dano: { range: "distancia" } },
+    modifiers: [{
+      id: "range", modifierId: "distancia-aumentada", appliesTo: ["dano"], options: { rank },
+      modifier: { id: "distancia-aumentada", name: "Distância aumentada", description: "",
+        type: "extra", costPerRank: 1 },
+    }],
+  });
+  const withEffect = (id: string, rank: number, options?: Record<string, unknown>): Power => ({
+    ...power(id, rank), effects: [EFFECTS.find((entry) => entry.id === id)!],
+    ...(options ? { effectOptions: { [id]: options } } : {}),
+  });
+
+  it("prices only the range actually paid; admits real Affliction, Weaken, Cure and Ranged Damage shapes", () => {
+    const review = reviewStaticDamageArray({ ...power("base", 8), alternatives: [
+      ranged(4),
+      withEffect("aflicao", 5, { aflicaoResistencia: "vontade", aflicaoGrau1: "tonto" }),
+      withEffect("enfraquecer", 7, { enfraquecerAlvo: "agilidade" }),
+      withEffect("cura", 4),
+    ] });
+    expect(review).toMatchObject({ status: "eligible", primaryBudget: 8, constructionCost: 12 });
+    expect(selectVerifiedStaticPreview(review, "ranged")).toMatchObject({ cost: 8, resistanceDC: 19, range: "distancia" });
+    expect(selectVerifiedStaticPreview(review, "aflicao")).toMatchObject({ cost: 5, resistanceDC: 15, resistance: "Vontade" });
+    expect(selectVerifiedStaticPreview(review, "enfraquecer")).toMatchObject({ cost: 7, resistanceDC: 17, resistance: "Fortitude" });
+    expect(selectVerifiedStaticPreview(review, "cura")).toMatchObject({ cost: 8, resistanceDC: 10, resistance: "Teste de Cura" });
+  });
+
+  it("rejects malformed effect options, unsupported alternate resistance, and higher-cost healing", () => {
+    for (const member of [
+      withEffect("aflicao", 2, { aflicaoGrau1: "incapacitado" }),
+      withEffect("enfraquecer", 2, { enfraquecerAlvo: "destreza", enfraquecerResistencia: "vontade" }),
+      withEffect("enfraquecer", 2, { enfraquecerAlvo: "inventado" }),
+      withEffect("cura", 2, { ppCost: 1 }),
+      withEffect("cura", 2, { reactionTrigger: { kind: "attack", description: "falso" } }),
+    ]) {
+      expect(reviewStaticDamageArray({ ...power("base", 8), alternatives: [member] }).status).toBe("not-evaluable");
+    }
+    expect(reviewStaticDamageArray({ ...power("base", 8), alternatives: [withEffect("cura", 5)] }).status).toBe("ineligible");
+  });
+});

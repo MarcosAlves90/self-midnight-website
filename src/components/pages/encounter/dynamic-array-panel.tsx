@@ -144,7 +144,7 @@ export function DynamicArrayPanel({
                       <div key={member.id} className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="break-words text-sm">{member.name}</p>
-                          <p className="text-xs text-muted-foreground">Graduação {member.rank} · Resistência CD {member.resistanceDC}</p>
+                          <p className="text-xs text-muted-foreground">Graduação {member.rank} · {member.resistance} CD {member.resistanceDC}</p>
                         </div>
                         {active ? <span className="text-xs font-semibold text-primary">Ativo</span> : (
                           <Button type="button" size="sm" variant="outline"
