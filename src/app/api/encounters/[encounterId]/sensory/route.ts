@@ -1,0 +1,113 @@
+import { createHash } from "node:crypto";
+import { NextResponse } from "next/server";
+import { AccountErasureWriteLocked, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { getAdminDb } from "@/lib/firebaseAdmin";
+import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { InterposePendingError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { executeSensoryContact } from "@/modules/encounter-session-state/application/execute-sensory-contact";
+import { parseSensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
+import { getSensoryReceiptView, type PrivateSensoryReceipt } from "@/modules/encounter-session-state/application/sensory-private-receipt";
+import { assertAdministrator, EncounterRouteHttpError, mapStoredEncounter, verifyRequest } from "../encounter-route-support";
+
+export const runtime = "nodejs";
+const PRIVATE_RECEIPTS = "encounterSensoryReceipts";
+const json = (body: object, status = 200) =>
+  NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+type Route = { params: Promise<{ encounterId: string }> };
+const idFor = (encounterId: string, version: number) =>
+  createHash("sha256").update(JSON.stringify(["sensory-v1", encounterId, version])).digest("hex");
+
+function handleFailure(error: unknown) {
+  if (error instanceof EncounterRouteHttpError) return json({ message: error.message }, error.status);
+  if (error instanceof AccountErasureWriteLocked || error instanceof InterposePendingError)
+    return json({ message: error.message }, 409);
+  return json({ message: "A ação sensorial está indisponível." }, 500);
+}
+
+export async function GET(request: Request, { params }: Route) {
+  const user = await verifyRequest(request);
+  if (!user) return json({ message: "Autenticação necessária." }, 401);
+  const query = new URL(request.url).searchParams.get("versoes");
+  const versions = query?.split(",").map((entry) => /^[1-9]\d{0,15}$/.test(entry) ? Number(entry) : NaN);
+  if (!versions?.length || versions.length > 20 || versions.some((version) => !Number.isSafeInteger(version)))
+    return json({ message: "Informe até 20 versões do encontro." }, 400);
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const views = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(db.collection("encounters").doc(encounterId));
+      if (!snap.exists) return [];
+      const current = mapStoredEncounter(snap.id, snap.data() ?? {});
+      if (current.adminId !== user.uid && !current.participantUserIds.includes(user.uid)) return [];
+      const selected = [...new Set(versions)].filter((version) => version <= current.version);
+      const rows = await Promise.all(selected.map((version) =>
+        tx.get(db.collection(PRIVATE_RECEIPTS).doc(idFor(encounterId, version)))));
+      return rows.flatMap((row, index) => {
+        if (!row.exists) return [];
+        const receipt = row.data() as PrivateSensoryReceipt | undefined;
+        if (!receipt || receipt.actionVersion !== selected[index]) return [];
+        const view = getSensoryReceiptView(current, user.uid, receipt);
+        return view ? [view] : [];
+      });
+    }, { readOnly: true });
+    return json({ views });
+  } catch (error) { return handleFailure(error); }
+}
+
+export async function POST(request: Request, { params }: Route) {
+  const user = await verifyRequest(request);
+  if (!user) return json({ message: "Autenticação necessária." }, 401);
+  let input;
+  try { input = parseSensoryEncounterCommand(await request.json()); }
+  catch (error) { return json({ message: error instanceof Error ? error.message : "Ação inválida." }, 400); }
+  if (input.kind !== "communicate" && input.kind !== "interpret")
+    return json({ message: "A ação selecionada não está disponível." }, 409);
+  const command = input;
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const encounter = db.collection("encounters").doc(encounterId);
+    const action = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(encounter);
+      if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
+      const current = mapStoredEncounter(snap.id, snap.data() ?? {});
+      assertAdministrator(current, user.uid, "registrar ações sensoriais");
+      if (current.version !== command.expectedVersion)
+        throw new EncounterRouteHttpError(409, "O encontro mudou. Confira a ação sensorial novamente.");
+
+      const link = (id: string) => {
+        const row = Object.hasOwn(current.state.participants, id) ? current.state.participants[id] : undefined;
+        const ownerId = row && getEncounterParticipantUserId(row);
+        if (!ownerId || !row?.characterId || row.kind === "object" ||
+            (ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
+          throw new EncounterRouteHttpError(409, "Selecione uma ficha vinculada.");
+        return { ownerId, sheetId: row.characterId };
+      };
+      const actor = link(command.actorId);
+      const recipient = command.kind === "communicate" ? link(command.targetId) : undefined;
+      const owners = new Set([user.uid, actor.ownerId, ...(recipient ? [recipient.ownerId] : [])]);
+      await assertAccountsNotUnderErasure(db, [...owners], tx);
+      const load = async ({ ownerId, sheetId }: typeof actor) => {
+        const sheet = await tx.get(db.collection("users").doc(ownerId).collection("characters").doc(sheetId));
+        if (!sheet.exists) throw new EncounterRouteHttpError(409, "A ficha vinculada não está disponível.");
+        return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+      };
+      const [actorSheet, recipientSheet] = await Promise.all([load(actor), recipient ? load(recipient) : undefined]);
+      let result;
+      try { result = executeSensoryContact(current, command, actorSheet, recipientSheet); }
+      catch (error) {
+        throw new EncounterRouteHttpError(409, error instanceof Error ? error.message : "Ação sensorial indisponível.");
+      }
+      const view = getSensoryReceiptView(current, user.uid, result.receipt);
+      if (!view) throw new EncounterRouteHttpError(409, "A ação sensorial está indisponível.");
+      const version = result.receipt.actionVersion;
+      tx.create(db.collection(PRIVATE_RECEIPTS).doc(idFor(encounterId, version)), result.receipt);
+      // Shared state contains no receipt, subject, payload, result or action kind.
+      const patch = result.state === current.state ? { version } : { state: result.state, version };
+      tx.update(encounter, { ...patch, updatedAt: new Date() });
+      return { view };
+    });
+    return json(action);
+  } catch (error) { return handleFailure(error); }
+}
