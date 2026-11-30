@@ -1,3 +1,4 @@
+import { getFavoredEnvironmentBonus } from "../../session-state/domain/favored-environment-stance";
 import { getInspirationModifier } from "../../session-state/domain/fortune-scene";
 import type { Attribute, CharacterDocument } from "@/lib/types/character";
 import {
@@ -59,6 +60,7 @@ export function createCharacterDefenseTarget(
     participantId: request.participantId,
     encounterVulnerable: request.encounterVulnerable,
     encounterDefenseless: request.encounterDefenseless,
+    activeDefenseCircumstance: getFavoredEnvironmentBonus(request.session, request.participantId, "active-defense"),
   });
   const isActiveDefense =
     request.defense === "aparar" || request.defense === "esquiva";

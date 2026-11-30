@@ -155,3 +155,66 @@ describe("contextual adjudication for opposed checks", () => {
     expect(listAdjudicationSkillUses("PRESTIDIGITACAO").map(({id}) => id)).toContain("observed-trick");
   });
 });
+
+
+describe("Ferramentas Improvisadas (Deluxe p. 137)", () => {
+  const advantage = { id: "improvised-1", advantageId: "ferramentas_improvisadas", ranks: 1 };
+
+  it.each([
+    ["ATLETISMO", "climb-surface"],
+    ["TECNOLOGIA", "operate-device"],
+    ["TECNOLOGIA", "build-item"],
+    ["TECNOLOGIA", "repair-item"],
+    ["TRATAMENTO", "diagnose"],
+    ["TRATAMENTO", "long-term-care"],
+  ])("applies only the tools circumstance to %s / %s", (skillId, useId) => {
+    const get = (tools: "adequate" | "improvised" | "none", ranks?: number) =>
+      buildContextualSkillTarget(skillId, useId, {
+        tools,
+        advantages: ranks === undefined ? [] : [{ ...advantage, ranks }],
+      });
+    expect(get("adequate", 1).modifiers).toEqual([]);
+    expect(get("improvised").modifiers.map(({ value }) => value)).toEqual([-5]);
+    expect(get("improvised", 0).modifiers.map(({ value }) => value)).toEqual([-5]);
+    expect(get("improvised", 1).modifiers).toEqual([]);
+    expect(get("none", 1).modifiers.map(({ value }) => value)).toEqual([-2]);
+  });
+
+  it("does not discard other penalties, affect an unrelated use or change the DC", () => {
+    const options = { tools: "none" as const, selfTreatment: true, advantages: [advantage] };
+    expect(buildContextualSkillTarget("TRATAMENTO", "diagnose", options)).toMatchObject({
+      target: { value: 10 },
+      modifiers: [{ value: -2 }, { label: "Tratamento em si mesmo", value: -5 }],
+    });
+    expect(buildContextualSkillTarget("ATLETISMO", "ordinary-jump", options).modifiers).toEqual([]);
+  });
+});
+
+
+describe("Rastreamento (Deluxe pp. 140 e 179)", () => {
+  const instance = { id: "tracking", advantageId: "rastreamento", ranks: 1 };
+  it("only exposes and builds visual tracking for an actual positive rank", () => {
+    const ids = (advantages = [instance]) =>
+      listContextualSkillUses("PERCEPCAO", advantages).map(({ id }) => id);
+    expect(ids([])).not.toContain("follow-visual-trail");
+    expect(ids([{ ...instance, ranks: 0 }])).not.toContain("follow-visual-trail");
+    expect(ids()).toContain("follow-visual-trail");
+    expect(() => buildContextualSkillTarget("PERCEPCAO", "follow-visual-trail")).toThrow(/Rastreamento/);
+    expect(() => buildContextualSkillTarget("ATLETISMO", "follow-visual-trail", {
+      advantages: [instance],
+    })).toThrow(/perícia/);
+  });
+  it("defaults to CD 10 and only uses the GM-entered CD for an actual visual trail", () => {
+    const options = { advantages: [instance] };
+    expect(buildContextualSkillTarget("PERCEPCAO", "follow-visual-trail", options)).toEqual({
+      target: { label: "Seguir rastros visuais", kind: "cd", value: 10 }, modifiers: [],
+    });
+    expect(buildContextualSkillTarget("PERCEPCAO", "follow-visual-trail", {
+      ...options, trailDc: 21,
+    }).target.value).toBe(21);
+    for (const trailDc of [-1, 2.5, Infinity, Number.MAX_SAFE_INTEGER + 1])
+      expect(() => buildContextualSkillTarget("PERCEPCAO", "follow-visual-trail", { ...options, trailDc })).toThrow(/CD válida/);
+    expect(describeContextualSkillResult("follow-visual-trail", "success", 2)).toMatch(/reduzida em uma graduação/);
+    expect(describeContextualSkillResult("follow-visual-trail", "failure", -1)).toMatch(/não conseguiu/);
+  });
+});

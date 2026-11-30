@@ -5,7 +5,7 @@ import { isAccountErasureJobId } from "./account-erasure-acceptance";
 import {
   ACCOUNT_ERASURE_JOBS_COLLECTION, createAccountErasureLeaseStore,
 } from "./account-erasure-lease-store";
-import { createAccountErasureInventory } from "./account-erasure-inventory";
+import { createAccountErasureInventory, isPrivateEncounterLedgerPath } from "./account-erasure-inventory";
 import { planPowerPointGrantErasure } from "./account-erasure-grant-plan";
 import { planCampaignMemberErasure } from "./account-erasure-campaign-plan";
 import {
@@ -18,6 +18,16 @@ const authAbsent = (error: unknown) =>
 function validIds(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) =>
     typeof item === "string" && item !== "." && item !== ".." && item.length > 0 && !item.includes("/"));
+}
+
+function privateLedgerPaths(inventory: Record<string, unknown>) {
+  const old = inventory.informationOpportunityPaths ?? [];
+  const current = inventory.privateEncounterLedgerPaths ?? [];
+  if (!Array.isArray(old) || old.some((path) =>
+      typeof path !== "string" || !/^encounterInformationOpportunities\/[a-f0-9]{64}$/.test(path)) ||
+      !Array.isArray(current) || !current.every(isPrivateEncounterLedgerPath))
+    throw new Error("Private encounter ledger inventory invalid");
+  return new Set<string>([...old, ...current]);
 }
 
 export interface AccountErasureWorkerDeps {
@@ -66,13 +76,15 @@ export async function runAccountErasureJob(jobId: string, dependencies: AccountE
         if (!Array.isArray(originalGrants) || originalGrants.some((path) =>
           typeof path !== "string" || !/^campaigns\/[^/]+\/powerPointGrants\/[^/]+$/.test(path),
         )) throw new Error("Shared grant inventory invalid");
+        const originalLedgers = privateLedgerPaths(saved);
         const latest = await createAccountErasureInventory(
           db, cloudName, typeof saved.subjectEmail === "string" ? saved.subjectEmail : undefined,
         )(tx, uid);
         if (latest.status !== "complete" ||
           latest.campaignIds.some((id) => !saved.campaignIds.includes(id)) ||
           latest.mediaKeys.some((id) => !saved.mediaKeys.includes(id)) ||
-          latest.grantPaths?.some((path) => !originalGrants.includes(path))) {
+          latest.grantPaths?.some((path) => !originalGrants.includes(path)) ||
+          latest.privateEncounterLedgerPaths?.some((path) => !originalLedgers.has(path))) {
           throw new Error("Shared references changed during account erasure");
         }
         const writes = await Promise.all(latest.campaignIds.map(async (id) => {
@@ -124,6 +136,18 @@ export async function runAccountErasureJob(jobId: string, dependencies: AccountE
           throw new Error("External media ownership has not been verified");
         await deleteOwnedImage(tree.publicId);
         await ref.delete();
+      }
+      for (const path of privateLedgerPaths(inventory)) {
+        const ref = db.doc(path);
+        await db.runTransaction(async (tx) => {
+          if ((await tx.get(lockFor(uid))).data()?.jobId !== jobId)
+            throw new Error("Account erasure lock no longer matches the job");
+          const row = (await tx.get(ref)).data();
+          if (!row) return;
+          if (![row.ownerId, row.gmId, row.targetOwnerId].includes(uid))
+            throw new Error("Private encounter ledger ownership could not be verified");
+          tx.delete(ref);
+        });
       }
       await db.recursiveDelete(db.collection("users").doc(uid));
     },

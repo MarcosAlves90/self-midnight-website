@@ -1,3 +1,4 @@
+import { isMeditativeTrance } from "./meditative-trance";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { clearFortuneScene, getInspirationModifier } from "./fortune-scene";
 import {
@@ -94,6 +95,8 @@ const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "negate-effect",
   "recovery",
   "equipment-on-hand",
+  "invention",
+  "connected-favor",
   "seize-initiative",
 ];
 
@@ -206,6 +209,8 @@ function validateConditionDuration(duration: ConditionDuration): void {
         "condition duration remaining must be a non-negative integer",
       );
     }
+    if (duration.kind === "turns" && duration.anchorParticipantId !== undefined)
+      assertNonEmpty(duration.anchorParticipantId, "turn duration anchor id must not be empty");
     return;
   }
 
@@ -320,6 +325,8 @@ function validateCondition(condition: ConditionInstance): void {
     throw new Error("condition failure degrees must be a non-negative integer");
   }
 
+  if (condition.tranceAwarenessDc !== undefined && (!Object.hasOwn(condition, "tranceAwarenessDc") || !isMeditativeTrance(condition)))
+    throw new Error("invalid Meditative Trance condition");
   const resistance = condition.controlAfflictionResistance;
   if (resistance !== undefined) {
     if (
@@ -1333,7 +1340,8 @@ function advanceTurnDuration(
 ) {
   if (duration === undefined) return { keep: true as const, duration };
   validateConditionDuration(duration);
-  if (duration.kind !== "turns" || participantId !== endedParticipantId) {
+  if (duration.kind !== "turns" ||
+      (duration.anchorParticipantId ?? participantId) !== endedParticipantId) {
     return { keep: true as const, duration: cloneDuration(duration) };
   }
   if (duration.remaining <= 1) {
@@ -1341,7 +1349,7 @@ function advanceTurnDuration(
   }
   return {
     keep: true as const,
-    duration: { kind: "turns" as const, remaining: duration.remaining - 1 },
+    duration: { ...duration, remaining: duration.remaining - 1 },
   };
 }
 
@@ -1490,6 +1498,7 @@ function cloneParticipant(
 
   return {
     ...participant,
+    ...(participant.favoredEnvironmentStance ? { favoredEnvironmentStance: { ...participant.favoredEnvironmentStance } } : {}),
     conditions: participant.conditions.map(cloneCondition),
     heroPoints,
     extraEffort,
@@ -1813,6 +1822,7 @@ export function endSessionScene(state: SessionState): SessionState {
     state.participants,
   )) {
     const nextParticipant = cloneParticipant(participant);
+    delete nextParticipant.favoredEnvironmentStance;
     nextParticipant.conditions = expireConditionList(
       nextParticipant.conditions,
       "scene",

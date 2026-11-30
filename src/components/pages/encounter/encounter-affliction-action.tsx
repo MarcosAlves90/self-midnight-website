@@ -108,7 +108,8 @@ function outcomeLabel(summary: EncounterAfflictionSummary): string {
     const selected = summary.targets.filter((target) => target.selected);
     const resisted = selected.filter((target) => target.outcome === "resisted");
     const failed = selected.filter((target) => target.outcome === "failed");
-    return `Área resolvida em ${selected.length} alvo(s): ${resisted.length} resistiu(iram), ${failed.length} condição(ões) aplicada(s).`;
+    const immune = selected.filter((target) => target.outcome === "immune").length;
+    return `Área resolvida em ${selected.length} alvo(s): ${resisted.length} resistiu(iram), ${failed.length} condição(ões) aplicada(s).${immune ? ` ${immune} imune(s) ao medo.` : ""}`;
   }
   if (isMultiattackSummary(summary) || isSplitSummary(summary)) {
     const hits = summary.attacks.filter(
@@ -120,6 +121,8 @@ function outcomeLabel(summary: EncounterAfflictionSummary): string {
     return `${summary.attacks.length} alvos resolvidos: ${hits} acerto(s), ${automaticFailures} falha(s) automática(s).`;
   }
   if (summary.outcome === "miss") return "A Aflição errou o alvo.";
+  if ("immuneBy" in summary && summary.immuneBy === "fearless")
+    return "Impassível: o alvo é imune a esta Aflição de medo.";
   if (!summary.resistance)
     return "A Aflição acertou sem resistência registrada.";
   return summary.resistance.outcome === "resisted"
@@ -910,8 +913,10 @@ export function EncounterAfflictionAction({
                         ? areaTargetStatus(target)
                         : target.outcome === "automatic-failure"
                           ? "Falha automática"
-                          : target.outcome === "resisted"
-                            ? "Resistiu à Aflição."
+                          : target.outcome === "immune"
+                            ? "Impassível: imune a esta Aflição de medo."
+                            : target.outcome === "resisted"
+                              ? "Resistiu à Aflição."
                             : "Condição aplicada."}{" "}
                       {target.outcome === "automatic-failure" && (
                         <>

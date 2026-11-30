@@ -469,3 +469,89 @@ describe("resolveCharacterSkillCheck", () => {
     });
   });
 });
+
+it("lets verified Jack-of-All-Trades use an untrained skill without discarding tools circumstances", () => {
+  const input = { ...request,
+    skills: [{ ...request.skills[0], value: 0 }],
+    modifiers: [{ label: "Sem ferramentas adequadas", value: -5 }],
+  };
+  const dice = vi.fn(() => 12);
+  expect(() => resolveCharacterSkillCheck(input, dice)).toThrow(/training/);
+  expect(dice).not.toHaveBeenCalled();
+  const resolved = resolveCharacterSkillCheck({ ...input,
+    advantages: [{ id: "jack", advantageId: "faz_tudo", ranks: 1 }],
+  }, dice);
+  expect(resolved.skill.check.total).toBe(11);
+  expect(resolved.skill.check.request.modifiers).toContainEqual({
+    label: "Sem ferramentas adequadas", value: -5,
+  });
+  expect(dice).toHaveBeenCalledTimes(1);
+});
+
+describe("Memória Eidética (Deluxe p. 135)", () => {
+  const eidetic = { id: "memory", advantageId: "memoria_eidetica", ranks: 1 };
+  const expertise = untrainedExpertiseRequest({ expertiseUntrainedAdjudication: undefined });
+  const answer = {
+    ...expertise,
+    advantages: [eidetic],
+    eideticUse: "answer-from-knowledge",
+    target: { label: "CD 25", value: 25, kind: "cd" },
+  } satisfies CharacterSkillCheckRequest;
+
+  it("allows difficult knowledge checks without ranks and does not grant +5 for trivia", () => {
+    const result = resolveCharacterSkillCheck(answer, () => 18);
+    expect(result.skill.check.total).toBe(23);
+    expect(result.skill.check.outcome).toBe("failure");
+    expect(result.skill.check.request.modifiers.some(({ label }) => label === "Memória Eidética")).toBe(false);
+    expect(answer.skills[0].value).toBe(0);
+    expect(resolveCharacterSkillCheck({ ...answer, eideticUse: "recall" }, () => 18).skill.check.total).toBe(28);
+  });
+
+  it("does not waive unrelated training, trust an absent advantage, or modify ordinary checks", () => {
+    const roll = vi.fn(() => 12);
+    expect(() => resolveCharacterSkillCheck({ ...answer, advantages: [] }, roll)).toThrow(/exige a vantagem/);
+    expect(() => resolveCharacterSkillCheck({ ...answer, advantages: [{ ...eidetic, ranks: 0 }] }, roll)).toThrow(/exige a vantagem/);
+    expect(() => resolveCharacterSkillCheck({ ...request, advantages: [eidetic], eideticUse: "answer-from-knowledge" }, roll)).toThrow(/especialização/);
+    expect(() => resolveCharacterSkillCheck({
+      ...request,
+      skills: [{ ...request.skills[0], value: 0 }],
+      advantages: [eidetic], eideticUse: "recall",
+    }, roll)).toThrow(/training/);
+    expect(() => resolveCharacterSkillCheck({ ...answer, targetMode: "passive-opposition" }, roll)).toThrow(/Classe de Dificuldade/);
+    expect(() => resolveCharacterSkillCheck({ ...answer, expertiseUntrainedAdjudication: { taskContext: "...", gmApproved: true } }, roll)).toThrow(/apenas um fundamento/);
+    expect(roll).not.toHaveBeenCalled();
+    const normal = resolveCharacterSkillCheck({ ...request, advantages: [eidetic] }, roll);
+    expect(normal.skill.check.request.modifiers.some(({ label }) => label === "Memória Eidética")).toBe(false);
+  });
+});
+
+describe("Segunda Chance (Deluxe p. 139)", () => {
+  const chance = { id: "chance", advantageId: "segunda_chance", ranks: 1,
+    secondChanceFocuses: [{ kind: "skill" as const, skillId: request.skillId }] };
+  const trial = { ...request, target: { ...request.target, value: 22 },
+    advantages: [chance], useSecondChance: true };
+
+  it("tries the exact failed roll again once and keeps the best, even when both fail", () => {
+    const dice = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(2);
+    const result = resolveCharacterSkillCheck(trial, dice);
+    expect(result.secondChance).toEqual({ first: 20, second: 12 });
+    expect(result.skill.check).toMatchObject({ total: 20, outcome: "failure" });
+    expect(dice).toHaveBeenCalledTimes(2);
+    const victory = resolveCharacterSkillCheck(trial, vi.fn().mockReturnValueOnce(2).mockReturnValueOnce(15));
+    expect(victory.skill.check).toMatchObject({ total: 25, outcome: "success" });
+  });
+
+  it("never rerolls a successful or non-opted check and rejects a wrong focus before rolling", () => {
+    const roller = vi.fn(() => 15);
+    expect(resolveCharacterSkillCheck(trial, roller).secondChance).toBeUndefined();
+    expect(roller).toHaveBeenCalledTimes(1);
+    const ordinary = vi.fn(() => 1);
+    expect(resolveCharacterSkillCheck({ ...trial, useSecondChance: false }, ordinary).secondChance).toBeUndefined();
+    expect(ordinary).toHaveBeenCalledTimes(1);
+    const wrong = vi.fn();
+    expect(() => resolveCharacterSkillCheck({ ...trial, advantages: [{ ...chance, secondChanceFocuses: [
+      { kind: "skill", skillId: "INTUICAO" },
+    ] }] }, wrong)).toThrow(/precisa estar definida/);
+    expect(wrong).not.toHaveBeenCalled();
+  });
+});

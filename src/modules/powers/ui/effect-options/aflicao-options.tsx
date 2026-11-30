@@ -1,5 +1,6 @@
 "use client";
 
+import { isAfflictionContextualNature } from "@/modules/advantages/domain/affliction-advantage-context";
 import { FC, useEffect, useMemo } from "react";
 import { EffectOptions } from "../types";
 import {
@@ -99,6 +100,25 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
 
   return (
     <div className="space-y-2.5">
+      <label className="grid gap-1 text-xs">
+        Natureza específica da Aflição
+        <select className="border-input bg-background min-h-11 min-w-0 rounded-md border px-2 text-sm"
+          value={isAfflictionContextualNature(options.aflicaoContextualNature) ? options.aflicaoContextualNature : ""}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (isAfflictionContextualNature(value)) onChange({ ...options, aflicaoContextualNature: value });
+            else {
+              const next = { ...options };
+              delete next.aflicaoContextualNature;
+              onChange(next);
+            }
+          }}>
+          <option value="">Não se aplica</option>
+          <option value="fear">Medo</option>
+          <option value="memory-alteration">Alterar ou apagar memória</option>
+        </select>
+        <span className="text-muted-foreground">Confirme com o mestre. Ataques diretos e áreas perceptivas usam esta classificação para Impassível e Memória Eidética.</span>
+      </label>
       <div className="p-2 border border-rose-500/20 bg-rose-500/5">
         <p className="text-[9px] font-black uppercase tracking-[0.12em] text-rose-300 mb-1.5">
           Teste de Salvamento

@@ -20,6 +20,9 @@ export type ErasureInventory =
       campaignIds: string[];
       mediaKeys: string[];
       grantPaths?: string[];
+      /** Kept so jobs accepted before private encounter ledger inventory can still finish. */
+      informationOpportunityPaths?: string[];
+      privateEncounterLedgerPaths?: string[];
       ownedCharacterIds?: string[];
       subjectEmail?: string;
     };

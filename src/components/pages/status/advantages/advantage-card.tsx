@@ -1,5 +1,15 @@
 "use client";
 
+import { DAZE_SKILLS, DAZE_SKILL_LABELS, isDazeFocusSelection, type DazeSkillId } from "@/modules/advantages/domain/daze-focus";
+import { FascinateFocusEditor } from "./fascinate-focus-editor";
+import { FavoredEnvironmentField } from "@/components/shared/favored-environment-field";
+import { FAVORED_ENVIRONMENTS, parseFavoredEnvironmentFocus, type FavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
+import { FavoredFoeFocusField } from "@/components/shared/favored-foe-focus-field";
+import { FAVORED_FOE_CATEGORIES, parseFavoredFoeFocus, type FavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
+import { BenefitProfileEditor } from "./benefit-profile-editor";
+import type { BenefitSelection } from "@/modules/advantages/domain/benefit-profile";
+import { SecondChanceFocusEditor } from "./second-chance-focus-editor";
+import type { SecondChanceFocus } from "@/modules/advantages/domain/second-chance";
 import { UltimateEffortFocusEditor } from "./ultimate-effort-focus";
 import type { UltimateEffortFocus } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { useState } from "react";
@@ -34,6 +44,12 @@ interface AdvantageCardProps {
   skills: readonly Skill[];
   powers?: readonly Power[];
   onCriticalAttack?: (attack: ImprovedCriticalAttack | undefined) => void;
+  onFascinateSkills?: (ids: string[]) => void;
+  onFavoredEnvironment?: (focus: FavoredEnvironmentFocus | undefined) => void;
+  onFavoredFoe?: (focus: FavoredFoeFocus | undefined) => void;
+  onBenefitSelections?: (selection: BenefitSelection[]) => void;
+  onSecondChanceFocuses?: (focuses: SecondChanceFocus[]) => void;
+  onDazeSkills?: (skills: DazeSkillId[]) => void;
   onUltimateFocuses?: (focuses: UltimateEffortFocus[]) => void;
   onPreciseFocuses?: (focuses: PreciseAttackFocus[]) => void;
   definition: AdvantageDefinition | undefined;
@@ -54,6 +70,12 @@ export default function AdvantageCard({
   onCriticalAttack,
   onPreciseFocuses,
   onUltimateFocuses,
+  onDazeSkills,
+  onSecondChanceFocuses,
+  onBenefitSelections,
+  onFavoredFoe,
+  onFavoredEnvironment,
+  onFascinateSkills,
   definition,
   violations,
   isEditMode,
@@ -83,6 +105,9 @@ export default function AdvantageCard({
     advantage.ranks === 1 ? "grau" : "graus"
   }`;
   const costText = definition ? `${advantage.ranks} PP` : "Custo não avaliado";
+  const dazeSkills = isDazeFocusSelection(advantage.dazeSkillIds, advantage.ranks) ? advantage.dazeSkillIds : [];
+  const environment = parseFavoredEnvironmentFocus(advantage.favoredEnvironmentFocus);
+  const favoredFoe = parseFavoredFoeFocus(advantage.favoredFoeFocus);
   const isRankLocked = Boolean(definition && !definition.ranked);
 
   return (
@@ -144,6 +169,55 @@ export default function AdvantageCard({
         </p>
       )}
 
+      {advantage.advantageId === "atordoar" && (
+        isEditMode ? (
+          <fieldset className="space-y-2 text-xs">
+            <legend className="font-semibold">Perícias de Atordoar</legend>
+            <p className="text-muted-foreground">Escolha uma perícia diferente por grau.</p>
+            {DAZE_SKILLS.map((skillId) => {
+              const checked = dazeSkills.includes(skillId);
+              return (
+                <label key={skillId} className="flex min-h-9 items-center gap-2">
+                  <input type="checkbox" checked={checked}
+                    disabled={!checked && dazeSkills.length >= advantage.ranks}
+                    onChange={(event) => onDazeSkills?.(event.target.checked
+                      ? [...dazeSkills, skillId] : dazeSkills.filter((id) => id !== skillId))} />
+                  {DAZE_SKILL_LABELS[skillId]}
+                </label>
+              );
+            })}
+          </fieldset>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Perícias de Atordoar: {dazeSkills.map((id) => DAZE_SKILL_LABELS[id]).join(", ") || "não configuradas"}.
+          </p>
+        )
+      )}
+      {advantage.advantageId === "segunda_chance" && (
+        <SecondChanceFocusEditor advantage={advantage} skills={skills} editing={isEditMode} update={onSecondChanceFocuses} />
+      )}
+      {advantage.advantageId === "beneficio" && (
+        <BenefitProfileEditor advantage={advantage} editing={isEditMode} update={onBenefitSelections} />
+      )}
+      {advantage.advantageId === "inimigo_favorito" && (
+        isEditMode ? <FavoredFoeFocusField value={favoredFoe} legend="Categoria de Inimigo Favorito"
+          onChange={(focus) => onFavoredFoe?.(focus)} />
+          : <p className="text-xs text-muted-foreground">
+            Categoria: {favoredFoe ? favoredFoe.category === "custom" ? favoredFoe.label
+              : FAVORED_FOE_CATEGORIES[favoredFoe.category] : "não configurada"}.
+          </p>
+      )}
+      {advantage.advantageId === "ambiente_favorito" && (
+        isEditMode ? <FavoredEnvironmentField value={environment} label="Ambiente escolhido"
+          onChange={(focus) => onFavoredEnvironment?.(focus)} />
+          : <p className="text-xs text-muted-foreground">
+            Ambiente: {environment ? environment.environment === "custom" ? environment.label
+              : FAVORED_ENVIRONMENTS[environment.environment] : "não configurado"}.
+          </p>
+      )}
+      {advantage.advantageId === "fascinar" && (
+        <FascinateFocusEditor advantage={advantage} skills={skills} editing={isEditMode} update={onFascinateSkills} />
+      )}
       <CombatAdvantageFocus
         advantage={advantage}
         powers={powers}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
+import { hasSecondChanceFocus } from "@/modules/advantages/domain/second-chance";
+import { hasPositiveAdvantage, type AdvantageInstance } from "@/modules/advantages";
 import type { Attribute, Skill } from "@/lib/types/character";
 import { resolveRoutineOpposedSide } from "@/modules/check-resolution";
 import {
@@ -44,11 +46,17 @@ import { SceneSearchFields } from "./scene-search-fields";
 import { defaultEvidenceAnalysisOptions } from "@/modules/skill-resolution/domain/analyze-evidence";
 import { EvidenceAnalysisFields } from "./evidence-analysis-fields";
 
+import { ToolAvailabilityField } from "@/components/shared/tool-availability-field";
+import type { ToolAvailability } from "@/modules/skill-resolution/domain/tool-circumstance";
+
+import { resolveEideticSkillUse, type EideticSkillUse } from "@/modules/skill-resolution/domain/eidetic-memory";
+
 export interface SkillCheckDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   skill: Skill | null;
   attributes: readonly Attribute[];
+  advantages?: readonly AdvantageInstance[];
   masteredSkillIds?: readonly string[];
   initialUnderPressure?: boolean;
 }
@@ -148,7 +156,9 @@ export function presentSkillCheckOutcome(
         }
       : isRoutine
         ? { methodLabel: "Teste de rotina (d20 = 10)" }
-        : {}),
+        : "secondChance" in outcome.result && outcome.result.secondChance
+          ? { methodLabel: `Segunda Chance: ${outcome.result.secondChance.first} e ${outcome.result.secondChance.second}; vale o melhor resultado` }
+          : {}),
     d20: check.request.d20,
     modifierTotal: check.modifierTotal,
     total: check.total,
@@ -213,13 +223,19 @@ export function SkillCheckDialog({
   onOpenChange,
   skill,
   attributes,
+  advantages = [],
   masteredSkillIds = [],
   initialUnderPressure = false,
 }: SkillCheckDialogProps) {
   const targetModeId = useId();
   const contextualUseId = useId();
   const [contextId, setContextId] = useState("");
-  const [withoutSupplies, setWithoutSupplies] = useState(false);
+  const [secondChanceSkillId, setSecondChanceSkillId] = useState<string>();
+  const trailDifficultyId = useId();
+  const [trailDifficulty, setTrailDifficulty] = useState("10");
+  const eideticInputId = useId();
+  const [eideticChoice, setEideticChoice] = useState<{ skillId: string; use: EideticSkillUse }>();
+  const [tools, setTools] = useState<ToolAvailability>("adequate");
   const [selfTreatment, setSelfTreatment] = useState(false);
   const [sceneSearch, setSceneSearch] = useState(defaultSceneSearchOptions);
   const [balance, setBalance] = useState(defaultBalanceOptions);
@@ -257,12 +273,18 @@ export function SkillCheckDialog({
 
   if (!skill) return null;
 
-  const contexts = listContextualSkillUses(skill.id);
-  const selectedContext = findFixedContextualSkillUse(skill.id, contextId);
-  const contextTarget =
-    selectedContext &&
-    buildContextualSkillTarget(skill.id, selectedContext.id, {
-      withoutSupplies,
+  const contexts = listContextualSkillUses(skill.id, advantages);
+  const selectedContext = contexts.some(({ id }) => id === contextId)
+    ? findFixedContextualSkillUse(skill.id, contextId)
+    : undefined;
+  const trailDc = parseSkillCheckDifficulty(trailDifficulty);
+  const trailDifficultyValid = trailDc !== null && Number.isSafeInteger(trailDc);
+  const validContext = selectedContext?.id !== "follow-visual-trail" || trailDifficultyValid;
+  const contextTarget = selectedContext && validContext
+    ? buildContextualSkillTarget(skill.id, selectedContext.id, {
+      tools,
+      advantages,
+      trailDc: trailDc ?? undefined,
       selfTreatment,
       evidenceAnalysis,
       sceneSearch,
@@ -270,7 +292,8 @@ export function SkillCheckDialog({
       perception,
       traversal,
       technology,
-    });
+    })
+    : undefined;
   function clearResult() {
     setError(null);
     setOutcome(undefined);
@@ -278,8 +301,14 @@ export function SkillCheckDialog({
 
   const isExpertise =
     skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE";
+  const offersEidetic = isExpertise && !!skill.specialization?.trim()
+    && hasPositiveAdvantage(advantages, "memoria_eidetica");
+  const eideticUse = offersEidetic && eideticChoice?.skillId === skill.id ? eideticChoice.use : undefined;
+  const eidetic = resolveEideticSkillUse(eideticUse, skill, advantages);
+  const usesDifficultyOnly = eideticUse !== undefined;
+  const canUseUntrained = hasPositiveAdvantage(advantages, "faz_tudo") || eidetic.untrainedExpertise;
   const isUntrainedExpertise =
-    isExpertise &&
+    !canUseUntrained && isExpertise &&
     skill.onlyTrained === true &&
     (skill.value ?? 0) <= 0 &&
     typeof skill.specialization === "string" &&
@@ -287,14 +316,14 @@ export function SkillCheckDialog({
   const result = outcome ? presentSkillCheckOutcome(outcome) : undefined;
   const [projectedBonus, hasPrecisionOverflow] = (() => {
     try {
-      const projectedSkill = isUntrainedExpertise
+      const projectedSkill = isUntrainedExpertise || canUseUntrained
         ? { ...skill, onlyTrained: false }
         : skill;
       const modifiers = getCharacterSkillCheckModifiers({
         skill: projectedSkill,
         attributes,
       });
-      const total = [...modifiers, ...(contextTarget?.modifiers ?? [])].reduce(
+      const total = [...modifiers, ...eidetic.modifiers, ...(contextTarget?.modifiers ?? [])].reduce(
         (acc, m) => checkedAdd(acc, m.value),
         0,
       );
@@ -309,10 +338,11 @@ export function SkillCheckDialog({
   })();
 
   const canAttemptCheck =
-    !skill.onlyTrained || (skill.value ?? 0) > 0 || isUntrainedExpertise;
+    !skill.onlyTrained || (skill.value ?? 0) > 0 || isUntrainedExpertise || canUseUntrained;
   const expertiseDifficulty = parseSkillCheckDifficulty(difficulty);
   const canRollCheck =
     canAttemptCheck &&
+    validContext &&
     !hasPrecisionOverflow &&
     (!isUntrainedExpertise ||
       (expertiseTaskContext.trim() !== "" &&
@@ -329,6 +359,8 @@ export function SkillCheckDialog({
     masteredSkillIds,
   });
   const isMastered = masteredSkillIds.includes(skill.id);
+  const hasSecondChance = hasSecondChanceFocus(advantages, { kind: "skill", skillId: skill.id });
+  const useSecondChance = hasSecondChance && secondChanceSkillId === skill.id;
   const parsedOppositionModifier =
     parseSkillCheckOppositionModifier(oppositionModifier);
   const passiveTarget =
@@ -337,18 +369,20 @@ export function SkillCheckDialog({
       : buildSkillCheckPassiveTarget(opponentLabel, parsedOppositionModifier);
 
   const buildRequest = () => {
+    if (!validContext) return null;
     if (contextTarget) {
       return {
         skillId: skill.id,
         skills: [skill],
         attributes,
+        advantages,
         ...contextTarget,
         targetMode: "difficulty" as const,
       };
     }
     let targetValue: number;
     let targetLabel: string;
-    const activeTargetMode = isUntrainedExpertise ? "difficulty" : targetMode;
+    const activeTargetMode = isUntrainedExpertise || usesDifficultyOnly ? "difficulty" : targetMode;
     if (isUntrainedExpertise && expertiseTaskContext.trim() === "") {
       setError("Informe o contexto da tarefa de Especialidade.");
       setOutcome(undefined);
@@ -391,6 +425,8 @@ export function SkillCheckDialog({
       skillId: skill.id,
       skills: [skill],
       attributes,
+      advantages,
+      ...(eideticUse === undefined ? {} : { eideticUse }),
       target: {
         label: targetLabel,
         value: targetValue,
@@ -416,10 +452,11 @@ export function SkillCheckDialog({
 
     try {
       const nextOutcome = resolveCharacterSkillCheckOutcome(
-        request,
+        useSecondChance ? { ...request, useSecondChance: true } : request,
         () => rollDice({ count: 1, faces: 20 }).selected,
       );
 
+      setSecondChanceSkillId(undefined);
       setError(null);
       setOutcome(nextOutcome);
     } catch (cause) {
@@ -470,7 +507,10 @@ export function SkillCheckDialog({
       setExpertiseTaskContext("");
       setExpertiseGmApproved(false);
       setContextId("");
-      setWithoutSupplies(false);
+      setSecondChanceSkillId(undefined);
+      setTools("adequate");
+      setTrailDifficulty("10");
+      setEideticChoice(undefined);
       setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
     }
     onOpenChange(nextOpen);
@@ -480,7 +520,7 @@ export function SkillCheckDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className={
-          isUntrainedExpertise || contexts.length > 0
+          isUntrainedExpertise || offersEidetic || hasSecondChance || contexts.length > 0
             ? "max-h-[90vh] max-w-md overflow-y-auto"
             : "max-w-md"
         }
@@ -495,6 +535,13 @@ export function SkillCheckDialog({
         </DialogHeader>
 
         <div className="grid gap-4">
+          {hasSecondChance && (
+            <label className="flex items-start gap-2 text-xs">
+              <input type="checkbox" className="mt-0.5" checked={useSecondChance}
+                onChange={(event) => { setSecondChanceSkillId(event.target.checked ? skill.id : undefined); clearResult(); }} />
+              Usar Segunda Chance se esta rolagem falhar e houver consequência (confirme com o mestre)
+            </label>
+          )}
           {hasPrecisionOverflow && (
             <div
               role="status"
@@ -516,6 +563,27 @@ export function SkillCheckDialog({
               rolagem.
             </p>
           </div>
+
+          {offersEidetic && (
+            <div className="grid gap-2">
+              <Label htmlFor={eideticInputId}>Memória Eidética</Label>
+              <select id={eideticInputId}
+                className="border-input bg-background min-h-11 w-full rounded-md border px-2 text-sm"
+                value={eideticUse ?? ""}
+                onChange={(event) => {
+                  const use = event.target.value;
+                  setEideticChoice(use === "recall" || use === "answer-from-knowledge" ? { skillId: skill.id, use } : undefined);
+                  clearResult();
+                }}>
+                <option value="">Não se aplica</option>
+                <option value="recall">Recordar algo vivido (+5)</option>
+                <option value="answer-from-knowledge">Responder sobre a especialização</option>
+              </select>
+              {eideticUse && <p className="text-xs text-muted-foreground">
+                Use apenas quando o mestre confirmar que a memória ou o conhecimento se aplica.
+              </p>}
+            </div>
+          )}
 
           {isUntrainedExpertise && (
             <div className="grid gap-3 rounded-md border border-border/60 bg-muted/20 p-3 text-sm">
@@ -567,6 +635,12 @@ export function SkillCheckDialog({
             </div>
           )}
 
+          {!eideticUse && canUseUntrained && skill.onlyTrained && (skill.value ?? 0) <= 0 && (
+            <p className="text-sm text-muted-foreground">
+              Faz-Tudo permite este teste sem graduação. Ainda é preciso ter as ferramentas exigidas pela tarefa.
+            </p>
+          )}
+
           {!canAttemptCheck && (
             <div
               role="status"
@@ -586,7 +660,8 @@ export function SkillCheckDialog({
                 value={selectedContext?.id ?? ""}
                 onChange={(event) => {
                   setContextId(event.target.value);
-                  setWithoutSupplies(false);
+                  setTools("adequate");
+                  setTrailDifficulty("10");
                   setSelfTreatment(false);
                   setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
                   setSceneSearch(defaultSceneSearchOptions);
@@ -606,9 +681,17 @@ export function SkillCheckDialog({
               </select>
               {selectedContext && (
                 <p className="text-xs text-muted-foreground">
-                  CD {contextTarget?.target.value} · Handbook, p.{" "}
+                  CD {contextTarget ? contextTarget.target.value : "—"} · Handbook, p.{" "}
                   {selectedContext.page}. {selectedContext.guidance}
                 </p>
+              )}
+              {selectedContext?.id === "follow-visual-trail" && (
+                <div className="grid gap-1">
+                  <Label htmlFor={trailDifficultyId}>CD dos rastros (definida pelo mestre)</Label>
+                  <Input id={trailDifficultyId} type="number" min={0} step={1} inputMode="numeric"
+                    value={trailDifficulty} aria-invalid={!trailDifficultyValid}
+                    onChange={(event) => { setTrailDifficulty(event.target.value); clearResult(); }} />
+                </div>
               )}
               {selectedContext?.id === "analyze-evidence" && (
                 <EvidenceAnalysisFields
@@ -644,19 +727,15 @@ export function SkillCheckDialog({
               {selectedContext?.id === "search-scene" && (
                 <SceneSearchFields value={sceneSearch} onChange={(value) => { setSceneSearch(value); clearResult(); }} />
               )}
+              {selectedContext && ["climb-surface", "operate-device", "build-item", "repair-item", "diagnose", "long-term-care"].includes(selectedContext.id) && (
+                <ToolAvailabilityField
+                  value={tools}
+                  medical={selectedContext.id === "diagnose" || selectedContext.id === "long-term-care"}
+                  onChange={(value) => { setTools(value); clearResult(); }}
+                />
+              )}
               {(selectedContext?.id === "diagnose" || selectedContext?.id === "long-term-care") && (
                 <div className="grid gap-2 text-xs">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={withoutSupplies}
-                      onChange={(event) => {
-                        setWithoutSupplies(event.target.checked);
-                        clearResult();
-                      }}
-                    />
-                    Sem suprimentos médicos adequados (−5)
-                  </label>
                   <label className="flex gap-2">
                     <input type="checkbox" checked={selfTreatment} onChange={(event) => {
                       setSelfTreatment(event.target.checked); clearResult();
@@ -670,7 +749,7 @@ export function SkillCheckDialog({
 
           <div
             className="grid gap-2"
-            hidden={isUntrainedExpertise || selectedContext !== undefined}
+            hidden={isUntrainedExpertise || usesDifficultyOnly || selectedContext !== undefined}
           >
             <Label htmlFor={targetModeId}>Tipo de alvo</Label>
             <select
@@ -696,13 +775,13 @@ export function SkillCheckDialog({
           <div
             className={
               selectedContext === undefined &&
-              (isUntrainedExpertise || targetMode === "difficulty")
+              (isUntrainedExpertise || usesDifficultyOnly || targetMode === "difficulty")
                 ? "grid gap-2"
                 : "hidden"
             }
             hidden={
               selectedContext !== undefined ||
-              (!isUntrainedExpertise && targetMode !== "difficulty")
+              (!isUntrainedExpertise && !usesDifficultyOnly && targetMode !== "difficulty")
             }
           >
             <Label htmlFor="skill-check-difficulty">
@@ -744,6 +823,7 @@ export function SkillCheckDialog({
             hidden={
               selectedContext !== undefined ||
               isUntrainedExpertise ||
+              usesDifficultyOnly ||
               targetMode !== "passive-opposition"
             }
           >
@@ -934,7 +1014,7 @@ export function SkillCheckDialog({
 
         <DialogFooter>
           {canUseRoutine && (
-            <Button type="button" variant="outline" onClick={handleRoutine}>
+            <Button type="button" variant="outline" onClick={handleRoutine} disabled={!validContext}>
               {underPressure
                 ? "Usar Maestria em Perícia"
                 : "Testar como rotina"}

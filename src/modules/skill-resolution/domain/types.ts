@@ -1,3 +1,4 @@
+import type { EideticSkillUse } from "./eidetic-memory";
 import type {
   CheckModifier,
   CheckTarget,
@@ -54,9 +55,15 @@ export interface CharacterSkillCheckRequest {
   skillId: string;
   skills: readonly Skill[];
   attributes: readonly Attribute[];
+  /** From the actual sheet; never a field accepted from an encounter command. */
+  advantages?: readonly AdvantageInstance[];
   target: CheckTarget;
   targetMode?: "difficulty" | "passive-opposition";
   expertiseUntrainedAdjudication?: ExpertiseUntrainedAdjudication;
+  /** Explicit scope of the check, confirmed by the table; does not alter the sheet. */
+  eideticUse?: EideticSkillUse;
+  /** Opt-in for a failed roll with consequences, confirmed by the table. */
+  useSecondChance?: boolean;
   modifiers?: readonly CheckModifier[];
   session?: SessionState;
   participantId?: string;
@@ -66,6 +73,7 @@ export interface CharacterSkillCheckRequest {
 export interface CharacterSkillCheckResolution {
   request: CharacterSkillCheckRequest;
   skill: SkillCheckResolution;
+  secondChance?: { first: number; second: number };
 }
 
 export interface CharacterSkillCheckAutomaticFailure<

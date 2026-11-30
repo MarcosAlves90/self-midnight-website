@@ -1,8 +1,15 @@
+import { isFascinateSkill, type FascinateChoice } from "@/modules/advantages/domain/fascinate-focus";
+import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
+import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
+import { isSocialPurpose } from "@/modules/encounter-session-state/application/resolve-social-interaction";
+import { isBenefitKind } from "@/modules/advantages/domain/benefit-profile";
+import { isDazeSkillId } from "@/modules/advantages/domain/daze-focus";
 import { parseFeintInput } from "@/modules/encounter-session-state/application/execute-feint";
 import { parseEncounterAwareness } from "@/modules/encounter-state/domain/surprise-round";
 import { parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { parseElevatedCloudReview } from "@/modules/encounter-session-state/application/elevated-cloud-review";
+import { isToolAvailability } from "@/modules/skill-resolution/domain/tool-circumstance";
 import { findContextualSkillUse } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import {
   PROTECTION_COMMANDS,
@@ -96,6 +103,14 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "restore-equipment",
   "gm-adjudicate-skill-check",
   "treatment-revive",
+  "daze",
+  "meditative-trance",
+  "adjudicate-benefit",
+  "social-interaction",
+  "favored-environment",
+  "hide-in-plain-sight",
+  "fascinate",
+  "connected-favor",
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
@@ -1697,19 +1712,177 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "connected-favor") {
+    const event = body.event;
+    const { method, expectedVersion } = event;
+    if ((method !== "persuasion" && method !== "hero-point") ||
+        typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+        event.establishedContact !== true || event.sufficientSceneTime !== true)
+      throw new Error("Confirme contato registrado, meio de contato e tempo de cena.");
+    const fields = ["type", "participantId", "contactId", "establishedContact", "sufficientSceneTime", "method", "expectedVersion"];
+    fields.push(method === "hero-point" ? "playerAuthorized" : "difficulty");
+    assertExactFields(event, fields, "Campos de Conectado inválidos.");
+    const common = { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      contactId: requiredString(event.contactId, "contato"), establishedContact: true, sufficientSceneTime: true, expectedVersion } as const;
+    if (method === "hero-point") {
+      if (event.playerAuthorized !== true) throw new Error("Confirme que o jogador autorizou o ponto heroico.");
+      return { ...common, method, playerAuthorized: true };
+    }
+    const difficulty = event.difficulty;
+    if (typeof difficulty !== "number" || !Number.isSafeInteger(difficulty) || difficulty < 10 || difficulty > 100)
+      throw new Error("Informe a CD de Persuasão para o favor.");
+    return { ...common, method, difficulty };
+  }
+
+  if (eventType === "fascinate") {
+    const event = body.event;
+    const { operation, expectedVersion } = event;
+    if ((operation !== "start" && operation !== "maintain" && operation !== "stop") ||
+      typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Operação de Fascinar inválida.");
+    const fields = ["type", "operation", "expectedVersion", "participantId"];
+    if (operation !== "stop") fields.push("noImmediateDanger");
+    if (operation === "start") fields.push("targetIds", "skill");
+    assertExactFields(event, fields, "Campos de Fascinar inválidos.");
+    const identity = { type: eventType, expectedVersion, participantId: requiredString(event.participantId, "personagem") } as const;
+    if (operation === "stop") return { ...identity, operation };
+    if (event.noImmediateDanger !== true) throw new Error("Confirme que não há perigo imediato.");
+    if (operation === "maintain") return { ...identity, operation, noImmediateDanger: true };
+    if (!Array.isArray(event.targetIds) || event.targetIds.length < 1 || event.targetIds.length > 12 || !isRecord(event.skill))
+      throw new Error("Selecione alvos e uma perícia.");
+    const targetIds = event.targetIds.map((value) => requiredString(value, "alvo"));
+    if (new Set(targetIds).size !== targetIds.length || targetIds.includes(identity.participantId))
+      throw new Error("Selecione alvos diferentes.");
+    if (Object.keys(event.skill).length !== 1) throw new Error("Perícia inválida.");
+    const skill: FascinateChoice = isFascinateSkill(event.skill.skillId) ? { skillId: event.skill.skillId }
+      : { expertise: requiredString(event.skill.expertise, "especialidade").trim() };
+    if ("expertise" in skill && skill.expertise.length > 100) throw new Error("Especialidade inválida.");
+    return { ...identity, operation, noImmediateDanger: true, targetIds, skill };
+  }
+
+  if (eventType === "hide-in-plain-sight") {
+    const event = body.event;
+    const { cover, distanceFeet, movement, expectedVersion } = event;
+    assertExactFields(event, ["type", "participantId", "observerId", "cover", "distanceFeet", "movement", "expectedVersion"],
+      "Campos de Ocultar-se à Plena Vista inválidos.");
+    if ((cover !== "cover" && cover !== "concealment") || (movement !== "ground" && movement !== "flight") ||
+        typeof distanceFeet !== "number" || !Number.isFinite(distanceFeet) || distanceFeet < 0 ||
+        typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Confirme a cobertura, a distância e o movimento.");
+    return { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      observerId: requiredString(event.observerId, "observador"), cover, distanceFeet, movement, expectedVersion };
+  }
+
+  if (eventType === "favored-environment") {
+    const event = body.event;
+    const { operation, expectedVersion } = event;
+    if ((operation !== "choose" && operation !== "leave") ||
+        typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Informe a operação e a versão do encontro.");
+    const fields = ["type", "operation", "expectedVersion", "participantId"];
+    if (operation === "choose") fields.push("mode", "confirmedEnvironment");
+    assertExactFields(event, fields, "Campos de Ambiente Favorito inválidos.");
+    const identity = { type: eventType, participantId: requiredString(event.participantId, "personagem"), expectedVersion } as const;
+    if (operation === "leave") return { ...identity, operation };
+    const confirmedEnvironment = parseFavoredEnvironmentFocus(event.confirmedEnvironment);
+    if (!confirmedEnvironment || (event.mode !== "attack" && event.mode !== "active-defense"))
+      throw new Error("Confirme o ambiente e escolha ataque ou defesa ativa.");
+    return { ...identity, operation, mode: event.mode, confirmedEnvironment };
+  }
+
+  if (eventType === "social-interaction") {
+    const event = body.event;
+    const { purpose, targetNature, communication, appearanceMatters, expectedVersion } = event;
+    if (!isSocialPurpose(purpose) || (targetNature !== "animal" && targetNature !== "other") ||
+        (communication !== "understands" && communication !== "cannot-understand") ||
+        typeof appearanceMatters !== "boolean" || typeof expectedVersion !== "number" ||
+        !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Campos inválidos de interação social.");
+    const fields = ["type", "purpose", "targetNature", "communication", "appearanceMatters", "expectedVersion", "participantId", "targetId"];
+    const opposed = purpose === "deceive" || purpose === "coerce" || purpose === "read-target";
+    const hasFoeContext = Object.hasOwn(event, "foeContext");
+    const foeContext = hasFoeContext ? parseFavoredFoeFocus(event.foeContext) : undefined;
+    if (hasFoeContext && !foeContext) throw new Error("Categoria de inimigo inválida.");
+    if (foeContext) fields.push("foeContext");
+    if (!opposed) fields.push("difficulty");
+    assertExactFields(event, fields, "Campos inválidos de interação social.");
+    const common = { type: eventType, targetNature, communication, appearanceMatters, expectedVersion,
+      ...(foeContext ? { foeContext } : {}),
+      participantId: requiredString(event.participantId, "autor"), targetId: requiredString(event.targetId, "alvo") } as const;
+    if (opposed) return { ...common, purpose };
+    const difficulty = event.difficulty;
+    if (typeof difficulty !== "number" || !Number.isSafeInteger(difficulty) || difficulty < 0 || difficulty > 100)
+      throw new Error("CD inválida.");
+    return { ...common, purpose, difficulty };
+  }
+
+  if (eventType === "adjudicate-benefit") {
+    const event = body.event;
+    const { benefitKind, expectedVersion, decision } = event;
+    assertExactFields(event, ["type", "participantId", "benefitKind", "decision", "publicSummary", "expectedVersion"],
+      "Campos de Benefício inválidos.");
+    const publicSummary = requiredString(event.publicSummary, "justificativa pública").trim();
+    if (!isBenefitKind(benefitKind) || typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) ||
+        expectedVersion < 1 || (decision !== "accepted" && decision !== "not-applicable") || publicSummary.length > 240)
+      throw new Error("Informe uma decisão válida para o benefício escolhido.");
+    return { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      benefitKind, expectedVersion, decision, publicSummary };
+  }
+
+  if (eventType === "meditative-trance") {
+    const event = body.event;
+    const { operation, expectedVersion } = event;
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) ||
+      expectedVersion < 1 || (operation !== "enter" && operation !== "assess" && operation !== "leave"))
+      throw new Error("Escolha uma operação de Transe e informe a versão atual.");
+    const fields = ["type", "participantId", "expectedVersion", "operation"];
+    if (operation === "enter") fields.push("uninterruptedSeconds");
+    if (operation === "assess") fields.push("observerId");
+    assertExactFields(event, fields, "Campos de Transe inválidos.");
+    const common = { type: eventType, expectedVersion, participantId: requiredString(event.participantId, "personagem") } as const;
+    if (operation === "leave") return { ...common, operation };
+    if (operation === "assess") return { ...common, operation, observerId: requiredString(event.observerId, "observador") };
+    const elapsed = event.uninterruptedSeconds;
+    if (typeof elapsed !== "number" || !Number.isSafeInteger(elapsed) || elapsed < 60 || elapsed > 31_536_000)
+      throw new Error("Confirme um minuto ininterrupto de meditação.");
+    return { ...common, operation, uninterruptedSeconds: elapsed };
+  }
+
+  if (eventType === "daze") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "targetId", "skillId", "interaction", "expectedVersion"],
+      "Campos de Atordoar inválidos.");
+    const { interaction, expectedVersion, skillId } = event;
+    if (!isDazeSkillId(skillId) || typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion)
+      || expectedVersion < 1 || (interaction !== "understands" && interaction !== "cannot-understand"
+        && interaction !== "unaware" && interaction !== "immune"))
+      throw new Error("Informe a perícia, a interação e a versão atual do encontro.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "autor"),
+      targetId: requiredString(event.targetId, "alvo"),
+      skillId, interaction, expectedVersion,
+    };
+  }
+
   if (eventType === "treatment-revive") {
     const event = body.event;
-    assertExactFields(event, ["type", "participantId", "targetId", "conditionInstanceId", "withoutSupplies", "expectedVersion"],
+    assertExactFields(event, ["type", "participantId", "targetId", "conditionInstanceId", Object.hasOwn(event, "tools") ? "tools" : "withoutSupplies", "expectedVersion"],
       "Campos de Reviver inválidos.");
+    const supplies = isToolAvailability(event.tools) && !Object.hasOwn(event, "withoutSupplies")
+      ? { tools: event.tools }
+      : typeof event.withoutSupplies === "boolean" && !Object.hasOwn(event, "tools")
+        ? { withoutSupplies: event.withoutSupplies }
+        : undefined;
     if (typeof event.expectedVersion !== "number" || !Number.isSafeInteger(event.expectedVersion) ||
-        event.expectedVersion < 1 || typeof event.withoutSupplies !== "boolean")
+        event.expectedVersion < 1 || !supplies)
       throw new Error("Informe suprimentos e uma versão válida para Reviver.");
     return {
       type: eventType,
       participantId: requiredString(event.participantId, "Personagem que faz o Tratamento"),
       targetId: requiredString(event.targetId, "Paciente"),
       conditionInstanceId: requiredString(event.conditionInstanceId, "Condição a remover"),
-      withoutSupplies: event.withoutSupplies, expectedVersion: event.expectedVersion,
+      ...supplies, expectedVersion: event.expectedVersion,
     };
   }
 

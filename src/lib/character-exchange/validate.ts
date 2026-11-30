@@ -1,3 +1,10 @@
+import { FASCINATE_SKILLS, isFascinateFocusSelection } from "@/modules/advantages/domain/fascinate-focus";
+import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
+import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
+import { isBenefitSelection } from "@/modules/advantages/domain/benefit-profile";
+import { isAfflictionContextualNature } from "@/modules/advantages/domain/affliction-advantage-context";
+import { isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
+import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
 import { isUltimateEffortFocusSelection } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { isImprovedCriticalAttack, isPreciseAttackFocusSelection } from "@/modules/advantages/domain/combat-advantage-profile";
 import { isLanguageSelectionList } from "@/modules/advantages";
@@ -60,6 +67,7 @@ function validateAdvantages(
   value: unknown,
   path: string,
   skillIds: ReadonlySet<string>,
+  fascinateSkillIds: ReadonlySet<string>,
   attackKeys: ReadonlySet<string>,
   errors: CharacterPackError[],
 ): void {
@@ -162,6 +170,31 @@ function validateAdvantages(
         (item.advantageId !== "esforco_supremo" || typeof item.ranks !== "number" ||
           !isUltimateEffortFocusSelection(item.ultimateEffortFocuses, item.ranks, skillIds))) {
       add(errors, `${itemPath}.ultimateEffortFocuses`, "selecione testes distintos que existam na ficha");
+    }
+    if (item.favoredEnvironmentFocus !== undefined &&
+        (item.advantageId !== "ambiente_favorito" || !parseFavoredEnvironmentFocus(item.favoredEnvironmentFocus))) {
+      add(errors, `${itemPath}.favoredEnvironmentFocus`, "defina um ambiente específico");
+    }
+    if (item.favoredFoeFocus !== undefined &&
+        (item.advantageId !== "inimigo_favorito" || !parseFavoredFoeFocus(item.favoredFoeFocus))) {
+      add(errors, `${itemPath}.favoredFoeFocus`, "defina uma categoria específica de Inimigo Favorito");
+    }
+    if (item.benefitSelections !== undefined &&
+        (item.advantageId !== "beneficio" || !isBenefitSelection(item.benefitSelections, item.ranks))) {
+      add(errors, `${itemPath}.benefitSelections`, "distribua os graus entre benefícios distintos, sem exceder a compra na ficha");
+    }
+    if (item.secondChanceFocuses !== undefined &&
+        (item.advantageId !== "segunda_chance" || !isSecondChanceFocusSelection(item.secondChanceFocuses, item.ranks) ||
+          item.secondChanceFocuses.some((focus) => focus.kind === "skill" && !skillIds.has(focus.skillId)))) {
+      add(errors, `${itemPath}.secondChanceFocuses`, "selecione focos distintos existentes até o número de graus");
+    }
+    if (item.fascinateSkillIds !== undefined &&
+        (item.advantageId !== "fascinar" || !isFascinateFocusSelection(item.fascinateSkillIds, item.ranks, fascinateSkillIds))) {
+      add(errors, `${itemPath}.fascinateSkillIds`, "escolha perícias diferentes da ficha até o número de graus");
+    }
+    if (item.dazeSkillIds !== undefined &&
+        (item.advantageId !== "atordoar" || !isDazeFocusSelection(item.dazeSkillIds, item.ranks))) {
+      add(errors, `${itemPath}.dazeSkillIds`, "selecione Enganação ou Intimidação, uma vez cada, sem exceder os graus");
     }
     if (item.masteredSkillIds !== undefined) {
       const masteredSkillIds = item.masteredSkillIds;
@@ -476,6 +509,11 @@ function validatePower(
           `${path}.effectOptions.${effectId}`,
           "referencia um efeito inexistente",
         );
+      const options = power.effectOptions[effectId];
+      if (isObject(options) && options.aflicaoContextualNature !== undefined &&
+        (effectId !== "aflicao" || !isAfflictionContextualNature(options.aflicaoContextualNature))) {
+        add(errors, `${path}.effectOptions.${effectId}.aflicaoContextualNature`, "é uma natureza de Aflição inválida");
+      }
     }
   }
   if (Array.isArray(power.modifiers)) {
@@ -794,10 +832,19 @@ export function validateCharacterPack(
         );
       }) : [],
     );
+    const fascinateSkillIds = new Set([
+      ...Object.keys(FASCINATE_SKILLS),
+      ...(Array.isArray(character.skills) ? character.skills.flatMap((skill) =>
+        isObject(skill) && typeof skill.id === "string" && skill.parentId === "ESPECIALIDADE" &&
+         typeof skill.specialization === "string" && skill.specialization.trim() && characterSkillIds.has(skill.id)
+          ? [skill.id] : [],
+      ) : []),
+    ]);
     validateAdvantages(
       character.advantages,
       `${path}.advantages`,
       characterSkillIds,
+      fascinateSkillIds,
       attackKeys,
       errors,
     );

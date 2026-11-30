@@ -1855,6 +1855,156 @@ describe("Cloud review authority at the turn boundary", () => {
   });
 });
 
+describe("Concrete social interaction event", () => {
+  it("only permits GM-confirmed contexts, taking ranks from both real sheets", async () => {
+    adminFirestore.reset();
+    const f = disarmFixture();
+    adminFirestore.setStoredDocument({
+      state: f.encounter, session: f.session, adminId: "gm", version: 3, status: "active",
+      participantUserIds: ["actor", "holder"], title: "Cena", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    adminFirestore.setCharacterDocument("actor", "char-actor", { ...f.actor, advantages: [
+      { id: "atrativo", advantageId: "atrativo", ranks: 2 },
+    ] });
+    adminFirestore.setCharacterDocument("holder", "char-holder", { ...f.holder });
+    const event = { type: "social-interaction", participantId: "actor", targetId: "holder", purpose: "seduce",
+      targetNature: "other", communication: "understands", appearanceMatters: true, difficulty: 15, expectedVersion: 3 };
+    const send = (body: unknown) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method: "POST", headers: {Authorization: "Bearer test"}, body: JSON.stringify({event: body}),
+    }), {params: Promise.resolve({encounterId: "encounter-1"})});
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      adminFirestore.setIdentity({ uid: "actor", admin: false });
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "gm", admin: true });
+      expect((await send({ ...event, attractiveBonus: 20 })).status).toBe(400);
+      expect((await send({ ...event, expectedVersion: 2 })).status).toBe(409);
+      expect((await send({ ...event, targetId: "fabricated" })).status).toBe(409);
+      expect(dice).not.toHaveBeenCalled();
+      expect((await send(event)).status).toBe(200);
+      expect(dice).toHaveBeenCalledTimes(1);
+      const writes = adminFirestore.transactionUpdate.mock.calls;
+      expect(writes[writes.length - 1]?.[1]).toMatchObject({
+        version: 4, session: f.session,
+        state: { lastSocialInteraction: { outcome: "success", total: 16, attractiveBonus: 5 } },
+      });
+    } finally { dice.mockRestore(); }
+  });
+});
+
+describe("Benefit event", () => {
+  it("writes a GM decision only against a real allocation, without taking any die roll", async () => {
+    adminFirestore.reset();
+    const f = disarmFixture();
+    adminFirestore.setStoredDocument({
+      state: f.encounter, session: f.session, adminId: "gm", version: 3, status: "active",
+      participantUserIds: ["actor", "holder"], title: "Cena", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    adminFirestore.setCharacterDocument("actor", "char-actor", { ...f.actor, advantages: [
+      { id: "benefit", advantageId: "beneficio", ranks: 1, benefitSelections: [{ kind: "wealth", ranks: 1 }] },
+    ] });
+    const event = { type: "adjudicate-benefit", participantId: "actor", benefitKind: "wealth",
+      decision: "accepted", publicSummary: "Acesso aprovado pela mesa.", expectedVersion: 3 };
+    const send = (body: unknown) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method: "POST", headers: {Authorization: "Bearer test"}, body: JSON.stringify({event: body}),
+    }), {params: Promise.resolve({encounterId: "encounter-1"})});
+    const dice = vi.spyOn(Math, "random");
+    try {
+      adminFirestore.setIdentity({ uid: "actor", admin: false });
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "gm", admin: true });
+      expect((await send({ ...event, ranks: 9 })).status).toBe(400);
+      expect((await send({ ...event, benefitKind: "ambidexterity" })).status).toBe(409);
+      expect((await send(event)).status).toBe(200);
+      expect(dice).not.toHaveBeenCalled();
+      const writes = adminFirestore.transactionUpdate.mock.calls;
+      expect(writes[writes.length - 1]?.[1]).toMatchObject({
+        version: 4, session: f.session,
+        state: { benefitAdjudications: [{ benefitKind: "wealth", ranks: 1, adjudicatorId: "gm" }] },
+      });
+    } finally { dice.mockRestore(); }
+  });
+});
+
+describe("Meditative Trance event", () => {
+  it("does not admit invented observations or rolls supplied by request, and persists typed condition", async () => {
+    adminFirestore.reset();
+    const f = disarmFixture();
+    adminFirestore.setStoredDocument({
+      state: f.encounter, session: f.session, adminId: "gm", version: 3, status: "active",
+      participantUserIds: ["actor", "holder"], title: "Cena", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    adminFirestore.setCharacterDocument("actor", "char-actor", {
+      ...f.actor, advantages: [{ id: "trance", advantageId: "transe", ranks: 1 }],
+    });
+    const event = { type: "meditative-trance", operation: "enter", participantId: "actor",
+      uninterruptedSeconds: 60, expectedVersion: 3 };
+    const send = (body: unknown) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method: "POST", headers: {Authorization: "Bearer test"}, body: JSON.stringify({event: body}),
+    }), {params: Promise.resolve({encounterId: "encounter-1"})});
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0.85);
+    try {
+      adminFirestore.setIdentity({ uid: "actor", admin: false });
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "gm", admin: true });
+      expect((await send({ ...event, uninterruptedSeconds: 59 })).status).toBe(400);
+      expect((await send({ ...event, total: 20 })).status).toBe(400);
+      expect((await send({ ...event, expectedVersion: 2 })).status).toBe(409);
+      expect(dice).not.toHaveBeenCalled();
+      expect((await send(event)).status).toBe(200);
+      expect(dice).toHaveBeenCalledTimes(1);
+      const writes = adminFirestore.transactionUpdate.mock.calls;
+      expect(writes[writes.length - 1]?.[1]).toMatchObject({
+        version: 4,
+        state: { lastMeditativeTrance: { outcome: "entered", participantId: "actor", total: 18 } },
+        session: { participants: { actor: { conditions: [{
+          conditionId: "transe-meditativo", tranceAwarenessDc: 18,
+        }] } } },
+      });
+    } finally { dice.mockRestore(); }
+  });
+});
+
+describe("Atordoar event", () => {
+  it("validates GM, actual purchased skill and request concurrency", async () => {
+    adminFirestore.reset();
+    const f = disarmFixture();
+    adminFirestore.setStoredDocument({
+      state: f.encounter, adminId: "gm", version: 3, session: f.session, status: "active",
+      participantUserIds: ["actor", "holder"], title: "On the roof", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    adminFirestore.setCharacterDocument("actor", "char-actor", {
+      ...f.actor,
+      advantages: [{id: "daze-1", advantageId: "atordoar", ranks: 1, dazeSkillIds: ["ENGANACAO"]}],
+    });
+    adminFirestore.setCharacterDocument("holder", "char-holder", { ...f.holder });
+    const event = { type: "daze", participantId: "actor", targetId: "holder", skillId: "ENGANACAO",
+      interaction: "understands", expectedVersion: 3 };
+    const send = (body: unknown) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method: "POST", headers: { Authorization: "Bearer test" }, body: JSON.stringify({ event: body }),
+    }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.9).mockReturnValueOnce(0.2);
+    try {
+      adminFirestore.setIdentity({ uid: "actor", admin: false });
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "gm", admin: true });
+      expect((await send({ ...event, total: 101 })).status).toBe(400);
+      expect((await send({ ...event, expectedVersion: 2 })).status).toBe(409);
+      expect((await send({ ...event, skillId: "INTIMIDACAO" })).status).toBe(409);
+      expect(random).not.toHaveBeenCalled();
+      expect((await send(event)).status).toBe(200);
+      expect(random).toHaveBeenCalledTimes(2);
+      const writes = adminFirestore.transactionUpdate.mock.calls;
+      expect(writes[writes.length - 1]?.[1]).toMatchObject({
+        version: 4,
+        state: { lastDaze: { actorId: "actor", targetId: "holder", outcome: "dazed" }},
+        session: { participants: { holder: { conditions: [{ conditionId: "tonto",
+          duration: { kind: "turns", anchorParticipantId: "actor", remaining: 2 } }] }}},
+      });
+    } finally { random.mockRestore(); }
+  });
+});
+
 describe("Revive treatment event", () => {
   it("requires the encounter GM and current version; writes state and conditions together", async () => {
     adminFirestore.reset();
@@ -1882,8 +2032,13 @@ describe("Revive treatment event", () => {
       adminFirestore.setIdentity({uid:"gm",admin:true});
       expect((await send({...event,total:50})).status).toBe(400);
       expect((await send({...event,expectedVersion:2})).status).toBe(409);
+      expect((await send({...event,tools:"adequate"})).status).toBe(400);
+      const { withoutSupplies: legacyRequired, ...base } = event;
+      expect(legacyRequired).toBe(false);
+      expect((await send({...base,tools:"any"})).status).toBe(400);
+      expect((await send(base)).status).toBe(400);
       expect(random).not.toHaveBeenCalled();
-      const response=await send(event);
+      const response=await send({...base,tools:"adequate"});
       expect(response.status).toBe(200);
       expect(adminFirestore.transactionUpdate).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({
         version:4, state:expect.objectContaining({lastTreatmentRevive:expect.objectContaining({outcome:"revived",total:22})}),

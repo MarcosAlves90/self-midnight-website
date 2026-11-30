@@ -1,3 +1,4 @@
+import type { CheckModifier } from "@/modules/check-resolution";
 import { applyEncounterEvent, type EncounterState } from "@/modules/encounter-state";
 import type { Power } from "@/modules/powers";
 import {
@@ -11,7 +12,7 @@ import {
 export function registerAfflictionConcentrationHits(
   encounter: EncounterState,
   source: Readonly<{ actorId: string; power: Power; effectId: string; maintenanceGroupId?: string }>,
-  hits: readonly Readonly<{ targetId: string; effectRank: number; conditionInstanceIdPrefix: string }>[],
+  hits: readonly Readonly<{ targetId: string; effectRank: number; conditionInstanceIdPrefix: string; resistanceModifiers?: readonly CheckModifier[] }>[],
 ): EncounterState {
   if (!hits.length) return encounter;
   const targetIds = new Set(hits.map(({ targetId }) => targetId));
@@ -26,7 +27,7 @@ export function registerAfflictionConcentrationHits(
     }
   }
   const concentrations = hits.map((hit) => createPowerConcentrationAffliction(
-    next, { ...source, ...hit, resistanceModifiers: [] }, `${next.round}:${source.actorId}`,
+    next, { ...source, ...hit, resistanceModifiers: hit.resistanceModifiers ?? [] }, `${next.round}:${source.actorId}`,
   ));
   return applyEncounterEvent(next, {
     type: "enqueue-concentration-afflictions", concentrations,

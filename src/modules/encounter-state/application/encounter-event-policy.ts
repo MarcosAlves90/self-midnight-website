@@ -1,3 +1,11 @@
+import type { ConnectedFavorCommand } from "@/modules/encounter-session-state/application/execute-connected-favor";
+import type { FascinateCommand } from "@/modules/encounter-session-state/application/execute-fascinate";
+import type { HideInPlainSightCommand } from "@/modules/encounter-session-state/application/execute-hide-in-plain-sight";
+import type { FavoredEnvironmentCommand } from "@/modules/encounter-session-state/application/execute-favored-environment";
+import type { SocialInteractionCommand } from "@/modules/encounter-session-state/application/resolve-social-interaction";
+import type { AdjudicateBenefitCommand } from "@/modules/encounter-session-state/application/adjudicate-benefit";
+import type { MeditativeTranceCommand } from "@/modules/encounter-session-state/application/execute-meditative-trance";
+import type { DazeCommand } from "@/modules/encounter-session-state/application/execute-daze";
 import type { ManageMovementEffectCommand } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import type { WakeSleeperCommand } from "../../encounter-session-state/application/execute-wake-sleeper";
 import type { ConcentrationNullifyCommand } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
@@ -68,11 +76,30 @@ export function isEncounterConstructCommand(
   );
 }
 
+export type ContextualAdvantageCommand =
+  | DazeCommand
+  | MeditativeTranceCommand
+  | AdjudicateBenefitCommand
+  | SocialInteractionCommand
+  | FavoredEnvironmentCommand
+  | HideInPlainSightCommand
+  | FascinateCommand
+  | ConnectedFavorCommand;
+
+const contextualAdvantageTypes = new Set<ContextualAdvantageCommand["type"]>([
+  "daze", "meditative-trance", "adjudicate-benefit", "social-interaction", "favored-environment", "hide-in-plain-sight", "fascinate", "connected-favor",
+]);
+
+export function isContextualAdvantageCommand(event: EncounterEventCommand): event is ContextualAdvantageCommand {
+  return contextualAdvantageTypes.has(event.type as ContextualAdvantageCommand["type"]);
+}
+
 export type EncounterEventCommand =
   | WakeSleeperCommand
   | EncounterVehicleCollisionCommand
   | ExtraEffortActionCommand
   | TreatmentReviveCommand
+  | ContextualAdvantageCommand
   | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
@@ -262,6 +289,12 @@ export function assertEncounterEventAuthorized({
   }
   if (!actorId || !adminId) {
     throw new Error("o encontro exige um usuário autenticado");
+  }
+
+  if (isContextualAdvantageCommand(event)) {
+    if (actorId !== adminId)
+      throw new Error("Somente o mestre do encontro pode adjudicar esta vantagem.");
+    return;
   }
 
   if (event.type === "treatment-revive") {

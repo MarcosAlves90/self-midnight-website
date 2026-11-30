@@ -1,3 +1,4 @@
+import { getAfflictionAdvantageContext } from "@/modules/advantages/domain/affliction-advantage-context";
 import { countAttackConcentrationApplications } from "@/modules/power-uses/domain/attack-concentration-profile";
 import { registerAfflictionConcentrationHits } from "./register-affliction-concentration-hits";
 import { assessAreaSpatialTarget } from "./spatial-target-eligibility";
@@ -68,7 +69,7 @@ export interface EncounterAfflictionAreaTargetSummary {
   targetId: string;
   selected: boolean;
   spatialAssessment?: "verified" | "outside-range" | "unavailable";
-  outcome: "not-selected" | "automatic-failure" | "resisted" | "failed";
+  outcome: "not-selected" | "automatic-failure" | "resisted" | "failed" | "immune";
   resistance?: {
     save: AfflictionResistance;
     outcome: "resisted" | "failed";
@@ -348,6 +349,7 @@ function getAreaTargetSummary(
   if (target.kind === "not-selected") {
     return { ...base, outcome: "not-selected", appliedStage: null };
   }
+  if (target.kind === "immune") return { ...base, outcome: "immune", appliedStage: null };
   if (target.kind === "automatic-failure") {
     return {
       ...base,
@@ -394,7 +396,8 @@ function applyRecoverySchedules(
       actorId,
       targetId: target.targetId,
       effectId,
-      modifiers: [],
+      modifiers: getAfflictionAdvantageContext(power, effectId,
+        engine.request.targets.find((entry) => entry.targetId === target.targetId)?.targetCharacter?.advantages).modifiers,
       difficulty: target.resistance.request.difficulty,
     });
     const instantRecovery = modifierAppliesToEffect(
@@ -524,6 +527,8 @@ export function executeCharacterAfflictionArea(
       engine.targets.flatMap((target) => target.kind === "resolved" ? [{
         targetId: target.targetId, effectRank: area.profile.rank,
         conditionInstanceIdPrefix: prefixes.get(target.targetId)!,
+        resistanceModifiers: getAfflictionAdvantageContext(power, effectId,
+          targets.find((entry) => entry.targetId === target.targetId)?.targetCharacter?.advantages).modifiers,
       }] : []),
     );
   }

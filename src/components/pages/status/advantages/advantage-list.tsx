@@ -17,6 +17,12 @@ import {
   type AdvantageDefinition,
   type AdvantageInstance,
 } from "@/modules/advantages";
+import { getFascinateSkillIds } from "@/modules/advantages/domain/fascinate-focus";
+import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
+import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
+import { getBenefitSelections, isBenefitSelection, resizeBenefitSelections } from "@/modules/advantages/domain/benefit-profile";
+import { getSecondChanceFocuses, isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
+import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
 import AdvantageCard, { getAdvantageCategoryLabel } from "./advantage-card";
 
 type CategoryFilter = AdvantageCategory | "all";
@@ -142,6 +148,18 @@ export function changeAdvantageRanks(
         : {}),
       ...(advantage.advantageId === "ataque_preciso"
         ? { preciseAttackFocuses: Array.isArray(advantage.preciseAttackFocuses) ? advantage.preciseAttackFocuses.slice(0, ranks) : [] }
+        : {}),
+      ...(advantage.advantageId === "beneficio"
+        ? { benefitSelections: resizeBenefitSelections(getBenefitSelections(advantage), ranks) }
+        : {}),
+      ...(advantage.advantageId === "segunda_chance"
+        ? { secondChanceFocuses: getSecondChanceFocuses(advantage).slice(0, ranks) }
+        : {}),
+      ...(advantage.advantageId === "fascinar"
+        ? { fascinateSkillIds: Array.isArray(advantage.fascinateSkillIds) ? advantage.fascinateSkillIds.slice(0, ranks) : [] }
+        : {}),
+      ...(advantage.advantageId === "atordoar"
+        ? { dazeSkillIds: isDazeFocusSelection(advantage.dazeSkillIds, advantage.ranks) ? advantage.dazeSkillIds.slice(0, ranks) : [] }
         : {}),
       ...(advantage.advantageId === "maestria_em_pericia"
         ? { masteredSkillIds: advantage.masteredSkillIds?.slice(0, ranks) }
@@ -438,6 +456,37 @@ export default function AdvantageList({
                   previous.map((item) => item.id === advantage.id && item.advantageId === "esforco_supremo"
                     ? { ...item, ultimateEffortFocuses: ultimateEffortFocuses.slice(0, item.ranks) }
                     : item),
+                )}
+                onFascinateSkills={(fascinateSkillIds) => onAdvantagesChange((previous) => previous.map((item) => {
+                  if (item.id !== advantage.id || item.advantageId !== "fascinar") return item;
+                  const next = { ...item, fascinateSkillIds };
+                  return getFascinateSkillIds(next, skills).length === fascinateSkillIds.length ? next : item;
+                }))}
+                onFavoredEnvironment={(focus) => onAdvantagesChange((previous) => previous.map((item) => {
+                  if (item.id !== advantage.id || item.advantageId !== "ambiente_favorito") return item;
+                  const next = parseFavoredEnvironmentFocus(focus);
+                  if (next) return { ...item, favoredEnvironmentFocus: next };
+                  const { favoredEnvironmentFocus: _discarded, ...rest } = item;
+                  return rest;
+                }))}
+                onFavoredFoe={(focus) => onAdvantagesChange((previous) => previous.map((item) => {
+                  if (item.id !== advantage.id || item.advantageId !== "inimigo_favorito") return item;
+                  const next = parseFavoredFoeFocus(focus);
+                  if (next) return { ...item, favoredFoeFocus: next };
+                  const { favoredFoeFocus: _discarded, ...rest } = item;
+                  return rest;
+                }))}
+                onBenefitSelections={(benefitSelections) => onAdvantagesChange((previous) =>
+                  previous.map((item) => item.id === advantage.id && item.advantageId === "beneficio" &&
+                    isBenefitSelection(benefitSelections, item.ranks) ? { ...item, benefitSelections } : item),
+                )}
+                onSecondChanceFocuses={(secondChanceFocuses) => onAdvantagesChange((previous) =>
+                  previous.map((item) => item.id === advantage.id && item.advantageId === "segunda_chance" &&
+                    isSecondChanceFocusSelection(secondChanceFocuses, item.ranks) ? { ...item, secondChanceFocuses } : item),
+                )}
+                onDazeSkills={(dazeSkillIds) => onAdvantagesChange((previous) =>
+                  previous.map((item) => item.id === advantage.id && item.advantageId === "atordoar" &&
+                    isDazeFocusSelection(dazeSkillIds, item.ranks) ? { ...item, dazeSkillIds } : item),
                 )}
                 onPreciseFocuses={(preciseAttackFocuses) => onAdvantagesChange((previous) =>
                   previous.map((item) => item.id === advantage.id && item.advantageId === "ataque_preciso"

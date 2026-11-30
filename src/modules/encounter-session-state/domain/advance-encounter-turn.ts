@@ -1,3 +1,4 @@
+import { expireIncomingFavoredEnvironment } from "../../session-state/domain/favored-environment-stance";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { releaseUnlinkedGrabAirRestrictions } from "./grab-suffocation-link";
 import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
@@ -485,7 +486,9 @@ export function settleEncounterAfterDelay(
   if (!session || !next.activeParticipantId) return session;
   const restored = settleIncomingExtraEffortFatigue(
     expireFortuneIncomingTurn(
-      expireIncomingAttackTradeoffStance(session, next.activeParticipantId), next.activeParticipantId,
+      expireIncomingFavoredEnvironment(
+        expireIncomingAttackTradeoffStance(session, next.activeParticipantId), next.activeParticipantId, next.round,
+      ), next.activeParticipantId,
     ),
     next.activeParticipantId,
   ).session;
@@ -2078,7 +2081,9 @@ export function advanceEncounterTurn(
           endingParticipantId,
         );
   nextSession = expireFortuneIncomingTurn(
-    expireIncomingAttackTradeoffStance(nextSession, activeParticipantId), activeParticipantId,
+    expireIncomingFavoredEnvironment(
+      expireIncomingAttackTradeoffStance(nextSession, activeParticipantId), activeParticipantId, nextEncounter.round,
+    ), activeParticipantId,
   );
   const fatigue = settleIncomingExtraEffortFatigue(
     nextSession, activeParticipantId, options?.recoverPendingExtraEffortFatigue,

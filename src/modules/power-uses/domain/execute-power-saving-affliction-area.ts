@@ -1,3 +1,5 @@
+import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
+import type { AdvantageInstance } from "../../advantages/domain/types";
 import { countAttackConcentrationApplications } from "./attack-concentration-profile";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
@@ -48,7 +50,7 @@ export interface PowerAfflictionAreaTargetRequest {
   targetId: string;
   selected: boolean;
   conditionInstanceIdPrefix: string;
-  targetCharacter?: CharacterSavingThrowModifierRequest["character"];
+  targetCharacter?: CharacterSavingThrowModifierRequest["character"] & { advantages?: readonly AdvantageInstance[] };
 }
 
 export interface PowerSavingThrowWithAfflictionAreaRequest {
@@ -95,9 +97,21 @@ export interface PowerAfflictionAreaResolvedResult {
   events: readonly SessionEvent[];
 }
 
+export interface PowerAfflictionAreaImmuneResult {
+  kind: "immune";
+  targetId: string;
+  selected: true;
+  savingThrow: null;
+  resistance: null;
+  application: null;
+  immuneBy: "fearless";
+  events: readonly SessionEvent[];
+}
+
 export type PowerAfflictionAreaTargetResult =
   | PowerAfflictionAreaNotSelectedResult
   | PowerAfflictionAreaAutomaticFailureResult
+  | PowerAfflictionAreaImmuneResult
   | PowerAfflictionAreaResolvedResult;
 
 export interface PowerSavingThrowWithAfflictionAreaResult {
@@ -349,6 +363,12 @@ export function executePowerSavingThrowWithAfflictionArea(
       continue;
     }
 
+    const advantages = getAfflictionAdvantageContext(request.power, request.rule.effectId, target.targetCharacter?.advantages);
+    if (advantages.fearless) {
+      targets.push({ kind: "immune", targetId: target.targetId, selected: true,
+        savingThrow: null, resistance: null, application: null, immuneBy: "fearless", events: [] });
+      continue;
+    }
     const temporary = consumeTemporaryModifiersForCheck(
       nextSession,
       target.targetId,
@@ -375,6 +395,7 @@ export function executePowerSavingThrowWithAfflictionArea(
             }),
           ]),
       ...request.modifiers,
+      ...advantages.modifiers,
       ...temporary.modifiers,
     ];
     const savingThrow: SavingThrowRequest = {

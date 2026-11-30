@@ -13,6 +13,8 @@ export const CHARACTER_DEFENSE_IDS = [
 export type CharacterDefenseId = (typeof CHARACTER_DEFENSE_IDS)[number];
 
 export interface CharacterDefenseProjectionInput {
+  /** For active attack targets only; ordinary ratings and Dodge resistance omit it. */
+  activeDefenseCircumstance?: number;
   attributes: readonly { id: string; value: number }[];
   defenses?: Partial<Record<CharacterDefenseId, number>>;
   powers?: readonly Power[];

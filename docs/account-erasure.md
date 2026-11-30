@@ -90,3 +90,8 @@ Se o provedor devolver um identificador diferente, preserve a reserva em
 apague o identificador estranho com base nessa resposta. O pedido de
 exclusão continua bloqueado nesse estado enquanto não houver evidência
 confiável de que o arquivo desconhecido não existe ou foi resolvido.
+
+
+### Registros privados do encontro
+
+Avaliações, projetos de invenção e oportunidades de informação são registros privados do servidor. Quando um registro referencia a conta como titular, alvo (quando aplicável) ou mestre, o inventário inclui seu caminho validado. O worker revalida os vínculos e remove apenas esses registros sob o bloqueio da exclusão, antes de excluir a autenticação. Referências no arquivo compartilhado do encontro continuam sujeitas às regras de inventário e anonimização gerais: excluir um registro privado não edita história compartilhada nem restaura gasto de cena.

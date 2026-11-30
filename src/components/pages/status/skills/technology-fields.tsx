@@ -33,11 +33,6 @@ export function TechnologyFields({ mode, value, onChange }: Props) {
           <option value={3}>Avançado</option>
         </select>
       </label>
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={value.noTools}
-          onChange={(event) => onChange({ ...value, noTools: event.currentTarget.checked })} />
-        Sem ferramentas adequadas (−5)
-      </label>
       {!operating && (
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={value.hurry}

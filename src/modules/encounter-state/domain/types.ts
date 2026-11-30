@@ -455,11 +455,19 @@ export interface EncounterState {
     tricksterId: string; attackerId: string; targetId: string;
     round: number; outcome: "hit" | "miss"; attackTotal: number;
   };
-  /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
+  /** Latest treatment Revive; absent on legacy saves. */
   lastTreatmentRevive?: {
     actorId: string; targetId: string; conditionLabel: string; round: number;
     outcome: "revived" | "failed"; total?: number;
   };
+  lastConnectedFavor?: import("@/modules/encounter-session-state/application/execute-connected-favor").ConnectedFavorReceipt;
+  fascinationByActor?: Readonly<Record<string, import("@/modules/encounter-session-state/application/execute-fascinate").FascinatePerformance>>;
+  lastFascinate?: import("@/modules/encounter-session-state/application/execute-fascinate").FascinateReceipt;
+  lastHideInPlainSight?: import("@/modules/encounter-session-state/application/execute-hide-in-plain-sight").HideInPlainSightReceipt;
+  lastSocialInteraction?: import("@/modules/encounter-session-state/application/resolve-social-interaction").SocialInteractionReceipt;
+  benefitAdjudications?: readonly import("@/modules/encounter-session-state/application/adjudicate-benefit").BenefitAdjudication[];
+  lastMeditativeTrance?: import("@/modules/encounter-session-state/application/execute-meditative-trance").TranceReceipt;
+  lastDaze?: import("@/modules/encounter-session-state/application/execute-daze").DazeReceipt;
   lastDisarm?: EncounterDisarmOutcome;
   defendedWeaponWindow?: import("./defended-weapon-window").DefendedWeaponWindow;
   lastWeaponDefenseReaction?: {
@@ -518,7 +526,8 @@ export interface EncounterState {
     targetId: string;
     round: number;
     outcome: "blocked" | "failed" | "success";
-    opposeWith?: "ENGANACAO" | "INTUICAO";
+    method?: "deception" | "agile-acrobatics" | "agile-ground" | "agile-flight" | "startle";
+    opposeWith?: "ENGANACAO" | "INTUICAO" | "ACRO" | "INTIMIDACAO" | "VONTADE";
     setUpAllyIds?: readonly string[];
     redirectTrick?: true;
     backfired?: true;

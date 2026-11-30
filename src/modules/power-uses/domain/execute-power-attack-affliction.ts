@@ -1,3 +1,5 @@
+import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
+import type { AdvantageInstance } from "../../advantages/domain/types";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
   applyAfflictionStage,
@@ -59,7 +61,7 @@ export interface PowerAttackWithAfflictionRequest {
   conditionInstanceIdPrefix: string;
   criticalEffect?: "increased-effect";
   effectRank?: number;
-  targetCharacter?: CharacterSavingThrowModifierRequest["character"];
+  targetCharacter?: CharacterSavingThrowModifierRequest["character"] & { advantages?: readonly AdvantageInstance[] };
 }
 
 export interface PowerHomingAfflictionRequest {
@@ -72,6 +74,7 @@ export interface PowerAttackWithAfflictionResult {
   request: PowerAttackWithAfflictionRequest;
   attack: PowerAttackUseResult;
   resistance: SavingThrowResolution | null;
+  immuneBy?: "fearless";
   stages: readonly AfflictionStage[];
   application: AfflictionStageResult | null;
   encounter: EncounterState;
@@ -412,7 +415,10 @@ export function resolvePowerAfflictionAfterHit(
       targetId: request.use.targetId,
       effectId: request.use.rule.effectId,
       save: input.save,
-      modifiers: resistanceModifiers.modifiers,
+      modifiers: [
+        ...resistanceModifiers.modifiers,
+        ...getAfflictionAdvantageContext(request.use.power, request.use.rule.effectId, request.targetCharacter?.advantages).modifiers,
+      ],
       difficulty: getAfflictionDifficulty(
         effectRank,
         attack.criticalHit,
@@ -530,6 +536,15 @@ export function executePowerAttackWithAffliction(
       session,
       events: [],
       ...(homing === undefined ? {} : { homing }),
+    };
+  }
+
+  if (getAfflictionAdvantageContext(
+    request.use.power, request.use.rule.effectId, request.targetCharacter?.advantages,
+  ).fearless) {
+    return {
+      request, attack, resistance: null, immuneBy: "fearless", stages, application: null,
+      encounter: attack.execution.encounter, session, events: [],
     };
   }
 
@@ -653,7 +668,9 @@ export function executePowerAttackWithAfflictionOutcome(
     participantId: request.use.targetId,
   } satisfies CharacterSavingThrowRequest);
 
-  if (automaticFailure === undefined) {
+  if (automaticFailure === undefined || getAfflictionAdvantageContext(
+    request.use.power, request.use.rule.effectId, request.targetCharacter?.advantages,
+  ).fearless) {
     return {
       kind: "resolved",
       use: executePowerAttackWithAffliction(

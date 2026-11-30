@@ -348,7 +348,7 @@ const seeds = [
     category: "geral",
     ranked: false,
     summary:
-      "Tem recordação perfeita, +5 circunstancial para lembrar e pode responder perguntas de conhecimento por Expertise.",
+      "Recorda o que viveu; recebe +5 circunstancial para lembrar ou resistir à alteração de memória e responde perguntas de Especialidade como treinado.",
   },
   {
     id: "equipamento",
@@ -468,7 +468,7 @@ const seeds = [
     ranked: true,
     maxRanks: 2,
     summary:
-      "Concede bônus circunstancial em Enganação e Persuasão baseado na aparência: +2 na 1ª e +5 na 2ª graduação.",
+      "Dá +2 (ou +5 na 2ª graduação) em Enganação e Persuasão para enganar, seduzir ou mudar a atitude de quem se deixa influenciar pela aparência, a critério do mestre.",
   },
   {
     id: "conectado",
@@ -476,7 +476,7 @@ const seeds = [
     category: "pericia",
     ranked: false,
     summary:
-      "Permite pedir favores e recursos a contatos com um teste de Persuasão cuja dificuldade depende do pedido.",
+      "Com tempo e meio de contato, pede um favor por Persuasão. O mestre define a dificuldade e pode permitir obtê-lo por um ponto heroico.",
   },
   {
     id: "contatos",
@@ -484,7 +484,7 @@ const seeds = [
     category: "pericia",
     ranked: false,
     summary:
-      "Permite fazer o teste inicial de Investigação para obter informação em apenas um minuto.",
+      "Com um meio de contatar a rede, obtém o teste inicial de Investigação de um assunto em um minuto; novas tentativas nesse assunto levam o tempo normal.",
   },
   {
     id: "atordoar",
@@ -493,7 +493,7 @@ const seeds = [
     ranked: true,
     maxRanks: 2,
     summary:
-      "Usa Enganação ou Intimidação como ação padrão para deixar um oponente atordoado até o fim da próxima rodada.",
+      "Escolhe Enganação ou Intimidação por graduação. Ação padrão contra o melhor bônus da mesma perícia, Intuição ou Vontade; se vencer, o alvo fica Tonto até o fim do seu próximo turno.",
   },
   {
     id: "fascinar",

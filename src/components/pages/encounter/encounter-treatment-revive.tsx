@@ -1,6 +1,8 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
+import { ToolAvailabilityField } from "@/components/shared/tool-availability-field";
+import type { ToolAvailability } from "@/modules/skill-resolution/domain/tool-circumstance";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { listTreatmentReviveConditions } from "@/modules/encounter-session-state/application/execute-treatment-revive";
@@ -18,7 +20,9 @@ export function EncounterTreatmentRevive({
 }) {
   const [targetId, setTargetId] = useState("");
   const [conditionId, setConditionId] = useState("");
-  const [withoutSupplies, setWithoutSupplies] = useState(false);
+  const [toolSelection, setToolSelection] = useState<{
+    actorId: string; targetId: string; value: ToolAvailability;
+  }>();
   const targetInput = useId();
   const conditionInput = useId();
   const { state, session } = encounter;
@@ -35,6 +39,8 @@ export function EncounterTreatmentRevive({
   const selected =
     choice?.conditions.find(({ id }) => id === conditionId) ??
     (choice?.conditions.length === 1 ? choice.conditions[0] : undefined);
+  const tools = toolSelection && toolSelection.actorId === actor?.id &&
+    toolSelection.targetId === choice?.target.id ? toolSelection.value : "adequate";
   const last = state.lastTreatmentRevive;
   if (!choices.length && !last) return null;
   const canSubmit =
@@ -51,7 +57,7 @@ export function EncounterTreatmentRevive({
       participantId: actor.id,
       targetId,
       conditionInstanceId: selected.id,
-      withoutSupplies,
+      tools,
       expectedVersion: encounter.version,
     });
   }
@@ -96,6 +102,7 @@ export function EncounterTreatmentRevive({
                 onChange={(event) => {
                   setTargetId(event.target.value);
                   setConditionId("");
+                  setToolSelection(undefined);
                 }}
               >
                 <option value="">Selecione</option>
@@ -125,15 +132,8 @@ export function EncounterTreatmentRevive({
                 </select>
               </div>
             )}
-            <label className="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                checked={withoutSupplies}
-                disabled={isApplying}
-                onChange={(event) => setWithoutSupplies(event.target.checked)}
-              />
-              Sem suprimentos médicos (−5)
-            </label>
+            <ToolAvailabilityField value={tools} medical disabled={isApplying || !choice}
+              onChange={(value) => { if (actor && choice) setToolSelection({ actorId: actor.id, targetId: choice.target.id, value }); }} />
             <Button
               type="submit"
               variant="outline"

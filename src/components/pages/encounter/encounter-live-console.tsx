@@ -104,6 +104,14 @@ import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recover
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
+import { EncounterConnectedFavor } from "./encounter-connected-favor";
+import { EncounterFascinate } from "./encounter-fascinate";
+import { EncounterHideInPlainSight } from "./encounter-hide-in-plain-sight";
+import { EncounterFavoredEnvironment } from "./encounter-favored-environment";
+import { EncounterSocialInteraction } from "./encounter-social-interaction";
+import { EncounterAdjudicateBenefit } from "./encounter-adjudicate-benefit";
+import { EncounterMeditativeTrance } from "./encounter-meditative-trance";
+import { EncounterDazeAction } from "./encounter-daze-action";
 import { EncounterTreatmentRevive } from "./encounter-treatment-revive";
 import { EncounterDisarmAction } from "./encounter-disarm-action";
 import {
@@ -180,6 +188,9 @@ export interface EncounterLiveConsoleProps {
     input: ExecuteEncounterNaturalDamageRecoveryInput,
   ) => Promise<EncounterNaturalDamageRecoverySummary>;
   onExecuteDemoralize?: (input: DemoralizeInput) => Promise<void>;
+  assessmentPanel?: React.ReactNode;
+  informationPanel?: React.ReactNode;
+  inventionPanel?: React.ReactNode;
   complicationProposals?: React.ReactNode;
   onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
   onExecuteComplication: (
@@ -705,6 +716,9 @@ export function EncounterLiveConsole({
   onLoadNaturalDamageRecoveryOptions,
   onExecuteNaturalDamageRecovery,
   onExecuteDemoralize,
+  assessmentPanel,
+  inventionPanel,
+  informationPanel,
   complicationProposals,
   onLoadComplicationOptions,
   onExecuteComplication,
@@ -1268,6 +1282,38 @@ export function EncounterLiveConsole({
                                 isApplying={isApplying}
                                 onApplyEvent={onApplyEvent}
                               />
+                              <EncounterFavoredEnvironment
+                                key={`${encounter.id}:${activeParticipantId}:${encounter.state.round}:environment`}
+                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                              />
+                              <EncounterConnectedFavor
+                                key={`${encounter.id}:connected-favor`}
+                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                              />
+                              <EncounterFascinate
+                                key={`${encounter.id}:${activeParticipantId}:${encounter.state.round}:fascinate`}
+                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                              />
+                              <EncounterHideInPlainSight
+                                key={`${encounter.id}:hide-in-plain-sight`}
+                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                              />
+                              <EncounterSocialInteraction
+                                key={`${encounter.id}:social-interaction`}
+                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                              />
+                              <EncounterAdjudicateBenefit
+                                key={`${encounter.id}:adjudicate-benefit`}
+                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                              />
+                              <EncounterMeditativeTrance
+                                key={`${encounter.id}:meditative-trance`}
+                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                              />
+                              <EncounterDazeAction
+                                key={`${encounter.id}:${activeParticipantId}:daze`}
+                                encounter={encounter} isApplying={isApplying} onApplyEvent={onApplyEvent}
+                              />
                               <EncounterTreatmentRevive
                                 key={`${encounter.id}:${encounter.state.activeParticipantId ?? "-"}:revive`}
                                 encounter={encounter}
@@ -1572,6 +1618,9 @@ export function EncounterLiveConsole({
         </section>
       )}
 
+      {assessmentPanel}
+      {inventionPanel}
+      {informationPanel}
       {complicationProposals}
 
       {encounter.state.started && (

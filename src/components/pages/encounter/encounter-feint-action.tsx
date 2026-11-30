@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import type { FeintMethod } from "@/modules/encounter-session-state/application/execute-feint";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state/domain/participant-identity";
 import { getSessionActionRestriction } from "@/modules/session-state";
@@ -21,9 +22,15 @@ export function EncounterFeintAction({
 }) {
   const [selected, setSelected] = useState("");
   const [allies, setAllies] = useState<string[]>([]);
+  const [methodChoice, setMethodChoice] = useState<{
+    actorId: string;
+    method: FeintMethod;
+  }>();
   const selectId = useId();
   const { session, state } = encounter;
   const actorId = state.activeParticipantId;
+  const method =
+    methodChoice?.actorId === actorId ? methodChoice.method : "deception";
   const actor = actorId ? state.participants[actorId] : undefined;
   if (
     !actor ||
@@ -49,9 +56,15 @@ export function EncounterFeintAction({
       session.participants[target.id]?.kind === "character",
   );
   const targetId = targets.some(({ id }) => id === selected) ? selected : "";
-  const canConfirmSetUp = isAdministrator && encounter.adminId === currentUserId;
-  const allyCandidates = canConfirmSetUp && targetId ? targets.filter(({ id }) => id !== targetId) : [];
-  const selectedAllies = allies.filter((id) => allyCandidates.some((candidate) => candidate.id === id));
+  const canConfirmSetUp =
+    isAdministrator && encounter.adminId === currentUserId;
+  const allyCandidates =
+    canConfirmSetUp && targetId
+      ? targets.filter(({ id }) => id !== targetId)
+      : [];
+  const selectedAllies = allies.filter((id) =>
+    allyCandidates.some((candidate) => candidate.id === id),
+  );
   const disabled =
     isApplying ||
     !!state.interposeWindow ||
@@ -78,7 +91,10 @@ export function EncounterFeintAction({
                 actorId,
                 targetId,
                 expectedVersion: encounter.version,
-                ...(selectedAllies.length ? { setUpAllyIds: selectedAllies } : {}),
+                ...(method === "deception" ? {} : { method }),
+                ...(selectedAllies.length
+                  ? { setUpAllyIds: selectedAllies }
+                  : {}),
               });
           }}
         >
@@ -110,32 +126,99 @@ export function EncounterFeintAction({
           >
             Fintar
           </Button>
-          {targetId && selectedAllies.length === 0 && (
+          {targetId && (
             <details className="min-w-0 rounded-md border p-2 sm:col-span-2">
-              <summary className="cursor-pointer text-sm font-medium">Enganar para Redirecionar</summary>
+              <summary className="cursor-pointer text-sm font-medium">
+                Usar outra perícia ou movimento
+              </summary>
+              <div className="mt-2 grid gap-1.5">
+                <Label htmlFor={selectId + "-method"}>Método da finta</Label>
+                <select
+                  id={selectId + "-method"}
+                  value={method}
+                  disabled={disabled}
+                  onChange={(event) =>
+                    setMethodChoice({
+                      actorId,
+                      method: event.target.value as FeintMethod,
+                    })
+                  }
+                  className="border-input bg-transparent min-h-11 w-full min-w-0 rounded-md border px-2 text-sm"
+                >
+                  <option value="deception">Enganação</option>
+                  <option value="agile-acrobatics">
+                    Acrobacia (Finta Ágil)
+                  </option>
+                  <option value="agile-ground">
+                    Movimento terrestre (Finta Ágil)
+                  </option>
+                  <option value="agile-flight">Voo ativo (Finta Ágil)</option>
+                  <option value="startle">Intimidação (Sobressaltar)</option>
+                </select>
+              </div>
+            </details>
+          )}
+          {targetId && selectedAllies.length === 0 && method !== "startle" && (
+            <details className="min-w-0 rounded-md border p-2 sm:col-span-2">
+              <summary className="cursor-pointer text-sm font-medium">
+                Enganar para Redirecionar
+              </summary>
               <p className="mt-2 text-xs text-muted-foreground">
-                Só com Redirecionar. Gasta uma ação padrão e prepara a reação se esse adversário errar um ataque contra você.
+                Só com Redirecionar. Gasta uma ação padrão e prepara a reação se
+                esse adversário errar um ataque contra você.
               </p>
-              <Button type="button" variant="outline" size="sm" className="mt-2"
-                disabled={disabled} onClick={() => void onApply({
-                  type: "feint", actorId, targetId, expectedVersion: encounter.version, redirectTrick: true,
-                })}>Enganar</Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                disabled={disabled}
+                onClick={() =>
+                  void onApply({
+                    type: "feint",
+                    actorId,
+                    targetId,
+                    expectedVersion: encounter.version,
+                    redirectTrick: true,
+                    ...(method === "deception" ? {} : { method }),
+                  })
+                }
+              >
+                Enganar
+              </Button>
             </details>
           )}
           {allyCandidates.length > 0 && (
             <details className="min-w-0 rounded-md border p-2 sm:col-span-2">
-              <summary className="cursor-pointer text-sm font-medium">Preparar Aliado</summary>
+              <summary className="cursor-pointer text-sm font-medium">
+                Preparar Aliado
+              </summary>
               <fieldset className="mt-2 grid min-w-0 gap-1" disabled={disabled}>
                 <legend className="text-xs text-muted-foreground">
-                  Com a vantagem, escolha até um aliado por graduação. Marque apenas quem pode perceber a finta.
+                  Com a vantagem, escolha até um aliado por graduação. Marque
+                  apenas quem pode perceber a finta.
                 </legend>
                 {allyCandidates.map(({ id, label }) => (
-                  <label key={id} className="flex min-w-0 items-start gap-2 text-sm">
-                    <input className="mt-1 shrink-0" type="checkbox" checked={selectedAllies.includes(id)}
-                      disabled={selectedAllies.length >= 16 && !selectedAllies.includes(id)}
+                  <label
+                    key={id}
+                    className="flex min-w-0 items-start gap-2 text-sm"
+                  >
+                    <input
+                      className="mt-1 shrink-0"
+                      type="checkbox"
+                      checked={selectedAllies.includes(id)}
+                      disabled={
+                        selectedAllies.length >= 16 &&
+                        !selectedAllies.includes(id)
+                      }
                       onChange={(event) =>
-                        setAllies(event.target.checked ? [...selectedAllies, id] : selectedAllies.filter((ally) => ally !== id))
-                      } />
+                        setAllies(
+                          event.target.checked
+                            ? [...selectedAllies, id]
+                            : selectedAllies.filter((ally) => ally !== id),
+                        )
+                      }
+                    />
                     <span className="min-w-0 break-words">{label}</span>
                   </label>
                 ))}
@@ -147,19 +230,27 @@ export function EncounterFeintAction({
       {showResult && (
         <p className="text-xs" role="status">
           {last.redirectTrick
-            ? last.outcome === "success" ? "Redirecionar preparado" :
-              last.backfired ? "Enganar falhou; você ficou Vulnerável contra esse adversário" : "Enganar não teve efeito"
+            ? last.outcome === "success"
+              ? "Redirecionar preparado"
+              : last.backfired
+                ? "Enganar falhou; você ficou Vulnerável contra esse adversário"
+                : "Enganar não teve efeito"
             : last.outcome === "success"
-            ? "Finta bem-sucedida"
-            : last.outcome === "failed"
-              ? "Finta resistida"
-              : "Finta sem efeito"}
+              ? "Finta bem-sucedida"
+              : last.outcome === "failed"
+                ? "Finta resistida"
+                : "Finta sem efeito"}
           {last.checkTotal !== undefined && last.resistanceTotal !== undefined
             ? ` (${last.checkTotal} contra ${last.resistanceTotal})`
             : ""}
           .
-          {last.setUpAllyIds?.length ? " Benefício transferido para " +
-            last.setUpAllyIds.map((id) => state.participants[id]?.label ?? "aliado").join(", ") + "." : ""}
+          {last.setUpAllyIds?.length
+            ? " Benefício transferido para " +
+              last.setUpAllyIds
+                .map((id) => state.participants[id]?.label ?? "aliado")
+                .join(", ") +
+              "."
+            : ""}
         </p>
       )}
     </section>

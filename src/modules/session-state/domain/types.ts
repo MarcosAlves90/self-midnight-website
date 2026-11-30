@@ -1,3 +1,4 @@
+import type { FavoredEnvironmentStance } from "./favored-environment-stance";
 import type { MaintainedMovement } from "@/modules/power-uses/domain/maintained-movement";
 import type { CounteringDeclaration } from "@/modules/encounter-countering/countering-declaration";
 import type { CounteringInterruptDecision } from "@/modules/encounter-countering/resolve-countering-interrupt";
@@ -30,7 +31,12 @@ import type {
 
 export type ConditionDuration =
   | { kind: "rounds"; remaining: number }
-  | { kind: "turns"; remaining: number }
+  | {
+      kind: "turns";
+      remaining: number;
+      /** Defaults to the affected participant; can instead track the source's completed turns. */
+      anchorParticipantId?: string;
+    }
   | { kind: "scene" }
   | { kind: "until-recovery" }
   | { kind: "permanent" };
@@ -103,10 +109,13 @@ export interface ConditionInstance {
   controlAfflictionResistance?: ControlAfflictionResistance;
   stage?: number;
   failureDegrees?: number;
+  /** Original Awareness check result, used only on a typed Meditative Trance condition. */
+  tranceAwarenessDc?: number;
 }
 
 export interface ParticipantSessionState {
   proneFighting?: true;
+  favoredEnvironmentStance?: FavoredEnvironmentStance;
   moveByAction?: true;
   attackTradeoffStance?: import("../../advantages/domain/attack-tradeoff").AttackTradeoffChoice;
   deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;
@@ -147,6 +156,8 @@ export type HeroPointPurpose =
   | "negate-effect"
   | "recovery"
   | "equipment-on-hand"
+  | "invention"
+  | "connected-favor"
   | "seize-initiative";
 
 export type ExtraEffortBenefit =
