@@ -99,6 +99,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "gm-adjudicate-skill-check",
   "treatment-revive",
   "daze",
+  "meditative-trance",
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
@@ -1698,6 +1699,25 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(body.event.participantId, "personagem"),
       conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
+  }
+
+  if (eventType === "meditative-trance") {
+    const event = body.event;
+    const { operation, expectedVersion } = event;
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) ||
+      expectedVersion < 1 || (operation !== "enter" && operation !== "assess" && operation !== "leave"))
+      throw new Error("Escolha uma operação de Transe e informe a versão atual.");
+    const fields = ["type", "participantId", "expectedVersion", "operation"];
+    if (operation === "enter") fields.push("uninterruptedSeconds");
+    if (operation === "assess") fields.push("observerId");
+    assertExactFields(event, fields, "Campos de Transe inválidos.");
+    const common = { type: eventType, expectedVersion, participantId: requiredString(event.participantId, "personagem") } as const;
+    if (operation === "leave") return { ...common, operation };
+    if (operation === "assess") return { ...common, operation, observerId: requiredString(event.observerId, "observador") };
+    const elapsed = event.uninterruptedSeconds;
+    if (typeof elapsed !== "number" || !Number.isSafeInteger(elapsed) || elapsed < 60 || elapsed > 31_536_000)
+      throw new Error("Confirme um minuto ininterrupto de meditação.");
+    return { ...common, operation, uninterruptedSeconds: elapsed };
   }
 
   if (eventType === "daze") {

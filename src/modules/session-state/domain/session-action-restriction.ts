@@ -1,3 +1,4 @@
+import { isMeditativeTrance } from "./meditative-trance";
 import type {
   EncounterActionType,
   EncounterActionNature,
@@ -29,6 +30,7 @@ export function getSessionActionRestriction(
       (condition) =>
         isStunnedCondition(condition.conditionId) ||
         isEntrancedCondition(condition.conditionId) ||
+        isMeditativeTrance(condition) ||
         isSurprisedCondition(condition.conditionId) ||
         isAsleepCondition(condition.conditionId) ||
         isIncapacitatingCondition(condition.conditionId),

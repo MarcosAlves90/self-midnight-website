@@ -460,6 +460,7 @@ export interface EncounterState {
     actorId: string; targetId: string; conditionLabel: string; round: number;
     outcome: "revived" | "failed"; total?: number;
   };
+  lastMeditativeTrance?: import("@/modules/encounter-session-state/application/execute-meditative-trance").TranceReceipt;
   lastDaze?: import("@/modules/encounter-session-state/application/execute-daze").DazeReceipt;
   lastDisarm?: EncounterDisarmOutcome;
   defendedWeaponWindow?: import("./defended-weapon-window").DefendedWeaponWindow;

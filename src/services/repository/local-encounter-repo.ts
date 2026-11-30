@@ -1,3 +1,4 @@
+import { executeMeditativeTrance } from "@/modules/encounter-session-state/application/execute-meditative-trance";
 import { executeDaze } from "@/modules/encounter-session-state/application/execute-daze";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, parseFortuneCommand, projectFortuneOptions, type FortuneCommand, type FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
@@ -3167,19 +3168,25 @@ export class LocalEncounterRepository implements EncounterRepository {
       }
     }
 
-    if (event.type === "daze") {
+    if (event.type === "daze" || event.type === "meditative-trance") {
       if (current.adminId !== this.userId)
-        throw new Error("Somente o mestre pode adjudicar Atordoar.");
+        throw new Error("Somente o mestre pode adjudicar esta vantagem.");
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("A versão ou sessão do encontro mudou.");
-      const [actor, target] = await Promise.all([
+      const [actor, other] = await Promise.all([
         this.loadEncounterCharacter(current, event.participantId),
-        this.loadEncounterCharacter(current, event.targetId),
+        event.type === "daze" ? this.loadEncounterCharacter(current, event.targetId)
+          : event.operation === "assess" ? this.loadEncounterCharacter(current, event.observerId) : undefined,
       ]);
       if (encountersById.get(encounterId)?.version !== current.version)
         throw new Error("A versão do encontro mudou.");
-      const resolved = executeDaze(current.state, current.session, event, actor, target,
-        () => Math.floor(Math.random() * 20) + 1);
+      const roll = () => Math.floor(Math.random() * 20) + 1;
+      const resolved = event.type === "daze" && other
+        ? executeDaze(current.state, current.session, event, actor, other, roll)
+        : event.type === "meditative-trance"
+          ? executeMeditativeTrance(current.state, current.session, event, actor, other, roll)
+          : null;
+      if (!resolved) throw new Error("Ficha vinculada não encontrada.");
       const updated = { ...current, state: resolved.encounter, session: resolved.session,
         version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);

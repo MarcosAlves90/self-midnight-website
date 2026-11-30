@@ -9,7 +9,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import { executeMoribundFortitudeCheck, getMoribundFortitudeModifiers, hasDiehardAdvantage } from "@/modules/combat-consequences";
 import { applyEnvironmentalPoisonDamageConsequences } from "@/modules/combat-consequences/domain/apply-damage-resistance-consequences";
-import { resolveCharacterSavingThrowOutcome } from "@/modules/combat-resolution";
+import { createCharacterSavingThrowModifier, getCharacterSavingThrowAutomaticFailureDetails, resolveCharacterSavingThrowOutcome } from "@/modules/combat-resolution";
 import { getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { PrepObstacle } from "@/modules/gm-prep/prep";
@@ -20,6 +20,8 @@ import {
 } from "@/modules/session-state";
 import type { EnvironmentHazardCommand } from "../domain/environment-hazard-command";
 import { getDueHazardStep, recordHazardStep, type HazardExposure } from "../domain/environment-hazard-exposure";
+import { getMeditativeTrance } from "@/modules/session-state/domain/meditative-trance";
+import { getTranceAbilityRank } from "./execute-meditative-trance";
 import { getSuffocationBreathRounds } from "../domain/environment-hazard-rules";
 
 export type HazardReceipt = {
@@ -29,6 +31,7 @@ export type HazardReceipt = {
   total?: number;
   condition?: string;
   secondChance?: { first: number; second: number };
+  saveUsed?: "vontade";
 };
 export interface EnvironmentalHazardState {
   exposures: Readonly<Record<string, HazardExposure>>;
@@ -188,7 +191,7 @@ export function executeEnvironmentHazard(input: {
     return save(exposure, { exposureId: exposure.id, outcome: "started" });
   }
 
-  const exposure = own(stored.exposures, command.exposureId);
+  let exposure = own(stored.exposures, command.exposureId);
   if (!exposure || exposure.status !== "active") throw new Error("Exposição ativa não encontrada.");
   const id = exposure.id;
   if (command.action === "end") {
@@ -202,6 +205,19 @@ export function executeEnvironmentHazard(input: {
 
   const { target } = checkCharacter(exposure.participantId);
   const participantId = exposure.participantId;
+  const trance = getMeditativeTrance(session, participantId);
+  if (trance && exposure.profile.kind === "poison-damage")
+    throw new Error("A exposição ao veneno está suspensa enquanto durar o Transe; não foi consumida.");
+  // Change the pre-save reserve only. Once the encounter reaches actual breath
+  // checks, their progression stays monotonic even if the character leaves trance.
+  if (trance && exposure.profile.kind === "suffocation" &&
+      exposure.progress.kind === "suffocation" && exposure.progress.lastElapsedRound < 0) {
+    const breathingRank = getTranceAbilityRank(target, session, participantId, "VIG") +
+      getTranceAbilityRank(target, session, participantId, "PRO");
+    exposure = { ...exposure, profile: exposure.profile, progress: {
+      ...exposure.progress, breathRounds: getSuffocationBreathRounds(Math.max(-5, breathingRank)),
+    } };
+  }
   const step = getDueHazardStep(exposure, { round: encounter.round, elapsedSeconds: command.elapsedSeconds });
   // At most two completion receipts per previously admitted exposure:
   // overdue dying and then end, or end alone. No arbitrary new work at the cap.
@@ -252,13 +268,25 @@ export function executeEnvironmentHazard(input: {
     hasPositiveAdvantage(target.advantages, "grande_resistencia")
     ? [{ label: "Grande Resistência", value: 5 }]
     : [];
-  const { result: check, reroll } = resolveSecondChance(useSecondChance, () => resolveCharacterSavingThrowOutcome({
+  const savingThrow = {
     attackerId: participantId, targetId: participantId, effectId: step.kind, character: target,
-    save: "fortitude", difficulty: { label: "CD de Fortitude", value: step.difficulty, kind: "cd" },
+    save: "fortitude" as "fortitude" | "vontade",
+    difficulty: { label: "CD de resistência", value: step.difficulty, kind: "cd" as const },
     session, participantId, modifiers: [...temporary.modifiers, ...endurance],
-  }, roll, "assembled"), (attempt) => attempt.kind === "resolved" ? {
-    total: attempt.result.savingThrow.check.total, failed: attempt.result.savingThrow.outcome === "failed",
-  } : undefined);
+  };
+  if (trance && step.kind === "breath") {
+    const will = { ...savingThrow, save: "vontade" as const };
+    const fortitudeUnavailable = getCharacterSavingThrowAutomaticFailureDetails(savingThrow) !== undefined;
+    const willUnavailable = getCharacterSavingThrowAutomaticFailureDetails(will) !== undefined;
+    if (!willUnavailable && (fortitudeUnavailable ||
+      createCharacterSavingThrowModifier(will).value > createCharacterSavingThrowModifier(savingThrow).value))
+      savingThrow.save = "vontade";
+  }
+  const { result: check, reroll } = resolveSecondChance(useSecondChance,
+    () => resolveCharacterSavingThrowOutcome(savingThrow, roll, "assembled"),
+    (attempt) => attempt.kind === "resolved" ? {
+      total: attempt.result.savingThrow.check.total, failed: attempt.result.savingThrow.outcome === "failed",
+    } : undefined);
   const result = check.kind === "resolved" ? check.result.savingThrow : undefined;
   session = temporary.state;
   if (step.kind === "poison-damage") {
@@ -293,5 +321,6 @@ export function executeEnvironmentHazard(input: {
     outcome: passed ? "resisted" : "failed", difficulty: step.difficulty,
     ...(result ? { total: result.check.total } : {}), ...(condition ? { condition } : {}),
     ...(reroll === undefined ? {} : { secondChance: reroll }),
+    ...(savingThrow.save === "vontade" ? { saveUsed: "vontade" as const } : {}),
   });
 }

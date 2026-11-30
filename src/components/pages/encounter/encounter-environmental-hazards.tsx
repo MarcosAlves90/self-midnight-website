@@ -119,6 +119,7 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
       {error && <p role="alert" className="text-red-300">{error}</p>}
       {receipt && <p role="status" className="rounded border px-2 py-1.5">
         {receiptLabels[receipt.outcome]}
+        {receipt.saveUsed === "vontade" && " Vontade (Transe)."}
         {receipt.difficulty !== undefined && ` CD ${receipt.difficulty}.`}
         {receipt.total !== undefined && ` Resultado ${receipt.total}.`}
         {receipt.secondChance && ` Segunda Chance: ${receipt.secondChance.first} e ${receipt.secondChance.second}.`}

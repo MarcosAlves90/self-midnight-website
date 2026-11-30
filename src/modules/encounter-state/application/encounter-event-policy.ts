@@ -1,3 +1,4 @@
+import type { MeditativeTranceCommand } from "@/modules/encounter-session-state/application/execute-meditative-trance";
 import type { DazeCommand } from "@/modules/encounter-session-state/application/execute-daze";
 import type { ManageMovementEffectCommand } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import type { WakeSleeperCommand } from "../../encounter-session-state/application/execute-wake-sleeper";
@@ -75,6 +76,7 @@ export type EncounterEventCommand =
   | ExtraEffortActionCommand
   | TreatmentReviveCommand
   | DazeCommand
+  | MeditativeTranceCommand
   | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
@@ -266,9 +268,9 @@ export function assertEncounterEventAuthorized({
     throw new Error("o encontro exige um usuário autenticado");
   }
 
-  if (event.type === "daze") {
+  if (event.type === "daze" || event.type === "meditative-trance") {
     if (actorId !== adminId)
-      throw new Error("Somente o mestre do encontro pode adjudicar Atordoar.");
+      throw new Error("Somente o mestre do encontro pode adjudicar esta vantagem.");
     return;
   }
 

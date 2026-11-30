@@ -1855,6 +1855,45 @@ describe("Cloud review authority at the turn boundary", () => {
   });
 });
 
+describe("Meditative Trance event", () => {
+  it("does not admit invented observations or rolls supplied by request, and persists typed condition", async () => {
+    adminFirestore.reset();
+    const f = disarmFixture();
+    adminFirestore.setStoredDocument({
+      state: f.encounter, session: f.session, adminId: "gm", version: 3, status: "active",
+      participantUserIds: ["actor", "holder"], title: "Cena", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    adminFirestore.setCharacterDocument("actor", "char-actor", {
+      ...f.actor, advantages: [{ id: "trance", advantageId: "transe", ranks: 1 }],
+    });
+    const event = { type: "meditative-trance", operation: "enter", participantId: "actor",
+      uninterruptedSeconds: 60, expectedVersion: 3 };
+    const send = (body: unknown) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method: "POST", headers: {Authorization: "Bearer test"}, body: JSON.stringify({event: body}),
+    }), {params: Promise.resolve({encounterId: "encounter-1"})});
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0.85);
+    try {
+      adminFirestore.setIdentity({ uid: "actor", admin: false });
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "gm", admin: true });
+      expect((await send({ ...event, uninterruptedSeconds: 59 })).status).toBe(400);
+      expect((await send({ ...event, total: 20 })).status).toBe(400);
+      expect((await send({ ...event, expectedVersion: 2 })).status).toBe(409);
+      expect(dice).not.toHaveBeenCalled();
+      expect((await send(event)).status).toBe(200);
+      expect(dice).toHaveBeenCalledTimes(1);
+      const writes = adminFirestore.transactionUpdate.mock.calls;
+      expect(writes[writes.length - 1]?.[1]).toMatchObject({
+        version: 4,
+        state: { lastMeditativeTrance: { outcome: "entered", participantId: "actor", total: 18 } },
+        session: { participants: { actor: { conditions: [{
+          conditionId: "transe-meditativo", tranceAwarenessDc: 18,
+        }] } } },
+      });
+    } finally { dice.mockRestore(); }
+  });
+});
+
 describe("Atordoar event", () => {
   it("validates GM, actual purchased skill and request concurrency", async () => {
     adminFirestore.reset();

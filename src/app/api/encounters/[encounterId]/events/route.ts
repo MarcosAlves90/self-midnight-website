@@ -1,3 +1,4 @@
+import { executeMeditativeTrance } from "@/modules/encounter-session-state/application/execute-meditative-trance";
 import { executeDaze } from "@/modules/encounter-session-state/application/execute-daze";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
@@ -207,7 +208,7 @@ export async function POST(
     const disarmDice: number[] = [];
     const tripDice: number[] = [];
     const combatManeuverDice: number[] = [];
-    const dazeRolls: number[] = [];
+    const contextualAdvantageRolls: number[] = [];
     let treatmentReviveDie: number | undefined;
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
@@ -346,9 +347,9 @@ export async function POST(
         }
       }
 
-      if (event.type === "daze") {
+      if (event.type === "daze" || event.type === "meditative-trance") {
         if (user.uid !== current.adminId)
-          throw new EncounterHttpError(403, "Somente o mestre pode adjudicar Atordoar.");
+          throw new EncounterHttpError(403, "Somente o mestre pode adjudicar esta vantagem.");
         if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "A versão ou sessão do encontro mudou.");
         try {
@@ -363,19 +364,29 @@ export async function POST(
             if (!snapshot.exists) throw new Error("Ficha vinculada não encontrada.");
             return mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
           };
-          const [actor, target] = await Promise.all([load(event.participantId), load(event.targetId)]);
           let index = 0;
-          const resolved = executeDaze(current.state, current.session, event, actor, target, () => {
+          const roll = () => {
             const dieIndex = index++;
-            return (dazeRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1);
-          });
+            return (contextualAdvantageRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1);
+          };
+          const [actor, other] = await Promise.all([
+            load(event.participantId),
+            event.type === "daze" ? load(event.targetId) :
+              event.operation === "assess" ? load(event.observerId) : undefined,
+          ]);
+          const resolved = event.type === "daze" && other
+            ? executeDaze(current.state, current.session, event, actor, other, roll)
+            : event.type === "meditative-trance"
+              ? executeMeditativeTrance(current.state, current.session, event, actor, other, roll)
+              : null;
+          if (!resolved) throw new Error("Ficha vinculada não encontrada.");
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
           transaction.update(reference, data);
           return { document, cloudAreaResolutions: [] };
         } catch (cause) {
-          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Atordoar indisponível.");
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Vantagem indisponível.");
         }
       }
 

@@ -108,6 +108,8 @@ export interface ConditionInstance {
   controlAfflictionResistance?: ControlAfflictionResistance;
   stage?: number;
   failureDegrees?: number;
+  /** Original Awareness check result, used only on a typed Meditative Trance condition. */
+  tranceAwarenessDc?: number;
 }
 
 export interface ParticipantSessionState {

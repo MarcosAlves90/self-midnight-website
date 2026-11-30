@@ -1,3 +1,4 @@
+import { executeMeditativeTrance } from "./execute-meditative-trance";
 import { describe, expect, it, vi } from "vitest";
 import type { PrepObstacle } from "@/modules/gm-prep/prep";
 import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
@@ -111,6 +112,51 @@ describe("adjudicated environmental hazards", () => {
     expect(result.receipt).toMatchObject({ outcome: "resisted", secondChance: { first: 2, second: 20 } });
     expect(result.session.participants.target.conditions).toEqual(f.session.participants.target.conditions);
     expect(f.roll).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses Prontidão plus Vigor for breath and the higher live Will save during a genuine Trance", () => {
+    const f = setup();
+    const target = { ...resistanceCharacter(10),
+      advantages: [{ id: "trance", advantageId: "transe", ranks: 1 }],
+      attributes: f.target.attributes.map((attribute) => attribute.id === "PRO" ? { ...attribute, value: 2 } : attribute),
+    };
+    const meditating = executeMeditativeTrance(f.encounter, f.session, {
+      type: "meditative-trance", operation: "enter", participantId: "target", expectedVersion: 3, uninterruptedSeconds: 60,
+    }, target, undefined, () => 17);
+    const began = executeEnvironmentHazard({ ...f, target, session: meditating.session, command: { ...start, profile: { kind: "suffocation" } } });
+    const command = { action: "resolve", expectedVersion: 4, operationId: "resolve",
+      exposureId: "exposure" } as const;
+    const active = { ...f, target, session: meditating.session, version: 4, stored: began.hazards, command };
+    expect(() => executeEnvironmentHazard({ ...active,
+      encounter: { ...f.encounter, round: f.encounter.round + 11 },
+    })).toThrow(/reserva de fôlego/);
+    expect(f.roll).not.toHaveBeenCalled();
+    const next = executeEnvironmentHazard({ ...active,
+      encounter: { ...f.encounter, round: f.encounter.round + 15 },
+    });
+    expect(next.receipt).toMatchObject({ outcome: "resisted", difficulty: 10, total: 13, saveUsed: "vontade" });
+    expect(f.roll).toHaveBeenCalledTimes(1);
+    expect(next.hazards.exposures.exposure.progress).toMatchObject({ priorSuccesses: 1, breathRounds: 14 });
+  });
+
+  it("pauses typed poison before any check and resumes the same pending exposure on voluntary exit", () => {
+    const f = setup();
+    const target = { ...f.target, advantages: [{ id: "trance", advantageId: "transe", ranks: 1 }] };
+    const meditating = executeMeditativeTrance(f.encounter, f.session, {
+      type: "meditative-trance", operation: "enter", participantId: "target", expectedVersion: 3, uninterruptedSeconds: 60,
+    }, target, undefined, () => 17);
+    const began = executeEnvironmentHazard({ ...f, target, session: meditating.session, command: { ...start,
+      profile: { kind: "poison-damage", rank: 2 } } });
+    const command = { action: "resolve", expectedVersion: 4, operationId: "resolve", exposureId: "exposure" } as const;
+    const active = { ...f, target, session: meditating.session, version: 4, stored: began.hazards, command };
+    expect(() => executeEnvironmentHazard(active)).toThrow(/está suspensa/);
+    expect(f.roll).not.toHaveBeenCalled();
+    const left = executeMeditativeTrance(meditating.encounter, meditating.session, {
+      type: "meditative-trance", operation: "leave", participantId: "target", expectedVersion: 4,
+    }, target, undefined, vi.fn());
+    const result = executeEnvironmentHazard({ ...active, session: left.session });
+    expect(result.receipt).toMatchObject({ outcome: "failed", difficulty: 17 });
+    expect(f.roll).toHaveBeenCalledTimes(1);
   });
 
   it("does not roll for a stale version or an untracked source", () => {

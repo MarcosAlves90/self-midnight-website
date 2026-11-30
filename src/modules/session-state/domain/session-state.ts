@@ -1,3 +1,4 @@
+import { isMeditativeTrance } from "./meditative-trance";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { clearFortuneScene, getInspirationModifier } from "./fortune-scene";
 import {
@@ -323,6 +324,8 @@ function validateCondition(condition: ConditionInstance): void {
     throw new Error("condition failure degrees must be a non-negative integer");
   }
 
+  if (condition.tranceAwarenessDc !== undefined && (!Object.hasOwn(condition, "tranceAwarenessDc") || !isMeditativeTrance(condition)))
+    throw new Error("invalid Meditative Trance condition");
   const resistance = condition.controlAfflictionResistance;
   if (resistance !== undefined) {
     if (
