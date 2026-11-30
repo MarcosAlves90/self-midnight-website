@@ -1,3 +1,4 @@
+import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import {
   resolveCharacterSkillCheckOutcome,
   type CharacterSkillCheckOutcome,
@@ -127,6 +128,8 @@ export function executeMoribundTreatment(
   if (!hasParticipant(session, request.targetId)) {
     throw new Error("treatment target must be a session participant");
   }
+  if (hasEnvironmentalAirRestriction(session, request.targetId))
+    throw new Error("O alvo precisa voltar a respirar antes de ser estabilizado.");
   const condition = getMoribundCondition(session, request.targetId);
   const resolution = resolveCharacterSkillCheckOutcome(
     {

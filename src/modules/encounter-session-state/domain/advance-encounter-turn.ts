@@ -1,3 +1,4 @@
+import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import { expireFortuneIncomingTurn } from "../../session-state/domain/fortune-scene";
 import { expireIncomingAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
 import { startExtraEffortResistanceFatigue } from "@/modules/session-state";
@@ -1672,7 +1673,7 @@ export function settleRoundMoribundFortitude(
     return { session, checks };
   }
   for (const participantId of nextEncounter.initiativeOrder) {
-    const stabilize = automaticStabilization?.has(participantId) === true;
+    const stabilize = automaticStabilization?.has(participantId) === true && !hasEnvironmentalAirRestriction(session, participantId);
     const modifiers = scheduled && Object.hasOwn(scheduled, participantId)
       ? scheduled[participantId]
       : undefined;

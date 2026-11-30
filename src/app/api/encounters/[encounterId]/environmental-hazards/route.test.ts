@@ -1,0 +1,95 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { resistanceCharacter, resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
+import { GET, POST } from "./route";
+
+const mocks = vi.hoisted(() => ({ getAdminDb: vi.fn(), verifyIdToken: vi.fn(), erased: vi.fn() }));
+vi.mock("@/lib/firebaseAdmin", () => ({
+  getAdminDb: mocks.getAdminDb, verifyIdToken: mocks.verifyIdToken,
+}));
+vi.mock("@/lib/account-erasure-write-guard", () => ({
+  assertAccountNotUnderErasure: async () => {},
+  assertAccountsNotUnderErasure: mocks.erased,
+}));
+vi.mock("@/lib/mappers/character-mapper", () => ({ mapFirestoreToCharacter: (_: string, row: unknown) => row }));
+
+const encounterPath = "encounters/encounter-1";
+const prepPath = "gmEncounterPrep/encounter-1";
+const ledgerPath = prepPath + "/runtime/environmental-hazards";
+const rows = new Map<string, Record<string, unknown>>();
+let retry = false;
+function snapshot(path: string) {
+  return { id: path.split("/").at(-1), exists: rows.has(path), data: () => rows.get(path) };
+}
+function collection(path: string) {
+  return { doc: (id: string) => ({
+    path: path + "/" + id,
+    get: async () => snapshot(path + "/" + id),
+    collection: (name: string) => collection(path + "/" + id + "/" + name),
+  }) };
+}
+function simulatedTransaction() {
+  const queued: Array<() => void> = [];
+  return { queued,
+    get: async ({ path }: { path: string }) => snapshot(path),
+    set: ({ path }: { path: string }, row: Record<string, unknown>) => queued.push(() => rows.set(path, row)),
+    update: ({ path }: { path: string }, row: Record<string, unknown>) =>
+      queued.push(() => rows.set(path, { ...rows.get(path), ...row })),
+  };
+}
+beforeEach(() => {
+  vi.restoreAllMocks();
+  retry = false;
+  rows.clear();
+  rows.set(encounterPath, { ...resistanceFixture() });
+  rows.set(prepPath, { campaignId: "campaign", npcs: [], obstacles: [
+    { id: "gap", kind: "hazard", label: "Desnível de teste" },
+    { id: "rope", kind: "challenge", label: "Ponte de teste" },
+  ] });
+  rows.set("users/owner-1/characters/char-target", { ...resistanceCharacter() });
+  mocks.verifyIdToken.mockImplementation(async (uid: string) => ({ uid }));
+  mocks.getAdminDb.mockReturnValue({ collection, runTransaction: async (fn: (tx: ReturnType<typeof simulatedTransaction>) => unknown) => {
+    if (retry) await fn(simulatedTransaction());
+    const actual = simulatedTransaction();
+    const result = await fn(actual);
+    actual.queued.forEach((write) => write());
+    return result;
+  } });
+});
+const context = { params: Promise.resolve({ encounterId: "encounter-1" }) };
+const url = "http://localhost/api/encounters/encounter-1/environmental-hazards";
+const start = { action: "start", operationId: "start", expectedVersion: 3,
+  sourceId: "gap", participantId: "target", profile: { kind: "fall", distanceRank: 0 } };
+const resolve = { action: "resolve", operationId: "resolve", expectedVersion: 4, exposureId: "start" };
+const post = (body: unknown, uid = "admin") => POST(new Request(url, {
+  method: "POST", headers: { Authorization: "Bearer " + uid }, body: JSON.stringify(body),
+}), context);
+
+it("restricts view and writes to the encounter GM, and rejects client results before a die or write", async () => {
+  const die = vi.spyOn(Math, "random");
+  expect((await GET(new Request(url), context)).status).toBe(401);
+  expect((await GET(new Request(url, { headers: { Authorization: "Bearer owner-1" } }), context)).status).toBe(403);
+  expect((await post(start, "owner-1")).status).toBe(403);
+  expect((await post({ ...start, result: 20 })).status).toBe(400);
+  expect((await post({ ...start, sourceId: "rope" })).status).toBe(409);
+  expect(rows.get(encounterPath)?.version).toBe(3);
+  expect(rows.has(ledgerPath)).toBe(false);
+  expect(die).not.toHaveBeenCalled();
+});
+
+it("commits a private causal receipt and retries a verified roll only once", async () => {
+  const die = vi.spyOn(Math, "random").mockReturnValue(0.99);
+  const staged = await post(start);
+  expect(staged.status, await staged.clone().text()).toBe(200);
+  expect(die).not.toHaveBeenCalled();
+  retry = true;
+  const executed = await post(resolve);
+  expect(executed.status, await executed.clone().text()).toBe(200);
+  const result = await executed.json();
+  expect(result).toMatchObject({ repeated: false, version: 5, receipt: { outcome: "resisted", difficulty: 19, total: 20 } });
+  expect(die).toHaveBeenCalledTimes(1);
+  expect(await (await post(resolve)).json()).toEqual({ ...result, repeated: true });
+  expect(die).toHaveBeenCalledTimes(1);
+  expect(rows.get(encounterPath)).not.toHaveProperty("hazards");
+  expect(rows.get(ledgerPath)).toHaveProperty("exposures.start.status", "ended");
+  expect(rows.get(encounterPath)?.version).toBe(5);
+});
