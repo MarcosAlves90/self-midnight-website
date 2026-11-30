@@ -1382,6 +1382,7 @@ function advanceTemporaryModifierList(
 function recoverWeakenedTraitList(
   weakenedTraits: readonly WeakenedTrait[],
   endedParticipantId: string,
+  isInanimateObject: boolean,
 ): WeakenedTrait[] {
   const recoveredTraitIds = new Set<string>();
 
@@ -1393,6 +1394,8 @@ function recoverWeakenedTraitList(
     const normalizedTraitId =
       getAbilityIdFromTraitId(cloned.traitId) ??
       normalizeDescriptor(cloned.traitId);
+    // Objects require repair even when an older record omitted the policy.
+    if (isInanimateObject && normalizedTraitId === "toughness") return [cloned];
     if (recoveredTraitIds.has(normalizedTraitId)) return [cloned];
 
     recoveredTraitIds.add(normalizedTraitId);
@@ -1780,6 +1783,7 @@ export function advanceSessionTurnDurations(
       nextParticipant.weakenedTraits = recoverWeakenedTraitList(
         weakenedTraits,
         endedParticipantId,
+        nextParticipant.kind === "object",
       );
     }
     participants[participantId] = nextParticipant;
