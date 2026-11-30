@@ -1357,3 +1357,48 @@ describe("mapped affliction range", () => {
     expect(die).not.toHaveBeenCalled();
   });
 });
+
+describe("typed Affliction circumstances (Deluxe pp. 135–136)", () => {
+  const fearless = { id: "fearless", advantageId: "impassivel", ranks: 1 };
+  const memory = { id: "memory", advantageId: "memoria_eidetica", ranks: 1 };
+
+  function attack(
+    nature: "fear" | "memory-alteration" | undefined,
+    advantages: CharacterDocument["advantages"],
+    roll: () => number,
+  ) {
+    const base = afflictionPower({ name: "Nome livre: medo e apagar memória", descriptors: ["medo", "memory-alteration"] });
+    const power = nature === undefined ? base : {
+      ...base,
+      effectOptions: { aflicao: { ...base.effectOptions?.aflicao, aflicaoContextualNature: nature } },
+    };
+    return executeCharacterAfflictionAttack(startedEncounter(), session(), {
+      actorId: "actor", targetId: "target", powerId: power.id, effectId: "aflicao",
+      conditionInstanceIdPrefix: "context-advantage",
+      actorCharacter: character("actor", power), targetCharacter: { ...character("target"), advantages },
+    }, roll);
+  }
+
+  it("blocks a typed fear effect on hit without rolling resistance or suppressing the attack action", () => {
+    const roll = vi.fn(() => 20);
+    const result = attack("fear", [fearless], roll);
+    expect(result.summary).toMatchObject({ outcome: "hit", immuneBy: "fearless", appliedStage: null });
+    expect(result.summary.resistance).toBeUndefined();
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(result.session.participants.target.conditions).toEqual([]);
+    expect(result.encounter.afflictionRecoverySchedule?.pending ?? []).toEqual([]);
+    expect(roll).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not infer a qualifier from free-text descriptors and only grants +5 to a memory resistance", () => {
+    const roll = () => vi.fn().mockReturnValueOnce(17).mockReturnValueOnce(10);
+    const untyped = attack(undefined, [fearless, memory], roll());
+    expect(untyped.summary.resistance).toMatchObject({ outcome: "failed", total: 11 });
+    expect(untyped.summary.immuneBy).toBeUndefined();
+    const result = attack("memory-alteration", [fearless, memory], roll());
+    expect(result.summary.resistance).toMatchObject({ outcome: "resisted", total: 16 });
+    expect(result.summary.immuneBy).toBeUndefined();
+    const withoutAdvantage = attack("fear", [memory], roll());
+    expect(withoutAdvantage.summary.resistance).toMatchObject({ outcome: "failed", total: 11 });
+  });
+});

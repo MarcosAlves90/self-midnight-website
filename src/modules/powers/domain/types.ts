@@ -1,3 +1,4 @@
+import type { AfflictionContextualNature } from "../../advantages/domain/affliction-advantage-context";
 export type ActionType =
   | "padrao"
   | "movimento"
@@ -67,6 +68,7 @@ export interface Effect {
 }
 
 export interface EffectOptions {
+  aflicaoContextualNature?: AfflictionContextualNature;
   customName?: string;
   sub?: string;
   description?: string;

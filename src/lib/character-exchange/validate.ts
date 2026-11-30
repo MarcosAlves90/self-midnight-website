@@ -1,3 +1,4 @@
+import { isAfflictionContextualNature } from "@/modules/advantages/domain/affliction-advantage-context";
 import { isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
 import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
 import { isUltimateEffortFocusSelection } from "@/modules/advantages/domain/fortune-advantage-profile";
@@ -487,6 +488,11 @@ function validatePower(
           `${path}.effectOptions.${effectId}`,
           "referencia um efeito inexistente",
         );
+      const options = power.effectOptions[effectId];
+      if (isObject(options) && options.aflicaoContextualNature !== undefined &&
+        (effectId !== "aflicao" || !isAfflictionContextualNature(options.aflicaoContextualNature))) {
+        add(errors, `${path}.effectOptions.${effectId}.aflicaoContextualNature`, "é uma natureza de Aflição inválida");
+      }
     }
   }
   if (Array.isArray(power.modifiers)) {

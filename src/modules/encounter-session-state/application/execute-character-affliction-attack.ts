@@ -1,3 +1,4 @@
+import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { countAttackConcentrationApplications } from "@/modules/power-uses/domain/attack-concentration-profile";
 import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
@@ -111,6 +112,7 @@ export interface EncounterAfflictionAttackSummary {
   defenseClass: number;
   spatialAssessment?: "verified" | "awaiting-map";
   criticalHit: boolean;
+  immuneBy?: "fearless";
   resistance?: {
     save: AfflictionResistance;
     outcome: "resisted" | "failed";
@@ -595,6 +597,7 @@ export function executeCharacterAfflictionAttack(
     });
   }
 
+  const contextualAdvantage = getAfflictionAdvantageContext(effectivePower, effectId, request.targetCharacter.advantages);
   const { save } = createAfflictionStages(
     effectivePower,
     effectId,
@@ -612,7 +615,7 @@ export function executeCharacterAfflictionAttack(
     session,
     participantId: targetId,
   });
-  if (automaticFailure !== undefined) {
+  if (automaticFailure !== undefined && !contextualAdvantage.fearless) {
     throw new Error(
       "Affliction resistance with an absent ability is not supported by this encounter flow",
     );
@@ -705,7 +708,7 @@ export function executeCharacterAfflictionAttack(
         effectId,
         effectRank,
         conditionInstanceIdPrefix,
-        resistanceModifiers: [],
+        resistanceModifiers: contextualAdvantage.modifiers,
       },
       `${encounterWithRecovery.round}:${actorId}`,
     );
@@ -726,7 +729,7 @@ export function executeCharacterAfflictionAttack(
       actorId,
       targetId,
       effectId,
-      modifiers: [],
+      modifiers: contextualAdvantage.modifiers,
       difficulty: recoveryDifficulty,
     });
     const instantRecovery = modifierAppliesToEffect(
@@ -766,6 +769,7 @@ export function executeCharacterAfflictionAttack(
       defenseClass: engine.attack.execution.resolution.check.request.target.value,
       ...(spatial ? { spatialAssessment: spatial.status } : {}),
       criticalHit: engine.attack.execution.criticalHit,
+      ...(engine.immuneBy === undefined ? {} : { immuneBy: engine.immuneBy }),
       ...(engine.resistance === null
         ? {}
         : {
