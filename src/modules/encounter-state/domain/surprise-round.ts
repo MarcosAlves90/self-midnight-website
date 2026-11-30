@@ -1,3 +1,9 @@
+import type { SessionState } from "../../session-state";
+import {
+  assertSessionActionAllowed,
+  SessionActionRestrictionError,
+} from "../../session-state/domain/session-action-restriction";
+import { projectEncounterGrabMovement } from "./grab-maneuver";
 import type { EncounterAwarenessChoice, EncounterState } from "./types";
 
 const senses = new Set([
@@ -77,4 +83,35 @@ export function resolveEncounterSurprise(
   // With nobody surprised, or no one able to take a turn, skip an empty opening round.
   if (surprisedIds.length === 0 || ready.size === 0) return undefined;
   return { surprisedIds, actingIds: combatants.filter((id) => ready.has(id)) };
+}
+
+/** Never replace the only usable opening allowance with forbidden movement. */
+export function assertOpeningMovementAllowed(
+  state: EncounterState,
+  session: SessionState | undefined,
+  participantId: string,
+): void {
+  assertSessionActionAllowed(session, participantId, "move", "physical");
+  if (
+    session &&
+    projectEncounterGrabMovement(state, session, participantId) === "immobile"
+  ) {
+    throw new SessionActionRestrictionError(
+      "Participante imobilizado não pode trocar por movimento.",
+    );
+  }
+}
+
+export function canUseOpeningMovement(
+  state: EncounterState,
+  session: SessionState | undefined,
+  participantId: string,
+): boolean {
+  try {
+    assertOpeningMovementAllowed(state, session, participantId);
+    return true;
+  } catch (error) {
+    if (error instanceof SessionActionRestrictionError) return false;
+    throw error;
+  }
 }

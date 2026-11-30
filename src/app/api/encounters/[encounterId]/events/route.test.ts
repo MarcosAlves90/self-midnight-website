@@ -1931,6 +1931,22 @@ describe("authenticated opening surprise", () => {
     expect((await post(convert)).status).toBe(403);
     adminFirestore.setIdentity({ uid: "owner-2", admin: false });
     expect((await post({ ...convert, expectedVersion: started.version - 1 })).status).toBe(409);
+    for (const id of ["dazed", "immobile"]) {
+      const blocked = { ...started, session: applySessionEvent(started.session, {
+        type: "apply-condition",
+        condition: { id: `before-turn-${id}`, participantId: second, conditionId: id, label: id, components: [id] },
+      }).state };
+      adminFirestore.setStoredDocument(blocked);
+      const writes = adminFirestore.transactionUpdate.mock.calls.length;
+      expect((await post(convert)).status).toBe(400);
+      expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(writes);
+      const stillStandard = await post({ type: "spend-action", participantId: second, actionType: "standard" });
+      expect(stillStandard.status).toBe(200);
+      const after = (await stillStandard.json()).encounter;
+      expect(after.version).toBe(started.version + 1);
+      expect(after.state.actionsByParticipant[second]).toEqual({ standard: 0, move: 0, free: 1 });
+    }
+    adminFirestore.setStoredDocument(started);
     const change = await post(convert);
     expect(change.status).toBe(200);
     const converted = (await change.json()).encounter;

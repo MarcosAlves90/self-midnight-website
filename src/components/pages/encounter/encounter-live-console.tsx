@@ -125,6 +125,7 @@ import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
 import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-action";
 import { EncounterVehiclePursuitAction } from "./encounter-vehicle-pursuit-action";
 import { isEntrancedCondition } from "@/modules/session-state/domain/condition-implications";
+import { canUseOpeningMovement } from "@/modules/encounter-state/domain/surprise-round";
 import { EncounterInitiativeSetup } from "./encounter-initiative-setup";
 import {
   EncounterVehicleDeployment,
@@ -1308,6 +1309,10 @@ export function EncounterLiveConsole({
           currentUserId={currentUserId}
           isAdministrator={isAdministrator}
           encounterVersion={encounter.version}
+          surpriseMovementBlocked={Boolean(
+            encounter.state.surpriseRound && activeParticipantId &&
+            !canUseOpeningMovement(encounter.state, encounter.session, activeParticipantId)
+          )}
           onConvertSurpriseMove={() => {
             if (activeParticipantId)
               apply({ type: "convert-action", participantId: activeParticipantId, from: "standard", to: "move", expectedVersion: encounter.version });
