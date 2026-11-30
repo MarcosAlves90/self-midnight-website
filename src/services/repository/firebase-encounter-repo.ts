@@ -1,5 +1,6 @@
 "use client";
 
+import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
@@ -590,6 +591,22 @@ export class FirebaseEncounterRepository implements EncounterRepository {
       };
     });
     return { targets };
+  }
+
+  async listFortuneOptions(encounterId: string, actorId: string): Promise<FortuneOptions> {
+    const body = await this.request<{ options: FortuneOptions }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/fortune?actorId=${encodeURIComponent(actorId)}`,
+      { method: "GET" },
+    );
+    return body.options;
+  }
+
+  async applyFortuneCommand(encounterId: string, command: FortuneCommand): Promise<EncounterDocument> {
+    const body = await this.request<{ encounter: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/fortune`,
+      { method: "POST", body: JSON.stringify(command) },
+    );
+    return mapResponse(body.encounter);
   }
 
   async executeDemoralize(

@@ -1,3 +1,4 @@
+import { getInspirationModifier } from "./fortune-scene";
 import type {
   CheckModifier,
   CheckTrait,
@@ -84,11 +85,12 @@ export function collectSessionAttackConditionModifiers(
 
   const attackerIsProne = hasProneCondition(session, request.attackerId);
   const targetIsProne = hasProneCondition(session, request.targetId);
-  const attackerConditionModifiers = collectSessionConditionModifiers(
-    session.participants[request.attackerId]?.conditions ?? [],
-    "ataque",
-    request.checkTrait,
-  );
+  const attackerConditionModifiers = [
+    ...collectSessionConditionModifiers(
+      session.participants[request.attackerId]?.conditions ?? [], "ataque", request.checkTrait,
+    ),
+    ...getInspirationModifier(session, request.attackerId),
+  ];
 
   if (request.range === "close") {
     return [

@@ -1,4 +1,5 @@
 import type {
+  CheckContext,
   CheckKind,
   CheckRequest,
   CheckTarget,
@@ -33,6 +34,10 @@ function validateRequest(request: CheckRequest): void {
     throw new Error("d20 must be an integer from 1 to 20");
   }
 
+  if (request.rollSource !== undefined && (
+    request.rollSource !== "ultimate-effort" || request.d20 !== 20
+  )) throw new Error("ultimate effort requires an effective 20");
+
   if (!Number.isFinite(request.target.value)) {
     throw new Error("target value must be finite");
   }
@@ -53,6 +58,7 @@ function increaseDegree(degree: number): number {
 }
 
 function getNaturalResult(request: CheckRequest): NaturalResult {
+  if (request.rollSource === "ultimate-effort") return "none";
   if (request.d20 === 20) {
     return request.kind === "ataque" ? "attack-threat" : "critical-success";
   }
@@ -191,9 +197,8 @@ export function resolveCheck(request: CheckRequest): ResolutionResult {
   const modifierExplanation = request.modifiers
     .map((modifier) => `${modifier.label} ${modifier.value}`)
     .join(" + ");
-  const rollExplanation = modifierExplanation
-    ? `d20 ${request.d20} + ${modifierExplanation}`
-    : `d20 ${request.d20}`;
+  const face = request.rollSource === "ultimate-effort" ? "20 efetivo (Esforço Supremo)" : `d20 ${request.d20}`;
+  const rollExplanation = modifierExplanation ? `${face} + ${modifierExplanation}` : face;
   const naturalExplanation =
     naturalResult === "critical-success"
       ? "; natural 20: sucesso crítico"
@@ -214,6 +219,13 @@ export function resolveCheck(request: CheckRequest): ResolutionResult {
     naturalResult,
     explanation,
   };
+}
+
+/** Only apply after the authorized use and focus have been validated. */
+export function resolveUltimateEffortCheck(
+  request: CheckContext,
+): ResolutionResult {
+  return resolveCheck({ ...request, d20: 20, rollSource: "ultimate-effort" });
 }
 
 export function resolveOpposedCheck(

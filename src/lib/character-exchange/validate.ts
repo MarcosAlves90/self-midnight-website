@@ -1,3 +1,4 @@
+import { isUltimateEffortFocusSelection } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { isImprovedCriticalAttack, isPreciseAttackFocusSelection } from "@/modules/advantages/domain/combat-advantage-profile";
 import { isLanguageSelectionList } from "@/modules/advantages";
 import { serializeOpaqueExtensions } from "./opaque-extensions";
@@ -156,6 +157,11 @@ function validateAdvantages(
         (item.advantageId !== "ataque_preciso" || typeof item.ranks !== "number" ||
          !isPreciseAttackFocusSelection(item.preciseAttackFocuses, item.ranks))) {
       add(errors, `${itemPath}.preciseAttackFocuses`, "use combinações únicas até o número de graus");
+    }
+    if (item.ultimateEffortFocuses !== undefined &&
+        (item.advantageId !== "esforco_supremo" || typeof item.ranks !== "number" ||
+          !isUltimateEffortFocusSelection(item.ultimateEffortFocuses, item.ranks, skillIds))) {
+      add(errors, `${itemPath}.ultimateEffortFocuses`, "selecione testes distintos que existam na ficha");
     }
     if (item.masteredSkillIds !== undefined) {
       const masteredSkillIds = item.masteredSkillIds;

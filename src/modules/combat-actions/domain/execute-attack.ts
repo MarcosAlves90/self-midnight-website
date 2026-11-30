@@ -122,6 +122,7 @@ function validateRequest(request: AttackExecutionRequest): void {
 function isConfirmedCritical(resolution: AttackResolution): boolean {
   return (
     resolution.outcome === "hit" &&
+    resolution.check.request.rollSource !== "ultimate-effort" &&
     resolution.check.request.d20 >= (resolution.request.criticalThreatMinimum ?? 20) &&
     resolution.check.total >= resolution.check.request.target.value
   );

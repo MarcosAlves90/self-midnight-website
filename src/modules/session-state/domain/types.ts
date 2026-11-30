@@ -132,6 +132,9 @@ export interface ParticipantSessionState {
 export type HeroPointPurpose =
   | "reroll"
   | "inspiration"
+  | "leadership"
+  | "beginners-luck"
+  | "ultimate-effort"
   | "edit-scene"
   | "heroic-feat"
   | "instant-counter"
@@ -284,6 +287,7 @@ export interface ConstructDamageMilestone {
 }
 
 export interface SessionState {
+  fortuneScene?: import("./fortune-scene").FortuneScene;
   demoralizeHistory?: readonly DemoralizeOccurrence[];
   counteringRecords?: readonly CounteringRecord[];
   /** Latest server-derived damage/repair transitions for Constructs. */
@@ -397,6 +401,13 @@ export type SessionEvent =
       turnKey: string;
       benefit: ExtraEffortBenefit;
       deferResistanceFatigueBySource?: string;
+    }
+  | {
+      /** Internal command emitted only once by an authorized paired-benefit executor. */
+      type: "use-extraordinary-effort";
+      participantId: string;
+      turnKey: string;
+      benefits: readonly [ExtraEffortBenefit, ExtraEffortBenefit];
     }
   | { type: "set-extra-effort-fatigue-recovery"; participantId: string; enabled: boolean }
   | { type: "cancel-extra-effort-fatigue"; participantId: string }

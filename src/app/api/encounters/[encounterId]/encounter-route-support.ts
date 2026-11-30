@@ -20,7 +20,7 @@ export async function verifyRequest(request: Request) {
 
   try {
     const decoded = await verifyIdToken(token);
-    return { uid: decoded.uid };
+    return { uid: decoded.uid, isAdministrator: decoded.admin === true };
   } catch {
     return null;
   }

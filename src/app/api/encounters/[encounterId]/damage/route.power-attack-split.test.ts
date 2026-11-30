@@ -1085,3 +1085,38 @@ describe("immediate Fortitude in previously bounded damage profiles", () => {
     },
   );
 });
+
+it.each([[10, 18, "failed"], [12, 20, "resisted"]] as const)(
+  "applies the highest stored Inspire once on authenticated Damage resistance: die %i",
+  async (die, total, outcome) => {
+    const { data, first, transaction } = fixture(undefined, true);
+    data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+    data.state.participants["first-participant"].position = { x: 10, y: 0 };
+    first.attributes = first.attributes.map((field) => field.id === "VIG" ? { ...field, value: 0 } : field);
+    first.defenses = { ...first.defenses!, resistencia: 5 };
+    data.session = { ...data.session, fortuneScene: { inspirations: [
+      { actorId: "second-participant", allyIds: ["first-participant"], rank: 3, active: true },
+      { actorId: "minor-support", allyIds: ["first-participant"], rank: 2, active: true },
+    ] } };
+    Object.assign(data, { createdAt: new Date(0), updatedAt: new Date(0) });
+    transaction.update.mockImplementation((_, patch) => Object.assign(data, structuredClone(patch)));
+    const roll = vi.spyOn(Math, "random").mockReturnValueOnce(0.75).mockReturnValueOnce((die - 1) / 20 + 0.015);
+    const response = await execute({ powerId: payload.powerId, effectId: payload.effectId, targetId: "first-participant" });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const result = await (response.clone()).json();
+    expect(result.summary.resistance).toMatchObject({ total, outcome, difficultyClass: 20 });
+    expect(roll).toHaveBeenCalledTimes(2);
+    expect(data.session.fortuneScene?.inspirations?.every((entry) => entry.active)).toBe(true);
+
+    mocks.verifyIdToken.mockResolvedValue({ uid: "admin", admin: true });
+    for (let turn = 0; turn < 2; turn++) {
+      const next = await eventsPOST(new Request("http://localhost/api/encounters/split-api/events", {
+        method: "POST", headers: { Authorization: "Bearer test-token", "Content-Type": "application/json" },
+        body: JSON.stringify({ event: { type: "advance-turn" } }),
+      }), { params: Promise.resolve({ encounterId: "split-api" }) });
+      expect(next.status, await next.text()).toBe(200);
+    }
+    expect(data.state.activeParticipantId).toBe("second-participant");
+    expect(data.session.fortuneScene?.inspirations?.map(({ active }) => active)).toEqual([false, true]);
+  },
+);

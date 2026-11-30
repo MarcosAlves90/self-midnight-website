@@ -137,6 +137,9 @@ export function changeAdvantageRanks(
     return {
       ...advantage,
       ranks,
+      ...(advantage.advantageId === "esforco_supremo"
+        ? { ultimateEffortFocuses: Array.isArray(advantage.ultimateEffortFocuses) ? advantage.ultimateEffortFocuses.slice(0, ranks) : [] }
+        : {}),
       ...(advantage.advantageId === "ataque_preciso"
         ? { preciseAttackFocuses: Array.isArray(advantage.preciseAttackFocuses) ? advantage.preciseAttackFocuses.slice(0, ranks) : [] }
         : {}),
@@ -430,6 +433,11 @@ export default function AdvantageList({
                     const { improvedCriticalAttack: _removed, ...rest } = item;
                     return rest;
                   }),
+                )}
+                onUltimateFocuses={(ultimateEffortFocuses) => onAdvantagesChange((previous) =>
+                  previous.map((item) => item.id === advantage.id && item.advantageId === "esforco_supremo"
+                    ? { ...item, ultimateEffortFocuses: ultimateEffortFocuses.slice(0, item.ranks) }
+                    : item),
                 )}
                 onPreciseFocuses={(preciseAttackFocuses) => onAdvantagesChange((previous) =>
                   previous.map((item) => item.id === advantage.id && item.advantageId === "ataque_preciso"

@@ -25,9 +25,12 @@ export interface CheckRequest {
   kind: CheckKind;
   checkTrait?: CheckTrait;
   d20: number;
+  rollSource?: "ultimate-effort";
   modifiers: readonly CheckModifier[];
   target: CheckTarget;
 }
+
+export type CheckContext = Omit<CheckRequest, "d20" | "rollSource">;
 
 export type NaturalResult =
   | "none"
@@ -128,7 +131,7 @@ export interface TeamworkHelperRequest {
 }
 
 export interface TeamworkCheckRequest {
-  leader: Omit<CheckRequest, "d20">;
+  leader: CheckContext;
   helpers: readonly TeamworkHelperRequest[];
 }
 

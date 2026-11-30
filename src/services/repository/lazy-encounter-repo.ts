@@ -1,3 +1,4 @@
+import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import type { InterposeCommand } from "@/modules/encounter-session-state/application/interpose-damage";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
@@ -159,6 +160,14 @@ export class LazyEncounterRepository implements EncounterRepository {
     encounterId: string,
   ): Promise<EncounterComplicationOptions> {
     return (await this.getRepository()).listComplicationOptions(encounterId);
+  }
+
+  async listFortuneOptions(encounterId: string, actorId: string): Promise<FortuneOptions> {
+    return (await this.getRepository()).listFortuneOptions(encounterId, actorId);
+  }
+
+  async applyFortuneCommand(encounterId: string, command: FortuneCommand): Promise<EncounterDocument> {
+    return (await this.getRepository()).applyFortuneCommand(encounterId, command);
   }
 
   async executeDemoralize(

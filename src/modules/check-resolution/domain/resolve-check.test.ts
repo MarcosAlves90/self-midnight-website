@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   resolveCheck,
+  resolveUltimateEffortCheck,
   resolveComparativeCheck,
   resolveOpposedCheck,
   resolveRoutineOpposedCheck,
@@ -13,6 +14,37 @@ import type {
   RoutineOpposedCheckRequest,
   TeamworkCheckRequest,
 } from "./types";
+
+describe("Ultimate Effort effective 20", () => {
+  it.each(["pericia", "salvamento", "defesa", "ataque"] as const)(
+    "uses an effective not natural 20 for %s",
+    (kind) => {
+      const request = { kind, target: { kind: "cd" as const, label: "CD", value: 25 },
+        modifiers: [{ label: "Ajuste", value: 2 }] };
+      const effective = resolveUltimateEffortCheck(request);
+      expect(effective).toMatchObject({
+        request: { d20: 20, rollSource: "ultimate-effort" },
+        total: 22, margin: -3, outcome: "failure", degree: -1, naturalResult: "none",
+      });
+      expect(effective.explanation).toContain("20 efetivo");
+      expect(resolveCheck({ ...request, d20: 20 }).naturalResult).not.toBe("none");
+    },
+  );
+
+  it("does not add a natural-20 degree to a successful check", () => {
+    const result = resolveUltimateEffortCheck({
+      kind: "pericia", modifiers: [], target: { kind: "cd", label: "CD", value: 20 },
+    });
+    expect(result).toMatchObject({ outcome: "success", degree: 1, naturalResult: "none" });
+  });
+
+  it("does not accept impossible face/source pairs", () => {
+    expect(() => resolveCheck({
+      kind: "pericia", modifiers: [], target: { kind: "cd", label: "CD", value: 1 },
+      d20: 19, rollSource: "ultimate-effort",
+    })).toThrow(/effective 20/);
+  });
+});
 
 describe("resolveCheck", () => {
   it("resolve a successful skill check with margin and degree", () => {

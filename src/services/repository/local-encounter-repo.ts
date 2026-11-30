@@ -1,3 +1,4 @@
+import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, parseFortuneCommand, projectFortuneOptions, type FortuneCommand, type FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
 import { advanceEncounterRoundDurations } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
@@ -3794,6 +3795,36 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("este encontro não possui estado de combate persistido");
     }
     return { targets: clone(await this.getComplicationTargets(current)) };
+  }
+
+  async listFortuneOptions(encounterId: string, actorId: string): Promise<FortuneOptions> {
+    const stored = encountersById.get(encounterId);
+    if (!stored?.session || stored.status !== "active" || !stored.state.started) throw new Error("O encontro ainda não está em andamento.");
+    const isGm = this.isAdministrator && stored.adminId === this.userId;
+    if (!canLoadFortuneOptions(stored.state, actorId, this.userId, isGm)) throw new Error("Vantagens da ficha não disponíveis.");
+    const sheet = await this.loadEncounterCharacter(stored, actorId);
+    return projectFortuneOptions(stored.state, stored.session, stored.version, actorId, sheet, isGm);
+  }
+
+  async applyFortuneCommand(encounterId: string, command: FortuneCommand): Promise<EncounterDocument> {
+    const input = parseFortuneCommand(command);
+    const stored = encountersById.get(encounterId);
+    if (!stored) throw new Error("Encontro não encontrado.");
+    if (!canExecuteFortuneCommand(stored.state, input, this.userId, this.isAdministrator && stored.adminId === this.userId))
+      throw new Error("Somente o titular ou o mestre autorizado pode usar esta vantagem.");
+    if (stored.status !== "active" || !stored.session || stored.version !== input.expectedVersion)
+      throw new Error("O encontro mudou; recarregue antes de usar a vantagem.");
+    assertEncounterMutationAllowed(stored.state);
+    const sheet = input.type === "end-fortune-scene" ? undefined : await this.loadEncounterCharacter(stored, input.actorId);
+    if (encountersById.get(encounterId) !== stored) throw new Error("O encontro mudou; recarregue antes de usar a vantagem.");
+    const result = applyFortuneCommand(stored.state, stored.session, input, sheet);
+    const updated: EncounterDocument = {
+      ...stored, state: result.encounter, session: result.session, version: stored.version + 1, updatedAt: new Date(),
+    };
+    this.commitEncounterMutation(encounterId, updated);
+    persist();
+    emit();
+    return clone(updated);
   }
 
   async executeDemoralize(

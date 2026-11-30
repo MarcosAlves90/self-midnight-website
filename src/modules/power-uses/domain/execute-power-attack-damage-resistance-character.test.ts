@@ -1,3 +1,4 @@
+import { expireFortuneIncomingTurn } from "../../session-state/domain/fortune-scene";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -180,6 +181,30 @@ function createSessionWithWeakenedVigor() {
 }
 
 describe("damage resistance character integration", () => {
+  it("counts only the highest active Inspire once in a character-backed resistance", () => {
+    const encounter = createStartedEncounter();
+    const base = applySessionEvent(createSessionState(), {
+      type: "register-participant", participantId: "villain-1", kind: "character",
+    }).state;
+    const session = { ...base, fortuneScene: { inspirations: [
+      { actorId: "a", allyIds: ["villain-1"], rank: 3, active: true },
+      { actorId: "b", allyIds: ["villain-1"], rank: 2, active: true },
+    ] } };
+    const victim = { ...targetCharacter, attributes: targetCharacter.attributes.map((field) =>
+      field.id === "VIG" ? { ...field, value: 0 } : field) };
+    const input = request({ targetCharacter: victim, resistanceModifiers: [] });
+    const roll = (d20: number) => vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(d20);
+    const weak = executePowerAttackWithDamageResistance(encounter, session, input, roll(10));
+    expect(weak.resistance?.check).toMatchObject({ total: 18, outcome: "failure" });
+    expect(weak.resistance?.request.modifiers.filter(({ label }) => label.includes("Inspiração")))
+      .toEqual([{ label: "Inspiração", value: 3 }]);
+    expect(weak.session.fortuneScene).toEqual(session.fortuneScene);
+    const sufficient = executePowerAttackWithDamageResistance(encounter, session, input, roll(12));
+    expect(sufficient.resistance?.check).toMatchObject({ total: 20, outcome: "success" });
+    const expired = executePowerAttackWithDamageResistance(encounter, expireFortuneIncomingTurn(session, "a"), input, roll(10));
+    expect(expired.resistance?.check.total).toBe(17);
+  });
+
   it("adds the target Toughness before manual and temporary modifiers", () => {
     const result = executePowerAttackWithDamageResistance(
       createStartedEncounter(),
