@@ -7,14 +7,16 @@ import type { LinkedOffensiveReview } from "@/modules/powers/domain/linked-offen
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 type Option = { id: string; label: string; profile: LinkedOffensiveReview };
-type Options = { version: number; options: Option[]; targets: { id: string; label: string }[] };
+type Reversal = { powerId: string; targetId: string; powerName: string; targetName: string; available: boolean; reason?: string };
+type Options = { version: number; options: Option[]; targets: { id: string; label: string }[]; reversals?: Reversal[] };
 type Summary = {
   outcome: "hit" | "miss";
   critical: boolean;
   total: number;
   components: { effectId: string; outcome: string; total?: number; difficulty?: number }[];
 };
-type Response = { encounter: Omit<EncounterDocument, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string }; summary: Summary };
+type EncounterResponse = { encounter: Omit<EncounterDocument, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string } };
+type Response = EncounterResponse & { summary: Summary };
 
 async function load<T>(encounterId: string, input?: object): Promise<T> {
   const token = await getClientAuth().currentUser?.getIdToken();
@@ -53,6 +55,23 @@ export function EncounterLinkedOffense({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [summary, setSummary] = useState<Summary>();
+  const [reversalNotice, setReversalNotice] = useState("");
+  async function applyReverse(row: Reversal) {
+    if (pending || options?.version !== version || !row.available) return;
+    setPending(true); setError(""); setReversalNotice("");
+    try {
+      const result = await load<EncounterResponse & { removed: number }>(encounterId, {
+        action: "reverse", powerId: row.powerId, targetId: row.targetId, expectedVersion: version,
+      });
+      if (result.encounter.id !== encounterId || result.encounter.version !== version + 1)
+        throw new Error("O encontro foi atualizado. Recarregue o mapa.");
+      onUpdate({ ...result.encounter, createdAt: new Date(result.encounter.createdAt),
+        updatedAt: new Date(result.encounter.updatedAt) });
+      setReversalNotice(`Aflição própria removida de ${row.targetName}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível reverter a Aflição.");
+    } finally { setPending(false); }
+  }
   const selected = options?.options.find((option) => option.id === powerId);
   useEffect(() => {
     if (!open) return;
@@ -72,7 +91,7 @@ export function EncounterLinkedOffense({
 
   return (
     <details className="min-w-0 rounded-lg border p-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-sm font-medium">Ataque com efeitos ligados</summary>
+      <summary className="cursor-pointer text-sm font-medium">Efeitos ligados e reversão</summary>
       <p className="mt-2 text-xs text-muted-foreground">Uma ação e um ataque. Efeitos com a mesma defesa compartilham a resistência.</p>
       {open && !options && !error && <p role="status" className="mt-2 text-sm">Carregando poderes…</p>}
       {open && options && !options.options.length &&
@@ -115,6 +134,20 @@ export function EncounterLinkedOffense({
           {pending ? "Resolvendo…" : "Executar ataque ligado"}
         </Button>
       </form>}
+      {open && Boolean(options?.reversals?.length) && <section className="mt-3 space-y-2 rounded-md border p-3">
+        <h3 className="text-sm font-medium">Reverter Aflição</h3>
+        <p className="text-xs text-muted-foreground">Remova só a Aflição que você aplicou, como ação livre e com o alvo dentro do alcance.</p>
+        {options?.reversals?.map((row) => <div key={JSON.stringify([row.powerId, row.targetId])}
+          className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="break-words text-sm">{row.powerName} · {row.targetName}</p>
+            {row.reason && <p className="text-xs text-muted-foreground">{row.reason}</p>}
+          </div>
+          <Button type="button" size="sm" variant="outline" disabled={pending || !row.available || options.version !== version}
+            onClick={() => void applyReverse(row)}>Reverter</Button>
+        </div>)}
+      </section>}
+      {reversalNotice && <p role="status" className="mt-2 text-sm">{reversalNotice}</p>}
       {error && <p role="alert" className="mt-2 break-words text-sm text-destructive">{error}</p>}
       {summary && <div role="status" className="mt-3 rounded-md border p-3 text-sm">
         <p className="font-medium">{summary.outcome === "hit" ? "Acerto" : "Errou"} · {summary.total}{summary.critical ? " · crítico" : ""}</p>

@@ -1,3 +1,4 @@
+import { captureReversibleAffliction } from "./reverse-affliction";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
@@ -759,7 +760,7 @@ export function executeCharacterAfflictionAttack(
   }
 
   return {
-    encounter: encounterWithRecovery,
+    encounter: captureReversibleAffliction(encounterWithRecovery, power, actorId, targetId, engine.application),
     session: resolvedSession,
     summary: {
       actorId,

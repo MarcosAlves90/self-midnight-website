@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
 import { COMMON_EXTRAS } from "@/lib/powers/modifiers";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
+import { applySessionEvent } from "@/modules/session-state";
 import { adjudicateDeviceLifecycle } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { Power } from "@/modules/powers";
 import { GET, POST } from "./route";
@@ -85,5 +86,31 @@ describe("offensive Linked HTTP command", () => {
     expect(mock.write).not.toHaveBeenCalled();
     expect(mock.dice).not.toHaveBeenCalled();
     expect(await (await option()).json()).toMatchObject({ options: [] });
+  });
+
+  it("binds a reversible condition to the real author and performs no roll", async () => {
+    const attack: Power = {
+      id: "reversible", name: "Confusão", descriptors: [], rank: 4,
+      effects: EFFECTS.filter(({ id }) => id === "aflicao"),
+      modifiers: [{ id: "r", modifierId: "reversivel", modifier: COMMON_EXTRAS.find(({ id }) => id === "reversivel")! }],
+    };
+    mock.map.mockImplementation((id: string, data: object) => id === "char-actor" ? { ...fixture.actor, powers: [attack] } : data);
+    const affected = applySessionEvent(fixture.session, { type: "apply-condition", condition: {
+      id: "exact-affliction", participantId: "holder", conditionId: "tonto", label: "Confuso", components: ["condition"],
+    } }).state;
+    stored = { ...stored, session: affected, state: { ...fixture.encounter, reversibleAfflictions: [
+      { powerId: attack.id, actorId: "actor", targetId: "holder", conditionIds: ["exact-affliction"] },
+    ] } };
+    expect(await (await option()).json()).toMatchObject({ reversals: [{ targetId: "holder", available: true }] });
+    const request = { ...input, powerId: attack.id, action: "reverse" };
+    expect((await send(request, "holder")).status).toBe(403);
+    expect((await send({ ...request, targetId: "actor" })).status).toBe(409);
+    expect(mock.write).not.toHaveBeenCalled();
+    const response = await send(request);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ removed: 1, encounter: { version: 2 } });
+    expect((await send(request)).status).toBe(409);
+    expect(mock.dice).not.toHaveBeenCalled();
+    expect(mock.write).toHaveBeenCalledTimes(1);
   });
 });

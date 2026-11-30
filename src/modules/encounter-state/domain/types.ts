@@ -434,6 +434,7 @@ export interface EncounterAwarenessChoice {
 }
 
 export interface EncounterState {
+  reversibleAfflictions?: readonly import("@/modules/encounter-session-state/application/reverse-affliction").ReversibleAfflictionReceipt[];
   /** Exists only while the opening round is in progress. No private perception evidence. */
   surpriseRound?: Readonly<{ actingIds: readonly string[] }>;
   interposeAllies?: readonly InterposeAlly[];

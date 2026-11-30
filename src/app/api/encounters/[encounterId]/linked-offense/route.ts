@@ -1,3 +1,4 @@
+import { listReversibleAfflictions, reverseAffliction } from "@/modules/encounter-session-state/application/reverse-affliction";
 import { randomInt, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -67,20 +68,23 @@ export async function GET(request: Request, { params }: Context) {
     const targets = Object.values(current.state.participants).flatMap((entry) =>
       entry.id !== actorId && entry.kind !== "object" && entry.characterId &&
         Object.hasOwn(session.participants, entry.id) ? [{ id: entry.id, label: entry.label }] : []);
-    return json({ version: current.version, options, targets });
+    const reversals = listReversibleAfflictions(current.state, session, actorId, character);
+    return json({ version: current.version, options, targets, reversals });
   } catch (error) { return failure(error); }
 }
 function parseInput(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
   const body = value as Record<string, unknown>;
-  if (Object.keys(body).length !== 3 || !Object.hasOwn(body, "expectedVersion") ||
+  const action = Object.hasOwn(body, "action") ? body.action : undefined;
+  if ((action !== undefined && action !== "reverse") ||
+      Object.keys(body).length !== (action === "reverse" ? 4 : 3) || !Object.hasOwn(body, "expectedVersion") ||
       !Object.hasOwn(body, "powerId") || !Object.hasOwn(body, "targetId") ||
       typeof body.expectedVersion !== "number" || !Number.isSafeInteger(body.expectedVersion) ||
       body.expectedVersion < 1 ||
       typeof body.powerId !== "string" || !body.powerId.trim() || body.powerId.length > 200 ||
       typeof body.targetId !== "string" || !body.targetId.trim() || body.targetId.length > 200)
     throw new Error();
-  return { expectedVersion: body.expectedVersion, powerId: body.powerId, targetId: body.targetId };
+  return { expectedVersion: body.expectedVersion, powerId: body.powerId, targetId: body.targetId, action };
 }
 
 export async function POST(request: Request, { params }: Context) {
@@ -108,6 +112,19 @@ export async function POST(request: Request, { params }: Context) {
       const [actorSnap, targetSnap] = await Promise.all([tx.get(sheetRef(db, actor)), tx.get(sheetRef(db, target))]);
       const actorCharacter = readSheet(actorSnap, actor);
       const targetCharacter = readSheet(targetSnap, target);
+      if (input.action === "reverse") {
+        let resolved;
+        try { resolved = reverseAffliction(current.state, session, actorId, actorCharacter, input); }
+        catch (error) {
+          if (error instanceof InterposePendingError) throw error;
+          throw new EncounterRouteHttpError(409, error instanceof Error ? error.message : "Reversão indisponível.");
+        }
+        const patch = { state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
+        const next = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, tx, current, next, auth.uid, "reverse-affliction");
+        tx.update(ref, patch);
+        return { encounter: serializeEncounter(next), removed: resolved.removed };
+      }
       let resolved;
       try {
         resolved = executeLinkedOffensivePower(current.state, session, {

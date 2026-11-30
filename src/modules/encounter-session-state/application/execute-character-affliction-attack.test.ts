@@ -1402,3 +1402,40 @@ describe("typed Affliction circumstances (Deluxe pp. 135–136)", () => {
     expect(withoutAdvantage.summary.resistance).toMatchObject({ outcome: "failed", total: 11 });
   });
 });
+
+it("reverses only the original actor's live Affliction and its exact recovery schedule", async () => {
+  const { reverseAffliction, listReversibleAfflictions } = await import("./reverse-affliction");
+  const power = afflictionPower({ modifiers: [{
+    id: "reverse", modifierId: "reversivel", modifier: {
+      id: "reversivel", name: "Reversível", description: "", type: "extra", costPerRank: 1, isFlat: true,
+    },
+  }] });
+  const actorCharacter = character("actor", power);
+  let encounter = applyEncounterEvent(startedEncounter(), { type: "set-position", participantId: "actor", position: { x: 0, y: 0 } }).state;
+  encounter = applyEncounterEvent(encounter, { type: "set-position", participantId: "target", position: { x: 5, y: 0 } }).state;
+  const ready = applySessionEvent(session(), { type: "apply-condition", condition: {
+    id: "independent", participantId: "target", conditionId: "vulnerable", label: "Outra fonte", components: ["defense"],
+  } }).state;
+  const hit = executeCharacterAfflictionAttack(encounter, ready, {
+    actorId: "actor", targetId: "target", powerId: power.id, effectId: "aflicao",
+    conditionInstanceIdPrefix: "exact-test", actorCharacter, targetCharacter: character("target"),
+  }, vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(12));
+  expect(hit.encounter.reversibleAfflictions?.[0]?.conditionIds).toHaveLength(1);
+  expect(hit.encounter.afflictionRecoverySchedule?.pending).toHaveLength(1);
+  expect(listReversibleAfflictions(hit.encounter, hit.session, "actor", actorCharacter)[0]?.available).toBe(true);
+  expect(() => reverseAffliction(hit.encounter, hit.session, "actor", { ...actorCharacter, userId: "other" }, {
+    powerId: power.id, targetId: "target",
+  })).toThrow(/autor/);
+  const remote = applyEncounterEvent(hit.encounter, { type: "set-position", participantId: "target", position: { x: 999, y: 0 } }).state;
+  expect(() => reverseAffliction(remote, hit.session, "actor", actorCharacter, {
+    powerId: power.id, targetId: "target",
+  })).toThrow(/alcance/);
+  const result = reverseAffliction(hit.encounter, hit.session, "actor", actorCharacter, { powerId: power.id, targetId: "target" });
+  expect(result.removed).toBe(1);
+  expect(result.session.participants.target.conditions.map(({ id }) => id)).toEqual(["independent"]);
+  expect(result.encounter.afflictionRecoverySchedule?.pending).toEqual([]);
+  expect(result.encounter.actionsByParticipant.actor).toEqual(hit.encounter.actionsByParticipant.actor);
+  expect(() => reverseAffliction(result.encounter, result.session, "actor", actorCharacter, {
+    powerId: power.id, targetId: "target",
+  })).toThrow(/já não/);
+});
