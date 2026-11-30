@@ -1,3 +1,5 @@
+import { applySessionEvent } from "@/modules/session-state";
+import { confirmRetiredSummonRecovery, reconcileSceneSummons } from "./scene-summon-lifecycle";
 import { expect, it, vi } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
 import type { Campaign } from "@/modules/campaigns";
@@ -69,4 +71,40 @@ it("charges the caster a move action for an order without granting the minion a 
   expect(ordered.actionsByParticipant[spawned.source.token].standard).toBe(0);
   expect(() => managePresentSceneSummon({ ...input, state: ordered, session: spawned.session,
     action: { kind: "order", task: "move" } })).toThrow();
+});
+
+it("retires unmaintained minions and reuses their initiative and damage without minting a new sheet", () => {
+  const input = fixture();
+  const minted = startSceneSummon(input);
+  const token = minted.source.token;
+  const bruised = { ...minted.session, participants: { ...minted.session.participants,
+    [token]: { ...minted.session.participants[token], damage: 2 },
+  } };
+  const faded = reconcileSceneSummons({ ...minted.state, round: 2 }, bruised, { participantId: "actor", round: 2 });
+  expect(faded.encounter.participants[token]).toBeUndefined();
+  expect(faded.encounter.initiativeOrder).not.toContain(token);
+  expect(faded.session.participants[token]).toBeUndefined();
+  expect(faded.encounter.retiredSceneSummons?.[0]).toMatchObject({ token, initiative: 15, damage: 2, canReturn: true });
+  const ready = { ...faded.encounter, actionsByParticipant: { ...faded.encounter.actionsByParticipant,
+    actor: { standard: 1 as const, move: 1 as const, free: 1 as const },
+  } };
+  const same = startSceneSummon({ ...input, state: ready, session: faded.session });
+  expect(same.source.token).toBe(token);
+  expect(same.session.participants[token].damage).toBe(2);
+  expect(input.roll).toHaveBeenCalledTimes(1);
+});
+
+it("blocks incapacitated minions until the GM can confirm actual recovery", () => {
+  const input = fixture();
+  const minted = startSceneSummon(input);
+  const token = minted.source.token;
+  const incapacitated = applySessionEvent(minted.session, { type: "apply-condition", condition: {
+    id: "incap", participantId: token, conditionId: "incapacitado", label: "Incapacitado", components: ["condition"],
+  } }).state;
+  const retired = reconcileSceneSummons(minted.state, incapacitated);
+  expect(retired.encounter.retiredSceneSummons?.[0]?.canReturn).toBe(false);
+  expect(() => startSceneSummon({ ...input, state: retired.encounter, session: retired.session })).toThrow(/recuperado/);
+  expect(() => confirmRetiredSummonRecovery(retired.encounter, token, false)).toThrow();
+  expect(confirmRetiredSummonRecovery(retired.encounter, token, true).retiredSceneSummons?.[0])
+    .toMatchObject({ canReturn: true, damage: 0, fatigue: 0 });
 });

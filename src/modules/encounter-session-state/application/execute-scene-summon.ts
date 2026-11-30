@@ -26,6 +26,7 @@ export interface SceneSummonSource {
   createdRound: number;
   maintainedRound: number;
   order?: SummonOrder;
+  retiring?: true;
 }
 
 const nearby = [
@@ -81,6 +82,12 @@ export function startSceneSummon(input: {
       state.sceneSummons?.some((effect) => effect.casterId === casterId && effect.powerId === powerId) ||
       (state.sceneSummons?.length ?? 0) >= 16)
     throw new Error("Esta invocação já está em uso ou o encontro atingiu o limite de capangas.");
+  const history = state.retiredSceneSummons ?? [];
+  const archived = history.find((row) => row.token === token);
+  if (archived && (!archived.canReturn || archived.templateId !== templateSheet.id || archived.templateOwnerId !== templateSheet.userId ||
+      archived.casterSheetId !== caster.id || archived.casterOwnerId !== caster.userId))
+    throw new Error("O mesmo capanga precisa estar recuperado e vinculado para voltar.");
+  if (!archived && history.length >= 32) throw new Error("O encontro atingiu o limite de invocações registradas.");
   const position = findClosestSummonPosition(state, acting.position);
   if (!position) throw new Error("Não há um espaço adjacente livre e confirmado para a invocação.");
   const spent = consumeEncounterAction(state, casterId, "standard", session, undefined, "physical").encounter;
@@ -88,17 +95,17 @@ export function startSceneSummon(input: {
   const rank = (id: string) => templateSheet.attributes.find((ability) => ability.id === id)?.value ?? 0;
   const improved = Math.max(0, ...templateSheet.advantages
     .filter((row) => row.advantageId === "iniciativa_aprimorada").map((row) => row.ranks));
-  const initiative = resolveInitiativeCheck({ id: token, agility: rank("AGI"), dodge: esquiva.total,
+  const initiative = archived ?? resolveInitiativeCheck({ id: token, agility: rank("AGI"), dodge: esquiva.total,
     awareness: rank("PRO"), improvedInitiativeRanks: improved }, roll);
   const participant: EncounterParticipant = { id: token, userId: template.ownerId, characterId: approved.id,
     npcCampaignId: campaign.id, label: template.label, initiative: initiative.initiative,
-    initiativeTieBreak: initiative.initiativeTieBreak, position };
+    ...(initiative.initiativeTieBreak ? { initiativeTieBreak: initiative.initiativeTieBreak } : {}), position };
   const participants = { ...spent.participants, [token]: participant };
   const inserted = [...spent.initiativeOrder, token].sort((a, b) => compareInitiativeParticipants(participants[a], participants[b]));
   const source = { casterId, casterSheetId: caster.id, casterOwnerId: caster.userId, powerId, token, rank: bought.rank,
     createdRound: state.round, maintainedRound: state.round };
   let next = applySessionEvent(session, createCharacterEncounterSessionRegistration(token, templateSheet)).state;
-  next = { ...next, participants: { ...next.participants, [token]: { ...next.participants[token], heroPoints: 0 } } };
+  next = { ...next, participants: { ...next.participants, [token]: { ...next.participants[token], heroPoints: 0, damage: archived?.damage ?? 0, fatigue: archived?.fatigue ?? 0 } } };
   next = applySessionEvent(next, { type: "apply-condition", condition: {
     id: token + ":dazed", participantId: token, conditionId: "tonto", label: "Tonto",
     source: "summon", components: ["condition"], duration: { kind: "scene" },
@@ -107,6 +114,7 @@ export function startSceneSummon(input: {
     actionsByParticipant: { ...spent.actionsByParticipant, [token]: { standard: 0, move: 0, free: 0 } },
     minionParticipantIds: [...(spent.minionParticipantIds ?? []), token],
     sceneSummons: [...(spent.sceneSummons ?? []), source],
+    retiredSceneSummons: history.filter((row) => row.token !== token),
     pendingSceneSummonsById: { ...spent.pendingSceneSummonsById, [token]: state.round },
   }, session: next, source };
 }
@@ -129,7 +137,7 @@ export function managePresentSceneSummon(input: {
   const owner = Object.hasOwn(state.participants, casterId) ? state.participants[casterId] : undefined;
   const minion = link && Object.hasOwn(state.participants, link.token) ? state.participants[link.token] : undefined;
   if (input.currentVersion !== input.expectedVersion || !Number.isSafeInteger(input.currentVersion) ||
-      !state.started || state.activeParticipantId !== casterId || !link || !minion?.position ||
+      !state.started || state.activeParticipantId !== casterId || !link || link.retiring || !minion?.position ||
       owner?.characterId !== caster.id || getEncounterParticipantUserId(owner) !== caster.userId ||
       link.casterSheetId !== caster.id || link.casterOwnerId !== caster.userId ||
       state.round < link.maintainedRound || state.round > link.maintainedRound + 1)

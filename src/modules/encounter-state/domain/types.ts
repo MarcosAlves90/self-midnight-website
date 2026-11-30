@@ -439,6 +439,7 @@ export interface EncounterState {
   /** Last round in which each participant actually finished a turn (not Delayed). */
   completedTurnRoundByParticipant?: Readonly<Record<string, number>>;
   /** Summoned roster tokens can be targeted immediately but act only on the following round. */
+  retiredSceneSummons?: readonly import("@/modules/encounter-session-state/application/scene-summon-lifecycle").RetiredSceneSummon[];
   sceneSummons?: readonly import("@/modules/encounter-session-state/application/execute-scene-summon").SceneSummonSource[];
   pendingSceneSummonsById?: Readonly<Record<string, number>>;
 
