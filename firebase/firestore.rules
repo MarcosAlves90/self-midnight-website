@@ -90,9 +90,17 @@ service cloud.firestore {
     // Campanhas e veículos são escritos somente pela API autenticada, que
     // aplica autorização e atualizações atômicas entre campanha e fichas.
     match /campaigns/{campaignId} {
-      allow read: if request.auth != null
-        && request.auth.uid in resource.data.memberUserIds;
+      allow read: if isAdmin() || (request.auth != null
+        && request.auth.uid in resource.data.memberUserIds);
       allow write: if false;
+
+      // Preserve the existing site-admin read fallback for other campaign
+      // records, but keep shop ledgers behind the authenticated campaign API.
+      match /{subcollectionName}/{document=**} {
+        allow read: if isAdmin() && !(subcollectionName in [
+          "shopReceipts", "shopWallets", "shopCounts", "shopCreditGrants", "shopListings"
+        ]);
+      }
 
       match /powerPointGrants/{grantId} {
         allow read, write: if false;
@@ -194,6 +202,7 @@ service cloud.firestore {
     // Exclude all private collections from the overlapping admin fallback.
     match /{collectionName}/{document=**} {
       allow read: if isAdmin()
+        && collectionName != "campaigns"
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
         && collectionName != "privateAccountErasureJobs"
