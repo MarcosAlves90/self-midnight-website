@@ -1,11 +1,13 @@
 "use client";
 
+import { getConcentrationWeakenCommandId } from "@/modules/power-uses/domain/concentration-weaken-ledger";
+
 import { Button } from "@/components/ui/button";
 import {
   getEncounterParticipantUserId,
   type EncounterEventCommand,
 } from "@/modules/encounter-state";
-import { getPowerConcentrationAfflictionIdentity } from "@/modules/power-uses";
+import { getPowerConcentrationAfflictionCommandId } from "@/modules/power-uses/domain/concentration-affliction-ledger";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 export function EncounterConcentrationControls({
@@ -34,7 +36,7 @@ export function EncounterConcentrationControls({
   const entries = [
     ...(state.concentrationAfflictions ?? []).map((token) => ({
       type: "manage-affliction-concentration" as const,
-      id: getPowerConcentrationAfflictionIdentity(token),
+      id: getPowerConcentrationAfflictionCommandId(token),
       actorId: token.actorId,
       targetId: token.targetId,
       label: token.power.name,
@@ -43,7 +45,7 @@ export function EncounterConcentrationControls({
     })),
     ...(state.concentrationWeakens ?? []).map((token) => ({
       type: "manage-weaken-concentration" as const,
-      id: token.id,
+      id: getConcentrationWeakenCommandId(token),
       actorId: token.request.actorId,
       targetId: token.request.targetId,
       label: token.request.power.name,
@@ -70,7 +72,14 @@ export function EncounterConcentrationControls({
   const suppressed = (state.nullifySuppressions ?? []).filter(({ token }) =>
     canManage(token.effectUserId),
   );
-  if (!entries.length && !suppressed.length) return null;
+  const visibleGroups = new Map<string, (typeof entries)[number] & { targetIds: string[] }>();
+  for (const entry of entries) {
+    const key = JSON.stringify([entry.type, entry.id]);
+    const previous = visibleGroups.get(key);
+    if (previous) previous.targetIds.push(entry.targetId);
+    else visibleGroups.set(key, { ...entry, targetIds: [entry.targetId] });
+  }
+  if (!visibleGroups.size && !suppressed.length) return null;
   const kinds = new Set(entries.map((entry) => entry.type));
   if (suppressed.length) kinds.add("manage-nullify-concentration");
   const title =
@@ -92,7 +101,7 @@ export function EncounterConcentrationControls({
           ? "Mantenha no turno da fonte para que a Proteção continue suprimida."
           : "Mantenha no turno da fonte. Aflição e Enfraquecer forçam uma nova resistência sem outro ataque."}
       </p>
-      {entries.map((token) => {
+      {[...visibleGroups.values()].map((token) => {
         const concentrationId = token.id;
         const due =
           state.activeParticipantId === token.actorId &&
@@ -107,10 +116,10 @@ export function EncounterConcentrationControls({
             mode,
           });
         return (
-          <div key={concentrationId} className="mt-2 space-y-1 text-xs">
-            <p>
+          <div key={JSON.stringify([token.type, concentrationId])} className="mt-2 space-y-1 text-xs">
+            <p className="break-words [overflow-wrap:anywhere]">
               {state.participants[token.actorId].label}: {token.label} →{" "}
-              {state.participants[token.targetId].label}
+              {token.targetIds.map((targetId) => state.participants[targetId].label).join(", ")}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button

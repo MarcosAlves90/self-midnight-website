@@ -1,4 +1,5 @@
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
+import { countAttackConcentrationApplications } from "@/modules/power-uses/domain/attack-concentration-profile";
 import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
@@ -171,11 +172,9 @@ function getSupportedAfflictionProfile(
   if (profile.action !== "padrao") {
     throw new Error("Affliction attack action is not supported by this flow");
   }
-  const concentration = modifierAppliesToEffect(
-    power,
-    effectId,
-    "concentracao-aflicao",
-  );
+  const concentrationCount = countAttackConcentrationApplications(power, effectId);
+  if (concentrationCount > 1) throw new Error("Configure somente um extra de Concentração.");
+  const concentration = concentrationCount === 1;
   if (
     concentration &&
     ["cumulativo", "recuperacao-instantanea", "contagio"].some((id) =>
@@ -565,7 +564,7 @@ export function executeCharacterAfflictionAttack(
   });
   if (
     tradeoff.attackPenalty > 0 &&
-    modifierAppliesToEffect(power, effectId, "concentracao-aflicao")
+    countAttackConcentrationApplications(power, effectId) === 1
   )
     throw new Error(
       "Power Attack with Concentration Affliction is not supported in this flow.",
@@ -682,7 +681,7 @@ export function executeCharacterAfflictionAttack(
   // Deluxe p.149 starts concentration on a hit even if that first save resists.
   if (
     engine.resistance &&
-    modifierAppliesToEffect(power, effectId, "concentracao-aflicao")
+    countAttackConcentrationApplications(power, effectId) === 1
   ) {
     for (const prior of encounterWithRecovery.concentrationAfflictions ?? []) {
       if (

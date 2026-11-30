@@ -662,3 +662,15 @@ it("rejects a Multiattack follow-up while a direct combat stance is locked", () 
   expect(roll).not.toHaveBeenCalled();
   expect(initial.participants.actor.attackTradeoffStance).toEqual({ maneuver: "defensive", amount: 2 });
 });
+
+it("enrolls only the confirmed hit despite initial resistance, never the missed Multiattack target", () => {
+  const power = powerWithModifier("concentracao-aflicao");
+  const initial = executeCharacterAfflictionMultiattack(startedEncounter(), session(), request({
+    powerId: power.id, actorCharacter: character("actor", power),
+  }), vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(18).mockReturnValueOnce(20));
+  expect(initial.summary.attacks.map(({ outcome }) => outcome)).toEqual(["miss", "hit"]);
+  expect(initial.summary.attacks[1].resistance?.outcome).toBe("resisted");
+  expect(initial.encounter.concentrationAfflictions).toMatchObject([{
+    targetId: "target-2", effectRank: 5, maintenanceGroupId: "encounter:multiattack-affliction",
+  }]);
+});

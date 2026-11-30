@@ -293,3 +293,22 @@ describe("character Affliction Area Perception integration", () => {
     expect(roll).not.toHaveBeenCalled();
   });
 });
+
+it("maintains the original verified Area targets, not the blocked or out-of-range characters", async () => {
+  const base = areaPower();
+  const power = areaPower({ modifiers: [...base.modifiers, {
+    id: "concentration", modifierId: "concentracao-aflicao",
+    modifier: { id: "concentracao-aflicao", name: "Concentração", type: "extra", costPerRank: 1,
+      appliesTo: ["aflicao"], description: "" },
+  }] });
+  const input = request({ actorCharacter: character("actor", [power]), maintenanceOccurrenceId: "area:version:12" });
+  const initial = executeCharacterAfflictionArea(encounter(), session(), input,
+    vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(6));
+  const { getPowerConcentrationAfflictionCommandId } =
+    await import("@/modules/power-uses/domain/concentration-affliction-ledger");
+  const tokens = initial.encounter.concentrationAfflictions ?? [];
+  expect(tokens.map(({ targetId }) => targetId)).toEqual(["near", "second"]);
+  expect(new Set(tokens.map(getPowerConcentrationAfflictionCommandId)).size).toBe(1);
+  expect(tokens.map(({ effectRank }) => effectRank)).toEqual([power.rank, power.rank]);
+  expect(initial.summary.targets.find(({ targetId }) => targetId === "near")?.outcome).toBe("resisted");
+});

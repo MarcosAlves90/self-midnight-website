@@ -810,6 +810,7 @@ export async function POST(
             current.session,
             {
               actorId,
+              maintenanceOccurrenceId: `area:version:${current.version + 1}`,
               powerId: input.powerId,
               effectId: input.effectId,
               origin: input.geometry.origin,

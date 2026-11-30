@@ -1,3 +1,4 @@
+import { pruneDeviceWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { interruptUnavailableProtection } from "@/modules/power-uses/domain/maintained-protection";
 import { pruneDeviceAfflictionConcentration } from "@/modules/encounter-session-state/application/manage-affliction-concentration";
@@ -247,7 +248,7 @@ export async function POST(
       }
       if (session === current.session) return current;
       session = interruptUnavailableProtection(session);
-      const state = pruneDeviceAfflictionConcentration(current.state, session);
+      const state = pruneDeviceWeakenConcentration(pruneDeviceAfflictionConcentration(current.state, session), session);
       const next = {
         ...current,
         state,

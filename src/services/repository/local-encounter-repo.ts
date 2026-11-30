@@ -259,6 +259,8 @@ interface EncounterListener {
   callback: (encounters: EncounterDocument[]) => void;
 }
 
+// Keep an async linked-sheet read and its dice/commit in one local operation.
+const activeConcentrationMutations = new Set<string>();
 const encountersById = new Map<string, EncounterDocument>();
 const listeners = new Set<EncounterListener>();
 let storageLoaded = false;
@@ -2419,8 +2421,10 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (!actorCharacter) {
         throw new Error("a ficha do participante ativo não pôde ser carregada");
       }
+      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou antes do ataque.");
       const result = executeCharacterAfflictionArea(current.state, session, {
         actorId,
+        maintenanceOccurrenceId: `area:version:${current.version + 1}`,
         powerId: input.powerId,
         effectId: input.effectId,
         origin: input.geometry.origin,
@@ -2938,10 +2942,12 @@ export class LocalEncounterRepository implements EncounterRepository {
         ),
       ]);
       const targetCharacters = Object.fromEntries(targetEntries);
+      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou antes do ataque.");
       const result =
         input.mode === "multiattack"
           ? executeCharacterWeakenMultiattack(current.state, session, {
               actorId,
+              maintenanceOccurrenceId: `version:${current.version + 1}`,
               targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
@@ -2951,6 +2957,7 @@ export class LocalEncounterRepository implements EncounterRepository {
             })
           : executeCharacterWeakenSplit(current.state, session, {
               actorId,
+              maintenanceOccurrenceId: `version:${current.version + 1}`,
               targetIds,
               targetRanks: input.targetRanks,
               powerId: input.powerId,
@@ -3116,36 +3123,46 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
       if (current.status !== "active" || !current.session)
         throw new Error("Este encontro não possui estado de combate ativo.");
-      const concentrationInput = {
-        state: current.state,
-        session: current.session,
-        userId: this.userId,
-        adminId: current.adminId,
-        isAdministrator: this.isAdministrator,
-        roller: () => Math.floor(Math.random() * 20) + 1,
-        loadTargetCharacter: (participantId: string) =>
-          this.loadEncounterCharacter(current, participantId),
-      };
-      const result = event.type === "manage-nullify-concentration"
-        ? manageNullifyConcentration({ ...concentrationInput, event })
-        : event.type === "manage-weaken-concentration"
-          ? await manageWeakenConcentration({ ...concentrationInput, event })
-          : await manageAfflictionConcentration({ ...concentrationInput, event });
-      if (encountersById.get(encounterId) !== current) {
-        throw new Error("A versão do encontro mudou durante a concentração.");
+      if (activeConcentrationMutations.has(encounterId))
+        throw new Error("Já existe uma ação de concentração em andamento no encontro.");
+      activeConcentrationMutations.add(encounterId);
+      try {
+        const concentrationInput = {
+          state: current.state,
+          session: current.session,
+          userId: this.userId,
+          adminId: current.adminId,
+          isAdministrator: this.isAdministrator,
+          roller: () => Math.floor(Math.random() * 20) + 1,
+          loadTargetCharacter: (participantId: string) => this.loadEncounterCharacter(current, participantId),
+          beforeRolling: () => {
+            if (encountersById.get(encounterId) !== current)
+              throw new Error("A versão do encontro mudou durante a concentração.");
+          },
+        };
+        const result = event.type === "manage-nullify-concentration"
+          ? manageNullifyConcentration({ ...concentrationInput, event })
+          : event.type === "manage-weaken-concentration"
+            ? await manageWeakenConcentration({ ...concentrationInput, event })
+            : await manageAfflictionConcentration({ ...concentrationInput, event });
+        if (encountersById.get(encounterId) !== current) {
+          throw new Error("A versão do encontro mudou durante a concentração.");
+        }
+        if (result.state === current.state && result.session === current.session)
+          return { encounter: clone(current) };
+        const updated = {
+          ...current,
+          ...result,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        this.commitEncounterMutation(encounterId, updated);
+        persist();
+        emit();
+        return { encounter: clone(updated) };
+      } finally {
+        activeConcentrationMutations.delete(encounterId);
       }
-      if (result.state === current.state && result.session === current.session)
-        return { encounter: clone(current) };
-      const updated = {
-        ...current,
-        ...result,
-        version: current.version + 1,
-        updatedAt: new Date(),
-      };
-      this.commitEncounterMutation(encounterId, updated);
-      persist();
-      emit();
-      return { encounter: clone(updated) };
     }
 
     if (event.type === "treatment-revive") {

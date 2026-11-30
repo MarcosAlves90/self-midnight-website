@@ -606,6 +606,7 @@ export async function POST(
             current.session,
             {
               actorId,
+              maintenanceOccurrenceId: `version:${current.version + 1}`,
               targetIds,
               powerId: input.powerId,
               effectId: input.effectId,
@@ -626,6 +627,7 @@ export async function POST(
             current.session,
             {
               actorId,
+              maintenanceOccurrenceId: `version:${current.version + 1}`,
               targetIds,
               targetRanks: input.targetRanks,
               powerId: input.powerId,

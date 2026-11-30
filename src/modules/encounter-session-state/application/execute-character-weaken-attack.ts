@@ -1,4 +1,5 @@
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
+import { countAttackConcentrationApplications } from "@/modules/power-uses/domain/attack-concentration-profile";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
@@ -159,7 +160,9 @@ function getSupportedWeakenProfile(
   if (profile.action !== "padrao") {
     throw new Error("Weaken attack action is not supported by this flow");
   }
-  if (profile.duration !== "instantaneo") {
+  const concentrationCount = countAttackConcentrationApplications(power, effectId);
+  if (concentrationCount > 1) throw new Error("Configure somente um extra de Concentração.");
+  if (profile.duration !== "instantaneo" && !(concentrationCount === 1 && profile.duration === "concentracao")) {
     throw new Error("Weaken attack duration is not supported by this flow");
   }
   if (profile.range !== "perto" && profile.range !== "distancia") {
@@ -267,7 +270,7 @@ export function executeCharacterWeakenAttack(
     throw new Error("Weaken attack power was not found on the actor sheet");
   }
   const profile = getSupportedWeakenProfile(power, effectId);
-  const concentrationCount = countModifierApplications(power.modifiers, effectId, "concentracao-enfraquecer");
+  const concentrationCount = countAttackConcentrationApplications(power, effectId);
   if (concentrationCount > 1) throw new Error("Configure somente um extra de Concentração.");
   const targetTrait = getTargetTrait(power, effectId);
   getWeakenDefenseTargetInvestment(targetTrait, request.targetCharacter);

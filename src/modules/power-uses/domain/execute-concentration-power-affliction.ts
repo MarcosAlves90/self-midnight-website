@@ -1,12 +1,15 @@
+import { countAttackConcentrationApplications } from "./attack-concentration-profile";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
   applyAfflictionStage,
   type AfflictionStage,
   type AfflictionStageResult,
 } from "../../combat-consequences";
-import type {
-  CharacterSavingThrowModifierRequest,
-  SavingThrowResolution,
+import {
+  createCharacterSavingThrowModifier,
+  resolveSavingThrow,
+  type CharacterSavingThrowModifierRequest,
+  type SavingThrowResolution,
 } from "../../combat-resolution";
 import type { EncounterEvent, EncounterState } from "../../encounter-state";
 import { getCurrentTurnKey, getNextTurnKey } from "./execute-power-attack";
@@ -15,10 +18,19 @@ import {
   getAfflictionConditions,
   type AfflictionResistance,
 } from "./execute-power-saving-affliction";
-import { executePowerSavingThrowWithSession } from "./execute-power-saving-throw-with-session";
+import { consumeEncounterAction } from "../../combat-actions/domain/consume-encounter-action";
+import {
+  createPowerSavingThrowRequest,
+  getPowerSavingThrowEffect,
+} from "./execute-power-saving-throw";
 import { hasPowerModifier } from "./power-object-target";
 import type { Power } from "../../powers";
-import type { SessionEvent, SessionState } from "../../session-state";
+import {
+  consumeTemporaryModifiersForCheck,
+  wakeAfterEffectResistance,
+  type SessionEvent,
+  type SessionState,
+} from "../../session-state";
 
 export const CONCENTRATION_AFFLICTION_MODIFIER_ID =
   "concentracao-aflicao" as const;
@@ -31,6 +43,8 @@ export interface PowerConcentrationAfflictionSeed {
   effectRank: number;
   conditionInstanceIdPrefix: string;
   resistanceModifiers: readonly CheckModifier[];
+  /** One confirmed use may affect several targets but needs only one standard action to maintain. */
+  maintenanceGroupId?: string;
 }
 
 export interface PowerConcentrationAffliction extends PowerConcentrationAfflictionSeed {
@@ -139,6 +153,10 @@ function validateSeed(seed: PowerConcentrationAfflictionSeed): void {
       "affliction concentration effect rank must be a non-negative integer",
     );
   }
+  if ("maintenanceGroupId" in seed) {
+    assertOwnProperties(seed, ["maintenanceGroupId"], "affliction group id must be an own property");
+    assertNonEmpty(seed.maintenanceGroupId, "affliction group id must not be empty");
+  }
   validateModifiers(
     seed.resistanceModifiers,
     "affliction concentration resistance modifiers",
@@ -184,11 +202,7 @@ function validateConcentrationToken(
     throw new Error("power effect is not an affliction");
   }
   if (
-    !hasPowerModifier(
-      concentration.power,
-      concentration.effectId,
-      CONCENTRATION_AFFLICTION_MODIFIER_ID,
-    )
+    countAttackConcentrationApplications(concentration.power, concentration.effectId) !== 1
   ) {
     throw new Error("affliction concentration requires concentration modifier");
   }
@@ -215,7 +229,7 @@ function createMaintenanceRequest(
   concentration: PowerConcentrationAffliction,
   save: AfflictionResistance,
   targetCharacter: CharacterSavingThrowModifierRequest["character"] | undefined,
-): Parameters<typeof executePowerSavingThrowWithSession>[2] {
+): import("./execute-power-saving-throw-with-session").PowerSavingThrowWithSessionRequest {
   return {
     power: concentration.power,
     actorId: concentration.actorId,
@@ -271,6 +285,7 @@ export function createPowerConcentrationAffliction(
     effectId: seed.effectId,
     effectRank: seed.effectRank,
     conditionInstanceIdPrefix: seed.conditionInstanceIdPrefix,
+    ...(seed.maintenanceGroupId === undefined ? {} : { maintenanceGroupId: seed.maintenanceGroupId }),
     encounterId: encounter.id,
     lastMaintainedTurnKey: initialTurnKey,
     nextMaintenanceTurnKey: getNextTurnKey(encounter, seed.actorId),
@@ -287,11 +302,7 @@ export function createPowerConcentrationAfflictionFromApplication(
   application: AfflictionStageResult,
 ): PowerConcentrationAffliction | undefined {
   if (
-    !hasPowerModifier(
-      seed.power,
-      seed.effectId,
-      CONCENTRATION_AFFLICTION_MODIFIER_ID,
-    ) ||
+    countAttackConcentrationApplications(seed.power, seed.effectId) !== 1 ||
     application.stage === null
   ) {
     return undefined;
@@ -311,6 +322,95 @@ export function createPowerConcentrationAfflictionFromApplication(
   );
 }
 
+type AfflictionMaintenanceTarget = Readonly<{
+  concentration: PowerConcentrationAffliction;
+  character?: CharacterSavingThrowModifierRequest["character"];
+}>;
+
+function prepareAfflictionMaintenanceTarget(
+  encounter: EncounterState,
+  session: SessionState,
+  { concentration, character }: AfflictionMaintenanceTarget,
+) {
+  validateConcentrationToken(concentration);
+  if (encounter.id !== concentration.encounterId) {
+    throw new Error("affliction concentration requires the same scene");
+  }
+  if (encounter.activeParticipantId !== concentration.actorId) {
+    throw new Error("affliction concentration maintenance requires the actor turn");
+  }
+  if (getCurrentTurnKey(encounter) !== concentration.nextMaintenanceTurnKey) {
+    throw new Error("affliction concentration turn key does not match encounter turn");
+  }
+  if (!Object.hasOwn(session.participants, concentration.targetId)) {
+    throw new Error("affliction concentration target must be a session participant");
+  }
+  const { save, stages } = createAfflictionStages(
+    concentration.power,
+    concentration.effectId,
+    concentration.targetId,
+    concentration.conditionInstanceIdPrefix,
+  );
+  const request = createMaintenanceRequest(concentration, save, character);
+  const effect = getPowerSavingThrowEffect(request);
+  const savingThrow = createPowerSavingThrowRequest(request, effect);
+  const sheetModifiers = character === undefined ? [] : [createCharacterSavingThrowModifier({
+    character, save, session, participantId: concentration.targetId,
+  })];
+  return { concentration, savingThrow, stages, sheetModifiers };
+}
+
+/** Deluxe p. 149: pay once for the source, then each previously hit target saves. */
+export function executePowerAfflictionConcentrationGroup(
+  encounter: EncounterState,
+  session: SessionState,
+  targets: readonly AfflictionMaintenanceTarget[],
+  rollD20?: D20Roller,
+): readonly PowerConcentrationAfflictionMaintenanceResult[] {
+  const first = targets[0]?.concentration;
+  if (!first || new Set(targets.map(({ concentration }) => concentration.targetId)).size !== targets.length ||
+    targets.some(({ concentration }) => concentration.actorId !== first.actorId ||
+      concentration.power.id !== first.power.id || concentration.effectId !== first.effectId ||
+      concentration.lastMaintainedTurnKey !== first.lastMaintainedTurnKey ||
+      (targets.length > 1 && (!first.maintenanceGroupId ||
+        concentration.maintenanceGroupId !== first.maintenanceGroupId)))) {
+    throw new Error("affliction concentration targets must belong to one active use");
+  }
+  const plans = targets.map((target) => prepareAfflictionMaintenanceTarget(encounter, session, target));
+  const paid = consumeEncounterAction(encounter, first.actorId, "standard", session);
+  let current = session;
+  const turnKey = getCurrentTurnKey(encounter);
+  return plans.map(({ concentration, savingThrow, stages, sheetModifiers }) => {
+    const temporary = consumeTemporaryModifiersForCheck(
+      current, concentration.targetId, "salvamento", concentration.power.descriptors,
+    );
+    const resistance = resolveSavingThrow({
+      ...savingThrow,
+      modifiers: [...sheetModifiers, ...savingThrow.modifiers, ...temporary.modifiers],
+    }, rollD20);
+    const wake = wakeAfterEffectResistance(temporary.state, concentration.targetId);
+    const application = resistance.outcome === "resisted" ? null : applyAfflictionStage(
+      wake.session, resistance, stages, {
+        resistanceDescriptors: concentration.power.descriptors,
+        cumulative: hasPowerModifier(concentration.power, concentration.effectId, "cumulativo"),
+      },
+    );
+    current = application?.state ?? wake.session;
+    return {
+      request: concentration,
+      resistance,
+      stage: application?.stage ?? null,
+      application,
+      concentration: createMaintainedToken(concentration, paid.encounter, turnKey),
+      status: "maintained",
+      encounter: paid.encounter,
+      session: current,
+      action: paid.action,
+      events: [...temporary.events, ...wake.events, ...(application?.events ?? [])],
+    };
+  });
+}
+
 export function executePowerAfflictionConcentrationMaintenance(
   encounter: EncounterState,
   session: SessionState,
@@ -318,92 +418,6 @@ export function executePowerAfflictionConcentrationMaintenance(
   rollD20?: D20Roller,
   targetCharacter?: CharacterSavingThrowModifierRequest["character"],
 ): PowerConcentrationAfflictionMaintenanceResult {
-  validateConcentrationToken(concentration);
-  if (encounter.id !== concentration.encounterId) {
-    throw new Error("affliction concentration requires the same scene");
-  }
-  if (encounter.activeParticipantId !== concentration.actorId) {
-    throw new Error(
-      "affliction concentration maintenance requires the actor turn",
-    );
-  }
-  const turnKey = getCurrentTurnKey(encounter);
-  if (turnKey !== concentration.nextMaintenanceTurnKey) {
-    throw new Error(
-      "affliction concentration turn key does not match encounter turn",
-    );
-  }
-  if (
-    !Object.prototype.hasOwnProperty.call(
-      session.participants,
-      concentration.targetId,
-    )
-  ) {
-    throw new Error(
-      "affliction concentration target must be a session participant",
-    );
-  }
-
-  const { save, stages } = createAfflictionStages(
-    concentration.power,
-    concentration.effectId,
-    concentration.targetId,
-    concentration.conditionInstanceIdPrefix,
-  );
-  const use = executePowerSavingThrowWithSession(
-    encounter,
-    session,
-    createMaintenanceRequest(concentration, save, targetCharacter),
-    rollD20,
-  );
-  if (use.execution.resolution.outcome === "resisted") {
-    // This is a new application save, not the target's recovery check (p.149).
-    return {
-      request: concentration,
-      resistance: use.execution.resolution,
-      stage: null,
-      application: null,
-      concentration: createMaintainedToken(
-        concentration,
-        use.execution.encounter,
-        turnKey,
-      ),
-      status: "maintained",
-      encounter: use.execution.encounter,
-      session: use.session,
-      action: use.execution.action,
-      events: use.events,
-    };
-  }
-  const application = applyAfflictionStage(
-    use.session,
-    use.execution.resolution,
-    stages,
-    {
-      resistanceDescriptors: concentration.power.descriptors,
-      cumulative: hasPowerModifier(
-        concentration.power,
-        concentration.effectId,
-        "cumulativo",
-      ),
-    },
-  );
-  const events = [...use.events, ...application.events];
-
-  return {
-    request: concentration,
-    resistance: use.execution.resolution,
-    stage: application.stage,
-    application,
-    concentration: createMaintainedToken(
-      concentration,
-      use.execution.encounter,
-      turnKey,
-    ),
-    status: "maintained",
-    encounter: use.execution.encounter,
-    session: application.state,
-    action: use.execution.action,
-    events,
-  };
+  return executePowerAfflictionConcentrationGroup(encounter, session,
+    [{ concentration, character: targetCharacter }], rollD20)[0]!;
 }

@@ -545,3 +545,44 @@ describe("character Split Weaken encounter integration", () => {
     expect(roll).toHaveBeenCalledTimes(3);
   });
 });
+
+it("charges one standard action for two Weaken targets and preserves losses after ending", async () => {
+  const base = splitWeakenPower();
+  const power = splitWeakenPower({ modifiers: [...base.modifiers, {
+    id: "concentration", modifierId: "concentracao-enfraquecer",
+    modifier: { id: "concentracao-enfraquecer", name: "Concentração", type: "extra", costPerRank: 1,
+      appliesTo: ["enfraquecer"], description: "" },
+  }] });
+  const targets = { "target-1": character("target-1"), "target-2": character("target-2") };
+  const initial = executeCharacterWeakenSplit(startedEncounter(), session(), request({
+    targetRanks: [2, 3], actorCharacter: character("actor", [power]),
+    targetCharacters: targets, maintenanceOccurrenceId: "version:9",
+  }), vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(20).mockReturnValueOnce(7));
+  expect(initial.summary.attacks.map(({ resistance }) => resistance?.outcome)).toEqual(["resisted", "failed"]);
+  const { getConcentrationWeakenCommandId } =
+    await import("@/modules/power-uses/domain/concentration-weaken-ledger");
+  const { manageWeakenConcentration } = await import("./manage-weaken-concentration");
+  const records = initial.encounter.concentrationWeakens ?? [];
+  expect(records.map(({ request }) => request.confirmedHitRank)).toEqual([2, 3]);
+  expect(new Set(records.map(getConcentrationWeakenCommandId)).size).toBe(1);
+  let state = initial.encounter;
+  for (let step = 0; step < 3; step++) state = applyEncounterEvent(state, { type: "advance-turn" }).state;
+  const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);
+  const input = {
+    state, session: initial.session, userId: "actor", adminId: "gm", isAdministrator: false,
+    event: { type: "manage-weaken-concentration" as const, participantId: "actor",
+      concentrationId: getConcentrationWeakenCommandId(records[0]!), mode: "maintain" as const, turnKey: "2:actor" },
+    roller,
+    loadTargetCharacter: async (id: string) => targets[id as keyof typeof targets],
+  };
+  const maintained = await manageWeakenConcentration(input);
+  expect(roller).toHaveBeenCalledTimes(2);
+  expect(maintained.state.actionsByParticipant.actor.standard).toBe(0);
+  expect(maintained.state.concentrationWeakens?.map(({ nextMaintenanceRound }) => nextMaintenanceRound)).toEqual([3, 3]);
+  expect(maintained.session.participants["target-1"].weakenedTraits).toHaveLength(1);
+  await expect(manageWeakenConcentration({ ...input, ...maintained })).resolves.toMatchObject(maintained);
+  expect(roller).toHaveBeenCalledTimes(2);
+  const ended = await manageWeakenConcentration({ ...input, ...maintained, event: { ...input.event, mode: "end" } });
+  expect(ended.state.concentrationWeakens ?? []).toEqual([]);
+  expect(ended.session).toBe(maintained.session);
+});

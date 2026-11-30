@@ -1,3 +1,4 @@
+import { countAttackConcentrationApplications } from "./attack-concentration-profile";
 import { resolveWeakenTraitBudget } from "./weaken-trait-budget";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import { getWeakenDefenseTargetInvestment } from "../../character-defense/domain/project-character-defenses";
@@ -56,7 +57,6 @@ import {
   getWeakenLoss,
   getWeakenResistance,
   validateWeakenedTraitRecoveryPolicyField,
-  CONCENTRATION_WEAKEN_MODIFIER_ID,
   INCURABLE_MODIFIER_ID,
   WEAKEN_EFFECT_ID,
 } from "./weaken-resolution";
@@ -570,11 +570,7 @@ export function resolvePowerWeakenAfterHit(
     ...(hasPowerModifier(attack.request.power, attack.effectId, "progressiva")
       ? { progressive: true }
       : {}),
-    ...(hasPowerModifier(
-      attack.request.power,
-      attack.effectId,
-      CONCENTRATION_WEAKEN_MODIFIER_ID,
-    )
+    ...(countAttackConcentrationApplications(attack.request.power, attack.effectId) === 1
       ? { concentration: true }
       : {}),
     ...(request.recoveryPolicy === undefined

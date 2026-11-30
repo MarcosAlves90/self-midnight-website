@@ -1,4 +1,6 @@
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
+import { countAttackConcentrationApplications, INCREASED_DURATION_MODIFIER_ID } from "@/modules/power-uses/domain/attack-concentration-profile";
+import { registerAfflictionConcentrationHits } from "./register-affliction-concentration-hits";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
@@ -49,7 +51,6 @@ const UNSUPPORTED_MULTIATTACK_AFFLICTION_MODIFIER_IDS = [
   "dividido",
   "progressiva",
   "concentracao",
-  "concentracao-aflicao",
   "cumulativo",
   "condicao-extra",
   "grau-limitado",
@@ -187,7 +188,9 @@ function getSupportedMultiattackAfflictionProfile(
       "Multiattack Affliction action is not supported by this flow",
     );
   }
-  if (profile.duration !== "instantaneo") {
+  const concentrationCount = countAttackConcentrationApplications(power, effectId);
+  if (concentrationCount > 1) throw new Error("Configure somente um extra de Concentração.");
+  if (profile.duration !== "instantaneo" && !(concentrationCount === 1 && profile.duration === "concentracao")) {
     throw new Error(
       "Multiattack Affliction duration is not supported by this flow",
     );
@@ -224,7 +227,9 @@ function getSupportedMultiattackAfflictionProfile(
     }
     if (
       modifier.modifierId !== MULTIATTACK_MODIFIER_ID &&
-      modifier.modifierId !== ACCURATE_MODIFIER_ID
+      modifier.modifierId !== ACCURATE_MODIFIER_ID &&
+      modifier.modifierId !== "concentracao-aflicao" &&
+      modifier.modifierId !== INCREASED_DURATION_MODIFIER_ID
     ) {
       throw new Error(
         `Multiattack Affliction modifier ${modifier.modifierId} is not supported by this flow`,
@@ -552,6 +557,18 @@ export function executeCharacterAfflictionMultiattack(
     events: [...attackModifierEvents, ...outcome.use.events],
   };
   let encounterWithRecovery = engine.encounter;
+  if (countAttackConcentrationApplications(effectivePower, effectId) === 1) {
+    encounterWithRecovery = registerAfflictionConcentrationHits(
+      encounterWithRecovery, { actorId, power: effectivePower, effectId,
+        maintenanceGroupId: conditionInstanceIdPrefix },
+      engine.attacks.flatMap((attack, index) =>
+        attack.kind === "resolved" && attack.resistance !== null ? [{
+          targetId: targetIds[index],
+          effectRank: tradeoff.effectRank,
+          conditionInstanceIdPrefix: targets[index].conditionInstanceIdPrefix,
+        }] : []),
+    );
+  }
   const summaries: EncounterAfflictionMultiattackTargetSummary[] = [];
 
   for (const [index, attack] of engine.attacks.entries()) {

@@ -1,3 +1,4 @@
+import { countAttackConcentrationApplications } from "./attack-concentration-profile";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
   applyAfflictionStage,
@@ -40,7 +41,7 @@ const UNSUPPORTED_AFFLICTION_AREA_MODIFIER_IDS = [
   "multiataque",
   "dividido",
   "progressiva",
-  "concentracao-aflicao",
+  "concentracao",
 ] as const;
 
 export interface PowerAfflictionAreaTargetRequest {
@@ -173,7 +174,9 @@ function getSupportedProfile(
   if (profile.action !== "padrao") {
     throw new Error("Affliction Area action is not supported by this flow");
   }
-  if (profile.duration !== "instantaneo") {
+  const concentrationCount = countAttackConcentrationApplications(power, effectId);
+  if (concentrationCount > 1 ||
+    (profile.duration !== "instantaneo" && !(concentrationCount === 1 && profile.duration === "concentracao"))) {
     throw new Error("Affliction Area duration is not supported by this flow");
   }
   if (profile.range !== "percepcao") {

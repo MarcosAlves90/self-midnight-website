@@ -1,10 +1,9 @@
+import { countAttackConcentrationApplications } from "./attack-concentration-profile";
 import { resolveWeakenTraitBudget, type WeakenDefenseSheet } from "./weaken-trait-budget";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
-import {
-  executeSavingThrow,
-  type SavingThrowExecutionResult,
-} from "../../combat-actions";
-import type { SavingThrowKind } from "../../combat-resolution";
+import type { SavingThrowExecutionResult } from "../../combat-actions";
+import { consumeEncounterAction } from "../../combat-actions/domain/consume-encounter-action";
+import { resolveSavingThrow } from "../../combat-resolution";
 import type { EncounterEvent, EncounterState } from "../../encounter-state";
 import { getPowerEffectProfile, type Power } from "../../powers";
 import {
@@ -20,7 +19,6 @@ import {
   hasPowerModifier,
 } from "./power-object-target";
 import {
-  CONCENTRATION_WEAKEN_MODIFIER_ID,
   getWeakenDifficulty,
   getWeakenEffectiveRank,
   getWeakenLoss,
@@ -73,7 +71,7 @@ export function createConcentrationPowerWeakenRequest(
     (!options.confirmedInitialHit &&
       (resolution.status !== "weakened" || resolution.lostPoints <= 0 ||
         resolution.weakenedTrait?.concentration !== true)) ||
-    !hasPowerModifier(request.use.power, request.use.rule.effectId, CONCENTRATION_WEAKEN_MODIFIER_ID)
+    countAttackConcentrationApplications(request.use.power, request.use.rule.effectId) !== 1
   ) {
     return undefined;
   }
@@ -169,50 +167,20 @@ function validateRequest(request: ConcentrationPowerWeakenRequest): void {
   }
 }
 
-function executeMaintenanceSave(
-  encounter: EncounterState,
-  session: SessionState,
-  request: ConcentrationPowerWeakenRequest,
-  modifiers: readonly CheckModifier[],
-  resistanceSave: SavingThrowKind,
-  effectiveRank: number,
-  rollD20?: D20Roller,
-): SavingThrowExecutionResult {
-  return executeSavingThrow(
-    encounter,
-    {
-      savingThrow: {
-        attackerId: request.actorId,
-        targetId: request.targetId,
-        effectId: request.effectId,
-        save: resistanceSave,
-        modifiers,
-        difficulty: getWeakenDifficulty(effectiveRank),
-      },
-      actionType: "standard",
-    },
-    rollD20,
-    session,
-  );
-}
+type WeakenMaintenanceTarget = Readonly<{
+  request: ConcentrationPowerWeakenRequest;
+  character?: WeakenDefenseSheet;
+}>;
 
-export function executeConcentrationPowerWeaken(
-  encounter: EncounterState,
-  session: SessionState,
-  request: ConcentrationPowerWeakenRequest,
-  rollD20?: D20Roller,
-  targetCharacter?: WeakenDefenseSheet,
-): ConcentrationPowerWeakenResult {
+function prepareWeakenMaintenanceTarget(
+  session: SessionState, { request, character: targetCharacter }: WeakenMaintenanceTarget,
+) {
   validateRequest(request);
   if (request.effectId !== WEAKEN_EFFECT_ID) {
     throw new Error("power effect is not weaken");
   }
   if (
-    !hasPowerModifier(
-      request.power,
-      request.effectId,
-      CONCENTRATION_WEAKEN_MODIFIER_ID,
-    )
+    countAttackConcentrationApplications(request.power, request.effectId) !== 1
   ) {
     throw new Error("concentration weaken requires concentration modifier");
   }
@@ -250,7 +218,7 @@ export function executeConcentrationPowerWeaken(
     powerId: request.power.id,
     effectId: request.effectId,
   });
-  const { current, traitId, weakenedTraitId, source } = budget;
+  const { current } = budget;
   const effectiveRank = request.confirmedHitRank ?? current?.maximum;
   if (request.confirmedHitRank === undefined && !current?.concentration) {
     throw new Error("concentration weaken target has no active effect");
@@ -258,22 +226,27 @@ export function executeConcentrationPowerWeaken(
   if (effectiveRank === undefined || !Number.isSafeInteger(effectiveRank) || effectiveRank < 1)
     throw new Error("concentration weaken requires a valid initial hit rank");
 
+  return { request, budget, effectiveRank, resistanceSave };
+}
+
+function resolvePaidWeakenMaintenance(
+  session: SessionState,
+  { request, budget, effectiveRank, resistanceSave }: ReturnType<typeof prepareWeakenMaintenanceTarget>,
+  paid: ReturnType<typeof consumeEncounterAction>,
+  rollD20?: D20Roller,
+): ConcentrationPowerWeakenResult {
+  const { current, traitId, weakenedTraitId, source } = budget;
   const temporary = consumeTemporaryModifiersForCheck(
-    session,
-    request.targetId,
-    "salvamento",
-    request.power.descriptors,
+    session, request.targetId, "salvamento", request.power.descriptors,
   );
-  const execution = executeMaintenanceSave(
-    encounter,
-    session,
-    request,
-    [...request.resistanceModifiers, ...temporary.modifiers],
-    resistanceSave,
-    effectiveRank,
-    rollD20,
-  );
-  const resistance = execution.resolution;
+  const resistance = resolveSavingThrow({
+    attackerId: request.actorId,
+    targetId: request.targetId,
+    effectId: request.effectId,
+    save: resistanceSave,
+    modifiers: [...request.resistanceModifiers, ...temporary.modifiers],
+    difficulty: getWeakenDifficulty(effectiveRank),
+  }, rollD20);
 
   if (resistance.outcome === "resisted") {
     return {
@@ -282,9 +255,9 @@ export function executeConcentrationPowerWeaken(
       weakenedTrait: current ?? null,
       lostPoints: 0,
       status: "resisted",
-      encounter: execution.encounter,
+      encounter: paid.encounter,
       session: temporary.state,
-      action: execution.action,
+      action: paid.action,
       events: temporary.events,
     };
   }
@@ -304,9 +277,9 @@ export function executeConcentrationPowerWeaken(
       weakenedTrait: current ?? null,
       lostPoints: 0,
       status: "capped",
-      encounter: execution.encounter,
+      encounter: paid.encounter,
       session: temporary.state,
-      action: execution.action,
+      action: paid.action,
       events: temporary.events,
     };
   }
@@ -336,9 +309,45 @@ export function executeConcentrationPowerWeaken(
     weakenedTrait,
     lostPoints: loss,
     status: "maintained",
-    encounter: execution.encounter,
+    encounter: paid.encounter,
     session: applied.state,
-    action: execution.action,
+    action: paid.action,
     events: [...temporary.events, event],
   };
+}
+
+
+/** Applies the one standard action to the source, not separately to each hit target (Deluxe p. 187).
+ * The encounter manager supplies only records belonging to this activation. */
+export function executeConcentrationPowerWeakenGroup(
+  encounter: EncounterState,
+  session: SessionState,
+  targets: readonly WeakenMaintenanceTarget[],
+  rollD20?: D20Roller,
+): readonly ConcentrationPowerWeakenResult[] {
+  const first = targets[0]?.request;
+  if (!first || new Set(targets.map(({ request }) => request.targetId)).size !== targets.length ||
+    targets.some(({ request }) => request.actorId !== first.actorId ||
+      request.power.id !== first.power.id || request.effectId !== first.effectId)) {
+    throw new Error("weaken concentration targets must belong to one active use");
+  }
+  const plans = targets.map((target) => prepareWeakenMaintenanceTarget(session, target));
+  const paid = consumeEncounterAction(encounter, first.actorId, "standard", session);
+  let current = session;
+  return plans.map((plan) => {
+    const result = resolvePaidWeakenMaintenance(current, plan, paid, rollD20);
+    current = result.session;
+    return result;
+  });
+}
+
+export function executeConcentrationPowerWeaken(
+  encounter: EncounterState,
+  session: SessionState,
+  request: ConcentrationPowerWeakenRequest,
+  rollD20?: D20Roller,
+  targetCharacter?: WeakenDefenseSheet,
+): ConcentrationPowerWeakenResult {
+  return executeConcentrationPowerWeakenGroup(encounter, session,
+    [{ request, character: targetCharacter }], rollD20)[0]!;
 }
