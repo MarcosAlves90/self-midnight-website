@@ -15,6 +15,9 @@ test("Area Perception Affliction is wired through domain, character, repository 
   const application = await source(
     "modules/encounter-session-state/application/execute-character-affliction-area.ts",
   );
+  const spatial = await source(
+    "modules/encounter-session-state/application/spatial-target-eligibility.ts",
+  );
   const repository = await source("services/repository/encounter-repo.ts");
   const local = await source("services/repository/local-encounter-repo.ts");
   const firebase = await source(
@@ -31,7 +34,8 @@ test("Area Perception Affliction is wired through domain, character, repository 
   assert.match(domain, /consumeEncounterAction/);
   assert.match(application, /executePowerSavingThrowWithAfflictionArea/);
   assert.match(application, /isWithinDistance/);
-  assert.match(application, /isLineOfEffectBlocked/);
+  assert.match(application, /assessAreaSpatialTarget/);
+  assert.match(spatial, /isLineOfEffectBlocked/);
   assert.match(repository, /areaPerceptions/);
   assert.match(local, /executeCharacterAfflictionArea/);
   assert.match(firebase, /executeAfflictionAttack/);
