@@ -1497,6 +1497,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     ]);
     const eligibleIds = await resolveConfiguredInterposerIds(current.state, targetId, (id) =>
       this.loadEncounterCharacter(current, id).catch(() => undefined));
+    if (encountersById.get(encounterId) !== current)
+      throw new Error("O encontro mudou. Recarregue antes de atacar.");
     const stance = readAttackTradeoffSubmission({
       attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
       attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
