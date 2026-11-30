@@ -1,3 +1,4 @@
+import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
 import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
@@ -641,7 +642,7 @@ export async function POST(
         return { document, cloudAreaResolutions: [] };
       }
 
-      if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object") {
+      if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object" || isSustainedObjectAction(event)) {
         const isDrawing = event.type === "draw-session-weapon";
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, isDrawing
@@ -664,12 +665,16 @@ export async function POST(
               ? { encounter: executeTerrainMovement(current.state, current.session, current.version, event, character) }
               : event.type === "basic-move-object"
                 ? { encounter: executeBasicMoveObject(current.state, current.session, current.version, event, character) }
-                : { encounter: executeMoveByAction(current.state, current.session, event, character) };
+                : isSustainedObjectAction(event)
+                  ? executeSustainedObjectAction(current.state, current.session, current.version, event, character)
+                  : { encounter: executeMoveByAction(current.state, current.session, event, character) };
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : isDrawing
             ? "Não foi possível sacar a arma."
             : "Não foi possível mover.");
         }
+        if (resolved.encounter === current.state && (resolved.session ?? current.session) === current.session)
+          return { document: current, cloudAreaResolutions: [] };
         const patch = {
           state: resolved.encounter,
           ...(resolved.session === undefined ? {} : { session: resolved.session }),

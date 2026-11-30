@@ -491,7 +491,15 @@ export function repairInanimateObject(
 ): { state: SessionState; changed: boolean } {
   assertNonEmpty(participantId, "participant id must not be empty");
   validateTechnologyRepairCheck(check);
-  const participant = state.participants[participantId];
+  return restoreDamagedObject(state, participantId);
+}
+
+/** Server-side reset after the owning Create effect is spent again; not a Technology check. */
+export function restoreDamagedObject(
+  state: SessionState,
+  participantId: string,
+): { state: SessionState; changed: boolean } {
+  const participant = Object.hasOwn(state.participants, participantId) ? state.participants[participantId] : undefined;
   if (participant === undefined) throw new Error("participant must exist");
   if (participant.kind !== "object") {
     throw new Error("only a registered inanimate object can be repaired");

@@ -1,3 +1,4 @@
+import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
 import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
@@ -3344,7 +3345,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       return { encounter: clone(updated) };
     }
 
-    if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object") {
+    if (event.type === "draw-session-weapon" || event.type === "move-by-action" || event.type === "terrain-movement" || event.type === "basic-move-object" || isSustainedObjectAction(event)) {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error(event.type === "draw-session-weapon"
           ? "O encontro mudou. Recarregue antes de sacar a arma."
@@ -3354,11 +3355,15 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("A versão do encontro mudou.");
       const resolved = event.type === "draw-session-weapon"
         ? executeDrawSessionWeapon(current.state, current.session, event, character)
-        : { encounter: event.type === "terrain-movement"
+        : isSustainedObjectAction(event)
+          ? executeSustainedObjectAction(current.state, current.session, current.version, event, character)
+          : { encounter: event.type === "terrain-movement"
           ? executeTerrainMovement(current.state, current.session, current.version, event, character)
           : event.type === "basic-move-object"
             ? executeBasicMoveObject(current.state, current.session, current.version, event, character)
             : executeMoveByAction(current.state, current.session, event, character), session: current.session };
+      if (resolved.encounter === current.state && resolved.session === current.session)
+        return { encounter: clone(current) };
       const updated = {
         ...current,
         state: resolved.encounter,

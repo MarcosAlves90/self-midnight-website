@@ -125,6 +125,7 @@ export type EncounterEventCommand =
       expectedVersion: number;
     } & import("../../encounter-session-state/application/execute-move-by-action").MoveByActionRequest)
   | import("../../encounter-session-state/application/execute-basic-move-object").BasicMoveObjectCommand
+  | import("../../encounter-session-state/application/execute-sustained-object-action").SustainedObjectActionCommand
   | import("../../encounter-session-state/application/execute-terrain-movement").TerrainMovementCommand
   | { type: "draw-session-weapon"; participantId: string; assetId: string; expectedVersion: number }
   | ConcentrationAfflictionCommand
@@ -271,6 +272,20 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
+
+  if (event.type === "basic-create-object" || event.type === "basic-transform-object") {
+    if (!isAdministrator || !actorId || actorId !== adminId)
+      throw new Error("Só o mestre pode confirmar forma, material ou par de Transformação.");
+    return;
+  }
+  if (event.type === "maintain-object-effect" || event.type === "recreate-object") {
+    if (actorId && isAdministrator && actorId === adminId) return;
+    const actor = Object.hasOwn(state.participants, event.participantId) ? state.participants[event.participantId] : undefined;
+    if (!actorId || !participantUserIds.includes(actorId) || !actor || actor.kind === "object" ||
+        getEncounterParticipantUserId(actor) !== actorId)
+      throw new Error("Só o mestre ou o autor do efeito pode manter ou recriar este objeto.");
+    return;
+  }
 
   if (event.type === "basic-move-object") {
     if (!isAdministrator || !actorId || actorId !== adminId)
