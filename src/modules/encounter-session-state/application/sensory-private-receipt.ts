@@ -15,6 +15,7 @@ type PrivateSensoryOutcome =
   | { readonly kind: "mind-reading"; readonly contact: MindReadingContact | "resisted" }
   | { readonly kind: "illusion"; readonly recognition: IllusionRecognition }
   | { readonly kind: "comprehend"; readonly interpretable: boolean }
+  | { readonly kind: "observation"; readonly result: "unconfirmed" | "concealed" | "detected" | "pinpointed" }
   | { readonly kind: "sustained-effect"; readonly status: "active" | "ended" };
 
 export type PrivateSensoryReceipt = {
@@ -85,6 +86,11 @@ export function getSensoryReceiptView(
         ? viewerId === receipt.target?.ownerId && receipt.outcome.recognition === "recognized"
         : viewerId === receipt.actor.ownerId;
     if (!eligible) return;
+  }
+  if (viewerId !== scope.adminId && receipt.outcome.kind === "observation") {
+    // A failed or imprecise observation never reveals whether the subject existed.
+    const result = receipt.outcome.result === "concealed" ? "unconfirmed" : receipt.outcome.result;
+    return { encounterVersion: receipt.actionVersion, actorId: receipt.actor.participantId, outcome: { kind: "observation", result } };
   }
   if (viewerId !== scope.adminId && receipt.outcome.kind === "illusion" && receipt.target) {
     // Seeing through an illusion does not unmask its caster.

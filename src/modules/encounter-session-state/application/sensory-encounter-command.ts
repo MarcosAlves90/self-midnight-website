@@ -9,6 +9,7 @@ export type SensoryEncounterCommand = CommandFields & (
   | { kind: "communicate"; targetId: string; accepts: boolean; sharedLanguage: boolean;
       channel: "clear" | "blocked" | "unknown"; scale?: "regional" | "planetary" | "same-plane"; message: string }
   | { kind: "interpret"; languageDirection: "speaking" | "understanding" | "reading"; subjectHasLanguage: boolean }
+  | { kind: "observe-sense"; targetId: string; observedSenseId: string; path: "clear" | "obscured" | "unknown" }
   | { kind: "read-mind"; targetId: string; observedSenseId: string; path: "clear" | "obscured" | "unknown"; useExtraEffort?: true }
   | { kind: "settle-mind-reading" | "maintain-mind-reading"; targetId: string }
   | { kind: "set-illusion"; volumeRank: number; shape: "static" | "active"; perceivedRegion: true }
@@ -67,6 +68,13 @@ export function parseSensoryEncounterCommand(input: unknown): SensoryEncounterCo
       if (shape(input, ["languageDirection", "subjectHasLanguage"]) && typeof subjectHasLanguage === "boolean" &&
           (languageDirection === "speaking" || languageDirection === "understanding" || languageDirection === "reading"))
         return { ...base, kind, languageDirection, subjectHasLanguage };
+      break;
+    }
+    case "observe-sense": {
+      const { targetId, observedSenseId, path } = input;
+      if (shape(input, ["targetId", "observedSenseId", "path"]) && identifier(targetId) && targetId !== actorId &&
+          identifier(observedSenseId) && (path === "clear" || path === "obscured" || path === "unknown"))
+        return { ...base, kind, targetId, observedSenseId, path };
       break;
     }
     case "read-mind": {

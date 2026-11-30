@@ -2,11 +2,11 @@ import type { D20Roller } from "@/modules/check-resolution";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { executeSensoryChallenge, type PrivateChallengeState } from "./execute-sensory-challenge";
-import { executeSensoryContact } from "./execute-sensory-contact";
+import { availableSensoryProfiles, executeSensoryContact } from "./execute-sensory-contact";
 import { managePrivateSensoryEffect } from "./manage-private-sensory-effect";
 import type { SensoryEncounterCommand } from "./sensory-encounter-command";
 import { buildPrivateSensoryReceipt, type PrivateSensoryReceipt } from "./sensory-private-receipt";
-import type { PrivateSensoryEffect } from "./sensory-scene-state";
+import { assessEncounterSensoryPath, encounterSenses, reconcilePrivateSensoryEffects, type PrivateSensoryEffect } from "./sensory-scene-state";
 
 type Encounter = EncounterDocument & { session: NonNullable<EncounterDocument["session"]> };
 
@@ -38,6 +38,24 @@ export function executeSensoryAction(
     case "communicate":
     case "interpret":
       return executeSensoryContact(current, command, actor, target);
+    case "observe-sense": {
+      if (current.version !== command.expectedVersion || !current.state.started || current.status !== "active" || !target)
+        throw new Error("O encontro mudou. Confira a observação novamente.");
+      const profiles = availableSensoryProfiles(current, command.actorId, actor);
+      availableSensoryProfiles(current, command.targetId, target);
+      const source = profiles.find((row) => row.powerId === command.powerId && (row.effect === "sentido-remoto" || row.effect === "sentidos"));
+      const sense = encounterSenses(profiles).find((row) => row.id === command.observedSenseId);
+      const remote = reconcilePrivateSensoryEffects(current, effects)
+        .find((row) => row.kind === "remote" && row.actorId === command.actorId);
+      if (!source || !sense ||
+          (source.effect === "sentido-remoto" && (remote?.kind !== "remote" || remote.powerId !== source.powerId ||
+            remote.rank !== source.rank || remote.type !== source.senseType || remote.type !== sense.type)) ||
+          (source.effect === "sentidos" && (source.sense.id !== sense.id || !!remote)))
+        throw new Error("O sentido escolhido não está disponível neste ponto de observação.");
+      const measured = assessEncounterSensoryPath(current, effects, command.actorId, command.targetId, sense, command.path);
+      return { state: current.state, receipt: buildPrivateSensoryReceipt(current, current.version + 1,
+        command.actorId, command.targetId, { kind: "observation", result: measured.observation.state }) };
+    }
     case "start-concealment":
     case "set-remote-origin":
     case "set-illusion":
