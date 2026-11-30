@@ -1,3 +1,5 @@
+import type { ImprovedCriticalAttack, PreciseAttackFocus } from "./combat-advantage-profile";
+
 export type AdvantageCategory = "combate" | "pericia" | "sorte" | "geral";
 
 export type AdvantageRankLimit = {
@@ -24,6 +26,9 @@ export interface AdvantageInstance {
   /** Additional languages from the Idiomas advantage; native language is not counted. */
   additionalLanguages?: string[];
   masteredSkillIds?: Array<string | null>;
+  /** Sheet selection; free-text notes never grant a combat mechanic. */
+  improvedCriticalAttack?: ImprovedCriticalAttack;
+  preciseAttackFocuses?: PreciseAttackFocus[];
   /** Personal sheet reference; entitlement is determined live, never by this ID. */
   companionCharacterId?: string;
   [key: string]: unknown;

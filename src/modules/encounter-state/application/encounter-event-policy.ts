@@ -279,7 +279,13 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "begin-aim" || event.type === "maintain-aim") {
+  if (event.type === "set-direct-attack-visibility") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Só o mestre deste encontro registra cobertura e ocultação.");
+    return;
+  }
+
+  if (event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim") {
     const participant = state.participants[event.participantId];
     if (
       !state.started ||
@@ -290,7 +296,7 @@ export function assertEncounterEventAuthorized({
         (!participantUserIds.includes(actorId) ||
           getEncounterParticipantUserId(participant) !== actorId))
     )
-      throw new Error("Só o titular ativo ou o mestre do encontro pode mirar.");
+      throw new Error(event.type === "begin-defend" ? "Só o titular ativo ou o mestre pode Defender." : "Só o titular ativo ou o mestre do encontro pode mirar.");
     return;
   }
 

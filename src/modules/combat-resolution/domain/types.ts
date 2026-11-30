@@ -12,6 +12,7 @@ import type { Power } from "@/modules/powers/domain/types";
 export interface AttackTarget extends CheckTarget {
   kind: "defesa";
   defenseless?: boolean;
+  defendCheck?: { rank: number; improved: boolean };
 }
 
 export interface AttackRequest {
@@ -20,6 +21,8 @@ export interface AttackRequest {
   effectId: string;
   checkTrait?: CheckTrait;
   modifiers: readonly CheckModifier[];
+  /** Authoritative per-attack threat range; does not change automatic-hit rules. */
+  criticalThreatMinimum?: number;
   targetDefense: AttackTarget;
 }
 
@@ -39,6 +42,7 @@ export interface DefenselessAttackResolution {
 
 export interface AttackResolution {
   request: AttackRequest;
+  opposedDefense?: { d20: number; adjustedD20: number; total: number };
   check: ResolutionResult;
   outcome: "hit" | "miss";
 }

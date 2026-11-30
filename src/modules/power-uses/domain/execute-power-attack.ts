@@ -56,6 +56,7 @@ export interface PowerAttackUseRequest {
   targetDefense: AttackTarget;
   actionNature?: EncounterActionNature;
   checkTrait?: CheckTrait;
+  criticalThreatMinimum?: number;
 }
 
 export interface PowerHomingAttackRequest {
@@ -315,6 +316,9 @@ export function executePowerAttack(
       ? {}
       : { checkTrait: request.checkTrait }),
     modifiers: [...request.modifiers, ...sessionModifiers],
+    ...(request.criticalThreatMinimum === undefined
+      ? {}
+      : { criticalThreatMinimum: request.criticalThreatMinimum }),
     targetDefense: request.targetDefense,
   };
   const execution = executeAttack(

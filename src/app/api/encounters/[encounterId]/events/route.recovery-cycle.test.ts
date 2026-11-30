@@ -222,3 +222,41 @@ describe("recovery-cycle turn events", () => {
     );
   });
 });
+
+describe("defend and attack circumstances through the encounter route", () => {
+  it("uses the participant's own turn and persists/rejects a stale Defend command", async () => {
+    const { read, update } = fixture(false);
+    const stored = read();
+    for (const conditionId of ["damage-4:dying", "independent-incapacity"]) {
+      stored.session = applySessionEvent(stored.session!, { type: "remove-condition", participantId: "target", conditionInstanceId: conditionId }).state;
+    }
+    const command = { type: "begin-defend", participantId: "target", expectedVersion: 3 };
+    expect((await send(command, "caster-1")).status).toBe(403);
+    const result = await send(command, "owner-1");
+    expect(result.status, await result.text()).toBe(200);
+    expect(read().state.participants.target.defending).toBe(true);
+    expect(read().state.actionsByParticipant.target.standard).toBe(0);
+    expect((await send(command, "owner-1")).status).toBe(409);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+  it("persists only typed GM visibility judgments and rejects stale revisions", async () => {
+    const { read, update } = fixture(false);
+    read().state.participants.target.position = { x: 0, y: 0 };
+    read().state.participants.caster.position = { x: 10, y: 0 };
+    const command = {
+      type: "set-direct-attack-visibility", attackerId: "target", targetId: "caster",
+      cover: "partial", concealment: "known-location", expectedVersion: 3,
+    };
+    expect((await send(command, "owner-1")).status).toBe(403);
+    expect((await send({ ...command, cover: "forged" })).status).toBe(400);
+    expect((await send({ ...command, position: { x: 44, y: 21 } })).status).toBe(400);
+    const result = await send(command);
+    expect(result.status, await result.text()).toBe(200);
+    expect(read().state.directAttackVisibility).toEqual([
+      { attackerId: "target", targetId: "caster", cover: "partial", concealment: "known-location",
+        attackerPosition: { x: 0, y: 0 }, targetPosition: { x: 10, y: 0 } },
+    ]);
+    expect((await send(command)).status).toBe(409);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+});

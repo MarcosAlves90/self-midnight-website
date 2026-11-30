@@ -2225,7 +2225,7 @@ describe("power nullify area", () => {
     expect(roller).toHaveBeenCalledTimes(5);
   });
 
-  it("treats a successful Shape Perception Dodge as no effect", () => {
+  it.each([[1, 2, 8], [2, 5, 5]] as const)("applies Evasion rank %s to the real Shape Perception Dodge", (ranks, bonus, die) => {
     const targetEffect = { ...targets[0]!.targetEffect! };
     delete targetEffect.targetWill;
     delete targetEffect.targetFortitude;
@@ -2236,6 +2236,7 @@ describe("power nullify area", () => {
         targetCharacter: {
           character: {
             attributes: [{ id: "AGI", value: 0 }],
+            advantages: [{ id: "evasion", advantageId: "esquiva_aprimorada", ranks }],
             defenses: {
               aparar: 0,
               esquiva: 5,
@@ -2247,7 +2248,7 @@ describe("power nullify area", () => {
         },
       },
     };
-    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10);
+    const roller = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(die);
 
     const result = executePowerNullifyArea(
       createStartedEncounter(),
@@ -2260,6 +2261,7 @@ describe("power nullify area", () => {
     );
 
     expect(result.targets[0]?.dodge).toMatchObject({
+      modifiers: [{ label: "Esquiva", value: 5 }, { label: "Evasão", value: bonus }],
       outcome: "dodged",
       effectRank: 5,
       effectiveEffectRank: 0,

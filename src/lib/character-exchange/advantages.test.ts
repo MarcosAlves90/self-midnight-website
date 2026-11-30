@@ -547,3 +547,39 @@ describe("character pack advantages and v2 migration", () => {
     );
   });
 });
+
+describe("portable combat advantage choices", () => {
+  it("preserves typed Precise Attack selections and rejects repeats or excess", () => {
+    const valid = {
+      id: "precise", advantageId: "ataque_preciso", ranks: 2,
+      preciseAttackFocuses: ["close-cover", "ranged-concealment"] as const,
+    };
+    const character = v2Pack.characters[0];
+    const build = { ...v2Pack, characters: [
+      { ...character, advantages: [{ ...valid, preciseAttackFocuses: [...valid.preciseAttackFocuses] }] },
+    ] };
+    const read = parseCharacterPack(serializeCharacterPack(build));
+    expect(read.ok).toBe(true);
+    if (read.ok) expect(read.plan.characters[0].data.advantages).toEqual([
+      { ...valid, preciseAttackFocuses: [...valid.preciseAttackFocuses] },
+    ]);
+    for (const invalid of [
+      ["close-cover", "close-cover"], ["close-cover", "ranged-cover", "ranged-concealment"],
+    ]) {
+      const corrupt = { ...build, characters: [{ ...build.characters[0],
+        advantages: [{ ...valid, preciseAttackFocuses: invalid }],
+      }] };
+      expect(parseCharacterPack(JSON.stringify(corrupt)).ok).toBe(false);
+    }
+  });
+
+  it("rejects an improved critical selection pointing to a missing attack", () => {
+    const build = { ...v2Pack, characters: [{ ...v2Pack.characters[0],
+      advantages: [{
+        id: "critical", advantageId: "critico_aprimorado", ranks: 1,
+        improvedCriticalAttack: { powerId: "deleted", effectId: "dano" },
+      }],
+    }] };
+    expect(parseCharacterPack(JSON.stringify(build)).ok).toBe(false);
+  });
+});

@@ -21,12 +21,14 @@ export interface CharacterDefenseTargetRequest {
   character: {
     attributes: readonly Pick<Attribute, "id" | "value">[];
     defenses?: CharacterDocument["defenses"];
+    advantages?: CharacterDocument["advantages"];
   };
   defense: CharacterDefenseId;
   session?: SessionState;
   participantId?: string;
   encounterVulnerable?: boolean;
   encounterDefenseless?: boolean;
+  encounterDefending?: boolean;
 }
 
 function isDefenseId(value: unknown): value is CharacterDefenseId {
@@ -69,5 +71,15 @@ export function createCharacterDefenseTarget(
     value: getDefenseClass(projection[request.defense].total),
     kind: "defesa",
     ...(defenseless ? { defenseless: true } : {}),
+    ...(isActiveDefense && !defenseless && request.encounterDefending === true
+      ? {
+          defendCheck: {
+            rank: projection[request.defense].total,
+            improved: request.character.advantages?.some(
+              ({ advantageId, ranks }) => advantageId === "defesa_aprimorada" && ranks === 1,
+            ) ?? false,
+          },
+        }
+      : {}),
   };
 }

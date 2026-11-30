@@ -349,9 +349,6 @@ function cachedSequenceRoller(values: number[], maximumRolls: number) {
 function cachedDirectRoller(values: number[]) {
   let index = 0;
   return () => {
-    if (index >= 2) {
-      throw new Error("A resolução direta consumiu mais de dois dados");
-    }
     const value = values[index] ?? randomD20();
     values[index] = value;
     index += 1;

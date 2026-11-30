@@ -1,3 +1,8 @@
+import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
+import {
+  getPowerLevelCheckedAttackAdvantage,
+  getImprovedCriticalThreatMinimum,
+} from "../../advantages/domain/combat-advantage-profile";
 import { assertNoAttackTradeoffForProfile, ATTACK_TRADEOFF_UNSUPPORTED_PROFILE } from "../../session-state/domain/attack-tradeoff-stance";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
 import { resolveEncounterAttackTradeoff } from "./resolve-encounter-attack-tradeoff";
@@ -469,6 +474,22 @@ export function executeCharacterAfflictionAttack(
       value: accurateRanks * 2,
     });
   }
+  const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
+    advantages: mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
+    range: isClose ? "close" : "ranged",
+    permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
+    effectRank: profile.rank,
+    powerLevel: request.actorCharacter.status.powerLevel,
+  });
+  if (generalAdvantage) attackModifiers.push(generalAdvantage);
+  const threatMinimum = getImprovedCriticalThreatMinimum(
+    mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
+    { powerId, effectId },
+  );
+  attackModifiers.push(...getDirectAttackVisibilityModifiers(
+    encounter, actorId, targetId, isClose ? "close" : "ranged",
+    mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
+  ));
 
   const activePowerAttackPenalty =
     encounter.participants[actorId]?.powerAttackManeuver?.penalty;
@@ -593,6 +614,7 @@ export function executeCharacterAfflictionAttack(
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterDefending: encounter.participants[targetId]?.defending === true,
     encounterDefenseless: grabDefense === "defenseless",
     encounterVulnerable:
       grabDefense === "vulnerable" ||
@@ -610,6 +632,7 @@ export function executeCharacterAfflictionAttack(
         targetId,
         rule: { effectId, actionType: "standard" },
         modifiers: attackModifiers,
+        ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
         targetDefense,
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },
@@ -719,7 +742,7 @@ export function executeCharacterAfflictionAttack(
       effectId,
       outcome: engine.attack.execution.resolution.outcome,
       attackTotal: engine.attack.execution.resolution.check.total,
-      defenseClass: targetDefense.value,
+      defenseClass: engine.attack.execution.resolution.check.request.target.value,
       criticalHit: engine.attack.execution.criticalHit,
       ...(engine.resistance === null
         ? {}

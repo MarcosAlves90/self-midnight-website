@@ -119,9 +119,10 @@ function validateRequest(request: AttackExecutionRequest): void {
   }
 }
 
-function isConfirmedNaturalCritical(resolution: AttackResolution): boolean {
+function isConfirmedCritical(resolution: AttackResolution): boolean {
   return (
-    resolution.check.naturalResult === "attack-threat" &&
+    resolution.outcome === "hit" &&
+    resolution.check.request.d20 >= (resolution.request.criticalThreatMinimum ?? 20) &&
     resolution.check.total >= resolution.check.request.target.value
   );
 }
@@ -185,7 +186,7 @@ export function executeAttack(
   const resolution = defenseless?.attack ?? resolveAttack(attack, rollD20);
   const criticalHit =
     (defenseless?.criticalHit ?? false) ||
-    isConfirmedNaturalCritical(resolution);
+    isConfirmedCritical(resolution);
   const consumed = consumeEncounterAction(
     encounterWithEmittedReactionTrigger,
     attack.attackerId,

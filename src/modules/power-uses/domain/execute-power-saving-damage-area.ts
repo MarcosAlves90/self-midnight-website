@@ -1,3 +1,4 @@
+import { getAreaEvasionModifier } from "../../advantages/domain/combat-advantage-profile";
 import type {
   CheckModifier,
   D20Roller,
@@ -32,7 +33,6 @@ import {
 } from "./execute-power-attack-damage-resistance";
 
 const AREA_MODIFIER_ID = "area";
-const EVASION_ADVANTAGE_ID = "esquiva_aprimorada";
 const INCLUDE_SELF_MODIFIER_ID = "afeta-usuario";
 const UNSUPPORTED_DAMAGE_AREA_MODIFIER_IDS = [
   "acurado",
@@ -339,18 +339,8 @@ function getDodgeModifiers(
   const modifiers: CheckModifier[] = [
     { label: "Esquiva", value: projection.esquiva.total },
   ];
-  // Deluxe Hero's Handbook p. 135: Evasion only improves Area Dodge resistance.
-  const evasion = targetCharacter.advantages?.filter(
-    (advantage) => advantage.advantageId === EVASION_ADVANTAGE_ID,
-  );
-  const evasionBonus = evasion?.some((advantage) => advantage.ranks === 2)
-    ? 5
-    : evasion?.some((advantage) => advantage.ranks === 1)
-      ? 2
-      : 0;
-  if (evasionBonus > 0) {
-    modifiers.push({ label: "Evasão", value: evasionBonus });
-  }
+  const evasion = getAreaEvasionModifier(targetCharacter.advantages);
+  if (evasion) modifiers.push(evasion);
   return modifiers;
 }
 

@@ -732,6 +732,9 @@ function validateParticipant(participant: EncounterParticipant): void {
     !hasValidGrabHold(participant, participant.grabHold)
   )
     throw new Error("grab hold is invalid");
+  if (participant.defending !== undefined &&
+      (participant.defending !== true || participant.kind === "object"))
+    throw new Error("defend maneuver is invalid");
   if (participant.aimManeuver !== undefined) {
     const aim = participant.aimManeuver;
     if (
@@ -1130,6 +1133,7 @@ function cloneParticipant(
     ...(participant.grabHold === undefined
       ? {}
       : { grabHold: { ...participant.grabHold } }),
+    ...(participant.defending === true ? { defending: true as const } : {}),
     ...(participant.aimManeuver === undefined
       ? {}
       : { aimManeuver: { ...participant.aimManeuver } }),
@@ -2331,6 +2335,11 @@ function cloneState(state: EncounterState): EncounterState {
       ? {}
       : { surpriseRound: { actingIds: [...state.surpriseRound.actingIds] } }),
     actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+    ...(state.directAttackVisibility === undefined ? {} : {
+      directAttackVisibility: state.directAttackVisibility.map((record) => ({
+        ...record, attackerPosition: { ...record.attackerPosition }, targetPosition: { ...record.targetPosition },
+      })),
+    }),
     ...(state.lineOfEffectBlockers === undefined
       ? {}
       : {
@@ -2847,6 +2856,23 @@ function withoutAimParticipant(
 }
 
 export function applyEncounterEvent(
+  state: EncounterState,
+  event: EncounterEvent,
+  session?: SessionState,
+): { state: EncounterState; changed: boolean } {
+  const result = reduceEncounterEvent(state, event, session);
+  if (!result.changed || !result.state.directAttackVisibility?.length) return result;
+  const current = result.state.directAttackVisibility.filter((row) => {
+    const from = result.state.participants[row.attackerId]?.position;
+    const to = result.state.participants[row.targetId]?.position;
+    return from?.x === row.attackerPosition.x && from?.y === row.attackerPosition.y &&
+      to?.x === row.targetPosition.x && to?.y === row.targetPosition.y;
+  });
+  if (current.length === result.state.directAttackVisibility.length) return result;
+  return { ...result, state: { ...result.state, directAttackVisibility: current } };
+}
+
+function reduceEncounterEvent(
   state: EncounterState,
   event: EncounterEvent,
   session?: SessionState,
@@ -3963,6 +3989,45 @@ export function applyEncounterEvent(
       return { state: nextState, changed: true };
     }
 
+    case "set-direct-attack-visibility": {
+      const { attackerId, targetId, cover, concealment } = event;
+      if (attackerId === targetId || !Object.hasOwn(state.participants, attackerId) ||
+          !Object.hasOwn(state.participants, targetId))
+        throw new Error("Escolha dois combatentes deste encontro.");
+      if (!(["none", "partial", "heavy", "complete"] as const).includes(cover) ||
+          !(["none", "partial", "known-location", "unknown-location"] as const).includes(concealment))
+        throw new Error("Cobertura ou ocultação inválida.");
+      const rows = (state.directAttackVisibility ?? []).filter((row) =>
+        row.attackerId !== attackerId || row.targetId !== targetId);
+      if (cover !== "none" || concealment !== "none") {
+        const attackerPosition = state.participants[attackerId].position;
+        const targetPosition = state.participants[targetId].position;
+        if (!attackerPosition || !targetPosition)
+          throw new Error("Posicione atacante e alvo no mapa antes de registrar a circunstância.");
+        if (rows.length >= 64) throw new Error("Remova uma circunstância antes de registrar outra.");
+        rows.push({ attackerId, targetId, cover, concealment,
+          attackerPosition: { ...attackerPosition }, targetPosition: { ...targetPosition } });
+      }
+      return { changed: true, state: { ...state, directAttackVisibility: rows } };
+    }
+
+    case "begin-defend": {
+      const participant = state.participants[event.participantId];
+      if (!state.started || state.activeParticipantId !== event.participantId ||
+          !participant || participant.kind === "object")
+        throw new Error("Somente o combatente ativo pode Defender.");
+      if (participant.defending) throw new Error("Defender já está ativo.");
+      const spent = applyEncounterEvent(state, {
+        type: "spend-action", participantId: event.participantId,
+        actionType: "standard", actionNature: "physical",
+      }, session).state;
+      return { state: {
+        ...spent, participants: { ...spent.participants, [event.participantId]: {
+          ...spent.participants[event.participantId], defending: true,
+        } },
+      }, changed: true };
+    }
+
     case "begin-aim":
     case "maintain-aim": {
       const participant = state.participants[event.participantId];
@@ -4158,6 +4223,10 @@ export function applyEncounterEvent(
       if (wrapsRound) {
         delete delayedTurns[nextParticipantId];
         nextState.round += 1;
+      }
+      if (nextState.participants[nextParticipantId]?.defending) {
+        const { defending: _defend, ...nextParticipant } = nextState.participants[nextParticipantId];
+        nextState.participants = { ...nextState.participants, [nextParticipantId]: nextParticipant };
       }
       nextState.activeParticipantId = nextParticipantId;
       if (wrapsRound) {
@@ -5775,9 +5844,10 @@ export function applyEncounterEvent(
       const nextState = cloneState(state);
       if (wrapsRound && state.surpriseRound) delete nextState.surpriseRound;
       const nextParticipant = nextState.participants[nextParticipantId];
-      if (nextParticipant?.powerAttackManeuver !== undefined) {
+      if (nextParticipant?.powerAttackManeuver !== undefined || nextParticipant?.defending) {
         const clearedParticipant = { ...nextParticipant };
         delete clearedParticipant.powerAttackManeuver;
+        delete clearedParticipant.defending;
         nextState.participants = {
           ...nextState.participants,
           [nextParticipantId]: clearedParticipant,

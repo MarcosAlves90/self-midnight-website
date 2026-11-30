@@ -84,6 +84,32 @@ function executionRequest(
 
 describe("attack action execution", () => {
   it.each([
+    [19, 21, "hit", true],
+    [19, 22, "miss", false],
+    [20, 23, "hit", false],
+    [18, 21, "miss", false],
+    [18, 20, "hit", false],
+  ] as const)("distinguishes a widened threat from automatic hits (%s vs %s)", (die, defense, outcome, critical) => {
+    const result = executeAttack(createStartedEncounter(), executionRequest({
+      attack: {
+        ...attack,
+        criticalThreatMinimum: 19,
+        targetDefense: { ...attack.targetDefense, value: defense },
+      },
+    }), () => die);
+    expect(result.resolution.outcome).toBe(outcome);
+    expect(result.criticalHit).toBe(critical);
+  });
+
+  it("rejects a threat range beyond the Handbook limit before rolling", () => {
+    const roll = vi.fn(() => 15);
+    expect(() => executeAttack(createStartedEncounter(), executionRequest({
+      attack: { ...attack, criticalThreatMinimum: 15 },
+    }), roll)).toThrow(/critical threat range/);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it.each([
     [15, "hit"],
     [1, "miss"],
   ] as const)(

@@ -1216,4 +1216,55 @@ describe("opening combat attack tradeoffs for direct Damage", () => {
     expect(encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 1 });
   });
 
+  it("uses only the matching general attack and attack-specific critical advantages", () => {
+    const request = makeRequest();
+    request.actorCharacter.advantages = [
+      { id: "close", advantageId: "ataque_corpo_a_corpo", ranks: 10 },
+      { id: "ranged", advantageId: "ataque_a_distancia", ranks: 2 },
+      {
+        id: "critical", advantageId: "critico_aprimorado", ranks: 1,
+        improvedCriticalAttack: { powerId: request.powerId, effectId: request.effectId },
+      },
+    ];
+    const hit = executeCharacterDamageAttack(startedEncounter(), session(), request,
+      vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1));
+    expect(hit.summary).toMatchObject({
+      attackTotal: 26, criticalHit: true, resistance: { difficultyClass: 25 },
+    });
+    request.actorCharacter.advantages[2].improvedCriticalAttack = { powerId: "not-this-attack", effectId: "dano" };
+    const ordinary = executeCharacterDamageAttack(startedEncounter(), session(), request,
+      vi.fn().mockReturnValueOnce(19).mockReturnValueOnce(1));
+    expect(ordinary.summary).toMatchObject({
+      attackTotal: 26, criticalHit: false, resistance: { difficultyClass: 20 },
+    });
+  });
+
+  it("rejects excessive permanent attack plus rank before any die is rolled", () => {
+    const request = makeRequest();
+    request.actorCharacter.advantages = [
+      { id: "ranged", advantageId: "ataque_a_distancia", ranks: 11 },
+    ];
+    const roll = vi.fn(() => 19);
+    expect(() => executeCharacterDamageAttack(startedEncounter(), session(), request, roll))
+      .toThrow(/Nível de Poder/);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("uses the active opposed defense total and adds Improved Defense only there", () => {
+    const base = startedEncounter();
+    const defended = { ...base, participants: {
+      ...base.participants, target: { ...base.participants.target, defending: true as const },
+    } };
+    const request = makeRequest();
+    request.targetCharacter = {
+      ...request.targetCharacter,
+      defenses: { ...request.targetCharacter.defenses!, esquiva: 4 },
+      advantages: [{ id: "greater-defense", advantageId: "defesa_aprimorada", ranks: 1 }],
+    };
+    const dice = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(11);
+    const blocked = executeCharacterDamageAttack(defended, session(), request, dice);
+    expect(blocked.summary).toMatchObject({ outcome: "miss", defenseClass: 20, attackTotal: 16 });
+    expect(dice).toHaveBeenCalledTimes(2);
+  });
+
 });

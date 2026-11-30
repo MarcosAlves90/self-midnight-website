@@ -1,3 +1,8 @@
+import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
+import {
+  getPowerLevelCheckedAttackAdvantage,
+  getImprovedCriticalThreatMinimum,
+} from "../../advantages/domain/combat-advantage-profile";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
 import { resolveEncounterAttackTradeoff } from "./resolve-encounter-attack-tradeoff";
 import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
@@ -285,6 +290,22 @@ export function executeCharacterWeakenAttack(
       value: accurateRanks * 2,
     });
   }
+  const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
+    advantages: request.actorCharacter.advantages,
+    range: isClose ? "close" : "ranged",
+    permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
+    effectRank: profile.rank,
+    powerLevel: request.actorCharacter.status.powerLevel,
+  });
+  if (generalAdvantage) attackModifiers.push(generalAdvantage);
+  const threatMinimum = getImprovedCriticalThreatMinimum(
+    request.actorCharacter.advantages,
+    { powerId, effectId },
+  );
+  attackModifiers.push(...getDirectAttackVisibilityModifiers(
+    encounter, actorId, targetId, isClose ? "close" : "ranged",
+    request.actorCharacter.advantages,
+  ));
 
   const grabDefense = getEncounterGrabDefense(encounter, targetId);
   const targetDefense = createCharacterDefenseTarget({
@@ -292,6 +313,7 @@ export function executeCharacterWeakenAttack(
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterDefending: encounter.participants[targetId]?.defending === true,
     encounterDefenseless: grabDefense === "defenseless",
     encounterVulnerable:
       grabDefense === "vulnerable" ||
@@ -400,6 +422,7 @@ export function executeCharacterWeakenAttack(
         targetId,
         rule: { effectId, actionType: "standard" },
         modifiers: attackModifiers,
+        ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
         targetDefense,
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },
@@ -451,7 +474,7 @@ export function executeCharacterWeakenAttack(
       effectId,
       outcome: attack.execution.resolution.outcome,
       attackTotal: attack.execution.resolution.check.total,
-      defenseClass: targetDefense.value,
+      defenseClass: attack.execution.resolution.check.request.target.value,
       criticalHit: attack.execution.criticalHit,
       ...(resistanceResult === null
         ? {}

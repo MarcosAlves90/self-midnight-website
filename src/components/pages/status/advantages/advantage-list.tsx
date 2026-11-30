@@ -1,5 +1,7 @@
 "use client";
 
+import type { Power } from "@/modules/powers";
+
 import { STATUS_FIELD } from "@/components/ui/status-controls";
 import { useMemo, useState } from "react";
 import { Plus, Search, Star, X } from "lucide-react";
@@ -105,7 +107,7 @@ export function createVisibleAdvantageAddition({
     (advantage) => advantage.advantageId === visibleSelectedDefinitionId,
   );
 
-  if (existingIndex === -1) {
+  if (existingIndex === -1 || visibleSelectedDefinitionId === "critico_aprimorado") {
     return [
       ...advantages,
       createAdvantageInstance(visibleSelectedDefinitionId, makeId),
@@ -135,6 +137,9 @@ export function changeAdvantageRanks(
     return {
       ...advantage,
       ranks,
+      ...(advantage.advantageId === "ataque_preciso"
+        ? { preciseAttackFocuses: Array.isArray(advantage.preciseAttackFocuses) ? advantage.preciseAttackFocuses.slice(0, ranks) : [] }
+        : {}),
       ...(advantage.advantageId === "maestria_em_pericia"
         ? { masteredSkillIds: advantage.masteredSkillIds?.slice(0, ranks) }
         : {}),
@@ -231,6 +236,7 @@ function createClientAdvantageId(): string {
 interface AdvantageListProps {
   advantages: AdvantageInstance[];
   skills: readonly Skill[];
+  powers?: readonly Power[];
   onAdvantagesChange: (
     updater:
       | AdvantageInstance[]
@@ -245,6 +251,7 @@ interface AdvantageListProps {
 export default function AdvantageList({
   advantages,
   skills,
+  powers,
   onAdvantagesChange,
   violations,
   isEditMode,
@@ -415,6 +422,20 @@ export default function AdvantageList({
                 key={advantage.id}
                 advantage={advantage}
                 skills={skills}
+                powers={powers}
+                onCriticalAttack={(attack) => onAdvantagesChange((previous) =>
+                  previous.map((item) => {
+                    if (item.id !== advantage.id || item.advantageId !== "critico_aprimorado") return item;
+                    if (attack) return { ...item, improvedCriticalAttack: attack };
+                    const { improvedCriticalAttack: _removed, ...rest } = item;
+                    return rest;
+                  }),
+                )}
+                onPreciseFocuses={(preciseAttackFocuses) => onAdvantagesChange((previous) =>
+                  previous.map((item) => item.id === advantage.id && item.advantageId === "ataque_preciso"
+                    ? { ...item, preciseAttackFocuses: preciseAttackFocuses.slice(0, item.ranks) }
+                    : item),
+                )}
                 definition={definition}
                 violations={instanceViolations}
                 isEditMode={isEditMode}

@@ -106,7 +106,23 @@ function validateAttackRequest(request: AttackRequest): void {
   if (request.checkTrait !== undefined && !isCheckTrait(request.checkTrait)) {
     throw new Error("attack check trait is invalid");
   }
+  if (
+    ("criticalThreatMinimum" in request &&
+      !Object.hasOwn(request, "criticalThreatMinimum")) ||
+    (request.criticalThreatMinimum !== undefined &&
+      (!Number.isInteger(request.criticalThreatMinimum) ||
+        request.criticalThreatMinimum < 16 ||
+        request.criticalThreatMinimum > 20))
+  ) {
+    throw new Error("critical threat range must start between 16 and 20");
+  }
   validateTarget(request.targetDefense);
+  const defend = request.targetDefense.defendCheck;
+  if (defend !== undefined &&
+      (request.targetDefense.defenseless === true ||
+        !defend || typeof defend !== "object" ||
+        !Number.isFinite(defend.rank) || typeof defend.improved !== "boolean"))
+    throw new Error("opposed defense is invalid");
   if (request.targetDefense.kind !== "defesa") {
     throw new Error("attack target must be a defense");
   }
@@ -133,6 +149,14 @@ export function resolveAttack(
   validateAttackRequest(request);
   validateRoller(rollD20);
 
+  const defend = request.targetDefense.defendCheck;
+  const opposedDefense = defend === undefined ? undefined : (() => {
+    const d20 = rollD20?.() ?? Math.floor(Math.random() * 20) + 1;
+    if (!Number.isInteger(d20) || d20 < 1 || d20 > 20)
+      throw new Error("defend d20 must be an integer from 1 to 20");
+    const adjustedD20 = d20 <= 10 ? d20 + 10 : d20;
+    return { d20, adjustedD20, total: adjustedD20 + defend.rank + (defend.improved ? 2 : 0) };
+  })();
   const check = rollCheck(
     {
       kind: "ataque",
@@ -140,13 +164,16 @@ export function resolveAttack(
         ? {}
         : { checkTrait: request.checkTrait }),
       modifiers: request.modifiers,
-      target: request.targetDefense,
+      target: opposedDefense
+        ? { kind: "defesa", label: request.targetDefense.label + " (Defender)", value: opposedDefense.total }
+        : request.targetDefense,
     },
     rollD20,
   );
 
   return {
     request,
+    ...(opposedDefense ? { opposedDefense } : {}),
     check,
     outcome: check.outcome === "success" ? "hit" : "miss",
   };

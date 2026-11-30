@@ -5,6 +5,7 @@ import { POST as devicesPOST } from "../devices/route";
 import { POST as afflictionPOST } from "../affliction/route";
 import { POST as recoverDamagePOST } from "../recover-damage/route";
 import { listInterposeCandidates } from "@/modules/encounter-session-state/application/interpose-damage";
+import { getDirectAttackVisibilityModifiers } from "@/modules/encounter-session-state/application/direct-attack-visibility";
 import { POST as interposePOST } from "../interpose/route";
 import { resolveEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -274,6 +275,14 @@ describe("Direct Damage Interpose transaction", () => {
     data.state.participants["actor-participant"].position = { x: 0, y: 0 };
     data.state.participants["first-participant"].position = { x: 10, y: 0 };
     data.state.participants["second-participant"].position = { x: 5, y: 3 };
+    const covered = {
+      type: "set-direct-attack-visibility", attackerId: "actor-participant",
+      targetId: "second-participant", cover: "complete", concealment: "none",
+      expectedVersion: 1,
+    } as const;
+    const unrelated = { ...covered, attackerId: "first-participant", targetId: "actor-participant" };
+    data.state = applyEncounterEvent(applyEncounterEvent(data.state, covered).state, unrelated).state;
+    expect(() => getDirectAttackVisibilityModifiers(data.state, covered.attackerId, covered.targetId, "ranged", [])).toThrow(/não está disponível/);
     grantSecondInterpose();
     transaction.update.mockImplementation((_, patch) =>
       Object.assign(data, structuredClone(patch)),
@@ -447,6 +456,9 @@ describe("Direct Damage Interpose transaction", () => {
       x: 5,
       y: 0,
     });
+    expect(data.state.directAttackVisibility).toEqual([
+      expect.objectContaining({ attackerId: unrelated.attackerId, targetId: unrelated.targetId }),
+    ]);
     expect(data.state.actionsByParticipant["actor-participant"].standard).toBe(
       0,
     );
@@ -476,6 +488,18 @@ describe("Direct Damage Interpose transaction", () => {
     expect((await interposeCommand({ ...claim, version: 4 })).status).toBe(400);
     expect(random).toHaveBeenCalledTimes(2);
     expect(transaction.update).toHaveBeenCalledTimes(1);
+    mocks.verifyIdToken.mockResolvedValue({ uid: "admin", admin: true });
+    const returned = await eventsPOST(new Request("http://localhost/api/encounters/split-api/events", {
+      method: "POST",
+      headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+      body: JSON.stringify({ event: {
+        type: "set-position", participantId: covered.targetId, position: { x: 5, y: 3 },
+      } }),
+    }), { params: Promise.resolve({ encounterId: "split-api" }) });
+    expect(returned.status, await returned.text()).toBe(200);
+    expect(data.state.participants[covered.targetId].position).toEqual({ x: 5, y: 3 });
+    expect(getDirectAttackVisibilityModifiers(data.state, covered.attackerId, covered.targetId, "ranged", [])).toEqual([]);
+    expect(data.state.directAttackVisibility).toHaveLength(1);
   });
 
   it("preserves the immediate attack and resistance path with no GM-confirmed ally in reach", async () => {
