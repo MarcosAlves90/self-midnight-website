@@ -495,7 +495,7 @@ export function executeCharacterAfflictionAttack(
   );
   const spatial = mountedVehicle === undefined ? assessDirectSpatialTarget(
     encounter, actorId, targetId, getDirectPowerRangeProfile(power, profile),
-    request.actorCharacter.advantages,
+    request.actorCharacter.advantages, session,
   ) : undefined;
   if (mountedVehicle !== undefined) {
     // Mounted equipment keeps the existing GM visibility judgment, not the rider's advantages.

@@ -1,3 +1,5 @@
+import type { SessionState } from "@/modules/session-state";
+import { getActiveElongation } from "./active-elongation";
 import type { AdvantageInstance } from "@/modules/advantages";
 import type { CheckModifier } from "@/modules/check-resolution";
 import {
@@ -43,10 +45,12 @@ export function assessDirectSpatialTarget(
   targetId: string,
   profile: ReturnType<typeof getDirectPowerRangeProfile>,
   advantages: readonly AdvantageInstance[] | undefined,
+  session?: SessionState,
 ): DirectSpatialResult {
   const actor = Object.hasOwn(state.participants, actorId) ? state.participants[actorId].position : undefined;
   const target = Object.hasOwn(state.participants, targetId) ? state.participants[targetId].position : undefined;
-  const range = checkDirectDamageRange(actor, target, profile);
+  const reach = session && profile.range === "close" ? getActiveElongation(state, session, actorId) : undefined;
+  const range = checkDirectDamageRange(actor, target, reach ? { ...profile, closeReachFeet: reach.reachFeet } : profile);
   if (!range.eligible) {
     if (!isValidEncounterPosition(actor) || !isValidEncounterPosition(target)) {
       // Only wholly uncharted legacy encounters keep the manual/table path.

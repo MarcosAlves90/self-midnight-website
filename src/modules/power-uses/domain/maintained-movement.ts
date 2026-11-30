@@ -1,7 +1,7 @@
 import { countModifierApplications, getPowerEffectProfile, type Power } from "../../powers";
 import { INCREASED_DURATION_MODIFIER_ID } from "./attack-concentration-profile";
 
-const MODES = { velocidade: "ground", voo: "flight", escavacao: "burrow", natacao: "swim" } as const;
+const MODES = { velocidade: "ground", voo: "flight", escavacao: "burrow", natacao: "swim", alongamento: "reach" } as const;
 type MaintainedMovementEffectId = keyof typeof MODES;
 export type MaintainedMovementMode = (typeof MODES)[MaintainedMovementEffectId];
 const isMovementEffect = (id: string | undefined): id is MaintainedMovementEffectId =>
@@ -39,6 +39,8 @@ export function createMaintainedMovementOptions(powers: readonly Power[]): reado
       !Number.isSafeInteger(profile.rank) || profile.rank < 1) return [];
     const increase = countModifierApplications(power.modifiers, effectId, INCREASED_DURATION_MODIFIER_ID);
     const permanent = countModifierApplications(power.modifiers, effectId, "permanente");
+    if (effectId === "alongamento" && (power.modifiers.length || Object.entries(power.effectOptions ?? {})
+      .some(([id, options]) => id !== effectId || Object.keys(options ?? {}).some((key) => key !== "rank")))) return [];
     if (increase > 1 || permanent > 1 || (permanent && !increase)) return [];
     const duration = permanent ? "permanente" : increase ? "continuo" : "sustentado";
     if ((profile.duration !== "sustentado" && profile.duration !== duration) ||

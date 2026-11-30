@@ -465,6 +465,7 @@ export function executeCharacterDamageAttack(
         positionedEncounter, actorId, targetId,
         sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
         request.actorCharacter.advantages,
+        request.chargeDestination || sceneAttack ? undefined : session,
       );
   if (range.status !== "verified") throw new Error(range.message);
   const attackAbility = isClose ? "LUT" : "DES";

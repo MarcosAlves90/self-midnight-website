@@ -33,9 +33,9 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
     (!encounter.participantUserIds.includes(userId) || getEncounterParticipantUserId(actor) !== userId))) return null;
   const blocked = isApplying || !protectionCanTakeFreeAction(session, id);
   return (
-    <section aria-label="Poderes de movimento" className="min-w-0 space-y-3 rounded-md border p-4">
+    <section aria-label="Poderes de movimento e alcance" className="min-w-0 space-y-3 rounded-md border p-4">
       <div>
-        <h2 className="font-medium">Poderes de movimento</h2>
+        <h2 className="font-medium">Movimento e alcance</h2>
         <p className="text-sm text-muted-foreground">O personagem usa os poderes ativos. Ativar, manter e desativar são ações livres.</p>
       </div>
       <ul className="divide-y text-sm">
@@ -51,6 +51,7 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
             <li key={effect.powerId} className="grid min-w-0 gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="font-medium">{effect.label}</p>
+                {effect.mode === "reach" && <p className="text-xs text-muted-foreground">Estende ataques de perto. Não desloca o personagem nem atravessa bloqueios por padrão.</p>}
                 <p className="text-xs text-muted-foreground">{available ? statusLabel[effect.status] : "Fonte indisponível"} · {durationLabel[effect.duration]}</p>
               </div>
               {effect.duration !== "permanente" && (
