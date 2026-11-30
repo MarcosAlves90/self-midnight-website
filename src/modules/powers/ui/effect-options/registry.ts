@@ -6,6 +6,7 @@ import { CaracteristicaOptions } from "./caracteristica-options";
 import { MovimentoOptions } from "./movimento-options";
 import { SentidosOptions } from "./sentidos-options";
 import { AflicaoOptions } from "./aflicao-options";
+import { MorphOptions } from "./morph-options";
 import { EnfraquecerOptions } from "./enfraquecer-options";
 
 interface EffectOptionConfig {
@@ -37,6 +38,12 @@ export const EFFECT_OPTIONS_REGISTRY: Record<string, EffectOptionConfig> = {
       "Escolha a resistência e a característica que perderá pontos temporariamente.",
     infoTip:
       "Enfraquecer exige Fortitude ou Vontade contra CD (Graduação + 10). A falha reduz a característica pela margem, até o limite da graduação.",
+  },
+  morfar: {
+    component: MorphOptions,
+    title: "Aparência de Morfar",
+    description: "Registre a forma cosmética fixa de Morfar 1.",
+    infoTip: "Morfar altera a aparência, não os traços. O bônus de disfarce só vale para a forma assumida.",
   },
   movimento: {
     component: MovimentoOptions,
