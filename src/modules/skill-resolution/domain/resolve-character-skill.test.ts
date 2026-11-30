@@ -487,3 +487,40 @@ it("lets verified Jack-of-All-Trades use an untrained skill without discarding t
   });
   expect(dice).toHaveBeenCalledTimes(1);
 });
+
+describe("Memória Eidética (Deluxe p. 135)", () => {
+  const eidetic = { id: "memory", advantageId: "memoria_eidetica", ranks: 1 };
+  const expertise = untrainedExpertiseRequest({ expertiseUntrainedAdjudication: undefined });
+  const answer = {
+    ...expertise,
+    advantages: [eidetic],
+    eideticUse: "answer-from-knowledge",
+    target: { label: "CD 25", value: 25, kind: "cd" },
+  } satisfies CharacterSkillCheckRequest;
+
+  it("allows difficult knowledge checks without ranks and does not grant +5 for trivia", () => {
+    const result = resolveCharacterSkillCheck(answer, () => 18);
+    expect(result.skill.check.total).toBe(23);
+    expect(result.skill.check.outcome).toBe("failure");
+    expect(result.skill.check.request.modifiers.some(({ label }) => label === "Memória Eidética")).toBe(false);
+    expect(answer.skills[0].value).toBe(0);
+    expect(resolveCharacterSkillCheck({ ...answer, eideticUse: "recall" }, () => 18).skill.check.total).toBe(28);
+  });
+
+  it("does not waive unrelated training, trust an absent advantage, or modify ordinary checks", () => {
+    const roll = vi.fn(() => 12);
+    expect(() => resolveCharacterSkillCheck({ ...answer, advantages: [] }, roll)).toThrow(/exige a vantagem/);
+    expect(() => resolveCharacterSkillCheck({ ...answer, advantages: [{ ...eidetic, ranks: 0 }] }, roll)).toThrow(/exige a vantagem/);
+    expect(() => resolveCharacterSkillCheck({ ...request, advantages: [eidetic], eideticUse: "answer-from-knowledge" }, roll)).toThrow(/especialização/);
+    expect(() => resolveCharacterSkillCheck({
+      ...request,
+      skills: [{ ...request.skills[0], value: 0 }],
+      advantages: [eidetic], eideticUse: "recall",
+    }, roll)).toThrow(/training/);
+    expect(() => resolveCharacterSkillCheck({ ...answer, targetMode: "passive-opposition" }, roll)).toThrow(/Classe de Dificuldade/);
+    expect(() => resolveCharacterSkillCheck({ ...answer, expertiseUntrainedAdjudication: { taskContext: "...", gmApproved: true } }, roll)).toThrow(/apenas um fundamento/);
+    expect(roll).not.toHaveBeenCalled();
+    const normal = resolveCharacterSkillCheck({ ...request, advantages: [eidetic] }, roll);
+    expect(normal.skill.check.request.modifiers.some(({ label }) => label === "Memória Eidética")).toBe(false);
+  });
+});

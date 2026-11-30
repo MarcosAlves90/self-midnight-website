@@ -48,6 +48,8 @@ import { EvidenceAnalysisFields } from "./evidence-analysis-fields";
 import { ToolAvailabilityField } from "@/components/shared/tool-availability-field";
 import type { ToolAvailability } from "@/modules/skill-resolution/domain/tool-circumstance";
 
+import { resolveEideticSkillUse, type EideticSkillUse } from "@/modules/skill-resolution/domain/eidetic-memory";
+
 export interface SkillCheckDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -227,6 +229,8 @@ export function SkillCheckDialog({
   const [contextId, setContextId] = useState("");
   const trailDifficultyId = useId();
   const [trailDifficulty, setTrailDifficulty] = useState("10");
+  const eideticInputId = useId();
+  const [eideticChoice, setEideticChoice] = useState<{ skillId: string; use: EideticSkillUse }>();
   const [tools, setTools] = useState<ToolAvailability>("adequate");
   const [selfTreatment, setSelfTreatment] = useState(false);
   const [sceneSearch, setSceneSearch] = useState(defaultSceneSearchOptions);
@@ -293,7 +297,12 @@ export function SkillCheckDialog({
 
   const isExpertise =
     skill.id === "ESPECIALIDADE" || skill.parentId === "ESPECIALIDADE";
-  const canUseUntrained = hasPositiveAdvantage(advantages, "faz_tudo");
+  const offersEidetic = isExpertise && !!skill.specialization?.trim()
+    && hasPositiveAdvantage(advantages, "memoria_eidetica");
+  const eideticUse = offersEidetic && eideticChoice?.skillId === skill.id ? eideticChoice.use : undefined;
+  const eidetic = resolveEideticSkillUse(eideticUse, skill, advantages);
+  const usesDifficultyOnly = eideticUse !== undefined;
+  const canUseUntrained = hasPositiveAdvantage(advantages, "faz_tudo") || eidetic.untrainedExpertise;
   const isUntrainedExpertise =
     !canUseUntrained && isExpertise &&
     skill.onlyTrained === true &&
@@ -310,7 +319,7 @@ export function SkillCheckDialog({
         skill: projectedSkill,
         attributes,
       });
-      const total = [...modifiers, ...(contextTarget?.modifiers ?? [])].reduce(
+      const total = [...modifiers, ...eidetic.modifiers, ...(contextTarget?.modifiers ?? [])].reduce(
         (acc, m) => checkedAdd(acc, m.value),
         0,
       );
@@ -367,7 +376,7 @@ export function SkillCheckDialog({
     }
     let targetValue: number;
     let targetLabel: string;
-    const activeTargetMode = isUntrainedExpertise ? "difficulty" : targetMode;
+    const activeTargetMode = isUntrainedExpertise || usesDifficultyOnly ? "difficulty" : targetMode;
     if (isUntrainedExpertise && expertiseTaskContext.trim() === "") {
       setError("Informe o contexto da tarefa de Especialidade.");
       setOutcome(undefined);
@@ -411,6 +420,7 @@ export function SkillCheckDialog({
       skills: [skill],
       attributes,
       advantages,
+      ...(eideticUse === undefined ? {} : { eideticUse }),
       target: {
         label: targetLabel,
         value: targetValue,
@@ -492,6 +502,7 @@ export function SkillCheckDialog({
       setContextId("");
       setTools("adequate");
       setTrailDifficulty("10");
+      setEideticChoice(undefined);
       setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
     }
     onOpenChange(nextOpen);
@@ -501,7 +512,7 @@ export function SkillCheckDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className={
-          isUntrainedExpertise || contexts.length > 0
+          isUntrainedExpertise || offersEidetic || contexts.length > 0
             ? "max-h-[90vh] max-w-md overflow-y-auto"
             : "max-w-md"
         }
@@ -537,6 +548,27 @@ export function SkillCheckDialog({
               rolagem.
             </p>
           </div>
+
+          {offersEidetic && (
+            <div className="grid gap-2">
+              <Label htmlFor={eideticInputId}>Memória Eidética</Label>
+              <select id={eideticInputId}
+                className="border-input bg-background min-h-11 w-full rounded-md border px-2 text-sm"
+                value={eideticUse ?? ""}
+                onChange={(event) => {
+                  const use = event.target.value;
+                  setEideticChoice(use === "recall" || use === "answer-from-knowledge" ? { skillId: skill.id, use } : undefined);
+                  clearResult();
+                }}>
+                <option value="">Não se aplica</option>
+                <option value="recall">Recordar algo vivido (+5)</option>
+                <option value="answer-from-knowledge">Responder sobre a especialização</option>
+              </select>
+              {eideticUse && <p className="text-xs text-muted-foreground">
+                Use apenas quando o mestre confirmar que a memória ou o conhecimento se aplica.
+              </p>}
+            </div>
+          )}
 
           {isUntrainedExpertise && (
             <div className="grid gap-3 rounded-md border border-border/60 bg-muted/20 p-3 text-sm">
@@ -588,7 +620,7 @@ export function SkillCheckDialog({
             </div>
           )}
 
-          {canUseUntrained && skill.onlyTrained && (skill.value ?? 0) <= 0 && (
+          {!eideticUse && canUseUntrained && skill.onlyTrained && (skill.value ?? 0) <= 0 && (
             <p className="text-sm text-muted-foreground">
               Faz-Tudo permite este teste sem graduação. Ainda é preciso ter as ferramentas exigidas pela tarefa.
             </p>
@@ -702,7 +734,7 @@ export function SkillCheckDialog({
 
           <div
             className="grid gap-2"
-            hidden={isUntrainedExpertise || selectedContext !== undefined}
+            hidden={isUntrainedExpertise || usesDifficultyOnly || selectedContext !== undefined}
           >
             <Label htmlFor={targetModeId}>Tipo de alvo</Label>
             <select
@@ -728,13 +760,13 @@ export function SkillCheckDialog({
           <div
             className={
               selectedContext === undefined &&
-              (isUntrainedExpertise || targetMode === "difficulty")
+              (isUntrainedExpertise || usesDifficultyOnly || targetMode === "difficulty")
                 ? "grid gap-2"
                 : "hidden"
             }
             hidden={
               selectedContext !== undefined ||
-              (!isUntrainedExpertise && targetMode !== "difficulty")
+              (!isUntrainedExpertise && !usesDifficultyOnly && targetMode !== "difficulty")
             }
           >
             <Label htmlFor="skill-check-difficulty">
@@ -776,6 +808,7 @@ export function SkillCheckDialog({
             hidden={
               selectedContext !== undefined ||
               isUntrainedExpertise ||
+              usesDifficultyOnly ||
               targetMode !== "passive-opposition"
             }
           >

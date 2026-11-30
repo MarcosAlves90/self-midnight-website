@@ -1,3 +1,4 @@
+import type { EideticSkillUse } from "./eidetic-memory";
 import type {
   CheckModifier,
   CheckTarget,
@@ -59,6 +60,8 @@ export interface CharacterSkillCheckRequest {
   target: CheckTarget;
   targetMode?: "difficulty" | "passive-opposition";
   expertiseUntrainedAdjudication?: ExpertiseUntrainedAdjudication;
+  /** Explicit scope of the check, confirmed by the table; does not alter the sheet. */
+  eideticUse?: EideticSkillUse;
   modifiers?: readonly CheckModifier[];
   session?: SessionState;
   participantId?: string;

@@ -1,3 +1,4 @@
+import { resolveEideticSkillUse } from "./eidetic-memory";
 import { hasPositiveAdvantage } from "../../advantages";
 import { getBeginnersLuckSceneRanks, getInspirationModifier } from "../../session-state/domain/fortune-scene";
 import { resolveSkillCheck } from "./resolve-skill";
@@ -189,6 +190,12 @@ export function buildCharacterSkillCheckRequest(
 
   const skill = getSkill(request.skills, request.skillId);
   const adjudication = request.expertiseUntrainedAdjudication;
+  const eidetic = resolveEideticSkillUse(request.eideticUse, skill, request.advantages ?? []);
+  if (adjudication !== undefined && request.eideticUse !== undefined)
+    throw new Error("Escolha apenas um fundamento para o teste de Especialidade.");
+  if (eidetic.untrainedExpertise &&
+      (request.targetMode !== "difficulty" || request.target?.kind !== "cd"))
+    throw new Error("Uma consulta de conhecimento exige uma Classe de Dificuldade.");
   if (adjudication !== undefined && !allowUntrainedExpertise) {
     throw new Error(
       "untrained Expertise exception is only valid for normal skill checks",
@@ -223,8 +230,8 @@ export function buildCharacterSkillCheckRequest(
       throw new Error("untrained Expertise requires DC from 10 to 15");
     }
   }
-  // Deluxe p. 138. Remove the training gate, not any tools/context requirement.
-  const canUseUntrained = hasPositiveAdvantage(request.advantages ?? [], "faz_tudo");
+  // Deluxe pp. 135 and 138. Remove the training gate, not any tools/context requirement.
+  const canUseUntrained = hasPositiveAdvantage(request.advantages ?? [], "faz_tudo") || eidetic.untrainedExpertise;
   const modifiers = getCharacterSkillCheckModifiers({
     skill: adjudication === undefined && !canUseUntrained
       ? skill : { ...skill, onlyTrained: false },
@@ -239,7 +246,7 @@ export function buildCharacterSkillCheckRequest(
     ...(request.checkTrait === undefined
       ? {}
       : { checkTrait: request.checkTrait }),
-    modifiers: [...modifiers, ...(request.modifiers ?? [])],
+    modifiers: [...modifiers, ...eidetic.modifiers, ...(request.modifiers ?? [])],
     target: request.target,
   };
 }
