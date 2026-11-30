@@ -1,3 +1,4 @@
+import { EFFECT_SPECIFIC_FLAWS } from "@/lib/powers/modifiers";
 import { describe, expect, it } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
 import {
@@ -205,4 +206,24 @@ describe("standing, grounded Leaping (Handbook pp. 11, 167)", () => {
       ),
     ).toThrow();
   });
+});
+
+it("requires exact distance for purchased Full Power and rejects unknown mid-air, blocked, or occupied paths", () => {
+  const { state, session } = fixture();
+  const modifier = EFFECT_SPECIFIC_FLAWS.find(({ id }) => id === "salto-potencia-total")!;
+  const full = { ...power, modifiers: [{ id: "full", modifierId: modifier.id, modifier }] };
+  const sheet = { ...character, powers: [full] };
+  const landing = { x: 15, y: 0 };
+  expect(executeCharacterLeap(state, session, { ...event, position: landing }, sheet).participants.hero.position).toEqual(landing);
+  expect(() => executeCharacterLeap(state, session, { ...event, position: { x: 14, y: 0 } }, sheet)).toThrow(/exatamente 15/);
+  expect(() => executeCharacterLeap(state, session, { ...event, position: landing }, {
+    ...sheet, powers: [{ ...full, rank: 10 }],
+  })).toThrow(/compatível/);
+  const blocked = applyEncounterEvent(state, { type: "add-line-of-effect-blocker",
+    blocker: { id: "wall", start: { x: 4, y: -6 }, end: { x: 4, y: 8 } },
+  }).state;
+  expect(() => executeCharacterLeap(blocked, session, { ...event, position: landing }, sheet)).toThrow(/obstáculo/);
+  expect(() => executeCharacterLeap({ ...state, participants: { ...state.participants,
+    blocker: { id: "blocker", label: "Obstáculo", initiative: 0, position: landing },
+  } }, session, { ...event, position: landing }, sheet)).toThrow(/ocupado/);
 });

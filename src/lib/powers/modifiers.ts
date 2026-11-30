@@ -991,6 +991,15 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
 
 export const EFFECT_SPECIFIC_FLAWS: Modifier[] = [
   {
+    id: "salto-potencia-total",
+    name: "Potência Total (Salto)",
+    type: "falha",
+    costPerRank: 1,
+    isFlat: true,
+    appliesTo: ["salto"],
+    description: "Quando usa o efeito Salto, precisa saltar exatamente a distância máxima. Saltos comuns não usam este efeito.",
+  },
+  {
     id: "empatico",
     name: "Empático",
     type: "falha",

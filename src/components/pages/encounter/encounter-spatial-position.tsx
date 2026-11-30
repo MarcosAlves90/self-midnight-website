@@ -1749,7 +1749,7 @@ export function EncounterSpatialPosition({
                                   leapToDraft(selectedParticipant.id)
                                 }
                               >
-                                Usar Salto simples
+                                Usar Salto
                               </Button>
                               <Button
                                 type="button"

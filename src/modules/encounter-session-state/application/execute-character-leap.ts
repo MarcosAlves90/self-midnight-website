@@ -3,6 +3,7 @@ import {
   applyEncounterEvent,
   getEncounterParticipantUserId,
   isValidEncounterPosition,
+  isLineOfEffectBlocked,
   type EncounterEventCommand,
   type EncounterState,
 } from "@/modules/encounter-state";
@@ -21,15 +22,14 @@ type LeapCommand = Extract<EncounterEventCommand, { type: "leap" }>;
 // instantaneous and require airborne tracking beyond this 2D action.
 const MAX_SHORT_LEAP_FEET = [0, 15, 30, 60, 120, 250, 500, 900, 1_800, 2_640];
 
-function getSupportedLeapFeet(
+function getSupportedLeapProfiles(
   character: Pick<CharacterDocument, "powers" | "assets">,
 ) {
-  let maxFeet = 0;
+  const results: { feet: number; full: boolean }[] = [];
   for (const power of character.powers) {
     if (
       power.effects.length !== 1 ||
       power.effects[0]?.id !== "salto" ||
-      power.modifiers.length !== 0 ||
       power.alternatives?.length ||
       power.primaryArrangementName !== undefined ||
       character.assets?.some((asset) =>
@@ -38,6 +38,11 @@ function getSupportedLeapFeet(
     )
       continue;
 
+    const full = power.modifiers.length === 1 && power.modifiers.some((modifier) =>
+      modifier.modifierId === "salto-potencia-total" &&
+      (modifier.appliesTo ?? modifier.modifier.appliesTo)?.includes("salto") &&
+      Object.entries(modifier.options ?? {}).every(([key, value]) => key === "rank" && value === 1));
+    if (power.modifiers.length && !full) continue;
     const options = power.effectOptions;
     if (
       options &&
@@ -54,16 +59,14 @@ function getSupportedLeapFeet(
         Number.isSafeInteger(profile.rank) &&
         profile.rank > 0
       ) {
-        maxFeet = Math.max(
-          maxFeet,
-          MAX_SHORT_LEAP_FEET[Math.min(profile.rank, 9)]!,
-        );
+        if (full && profile.rank > 9) continue; // Requires time in the air.
+        results.push({ feet: MAX_SHORT_LEAP_FEET[Math.min(profile.rank, 9)], full });
       }
     } catch {
       // Unsupported or corrupt sheet data is not a usable power profile.
     }
   }
-  return maxFeet;
+  return results;
 }
 
 export function executeCharacterLeap(
@@ -123,17 +126,28 @@ export function executeCharacterLeap(
       "Informe uma origem e um destino com trajeto válido confirmado pelo mestre.",
     );
   }
-  const maxFeet = getSupportedLeapFeet(character);
-  if (maxFeet === 0)
-    throw new Error("A ficha não possui Salto simples independente.");
+  const profiles = getSupportedLeapProfiles(character);
+  if (!profiles.length)
+    throw new Error("A ficha não possui Salto independente compatível com este mapa.");
   const dx = BigInt(position.x) - BigInt(actor.position.x);
   const dy = BigInt(position.y) - BigInt(actor.position.y);
   const squared = dx * dx + dy * dy;
-  if (squared === BigInt(0) || squared > BigInt(maxFeet) ** BigInt(2)) {
-    throw new Error(
-      `O destino deve estar a mais de 0 e até ${maxFeet} pés da origem.`,
-    );
+  if (squared === BigInt(0) || !profiles.some(({ feet, full }) => {
+    const maximumSquared = BigInt(feet) ** BigInt(2);
+    return full ? squared === maximumSquared : squared <= maximumSquared;
+  })) {
+    const basicFeet = Math.max(0, ...profiles.filter(({ full }) => !full).map(({ feet }) => feet));
+    const fullFeet = [...new Set(profiles.filter(({ full }) => full).map(({ feet }) => feet))];
+    const summary = [basicFeet > 0 ? "até " + basicFeet + " pés" : "", fullFeet.length ? "Potência Total: exatamente " + fullFeet.join(" ou ") + " pés" : ""]
+      .filter(Boolean).join("; ");
+    throw new Error("O destino deve estar a mais de 0 pés e satisfazer o perfil de Salto (" + summary + ").");
   }
+  // This supported planar profile cannot prove elevation over a solid obstacle.
+  if (isLineOfEffectBlocked(actor.position, position, encounter.lineOfEffectBlockers))
+    throw new Error("O Salto planar não pode atravessar um obstáculo confirmado.");
+  if (Object.values(encounter.participants).some((other) => other.id !== participantId &&
+    other.position?.x === position.x && other.position.y === position.y))
+    throw new Error("O ponto de aterrissagem está ocupado.");
   const action = applyEncounterEvent(
     encounter,
     {
