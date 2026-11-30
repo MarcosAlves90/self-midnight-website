@@ -64,6 +64,7 @@ export interface EncounterTurnViewProps {
 }
 
 export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
+  onConvertSurpriseMove?: () => void;
   extraActions?: ReactNode;
   encounterVersion?: number;
 }
@@ -1200,6 +1201,7 @@ export function EncounterTurnSidebar({
   onReset,
   onSpendAction,
   encounterVersion,
+  onConvertSurpriseMove,
   extraActions,
 }: EncounterTurnSidebarProps) {
   const [openPanel, setOpenPanel] = useState<"initiative" | "actions" | null>(
@@ -1262,19 +1264,31 @@ export function EncounterTurnSidebar({
           <Swords className="size-4" aria-hidden="true" />
           Ações
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 min-w-0 px-2"
-          data-turn-control="true"
-          title="Adiar turno"
-          aria-label="Adiar turno"
-          disabled={!canDelay}
-          onClick={onDelay}
-        >
-          <Clock3 className="size-4" aria-hidden="true" />
-          Adiar turno
-        </Button>
+        {encounter.surpriseRound && onConvertSurpriseMove ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 whitespace-normal"
+            disabled={!canControlTurn || (activeBudget?.standard ?? 0) < 1}
+            onClick={onConvertSurpriseMove}
+          >
+            Trocar por movimento
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 min-w-0 px-2"
+            data-turn-control="true"
+            title="Adiar turno"
+            aria-label="Adiar turno"
+            disabled={!canDelay}
+            onClick={onDelay}
+          >
+            <Clock3 className="size-4" aria-hidden="true" />
+            Adiar turno
+          </Button>
+        )}
         <Button
           type="button"
           className="min-h-11 min-w-0 px-2"

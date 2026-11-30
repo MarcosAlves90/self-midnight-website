@@ -1308,6 +1308,10 @@ export function EncounterLiveConsole({
           currentUserId={currentUserId}
           isAdministrator={isAdministrator}
           encounterVersion={encounter.version}
+          onConvertSurpriseMove={() => {
+            if (activeParticipantId)
+              apply({ type: "convert-action", participantId: activeParticipantId, from: "standard", to: "move", expectedVersion: encounter.version });
+          }}
           onAdvance={advance}
           onDelay={() => {
             if (activeParticipantId)

@@ -1,3 +1,4 @@
+import { EncounterActionBudgetError } from "@/modules/encounter-state/domain/encounter-state";
 import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
 import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
@@ -1132,6 +1133,8 @@ export async function POST(
         if (current.version !== event.cloudReview.expectedVersion || !current.session)
           throw new EncounterHttpError(409, "O encontro mudou; confirme as alturas atuais novamente.");
       }
+      if (event.type === "convert-action" && event.expectedVersion !== current.version)
+        throw new EncounterHttpError(409, "O encontro mudou. Confirme a troca de ação novamente.");
       const advanced =
         event.type === "advance-turn" && current.session !== undefined
           ? advanceEncounterTurn(current.state, current.session, {
@@ -1252,7 +1255,7 @@ export async function POST(
         { status: cause.status },
       );
     }
-    if (cause instanceof SessionActionRestrictionError) {
+    if (cause instanceof SessionActionRestrictionError || cause instanceof EncounterActionBudgetError) {
       return NextResponse.json({ message: cause.message }, { status: 400 });
     }
     console.error("[EncounterAPI] event failed", cause);

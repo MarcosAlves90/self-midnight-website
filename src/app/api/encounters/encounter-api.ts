@@ -52,6 +52,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "remove-perception-blocker",
   "start-encounter",
   "spend-action",
+  "convert-action",
   "begin-aim",
   "feint",
   "grab-maneuver",
@@ -612,6 +613,15 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     !REMOTE_EVENT_TYPES.has(eventType as EncounterEventCommand["type"])
   ) {
     throw new Error("evento de encontro não permitido");
+  }
+
+  if (eventType === "convert-action") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "from", "to", "expectedVersion"], "Campos da troca de ação inválidos.");
+    if (event.from !== "standard" || event.to !== "move" ||
+        typeof event.expectedVersion !== "number" || !Number.isSafeInteger(event.expectedVersion) || event.expectedVersion < 1)
+      throw new Error("A troca deve ser de ação padrão para movimento na versão atual do encontro.");
+    return { type: eventType, participantId: requiredString(event.participantId, "combatente"), from: "standard", to: "move", expectedVersion: event.expectedVersion };
   }
 
   if (eventType === "start-encounter") {

@@ -160,11 +160,9 @@ export function executeDemoralize(
   const nextEncounter = applyEncounterEvent(encounter, {
     type: "spend-action",
     participantId: actorId,
-    // Dazed characters can take just one standard action. Spend the unused
-    // move allowance as well so the generic event route cannot grant a second.
-    actionType: actionRestriction === "dazed" ? "full" : "standard",
+    actionType: "standard",
     actionNature: "mental",
-  }).state;
+  }, session).state;
   if (
     input.interaction === "unaware" ||
     input.interaction === "immune" ||
