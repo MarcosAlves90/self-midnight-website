@@ -3002,6 +3002,7 @@ export function collectTemporaryModifiers(
     checkTrait,
   );
 
+  // Saving-throw executors add these once here, not in the sheet defense projection.
   return [...temporaryModifiers, ...getInspirationModifier(state, participantId), ...conditionModifiers];
 }
 

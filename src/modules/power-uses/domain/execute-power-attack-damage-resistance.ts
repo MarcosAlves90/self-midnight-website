@@ -141,7 +141,7 @@ function createHomingDamageRetry(
 ): PowerHomingDamageResistanceRequest | undefined {
   if (attack.homing === undefined) return undefined;
   return {
-    use: request,
+    use: { ...request, use: attack.homing.use },
     attemptsRemaining: attack.homing.attemptsRemaining,
     nextTurnKey: attack.homing.nextTurnKey,
   };
@@ -642,10 +642,12 @@ export function executeHomingPowerAttackWithDamageResistance(
     throw new Error("homing attempts remaining exceed configured applications");
   }
 
+  // Previously serialized schedules may still carry a one-check source.
+  const { attackRollSource: _oneCheckOnly, ...ordinaryAttack } = request.use.use;
   const retryRequest: PowerAttackWithDamageResistanceRequest = {
     ...request.use,
     use: {
-      ...request.use.use,
+      ...ordinaryAttack,
       rule: { ...request.use.use.rule, actionType: "free" },
     },
   };

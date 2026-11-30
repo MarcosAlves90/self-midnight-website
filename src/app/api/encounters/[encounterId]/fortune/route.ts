@@ -37,7 +37,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const stored = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
-      const isGm = stored.adminId === user.uid;
+      const isGm = user.isAdministrator && stored.adminId === user.uid;
       if (!canLoadFortuneOptions(stored.state, actorId, user.uid, isGm))
         throw new EncounterRouteHttpError(403, "Vantagens da ficha não disponíveis.");
       if (stored.status !== "active" || !stored.session || !stored.state.started)
@@ -72,7 +72,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const stored = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
-      if (!canExecuteFortuneCommand(stored.state, command, user.uid, stored.adminId === user.uid)) {
+      if (!canExecuteFortuneCommand(stored.state, command, user.uid, user.isAdministrator && stored.adminId === user.uid)) {
         throw new EncounterRouteHttpError(403, "Somente o titular ou o mestre autorizado pode usar esta vantagem.");
       }
       if (stored.status !== "active" || !stored.session || stored.version !== command.expectedVersion)

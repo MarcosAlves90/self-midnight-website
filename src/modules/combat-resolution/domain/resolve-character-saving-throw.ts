@@ -1,3 +1,4 @@
+import { getInspirationModifier } from "../../session-state/domain/fortune-scene";
 import type { D20Roller } from "../../check-resolution";
 import {
   createCharacterSavingThrowModifier,
@@ -26,13 +27,16 @@ export function buildCharacterSavingThrowRequest(
 ): SavingThrowRequest {
   validateRequest(request);
   const characterModifier = createCharacterSavingThrowModifier(request);
+  // This standalone builder does not assemble the session check envelope.
+  const inspiration = request.session && request.participantId
+    ? getInspirationModifier(request.session, request.participantId) : [];
 
   return {
     attackerId: request.attackerId,
     targetId: request.targetId,
     effectId: request.effectId,
     save: request.save,
-    modifiers: [characterModifier, ...(request.modifiers ?? [])],
+    modifiers: [characterModifier, ...inspiration, ...(request.modifiers ?? [])],
     difficulty: request.difficulty,
   };
 }

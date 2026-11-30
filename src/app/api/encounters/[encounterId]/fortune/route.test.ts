@@ -55,7 +55,10 @@ beforeEach(() => {
     },
   }).state;
   stored = { state, session, version: 4, adminId: "gm", participantUserIds: ["actor", "ally", "other"] };
-  mocks.verifyIdToken.mockImplementation(async (token: string) => ({ uid: token }));
+  mocks.verifyIdToken.mockImplementation(async (token: string) => ({
+    uid: token === "gm-without-role" ? "gm" : token,
+    admin: token === "gm" || token === "unrelated-admin",
+  }));
   mocks.mapFirestoreToCharacter.mockImplementation((id: string, record: { userId: string }) => ({
     id, userId: record.userId,
     attributes: [{ id: "INT", name: "Intelecto", abbreviation: "INT", color: "", value: 2, type: "attribute" }],
@@ -96,6 +99,8 @@ describe("fortune command API", () => {
       actorId: "actor", expectedVersion: 4, leadership: false, inspire: false,
       extraordinaryEffort: true, ultimateEffort: [],
     });
+    expect((await options("gm-without-role")).status).toBe(403);
+    expect((await options("unrelated-admin")).status).toBe(403);
     const gm = await options("gm");
     expect((await gm.json()).options).toMatchObject({
       leadership: true, inspire: true,
@@ -126,6 +131,7 @@ describe("fortune command API", () => {
     expect((await send({ ...luck, expectedVersion: 5 }, "actor")).status).toBe(200);
     const stop = { type: "end-fortune-scene", expectedVersion: 6 };
     expect((await send(stop, "actor")).status).toBe(403);
+    expect((await send(stop, "gm-without-role")).status).toBe(403);
     expect((await send(stop, "gm")).status).toBe(200);
     expect(stored.session.fortuneScene).toBeUndefined();
     expect(stored.session.participants.actor.extraEffort.pendingFatigue).toBe(2);
@@ -148,6 +154,8 @@ describe("fortune command API", () => {
   it("requires GM adjudication, preserves sibling points and reuses the same resolution on transaction retry", async () => {
     expect((await send(inspire, "actor")).status).toBe(403);
     expect((await send(leadership, "actor")).status).toBe(403);
+    expect((await send(leadership, "gm-without-role")).status).toBe(403);
+    expect((await send(inspire, "unrelated-admin")).status).toBe(403);
     expect(update).not.toHaveBeenCalled();
     retry = true;
     const accepted = await send(inspire, "gm");

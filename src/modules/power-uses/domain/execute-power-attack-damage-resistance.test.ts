@@ -345,6 +345,30 @@ describe("executePowerAttackWithDamageResistance", () => {
     expect(result.consequence).toBeNull();
   });
 
+  it("does not propagate an effective 20 to the next real Homing Damage roll", () => {
+    let state = createStartedEncounter();
+    const original = homingDamageRequest();
+    const request = { ...original, use: {
+      ...original.use, targetDefense: { ...original.use.targetDefense, value: 31 },
+      attackRollSource: "ultimate-effort" as const,
+    } };
+    const roll = vi.fn().mockReturnValue(5);
+    const initial = executePowerAttackWithDamageResistance(state, createSessionState(), request, roll);
+    expect(initial.attack.execution.resolution.check.request.rollSource).toBe("ultimate-effort");
+    expect(initial.attack.execution.resolution.outcome).toBe("miss");
+    expect(initial.homing?.use.use.attackRollSource).toBeUndefined();
+    expect(roll).not.toHaveBeenCalled();
+    state = applyEncounterEvent(initial.encounter, { type: "advance-turn" }).state;
+    state = applyEncounterEvent(state, { type: "advance-turn" }).state;
+    const stored = initial.homing!;
+    const retry = executeHomingPowerAttackWithDamageResistance(state, initial.session, {
+      ...stored, use: { ...stored.use, use: { ...stored.use.use, attackRollSource: "ultimate-effort" } },
+    }, roll);
+    expect(roll).toHaveBeenCalledTimes(1);
+    expect(retry.attack.execution.resolution.check.request).toMatchObject({ d20: 5 });
+    expect(retry.attack.execution.resolution.check.request.rollSource).toBeUndefined();
+  });
+
   it("re-runs Damage Resistance and consequences when a Homing retry hits", () => {
     const result = executeHomingPowerAttackWithDamageResistance(
       createStartedEncounter(),

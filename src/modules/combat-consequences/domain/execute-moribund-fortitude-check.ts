@@ -1,3 +1,4 @@
+import { getInspirationModifier } from "../../session-state/domain/fortune-scene";
 import {
   createCharacterSavingThrowModifier,
   getCharacterSavingThrowAbsentAbilities,
@@ -149,7 +150,7 @@ export function getMoribundFortitudeModifiers(
   const request = { character, save: "fortitude", session, participantId } as const;
   if (getCharacterSavingThrowAbsentAbilities(request).length > 0)
     return undefined;
-  return [createCharacterSavingThrowModifier(request)];
+  return [createCharacterSavingThrowModifier(request), ...getInspirationModifier(session, participantId)];
 }
 
 export function executeMoribundFortitudeCheck(

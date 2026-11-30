@@ -1,4 +1,3 @@
-import { getInspirationModifier } from "../../session-state/domain/fortune-scene";
 import {
   projectCharacterDefenses,
   projectCharacterToughness,
@@ -92,8 +91,8 @@ export function createCharacterSavingThrowModifier(
         }).total
       : projectCharacterDefenses(projectionInput)[SAVE_TO_DEFENSE[request.save]]
           .total;
-  const inspiration = request.session && request.participantId
-    ? getInspirationModifier(request.session, request.participantId)[0] : undefined;
-  const label = getCharacterSavingThrowLabel(request.save);
-  return { label: inspiration ? label + " + Inspiração" : label, value: value + (inspiration?.value ?? 0) };
+  return {
+    label: getCharacterSavingThrowLabel(request.save),
+    value,
+  };
 }
