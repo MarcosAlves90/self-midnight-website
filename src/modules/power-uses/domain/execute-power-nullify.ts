@@ -1,3 +1,4 @@
+import { getAreaEvasionModifier } from "../../advantages/domain/combat-advantage-profile";
 import type {
   CheckModifier,
   D20Roller,
@@ -1462,7 +1463,11 @@ function getAreaDodgeModifiers(
       "power nullify area geometry Dodge requires a valid target defense",
     );
   }
-  return [{ label: "Esquiva", value: projection.esquiva.total }];
+  const evasion = getAreaEvasionModifier(targetCharacter.character.advantages);
+  return [
+    { label: "Esquiva", value: projection.esquiva.total },
+    ...(evasion ? [evasion] : []),
+  ];
 }
 
 function resolveAreaDodge(

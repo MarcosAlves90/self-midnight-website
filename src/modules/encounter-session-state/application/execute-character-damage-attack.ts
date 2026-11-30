@@ -1,3 +1,7 @@
+import {
+  getPowerLevelCheckedAttackAdvantage,
+  getImprovedCriticalThreatMinimum,
+} from "../../advantages/domain/combat-advantage-profile";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
 import { resolveEncounterAttackTradeoff } from "./resolve-encounter-attack-tradeoff";
 import { withGrabCheckConditions } from "./grab-check-conditions";
@@ -428,6 +432,18 @@ export function executeCharacterDamageAttack(
       value: accurateRanks * 2,
     });
   }
+  const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
+    advantages: request.actorCharacter.advantages,
+    range: isClose ? "close" : "ranged",
+    permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
+    effectRank: profile.rank,
+    powerLevel: request.actorCharacter.status.powerLevel,
+  });
+  if (generalAdvantage) attackModifiers.push(generalAdvantage);
+  const threatMinimum = getImprovedCriticalThreatMinimum(
+    request.actorCharacter.advantages,
+    { powerId, effectId },
+  );
 
   const attackContext = {
     attackerId: actorId,
@@ -562,6 +578,7 @@ export function executeCharacterDamageAttack(
         targetId,
         rule: { effectId, actionType: "standard" },
         modifiers: attackModifiers,
+        ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
         targetDefense,
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },

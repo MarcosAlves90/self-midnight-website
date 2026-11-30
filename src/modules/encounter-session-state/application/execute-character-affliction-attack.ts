@@ -1,3 +1,7 @@
+import {
+  getPowerLevelCheckedAttackAdvantage,
+  getImprovedCriticalThreatMinimum,
+} from "../../advantages/domain/combat-advantage-profile";
 import { assertNoAttackTradeoffForProfile, ATTACK_TRADEOFF_UNSUPPORTED_PROFILE } from "../../session-state/domain/attack-tradeoff-stance";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
 import { resolveEncounterAttackTradeoff } from "./resolve-encounter-attack-tradeoff";
@@ -469,6 +473,18 @@ export function executeCharacterAfflictionAttack(
       value: accurateRanks * 2,
     });
   }
+  const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
+    advantages: mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
+    range: isClose ? "close" : "ranged",
+    permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
+    effectRank: profile.rank,
+    powerLevel: request.actorCharacter.status.powerLevel,
+  });
+  if (generalAdvantage) attackModifiers.push(generalAdvantage);
+  const threatMinimum = getImprovedCriticalThreatMinimum(
+    mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
+    { powerId, effectId },
+  );
 
   const activePowerAttackPenalty =
     encounter.participants[actorId]?.powerAttackManeuver?.penalty;
@@ -610,6 +626,7 @@ export function executeCharacterAfflictionAttack(
         targetId,
         rule: { effectId, actionType: "standard" },
         modifiers: attackModifiers,
+        ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
         targetDefense,
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },

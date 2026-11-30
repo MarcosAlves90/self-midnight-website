@@ -43,6 +43,25 @@ export function getGeneralAttackAdvantage(
   return rank > 0 ? { label: profile.label, value: rank } : undefined;
 }
 
+/** Handbook p.25: only permanent attack/effect ranks, never scene modifiers. */
+export function getPowerLevelCheckedAttackAdvantage(input: {
+  advantages: readonly AdvantageInstance[] | undefined;
+  range: RolledAttackRange;
+  permanentAttackBonus: number;
+  effectRank: number;
+  powerLevel: number;
+}): CheckModifier | undefined {
+  const modifier = getGeneralAttackAdvantage(input.advantages, input.range);
+  if (!modifier) return undefined;
+  if (
+    !Number.isSafeInteger(input.powerLevel) ||
+    input.powerLevel < 1 ||
+    input.permanentAttackBonus + modifier.value + input.effectRank > 2 * input.powerLevel
+  )
+    throw new Error("O bônus de ataque mais a graduação do efeito excede 2 × o Nível de Poder.");
+  return modifier;
+}
+
 export function getImprovedCriticalThreatMinimum(
   advantages: readonly AdvantageInstance[] | undefined,
   attack: ImprovedCriticalAttack,
@@ -74,4 +93,15 @@ export function getPreciseAttackFocuses(
     for (const choice of [...unique].slice(0, max)) result.add(choice);
   }
   return result;
+}
+
+
+/** Applies only to an actual Dodge resistance against Area (Handbook p.135). */
+export function getAreaEvasionModifier(
+  advantages: readonly AdvantageInstance[] | undefined,
+): CheckModifier | undefined {
+  const evasion = advantages?.filter((a) => a.advantageId === "esquiva_aprimorada");
+  const value = evasion?.some(({ ranks }) => ranks === 2) ? 5
+    : evasion?.some(({ ranks }) => ranks === 1) ? 2 : 0;
+  return value === 0 ? undefined : { label: "Evasão", value };
 }
