@@ -112,9 +112,9 @@ describe("Dynamic Alternate Effects", () => {
       ["alt", 3],
     ]);
     expect(character.powers[0].rank).toBe(10);
-    expect(projectDynamicPowers(allocated, "someone else", character)).toBe(
-      character,
-    );
+    const unrelated = projectDynamicPowers(allocated, "someone else", character).powers;
+    expect(unrelated.map(({ id, rank }) => [id, rank])).toEqual([["base", 10]]);
+    expect(unrelated[0]).not.toHaveProperty("alternatives");
   });
 
   it("preserves history through serialization, persists the selection and redistributes on the next turn", () => {
@@ -216,4 +216,30 @@ describe("Dynamic Alternate Effects", () => {
       }),
     ).toThrow();
   });
+});
+
+it("switches between one exclusive mode and a shared allocation using one turn window", async () => {
+  const { applyEncounterArrayInput } = await import("./encounter-array-selection");
+  const choose = { mode: "static" as const, arrayId: "base", memberId: "static", encounterVersion: 1 };
+  const active = applyEncounterArrayInput(initial, session, "hero", character, choose);
+  expect(active.dynamicArrayHistory?.at(-1)).toMatchObject({ staticMemberId: "static", points: 10, entries: [] });
+  const reloaded = JSON.parse(JSON.stringify(active)) as typeof active;
+  expect(projectDynamicPowers(reloaded, "hero", character).powers.map(({ id }) => id)).toEqual(["static"]);
+  expect(listDynamicArrays(reloaded, session, "hero", [base])[0]).toMatchObject({
+    activeStaticMemberId: "static", staticMembers: [{ id: "static" }], canChange: false,
+  });
+  expect(applyEncounterArrayInput(reloaded, session, "hero", character, choose)).toBe(reloaded);
+  const allocate = input(entry("base", 4), entry("alt", 3));
+  expect(() => applyEncounterArrayInput(reloaded, session, "hero", character, allocate)).toThrow(/uma vez/);
+  const shared = applyEncounterArrayInput({ ...reloaded, round: 2 }, session, "hero", character, allocate);
+  expect(projectDynamicPowers(shared, "hero", character).powers.map(({ id }) => id)).toEqual(["base", "alt"]);
+  expect(() => applyEncounterArrayInput(shared, session, "hero", character, choose)).toThrow(/uma vez/);
+  const switched = applyEncounterArrayInput({ ...shared, round: 3 }, session, "hero", character, choose);
+  expect(projectDynamicPowers(switched, "hero", character).powers.map(({ id }) => id)).toEqual(["static"]);
+  const corrupt = { ...switched, dynamicArrayHistory: [
+    { ...switched.dynamicArrayHistory!.at(-1)!, entries: [entry("alt", 1)] },
+  ] };
+  expect(projectDynamicPowers(corrupt, "hero", character).powers).toEqual([]);
+  const tooExpensive = { ...character, powers: [{ ...base, alternatives: [base.alternatives![0], power("static", 11, 1, false)] }] };
+  expect(() => applyEncounterArrayInput(initial, session, "hero", tooExpensive, choose)).toThrow(/verificável/);
 });

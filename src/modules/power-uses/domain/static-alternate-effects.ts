@@ -1,8 +1,12 @@
+import { resolveArrayDevice } from "@/modules/asset-uses/domain/array-device-links";
+import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
+import { hasSuppressedArray } from "./nullify-suppression-ledger";
 import type { CharacterDocument } from "@/lib/types/character";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
 import type { EncounterState } from "@/modules/encounter-state/domain/types";
 import { DYNAMIC_ALTERNATE_MODIFIER_ID } from "@/modules/powers/domain/power-cost";
 import { reviewStaticDamageArray, selectVerifiedStaticPreview, type StaticArrayReview } from "@/modules/powers/domain/static-array-readiness";
+import { findAlternateArrayMembership } from "@/modules/powers/domain/alternate-array-membership";
 import type { Power } from "@/modules/powers/domain/types";
 import type { SessionState } from "@/modules/session-state";
 
@@ -40,23 +44,20 @@ function isStaticArray(power: Power) {
     );
 }
 
-function qualifyArray(character: CharacterDocument, array: Power): StaticArrayReview {
+function qualifyArray(character: Pick<CharacterDocument, "powers" | "assets">, array: Power): StaticArrayReview {
   const review = reviewStaticDamageArray(array);
   if (review.status !== "eligible") return review;
-  const counts = new Map<string, number>();
-  for (const power of character.powers) {
-    const alternatives = Array.isArray(power.alternatives) ? power.alternatives : [];
-    for (const member of [power, ...alternatives]) {
-      if (typeof member?.id === "string")
-        counts.set(member.id, (counts.get(member.id) ?? 0) + 1);
-    }
-  }
-  if (review.members.some((member) => counts.get(member.id) !== 1))
+  const membership = findAlternateArrayMembership(character.powers, array.id);
+  if (!membership || membership.arrayId !== array.id)
     return { status: "ineligible", reason: "Os IDs do arranjo precisam ser únicos na ficha." };
-  const memberIds = new Set(review.members.map((member) => member.id));
-  if (character.assets?.some((asset) => asset.linkedPowerIds?.some((id) => memberIds.has(id))))
-    return { status: "not-evaluable", reason: "O arranjo ligado a um item exige um ciclo de uso próprio." };
+  if (resolveArrayDevice(character.assets ?? [], membership).kind === "invalid")
+    return { status: "not-evaluable", reason: "Vincule o arranjo inteiro a um único Device pelo poder principal." };
   return review;
+}
+
+function isSuppressed(state: Pick<EncounterState, "nullifySuppressions">, actorId: string, character: Pick<CharacterDocument, "powers" | "assets">, array: Power) {
+  const membership = findAlternateArrayMembership(character.powers, array.id);
+  return membership !== undefined && hasSuppressedArray(state.nullifySuppressions, actorId, membership);
 }
 
 function previous(state: Pick<EncounterState, "staticArraySelections">, actorId: string, arrayId: string) {
@@ -85,7 +86,8 @@ export function listStaticArrayOptions(
     const review = qualifyArray(character, power);
     const soFar = previous(state, actorId, power.id);
     const blockedReason = review.status === "eligible"
-      ? restriction ?? (soFar?.round === state.round ? "Você já trocou neste turno." : undefined)
+      ? (isSuppressed(state, actorId, character, power) ? "O arranjo está suprimido." : undefined) ??
+        (!isSessionDevicePowerAvailable(session, actorId, power.id) ? "O Device do arranjo está indisponível." : undefined) ?? restriction ?? (soFar?.round === state.round ? "Você já trocou neste turno." : undefined)
       : review.status === "not-an-array" ? "Não há efeitos alternativos." : review.reason;
     const activeMemberId = review.status === "eligible"
       ? selectVerifiedStaticPreview(review, soFar?.memberId ?? power.id)?.id
@@ -112,6 +114,9 @@ export function selectStaticArray(
   if (restriction) throw new Error(restriction);
   const array = character.powers.find((power) => power.id === command.arrayId && isStaticArray(power));
   if (!array) throw new Error("Arranjo estático não encontrado.");
+  if (isSuppressed(state, actorId, character, array)) throw new Error("O arranjo está suprimido.");
+  if (!isSessionDevicePowerAvailable(session, actorId, array.id))
+    throw new Error("O Device do arranjo está indisponível.");
   const review = qualifyArray(character, array);
   if (!selectVerifiedStaticPreview(review, command.memberId))
     throw new Error("O efeito escolhido não pertence a um arranjo estático verificável.");
@@ -128,16 +133,17 @@ export function selectStaticArray(
   };
 }
 
-export function projectStaticArrayPowers(
-  state: Pick<EncounterState, "staticArraySelections">,
+export function projectStaticArrayPowers<T extends Pick<CharacterDocument, "powers" | "assets">>(
+  state: Pick<EncounterState, "staticArraySelections" | "nullifySuppressions">,
   actorId: string,
-  character: CharacterDocument,
-): CharacterDocument {
+  character: T,
+): T {
   if (!character.powers.some(isStaticArray)) return character;
   return {
     ...character,
     powers: character.powers.flatMap((power) => {
       if (!isStaticArray(power)) return [power];
+      if (isSuppressed(state, actorId, character, power)) return [];
       const review = qualifyArray(character, power);
       const selectedId = previous(state, actorId, power.id)?.memberId ?? power.id;
       if (!selectVerifiedStaticPreview(review, selectedId)) return [];

@@ -98,7 +98,9 @@ export function DynamicArrayPanel({
 
   async function saveStatic(arrayId: string, memberId: string) {
     if (!loaded || loaded.version !== version || busy ||
-        !loaded.staticArrays?.some((array) => array.arrayId === arrayId && array.canSelect)) return;
+        !(loaded.staticArrays?.some((array) => array.arrayId === arrayId && array.canSelect) ||
+          loaded.arrays.some((array) => array.arrayId === arrayId && array.canChange &&
+            array.staticMembers?.some((member) => member.id === memberId)))) return;
     setBusy(true);
     setMessage("");
     try {
@@ -112,7 +114,7 @@ export function DynamicArrayPanel({
   }
 
   return (
-    <section className="space-y-3 rounded-lg border p-4">
+    <section className="min-w-0 space-y-3 rounded-lg border p-3 sm:p-4">
       <Button
         variant="outline"
         onClick={() => {
@@ -144,7 +146,7 @@ export function DynamicArrayPanel({
                       <div key={member.id} className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="break-words text-sm">{member.name}</p>
-                          <p className="text-xs text-muted-foreground">Graduação {member.rank} · Resistência CD {member.resistanceDC}</p>
+                          <p className="text-xs text-muted-foreground">Graduação {member.rank} · {member.resistance} CD {member.resistanceDC}</p>
                         </div>
                         {active ? <span className="text-xs font-semibold text-primary">Ativo</span> : (
                           <Button type="button" size="sm" variant="outline"
@@ -165,11 +167,11 @@ export function DynamicArrayPanel({
       {open && selected && (
         <>
           <h3 className="text-sm font-semibold">Arranjos dinâmicos</h3>
-          <label className="block">
+          <label className="grid min-w-0 gap-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3">
             Grupo
             <select
               value={arrayId}
-              className="ml-2 border"
+              className="border-input bg-background min-h-11 w-full min-w-0 rounded-md border px-2 py-1 text-sm"
               onChange={(event) => {
                 const next = loaded?.arrays.find(
                   (array) => array.arrayId === event.target.value,
@@ -190,28 +192,54 @@ export function DynamicArrayPanel({
               ))}
             </select>
           </label>
-          <p>
-            Pool de {selected.pool} PP. A alocação atual usa {selected.spent}{" "}
-            PP. Zero desativa o efeito.
+          {selected.staticMembers?.length ? (
+            <fieldset className="min-w-0 space-y-2 rounded-md border border-border p-3">
+              <legend className="px-1 text-sm font-medium">Efeitos exclusivos</legend>
+              <p className="text-xs text-muted-foreground">
+                Ative um efeito inteiro ou distribua pontos abaixo. As duas opções não funcionam juntas e compartilham uma troca por turno.
+              </p>
+              {selected.staticMembers.map((member) => {
+                const active = selected.activeStaticMemberId === member.id;
+                return (
+                  <div key={member.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm">{member.name}</p>
+                      <p className="text-xs text-muted-foreground">Graduação {member.rank} · {member.cost} PP</p>
+                    </div>
+                    {active ? <span className="text-xs font-semibold text-primary">Ativo</span> : (
+                      <Button type="button" size="sm" variant="outline" aria-label={"Ativar " + member.name}
+                        disabled={busy || !selected.canChange || loaded?.version !== version}
+                        onClick={() => void saveStatic(selected.arrayId, member.id)}>Ativar</Button>
+                    )}
+                  </div>
+                );
+              })}
+            </fieldset>
+          ) : null}
+          <p className="text-sm">
+            Até {selected.pool} PP para distribuir. {selected.activeStaticMemberId
+              ? "Aplicar uma alocação desativa o efeito exclusivo."
+              : `Alocação atual: ${selected.spent} PP. Zero desativa o efeito.`}
           </p>
-          <p>
+          <p className="text-xs text-muted-foreground">
             Redistribuir é uma ação livre, uma vez por turno. O servidor calcula
             o custo das graduações escolhidas.
           </p>
           {selected.members.map((member) => (
             <label
               key={key(member)}
-              className="flex items-center justify-between gap-2"
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
             >
-              <span>
-                {member.name}: {member.effectName} (até {member.maxRank})
+              <span className="min-w-0 break-words text-sm">
+                {member.name}: {member.effectName}
+                <span className="block text-xs text-muted-foreground">Até {member.maxRank} graduações</span>
               </span>
               <input
                 type="number"
                 min={0}
                 max={member.maxRank}
                 step={1}
-                className="w-20 rounded border p-1"
+                className="border-input bg-background min-h-11 w-16 rounded-md border px-2 text-sm sm:w-20"
                 disabled={busy || !selected.canChange}
                 value={draft[key(member)] ?? 0}
                 onChange={(event) => {
@@ -230,7 +258,7 @@ export function DynamicArrayPanel({
           >
             Aplicar alocação
           </Button>
-          {!selected.canChange && <p>{selected.changeBlockedReason}</p>}
+          {!selected.canChange && <p className="text-xs text-muted-foreground">{selected.changeBlockedReason}</p>}
         </>
       )}
       {open && message && <p role="status">{message}</p>}

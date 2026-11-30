@@ -213,7 +213,9 @@ function diagnoseProfile(
       }
     }
     result.push({ ...base, state: "verified",
-      message: `O recorte de Dano de perto custa ${cost} PP.${comparison}` });
+      message: array.status === "eligible"
+        ? `Os membros verificados do arranjo custam ${cost} PP.`
+        : `O recorte de Dano de perto custa ${cost} PP.${comparison}` });
   } else {
     result.push({ ...base, state: "not-evaluable",
       message: "reason" in array

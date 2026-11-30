@@ -1,3 +1,4 @@
+import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import { ATTACKED_REACTION_TRIGGER_KIND } from "@/modules/encounter-state/domain/reaction-trigger-catalog";
 import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import {
@@ -428,10 +429,8 @@ export async function GET(request: Request, { params }: Context) {
     const actorSheet = await loadSheet(db, encounter, actorId);
     if (!actorSheet)
       return NextResponse.json({ actorId: null, counters: [], targets: [] });
-    const counters = projectDynamicPowers(
-      encounter.state,
-      actorId,
-      actorSheet,
+    const counters = projectEncounterPowerOptions(
+      encounter.state, encounter.session, actorId, actorSheet,
     ).powers;
     const targets = (
       encounter.state.afflictionRecoverySchedule?.pending ?? []

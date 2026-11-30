@@ -1,3 +1,4 @@
+import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
@@ -144,7 +145,9 @@ export async function POST(request: Request, context: Context) {
         );
       }
       if (state === doc.state) return serializeEncounter(doc);
-      const patch = { state, version: doc.version + 1, updatedAt: new Date() };
+      const session = reconcileArrayMaintenance(doc.state, state, actor.session, actor.id, character, input.arrayId);
+      const patch = { state, ...(session === actor.session ? {} : { session }),
+        version: doc.version + 1, updatedAt: new Date() };
       const next = { ...doc, ...patch };
       await captureEncounterArchiveOutcome(
         db,

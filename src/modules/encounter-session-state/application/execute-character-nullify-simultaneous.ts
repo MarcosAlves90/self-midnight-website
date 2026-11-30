@@ -1,3 +1,5 @@
+import { projectEncounterPowerOptions } from "./project-encounter-power-options";
+import { interruptNullifiedArray } from "./interrupt-array-nullified";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
@@ -511,7 +513,7 @@ export function executeCharacterNullifySimultaneous(
   }
   const resolvedTargetEffects = resolveTargetEffects(
     power,
-    request.targetCharacter,
+    projectEncounterPowerOptions(encounter, session, targetId, request.targetCharacter),
     targetId,
     session,
   );
@@ -615,9 +617,13 @@ export function executeCharacterNullifySimultaneous(
     } satisfies EncounterNullifySimultaneousTargetSummary;
   });
 
+  const updatedSession = targets.reduce((current, entry) =>
+    entry.outcome === "nullified"
+      ? interruptNullifiedArray(current, targetId, request.targetCharacter.powers, entry.powerId) : current,
+  session);
   return {
     encounter: engine.attack.execution.encounter,
-    session,
+    session: updatedSession,
     summary: {
       actorId,
       targetId,

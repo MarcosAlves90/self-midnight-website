@@ -1,3 +1,4 @@
+import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
@@ -883,6 +884,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const updated = {
       ...current,
       state,
+      session: reconcileArrayMaintenance(current.state, state, session, actorId, character, input.arrayId),
       version: current.version + 1,
       updatedAt: new Date(),
     };
@@ -2069,9 +2071,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const targets = await Promise.all(
       this.listCombatTargets(current, actorId).map(async (target) => ({
         ...target,
-        character: await this.loadEncounterCharacter(
-          current,
-          target.participantId,
+        character: projectEncounterPowerOptions(
+          current.state, current.session, target.participantId,
+          await this.loadEncounterCharacter(current, target.participantId),
         ),
       })),
     );
@@ -2116,7 +2118,7 @@ export class LocalEncounterRepository implements EncounterRepository {
             current.adminId,
             actorPower,
             input.effectId,
-            targetCharacter,
+            projectEncounterPowerOptions(current.state, session, targetId, targetCharacter),
             input.targetPowerId,
             input.targetEffectId,
           );
@@ -2160,9 +2162,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const targets = await Promise.all(
       this.listCombatTargets(current, actorId).map(async (target) => ({
         ...target,
-        character: await this.loadEncounterCharacter(
-          current,
-          target.participantId,
+        character: projectEncounterPowerOptions(
+          current.state, current.session, target.participantId,
+          await this.loadEncounterCharacter(current, target.participantId),
         ),
       })),
     );
@@ -2294,9 +2296,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const targets = await Promise.all(
       this.listCombatTargets(current, actorId).map(async (target) => ({
         ...target,
-        character: await this.loadEncounterCharacter(
-          current,
-          target.participantId,
+        character: projectEncounterPowerOptions(
+          current.state, current.session, target.participantId,
+          await this.loadEncounterCharacter(current, target.participantId),
         ),
       })),
     );

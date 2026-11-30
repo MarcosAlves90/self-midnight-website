@@ -68,3 +68,27 @@ describe("verified static Array choices in a live turn", () => {
     expect(() => selectStaticArray(state, session, character, { ...command, memberId: "independente" })).toThrow(/verificável/);
   });
 });
+
+it("keeps one selected mode across Device loss, reload and recovery", async () => {
+  const { expandDeviceArrayLinks } = await import("@/modules/asset-uses/domain/array-device-links");
+  const { adjudicateDeviceLifecycle } = await import("@/modules/asset-uses/domain/device-lifecycle");
+  const { projectEncounterPowerOptions } = await import("@/modules/encounter-session-state/application/project-encounter-power-options");
+  const { state, session } = fixture();
+  const device = { id: "device", kind: "device" as const, name: "Emissor", pointCost: 8, linkedPowerIds: ["principal"] };
+  const sheet = { ...character, assets: [device] };
+  const expanded = expandDeviceArrayLinks(device, sheet.assets, sheet.powers)!;
+  const selected = selectStaticArray(state, session, sheet, command);
+  const lose = { participantId: "hero", assetId: device.id, operation: "off-action-loss" as const };
+  const loss = adjudicateDeviceLifecycle(session, [expanded], new Set(expanded.linkedPowerIds), lose);
+  const reloaded = JSON.parse(JSON.stringify(loss)) as typeof loss;
+  const projected = (active: typeof loss) =>
+    projectEncounterPowerOptions(selected, active, "hero", sheet).powers.map(({ id }) => id);
+  expect(projected(reloaded)).toEqual(["independente"]);
+  expect(listStaticArrayOptions(selected, reloaded, "hero", sheet)[0]).toMatchObject({
+    blockedReason: "O Device do arranjo está indisponível.", canSelect: false,
+  });
+  expect(() => selectStaticArray(selected, reloaded, sheet, { ...command, memberId: "outro" })).toThrow(/Device/);
+  const recovered = adjudicateDeviceLifecycle(reloaded, [], new Set(), { ...lose, operation: "recover" });
+  expect(projected(recovered)).toEqual(["alternativo", "independente"]);
+  expect(selected.staticArraySelections?.[0]?.memberId).toBe("alternativo");
+});

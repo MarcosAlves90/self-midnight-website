@@ -1,3 +1,4 @@
+import { expandDeviceArrayLinks } from "@/modules/asset-uses/domain/array-device-links";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { pruneDeviceWeakenConcentration } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -132,13 +133,10 @@ export async function GET(
         "Participante de Device sem sessão.",
       );
     const mapped = mapFirestoreToCharacter(character.id, characterData);
-    const powerIds = new Set(mapped.powers.map(({ id }) => id));
-    const availableAssets = (mapped.assets ?? []).filter(
-      (asset) =>
-        asset.kind === "device" &&
-        asset.linkedPowerIds?.length &&
-        asset.linkedPowerIds.every((id) => powerIds.has(id)),
-    );
+    const availableAssets = (mapped.assets ?? []).flatMap((asset) => {
+      const expanded = expandDeviceArrayLinks(asset, mapped.assets ?? [], mapped.powers);
+      return expanded ? [expanded] : [];
+    });
     const devices = new Map(availableAssets.map((asset) => [asset.id, asset]));
     for (const asset of row.deviceLifecycle?.assets ?? [])
       devices.set(asset.id, asset);
@@ -233,11 +231,16 @@ export async function POST(
       const character = mapFirestoreToCharacter(snapshot.id, characterData);
       let session;
       try {
+        const assets = (character.assets ?? []).flatMap((asset) => {
+          const expanded = expandDeviceArrayLinks(asset, character.assets ?? [], character.powers);
+          return expanded ? [expanded] : [];
+        });
         session = adjudicateDeviceLifecycle(
           current.session,
-          character.assets ?? [],
-          new Set(character.powers.map(({ id }) => id)),
+          assets,
+          new Set(assets.flatMap((asset) => asset.linkedPowerIds ?? [])),
           command,
+          character.powers,
         );
       } catch (cause) {
         throw new EncounterRouteHttpError(
