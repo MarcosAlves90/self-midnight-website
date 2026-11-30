@@ -1,3 +1,6 @@
+import { executeSensoryContact } from "@/modules/encounter-session-state/application/execute-sensory-contact";
+import { parseSensoryEncounterCommand, type SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
+import { getSensoryReceiptView, type PrivateSensoryReceipt, type SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
 import { canInspectPersonalPowerOptions, listPersonalPowerOptions, type EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
@@ -269,6 +272,9 @@ import {
 
 const STORAGE_KEY = "midnight-local-encounters";
 const localProposals = new Map<string, readonly ComplicationProposal[]>();
+// Browser-only mode has no authenticated private database. Keep plaintext out
+// of localStorage and shared encounter objects; the bounded inbox is in-memory.
+const localSensoryReceipts: PrivateSensoryReceipt[] = [];
 
 interface EncounterListener {
   userId: string;
@@ -377,6 +383,7 @@ function ensureStorageLoaded(): void {
       storageLoaded = false;
       encountersById.clear();
       localProposals.clear();
+  localSensoryReceipts.length = 0;
       ensureStorageLoaded();
       emit();
     });
@@ -913,6 +920,47 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(updated);
+  }
+
+  async listSensoryReceipts(encounterId: string, versions: readonly number[]): Promise<readonly SensoryReceiptView[]> {
+    if (versions.length > 20 || versions.some((item) => !Number.isSafeInteger(item) || item < 1)) {
+      throw new Error("Informe até 20 versões do encontro.");
+    }
+    const current = encountersById.get(encounterId);
+    if (!current) return [];
+    return localSensoryReceipts.flatMap((receipt) => {
+      if (receipt.encounterId !== encounterId || !versions.includes(receipt.actionVersion) ||
+          receipt.actionVersion > current.version) return [];
+      const view = getSensoryReceiptView(current, this.userId, receipt);
+      return view ? [clone(view)] : [];
+    });
+  }
+
+  async executeSensoryAction(encounterId: string, raw: SensoryEncounterCommand): Promise<SensoryReceiptView> {
+    const command = parseSensoryEncounterCommand(raw);
+    const current = encountersById.get(encounterId);
+    if (!current || current.adminId !== this.userId)
+      throw new Error("Somente o administrador do encontro pode registrar ações sensoriais.");
+    if (!current.session || current.status !== "active" || current.version !== command.expectedVersion)
+      throw new Error("O encontro mudou. Confira a ação sensorial novamente.");
+    if (command.kind !== "communicate" && command.kind !== "interpret")
+      throw new Error("A ação selecionada não está disponível.");
+    const [actor, recipient] = await Promise.all([
+      this.loadEncounterCharacter(current, command.actorId),
+      command.kind === "communicate" ? this.loadEncounterCharacter(current, command.targetId) : undefined,
+    ]);
+    if (encountersById.get(encounterId) !== current)
+      throw new Error("O encontro mudou. Confira a ação sensorial novamente.");
+    const result = executeSensoryContact({ ...current, session: current.session }, command, actor, recipient);
+    const view = getSensoryReceiptView(current, this.userId, result.receipt);
+    if (!view) throw new Error("A ação sensorial está indisponível.");
+    const updated = { ...current, state: result.state, version: result.receipt.actionVersion, updatedAt: new Date() };
+    this.commitEncounterMutation(encounterId, updated);
+    if (localSensoryReceipts.length >= 100) localSensoryReceipts.shift();
+    localSensoryReceipts.push(result.receipt);
+    persist();
+    emit();
+    return clone(view);
   }
 
   async listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions> {
@@ -4408,6 +4456,7 @@ export function resetLocalEncounterRepositoryForTests(): void {
   // snapshots containing a turn-scoped Power Attack posture.
   encountersById.clear();
   localProposals.clear();
+  localSensoryReceipts.length = 0;
   listeners.clear();
   storageLoaded = false;
   if (

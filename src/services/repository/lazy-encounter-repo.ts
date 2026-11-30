@@ -1,3 +1,5 @@
+import type { SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
+import type { SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
@@ -220,6 +222,14 @@ export class LazyEncounterRepository implements EncounterRepository {
       encounterId,
       input,
     );
+  }
+
+  async listSensoryReceipts(encounterId: string, versions: readonly number[]): Promise<readonly SensoryReceiptView[]> {
+    return (await this.getRepository()).listSensoryReceipts(encounterId, versions);
+  }
+
+  async executeSensoryAction(encounterId: string, command: SensoryEncounterCommand): Promise<SensoryReceiptView> {
+    return (await this.getRepository()).executeSensoryAction(encounterId, command);
   }
 
   async listPersonalPowerOptions(encounterId: string, chosenActorId?: string): Promise<EncounterPersonalPowerOptions> {
