@@ -415,3 +415,35 @@ describe("character Simultaneous Nullify encounter integration", () => {
     expect(roll).not.toHaveBeenCalled();
   });
 });
+
+it("interrupts a shared array when one projected Simultaneous target is nullified", () => {
+  const dynamic = modifierInstance("efeito-alternativo-dinamico", []);
+  const speed = targetPower("speed", "velocidade", "Velocidade", {
+    modifiers: [dynamic], effects: [{ ...effect("velocidade", "Velocidade"), duration: "sustentado", action: "livre" }],
+  });
+  const barrier = targetPower("barrier", "protecao", "Proteção", {
+    modifiers: [dynamic], alternatives: [speed], effectOptions: { protecao: { duration: "continuo" } },
+  });
+  const encounter = { ...startedEncounter(), dynamicArrayHistory: [{
+    actorId: "target", arrayId: "barrier", round: 1, points: 3,
+    entries: [{ powerId: "barrier", effectId: "protecao", rank: 2 },
+      { powerId: "speed", effectId: "velocidade", rank: 1 }],
+  }] };
+  const before = session();
+  const stored = { ...before, participants: { ...before.participants, target: {
+    ...before.participants.target,
+    movementEffects: [{ powerId: "speed", effectId: "velocidade" as const, label: "Velocidade",
+      rank: 1, mode: "ground" as const, duration: "sustentado" as const, status: "active" as const, maintainedRound: 1 }],
+    protectionEffects: [{ powerId: "barrier", label: "Proteção", rank: 2, impervious: 0,
+      duration: "continuo" as const, status: "active" as const }],
+  } } };
+  const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(20).mockReturnValueOnce(1)
+    .mockReturnValueOnce(1).mockReturnValueOnce(20);
+  const result = executeCharacterNullifySimultaneous(encounter, stored, request([barrier]), roll);
+  expect(result.summary.targets.map((target) => [target.powerId, target.outcome])).toEqual([
+    ["barrier", "nullified"], ["speed", "not-nullified"],
+  ]);
+  expect(result.session.participants.target.protectionEffects?.[0].status).toBe("interrupted");
+  expect(result.session.participants.target.movementEffects?.[0].status).toBe("interrupted");
+  expect(result.encounter.nullifySuppressions).toBeUndefined();
+});

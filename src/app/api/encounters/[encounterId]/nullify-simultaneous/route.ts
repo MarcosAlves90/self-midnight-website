@@ -317,10 +317,9 @@ export async function GET(
         const participant = current.state.participants[target.participantId]!;
         return {
           ...target,
-          character: await loadCharacter(
-            db,
-            getEncounterParticipantUserId(participant),
-            participant.characterId!,
+          character: projectEncounterPowerOptions(
+            current.state, current.session, target.participantId,
+            await loadCharacter(db, getEncounterParticipantUserId(participant), participant.characterId!),
           ),
         };
       }),
@@ -475,7 +474,9 @@ export async function POST(
       }
 
       const checkRolls = Array.from(
-        { length: checkRollCount(targetCharacter) },
+        { length: checkRollCount(projectEncounterPowerOptions(
+          current.state, current.session, input.targetId, targetCharacter,
+        )) },
         randomD20,
       );
       let result;

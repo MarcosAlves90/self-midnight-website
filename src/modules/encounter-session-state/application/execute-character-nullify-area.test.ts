@@ -2176,3 +2176,51 @@ describe("character Nullify Area", () => {
     expect(roller).not.toHaveBeenCalled();
   });
 });
+
+it("interrupts the other active array mode only when the selected area target is actually nullified", () => {
+  let { encounter, session } = setup();
+  encounter = applyEncounterEvent(encounter, {
+    type: "set-position", participantId: "target-a", position: { x: 1000, y: 0 },
+  }).state;
+  encounter = applyEncounterEvent(encounter, {
+    type: "set-position", participantId: "target-b", position: { x: 1100, y: 0 },
+  }).state;
+  const dynamicId = "efeito-alternativo-dinamico";
+  const dynamic = { id: dynamicId, modifierId: dynamicId, modifier: {
+    id: dynamicId, name: "Dinâmico", type: "extra" as const, description: "", costPerRank: 2, isFlat: true,
+  } };
+  const base = power("barrier-a", "protecao", ["energia"], 4);
+  const speed = power("speed", "velocidade", ["energia"], 1);
+  const root: Power = {
+    ...base, modifiers: [dynamic], effectOptions: { protecao: { duration: "continuo" } },
+    alternatives: [{ ...speed, modifiers: [dynamic], effectOptions: { velocidade: { duration: "sustentado" } } }],
+  };
+  encounter = { ...encounter, dynamicArrayHistory: [{
+    actorId: "target-a", arrayId: "barrier-a", round: 1, points: 3,
+    entries: [{ powerId: "barrier-a", effectId: "protecao", rank: 2 },
+      { powerId: "speed", effectId: "velocidade", rank: 1 }],
+  }] };
+  const tracked = { powerId: "speed", label: "Speed", effectId: "velocidade" as const, rank: 1,
+    mode: "ground" as const, duration: "sustentado" as const, status: "active" as const, maintainedRound: 1 };
+  session = { ...session, participants: { ...session.participants,
+    "target-a": { ...session.participants["target-a"], movementEffects: [tracked] },
+    "target-b": { ...session.participants["target-b"], movementEffects: [tracked] },
+  } };
+  const roll = vi.fn(() => 14);
+  const result = executeCharacterNullifyArea(encounter, session, {
+    actorId: "actor", powerId: "range-perception-nullify", effectId: "nulificar",
+    geometry: { shape: "burst", origin: { x: 1000, y: 0 } },
+    perception: {
+      sense: "visual", originPerceived: true,
+      targetEvidence: targetInputs().map(({ targetId }) => ({
+        targetId, sense: "visual", targetPointPerceived: true as const,
+      })),
+    },
+    targets: targetInputs(),
+    actorCharacter: character("actor", [rangePerceptionAreaPower()]),
+    targetCharacters: { ...targetCharacters(), "target-a": character("target-a", [root]) },
+  }, roll);
+  expect(result.summary.targets.map(({ outcome }) => outcome)).toEqual(["nullified", "not-selected"]);
+  expect(result.session.participants["target-a"].movementEffects?.[0].status).toBe("interrupted");
+  expect(result.session.participants["target-b"].movementEffects?.[0].status).toBe("active");
+});

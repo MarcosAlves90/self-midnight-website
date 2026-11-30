@@ -2162,9 +2162,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const targets = await Promise.all(
       this.listCombatTargets(current, actorId).map(async (target) => ({
         ...target,
-        character: await this.loadEncounterCharacter(
-          current,
-          target.participantId,
+        character: projectEncounterPowerOptions(
+          current.state, current.session, target.participantId,
+          await this.loadEncounterCharacter(current, target.participantId),
         ),
       })),
     );
@@ -2296,9 +2296,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const targets = await Promise.all(
       this.listCombatTargets(current, actorId).map(async (target) => ({
         ...target,
-        character: await this.loadEncounterCharacter(
-          current,
-          target.participantId,
+        character: projectEncounterPowerOptions(
+          current.state, current.session, target.participantId,
+          await this.loadEncounterCharacter(current, target.participantId),
         ),
       })),
     );

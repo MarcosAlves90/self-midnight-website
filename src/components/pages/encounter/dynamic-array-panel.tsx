@@ -114,7 +114,7 @@ export function DynamicArrayPanel({
   }
 
   return (
-    <section className="space-y-3 rounded-lg border p-4">
+    <section className="min-w-0 space-y-3 rounded-lg border p-3 sm:p-4">
       <Button
         variant="outline"
         onClick={() => {
@@ -167,11 +167,11 @@ export function DynamicArrayPanel({
       {open && selected && (
         <>
           <h3 className="text-sm font-semibold">Arranjos dinâmicos</h3>
-          <label className="block">
+          <label className="grid min-w-0 gap-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3">
             Grupo
             <select
               value={arrayId}
-              className="ml-2 border"
+              className="border-input bg-background min-h-11 w-full min-w-0 rounded-md border px-2 py-1 text-sm"
               onChange={(event) => {
                 const next = loaded?.arrays.find(
                   (array) => array.arrayId === event.target.value,
@@ -228,17 +228,18 @@ export function DynamicArrayPanel({
           {selected.members.map((member) => (
             <label
               key={key(member)}
-              className="flex items-center justify-between gap-2"
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
             >
-              <span>
-                {member.name}: {member.effectName} (até {member.maxRank})
+              <span className="min-w-0 break-words text-sm">
+                {member.name}: {member.effectName}
+                <span className="block text-xs text-muted-foreground">Até {member.maxRank} graduações</span>
               </span>
               <input
                 type="number"
                 min={0}
                 max={member.maxRank}
                 step={1}
-                className="w-20 rounded border p-1"
+                className="border-input bg-background min-h-11 w-16 rounded-md border px-2 text-sm sm:w-20"
                 disabled={busy || !selected.canChange}
                 value={draft[key(member)] ?? 0}
                 onChange={(event) => {
@@ -257,7 +258,7 @@ export function DynamicArrayPanel({
           >
             Aplicar alocação
           </Button>
-          {!selected.canChange && <p>{selected.changeBlockedReason}</p>}
+          {!selected.canChange && <p className="text-xs text-muted-foreground">{selected.changeBlockedReason}</p>}
         </>
       )}
       {open && message && <p role="status">{message}</p>}

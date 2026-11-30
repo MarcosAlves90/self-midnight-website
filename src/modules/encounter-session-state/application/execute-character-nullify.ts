@@ -1,3 +1,4 @@
+import { interruptNullifiedArray } from "./interrupt-array-nullified";
 import { findAlternateArrayMembership } from "@/modules/powers/domain/alternate-array-membership";
 import { projectEncounterPowerOptions } from "./project-encounter-power-options";
 import { interruptSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
@@ -608,10 +609,7 @@ export function executeCharacterNullify(
     if (array) {
       // Shared interruption on a successful counter. Without Concentration
       // this is an instantaneous shutdown, not a persistent group lock.
-      for (const memberId of array.memberIds) {
-        effectSession = interruptProtectionPower(effectSession, targetId, memberId);
-        effectSession = interruptSessionMovement(effectSession, targetId, memberId);
-      }
+      effectSession = interruptNullifiedArray(effectSession, targetId, request.targetCharacter.powers, targetPowerId);
     } else {
       if (activeProtection) effectSession = interruptProtectionPower(effectSession, targetId, targetPowerId);
       if (activeMovement) effectSession = interruptSessionMovement(effectSession, targetId, targetPowerId);

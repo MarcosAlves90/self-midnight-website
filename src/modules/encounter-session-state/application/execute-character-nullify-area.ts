@@ -1,3 +1,5 @@
+import { projectEncounterPowerOptions } from "./project-encounter-power-options";
+import { interruptNullifiedArray } from "./interrupt-array-nullified";
 import { normalizeConfirmedShapeableVolume, parseConfirmedShapeableElevation,
   selectConfirmedShapeableTarget,
   type ConfirmedShapeableElevation,
@@ -1379,7 +1381,7 @@ export function executeCharacterNullifyArea(
           {
             participantId,
             label: participant.label,
-            character: targetCharacter,
+            character: projectEncounterPowerOptions(encounter, session, participantId, targetCharacter),
           },
         ];
       },
@@ -1610,7 +1612,7 @@ export function executeCharacterNullifyArea(
     assertLinkedCharacter(targetCharacter, targetParticipant, "target");
     const selectedTarget = createTargetEffect(
       targetInput.targetId,
-      targetCharacter,
+      projectEncounterPowerOptions(encounter, session, targetInput.targetId, targetCharacter),
       targetInput.targetPowerId,
       targetInput.targetEffectId,
       session,
@@ -1701,9 +1703,18 @@ export function executeCharacterNullifyArea(
     }).state;
   }
 
+  const selectedPowerByTarget = new Map(targets.map((entry) => [entry.targetId, entry.targetPowerId]));
+  const updatedSession = engine.targets.reduce((current, entry) => {
+    if (entry.outcome !== "nullified") return current;
+    const id = entry.target.targetId;
+    const selectedPower = selectedPowerByTarget.get(id);
+    const character = request.targetCharacters[id];
+    return selectedPower && character
+      ? interruptNullifiedArray(current, id, character.powers, selectedPower) : current;
+  }, session);
   return {
     encounter: nextEncounter,
-    session,
+    session: updatedSession,
     summary: createSummary(
       engine,
       targets,
