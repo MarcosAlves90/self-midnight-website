@@ -1,3 +1,4 @@
+import { releaseUnlinkedGrabAirRestrictions } from "../domain/grab-suffocation-link";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getGroundMovementRank } from "./prepare-ground-charge";
 import { resolvePowerAttackTarget } from "@/modules/power-uses/domain/resolve-power-attack-target";
@@ -376,6 +377,9 @@ export function resolveGrabCommandState(
           : {}),
       },
     },
-    session: "session" in resolved ? (resolved.session ?? session) : session,
+    session: releaseUnlinkedGrabAirRestrictions(
+      resolved.encounter,
+      "session" in resolved ? (resolved.session ?? session) : session,
+    ),
   };
 }

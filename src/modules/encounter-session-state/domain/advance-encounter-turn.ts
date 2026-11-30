@@ -1,3 +1,4 @@
+import { releaseUnlinkedGrabAirRestrictions } from "./grab-suffocation-link";
 import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import { expireFortuneIncomingTurn } from "../../session-state/domain/fortune-scene";
 import { expireIncomingAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
@@ -2837,6 +2838,8 @@ export function advanceEncounterTurn(
     progressiveSimultaneousWeakenSchedule =
       nextEncounter.progressiveSimultaneousWeakenSchedule ?? { pending: [] };
   }
+
+  nextSession = releaseUnlinkedGrabAirRestrictions(nextEncounter, nextSession);
 
   const roundFortitude = settleRoundMoribundFortitude(
     encounter,

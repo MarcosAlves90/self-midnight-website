@@ -15,6 +15,7 @@ export interface EncounterGrabHold {
   improvedGrab: boolean;
   improvedHold: boolean;
   grabbingFinesse?: true;
+  suffocationExposureId?: string;
   dragBlockedRound?: number;
 }
 
@@ -39,6 +40,9 @@ export function hasValidGrabHold(
     typeof hold.improvedGrab === "boolean" &&
     typeof hold.improvedHold === "boolean" &&
     (hold.grabbingFinesse === undefined || hold.grabbingFinesse === true) &&
+    (hold.suffocationExposureId === undefined ||
+      (typeof hold.suffocationExposureId === "string" &&
+        /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(hold.suffocationExposureId))) &&
     (hold.dragBlockedRound === undefined ||
       (Number.isSafeInteger(hold.dragBlockedRound) &&
         hold.dragBlockedRound >= hold.startedRound))

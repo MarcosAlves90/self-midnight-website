@@ -133,6 +133,9 @@ export function executeResolvedGrabAction(
             ...(action.grabbingFinesse
               ? { grabbingFinesse: true as const }
               : {}),
+            ...(previous?.suffocationExposureId === undefined
+              ? {}
+              : { suffocationExposureId: previous.suffocationExposureId }),
             ...(previous?.dragBlockedRound === undefined
               ? {}
               : { dragBlockedRound: previous.dragBlockedRound }),
