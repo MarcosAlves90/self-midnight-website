@@ -1,3 +1,4 @@
+import { getDirectAttackVisibilityModifiers } from "@/modules/encounter-session-state/application/direct-attack-visibility";
 import { createEntrancedVehicleFixture } from "@/test/fixtures/entranced-encounter";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1577,6 +1578,15 @@ describe("local encounter Cloud persistence", () => {
           position,
         });
       }
+      const covered = {
+        type: "set-direct-attack-visibility", attackerId: offense, targetId: interposer,
+        cover: "none", concealment: "unknown-location", expectedVersion: current.version,
+      } as const;
+      current = await gm.applyEvent(created.id, covered);
+      current = await gm.applyEvent(created.id, {
+        ...covered, attackerId: ally, targetId: offense, expectedVersion: current.version,
+      });
+      expect(() => getDirectAttackVisibilityModifiers(current.state, offense, interposer, "ranged", [])).toThrow(/não está disponível/);
       current = await gm.applyInterposeCommand(created.id, {
         command: "configure",
         version: current.version,
@@ -1715,6 +1725,21 @@ describe("local encounter Cloud persistence", () => {
       expect(
         success.value.session?.participants[ally].temporaryModifiers,
       ).toEqual([]);
+      expect(success.value.state.directAttackVisibility).toEqual([
+        expect.objectContaining({ attackerId: ally, targetId: offense }),
+      ]);
+      const afterClaim = JSON.parse(storage.get("midnight-local-encounters")!) as EncounterDocument[];
+      expect(afterClaim.find(({ id }) => id === created.id)?.state.directAttackVisibility).toEqual([
+        expect.objectContaining({ attackerId: ally, targetId: offense }),
+      ]);
+      storage.set("midnight-local-encounters", JSON.stringify(afterClaim, null, 2));
+      resetLocalEncounterRepositoryForTests();
+      const returned = await new LocalEncounterRepository("interpose-gm", true).applyEvent(created.id, {
+        type: "set-position", participantId: interposer, position: { x: 5, y: 3 },
+      });
+      expect(returned.state.participants[interposer].position).toEqual({ x: 5, y: 3 });
+      expect(getDirectAttackVisibilityModifiers(returned.state, offense, interposer, "ranged", [])).toEqual([]);
+      expect(returned.state.directAttackVisibility).toHaveLength(1);
       expect(random).toHaveBeenCalledTimes(2);
     } finally {
       random.mockRestore();

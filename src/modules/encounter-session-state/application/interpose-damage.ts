@@ -1,3 +1,4 @@
+import { applyEncounterEvent } from "@/modules/encounter-state";
 import { projectEncounterGrabMovement, findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state/domain/participant-identity";
@@ -349,13 +350,16 @@ export function finishInterposeWindow(
   const participant = state.participants[targetId];
   if (!participant || !session.participants[targetId])
     throw new Error("Alvo do ataque pendente indisponível.");
-  const encounter = { ...state };
+  let encounter = { ...state };
   delete encounter.interposeWindow;
   if (destination) {
-    encounter.participants = {
-      ...state.participants,
-      [targetId]: { ...participant, position: destination },
-    };
+    // Use the same position path as ordinary movement so decisions tied to
+    // the previous coordinates are discarded before this claim is persisted.
+    encounter = applyEncounterEvent(encounter, {
+      type: "set-position",
+      participantId: targetId,
+      position: destination,
+    }, session).state;
     encounter.interposeUsedRound = {
       ...state.interposeUsedRound,
       [targetId]: state.round,
