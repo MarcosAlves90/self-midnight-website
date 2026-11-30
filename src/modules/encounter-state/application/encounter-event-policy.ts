@@ -79,6 +79,7 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | ({ type: "redirect-attack" } & import("../../encounter-session-state/application/execute-redirect-attack").RedirectAttackRequest)
   | ({
       type: "weapon-defense-reaction";
     } & import("../../encounter-session-state/application/execute-defense-weapon-reaction").DefenseWeaponReactionRequest)
@@ -291,6 +292,16 @@ export function assertEncounterEventAuthorized({
           ? "Só o titular ativo ou o mestre do encontro pode fintar."
           : "Só o titular ativo ou o mestre do encontro pode executar esta manobra.",
       );
+    return;
+  }
+
+  if (event.type === "redirect-attack") {
+    const reacting = Object.hasOwn(state.participants, event.tricksterId)
+      ? state.participants[event.tricksterId] : undefined;
+    if (!reacting || reacting.kind === "object" ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) || getEncounterParticipantUserId(reacting) !== actorId)))
+      throw new Error("Só o titular da reação ou o mestre pode Redirecionar.");
     return;
   }
 

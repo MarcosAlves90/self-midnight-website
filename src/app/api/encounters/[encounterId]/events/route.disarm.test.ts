@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
+import { disarmFixture, disarmCharacter } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { SESSION_EQUIPMENT_PRESETS } from "@/modules/character-assets/domain/session-equipment";
 import { applySessionEvent } from "@/modules/session-state";
 import { POST } from "./route";
@@ -374,6 +374,43 @@ describe("Versioned maneuver events", () => {
       expect((await request(bind)).status).toBe(409);
       expect(h.write).toHaveBeenCalledTimes(2);
       expect(dice).toHaveBeenCalledTimes(5);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
+  it("allows only the trickster or GM to consume a Redirect, once on the exact committed version", async () => {
+    const { encounter, session, holder } = disarmFixture();
+    const third = disarmCharacter("third", 0, 0);
+    const state = { ...encounter, participants: { ...encounter.participants,
+      third: { id: "third", label: "third", userId: "third", characterId: third.id, initiative: 0, position: { x: 5, y: 5 } },
+    }, redirectAttackWindow: { attackerId: "actor", tricksterId: "holder", allowedVersion: 3, round: 1,
+      damageRank: 5, attackModifier: 6, penetratingRank: 0, criticalThreatMinimum: 20, incurable: false,
+      powerId: "damage", descriptors: [], range: { range: "ranged", rank: 5 } },
+    };
+    const registered = applySessionEvent(session, { type: "register-participant", kind: "character", participantId: "third" }).state;
+    h.store.set(doc, { ...h.store.get(doc), state, session: registered });
+    h.store.set("users/holder/characters/char-holder", {
+      ...holder, advantages: [{ id: "redirect", advantageId: "redirecionar", ranks: 1 }],
+    });
+    h.store.set("users/third/characters/char-third", { ...third });
+    const command = { type: "redirect-attack", tricksterId: "holder", targetId: "third", expectedVersion: 3 };
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.45).mockReturnValueOnce(0.95);
+    try {
+      h.identity("actor");
+      expect((await request(command)).status).toBe(403);
+      h.identity("holder");
+      expect((await request({ ...command, damageRank: 50 })).status).toBe(400);
+      expect(dice).not.toHaveBeenCalled();
+      h.replay(true);
+      const response = await request(command);
+      expect(response.status, await response.clone().text()).toBe(200);
+      expect(await response.json()).toMatchObject({ encounter: { version: 4, state: {
+        lastRedirect: { attackerId: "actor", tricksterId: "holder", targetId: "third", outcome: "hit", attackTotal: 16 },
+      } } });
+      expect((await request(command)).status).toBe(409);
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect(dice).toHaveBeenCalledTimes(2);
     } finally {
       dice.mockRestore();
     }

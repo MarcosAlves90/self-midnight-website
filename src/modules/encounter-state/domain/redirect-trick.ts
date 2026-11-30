@@ -7,17 +7,30 @@ export interface RedirectTrick {
   outcome: "ready" | "backfired";
 }
 
-export interface RedirectAttackWindow {
-  attackerId: string;
-  tricksterId: string;
-  round: number;
-  allowedVersion: number;
+export interface FrozenDirectAttack {
   damageRank: number;
   attackModifier: number;
   criticalThreatMinimum: 16 | 17 | 18 | 19 | 20;
   penetratingRank: number;
+  incurable: boolean;
+  powerId: string;
   range: { range: "close" | "ranged"; rank: number; rangeExtraRanks?: number; diminishedRangeRanks?: number };
   descriptors: readonly string[];
+}
+
+export interface RedirectAttackWindow extends FrozenDirectAttack {
+  attackerId: string;
+  tricksterId: string;
+  round: number;
+  allowedVersion: number;
+}
+
+export function getRedirectAttackWindow(encounter: EncounterState, tricksterId: string, expectedVersion: number) {
+  const window = encounter.redirectAttackWindow;
+  return window && encounter.started && encounter.round === window.round &&
+    encounter.activeParticipantId === window.attackerId &&
+    window.tricksterId === tricksterId && window.allowedVersion === expectedVersion
+    ? window : undefined;
 }
 
 function current(encounter: EncounterState, trick: RedirectTrick): boolean {

@@ -123,6 +123,7 @@ import { EncounterSceneObjectAction } from "./encounter-scene-object-action";
 import { EncounterDefendedWeaponAction } from "./encounter-defended-weapon-action";
 import { EncounterMoveByAction } from "./encounter-move-by-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
+import { EncounterRedirectAction } from "./encounter-redirect-action";
 import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
@@ -1346,6 +1347,14 @@ export function EncounterLiveConsole({
           }}
         />
       )}
+      <EncounterRedirectAction
+        key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isAdministrator={isAdministrator}
+        isApplying={isApplying}
+        onApply={onApplyEvent}
+      />
       {encounter.state.started && (
         <EncounterTurnSidebar
           encounter={encounter.state}

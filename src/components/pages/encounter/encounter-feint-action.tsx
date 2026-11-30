@@ -110,6 +110,18 @@ export function EncounterFeintAction({
           >
             Fintar
           </Button>
+          {targetId && selectedAllies.length === 0 && (
+            <details className="min-w-0 rounded-md border p-2 sm:col-span-2">
+              <summary className="cursor-pointer text-sm font-medium">Enganar para Redirecionar</summary>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Só com Redirecionar. Gasta uma ação padrão e prepara a reação se esse adversário errar um ataque contra você.
+              </p>
+              <Button type="button" variant="outline" size="sm" className="mt-2"
+                disabled={disabled} onClick={() => void onApply({
+                  type: "feint", actorId, targetId, expectedVersion: encounter.version, redirectTrick: true,
+                })}>Enganar</Button>
+            </details>
+          )}
           {allyCandidates.length > 0 && (
             <details className="min-w-0 rounded-md border p-2 sm:col-span-2">
               <summary className="cursor-pointer text-sm font-medium">Preparar Aliado</summary>
@@ -134,7 +146,10 @@ export function EncounterFeintAction({
       )}
       {showResult && (
         <p className="text-xs" role="status">
-          {last.outcome === "success"
+          {last.redirectTrick
+            ? last.outcome === "success" ? "Redirecionar preparado" :
+              last.backfired ? "Enganar falhou; você ficou Vulnerável contra esse adversário" : "Enganar não teve efeito"
+            : last.outcome === "success"
             ? "Finta bem-sucedida"
             : last.outcome === "failed"
               ? "Finta resistida"

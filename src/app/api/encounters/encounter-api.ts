@@ -101,6 +101,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "trip-maneuver",
   "scene-object-attack",
   "weapon-defense-reaction",
+  "redirect-attack",
   "move-by-action",
 ]);
 
@@ -704,6 +705,17 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       operation: operation as ProtectionOperation,
       round: event.round,
       requestId: event.requestId,
+    };
+  }
+
+  if (eventType === "redirect-attack") {
+    const event = body.event;
+    assertExactFields(event, ["type", "tricksterId", "targetId", "expectedVersion"], "Redirecionar recebeu campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    return { type: eventType, expectedVersion,
+      tricksterId: requiredString(event.tricksterId, "defensor"),
+      targetId: requiredString(event.targetId, "novo alvo"),
     };
   }
 

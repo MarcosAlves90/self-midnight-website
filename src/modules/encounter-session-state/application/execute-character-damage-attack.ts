@@ -749,6 +749,8 @@ export function executeCharacterDamageAttack(
         attackerId: actorId, tricksterId: targetId, round: encounter.round,
         allowedVersion: sourceVersion + 1,
         damageRank: effectRank,
+        incurable: modifierAppliesToEffect(power, effectId, "incuravel"),
+        powerId,
         attackModifier: engine.attack.execution.resolution.request.modifiers.reduce((sum, item) => sum + item.value, 0),
         criticalThreatMinimum: threatMinimum,
         penetratingRank: countModifierApplications(power.modifiers, effectId, PENETRATING_MODIFIER_ID),
