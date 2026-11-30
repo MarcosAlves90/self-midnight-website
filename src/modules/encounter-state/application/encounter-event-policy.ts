@@ -104,6 +104,9 @@ export function isContextualAdvantageCommand(event: EncounterEventCommand): even
 
 export type EncounterEventCommand =
   | import("../../encounter-session-state/application/execute-scene-agency").SceneAgencyCommand
+  | import("../../encounter-session-state/application/execute-finishing-attack").FinishingAttackCommand
+  | import("../../encounter-session-state/application/execute-slam-attack").SlamAttackCommand
+  | import("../../encounter-session-state/application/execute-encounter-recover").RecoverEncounterCommand
   | WakeSleeperCommand
   | EncounterVehicleCollisionCommand
   | ExtraEffortActionCommand
@@ -326,6 +329,19 @@ export function assertEncounterEventAuthorized({
   if (event.type === "confirm-imposed-scene-action" || event.type === "manage-scene-transformation") {
     if (!isAdministrator || actorId !== adminId)
       throw new Error("Somente o mestre deste encontro pode adjudicar a condição.");
+    return;
+  }
+
+  if (event.type === "recover-in-conflict" || event.type === "slam-attack" || event.type === "finishing-attack") {
+    const actor = Object.hasOwn(state.participants, event.participantId) ? state.participants[event.participantId] : undefined;
+    if (!state.started || state.activeParticipantId !== event.participantId || !actor?.characterId ||
+        actor.kind === "object" || (!(isAdministrator && actorId === adminId) &&
+          (!participantUserIds.includes(actorId) || getEncounterParticipantUserId(actor) !== actorId)))
+      throw new Error("Só o titular ativo ou o mestre deste encontro pode executar esta manobra.");
+    if (event.type === "slam-attack" && event.seriesCap !== undefined && !(isAdministrator && actorId === adminId))
+      throw new Error("Só o mestre do encontro pode confirmar o limite de Dano da série.");
+    if (event.type === "finishing-attack" && event.resolution === "lethal" && !(isAdministrator && actorId === adminId))
+      throw new Error("Só o mestre do encontro pode confirmar o desfecho letal.");
     return;
   }
 

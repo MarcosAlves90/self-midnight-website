@@ -62,8 +62,8 @@ export function executeTerrainMovement(
   if (movement?.status !== "verified") throw new Error("O caminho precisa estar numa região compatível confirmada pelo mestre.");
   const hindered = grab === "hindered" || restriction === "hindered" || conditions.some(isHinderedCondition);
   const environmentalReduction = getEnvironmentSpeedReduction(state, session, actor.position, destination);
-  assertGrabMovementPath(state, actor.position, destination, getCombatMovementFeet(movement.rank,
-    environmentalReduction + (hindered ? 1 : 0)));
+  const maxFeet = getCombatMovementFeet(movement.rank, environmentalReduction + (hindered ? 1 : 0));
+  assertGrabMovementPath(state, actor.position, destination, maxFeet);
   if (Object.values(state.participants).some((other) =>
     other.id !== participantId && other.position?.x === destination.x && other.position.y === destination.y)) {
     throw new Error("O destino já está ocupado.");
@@ -71,5 +71,12 @@ export function executeTerrainMovement(
   const spent = applyEncounterEvent(state, {
     type: "spend-action", participantId, actionType: "move", actionNature: "physical",
   }, session).state;
-  return applyEncounterEvent(spent, { type: "set-position", participantId, position: destination }, session).state;
+  const moved = applyEncounterEvent(spent, { type: "set-position", participantId, position: destination }, session).state;
+  const dx = BigInt(destination.x) - BigInt(actor.position.x);
+  const dy = BigInt(destination.y) - BigInt(actor.position.y);
+  const fullSpeed = maxFeet > 0 && dx * dx + dy * dy === BigInt(maxFeet) ** BigInt(2);
+  return { ...moved, verifiedMovementByParticipant: { ...moved.verifiedMovementByParticipant,
+    [participantId]: { round: state.round, mode: fresh.mode, fullSpeed, destination: { ...destination } },
+  } };
+
 }

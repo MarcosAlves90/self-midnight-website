@@ -102,6 +102,8 @@ export interface ExecuteCharacterDamageAttackRequest {
   extraEffortBonus?: true;
   chargeDestination?: EncounterPosition;
   chargeMode?: ChargeMovementMode;
+  /** Internal, versioned Finishing Attack only; not accepted by the generic Damage parser. */
+  sceneFinishingMode?: "routine" | "normal";
   ricochetWaypoints?: readonly RicochetWaypoint[];
   /** Version of the authoritative source attack, assigned by the repository. */
   redirectSourceVersion?: number;
@@ -631,12 +633,18 @@ export function executeCharacterDamageAttack(
       isVulnerableToFeint(encounter, actorId, targetId),
   }));
 
+  if (request.sceneFinishingMode && (!isClose || targetDefense.defenseless !== true || charge || hold ||
+      countering || request.ricochetWaypoints || request.extraEffortBonus))
+    throw new Error("Ataque de finalização exige um alvo indefeso ao alcance, sem Investida ou Interposição.");
+
   const damageRequest: PowerAttackWithDamageResistanceRequest = {
     use: {
       power: effectivePower,
       actorId,
       targetId,
-      rule: { effectId, actionType: "standard" },
+      rule: { effectId, actionType: "standard",
+        ...(request.sceneFinishingMode ? { defenselessMode: request.sceneFinishingMode } : {}),
+      },
       modifiers: attackModifiers,
       ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
       targetDefense,

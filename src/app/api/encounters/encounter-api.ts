@@ -131,6 +131,9 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "wake-sleeper",
   "confirm-imposed-scene-action",
   "manage-scene-transformation",
+  "recover-in-conflict",
+  "slam-attack",
+  "finishing-attack",
   "adjudicate-session-equipment",
   "draw-session-weapon",
   "trip-maneuver",
@@ -697,6 +700,52 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       return { ...identity, type: eventType, operation: "end" };
     }
     throw new Error("Operação de Transformado não suportada.");
+  }
+
+  if (eventType === "finishing-attack") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "targetId", "expectedVersion", "resolution"], "A finalização contém campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    const { resolution } = event;
+    if (expectedVersion < 1 || (resolution !== "routine" && resolution !== "rolled" && resolution !== "lethal"))
+      throw new Error("A finalização exige versão e resolução válidas.");
+    return { type: eventType, participantId: requiredString(event.participantId, "atacante"),
+      targetId: requiredString(event.targetId, "alvo"), expectedVersion, resolution };
+  }
+
+  if (eventType === "slam-attack") {
+    const event = body.event;
+    const fields = ["type", "participantId", "targetId", "expectedVersion", "destination", "movementMode"];
+    const optional = Object.hasOwn(event, "seriesCap");
+    assertExactFields(event, optional ? [...fields, "seriesCap"] : fields, "A colisão contém campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    const destination = parseSpatialPosition(event.destination);
+    const { movementMode } = event;
+    if (expectedVersion < 1 || !destination || (movementMode !== "ground" && movementMode !== "flight"))
+      throw new Error("A colisão exige destino, versão e tipo de movimento válidos.");
+    const seriesCap = optional ? safeInteger(event.seriesCap, "limite da série") : undefined;
+    if (seriesCap !== undefined && (seriesCap < 0 || seriesCap > 100)) throw new Error("Limite da série inválido.");
+    return { type: eventType, participantId: requiredString(event.participantId, "atacante"),
+      targetId: requiredString(event.targetId, "alvo"), expectedVersion, destination, movementMode,
+      ...(seriesCap === undefined ? {} : { seriesCap }) };
+  }
+
+  if (eventType === "recover-in-conflict") {
+    const event = body.event;
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const base = { type: eventType, participantId: requiredString(event.participantId, "personagem"), expectedVersion } as const;
+    const fields = ["type", "participantId", "expectedVersion", "choice"];
+    if (event.choice === "resistance") {
+      assertExactFields(event, [...fields, "scheduleId"], "Recuperar recebeu campos inválidos.");
+      const scheduleId = requiredString(event.scheduleId, "Aflição vigente");
+      if (scheduleId.length > 2048 || /\p{C}/u.test(scheduleId))
+        throw new Error("Aflição inválida.");
+      return { ...base, choice: "resistance", scheduleId };
+    }
+    if (event.choice !== "damage" && event.choice !== "fatigue") throw new Error("Opção de Recuperar inválida.");
+    assertExactFields(event, fields, "Recuperar recebeu campos inválidos.");
+    return { ...base, choice: event.choice };
   }
 
   if (eventType === "wake-sleeper") {

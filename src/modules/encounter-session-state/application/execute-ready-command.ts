@@ -1,7 +1,9 @@
+import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
+  isValidEncounterPosition,
   type EncounterState,
   type EncounterPosition,
 } from "@/modules/encounter-state";
@@ -9,6 +11,7 @@ import {
   findEncounterGrabHold,
   projectEncounterGrabMovement,
 } from "@/modules/encounter-state/domain/grab-maneuver";
+import { getEnvironmentSpeedReduction } from "./execute-scene-environment";
 import { assertGrabMovementPath } from "./grab-movement";
 import { getCombatMovementFeet, getGroundMovementRank } from "./prepare-ground-charge";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
@@ -157,6 +160,7 @@ export function executeReadyCommand(
   // at the table. It cannot bypass a dedicated damage or movement endpoint.
   if (getSessionActionRestriction(session, actorId) === "stunned")
     throw new Error("O personagem não pode realizar a reação.");
+  assertSessionActionAllowed(session, actorId, "reaction", action.destination ? "physical" : undefined);
   if (action.destination)
     assertReadyMovement(encounter, session, actorId, action.destination, character);
   const reacted = commitEncounterReadyReaction(
@@ -206,6 +210,7 @@ function assertReadyMovement(
   );
   if (
     !actor ||
+    !isValidEncounterPosition(actor.position) ||
     actor.ridingVehicleParticipantId ||
     (actor.vehicleAssetId && actor.vehicleControlMode !== "remote") ||
     movement === "immobile" ||
@@ -216,10 +221,16 @@ function assertReadyMovement(
     )
   )
     throw new Error("O personagem não pode se deslocar no mapa.");
+  if (Object.values(encounter.participants).some((row) =>
+    row.id !== participantId && row.position?.x === destination.x && row.position.y === destination.y))
+    throw new Error("O destino da reação preparada está ocupado.");
   assertGrabMovementPath(
     encounter,
     actor.position,
     destination,
-    getCombatMovementFeet(getGroundMovementRank(character, { session, participantId, suppressions: encounter.nullifySuppressions }), movement === "hindered" ? 1 : 0),
+    getCombatMovementFeet(
+      getGroundMovementRank(character, { session, participantId, suppressions: encounter.nullifySuppressions }),
+      getEnvironmentSpeedReduction(encounter, session, actor.position, destination) + (movement === "hindered" ? 1 : 0),
+    ),
   );
 }

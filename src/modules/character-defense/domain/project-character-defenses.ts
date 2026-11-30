@@ -240,7 +240,8 @@ export function projectCharacterDefenses(
         ? "vulneravel"
         : sessionDefenseCondition;
 
-  const circumstance = input.activeDefenseCircumstance ?? 0;
+  const recoverGuard = input.participantId !== undefined && input.session?.participants[input.participantId]?.recoverDefenseGuard ? 2 : 0;
+  const circumstance = (input.activeDefenseCircumstance ?? 0) + recoverGuard;
   if (!Number.isSafeInteger(circumstance)) throw new Error("active defense circumstance must be an integer");
   const attackTradeoff = getAttackTradeoffDefenseAdjustment(input.session, input.participantId);
   const size = getSessionPersonalSizeProjection(input.session, input.participantId);

@@ -16,6 +16,7 @@ import {
   isProneCondition,
   type SessionState,
 } from "@/modules/session-state";
+import { getEnvironmentSpeedReduction } from "./execute-scene-environment";
 import { assertGrabMovementPath } from "./grab-movement";
 import { getCombatMovementFeet, getGroundMovementRank } from "./prepare-ground-charge";
 
@@ -68,7 +69,11 @@ export function executeMoveByAction(
       isProneCondition(conditionId) || isParalyzedCondition(conditionId))
   ) throw new Error("O personagem não pode dividir o movimento no estado atual.");
   assertSessionActionAllowed(session, participantId, "move", "physical");
-  const currentMaximumFeet = getCombatMovementFeet(getGroundMovementRank(sheet, { session, participantId, suppressions: encounter.nullifySuppressions }), movement === "hindered" ? 1 : 0);
+  const environmentalReduction = getEnvironmentSpeedReduction(encounter, session, position, destination);
+  const currentMaximumFeet = getCombatMovementFeet(
+    getGroundMovementRank(sheet, { session, participantId, suppressions: encounter.nullifySuppressions }),
+    environmentalReduction + (movement === "hindered" ? 1 : 0),
+  );
   const pending = getMoveBySequence(encounter, participantId);
   if (phase === "before") {
     if (pending || (encounter.actionsByParticipant[participantId]?.standard ?? 0) < 1)

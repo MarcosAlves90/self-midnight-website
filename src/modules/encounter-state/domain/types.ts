@@ -438,6 +438,10 @@ export interface EncounterAwarenessChoice {
 export interface EncounterState {
   lastImposedAction?: import("@/modules/encounter-session-state/application/execute-scene-agency").SceneImposedReceipt;
   sceneTransformations?: Readonly<Record<string, import("@/modules/encounter-session-state/application/execute-scene-agency").SceneTransformation>>;
+  lastFinishingAttack?: import("@/modules/encounter-session-state/application/execute-finishing-attack").FinishingAttackReceipt;
+  lastSlam?: import("@/modules/encounter-session-state/application/execute-slam-attack").SlamAttackReceipt;
+  verifiedMovementByParticipant?: Readonly<Record<string, { round: number; mode: string; fullSpeed: boolean; destination: EncounterPosition }>>;
+  recoverUsedByParticipant?: Readonly<Record<string, import("@/modules/encounter-session-state/application/execute-encounter-recover").EncounterRecoverReceipt>>;
   /** Last round in which each participant actually finished a turn (not Delayed). */
   completedTurnRoundByParticipant?: Readonly<Record<string, number>>;
   /** Summoned roster tokens can be targeted immediately but act only on the following round. */
