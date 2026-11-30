@@ -1,3 +1,4 @@
+import { getEncounterObjectToughness } from "./project-object-toughness";
 import { resolveSavingThrow } from "@/modules/combat-resolution";
 import type { D20Roller } from "@/modules/check-resolution";
 import {
@@ -14,7 +15,6 @@ import {
   applySessionEvent,
   getEquipmentLifecycleState,
   getInanimateObjectDamageStatus,
-  getInanimateObjectToughness,
   type SessionState,
 } from "@/modules/session-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -135,7 +135,7 @@ export function resolveEncounterVehicleCollision(
       throw new Error("O obstáculo deve estar registrado e disponível.");
     targetBody = {
       participant: target,
-      toughness: getInanimateObjectToughness(targetSession.objectProfile),
+      toughness: getEncounterObjectToughness(encounter.state, encounter.session, targetId, targetSession.objectProfile),
       penalty: getDamageResistancePenalty(targetSession),
     };
   } else {

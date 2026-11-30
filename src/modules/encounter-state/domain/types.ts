@@ -558,6 +558,7 @@ export interface EncounterState {
   lineOfEffectBlockers?: readonly EncounterLineOfEffectBlocker[];
   /** Terrain zones explicitly confirmed by the encounter GM. */
   confirmedMovementZones?: readonly import("./confirmed-movement-terrain").ConfirmedMovementZone[];
+  sustainedObjectEffects?: readonly import("../../power-uses/domain/sustained-object-effects").SustainedObjectEffect[];
   /** Optional for legacy encounters; absent is equivalent to no sensory blockers. */
   perceptionBlockers?: readonly EncounterPerceptionBlocker[];
   delayedTurnsByParticipant?: Readonly<Record<string, DelayedTurn>>;

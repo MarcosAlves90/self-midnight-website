@@ -1,3 +1,4 @@
+import { getEncounterObjectToughness } from "./project-object-toughness";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import { hasPositiveAdvantage } from "@/modules/advantages";
@@ -12,7 +13,6 @@ import type { EncounterState } from "@/modules/encounter-state";
 import {
   applySessionEvent,
   getInanimateObjectDamageStatus,
-  getInanimateObjectToughness,
   type InanimateObjectDamageIntent,
   type InanimateObjectProfile,
   type SessionEvent,
@@ -398,7 +398,7 @@ export function executeInanimateObjectDamageAttack(
         modifiers: [
           {
             label: "Resistência",
-            value: getInanimateObjectToughness(objectProfile),
+            value: getEncounterObjectToughness(encounter, session, targetId, objectProfile),
           },
           ...(initialPenalty === 0
             ? []
@@ -457,7 +457,7 @@ export function executeInanimateObjectDamageAttack(
       object: {
         attackMode: request.objectAttackMode,
         intent: request.intent,
-        effectiveToughness: getInanimateObjectToughness(objectProfile),
+        effectiveToughness: getEncounterObjectToughness(encounter, session, targetId, objectProfile),
         structuralState,
         ...(heldByParticipantId === undefined
           ? {}

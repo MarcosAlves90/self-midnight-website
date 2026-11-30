@@ -1,3 +1,4 @@
+import { getEncounterObjectToughness } from "./project-object-toughness";
 import type { CharacterDocument } from "@/lib/types/character";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import { getPowerLevelCheckedAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
@@ -8,7 +9,7 @@ import { closeDefendedWeaponWindow, getDefendedWeaponWindow } from "@/modules/en
 import { arePositionsAdjacent, isLineOfEffectBlocked, isValidEncounterPosition } from "@/modules/encounter-state/domain/area-geometry";
 import {
   applySessionEvent, assertSessionAttackAllowed, collectSessionAttackModifiers, consumeTemporaryModifiersForCheck,
-  getInanimateObjectDamageStatus, getInanimateObjectToughness, getSessionCheckRestriction, getWeakenedTraitPoints, type SessionState,
+  getInanimateObjectDamageStatus, getSessionCheckRestriction, getWeakenedTraitPoints, type SessionState,
 } from "@/modules/session-state";
 import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
 import { getWeakenedAbilityRankLoss } from "@/modules/session-state/domain/weakened-ability-rank-loss";
@@ -123,7 +124,7 @@ export function executeDefenseWeaponReaction(
   const check = resolveSavingThrow({
     attackerId: defenderId, targetId: objectId, effectId: "weapon-break", save: "resistencia",
     modifiers: [
-      { label: "Resistência", value: getInanimateObjectToughness(state.objectProfile) },
+      { label: "Resistência", value: getEncounterObjectToughness(encounter, session, objectId, state.objectProfile) },
       { label: "Dano anterior", value: getDamageResistancePenalty(state) },
     ],
     difficulty: { label: "CD de Resistência", value: 15 + rank + (critical ? 5 : 0), kind: "cd" },

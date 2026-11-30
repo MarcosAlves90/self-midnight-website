@@ -1,3 +1,4 @@
+import { addSustainedObjectEffect } from "../../power-uses/domain/sustained-object-effects";
 import { trackRoundMovement } from "./takedown";
 import { addConfirmedMovementZone } from "./confirmed-movement-terrain";
 import { pruneRedirectTricks } from "./redirect-trick";
@@ -2348,6 +2349,12 @@ function cloneState(state: EncounterState): EncounterState {
       directAttackVisibility: state.directAttackVisibility.map((record) => ({
         ...record, attackerPosition: { ...record.attackerPosition }, targetPosition: { ...record.targetPosition },
       })),
+    }),
+    ...(state.sustainedObjectEffects === undefined ? {} : {
+      sustainedObjectEffects: state.sustainedObjectEffects.reduce(
+        (effects, next) => addSustainedObjectEffect(effects, next),
+        [] as NonNullable<EncounterState["sustainedObjectEffects"]>,
+      ),
     }),
     ...(state.confirmedMovementZones === undefined ? {} : {
       confirmedMovementZones: state.confirmedMovementZones.reduce(
