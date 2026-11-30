@@ -1,3 +1,4 @@
+import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { countAttackConcentrationApplications } from "@/modules/power-uses/domain/attack-concentration-profile";
@@ -167,6 +168,7 @@ function getSupportedAfflictionProfile(
   power: Power,
   effectId: string,
 ): PowerEffectProfile & { range: "perto" | "distancia" } {
+  assertIndividualOffensiveUseAvailable(power);
   const profile = getPowerEffectProfile(power, effectId);
   if (profile.effectId !== "aflicao") {
     throw new Error("selected power effect is not Affliction");

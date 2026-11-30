@@ -33,6 +33,15 @@ export type LinkedOffensiveReview =
       resistanceGroups: readonly { defense: Defense; effectIds: readonly EffectId[] }[];
     };
 
+export function hasLinkedOffensiveModifier(power: Power): boolean {
+  return power.modifiers.some(({ modifierId }) => modifierId === linkedId);
+}
+
+export function assertIndividualOffensiveUseAvailable(power: Power): void {
+  if (hasLinkedOffensiveModifier(power))
+    throw new Error("Use o poder Ligado como um único ataque; seus componentes não funcionam isoladamente.");
+}
+
 function unsupported(reason: string): LinkedOffensiveReview {
   return { status: "unsupported", reason };
 }

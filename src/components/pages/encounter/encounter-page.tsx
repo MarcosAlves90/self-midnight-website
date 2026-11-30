@@ -1,5 +1,7 @@
 "use client";
 
+import { EncounterLinkedOffense } from "./encounter-linked-offense";
+import { getActiveEncounterParticipantIdForUser } from "@/modules/encounter-state";
 import { EncounterFortuneActions } from "./encounter-fortune-actions";
 import type { FortuneCommand } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
@@ -1104,6 +1106,17 @@ export function EncounterPage() {
               participants={linkedParticipants}
               onVersion={(version) => setEncounters((current) => current.map((entry) =>
                 entry.id === activeEncounter.id && entry.version === version - 1 ? { ...entry, version } : entry))}
+            />
+          )
+        }
+        linkedOffensePanel={
+          !isLocalMode && activeEncounter.session && activeEncounter.status === "active" &&
+          getActiveEncounterParticipantIdForUser(activeEncounter.state, user.uid) && (
+            <EncounterLinkedOffense
+              key={`${activeEncounter.id}:${activeEncounter.state.activeParticipantId}:linked`}
+              encounterId={activeEncounter.id} version={activeEncounter.version}
+              onUpdate={(updated) => setEncounters((current) => current.map((entry) =>
+                entry.id === updated.id && entry.version < updated.version ? updated : entry))}
             />
           )
         }

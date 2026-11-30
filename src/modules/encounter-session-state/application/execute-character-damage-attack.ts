@@ -1,3 +1,4 @@
+import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { stageTakedownAfterDamage } from "@/modules/encounter-state/domain/takedown";
 import { consumeRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
@@ -236,6 +237,7 @@ function getSupportedDamageProfile(
   power: Power,
   effectId: string,
 ): PowerEffectProfile & { range: "perto" | "distancia" } {
+  assertIndividualOffensiveUseAvailable(power);
   const profile = getPowerEffectProfile(power, effectId);
   if (profile.effectId !== "dano") {
     throw new Error("selected power effect is not Damage");

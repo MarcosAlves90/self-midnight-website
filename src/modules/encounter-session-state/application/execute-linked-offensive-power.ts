@@ -1,3 +1,4 @@
+import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
 import type { CharacterDocument } from "@/lib/types/character";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -77,6 +78,9 @@ export function executeLinkedOffensivePower(
   if (hasDamage && listInterposeCandidates(encounter, session, actorId, targetId).length)
     throw new Error("Ataque Ligado ainda não adjudica uma Interposição elegível.");
 
+  if (session.counteringDeclarations?.some((row) => row.incoming.participantId === actorId &&
+      row.incoming.powerId === powerId && row.subjectId === targetId && isCounteringDeclarationCurrent(encounter, row)))
+    throw new Error("Resolva ou retire o anúncio de contraposição antes de atacar.");
   const damage = hasDamage ? getPowerEffectProfile(power, "dano") : undefined;
   const affliction = hasAffliction ? {
     profile: getPowerEffectProfile(power, "aflicao"),
@@ -114,7 +118,10 @@ export function executeLinkedOffensivePower(
   const distancePenalty = Math.min(0, ...verified.map((result) => result.attackPenalty));
   const grabProjection = withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined);
   const use: PowerAttackUseRequest = {
-    power, actorId, targetId, ...(isClose ? { checkTrait: "fighting" as const } : {}),
+    // This trusted, validated single attack represents the whole group.
+    // Ordinary handlers still see the purchased marker and reject single effects.
+    power: { ...power, modifiers: power.modifiers.filter(({ modifierId }) => modifierId !== "ligado") },
+    actorId, targetId, ...(isClose ? { checkTrait: "fighting" as const } : {}),
     rule: { effectId: review.components[0].effectId, actionType: "standard", reactionTriggerId: resolutionId + ":attacked" },
     modifiers: [{ label: isClose ? "Luta" : "Destreza", value: base },
       ...(general ? [general] : []), ...verified[0].modifiers,

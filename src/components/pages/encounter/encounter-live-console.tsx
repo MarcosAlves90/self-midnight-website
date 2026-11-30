@@ -190,6 +190,7 @@ export interface EncounterLiveConsoleProps {
   onExecuteDemoralize?: (input: DemoralizeInput) => Promise<void>;
   assessmentPanel?: React.ReactNode;
   informationPanel?: React.ReactNode;
+  linkedOffensePanel?: React.ReactNode;
   inventionPanel?: React.ReactNode;
   complicationProposals?: React.ReactNode;
   onLoadComplicationOptions: () => Promise<EncounterComplicationOptions>;
@@ -719,6 +720,7 @@ export function EncounterLiveConsole({
   assessmentPanel,
   inventionPanel,
   informationPanel,
+  linkedOffensePanel,
   complicationProposals,
   onLoadComplicationOptions,
   onExecuteComplication,
@@ -1621,6 +1623,7 @@ export function EncounterLiveConsole({
       {assessmentPanel}
       {inventionPanel}
       {informationPanel}
+      {linkedOffensePanel}
       {complicationProposals}
 
       {encounter.state.started && (

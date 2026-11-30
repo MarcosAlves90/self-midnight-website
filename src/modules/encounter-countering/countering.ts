@@ -1,3 +1,4 @@
+import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import {
   counteringManifestationRef,
   findPersistentCounteringManifestation,
@@ -257,6 +258,7 @@ export function listCounteringPowers(
   return powers.flatMap((power) =>
     power.effects.flatMap((effect) => {
       try {
+        if (role === "counter") assertIndividualOffensiveUseAvailable(power);
         const profile = getPowerEffectProfile(power, effect.id);
         if (
           !Object.hasOwn(supportedActions, profile.action) ||
