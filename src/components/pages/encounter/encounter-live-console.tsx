@@ -168,6 +168,7 @@ export interface EncounterLiveConsoleProps {
   gmPrepPanel?: import("react").ReactNode;
   luckPanel?: import("react").ReactNode;
   fortunePanel?: import("react").ReactNode;
+  sensoryPanel?: import("react").ReactNode;
   counteringPanel?: import("react").ReactNode;
   error?: string | null;
   isAdministrator: boolean;
@@ -707,6 +708,7 @@ export function EncounterLiveConsole({
   gmPrepPanel,
   luckPanel,
   fortunePanel,
+  sensoryPanel,
   counteringPanel,
   error,
   isAdministrator,
@@ -1388,6 +1390,7 @@ export function EncounterLiveConsole({
         </p>
       )}
       {error && !sessionOpen && <EncounterActionError message={error} />}
+      {sensoryPanel}
       {onInterpose && encounter.state.interposeWindow && (
         <EncounterInterposePanel
           encounter={encounter}
