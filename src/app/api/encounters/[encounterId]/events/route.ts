@@ -1,3 +1,4 @@
+import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
@@ -1462,10 +1463,14 @@ export async function POST(
           standUpCheck: failedStandUpCheck,
         };
       }
+      const objectSession = sessionUpdate.session ?? current.session;
+      const reconciledObjects = objectSession === undefined
+        ? undefined : reconcileEncounterObjectEffects(nextState, objectSession);
       const nextDocument: EncounterDocument = {
         ...current,
-        state: nextState,
+        state: reconciledObjects?.encounter ?? nextState,
         ...sessionUpdate,
+        ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
         version: current.version + 1,
         updatedAt: new Date(),
       };
@@ -1478,8 +1483,9 @@ export async function POST(
         event.type,
       );
       transaction.update(reference, {
-        state: nextState,
+        state: nextDocument.state,
         ...sessionUpdate,
+        ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
         version: nextDocument.version,
         updatedAt: nextDocument.updatedAt,
       });

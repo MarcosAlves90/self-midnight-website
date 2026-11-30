@@ -1,3 +1,4 @@
+import { reconcileEncounterObjectEffects } from "../application/created-object-topology";
 import { expireIncomingFavoredEnvironment } from "../../session-state/domain/favored-environment-stance";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { releaseUnlinkedGrabAirRestrictions } from "./grab-suffocation-link";
@@ -2866,7 +2867,10 @@ export function advanceEncounterTurn(
     options?.moribundFortitude,
     options?.rollMoribundFortitude,
   );
-  nextSession = roundFortitude.session;
+  ({ encounter: nextEncounter, session: nextSession } = reconcileEncounterObjectEffects(
+    nextEncounter, roundFortitude.session,
+    endingParticipantId === null ? undefined : { participantId: endingParticipantId, round: encounter.round },
+  ));
 
   return {
     encounter: nextEncounter,

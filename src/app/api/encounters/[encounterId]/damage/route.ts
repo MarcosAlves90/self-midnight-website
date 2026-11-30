@@ -1,3 +1,4 @@
+import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import type { Power } from "@/modules/powers";
@@ -1019,7 +1020,7 @@ function getTargetOptions(
 function getObjectTargetOptions(
   current: EncounterDocument & { session: SessionState },
 ): EncounterDamageAttackOptions["objectTargets"] {
-  return current.state.initiativeOrder.flatMap<
+  return listEncounterMapParticipantIds(current.state).flatMap<
     EncounterDamageAttackOptions["objectTargets"][number]
   >(
     (

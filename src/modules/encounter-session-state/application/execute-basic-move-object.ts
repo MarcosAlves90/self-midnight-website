@@ -1,6 +1,6 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
-import { applyEncounterEvent, getEncounterParticipantUserId, isLineOfEffectBlocked, isValidEncounterPosition, type EncounterPosition, type EncounterState } from "@/modules/encounter-state";
+import { applyEncounterEvent, getEncounterParticipantUserId, isCreatedObjectParticipant, isLineOfEffectBlocked, isValidEncounterPosition, type EncounterPosition, type EncounterState } from "@/modules/encounter-state";
 import { getPowerEffectProfile } from "@/modules/powers";
 import { hasSuppressedActivePower } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { assertBasicMoveObjectCapacity } from "@/modules/power-uses/domain/object-effect-capacity";
@@ -35,6 +35,7 @@ export function executeBasicMoveObject(
     !isValidEncounterPosition(target.position) || getInanimateObjectDamageStatus(objectSession) === "destroyed") {
     throw new Error("Escolha um objeto inanimado, presente no mapa e não destruído.");
   }
+  if (isCreatedObjectParticipant(state, targetId)) throw new Error("Um objeto sustentado por Criar não pode ser movido.");
   const power = character.powers.find(({ id }) => id === powerId);
   if (!power || power.effects.length !== 1 || power.effects[0].id !== "mover-objeto" ||
     power.modifiers.length || power.alternatives?.length || power.primaryArrangementName !== undefined ||

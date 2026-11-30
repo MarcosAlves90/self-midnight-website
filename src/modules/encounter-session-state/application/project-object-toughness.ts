@@ -22,8 +22,12 @@ export function getEncounterObjectToughness(
 ): number {
   const baseline = getInanimateObjectToughness(profile);
   const effect = state.sustainedObjectEffects?.find((row) => row.objectId === objectId);
-  if (!effect || effect.maintainedRound > state.round || state.round > effect.maintainedRound + 1 ||
-    !canSustainObjectEffect(state, session, effect)) return baseline;
+  if (!effect) return baseline;
+  if (effect.maintainedRound > state.round || state.round > effect.maintainedRound + 1 ||
+    !canSustainObjectEffect(state, session, effect)) {
+    if (effect.kind === "created") throw new Error("O objeto criado não está mais sustentado.");
+    return baseline;
+  }
   if (effect.kind === "created") return effect.effectToughness;
   if (effect.originalMaterial !== profile.material || effect.material === "super-alloy") return baseline;
   return INANIMATE_OBJECT_MATERIAL_TOUGHNESS[effect.material] + profile.thicknessRankAdjustment;

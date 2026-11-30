@@ -1,3 +1,5 @@
+import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
+import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
@@ -663,7 +665,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   private listObjectDamageTargets(
     current: EncounterDocument,
   ): EncounterDamageObjectTargetOption[] {
-    return current.state.initiativeOrder.flatMap<EncounterDamageObjectTargetOption>(
+    return listEncounterMapParticipantIds(current.state).flatMap<EncounterDamageObjectTargetOption>(
       (participantId): EncounterDamageObjectTargetOption[] => {
         const participant = current.state.participants[participantId];
         const sessionParticipant = current.session?.participants[participantId];
@@ -3844,10 +3846,14 @@ export class LocalEncounterRepository implements EncounterRepository {
         : resolvedTurnSession === undefined
           ? {}
           : { session: resolvedTurnSession };
+    const objectSession = sessionUpdate.session ?? current.session;
+    const reconciledObjects = objectSession === undefined
+      ? undefined : reconcileEncounterObjectEffects(nextState, objectSession);
     const updated: EncounterDocument = {
       ...current,
-      state: nextState,
+      state: reconciledObjects?.encounter ?? nextState,
       ...sessionUpdate,
+      ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
       version: current.version + 1,
       updatedAt: new Date(),
     };

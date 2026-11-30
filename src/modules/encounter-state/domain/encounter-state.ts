@@ -1,3 +1,4 @@
+import { isCreatedObjectParticipant, listCreatedObjectParticipantIds } from "./created-object-participants";
 import { addSustainedObjectEffect } from "../../power-uses/domain/sustained-object-effects";
 import { trackRoundMovement } from "./takedown";
 import { addConfirmedMovementZone } from "./confirmed-movement-terrain";
@@ -2569,7 +2570,8 @@ function hasOwnParticipant(
 }
 
 function assertValidInitiativeOrder(state: EncounterState): void {
-  const participantIds = Object.keys(state.participants);
+  const createdIds = new Set(listCreatedObjectParticipantIds(state));
+  const participantIds = Object.keys(state.participants).filter((id) => !createdIds.has(id));
   const order = state.initiativeOrder;
   const uniqueIds = new Set(order);
 
@@ -2577,7 +2579,7 @@ function assertValidInitiativeOrder(state: EncounterState): void {
     order.length !== participantIds.length ||
     uniqueIds.size !== order.length ||
     order.some(
-      (participantId) => !hasOwnParticipant(state.participants, participantId),
+      (participantId) => createdIds.has(participantId) || !hasOwnParticipant(state.participants, participantId),
     )
   ) {
     throw new Error("initiative order must match participants");
@@ -2800,7 +2802,8 @@ function getValidActionBudgets(
     throw new Error("action budgets are required for a started encounter");
   }
 
-  const participantIds = Object.keys(state.participants);
+  const createdIds = new Set(listCreatedObjectParticipantIds(state));
+  const participantIds = Object.keys(state.participants).filter((id) => !createdIds.has(id));
   const budgetIds = Object.keys(actionsByParticipant);
   if (
     budgetIds.length !== participantIds.length ||
@@ -3166,6 +3169,9 @@ function reduceEncounterEvent(
     }
 
     case "set-position": {
+      if (isCreatedObjectParticipant(state, event.participantId))
+        throw new Error("Um objeto sustentado por Criar permanece onde apareceu.");
+
       assertNonEmpty(
         event.participantId,
         "participant id must be a non-empty string",
@@ -3901,6 +3907,9 @@ function reduceEncounterEvent(
     }
 
     case "confirm-inanimate-object-mass": {
+      if (isCreatedObjectParticipant(state, event.participantId))
+        throw new Error("A massa deste objeto é determinada pelo volume usado em Criar.");
+
       const target = Object.hasOwn(state.participants, event.participantId)
         ? state.participants[event.participantId] : undefined;
       if (!target || target.kind !== "object" || !Number.isSafeInteger(event.massRank))

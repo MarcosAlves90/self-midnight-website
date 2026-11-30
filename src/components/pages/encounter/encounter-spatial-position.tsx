@@ -32,7 +32,7 @@ import type {
   EncounterParticipant,
   EncounterPosition,
 } from "@/modules/encounter-state";
-import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { getEncounterParticipantUserId, listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { isHeroPointRecoverableConditionId } from "@/modules/hero-point-uses";
 import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import {
@@ -175,7 +175,7 @@ function draftsFromEncounter(
   encounter: EncounterDocument,
 ): Record<string, PositionDraft> {
   return Object.fromEntries(
-    encounter.state.initiativeOrder.map((participantId) => {
+    listEncounterMapParticipantIds(encounter.state).map((participantId) => {
       const position = encounter.state.participants[participantId]?.position;
       return [
         participantId,
@@ -579,10 +579,7 @@ export function EncounterSpatialPosition({
   onSelectParticipant,
   onOpenAction,
 }: EncounterSpatialPositionProps) {
-  const participantIds =
-    encounter.state.initiativeOrder.length > 0
-      ? encounter.state.initiativeOrder
-      : Object.keys(encounter.state.participants);
+  const participantIds = listEncounterMapParticipantIds(encounter.state);
   const [drafts, setDrafts] = useState(() => draftsFromEncounter(encounter));
   const [validationError, setValidationError] = useState<string | null>(null);
   const [blockerDraft, setBlockerDraft] =

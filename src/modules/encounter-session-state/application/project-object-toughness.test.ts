@@ -20,6 +20,7 @@ it("uses the live effect's Toughness without replacing an ordinary object's pers
   const incapacitated = applySessionEvent(session, { type: "apply-condition", condition: {
     id: "no-sustain", participantId: "actor", label: "Incapacitado", conditionId: "incapacitated", components: ["incapacitated"],
   } }).state;
-  expect(effective(created, incapacitated)).toBe(8);
+  expect(() => effective(created, incapacitated)).toThrow(/não está mais sustentado/);
+  expect(effective(transformed, incapacitated)).toBe(8);
   expect(profile).toEqual({ material: "iron", baseToughness: 7, thicknessRankAdjustment: 1 });
 });
