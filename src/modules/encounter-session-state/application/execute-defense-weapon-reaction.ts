@@ -1,4 +1,5 @@
 import { getEncounterObjectToughness } from "./project-object-toughness";
+import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import type { CharacterDocument } from "@/lib/types/character";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import { getPowerLevelCheckedAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
@@ -86,7 +87,8 @@ export function executeDefenseWeaponReaction(
   if (state?.kind !== "object" || !state.objectProfile ||
     state.objectDamageState?.structuralState === "destroyed")
     throw new Error("O objeto precisa de um perfil de Resistência, e não pode estar destruído.");
-  const strength = defenderSheet.attributes.find(({ id }) => id === "FOR")?.value;
+  const baseStrength = defenderSheet.attributes.find(({ id }) => id === "FOR")?.value;
+  const strength = baseStrength === undefined ? undefined : baseStrength + (getSessionPersonalSizeProjection(session, defenderId)?.strength ?? 0);
   const fighting = defenderSheet.attributes.find(({ id }) => id === "LUT")?.value;
   if (strength === undefined || fighting === undefined || !Number.isSafeInteger(strength) ||
     !Number.isSafeInteger(fighting) || getSessionCheckRestriction(session, defenderId, "FOR") === "automatic-failure")

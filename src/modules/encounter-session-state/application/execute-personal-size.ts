@@ -1,3 +1,6 @@
+import { INITIAL_SKILLS } from "@/lib/character/skills";
+import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
+import { unarmedSkill } from "./execute-unarmed-disarm";
 import type { CharacterDocument } from "@/lib/types/character";
 import { projectCharacterToughness } from "@/modules/character-defense";
 import { consumeEncounterAction } from "@/modules/combat-actions/domain/consume-encounter-action";
@@ -28,7 +31,8 @@ export function executePersonalSize(
   const { participantId, powerId, operation } = command;
   const actor = Object.hasOwn(encounter.participants, participantId) ? encounter.participants[participantId] : undefined;
   if (!encounter.started || encounter.activeParticipantId !== participantId || !actor?.characterId ||
-    actor.kind === "object" || actor.characterId !== character.id ||
+    actor.kind === "object" || actor.ridingVehicleParticipantId ||
+    (actor.vehicleAssetId && actor.vehicleControlMode !== "remote") || actor.characterId !== character.id ||
     getEncounterParticipantUserId(actor) !== character.userId ||
     session.participants[participantId]?.kind !== "character")
     throw new Error("O efeito de tamanho exige a ficha vinculada no próprio turno.");
@@ -56,13 +60,13 @@ export function executePersonalSize(
     throw new Error("A fonte ativa mudou ou não foi mantida.");
 
   const normalSizeRank = getEffectiveCharacterSizeRank(actor.sizeRank);
-  resolvePersonalSizeProjection({ ...source, normalSizeRank, constructWithoutStamina: row.noStamina === true });
+  const size = resolvePersonalSizeProjection({ ...source, normalSizeRank, constructWithoutStamina: row.noStamina === true });
   const snapshot = clonePersonalSizeSnapshot({ ...source, maintainedRound: encounter.round, normalSizeRank })!;
   const planned = setPersonalSizeSnapshot(current, participantId, snapshot);
 
   // PL is based on the effective purchased pairs, not a current vulnerable,
   // weakened or attacking stance that would hide a persistent over-cap build.
-  const neutral = { ...planned, participants: { ...planned.participants, [participantId]: {
+  const neutral = { ...planned, fortuneScene: undefined, participants: { ...planned.participants, [participantId]: {
     ...planned.participants[participantId], conditions: [], temporaryModifiers: [],
     weakenedTraits: [], attackTradeoffStance: undefined,
   } } };
@@ -72,6 +76,19 @@ export function executePersonalSize(
     dodge: resistance.defenses.esquiva.total, parry: resistance.defenses.aparar.total,
     fortitude: resistance.defenses.fortitude.total, will: resistance.defenses.vontade.total, toughness: resistance.total,
   });
+
+  const strength = character.attributes.find(({ id }) => id === "FOR")?.value;
+  const fighting = character.attributes.find(({ id }) => id === "LUT")?.value;
+  if (strength === undefined || fighting === undefined || !Number.isSafeInteger(strength) || !Number.isSafeInteger(fighting) ||
+      strength + size.strength + fighting + unarmedSkill(character, undefined, participantId) > character.status.powerLevel * 2)
+    throw new Error("O Dano de Força e o ataque desarmado ultrapassam o Nível de Poder.");
+  for (const id of ["ATLETISMO", "FURTIVIDADE", "INTIMIDACAO"] as const) {
+    const skill = character.skills.find((row) => row.id === id) ?? INITIAL_SKILLS.find((row) => row.id === id);
+    if (!skill) continue;
+    const bonus = getCharacterSkillCheckModifiers({ skill, attributes: character.attributes, session: neutral, participantId })
+      .reduce((total, { value }) => total + value, 0);
+    if (bonus > character.status.powerLevel + 10) throw new Error("O efeito excede o limite de perícia do Nível de Poder.");
+  }
 
   if (operation === "maintain" && saved?.maintainedRound === encounter.round && saved.normalSizeRank === normalSizeRank)
     return { encounter, session: current };

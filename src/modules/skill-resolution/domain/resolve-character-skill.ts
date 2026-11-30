@@ -1,3 +1,4 @@
+import { getSessionPersonalSizeProjection } from "../../power-uses/domain/personal-size-session";
 import { hasSecondChanceFocus, resolveSecondChance } from "../../advantages/domain/second-chance";
 import { resolveEideticSkillUse } from "./eidetic-memory";
 import { hasPositiveAdvantage } from "../../advantages";
@@ -338,6 +339,11 @@ export function getCharacterSkillCheckModifiers({
   if ((skill.others ?? 0) !== 0) {
     modifiers.push({ label: "Outros", value: skill.others ?? 0 });
   }
+
+  const size = getSessionPersonalSizeProjection(session, participantId);
+  const sizeSkill = (skill.id === "FURTIVIDADE" ? size?.stealth : skill.id === "INTIMIDACAO" ? size?.intimidation : undefined) ?? 0;
+  const sizeAbility = (attribute.id === "FOR" ? size?.strength : attribute.id === "VIG" ? size?.stamina : undefined) ?? 0;
+  if (sizeSkill + sizeAbility !== 0) modifiers.push({ label: "Tamanho em efeito", value: sizeSkill + sizeAbility });
 
   const conditionModifiers =
     session === undefined || participantId === undefined

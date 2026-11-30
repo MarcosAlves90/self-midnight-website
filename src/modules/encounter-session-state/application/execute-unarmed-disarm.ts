@@ -1,3 +1,4 @@
+import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
@@ -116,7 +117,7 @@ function ability(
     throw new Error("A ficha precisa de uma graduação de habilidade válida.");
   }
   return (
-    base -
+    base + (trait === "FOR" ? getSessionPersonalSizeProjection(session, id)?.strength ?? 0 : 0) -
     getWeakenedAbilityRankLoss(getWeakenedTraitPoints(session, id, trait))
   );
 }

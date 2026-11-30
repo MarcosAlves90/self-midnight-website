@@ -1,3 +1,4 @@
+import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import { movementEffectSourceAvailable } from "@/modules/power-uses/domain/movement-effect-session";
 import type { CharacterDocument } from "@/lib/types/character";
 import { getPowerEffectProfile } from "@/modules/powers";
@@ -41,6 +42,9 @@ export function listChargeMovementModes(
   const options: { mode: ChargeMovementMode; rank: number; label: string }[] = [
     { mode: "ground", rank: 0, label: "A pé" },
   ];
+  const sizeSpeed = getSessionPersonalSizeProjection(context?.session, context?.participantId)?.speed ?? 0;
+  const applySizeSpeed = () => options.map((option) => option.mode === "ground" && sizeSpeed !== 0
+    ? { ...option, rank: option.rank + sizeSpeed } : option);
   const stored = context?.session.participants[context.participantId]?.movementEffects;
   if (context && stored !== undefined) {
     for (const effect of stored) {
@@ -55,7 +59,7 @@ export function listChargeMovementModes(
       if (!existing) options.push({ mode: effect.mode, rank: effect.rank, label: "Voo" });
       else if (effect.rank > existing.rank) existing.rank = effect.rank;
     }
-    return options;
+    return applySizeSpeed();
   }
 
   // Old encounters did not track a start/stop state; preserve the prior observed capability.
@@ -107,7 +111,7 @@ export function listChargeMovementModes(
       // Unsupported movement powers cannot establish a legal charge path.
     }
   }
-  return options;
+  return applySizeSpeed();
 }
 
 export function getGroundMovementRank(

@@ -1,3 +1,7 @@
+import { applyEncounterEvent } from "@/modules/encounter-state";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
+import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
+import { getGroundMovementRank } from "./prepare-ground-charge";
 import { expect, it } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
 import { applySessionEvent } from "@/modules/session-state";
@@ -55,4 +59,24 @@ it("takes rank and size from the sheet and limits remote management to the encou
   expect(() => assertEncounterEventAuthorized({ ...context, actorId: "holder", isAdministrator: true })).toThrow(/titular/);
   expect(() => assertEncounterEventAuthorized({ ...context, actorId: "actor", isAdministrator: false })).not.toThrow();
   expect(() => assertEncounterEventAuthorized({ ...context, actorId: "gm", isAdministrator: true })).not.toThrow();
+});
+
+it("exposes only live size to skills and ground speed and blocks replacement of the normal rank mid-effect", () => {
+  const { actor, session, encounter } = disarmFixture();
+  const sheet = { ...actor, powers: [{ ...power, rank: 8 }] };
+  const projected = executePersonalSize(encounter, session, 3, activate, sheet);
+  expect(getGroundMovementRank(sheet, { session: projected.session, participantId: "actor" })).toBe(1);
+  const value = (id: string) => getCharacterSkillCheckModifiers({
+    skill: INITIAL_SKILLS.find((row) => row.id === id)!, attributes: sheet.attributes,
+    session: projected.session, participantId: "actor",
+  }).find(({ label }) => label === "Tamanho em efeito")?.value;
+  expect(value("INTIMIDACAO")).toBe(4);
+  expect(value("FURTIVIDADE")).toBe(-8);
+  expect(value("ATLETISMO")).toBe(8);
+  expect(() => applyEncounterEvent(projected.encounter, { type: "set-size-rank", participantId: "actor", sizeRank: 1 },
+    projected.session)).toThrow(/Encerre/);
+  expect(encounter.participants.actor.sizeRank).toBeUndefined();
+  expect(() => executePersonalSize(encounter, session, 3, activate, {
+    ...sheet, attributes: sheet.attributes.map((attr) => attr.id === "FOR" ? { ...attr, value: 12 } : attr),
+  })).toThrow(/Dano de Força/);
 });
