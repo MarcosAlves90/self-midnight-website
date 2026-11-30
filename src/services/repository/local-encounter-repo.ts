@@ -1,3 +1,4 @@
+import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import { executeSensoryAction as executeSensoryCommand, isSensoryChallenge, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
 import { reconcilePrivateSensoryEffects } from "@/modules/encounter-session-state/application/sensory-scene-state";
@@ -3735,6 +3736,22 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "manage-scene-variable") {
+      if (!this.isAdministrator || current.adminId !== this.userId)
+        throw new Error("Somente o mestre deste encontro pode aprovar Variável.");
+      if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Confira Variável novamente.");
+      const sheet = await this.loadEncounterCharacter(current, event.participantId);
+      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+      const result = executeSceneVariable(current.state, current.session, current.version, event, sheet);
+      if (result.encounter === current.state && result.session === current.session) return { encounter: clone(current) };
+      const updated = { ...current, state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();

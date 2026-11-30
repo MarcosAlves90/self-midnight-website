@@ -1442,3 +1442,12 @@ describe("elevated Cloud turn review", () => {
     }
   });
 });
+
+it("parses a versioned Variable plan without accepting caller costs, injected abilities or repeated IDs", () => {
+  const event = { type: "manage-scene-variable", participantId: "actor", powerId: "pool",
+    expectedVersion: 4, operation: "configure", choices: ["FOR:2", "AGI:1"] };
+  expect(parseEncounterEvent({ event })).toEqual(event);
+  expect(() => parseEncounterEvent({ event: { ...event, cost: 0 } })).toThrow();
+  expect(() => parseEncounterEvent({ event: { ...event, choices: ["FOR:2", "FOR:2"] } })).toThrow();
+  expect(() => parseEncounterEvent({ event: { ...event, choices: ["FOR:20"] } })).toThrow();
+});

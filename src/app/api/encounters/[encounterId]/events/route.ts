@@ -1,3 +1,4 @@
+import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { executeSceneEnvironment } from "@/modules/encounter-session-state/application/execute-scene-environment";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
 import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
@@ -553,6 +554,7 @@ export async function POST(
           event.type === "manage-movement-effect" ||
           event.type === "manage-personal-size" ||
           event.type === "manage-scene-environment" ||
+          event.type === "manage-scene-variable" ||
           event.type === "manage-enhanced-trait" ||
           event.type === "manage-personal-form" ||
           event.type === "prepare-deflect" ||
@@ -1067,7 +1069,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "manage-scene-environment" || event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "bestow-hero-point") {
+      if (event.type === "manage-scene-variable" || event.type === "manage-scene-environment" || event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "bestow-hero-point") {
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Confira o poder novamente.");
         const actor = current.state.participants[event.participantId];
@@ -1079,7 +1081,9 @@ export async function POST(
         let result;
         try {
           const sheet = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
-          result = event.type === "manage-scene-environment"
+          result = event.type === "manage-scene-variable"
+            ? executeSceneVariable(current.state, current.session, current.version, event, sheet)
+            : event.type === "manage-scene-environment"
             ? { encounter: executeSceneEnvironment(current.state, current.session, current.version, event, sheet), session: current.session }
             : event.type === "manage-personal-size"
             ? executePersonalSize(current.state, current.session, current.version, event, sheet)

@@ -88,6 +88,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "manage-movement-effect",
   "manage-personal-size",
   "manage-scene-environment",
+  "manage-scene-variable",
   "manage-enhanced-trait",
   "manage-personal-form",
   "prepare-deflect",
@@ -735,6 +736,26 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       throw new Error("Versão de Deflexão inválida.");
     return { type: eventType, expectedVersion, participantId: requiredString(event.participantId, "titular da Deflexão"),
       powerId: requiredString(event.powerId, "poder de Deflexão"), targetId: requiredString(event.targetId, "alvo da Deflexão") };
+  }
+
+  if (eventType === "manage-scene-variable") {
+    const event = body.event;
+    const { operation, expectedVersion, choices } = event;
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Versão de Variável inválida.");
+    const common = { type: eventType, expectedVersion,
+      participantId: requiredString(event.participantId, "titular de Variável"),
+      powerId: requiredString(event.powerId, "fonte de Variável") } as const;
+    if (operation === "configure") {
+      assertExactFields(event, ["type", "participantId", "powerId", "operation", "expectedVersion", "choices"], "Configuração de Variável inválida.");
+      if (!Array.isArray(choices) || choices.length < 1 || choices.length > 20 ||
+          !choices.every((value) => typeof value === "string" && /^[A-Z]{3}:[1-3]$/.test(value)) ||
+          new Set(choices).size !== choices.length) throw new Error("Escolha opções válidas e distintas de Variável.");
+      return { ...common, operation, choices: [...choices] };
+    }
+    assertExactFields(event, ["type", "participantId", "powerId", "operation", "expectedVersion"], "Comando de Variável inválido.");
+    if (operation !== "maintain" && operation !== "end") throw new Error("Comando de Variável inválido.");
+    return { ...common, operation };
   }
 
   if (eventType === "manage-movement-effect" || eventType === "manage-scene-environment" || eventType === "manage-personal-size" || eventType === "manage-enhanced-trait" || eventType === "manage-personal-form") {
