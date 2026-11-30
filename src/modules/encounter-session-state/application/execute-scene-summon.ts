@@ -13,6 +13,7 @@ import type { EncounterParticipant, EncounterPosition } from "@/modules/encounte
 import { hasSuppressedActivePower } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { readSceneControlProfile } from "@/modules/power-uses/domain/scene-control-profile";
 import { applySessionEvent, type SessionState } from "@/modules/session-state";
+import { confirmRetiredSummonRecovery, retireSceneSummon } from "./scene-summon-lifecycle";
 import { approveSummonTemplate } from "./approve-summon-template";
 import { createCharacterEncounterSessionRegistration } from "./create-encounter-session";
 
@@ -120,6 +121,13 @@ export function startSceneSummon(input: {
 }
 
 export type SummonOrder = "attack" | "defend" | "stay" | "move";
+export type SceneSummonCommand = {
+  type: "manage-scene-summon"; participantId: string; powerId: string; expectedVersion: number;
+} & (
+  { operation: "activate" | "maintain" | "end" } |
+  { operation: "order"; task: SummonOrder } |
+  { operation: "confirm-recovery"; confirmed: true }
+);
 
 export function managePresentSceneSummon(input: {
   state: EncounterState;
@@ -129,7 +137,7 @@ export function managePresentSceneSummon(input: {
   casterId: string;
   powerId: string;
   caster: CharacterDocument;
-  action: { kind: "maintain" } | { kind: "order"; task: SummonOrder };
+  action: { kind: "maintain" | "end" } | { kind: "order"; task: SummonOrder };
 }): EncounterState {
   const { state, session, casterId, powerId, caster, action } = input;
   assertEncounterMutationAllowed(state);
@@ -151,8 +159,31 @@ export function managePresentSceneSummon(input: {
   if (action.kind === "maintain" && link.maintainedRound === state.round) return state;
   if (action.kind === "order" && !["attack", "defend", "stay", "move"].includes(action.task))
     throw new Error("Ordem do capanga inválida.");
-  const encounter = consumeEncounterAction(state, casterId, action.kind === "maintain" ? "free" : "move", session,
+  const encounter = consumeEncounterAction(state, casterId, action.kind === "order" ? "move" : "free", session,
     undefined, "physical").encounter;
-  const next = action.kind === "maintain" ? { ...link, maintainedRound: state.round } : { ...link, order: action.task };
+  if (action.kind === "end") return encounter;
+  const next = action.kind === "order" ? { ...link, order: action.task } : { ...link, maintainedRound: state.round };
   return { ...encounter, sceneSummons: (encounter.sceneSummons ?? []).map((row) => row.casterId === casterId && row.powerId === powerId && row.token === link.token ? next : row) };
+}
+
+export function applyPresentOrRetiredSummonCommand(
+  state: EncounterState, session: SessionState, currentVersion: number, command: SceneSummonCommand, caster: CharacterDocument,
+): { encounter: EncounterState; session: SessionState } {
+  if (command.operation === "activate") throw new Error("Invocar exige um modelo confirmado da campanha.");
+  if (command.operation === "confirm-recovery") {
+    const archived = (state.retiredSceneSummons ?? []).find((row) =>
+      row.casterId === command.participantId && row.powerId === command.powerId &&
+      row.casterOwnerId === caster.userId && row.casterSheetId === caster.id);
+    if (!archived || currentVersion !== command.expectedVersion)
+      throw new Error("O encontro ou o capanga mudou.");
+    return { encounter: confirmRetiredSummonRecovery(state, archived.token, command.confirmed), session };
+  }
+  const encounter = managePresentSceneSummon({ state, session, currentVersion, expectedVersion: command.expectedVersion,
+    casterId: command.participantId, caster, powerId: command.powerId,
+    action: command.operation === "order" ? { kind: "order", task: command.task } : { kind: command.operation },
+  });
+  if (command.operation !== "end") return { encounter, session };
+  const link = encounter.sceneSummons?.find((row) => row.casterId === command.participantId && row.powerId === command.powerId);
+  if (!link) throw new Error("A invocação já não está disponível.");
+  return retireSceneSummon(encounter, session, link, false);
 }

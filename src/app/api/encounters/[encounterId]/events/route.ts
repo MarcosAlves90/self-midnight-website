@@ -1,3 +1,7 @@
+import { applyPresentOrRetiredSummonCommand, startSceneSummon } from "@/modules/encounter-session-state/application/execute-scene-summon";
+import { readSceneControlProfile } from "@/modules/power-uses/domain/scene-control-profile";
+import { campaignFromDocument } from "@/app/api/campaigns/campaign-api";
+import { canBindPrepToEncounter, type NpcTemplate } from "@/modules/gm-prep/prep";
 import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { executeSceneEnvironment } from "@/modules/encounter-session-state/application/execute-scene-environment";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
@@ -29,7 +33,7 @@ import {
   assertEncounterMutationAllowed,
   InterposePendingError,
 } from "@/modules/encounter-state/domain/interpose-mutation-policy";
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import {
   ConcentrationAfflictionError,
   manageAfflictionConcentration,
@@ -222,6 +226,7 @@ export async function POST(
     const contextualAdvantageRolls: number[] = [];
     let treatmentReviveDie: number | undefined;
     const collisionRolls: number[] = [];
+    let summonInitiative: number | undefined;
     const execution = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
       const snapshot = await transaction.get(reference);
@@ -555,6 +560,7 @@ export async function POST(
           event.type === "manage-personal-size" ||
           event.type === "manage-scene-environment" ||
           event.type === "manage-scene-variable" ||
+          event.type === "manage-scene-summon" ||
           event.type === "manage-enhanced-trait" ||
           event.type === "manage-personal-form" ||
           event.type === "prepare-deflect" ||
@@ -1067,6 +1073,59 @@ export async function POST(
             );
           }
         }
+      }
+
+      if (event.type === "manage-scene-summon") {
+        if (!current.session || current.version !== event.expectedVersion || current.adminId !== user.uid)
+          throw new EncounterHttpError(409, "O encontro mudou. Confira Invocar novamente.");
+        const actor = Object.hasOwn(current.state.participants, event.participantId) ? current.state.participants[event.participantId] : undefined;
+        const ownerId = actor && getEncounterParticipantUserId(actor);
+        if (!actor?.characterId || !ownerId || (ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
+          throw new EncounterHttpError(409, "Ficha do invocador indisponível.");
+        const actorDoc = await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(actor.characterId));
+        if (!actorDoc.exists) throw new EncounterHttpError(409, "Ficha do invocador indisponível.");
+        const caster = mapFirestoreToCharacter(actorDoc.id, actorDoc.data() ?? {});
+        const prep = await transaction.get(db.collection("gmEncounterPrep").doc(encounterId));
+        const campaignId = prep.data()?.campaignId;
+        if (typeof campaignId !== "string" || !campaignId || campaignId.includes("/") || campaignId === "." || campaignId === "..")
+          throw new EncounterHttpError(409, "Vincule o encontro à campanha antes de Invocar.");
+        const campaignDoc = await transaction.get(db.collection("campaigns").doc(campaignId));
+        if (!campaignDoc.exists) throw new EncounterHttpError(409, "Campanha indisponível.");
+        const campaign = campaignFromDocument(campaignDoc.id, campaignDoc.data() ?? {});
+        if (!campaign.members.some((member) => member.userId === user.uid && member.role === "administrator") ||
+            !canBindPrepToEncounter(campaign, current.state))
+          throw new EncounterHttpError(403, "Somente o mestre da campanha vinculada pode usar Invocar.");
+        let output;
+        try {
+          if (event.operation === "activate") {
+            const selected = caster.powers.filter((power) => power.id === event.powerId);
+            const profile = selected.length === 1 ? readSceneControlProfile(selected[0]) : undefined;
+            if (profile?.kind !== "summon" || profile.templateId === "." || profile.templateId === "..")
+              throw new Error("A fonte não tem modelo de capanga escolhido.");
+            const key = createHash("sha256").update(JSON.stringify([user.uid, profile.templateId])).digest("hex");
+            const [templateDoc, sheetDoc] = await Promise.all([
+              transaction.get(db.collection("gmCampaignPrep").doc(campaignId).collection("npcTemplates").doc(key)),
+              transaction.get(db.collection("users").doc(user.uid).collection("characters").doc(profile.templateId)),
+            ]);
+            if (!templateDoc.exists || !sheetDoc.exists) throw new Error("Salve o modelo de capanga na preparação da campanha.");
+            const applied = startSceneSummon({
+              state: current.state, session: current.session, currentVersion: current.version, expectedVersion: event.expectedVersion,
+              casterId: event.participantId, powerId: event.powerId, gmId: user.uid, caster, campaign,
+              template: templateDoc.data() as NpcTemplate, templateSheet: mapFirestoreToCharacter(sheetDoc.id, sheetDoc.data() ?? {}),
+              roll: () => (summonInitiative ??= randomInt(1, 21)),
+            });
+            output = { encounter: applied.state, session: applied.session };
+          } else output = applyPresentOrRetiredSummonCommand(current.state, current.session, current.version, event, caster);
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Invocar está indisponível.");
+        }
+        if (output.encounter === current.state && output.session === current.session)
+          return { document: current, cloudAreaResolutions: [] };
+        const patch = { state: output.encounter, session: output.session, version: current.version + 1, updatedAt: new Date() };
+        const updated = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document: updated, cloudAreaResolutions: [] };
       }
 
       if (event.type === "manage-scene-variable" || event.type === "manage-scene-environment" || event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect" || event.type === "bestow-hero-point") {

@@ -1,3 +1,4 @@
+import type { SceneSummonCommand } from "@/modules/encounter-session-state/application/execute-scene-summon";
 import type { SceneVariableCommand } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import type { SceneEnvironmentCommand } from "@/modules/encounter-session-state/application/execute-scene-environment";
 import type { LuckBestowCommand } from "@/modules/encounter-session-state/application/execute-luck-bestow";
@@ -142,6 +143,7 @@ export type EncounterEventCommand =
   | ManageMovementEffectCommand
   | SceneEnvironmentCommand
   | SceneVariableCommand
+  | SceneSummonCommand
   | PersonalSizeCommand
   | EnhancedTraitCommand
   | PersonalFormCommand
@@ -467,6 +469,11 @@ export function assertEncounterEventAuthorized({
       throw new Error(
         "Somente o mestre deste encontro pode adjudicar o desarme.",
       );
+    return;
+  }
+
+  if (event.type === "manage-scene-summon") {
+    if (!isAdministrator || adminId !== actorId) throw new Error("Somente o mestre deste encontro pode gerir a invocação da campanha.");
     return;
   }
 

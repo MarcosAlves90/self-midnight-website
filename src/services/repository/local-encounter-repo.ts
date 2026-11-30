@@ -3742,6 +3742,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       return { encounter: clone(updated) };
     }
 
+    if (event.type === "manage-scene-summon")
+      throw new Error("Invocar usa um modelo verificado da campanha no modo online.");
+
     if (event.type === "manage-scene-variable") {
       if (!this.isAdministrator || current.adminId !== this.userId)
         throw new Error("Somente o mestre deste encontro pode aprovar Variável.");

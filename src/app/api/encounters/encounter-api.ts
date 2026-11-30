@@ -89,6 +89,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "manage-personal-size",
   "manage-scene-environment",
   "manage-scene-variable",
+  "manage-scene-summon",
   "manage-enhanced-trait",
   "manage-personal-form",
   "prepare-deflect",
@@ -736,6 +737,29 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       throw new Error("Versão de Deflexão inválida.");
     return { type: eventType, expectedVersion, participantId: requiredString(event.participantId, "titular da Deflexão"),
       powerId: requiredString(event.powerId, "poder de Deflexão"), targetId: requiredString(event.targetId, "alvo da Deflexão") };
+  }
+
+  if (eventType === "manage-scene-summon") {
+    const event = body.event;
+    const { operation, expectedVersion, task } = event;
+    const common = ["type", "participantId", "powerId", "operation", "expectedVersion"];
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Versão de Invocar inválida.");
+    const base = { type: eventType, expectedVersion, participantId: requiredString(event.participantId, "invocador"),
+      powerId: requiredString(event.powerId, "fonte de Invocar") } as const;
+    if (operation === "order") {
+      assertExactFields(event, [...common, "task"], "Ordem de Invocar inválida.");
+      if (task !== "attack" && task !== "defend" && task !== "stay" && task !== "move") throw new Error("Ordem inválida.");
+      return { ...base, operation, task };
+    }
+    if (operation === "confirm-recovery") {
+      assertExactFields(event, [...common, "confirmed"], "Recuperação de capanga inválida.");
+      if (event.confirmed !== true) throw new Error("Confirme a recuperação completa do capanga.");
+      return { ...base, operation, confirmed: true };
+    }
+    assertExactFields(event, common, "Comando de Invocar inválido.");
+    if (operation !== "activate" && operation !== "maintain" && operation !== "end") throw new Error("Comando de Invocar inválido.");
+    return { ...base, operation };
   }
 
   if (eventType === "manage-scene-variable") {
