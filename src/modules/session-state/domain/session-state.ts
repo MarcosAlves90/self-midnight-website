@@ -96,6 +96,7 @@ const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "recovery",
   "equipment-on-hand",
   "invention",
+  "connected-favor",
   "seize-initiative",
 ];
 

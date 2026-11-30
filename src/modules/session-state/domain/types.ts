@@ -157,6 +157,7 @@ export type HeroPointPurpose =
   | "recovery"
   | "equipment-on-hand"
   | "invention"
+  | "connected-favor"
   | "seize-initiative";
 
 export type ExtraEffortBenefit =

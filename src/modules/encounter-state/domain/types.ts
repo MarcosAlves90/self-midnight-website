@@ -460,6 +460,7 @@ export interface EncounterState {
     actorId: string; targetId: string; conditionLabel: string; round: number;
     outcome: "revived" | "failed"; total?: number;
   };
+  lastConnectedFavor?: import("@/modules/encounter-session-state/application/execute-connected-favor").ConnectedFavorReceipt;
   fascinationByActor?: Readonly<Record<string, import("@/modules/encounter-session-state/application/execute-fascinate").FascinatePerformance>>;
   lastFascinate?: import("@/modules/encounter-session-state/application/execute-fascinate").FascinateReceipt;
   lastHideInPlainSight?: import("@/modules/encounter-session-state/application/execute-hide-in-plain-sight").HideInPlainSightReceipt;

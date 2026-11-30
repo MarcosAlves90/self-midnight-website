@@ -110,6 +110,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "favored-environment",
   "hide-in-plain-sight",
   "fascinate",
+  "connected-favor",
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
@@ -1709,6 +1710,28 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(body.event.participantId, "personagem"),
       conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
+  }
+
+  if (eventType === "connected-favor") {
+    const event = body.event;
+    const { method, expectedVersion } = event;
+    if ((method !== "persuasion" && method !== "hero-point") ||
+        typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+        event.establishedContact !== true || event.sufficientSceneTime !== true)
+      throw new Error("Confirme contato registrado, meio de contato e tempo de cena.");
+    const fields = ["type", "participantId", "contactId", "establishedContact", "sufficientSceneTime", "method", "expectedVersion"];
+    fields.push(method === "hero-point" ? "playerAuthorized" : "difficulty");
+    assertExactFields(event, fields, "Campos de Conectado inválidos.");
+    const common = { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      contactId: requiredString(event.contactId, "contato"), establishedContact: true, sufficientSceneTime: true, expectedVersion } as const;
+    if (method === "hero-point") {
+      if (event.playerAuthorized !== true) throw new Error("Confirme que o jogador autorizou o ponto heroico.");
+      return { ...common, method, playerAuthorized: true };
+    }
+    const difficulty = event.difficulty;
+    if (typeof difficulty !== "number" || !Number.isSafeInteger(difficulty) || difficulty < 10 || difficulty > 100)
+      throw new Error("Informe a CD de Persuasão para o favor.");
+    return { ...common, method, difficulty };
   }
 
   if (eventType === "fascinate") {

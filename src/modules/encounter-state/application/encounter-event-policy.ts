@@ -1,3 +1,4 @@
+import type { ConnectedFavorCommand } from "@/modules/encounter-session-state/application/execute-connected-favor";
 import type { FascinateCommand } from "@/modules/encounter-session-state/application/execute-fascinate";
 import type { HideInPlainSightCommand } from "@/modules/encounter-session-state/application/execute-hide-in-plain-sight";
 import type { FavoredEnvironmentCommand } from "@/modules/encounter-session-state/application/execute-favored-environment";
@@ -82,10 +83,11 @@ export type ContextualAdvantageCommand =
   | SocialInteractionCommand
   | FavoredEnvironmentCommand
   | HideInPlainSightCommand
-  | FascinateCommand;
+  | FascinateCommand
+  | ConnectedFavorCommand;
 
 const contextualAdvantageTypes = new Set<ContextualAdvantageCommand["type"]>([
-  "daze", "meditative-trance", "adjudicate-benefit", "social-interaction", "favored-environment", "hide-in-plain-sight", "fascinate",
+  "daze", "meditative-trance", "adjudicate-benefit", "social-interaction", "favored-environment", "hide-in-plain-sight", "fascinate", "connected-favor",
 ]);
 
 export function isContextualAdvantageCommand(event: EncounterEventCommand): event is ContextualAdvantageCommand {

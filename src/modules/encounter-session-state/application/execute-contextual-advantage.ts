@@ -1,3 +1,4 @@
+import { executeConnectedFavor } from "./execute-connected-favor";
 import { executeFascinate, getActiveFascinateTargets } from "./execute-fascinate";
 import { executeHideInPlainSight } from "./execute-hide-in-plain-sight";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -15,6 +16,7 @@ export function getContextualAdvantageRelatedParticipants(
   event: ContextualAdvantageCommand, encounter: EncounterState, session: SessionState,
 ): readonly string[] {
   switch (event.type) {
+    case "connected-favor": return [event.contactId];
     case "daze":
     case "social-interaction": return [event.targetId];
     case "hide-in-plain-sight": return [event.observerId];
@@ -44,6 +46,9 @@ export function executeContextualAdvantage({ encounter, session, event, actor, r
       return { encounter: resolveSocialInteraction(encounter, session, event, actor, other, roll), session };
     case "meditative-trance":
       return executeMeditativeTrance(encounter, session, event, actor, other, roll);
+    case "connected-favor":
+      if (!other) break;
+      return executeConnectedFavor(encounter, session, event, actor, other, roll);
     case "fascinate":
       return executeFascinate(encounter, session, event, actor, related, roll);
     case "adjudicate-benefit":
