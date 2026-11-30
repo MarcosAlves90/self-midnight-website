@@ -474,6 +474,16 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
+  if (event.type === "convert-action") {
+    if (!state.surpriseRound || state.activeParticipantId !== event.participantId ||
+        !state.surpriseRound.actingIds.includes(event.participantId))
+      throw new Error("A troca só está disponível na vez de quem age na rodada de surpresa.");
+    if (actorId !== adminId &&
+        getActiveEncounterParticipantIdForUser(state, actorId) !== event.participantId)
+      throw new Error("Somente o titular ou o mestre pode trocar a ação.");
+    return;
+  }
+
   if (isAdministrator) {
     if (!ADMIN_EVENT_TYPES.includes(event.type)) {
       throw new Error("evento de encontro não permitido");

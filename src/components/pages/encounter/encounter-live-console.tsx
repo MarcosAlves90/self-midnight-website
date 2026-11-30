@@ -125,6 +125,7 @@ import { EncounterVehicleMoveAction } from "./encounter-vehicle-move-action";
 import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-action";
 import { EncounterVehiclePursuitAction } from "./encounter-vehicle-pursuit-action";
 import { isEntrancedCondition } from "@/modules/session-state/domain/condition-implications";
+import { canUseOpeningMovement } from "@/modules/encounter-state/domain/surprise-round";
 import { EncounterInitiativeSetup } from "./encounter-initiative-setup";
 import {
   EncounterVehicleDeployment,
@@ -1027,7 +1028,7 @@ export function EncounterLiveConsole({
         }
         status={
           encounter.state.started
-            ? "Rodada " + encounter.state.round
+            ? encounter.state.surpriseRound ? "Rodada de surpresa" : "Rodada " + encounter.state.round
             : "Em preparação"
         }
         busy={isApplying}
@@ -1268,7 +1269,12 @@ export function EncounterLiveConsole({
       />
       {encounter.state.started && actor && (
         <p role="status" className="sr-only">
-          Rodada {encounter.state.round}. Vez de {actor.label}.
+          {encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${encounter.state.round}`}. Vez de {actor.label}.
+        </p>
+      )}
+      {encounter.state.surpriseRound && (
+        <p className="rounded-lg border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          Quem percebeu a ameaça pode usar uma ação padrão ou trocá-la por movimento, além de ações livres.
         </p>
       )}
       {encounter.state.round === 1 && automaticFirstParticipant && (
@@ -1303,6 +1309,14 @@ export function EncounterLiveConsole({
           currentUserId={currentUserId}
           isAdministrator={isAdministrator}
           encounterVersion={encounter.version}
+          surpriseMovementBlocked={Boolean(
+            encounter.state.surpriseRound && activeParticipantId &&
+            !canUseOpeningMovement(encounter.state, encounter.session, activeParticipantId)
+          )}
+          onConvertSurpriseMove={() => {
+            if (activeParticipantId)
+              apply({ type: "convert-action", participantId: activeParticipantId, from: "standard", to: "move", expectedVersion: encounter.version });
+          }}
           onAdvance={advance}
           onDelay={() => {
             if (activeParticipantId)

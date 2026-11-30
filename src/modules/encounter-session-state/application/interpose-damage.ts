@@ -182,6 +182,7 @@ function landing(
 ): EncounterPosition | undefined {
   const { interposerId, allyId, movementFeet } = pair;
   if (
+    (state.surpriseRound && !state.surpriseRound.actingIds.includes(interposerId)) ||
     attackerId === interposerId ||
     interposerId === allyId ||
     state.interposeUsedRound?.[interposerId] === state.round

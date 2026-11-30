@@ -1,3 +1,4 @@
+import { parseEncounterAwareness } from "@/modules/encounter-state/domain/surprise-round";
 import { parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { parseElevatedCloudReview } from "@/modules/encounter-session-state/application/elevated-cloud-review";
@@ -51,6 +52,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "remove-perception-blocker",
   "start-encounter",
   "spend-action",
+  "convert-action",
   "begin-aim",
   "feint",
   "grab-maneuver",
@@ -395,6 +397,7 @@ function parseEquipmentLifecycleEvent(
 export function parseCreateEncounterInput(body: unknown): {
   title: string;
   participants: readonly EncounterParticipantDraft[];
+  prepareInitiative?: boolean;
 } {
   if (!isRecord(body)) throw new Error("corpo de criação inválido");
   const title = requiredString(body.title, "título");
@@ -532,7 +535,9 @@ export function parseCreateEncounterInput(body: unknown): {
     return participant;
   });
 
-  return { title, participants };
+  if (body.prepareInitiative !== undefined && typeof body.prepareInitiative !== "boolean")
+    throw new Error("Opção de preparação inválida.");
+  return { title, participants, ...(body.prepareInitiative === undefined ? {} : { prepareInitiative: body.prepareInitiative }) };
 }
 
 export function parseDuplicateEncounterInput(
@@ -608,6 +613,23 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     !REMOTE_EVENT_TYPES.has(eventType as EncounterEventCommand["type"])
   ) {
     throw new Error("evento de encontro não permitido");
+  }
+
+  if (eventType === "convert-action") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "from", "to", "expectedVersion"], "Campos da troca de ação inválidos.");
+    if (event.from !== "standard" || event.to !== "move" ||
+        typeof event.expectedVersion !== "number" || !Number.isSafeInteger(event.expectedVersion) || event.expectedVersion < 1)
+      throw new Error("A troca deve ser de ação padrão para movimento na versão atual do encontro.");
+    return { type: eventType, participantId: requiredString(event.participantId, "combatente"), from: "standard", to: "move", expectedVersion: event.expectedVersion };
+  }
+
+  if (eventType === "start-encounter") {
+    assertExactFields(body.event, ["type", "awareness"], "A preparação da iniciativa contém campos inválidos.");
+    return {
+      type: eventType,
+      ...(body.event.awareness === undefined ? {} : { awareness: parseEncounterAwareness(body.event.awareness) }),
+    };
   }
 
   if (eventType === "ready-maneuver") {
@@ -692,6 +714,7 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     const serverOwnedFields = [
       "initiativeProfile",
       "canSeizeInitiative",
+      "canAvoidSurpriseVulnerability",
       "seizeInitiativeUsed",
       "initiativeCheckSkipped",
       "standUpProfile",

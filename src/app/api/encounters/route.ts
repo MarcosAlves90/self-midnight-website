@@ -614,7 +614,7 @@ export async function POST(request: Request) {
 
     const reference = db.collection("encounters").doc();
     const document = createEncounterDocument(
-      { title: input.title, participants },
+      { title: input.title, participants, prepareInitiative: input.prepareInitiative },
       reference.id,
       user.uid,
     );

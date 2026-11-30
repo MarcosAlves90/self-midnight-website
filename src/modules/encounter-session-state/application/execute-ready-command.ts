@@ -146,11 +146,8 @@ export function executeReadyCommand(
     const spent = applyEncounterEvent(encounter, {
       type: "spend-action",
       participantId: actorId,
-      actionType:
-        getSessionActionRestriction(session, actorId) === "dazed"
-          ? "full"
-          : "standard",
-    }).state;
+      actionType: "standard",
+    }, session).state;
     return setEncounterReady(spent, actorId, input);
   }
 

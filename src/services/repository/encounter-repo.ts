@@ -197,6 +197,7 @@ export interface ResolvedEncounterParticipant {
   sessionRegistration?: EncounterSessionRegistration;
   initiativeProfile?: InitiativeProfile;
   canSeizeInitiative?: boolean;
+  canAvoidSurpriseVulnerability?: boolean;
   standUpProfile?: EncounterStandUpProfile;
   canStandUpInstantly?: boolean;
   initiativeTieBreak?: {
@@ -288,6 +289,7 @@ export interface EncounterDocument {
 
 export interface CreateEncounterInput {
   title: string;
+  prepareInitiative?: boolean;
   participants: readonly EncounterParticipantDraft[];
 }
 
@@ -1363,6 +1365,7 @@ export async function resolveEncounterParticipantDrafts(
     vehicleCampaignContext?: EncounterVehicleCampaignContext;
     initiativeProfile: InitiativeProfile;
     canSeizeInitiative: boolean;
+    canAvoidSurpriseVulnerability: boolean;
     standUpProfile?: EncounterStandUpProfile;
     canStandUpInstantly: boolean;
     sessionRegistration: EncounterSessionRegistration;
@@ -1595,6 +1598,9 @@ export async function resolveEncounterParticipantDrafts(
         : { vehicleCampaignContext }),
       initiativeProfile,
       canSeizeInitiative,
+      canAvoidSurpriseVulnerability: character.advantages.some(
+        (advantage) => advantage.advantageId === "esquiva_sobrenatural" && advantage.ranks === 1,
+      ),
       ...(standUpProfile === undefined ? {} : { standUpProfile }),
       canStandUpInstantly,
       sessionRegistration: createCharacterEncounterSessionRegistration(
@@ -1650,6 +1656,7 @@ export async function resolveEncounterParticipantDrafts(
         ? { initiativeProfile: entry.initiativeProfile }
         : { initiativeTieBreak: initiative!.initiativeTieBreak }),
       ...(entry.canSeizeInitiative ? { canSeizeInitiative: true } : {}),
+      ...(entry.canAvoidSurpriseVulnerability ? { canAvoidSurpriseVulnerability: true } : {}),
       ...(entry.standUpProfile === undefined
         ? {}
         : { standUpProfile: entry.standUpProfile }),
@@ -1669,6 +1676,7 @@ export async function resolveEncounterParticipantDrafts(
 export function createPublishedEncounterState(
   encounterId: string,
   participants: readonly ResolvedEncounterParticipant[],
+  prepareInitiative = false,
 ): EncounterState {
   if (participants.length === 0) {
     throw new Error("o encontro exige ao menos um participante");
@@ -1759,6 +1767,9 @@ export function createPublishedEncounterState(
         ...(participant.canSeizeInitiative === undefined
           ? {}
           : { canSeizeInitiative: participant.canSeizeInitiative }),
+        ...(participant.canAvoidSurpriseVulnerability === true
+          ? { canAvoidSurpriseVulnerability: true }
+          : {}),
         ...(participant.standUpProfile === undefined
           ? {}
           : { standUpProfile: participant.standUpProfile }),
@@ -1804,7 +1815,7 @@ export function createPublishedEncounterState(
     }
   }
 
-  return participants.some(
+  return prepareInitiative || participants.some(
     (participant) => participant.canSeizeInitiative === true,
   )
     ? state
@@ -1865,13 +1876,14 @@ export function createEncounterDocument(
   input: {
     title: string;
     participants: readonly ResolvedEncounterParticipant[];
+    prepareInitiative?: boolean;
   },
   id: string,
   adminId: string,
   now = new Date(),
 ): EncounterDocument {
   const title = assertEncounterTitle(input.title);
-  const state = createPublishedEncounterState(id, input.participants);
+  const state = createPublishedEncounterState(id, input.participants, input.prepareInitiative);
   const participantUserIds = [
     ...new Set(
       input.participants.flatMap((participant) =>
