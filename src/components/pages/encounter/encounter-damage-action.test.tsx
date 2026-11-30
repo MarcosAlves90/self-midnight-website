@@ -280,7 +280,7 @@ describe("EncounterDamageAction Perception Line seam", () => {
       "(selectedSplit?.rank ?? 0) + splitPowerAttackPenalty",
     );
     expect(source.replace(/\s+/g, "")).toContain(
-      "disabled={isExecuting||!selectedSplit||hasActivePowerAttack}",
+      "disabled={isExecuting||!selectedSplit||hasActivePowerAttack||Boolean(activeTradeoff)}",
     );
     expect(source).toContain("uma única jogada de ataque");
     const allocation = source.slice(
