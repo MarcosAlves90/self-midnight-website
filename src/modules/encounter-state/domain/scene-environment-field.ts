@@ -50,3 +50,20 @@ export function reduceNaturalDarknessWithEnvironment(
   if (light === 2 || darkness === "partial") return "none";
   return darkness === "total" ? "partial" : "none";
 }
+
+/** An intermediate path may hit the field even if both endpoints are clear. */
+export function segmentTouchesEnvironment(
+  source: EncounterPosition | undefined, from: EncounterPosition, to: EncounterPosition, rank: number,
+): boolean {
+  const feet = getEnvironmentRadiusFeet(rank);
+  if (feet === undefined || !isValidEncounterPosition(source) ||
+      !isValidEncounterPosition(from) || !isValidEncounterPosition(to)) return false;
+  if (isInsideEnvironmentField(source, from, rank) || isInsideEnvironmentField(source, to, rank)) return true;
+  const dx = BigInt(to.x) - BigInt(from.x), dy = BigInt(to.y) - BigInt(from.y);
+  const sx = BigInt(source.x) - BigInt(from.x), sy = BigInt(source.y) - BigInt(from.y);
+  const segmentSquared = dx * dx + dy * dy;
+  const dot = dx * sx + dy * sy;
+  if (dot <= BigInt(0) || dot >= segmentSquared) return false;
+  const cross = dx * sy - dy * sx, radius = BigInt(feet);
+  return cross * cross <= radius * radius * segmentSquared;
+}

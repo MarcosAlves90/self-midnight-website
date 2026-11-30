@@ -1,4 +1,5 @@
 import { reconcileSensoryDefenseWindows } from "@/modules/power-uses/domain/sensory-defense-window";
+import { reconcileSceneEnvironmentFields } from "./execute-scene-environment";
 import { reconcilePreparedDeflect } from "./execute-deflect";
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
@@ -20,6 +21,7 @@ export function reconcileSustainedPersonalEffects(
 export function reconcileSustainedEncounterEffects(
   encounter: EncounterState, session: SessionState, completedOwnTurn?: { participantId: string; round: number },
 ) {
-  return reconcileEncounterObjectEffects(encounter,
-    reconcileSustainedPersonalEffects(encounter, session, completedOwnTurn), completedOwnTurn);
+  const settled = reconcileSustainedPersonalEffects(encounter, session, completedOwnTurn);
+  return reconcileEncounterObjectEffects(reconcileSceneEnvironmentFields(encounter, settled, completedOwnTurn),
+    settled, completedOwnTurn);
 }
