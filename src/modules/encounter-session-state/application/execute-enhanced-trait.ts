@@ -1,3 +1,4 @@
+import { getGeneralAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { CharacterDocument } from "@/lib/types/character";
 import { projectCharacterToughness } from "@/modules/character-defense";
@@ -43,7 +44,8 @@ function validatePowerLevel(
     return base + getEnhancedTraitRank(neutral, participantId, "ability", key);
   };
   const size = getSessionPersonalSizeProjection(neutral, participantId);
-  if (rank("LUT") + Math.max(0, rank("FOR") + (size?.strength ?? 0)) + unarmedSkill(character, undefined, participantId) > 2 * powerLevel)
+  if (rank("LUT") + Math.max(0, rank("FOR") + (size?.strength ?? 0)) +
+      unarmedSkill(character, undefined, participantId) + (getGeneralAttackAdvantage(character.advantages, "close")?.value ?? 0) > 2 * powerLevel)
     throw new Error("O aumento excede o Nível de Poder do ataque desarmado.");
   for (const power of character.powers) {
     for (const effect of power.effects) {
@@ -53,7 +55,8 @@ function validatePowerLevel(
       const ability = profile.range === "perto" ? "LUT" : "DES";
       if (getEnhancedTraitRank(neutral, participantId, "ability", ability) === 0) continue;
       const accurate = countModifierApplications(power.modifiers, effect.id, "acurado") * 2;
-      if (rank(ability) + profile.rank + accurate > 2 * powerLevel)
+      const general = getGeneralAttackAdvantage(character.advantages, profile.range === "perto" ? "close" : "ranged");
+      if (rank(ability) + profile.rank + accurate + (general?.value ?? 0) > 2 * powerLevel)
         throw new Error("O aumento excede o Nível de Poder de um ataque direto da ficha.");
     }
   }

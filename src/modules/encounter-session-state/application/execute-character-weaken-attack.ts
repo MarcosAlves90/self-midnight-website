@@ -1,10 +1,10 @@
+import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { countAttackConcentrationApplications } from "@/modules/power-uses/domain/attack-concentration-profile";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
-  getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
 } from "../../advantages/domain/combat-advantage-profile";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
@@ -298,7 +298,7 @@ export function executeCharacterWeakenAttack(
       value: accurateRanks * 2,
     });
   }
-  const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
+  const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
     advantages: request.actorCharacter.advantages,
     range: isClose ? "close" : "ranged",
     permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),

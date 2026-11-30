@@ -1,3 +1,5 @@
+import { executeCharacterDamageAttack } from "./execute-character-damage-attack";
+import { activateProjectedDexterity, enhancedAttackCapFixture } from "./enhanced-attack-cap.fixture";
 import { expect, it } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
 import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
@@ -41,4 +43,19 @@ it("rejects ineffective assumptions about size stacking, direct skill caps, and 
   expect(() => executeEnhancedTrait(encounter, size, 4, activate, character)).toThrow(/tamanho/);
   expect(() => executeEnhancedTrait(encounter, session, 4, { ...activate, powerId: "skill" }, character)).toThrow(/perícia/);
   expect(() => executeEnhancedTrait(encounter, session, 4, activate, { ...character, userId: "foreign" })).toThrow(/ficha/);
+});
+
+it("blocks Enhanced DES +1 only beyond the actual purchased attack boundary and rolls +10 exactly once when legal", () => {
+  const blocked = enhancedAttackCapFixture(5);
+  expect(() => executeEnhancedTrait(blocked.encounter, blocked.session, 4, activateProjectedDexterity, blocked.actor))
+    .toThrow(/Nível de Poder de um ataque direto/);
+  const legal = enhancedAttackCapFixture(4);
+  const ready = executeEnhancedTrait(legal.encounter, legal.session, 4, activateProjectedDexterity, legal.actor);
+  const tryAttack = (actor: typeof legal.actor) => executeCharacterDamageAttack(ready.encounter, ready.session, {
+    actorId: "actor", targetId: "holder", powerId: "blast", effectId: "dano",
+    actorCharacter: actor, targetCharacter: legal.holder,
+  }, () => 12);
+  expect(tryAttack(legal.actor).summary.attackTotal).toBe(22);
+  // Trusted sheet changed after activation: stale projection must still obey the new sheet cap.
+  expect(() => tryAttack(blocked.actor)).toThrow(/Nível de Poder/);
 });

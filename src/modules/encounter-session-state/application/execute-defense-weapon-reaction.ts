@@ -1,9 +1,9 @@
+import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { getEncounterObjectToughness } from "./project-object-toughness";
 import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import type { CharacterDocument } from "@/lib/types/character";
 import { hasPositiveAdvantage } from "@/modules/advantages";
-import { getPowerLevelCheckedAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
 import type { D20Roller } from "@/modules/check-resolution";
 import { createCharacterDefenseTarget, resolveAttack, resolveSavingThrow } from "@/modules/combat-resolution";
 import { getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
@@ -100,7 +100,7 @@ export function executeDefenseWeaponReaction(
   const powerLevel = defenderSheet.status.powerLevel;
   if (!Number.isSafeInteger(powerLevel) || powerLevel < 1 || fighting + baseSkill + strength > 2 * powerLevel)
     throw new Error("O ataque e o Dano ultrapassam o Nível de Poder.");
-  const general = getPowerLevelCheckedAttackAdvantage({ advantages: defenderSheet.advantages,
+  const general = getProjectedPowerLevelCheckedAttackAdvantage(session, defenderId, { advantages: defenderSheet.advantages,
     range: "close", permanentAttackBonus: fighting + baseSkill, effectRank: strength, powerLevel });
   const aid = consumeTemporaryModifiersForCheck(session, defenderId, "ataque", [objectId], "aid");
   const defense = getEncounterGrabDefense(encounter, attackerId);

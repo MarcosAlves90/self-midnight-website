@@ -1,3 +1,4 @@
+import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
 import type { CharacterDocument } from "@/lib/types/character";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
@@ -14,7 +15,6 @@ import { resolvePowerAfflictionAfterHitOutcome } from "@/modules/power-uses/doma
 import { createAfflictionStages } from "@/modules/power-uses/domain/execute-power-saving-affliction";
 import { createAfflictionRecoverySchedule } from "@/modules/power-uses/domain/affliction-recovery-schedule";
 import { getAfflictionAdvantageContext } from "@/modules/advantages/domain/affliction-advantage-context";
-import { getPowerLevelCheckedAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
 import { getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { consumeTemporaryModifiersForCheck, type SessionState } from "@/modules/session-state";
 import { createLinkedResistanceRolls } from "@/modules/power-uses/domain/linked-resistance-rolls";
@@ -112,7 +112,7 @@ export function executeLinkedOffensivePower(
   const powerLevel = actor.status.powerLevel;
   if (!Number.isSafeInteger(powerLevel) || powerLevel < 1 || base + maximumRank > 2 * powerLevel)
     throw new Error("Ataque e maior graduação de efeito excedem o Nível de Poder.");
-  const general = getPowerLevelCheckedAttackAdvantage({
+  const general = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
     advantages: actor.advantages, range: isClose ? "close" : "ranged",
     permanentAttackBonus: base, effectRank: maximumRank, powerLevel,
   });

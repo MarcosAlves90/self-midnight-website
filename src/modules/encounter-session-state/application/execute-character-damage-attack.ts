@@ -1,3 +1,4 @@
+import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { stageTakedownAfterDamage } from "@/modules/encounter-state/domain/takedown";
@@ -13,7 +14,6 @@ import { consumeUltimateAim } from "@/modules/hero-point-uses/domain/execute-ult
 import type { RicochetWaypoint } from "./assess-ricochet-path";
 import { assessDirectSpatialTarget, assessRicochetSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
-  getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
 } from "../../advantages/domain/combat-advantage-profile";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
@@ -497,7 +497,7 @@ export function executeCharacterDamageAttack(
     permanentAttack + capDamage > 2 * powerLevel)) {
     throw new Error("O ataque mais o Dano excede 2 × o Nível de Poder.");
   }
-  const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
+  const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
     advantages: request.actorCharacter.advantages,
     range: isClose ? "close" : "ranged",
     permanentAttackBonus: permanentAttack,

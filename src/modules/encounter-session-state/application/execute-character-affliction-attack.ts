@@ -1,3 +1,4 @@
+import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
 import { captureReversibleAffliction } from "./reverse-affliction";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
@@ -7,7 +8,6 @@ import { countAttackConcentrationApplications } from "@/modules/power-uses/domai
 import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
-  getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
 } from "../../advantages/domain/combat-advantage-profile";
 import { assertNoAttackTradeoffForProfile, ATTACK_TRADEOFF_UNSUPPORTED_PROFILE } from "../../session-state/domain/attack-tradeoff-stance";
@@ -482,7 +482,7 @@ export function executeCharacterAfflictionAttack(
       value: accurateRanks * 2,
     });
   }
-  const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
+  const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
     advantages: mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
     range: isClose ? "close" : "ranged",
     permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
