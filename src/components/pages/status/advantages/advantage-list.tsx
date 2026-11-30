@@ -17,6 +17,7 @@ import {
   type AdvantageDefinition,
   type AdvantageInstance,
 } from "@/modules/advantages";
+import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { getBenefitSelections, isBenefitSelection, resizeBenefitSelections } from "@/modules/advantages/domain/benefit-profile";
 import { getSecondChanceFocuses, isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
@@ -452,6 +453,13 @@ export default function AdvantageList({
                     ? { ...item, ultimateEffortFocuses: ultimateEffortFocuses.slice(0, item.ranks) }
                     : item),
                 )}
+                onFavoredEnvironment={(focus) => onAdvantagesChange((previous) => previous.map((item) => {
+                  if (item.id !== advantage.id || item.advantageId !== "ambiente_favorito") return item;
+                  const next = parseFavoredEnvironmentFocus(focus);
+                  if (next) return { ...item, favoredEnvironmentFocus: next };
+                  const { favoredEnvironmentFocus: _discarded, ...rest } = item;
+                  return rest;
+                }))}
                 onFavoredFoe={(focus) => onAdvantagesChange((previous) => previous.map((item) => {
                   if (item.id !== advantage.id || item.advantageId !== "inimigo_favorito") return item;
                   const next = parseFavoredFoeFocus(focus);

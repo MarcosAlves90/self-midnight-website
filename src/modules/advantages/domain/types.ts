@@ -1,3 +1,4 @@
+import type { FavoredEnvironmentFocus } from "./favored-environment";
 import type { FavoredFoeFocus } from "./favored-foe";
 import type { BenefitSelection } from "./benefit-profile";
 import type { SecondChanceFocus } from "./second-chance";
@@ -31,6 +32,7 @@ export interface AdvantageInstance {
   /** Additional languages from the Idiomas advantage; native language is not counted. */
   additionalLanguages?: string[];
   masteredSkillIds?: Array<string | null>;
+  favoredEnvironmentFocus?: FavoredEnvironmentFocus;
   favoredFoeFocus?: FavoredFoeFocus;
   benefitSelections?: BenefitSelection[];
   dazeSkillIds?: DazeSkillId[];

@@ -1,3 +1,4 @@
+import { executeFavoredEnvironment } from "@/modules/encounter-session-state/application/execute-favored-environment";
 import { resolveSocialInteraction } from "@/modules/encounter-session-state/application/resolve-social-interaction";
 import { adjudicateBenefit } from "@/modules/encounter-session-state/application/adjudicate-benefit";
 import { executeMeditativeTrance } from "@/modules/encounter-session-state/application/execute-meditative-trance";
@@ -3170,7 +3171,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       }
     }
 
-    if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction") {
+    if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction" || event.type === "favored-environment") {
       if (current.adminId !== this.userId)
         throw new Error("Somente o mestre pode adjudicar esta vantagem.");
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
@@ -3191,7 +3192,9 @@ export class LocalEncounterRepository implements EncounterRepository {
             ? { encounter: adjudicateBenefit(current.state, event, actor, this.userId), session: current.session }
             : event.type === "social-interaction" && other
               ? { encounter: resolveSocialInteraction(current.state, current.session, event, actor, other, roll), session: current.session }
-              : null;
+              : event.type === "favored-environment"
+                ? { encounter: current.state, session: executeFavoredEnvironment(current.state, current.session, event, actor) }
+                : null;
       if (!resolved) throw new Error("Ficha vinculada não encontrada.");
       const updated = { ...current, state: resolved.encounter, session: resolved.session,
         version: current.version + 1, updatedAt: new Date() };

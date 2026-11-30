@@ -1,3 +1,4 @@
+import { executeFavoredEnvironment } from "@/modules/encounter-session-state/application/execute-favored-environment";
 import { resolveSocialInteraction } from "@/modules/encounter-session-state/application/resolve-social-interaction";
 import { adjudicateBenefit } from "@/modules/encounter-session-state/application/adjudicate-benefit";
 import { executeMeditativeTrance } from "@/modules/encounter-session-state/application/execute-meditative-trance";
@@ -349,7 +350,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction") {
+      if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction" || event.type === "favored-environment") {
         if (user.uid !== current.adminId)
           throw new EncounterHttpError(403, "Somente o mestre pode adjudicar esta vantagem.");
         if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
@@ -384,7 +385,9 @@ export async function POST(
                 ? { encounter: adjudicateBenefit(current.state, event, actor, user.uid), session: current.session }
                 : event.type === "social-interaction" && other
                   ? { encounter: resolveSocialInteraction(current.state, current.session, event, actor, other, roll), session: current.session }
-                  : null;
+                  : event.type === "favored-environment"
+                    ? { encounter: current.state, session: executeFavoredEnvironment(current.state, current.session, event, actor) }
+                    : null;
           if (!resolved) throw new Error("Ficha vinculada não encontrada.");
           const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
           const document = { ...current, ...data };

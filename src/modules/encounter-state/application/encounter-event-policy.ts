@@ -1,3 +1,4 @@
+import type { FavoredEnvironmentCommand } from "@/modules/encounter-session-state/application/execute-favored-environment";
 import type { SocialInteractionCommand } from "@/modules/encounter-session-state/application/resolve-social-interaction";
 import type { AdjudicateBenefitCommand } from "@/modules/encounter-session-state/application/adjudicate-benefit";
 import type { MeditativeTranceCommand } from "@/modules/encounter-session-state/application/execute-meditative-trance";
@@ -81,6 +82,7 @@ export type EncounterEventCommand =
   | MeditativeTranceCommand
   | AdjudicateBenefitCommand
   | SocialInteractionCommand
+  | FavoredEnvironmentCommand
   | EncounterConstructCommand
   | EncounterEvent
   | EncounterSessionEvent
@@ -272,7 +274,7 @@ export function assertEncounterEventAuthorized({
     throw new Error("o encontro exige um usuário autenticado");
   }
 
-  if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction") {
+  if (event.type === "daze" || event.type === "meditative-trance" || event.type === "adjudicate-benefit" || event.type === "social-interaction" || event.type === "favored-environment") {
     if (actorId !== adminId)
       throw new Error("Somente o mestre do encontro pode adjudicar esta vantagem.");
     return;

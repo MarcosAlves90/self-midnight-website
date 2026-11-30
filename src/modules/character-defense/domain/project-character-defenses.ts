@@ -235,6 +235,8 @@ export function projectCharacterDefenses(
         ? "vulneravel"
         : sessionDefenseCondition;
 
+  const circumstance = input.activeDefenseCircumstance ?? 0;
+  if (!Number.isSafeInteger(circumstance)) throw new Error("active defense circumstance must be an integer");
   const attackTradeoff = getAttackTradeoffDefenseAdjustment(input.session, input.participantId);
   const projection = Object.fromEntries(
     CHARACTER_DEFENSE_IDS.map((id) => {
@@ -260,7 +262,7 @@ export function projectCharacterDefenses(
         id,
       );
       const normalTotal = base - weakened + invested - appliedDefenseLoss;
-      const total = ACTIVE_DEFENSE_IDS.has(id) ? normalTotal + attackTradeoff : normalTotal;
+      const total = ACTIVE_DEFENSE_IDS.has(id) ? normalTotal + attackTradeoff + circumstance : normalTotal;
       return [
         id,
         {

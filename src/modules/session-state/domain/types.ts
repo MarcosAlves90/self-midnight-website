@@ -1,3 +1,4 @@
+import type { FavoredEnvironmentStance } from "./favored-environment-stance";
 import type { MaintainedMovement } from "@/modules/power-uses/domain/maintained-movement";
 import type { CounteringDeclaration } from "@/modules/encounter-countering/countering-declaration";
 import type { CounteringInterruptDecision } from "@/modules/encounter-countering/resolve-countering-interrupt";
@@ -114,6 +115,7 @@ export interface ConditionInstance {
 
 export interface ParticipantSessionState {
   proneFighting?: true;
+  favoredEnvironmentStance?: FavoredEnvironmentStance;
   moveByAction?: true;
   attackTradeoffStance?: import("../../advantages/domain/attack-tradeoff").AttackTradeoffChoice;
   deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;

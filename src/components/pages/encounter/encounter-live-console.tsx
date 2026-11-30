@@ -104,6 +104,7 @@ import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recover
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
+import { EncounterFavoredEnvironment } from "./encounter-favored-environment";
 import { EncounterSocialInteraction } from "./encounter-social-interaction";
 import { EncounterAdjudicateBenefit } from "./encounter-adjudicate-benefit";
 import { EncounterMeditativeTrance } from "./encounter-meditative-trance";
@@ -1275,6 +1276,10 @@ export function EncounterLiveConsole({
                                 encounter={encounter}
                                 isApplying={isApplying}
                                 onApplyEvent={onApplyEvent}
+                              />
+                              <EncounterFavoredEnvironment
+                                key={`${encounter.id}:${activeParticipantId}:${encounter.state.round}:environment`}
+                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
                               />
                               <EncounterSocialInteraction
                                 key={`${encounter.id}:social-interaction`}

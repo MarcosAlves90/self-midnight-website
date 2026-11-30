@@ -1497,6 +1497,7 @@ function cloneParticipant(
 
   return {
     ...participant,
+    ...(participant.favoredEnvironmentStance ? { favoredEnvironmentStance: { ...participant.favoredEnvironmentStance } } : {}),
     conditions: participant.conditions.map(cloneCondition),
     heroPoints,
     extraEffort,
@@ -1820,6 +1821,7 @@ export function endSessionScene(state: SessionState): SessionState {
     state.participants,
   )) {
     const nextParticipant = cloneParticipant(participant);
+    delete nextParticipant.favoredEnvironmentStance;
     nextParticipant.conditions = expireConditionList(
       nextParticipant.conditions,
       "scene",

@@ -1,6 +1,8 @@
 "use client";
 
 import { DAZE_SKILLS, DAZE_SKILL_LABELS, isDazeFocusSelection, type DazeSkillId } from "@/modules/advantages/domain/daze-focus";
+import { FavoredEnvironmentField } from "@/components/shared/favored-environment-field";
+import { FAVORED_ENVIRONMENTS, parseFavoredEnvironmentFocus, type FavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { FavoredFoeFocusField } from "@/components/shared/favored-foe-focus-field";
 import { FAVORED_FOE_CATEGORIES, parseFavoredFoeFocus, type FavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { BenefitProfileEditor } from "./benefit-profile-editor";
@@ -41,6 +43,7 @@ interface AdvantageCardProps {
   skills: readonly Skill[];
   powers?: readonly Power[];
   onCriticalAttack?: (attack: ImprovedCriticalAttack | undefined) => void;
+  onFavoredEnvironment?: (focus: FavoredEnvironmentFocus | undefined) => void;
   onFavoredFoe?: (focus: FavoredFoeFocus | undefined) => void;
   onBenefitSelections?: (selection: BenefitSelection[]) => void;
   onSecondChanceFocuses?: (focuses: SecondChanceFocus[]) => void;
@@ -69,6 +72,7 @@ export default function AdvantageCard({
   onSecondChanceFocuses,
   onBenefitSelections,
   onFavoredFoe,
+  onFavoredEnvironment,
   definition,
   violations,
   isEditMode,
@@ -99,6 +103,7 @@ export default function AdvantageCard({
   }`;
   const costText = definition ? `${advantage.ranks} PP` : "Custo não avaliado";
   const dazeSkills = isDazeFocusSelection(advantage.dazeSkillIds, advantage.ranks) ? advantage.dazeSkillIds : [];
+  const environment = parseFavoredEnvironmentFocus(advantage.favoredEnvironmentFocus);
   const favoredFoe = parseFavoredFoeFocus(advantage.favoredFoeFocus);
   const isRankLocked = Boolean(definition && !definition.ranked);
 
@@ -197,6 +202,14 @@ export default function AdvantageCard({
           : <p className="text-xs text-muted-foreground">
             Categoria: {favoredFoe ? favoredFoe.category === "custom" ? favoredFoe.label
               : FAVORED_FOE_CATEGORIES[favoredFoe.category] : "não configurada"}.
+          </p>
+      )}
+      {advantage.advantageId === "ambiente_favorito" && (
+        isEditMode ? <FavoredEnvironmentField value={environment} label="Ambiente escolhido"
+          onChange={(focus) => onFavoredEnvironment?.(focus)} />
+          : <p className="text-xs text-muted-foreground">
+            Ambiente: {environment ? environment.environment === "custom" ? environment.label
+              : FAVORED_ENVIRONMENTS[environment.environment] : "não configurado"}.
           </p>
       )}
       <CombatAdvantageFocus

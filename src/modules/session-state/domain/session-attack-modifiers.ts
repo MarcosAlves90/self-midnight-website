@@ -1,3 +1,4 @@
+import { getFavoredEnvironmentBonus } from "./favored-environment-stance";
 import { getInspirationModifier } from "./fortune-scene";
 import type {
   CheckModifier,
@@ -119,7 +120,9 @@ export function collectSessionSharedAttackModifiers(
   session: SessionState,
   request: Pick<SessionAttackModifierRequest, "attackerId" | "range" | "checkTrait">,
 ): readonly CheckModifier[] {
+  const environment = getFavoredEnvironmentBonus(session, request.attackerId, "attack");
   return [
+    ...(environment ? [{ label: "Ambiente Favorito", value: environment }] : []),
     ...collectSessionAttackAbilityModifiers(session, request),
     ...collectSessionAttackerConditionModifiers(session, request),
   ];

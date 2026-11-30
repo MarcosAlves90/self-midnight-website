@@ -1,3 +1,4 @@
+import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { isSocialPurpose } from "@/modules/encounter-session-state/application/resolve-social-interaction";
 import { isBenefitKind } from "@/modules/advantages/domain/benefit-profile";
@@ -105,6 +106,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "meditative-trance",
   "adjudicate-benefit",
   "social-interaction",
+  "favored-environment",
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
@@ -1704,6 +1706,23 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(body.event.participantId, "personagem"),
       conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
     };
+  }
+
+  if (eventType === "favored-environment") {
+    const event = body.event;
+    const { operation, expectedVersion } = event;
+    if ((operation !== "choose" && operation !== "leave") ||
+        typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+      throw new Error("Informe a operação e a versão do encontro.");
+    const fields = ["type", "operation", "expectedVersion", "participantId"];
+    if (operation === "choose") fields.push("mode", "confirmedEnvironment");
+    assertExactFields(event, fields, "Campos de Ambiente Favorito inválidos.");
+    const identity = { type: eventType, participantId: requiredString(event.participantId, "personagem"), expectedVersion } as const;
+    if (operation === "leave") return { ...identity, operation };
+    const confirmedEnvironment = parseFavoredEnvironmentFocus(event.confirmedEnvironment);
+    if (!confirmedEnvironment || (event.mode !== "attack" && event.mode !== "active-defense"))
+      throw new Error("Confirme o ambiente e escolha ataque ou defesa ativa.");
+    return { ...identity, operation, mode: event.mode, confirmedEnvironment };
   }
 
   if (eventType === "social-interaction") {

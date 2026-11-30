@@ -1,3 +1,4 @@
+import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 import { isBenefitSelection } from "@/modules/advantages/domain/benefit-profile";
 import { isAfflictionContextualNature } from "@/modules/advantages/domain/affliction-advantage-context";
@@ -167,6 +168,10 @@ function validateAdvantages(
         (item.advantageId !== "esforco_supremo" || typeof item.ranks !== "number" ||
           !isUltimateEffortFocusSelection(item.ultimateEffortFocuses, item.ranks, skillIds))) {
       add(errors, `${itemPath}.ultimateEffortFocuses`, "selecione testes distintos que existam na ficha");
+    }
+    if (item.favoredEnvironmentFocus !== undefined &&
+        (item.advantageId !== "ambiente_favorito" || !parseFavoredEnvironmentFocus(item.favoredEnvironmentFocus))) {
+      add(errors, `${itemPath}.favoredEnvironmentFocus`, "defina um ambiente específico");
     }
     if (item.favoredFoeFocus !== undefined &&
         (item.advantageId !== "inimigo_favorito" || !parseFavoredFoeFocus(item.favoredFoeFocus))) {
