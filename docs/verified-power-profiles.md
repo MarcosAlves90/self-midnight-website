@@ -251,6 +251,9 @@ Preços abaixo são defaults do código, antes de opções e exceções por efei
 | `mudar-direcao-velocidade`    | extra | 1 fixo           | catalogado; composição não certificada                       |
 | `nao-condutor`                | extra | 1 fixo           | catalogado; composição não certificada                       |
 | `percepcao-extra`             | extra | 1 por graduação  | catalogado; composição não certificada                       |
+| `teleporte-estendido`        | extra | 1 por graduação  | executável no recorte independente, p. 183                   |
+| `teleporte-facil`            | extra | 1 por graduação  | executável com Estendido no mesmo poder, p. 183               |
+| `salto-potencia-total`       | falha | -1 fixo          | executável com distância exata no mapa plano, p. 167          |
 | `portal`                      | extra | 2 por graduação  | catalogado; composição não certificada                       |
 | `sacrificio`                  | extra | 1 fixo           | catalogado; composição não certificada                       |
 | `sem-esforco`                 | extra | 1 por graduação  | catalogado; composição não certificada                       |
