@@ -1,3 +1,4 @@
+import { setSensoryDefenseWindow } from "@/modules/power-uses/domain/sensory-defense-window";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { D20Roller } from "@/modules/check-resolution";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -63,8 +64,15 @@ export function executeSensoryAction(
     case "set-illusion":
     case "end-sensory-power": {
       const applied = managePrivateSensoryEffect(current, command, actor, effects);
+      const posture = current.session.participants[command.actorId]?.activeSensoryDefense;
+      const session = applied.effect?.kind === "remote"
+        ? setSensoryDefenseWindow(current.session, command.actorId, {
+          maintainedRound: applied.effect.maintainedRound, powerId: applied.effect.powerId,
+        })
+        : applied.effect === null && posture?.powerId === command.powerId
+          ? setSensoryDefenseWindow(current.session, command.actorId) : current.session;
       return {
-        state: applied.state,
+        state: applied.state, session,
         receipt: buildPrivateSensoryReceipt(current, current.version + 1, command.actorId, undefined,
           { kind: "sustained-effect", status: applied.effect === null ? "ended" : "active" }),
         effectMutation: applied.effect === null ? { kind: "delete", actorId: command.actorId, powerId: command.powerId } :

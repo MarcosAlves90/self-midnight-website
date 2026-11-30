@@ -138,11 +138,14 @@ it("stores and ends a validated remote origin without exposing it in state, rece
   expect(privateEntry?.[0]).toMatch(/^encounterSensoryEffects\/[a-f0-9]{64}$/);
   expect(privateEntry?.[1]).toMatchObject({ ownerId: "actor", effect: { origin: { x: 58, y: 0 } } });
   expect(JSON.stringify(rows.get(`encounters/${record.id}`))).not.toContain('"origin"');
+  expect((rows.get(`encounters/${record.id}`) as EncounterDocument).session?.participants.actor.conditions)
+    .toMatchObject([{ conditionId: "vulneravel" }]);
   expect(await (await GET(request("holder"), context)).json()).toEqual({ views: [] });
   const end = await POST(request("gm", { kind: "end-sensory-power", actorId: "actor", powerId: "remote", expectedVersion: 5 }), context);
   expect(end.status).toBe(200);
   expect((await end.json()).view.outcome).toEqual({ kind: "sustained-effect", status: "ended" });
   expect(rows.has(privateEntry![0])).toBe(false);
+  expect((rows.get(`encounters/${record.id}`) as EncounterDocument).session?.participants.actor.conditions).toEqual([]);
 });
 
 
