@@ -85,6 +85,10 @@ export function getSensoryReceiptView(
         : viewerId === receipt.actor.ownerId;
     if (!eligible) return;
   }
+  if (viewerId !== scope.adminId && receipt.outcome.kind === "illusion" && receipt.target) {
+    // Seeing through an illusion does not unmask its caster.
+    return { encounterVersion: receipt.actionVersion, actorId: receipt.target.participantId, outcome: receipt.outcome };
+  }
   return {
     encounterVersion: receipt.actionVersion, actorId: receipt.actor.participantId,
     ...(receipt.target ? { targetId: receipt.target.participantId } : {}),

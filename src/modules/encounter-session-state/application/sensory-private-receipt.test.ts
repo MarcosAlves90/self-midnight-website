@@ -27,7 +27,10 @@ it("does not notify the subject of Mind Reading, or disclose a failed or unopene
   expect(getSensoryReceiptView(scope, "holder", illusion)).toBeUndefined();
   expect(getSensoryReceiptView(scope, "gm", illusion)?.outcome).toMatchObject({ recognition: "believed" });
   const seen = buildPrivateSensoryReceipt(scope, 7, "actor", "holder", { kind: "illusion", recognition: "recognized" });
-  expect(getSensoryReceiptView(scope, "holder", seen)?.outcome).toMatchObject({ recognition: "recognized" });
+  const perceived = getSensoryReceiptView(scope, "holder", seen);
+  expect(perceived).toMatchObject({ actorId: "holder", outcome: { recognition: "recognized" } });
+  expect(perceived).not.toHaveProperty("targetId");
+  expect(getSensoryReceiptView(scope, "gm", seen)).toMatchObject({ actorId: "actor", targetId: "holder" });
 });
 
 it("refuses cross-encounter readers, changed sheets/owners, former members and invalid targets", () => {
