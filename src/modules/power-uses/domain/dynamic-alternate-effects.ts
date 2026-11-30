@@ -210,7 +210,7 @@ function calculateEntries(
   return points;
 }
 
-function previous(state: EncounterState, actorId: string, arrayId: string) {
+function previous(state: Pick<EncounterState, "dynamicArrayHistory">, actorId: string, arrayId: string) {
   return state.dynamicArrayHistory?.findLast(
     (record) => record.actorId === actorId && record.arrayId === arrayId,
   );
@@ -360,11 +360,11 @@ function asIndependentPower(power: Power): Power {
   return projected;
 }
 
-export function projectDynamicPowers(
-  state: EncounterState,
+export function projectDynamicPowers<T extends Pick<CharacterDocument, "powers" | "assets">>(
+  state: Pick<EncounterState, "dynamicArrayHistory" | "staticArraySelections" | "nullifySuppressions">,
   actorId: string,
-  character: CharacterDocument,
-): CharacterDocument {
+  character: T,
+): T {
   const projectedCharacter = projectStaticArrayPowers(state, actorId, character);
   const hasHistory = state.dynamicArrayHistory?.some((record) => record.actorId === actorId);
   const hasSuppression = state.nullifySuppressions?.some((entry) => entry.token.effectUserId === actorId);

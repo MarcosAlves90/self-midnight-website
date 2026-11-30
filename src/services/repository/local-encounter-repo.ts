@@ -1,3 +1,4 @@
+import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
@@ -883,6 +884,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const updated = {
       ...current,
       state,
+      session: reconcileArrayMaintenance(current.state, state, session, actorId, character, input.arrayId),
       version: current.version + 1,
       updatedAt: new Date(),
     };

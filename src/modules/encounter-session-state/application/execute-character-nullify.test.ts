@@ -577,3 +577,72 @@ it.each([false, true])("shares a successful Nullify across allocated members but
   if (concentration) expect(listDynamicArrays(reloaded, result.session, "target", target.powers)[0]?.changeBlockedReason)
     .toMatch(/suprimido/);
 });
+
+it("reconciles movement and Protection on dynamic ranks, exclusive switches and later re-selection", async () => {
+  const { reconcileArrayMaintenance } = await import("./reconcile-array-maintenance");
+  const { EFFECTS } = await import("@/lib/powers/effects");
+  const dynamicModifier = modifierInstance("efeito-alternativo-dinamico", []);
+  const flight = targetPower({
+    id: "flight", name: "Voo", rank: 1, modifiers: [dynamicModifier],
+    effects: [effect("voo", "Voo", { category: "movimento", action: "livre", duration: "sustentado" })],
+  });
+  const staticPower = targetPower({ id: "damage", rank: 2, effects: [EFFECTS.find(({ id }) => id === "dano")!] });
+  const protection = targetPower({
+    modifiers: [dynamicModifier], alternatives: [flight, staticPower],
+    effectOptions: { protecao: { duration: "continuo" } },
+  });
+  const target = character("target", [protection]);
+  const { createMaintainedMovementOptions } = await import("@/modules/power-uses/domain/maintained-movement");
+  const initial = session();
+  const stored = { ...initial, participants: { ...initial.participants,
+    target: { ...initial.participants.target,
+      movementEffects: createMaintainedMovementOptions([{ ...flight, modifiers: [] }]).map((entry) => ({
+        ...entry, status: "active" as const, maintainedRound: 1,
+      })),
+      protectionEffects: [{ powerId: protection.id, label: protection.name, duration: "continuo" as const,
+        status: "active" as const, rank: 2, impervious: 0 }],
+    },
+  } };
+  const together = { ...startedEncounter(), dynamicArrayHistory: [{
+    actorId: "target", arrayId: protection.id, round: 1, points: 3,
+    entries: [{ powerId: "barrier", effectId: "protecao", rank: 2 }, { powerId: "flight", effectId: "voo", rank: 1 }],
+  }] };
+  const increased = { ...together, dynamicArrayHistory: [{
+    ...together.dynamicArrayHistory[0], round: 2, points: 4,
+    entries: [{ powerId: "barrier", effectId: "protecao", rank: 3 }, { powerId: "flight", effectId: "voo", rank: 1 }],
+  }] };
+  const samePowers = reconcileArrayMaintenance(together, increased, stored, "target", target, "barrier");
+  expect(getActiveMaintainedProtectionRanks(samePowers, "target").rank).toBe(3);
+  expect(samePowers.participants.target.movementEffects?.[0]).toMatchObject({ status: "active", maintainedRound: 1 });
+
+  const exclusive = { ...increased, dynamicArrayHistory: [{
+    ...increased.dynamicArrayHistory[0], round: 3, points: 2, entries: [], staticMemberId: "damage",
+  }] };
+  const dropped = reconcileArrayMaintenance(increased, exclusive, samePowers, "target", target, "barrier");
+  expect(dropped.participants.target.movementEffects).toEqual([]);
+  expect(dropped.participants.target.protectionEffects).toEqual([]);
+  const returned = reconcileArrayMaintenance(exclusive, together, dropped, "target", target, "barrier");
+  expect(returned.participants.target.movementEffects?.[0]).toMatchObject({ status: "inactive" });
+  expect(returned.participants.target.protectionEffects?.[0]).toMatchObject({ status: "inactive", rank: 2 });
+  expect(getActiveMaintainedProtectionRanks(returned, "target").rank).toBe(0);
+});
+
+it("seeds only the initial dynamic member's movement and Protection options", async () => {
+  const { createCharacterEncounterSessionRegistration } = await import("./create-encounter-session");
+  const dynamicModifier = modifierInstance("efeito-alternativo-dinamico", []);
+  const flight = targetPower({
+    id: "flight", name: "Voo", rank: 4, modifiers: [dynamicModifier],
+    effects: [effect("voo", "Voo", { category: "movimento", action: "livre", duration: "sustentado" })],
+  });
+  const protection = targetPower({
+    modifiers: [dynamicModifier], effectOptions: { protecao: { duration: "continuo" } },
+  });
+  const flightFirst = createCharacterEncounterSessionRegistration("target",
+    character("target", [{ ...flight, alternatives: [protection] }]));
+  expect(flightFirst.movementEffects).toMatchObject([{ powerId: "flight", status: "inactive", rank: 4 }]);
+  expect(flightFirst.protectionEffects).toBeUndefined();
+  const protectionFirst = createCharacterEncounterSessionRegistration("target",
+    character("target", [{ ...protection, alternatives: [flight] }]));
+  expect(protectionFirst.movementEffects).toEqual([]);
+  expect(protectionFirst.protectionEffects).toMatchObject([{ powerId: "barrier", status: "inactive", rank: 4 }]);
+});

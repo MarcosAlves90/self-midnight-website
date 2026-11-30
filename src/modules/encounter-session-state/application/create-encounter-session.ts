@@ -1,3 +1,4 @@
+import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { createMaintainedMovementOptions } from "@/modules/power-uses/domain/maintained-movement";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import { createProtectionEffectOptions } from "@/modules/power-uses/domain/maintained-protection";
@@ -46,13 +47,15 @@ export function createCharacterEncounterSessionRegistration(
       value: attribute.value,
     })),
   );
-  const regeneration = resolveCharacterRegeneration({
-    powers: character.powers ?? [],
+  const { powers } = projectDynamicPowers({}, normalizedParticipantId, {
+    ...character, powers: character.powers ?? [],
   });
-  const protectionEffects = createProtectionEffectOptions(
-    character.powers ?? [],
-  );
-  const movementEffects = createMaintainedMovementOptions(character.powers ?? []);
+  const regeneration = resolveCharacterRegeneration({
+    // Regeneration in arrays is not registered as unconditional passive recovery.
+    powers: (character.powers ?? []).filter((power) => !power.alternatives?.length),
+  });
+  const protectionEffects = createProtectionEffectOptions(powers);
+  const movementEffects = createMaintainedMovementOptions(powers);
   const equipmentAssets = character.assets?.filter(
     (asset) => asset.kind === "equipment",
   );

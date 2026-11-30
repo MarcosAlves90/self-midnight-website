@@ -44,7 +44,7 @@ function isStaticArray(power: Power) {
     );
 }
 
-function qualifyArray(character: CharacterDocument, array: Power): StaticArrayReview {
+function qualifyArray(character: Pick<CharacterDocument, "powers" | "assets">, array: Power): StaticArrayReview {
   const review = reviewStaticDamageArray(array);
   if (review.status !== "eligible") return review;
   const membership = findAlternateArrayMembership(character.powers, array.id);
@@ -55,7 +55,7 @@ function qualifyArray(character: CharacterDocument, array: Power): StaticArrayRe
   return review;
 }
 
-function isSuppressed(state: Pick<EncounterState, "nullifySuppressions">, actorId: string, character: CharacterDocument, array: Power) {
+function isSuppressed(state: Pick<EncounterState, "nullifySuppressions">, actorId: string, character: Pick<CharacterDocument, "powers" | "assets">, array: Power) {
   const membership = findAlternateArrayMembership(character.powers, array.id);
   return membership !== undefined && hasSuppressedArray(state.nullifySuppressions, actorId, membership);
 }
@@ -133,11 +133,11 @@ export function selectStaticArray(
   };
 }
 
-export function projectStaticArrayPowers(
+export function projectStaticArrayPowers<T extends Pick<CharacterDocument, "powers" | "assets">>(
   state: Pick<EncounterState, "staticArraySelections" | "nullifySuppressions">,
   actorId: string,
-  character: CharacterDocument,
-): CharacterDocument {
+  character: T,
+): T {
   if (!character.powers.some(isStaticArray)) return character;
   return {
     ...character,
