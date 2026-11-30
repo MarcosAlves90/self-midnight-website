@@ -90,13 +90,17 @@ export function isSessionDevicePowerAvailable(
 }
 
 export function isEncounterDevicePowerAvailable(
-  encounter: Pick<EncounterState, "dynamicArrayHistory">,
+  encounter: Pick<EncounterState, "dynamicArrayHistory" | "staticArraySelections">,
   session: SessionState,
   participantId: string,
   powerId: string,
 ): boolean {
   if (!isSessionDevicePowerAvailable(session, participantId, powerId)) return false;
   if (!session.participants[participantId]?.deviceLifecycle) return true;
+  if (encounter.staticArraySelections?.some((selection) =>
+    selection.actorId === participantId && selection.memberId === powerId &&
+    !isSessionDevicePowerAvailable(session, participantId, selection.arrayId),
+  )) return false;
   const consideredArrays = new Set<string>();
   const history = encounter.dynamicArrayHistory ?? [];
   for (let index = history.length - 1; index >= 0; index--) {
@@ -113,7 +117,7 @@ export function isEncounterDevicePowerAvailable(
 
 /** Reject declarative uses before rolling, spending actions or mutating the session. */
 export function requireEncounterDevicePowerAvailable(
-  encounter: Pick<EncounterState, "dynamicArrayHistory">,
+  encounter: Pick<EncounterState, "dynamicArrayHistory" | "staticArraySelections">,
   session: SessionState,
   participantId: string,
   powerId: string,

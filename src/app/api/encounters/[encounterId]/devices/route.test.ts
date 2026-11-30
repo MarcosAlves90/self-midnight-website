@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe("GM Device authority", () => {
-  it("reads the owner sheet, preserves it, and records one authorized loss", async () => {
+  it.each([false, true])("reads the owner sheet, preserves it, and records an authorized loss (array: %s)", async (array) => {
     vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
     let state = applyEncounterEvent(createEncounterState("encounter"), {
       type: "add-participant",
@@ -54,7 +54,7 @@ describe("GM Device authority", () => {
       updatedAt: new Date(),
     };
     const character = {
-      powers: [{ id: "power" }],
+      powers: [{ id: "power", ...(array ? { alternatives: [{ id: "alt" }, { id: "another" }] } : {}) }],
       assets: [
         {
           id: "device",
@@ -144,7 +144,7 @@ describe("GM Device authority", () => {
     expect(
       (await response.json()).encounter.session.participants.hero
         .deviceLifecycle.assets[0].linkedPowerIds,
-    ).toEqual(["power"]);
+    ).toEqual(array ? ["power", "alt", "another"] : ["power"]);
     expect((await call("disarm-or-grab")).status).toBe(409);
     expect((await call("disarm-or-grab", { expectedVersion: 2 })).status).toBe(
       200,

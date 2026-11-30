@@ -33,7 +33,7 @@ export function listEncounterArrayOptions(
 ) {
   return {
     version,
-    arrays: listDynamicArrays(state, session, actorId, character.powers),
+    arrays: listDynamicArrays(state, session, actorId, character.powers, character.assets),
     staticArrays: listStaticArrayOptions(state, session, actorId, character),
   };
 }
@@ -47,5 +47,5 @@ export function applyEncounterArrayInput(
     type: "select-static-array", participantId: actorId,
     arrayId: input.arrayId, memberId: input.memberId, expectedVersion: input.encounterVersion,
   });
-  return allocateDynamicArray(state, session, actorId, character.powers, input);
+  return allocateDynamicArray(state, session, actorId, character.powers, input, character.assets);
 }

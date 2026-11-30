@@ -1,3 +1,5 @@
+import { resolveArrayDevice } from "@/modules/asset-uses/domain/array-device-links";
+import type { CharacterAsset } from "@/modules/character-assets/domain/types";
 import { hasSuppressedArray } from "./nullify-suppression-ledger";
 import { projectStaticArrayPowers } from "./static-alternate-effects";
 import { isSessionDevicePowerAvailable, requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
@@ -131,7 +133,7 @@ function full(power: Power): DynamicAllocationEntry[] {
   }));
 }
 
-function dynamicArrays(powers: readonly Power[]) {
+function dynamicArrays(powers: readonly Power[], assets: readonly CharacterAsset[] = []) {
   return powers.flatMap((base) => {
     if (!base.alternatives?.length) return [];
     const arrangements = [base, ...base.alternatives];
@@ -141,6 +143,7 @@ function dynamicArrays(powers: readonly Power[]) {
     const membership = findAlternateArrayMembership(powers, base.id);
     if (
       membership?.arrayId !== base.id ||
+      resolveArrayDevice(assets, membership).kind === "invalid" ||
       arrangements.some(
         (p) =>
           p.effects.length === 0 ||
@@ -224,9 +227,10 @@ export function listDynamicArrays(
   session: SessionState,
   actorId: string,
   powers: readonly Power[],
+  assets: readonly CharacterAsset[] = [],
 ): DynamicArrayOption[] {
   const restriction = freeActionBlock(state, session, actorId);
-  return dynamicArrays(powers).map(({ base, dynamics, pool, membership }) => {
+  return dynamicArrays(powers, assets).map(({ base, dynamics, pool, membership }) => {
     const last = previous(state, actorId, base.id);
     const unavailable = !isSessionDevicePowerAvailable(session, actorId, base.id);
     const changeBlockedReason =
@@ -261,6 +265,7 @@ export function allocateDynamicArray(
   actorId: string,
   powers: readonly Power[],
   input: DynamicAllocationInput,
+  assets: readonly CharacterAsset[] = [],
 ): EncounterState {
   if (
     !state.started ||
@@ -272,7 +277,7 @@ export function allocateDynamicArray(
     );
   const restriction = freeActionBlock(state, session, actorId);
   if (restriction) throw new Error(restriction);
-  const array = dynamicArrays(powers).find(
+  const array = dynamicArrays(powers, assets).find(
     ({ base }) => base.id === input.arrayId,
   );
   if (!array) throw new Error("Grupo dinâmico não disponível na ficha.");
@@ -305,14 +310,17 @@ export function projectDynamicPowers(
   character: CharacterDocument,
 ): CharacterDocument {
   const projectedCharacter = projectStaticArrayPowers(state, actorId, character);
-  if (!state.dynamicArrayHistory?.some((record) => record.actorId === actorId) &&
-      !state.nullifySuppressions?.some((entry) => entry.token.effectUserId === actorId))
-    return projectedCharacter;
+  const hasHistory = state.dynamicArrayHistory?.some((record) => record.actorId === actorId);
+  const hasSuppression = state.nullifySuppressions?.some((entry) => entry.token.effectUserId === actorId);
+  const assets = character.assets ?? [];
+  if (!hasHistory && !hasSuppression && !assets.length) return projectedCharacter;
   // Verify IDs against the original sheet, including alternate IDs removed by static projection.
-  const arrays = dynamicArrays(character.powers);
+  const arrays = dynamicArrays(character.powers, assets);
   return {
     ...projectedCharacter,
     powers: projectedCharacter.powers.flatMap((power) => {
+      const membership = findAlternateArrayMembership(character.powers, power.id);
+      if (membership && resolveArrayDevice(assets, membership).kind === "invalid") return [];
       const array = arrays.find(({ base }) => base === power);
       if (array && hasSuppressedArray(state.nullifySuppressions, actorId, array.membership)) return [];
       const last = previous(state, actorId, power.id);
