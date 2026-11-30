@@ -471,7 +471,7 @@ export function executeCharacterWeakenMultiattack(
   }));
 
   const resolvedOutcome = executePowerMultiattackWithWeakenOutcome(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetIds),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,

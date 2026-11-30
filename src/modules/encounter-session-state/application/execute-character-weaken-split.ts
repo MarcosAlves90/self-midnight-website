@@ -492,7 +492,7 @@ export function executeCharacterWeakenSplit(
   );
   if (aim) attackModifiers.push(aim);
   const outcome = executePowerSplitWithWeakenOutcome(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetIds),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,

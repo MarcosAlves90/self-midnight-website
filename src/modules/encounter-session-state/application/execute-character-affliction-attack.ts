@@ -645,7 +645,7 @@ export function executeCharacterAfflictionAttack(
   });
 
   const engine = executePowerAttackWithAffliction(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetId),
     stance.session,
     {
       use: {

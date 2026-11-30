@@ -14,6 +14,6 @@ export function getEncounterManeuverDefenseFlags(
     encounterVulnerable:
       grabDefense === "vulnerable" ||
       encounter.participants[targetId]?.aimManeuver !== undefined ||
-      (canApplyFeint && isVulnerableToFeint(encounter, actorId, targetId)),
+      isVulnerableToFeint(encounter, actorId, targetId, canApplyFeint),
   };
 }

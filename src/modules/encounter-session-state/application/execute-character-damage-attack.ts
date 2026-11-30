@@ -645,7 +645,7 @@ export function executeCharacterDamageAttack(
     ? consumeUltimateAim(bonus?.session ?? preAttackSession, preAttackState, actorId, request.actorCharacter)
     : undefined;
   const engine = executePowerAttackWithDamageResistance(
-    consumeEncounterFeint(preAttackState, actorId),
+    consumeEncounterFeint(preAttackState, actorId, targetId),
     ultimateAimSession ?? bonus?.session ?? preAttackSession,
     ultimateAimSession
       ? { ...damageRequest, use: { ...damageRequest.use, attackRollSource: "ultimate-effort" } }

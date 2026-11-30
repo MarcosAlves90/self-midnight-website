@@ -574,7 +574,7 @@ export function executeCharacterNullifySimultaneous(
     ...getEncounterManeuverDefenseFlags(encounter, actorId, targetId),
   });
   const engine = executePowerNullifySimultaneous(
-    consumeEncounterFeint(encounter, actorId),
+    consumeEncounterFeint(encounter, actorId, targetId),
     {
       use: {
         power,

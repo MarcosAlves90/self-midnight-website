@@ -180,7 +180,7 @@ export function executeTripManeuver(
   if (!Number.isSafeInteger(fighting) || fighting === undefined)
     throw new Error("A ficha precisa de uma graduação válida de Luta.");
 
-  const spent = applyEncounterEvent(consumeEncounterFeint(encounter, participantId), {
+  const spent = applyEncounterEvent(consumeEncounterFeint(encounter, participantId, targetId), {
     type: "spend-action", participantId, actionType: "standard", actionNature: "physical",
   }, session).state;
   const aid = consumeTemporaryModifiersForCheck(session, participantId, "ataque", [targetId], "aid");

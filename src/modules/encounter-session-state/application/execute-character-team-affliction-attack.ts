@@ -473,7 +473,7 @@ export function executeCharacterTeamAfflictionAttack(
     });
   });
 
-  const attackEncounter = [...memberIds].reduce(consumeEncounterFeint, encounter);
+  const attackEncounter = [...memberIds].reduce((scene, id) => consumeEncounterFeint(scene, id, targetId), encounter);
   const engine = executeTeamAttackWithAffliction(
     attackEncounter,
     session,

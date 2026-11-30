@@ -237,7 +237,7 @@ export function executeGrabFromSheets(
   const purchasedDodge = targetSheet.defenses?.esquiva ?? 0;
   let damage: ReturnType<typeof applyGrabStrengthDamage> | undefined;
   const result = executeResolvedGrabAction(
-    consumeEncounterFeint(encounter, actorId),
+    consumeEncounterFeint(encounter, actorId, target.id),
     session,
     {
       kind: "grab",

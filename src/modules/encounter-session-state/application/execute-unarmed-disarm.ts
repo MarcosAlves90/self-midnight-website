@@ -266,7 +266,7 @@ export function executeUnarmedDisarm(
     "physical",
   );
   const spent = applyEncounterEvent(
-    consumeEncounterFeint(encounter, actor.id),
+    consumeEncounterFeint(encounter, actor.id, holder.id),
     {
       type: "spend-action",
       participantId: actor.id,

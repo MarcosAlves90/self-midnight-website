@@ -5,7 +5,7 @@ import { cloneNullifySuppression } from "../../power-uses/domain/nullify-suppres
 import { cloneConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
 import { expireEncounterReady } from "./ready-maneuver";
 import { expireUnmaintainedGrab, hasValidGrabHold } from "./grab-maneuver";
-import { consumeEncounterFeint } from "./feint-maneuver";
+import { consumeEncounterFeint, pruneEncounterSetUpFeints } from "./feint-maneuver";
 import { cloneElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
 import { assertOpeningMovementAllowed, resolveEncounterSurprise } from "./surprise-round";
 import { assertSessionActionAllowed, getSessionActionRestriction } from "../../session-state/domain/session-action-restriction";
@@ -2423,6 +2423,11 @@ function cloneState(state: EncounterState): EncounterState {
     ...(state.staticArraySelections === undefined ? {} : {
       staticArraySelections: state.staticArraySelections.map((entry) => ({ ...entry })),
     }),
+    ...(state.setUpFeints === undefined ? {} : { setUpFeints: state.setUpFeints.map((row) => ({ ...row })) }),
+    ...(state.lastFeint?.setUpAllyIds === undefined ? {} : { lastFeint: {
+      ...state.lastFeint,
+      setUpAllyIds: [...state.lastFeint.setUpAllyIds],
+    } }),
     ...(state.moveBySequence === undefined ? {} : { moveBySequence: {
       ...state.moveBySequence,
       from: { ...state.moveBySequence.from },
@@ -2873,7 +2878,7 @@ export function applyEncounterEvent(
 ): { state: EncounterState; changed: boolean } {
   const reduced = reduceEncounterEvent(state, event, session);
   const reconciled = reduced.changed
-    ? reconcileMoveBySequence(reduced.state, event)
+    ? pruneEncounterSetUpFeints(reconcileMoveBySequence(reduced.state, event))
     : reduced.state;
   const result = reconciled === reduced.state ? reduced : { ...reduced, state: reconciled };
   if (!result.changed || !result.state.directAttackVisibility?.length) return result;
@@ -5916,14 +5921,15 @@ function reduceEncounterEvent(
         feint !== undefined && state.round >= feint.expiresAfterRound
           ? consumeEncounterFeint(afterGrab, activeId)
           : afterGrab;
+      const afterSetUp = pruneEncounterSetUpFeints(afterFeint, activeId, state.round);
       const aim = state.participants[activeId]?.aimManeuver;
       return {
         state:
           aim !== undefined &&
           aim.startedRound < state.round &&
           aim.maintainedRound !== state.round
-            ? withoutAimParticipant(afterFeint, activeId)
-            : afterFeint,
+            ? withoutAimParticipant(afterSetUp, activeId)
+            : afterSetUp,
         changed: true,
       };
     }

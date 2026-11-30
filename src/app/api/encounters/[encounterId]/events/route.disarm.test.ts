@@ -253,6 +253,46 @@ describe("Versioned maneuver events", () => {
     expect(h.write).toHaveBeenCalledTimes(3);
   });
 
+  it("only the encounter GM can confirm a versioned Set-up and grants one exact target", async () => {
+    const { actor, encounter, session } = disarmFixture();
+    const ally = { id: "ally", label: "Ally", characterId: "sheet-ally", initiative: 1 };
+    const state = {
+      ...encounter, participants: { ...encounter.participants, ally },
+      actionsByParticipant: { ...encounter.actionsByParticipant, ally: { standard: 1, move: 1, free: 1 } },
+      initiativeOrder: [...encounter.initiativeOrder, "ally"],
+    };
+    const activeSession = applySessionEvent(session, {
+      type: "register-participant", participantId: "ally", kind: "character",
+    }).state;
+    h.store.set(doc, { ...h.store.get(doc), state, session: activeSession });
+    h.store.set("users/actor/characters/char-actor", {
+      ...actor, advantages: [{ id: "setup", advantageId: "preparar_aliado", ranks: 1 }],
+    });
+    const command = { type: "feint", actorId: "actor", targetId: "holder", expectedVersion: 3, setUpAllyIds: ["ally"] };
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.95).mockReturnValueOnce(0.15);
+    try {
+      h.identity("actor");
+      expect((await request(command)).status).toBe(403);
+      h.identity("gm");
+      expect((await request({ ...command, perceived: true })).status).toBe(400);
+      expect(dice).not.toHaveBeenCalled();
+      h.replay(true);
+      const response = await request(command);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        encounter: { version: 4, state: {
+          lastFeint: { outcome: "success", setUpAllyIds: ["ally"] },
+          setUpFeints: [{ sourceId: "actor", beneficiaryId: "ally", targetId: "holder", expiresAfterRound: 2 }],
+        } },
+      });
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect((await request(command)).status).toBe(409);
+      expect(dice).toHaveBeenCalledTimes(2);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
   it("authorizes the active owner to feint once, with stable dice under transaction retry", async () => {
     const dice = vi
       .spyOn(Math, "random")

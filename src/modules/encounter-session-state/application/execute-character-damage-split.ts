@@ -527,7 +527,7 @@ export function executeCharacterDamageSplit(
   );
   if (aim) attackModifiers.push(aim);
   const resolvedEngine = executePowerSplitWithDamageResistance(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetIds),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,

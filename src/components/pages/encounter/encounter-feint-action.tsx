@@ -20,6 +20,7 @@ export function EncounterFeintAction({
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }) {
   const [selected, setSelected] = useState("");
+  const [allies, setAllies] = useState<string[]>([]);
   const selectId = useId();
   const { session, state } = encounter;
   const actorId = state.activeParticipantId;
@@ -48,6 +49,9 @@ export function EncounterFeintAction({
       session.participants[target.id]?.kind === "character",
   );
   const targetId = targets.some(({ id }) => id === selected) ? selected : "";
+  const canConfirmSetUp = isAdministrator && encounter.adminId === currentUserId;
+  const allyCandidates = canConfirmSetUp && targetId ? targets.filter(({ id }) => id !== targetId) : [];
+  const selectedAllies = allies.filter((id) => allyCandidates.some((candidate) => candidate.id === id));
   const disabled =
     isApplying ||
     !!state.interposeWindow ||
@@ -61,7 +65,7 @@ export function EncounterFeintAction({
       <p className="text-sm font-medium">Fintar</p>
       <p className="text-xs text-muted-foreground">
         Gasta uma ação padrão. Se vencer, o alvo fica Vulnerável contra o seu
-        próximo ataque.
+        próximo ataque, ou contra os aliados escolhidos com Preparar Aliado.
       </p>
       {canControl && actor.characterId && (
         <form
@@ -74,6 +78,7 @@ export function EncounterFeintAction({
                 actorId,
                 targetId,
                 expectedVersion: encounter.version,
+                ...(selectedAllies.length ? { setUpAllyIds: selectedAllies } : {}),
               });
           }}
         >
@@ -83,7 +88,10 @@ export function EncounterFeintAction({
               id={selectId}
               value={targetId}
               disabled={disabled}
-              onChange={(event) => setSelected(event.target.value)}
+              onChange={(event) => {
+                setSelected(event.target.value);
+                setAllies([]);
+              }}
               className="border-input bg-transparent min-h-11 w-full min-w-0 rounded-md border px-2 text-sm"
             >
               <option value="">Selecione um personagem</option>
@@ -102,6 +110,26 @@ export function EncounterFeintAction({
           >
             Fintar
           </Button>
+          {allyCandidates.length > 0 && (
+            <details className="min-w-0 rounded-md border p-2 sm:col-span-2">
+              <summary className="cursor-pointer text-sm font-medium">Preparar Aliado</summary>
+              <fieldset className="mt-2 grid min-w-0 gap-1" disabled={disabled}>
+                <legend className="text-xs text-muted-foreground">
+                  Com a vantagem, escolha até um aliado por graduação. Marque apenas quem pode perceber a finta.
+                </legend>
+                {allyCandidates.map(({ id, label }) => (
+                  <label key={id} className="flex min-w-0 items-start gap-2 text-sm">
+                    <input className="mt-1 shrink-0" type="checkbox" checked={selectedAllies.includes(id)}
+                      disabled={selectedAllies.length >= 16 && !selectedAllies.includes(id)}
+                      onChange={(event) =>
+                        setAllies(event.target.checked ? [...selectedAllies, id] : selectedAllies.filter((ally) => ally !== id))
+                      } />
+                    <span className="min-w-0 break-words">{label}</span>
+                  </label>
+                ))}
+              </fieldset>
+            </details>
+          )}
         </form>
       )}
       {showResult && (
@@ -115,6 +143,8 @@ export function EncounterFeintAction({
             ? ` (${last.checkTotal} contra ${last.resistanceTotal})`
             : ""}
           .
+          {last.setUpAllyIds?.length ? " Benefício transferido para " +
+            last.setUpAllyIds.map((id) => state.participants[id]?.label ?? "aliado").join(", ") + "." : ""}
         </p>
       )}
     </section>

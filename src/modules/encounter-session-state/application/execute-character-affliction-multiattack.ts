@@ -531,7 +531,7 @@ export function executeCharacterAfflictionMultiattack(
   }));
 
   const outcome = executePowerMultiattackWithAfflictionOutcome(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetIds),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,

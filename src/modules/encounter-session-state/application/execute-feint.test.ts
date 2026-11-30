@@ -49,6 +49,56 @@ describe("Feint (Deluxe Hero's Handbook, pp. 119 and 249)", () => {
     ).toBeUndefined();
   });
 
+  it("transfers only a successful Feint to the declared allies and consumes it against the exact target", () => {
+    const { encounter, session, actor, holder } = disarmFixture();
+    const allies = ["ally-one", "ally-two"];
+    const withAllies = { ...encounter, participants: {
+      ...encounter.participants,
+      ...Object.fromEntries(allies.map((id) => [id, { id, label: id, characterId: id, initiative: 1 }])),
+    }, initiativeOrder: [...encounter.initiativeOrder, ...allies], actionsByParticipant: {
+      ...encounter.actionsByParticipant,
+      ...Object.fromEntries(allies.map((id) => [id, { standard: 1, move: 1, free: 1 }])),
+    } };
+    const registered = allies.reduce((s, participantId) =>
+      applySessionEvent(s, { type: "register-participant", participantId, kind: "character" }).state, session);
+    const sheet = { ...actor, advantages: [{ id: "setup", advantageId: "preparar_aliado", ranks: 2 }] };
+    const request = { ...action, setUpAllyIds: allies };
+    const resolution = executeFeint(withAllies, registered, request, sheet, holder, roll(19, 3));
+    expect(resolution.summary).toMatchObject({ outcome: "success", setUpAllyIds: allies });
+    expect(resolution.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(isVulnerableToFeint(resolution.encounter, "actor", "holder")).toBe(false);
+    expect(isVulnerableToFeint(resolution.encounter, allies[0], "holder", false)).toBe(true);
+    expect(isVulnerableToFeint(consumeEncounterFeint(resolution.encounter, allies[0], "object"), allies[0], "holder")).toBe(true);
+    const consumed = consumeEncounterFeint(resolution.encounter, allies[0], "holder");
+    expect(isVulnerableToFeint(consumed, allies[0], "holder")).toBe(false);
+    expect(isVulnerableToFeint(consumed, allies[1], "holder")).toBe(true);
+    expect(isVulnerableToFeint({ ...consumed, round: 3 }, allies[1], "holder")).toBe(false);
+    expect(executeFeint(withAllies, registered, request, sheet, holder, roll(2, 19)).encounter.setUpFeints)
+      .toBeUndefined();
+  });
+
+  it("rejects over-rank, an unperceiving ally and duplicate recipients before any die", () => {
+    const { encounter, session, actor, holder } = disarmFixture();
+    const withAlly = { ...encounter, participants: {
+      ...encounter.participants,
+      ally: { id: "ally", label: "Ally", characterId: "ally", initiative: 1 },
+    } };
+    const registered = applySessionEvent(session, {
+      type: "register-participant", participantId: "ally", kind: "character",
+    }).state;
+    const sleeping = applySessionEvent(registered, { type: "apply-condition", condition: {
+      id: "asleep", participantId: "ally", conditionId: "asleep", label: "Dormindo",
+      components: ["condition"],
+    } }).state;
+    const dice = vi.fn(() => 19);
+    const request = { ...action, setUpAllyIds: ["ally"] };
+    expect(() => executeFeint(withAlly, registered, request, actor, holder, dice)).toThrow(/graduação/);
+    const sheet = { ...actor, advantages: [{ id: "setup", advantageId: "preparar_aliado", ranks: 1 }] };
+    expect(() => executeFeint(withAlly, sleeping, request, sheet, holder, dice)).toThrow(/aptos/);
+    expect(() => parseFeintInput({ ...action, setUpAllyIds: ["ally", "ally"] })).toThrow(/distintos/);
+    expect(dice).not.toHaveBeenCalled();
+  });
+
   it("expires at the end of the actor's next turn and survives the preceding turns", () => {
     const { encounter, session, actor, holder } = disarmFixture();
     let next = executeFeint(

@@ -95,12 +95,7 @@ export type EncounterEventCommand =
   | { type: "drop-prone"; participantId: string }
   | ({ type: "grab-maneuver" } & GrabInput)
   | ({ type: "ready-maneuver" } & ReadyInput)
-  | {
-      type: "feint";
-      actorId: string;
-      targetId: string;
-      expectedVersion: number;
-    }
+  | ({ type: "feint" } & import("../../encounter-session-state/application/execute-feint").FeintInput)
   | {
       type: "set-extra-effort-fatigue-recovery";
       participantId: string;
@@ -268,6 +263,10 @@ export function assertEncounterEventAuthorized({
       throw new Error("Só o mestre do encontro pode registrar uma ação preparada resolvida.");
     return;
   }
+
+  if (event.type === "feint" && event.setUpAllyIds !== undefined &&
+    (!isAdministrator || actorId !== adminId))
+    throw new Error("O mestre precisa confirmar quais aliados percebem Preparar Aliado.");
 
   if (event.type === "feint" || event.type === "grab-maneuver" || event.type === "ready-maneuver") {
     const participant = state.participants[event.actorId];

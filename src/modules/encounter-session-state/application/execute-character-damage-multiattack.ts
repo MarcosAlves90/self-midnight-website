@@ -428,7 +428,7 @@ export function executeCharacterDamageMultiattack(
     encounter, actorId, targetIds[0], isClose ? "close" : "ranged", request.actorCharacter.advantages,
   );
   const resolvedEngine = executePowerMultiattackWithDamageResistance(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetIds),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,

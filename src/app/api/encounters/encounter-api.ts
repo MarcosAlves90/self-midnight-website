@@ -1,3 +1,4 @@
+import { parseFeintInput } from "@/modules/encounter-session-state/application/execute-feint";
 import { parseEncounterAwareness } from "@/modules/encounter-state/domain/surprise-round";
 import { parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
@@ -1051,27 +1052,8 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   }
 
   if (eventType === "feint") {
-    const event = body.event;
-    assertExactFields(
-      event,
-      ["type", "actorId", "targetId", "expectedVersion"],
-      "Fintar recebeu campos inválidos.",
-    );
-    if (
-      typeof event.expectedVersion !== "number" ||
-      !Number.isSafeInteger(event.expectedVersion) ||
-      event.expectedVersion < 1
-    )
-      throw new Error("Fintar exige uma versão válida do encontro.");
-    const actorId = requiredString(event.actorId, "autor da finta");
-    const targetId = requiredString(event.targetId, "alvo da finta");
-    if (actorId === targetId) throw new Error("Escolha outro participante.");
-    return {
-      type: eventType,
-      actorId,
-      targetId,
-      expectedVersion: event.expectedVersion,
-    };
+    const { type: _type, ...input } = body.event;
+    return { type: eventType, ...parseFeintInput(input) };
   }
 
   if (eventType === "set-direct-attack-visibility") {

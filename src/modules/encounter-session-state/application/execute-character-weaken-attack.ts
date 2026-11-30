@@ -428,7 +428,7 @@ export function executeCharacterWeakenAttack(
   if (aim) attackModifiers.push(aim);
 
   const engine = executePowerAttackWithWeakenOutcome(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetId),
     stance.session,
     {
       use: {

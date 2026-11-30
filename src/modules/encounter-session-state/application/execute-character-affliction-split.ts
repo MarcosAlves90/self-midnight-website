@@ -554,7 +554,7 @@ export function executeCharacterAfflictionSplit(
   );
   if (aim) attackModifiers.push(aim);
   const outcome = executePowerSplitWithAfflictionOutcome(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetIds),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,
