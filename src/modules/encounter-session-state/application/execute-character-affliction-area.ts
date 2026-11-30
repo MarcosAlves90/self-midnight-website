@@ -1,3 +1,5 @@
+import { countAttackConcentrationApplications } from "@/modules/power-uses/domain/attack-concentration-profile";
+import { registerAfflictionConcentrationHits } from "./register-affliction-concentration-hits";
 import { assessAreaSpatialTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -35,7 +37,7 @@ const UNSUPPORTED_AFFLICTION_AREA_MODIFIER_IDS = [
   "multiataque",
   "dividido",
   "progressiva",
-  "concentracao-aflicao",
+  "concentracao",
 ] as const;
 
 export type EncounterAfflictionAreaBlockMode = "concealment" | "cover";
@@ -111,6 +113,7 @@ export interface ExecuteCharacterAfflictionAreaRequest {
       targetPointPerceived: true;
     }[];
   };
+  maintenanceOccurrenceId?: string;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
 }
@@ -160,10 +163,15 @@ function getAreaProfile(
   if (profile.effectId !== "aflicao") {
     throw new Error("selected power effect is not Affliction");
   }
+  const concentrationCount = countAttackConcentrationApplications(power, effectId);
+  if (concentrationCount > 1 || (concentrationCount === 1 &&
+    modifierAppliesToEffect(power, effectId, INSTANT_RECOVERY_MODIFIER_ID))) {
+    throw new Error("Esta combinação de Concentração em Área exige adjudicação do mestre.");
+  }
   if (
     profile.action !== "padrao" ||
     profile.range !== "percepcao" ||
-    profile.duration !== "instantaneo"
+    (profile.duration !== "instantaneo" && !(concentrationCount === 1 && profile.duration === "concentracao"))
   ) {
     throw new Error("Affliction Area profile is not supported by this flow");
   }
@@ -454,6 +462,9 @@ export function executeCharacterAfflictionArea(
   }
   const area = getAreaProfile(power, effectId);
   const targetEntries = getAreaTargetEntries(encounter, session);
+  const concentration = countAttackConcentrationApplications(power, effectId) === 1;
+  if (concentration && !request.maintenanceOccurrenceId?.trim())
+    throw new Error("A Aflição em Área por Concentração exige uma ocorrência do encontro.");
   const targetIds = targetEntries.map((entry) => entry.targetId);
   validatePerceptionEvidence(request, targetIds, area.perceptionSense);
 
@@ -499,13 +510,23 @@ export function executeCharacterAfflictionArea(
     },
     rollD20,
   );
-  const encounterWithRecovery = applyRecoverySchedules(
+  let encounterWithRecovery = applyRecoverySchedules(
     engine.encounter,
     power,
     actorId,
     effectId,
     engine,
   );
+  if (concentration) {
+    const prefixes = new Map(targets.map(({ targetId, conditionInstanceIdPrefix }) => [targetId, conditionInstanceIdPrefix]));
+    encounterWithRecovery = registerAfflictionConcentrationHits(
+      encounterWithRecovery, { actorId, power, effectId, maintenanceGroupId: request.maintenanceOccurrenceId },
+      engine.targets.flatMap((target) => target.kind === "resolved" ? [{
+        targetId: target.targetId, effectRank: area.profile.rank,
+        conditionInstanceIdPrefix: prefixes.get(target.targetId)!,
+      }] : []),
+    );
+  }
   const spatialByTarget = new Map(targets.map((target) => [target.targetId, target.spatialAssessment]));
   const labels = new Map(
     targetEntries.map((entry) => [entry.targetId, entry.label]),

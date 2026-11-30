@@ -8,9 +8,10 @@ import {
 } from "@/modules/encounter-state";
 import {
   createAfflictionRecoverySchedule,
-  executePowerAfflictionConcentrationMaintenance,
   getPowerConcentrationAfflictionIdentity,
 } from "@/modules/power-uses";
+import { getPowerConcentrationAfflictionCommandId } from "@/modules/power-uses/domain/concentration-affliction-ledger";
+import { executePowerAfflictionConcentrationGroup } from "@/modules/power-uses/domain/execute-concentration-power-affliction";
 import {
   getSessionActionRestriction,
   type SessionState,
@@ -85,6 +86,7 @@ export async function manageAfflictionConcentration(input: {
   isAdministrator: boolean;
   roller: D20Roller;
   loadTargetCharacter: (participantId: string) => Promise<CharacterDocument>;
+  beforeRolling?: () => void;
 }) {
   const { state, session, userId, adminId, event, isAdministrator, roller } =
     input;
@@ -102,11 +104,15 @@ export async function manageAfflictionConcentration(input: {
       "Só o titular ou GM deste encontro pode conduzir a concentração.",
     );
   }
-  const token = state.concentrationAfflictions?.find(
-    (entry) =>
-      getPowerConcentrationAfflictionIdentity(entry) === event.concentrationId,
+  const members = (state.concentrationAfflictions ?? []).filter(
+    (entry) => getPowerConcentrationAfflictionCommandId(entry) === event.concentrationId,
   );
+  const token = members[0];
   if (!token) return { state, session };
+  const end = () => members.reduce(
+    (current, entry) => removeConcentration(current, getPowerConcentrationAfflictionIdentity(entry)),
+    state,
+  );
   if (token.actorId !== actor.id)
     throw new ConcentrationAfflictionError(
       403,
@@ -126,11 +132,11 @@ export async function manageAfflictionConcentration(input: {
   }
   if (event.mode === "end")
     return {
-      state: removeConcentration(state, event.concentrationId),
+      state: end(),
       session,
     };
   if (!isEncounterDevicePowerAvailable(state, session, actor.id, token.power.id))
-    return { state: removeConcentration(state, event.concentrationId), session };
+    return { state: end(), session };
   if (token.lastMaintainedTurnKey === turnKey) return { state, session };
   if (
     state.activeParticipantId === actor.id &&
@@ -138,7 +144,7 @@ export async function manageAfflictionConcentration(input: {
     getSessionActionRestriction(session, actor.id) === "stunned"
   ) {
     return {
-      state: removeConcentration(state, event.concentrationId),
+      state: end(),
       session,
     };
   }
@@ -154,43 +160,42 @@ export async function manageAfflictionConcentration(input: {
   }
 
   try {
-    const targetCharacter = await input.loadTargetCharacter(token.targetId);
-    const result = executePowerAfflictionConcentrationMaintenance(
-      state,
-      session,
-      token,
-      roller,
-      targetCharacter,
-    );
-    let nextState = result.concentration
-      ? applyEncounterEvent(result.encounter, {
-          type: "enqueue-concentration-afflictions",
-          concentrations: [result.concentration],
-        }).state
-      : removeConcentration(result.encounter, event.concentrationId);
-    if (result.application?.changed && result.stage) {
+    const targets = await Promise.all(members.map(async (concentration) => ({
+      concentration,
+      character: await input.loadTargetCharacter(concentration.targetId),
+    })));
+    input.beforeRolling?.();
+    const results = executePowerAfflictionConcentrationGroup(state, session, targets, roller);
+    const resolved = results[results.length - 1]!;
+    let nextState = resolved.encounter;
+    const maintained = results.flatMap(({ concentration }) => concentration ? [concentration] : []);
+    if (maintained.length) {
+      nextState = applyEncounterEvent(nextState, {
+        type: "enqueue-concentration-afflictions", concentrations: maintained,
+      }).state;
+    }
+    for (const result of results) {
+      const entry = result.request;
+      if (!result.concentration) {
+        nextState = removeConcentration(nextState, getPowerConcentrationAfflictionIdentity(entry));
+      }
+      if (!result.application?.changed || !result.stage) continue;
       const recovery = createAfflictionRecoverySchedule({
-        actorId: token.actorId,
-        targetId: token.targetId,
-        power: token.power,
-        effectId: token.effectId,
+        actorId: entry.actorId,
+        targetId: entry.targetId,
+        power: entry.power,
+        effectId: entry.effectId,
         modifiers: [],
-        difficulty: { label: "CD", kind: "cd", value: token.effectRank + 10 },
+        difficulty: { label: "CD", kind: "cd", value: entry.effectRank + 10 },
       });
       nextState = applyEncounterEvent(
         nextState,
         result.stage.failureDegree < 3
-          ? {
-              type: "enqueue-affliction-recovery-schedules",
-              schedules: [recovery],
-            }
-          : {
-              type: "remove-affliction-recovery-schedules",
-              scheduleIds: [recovery.id],
-            },
+          ? { type: "enqueue-affliction-recovery-schedules", schedules: [recovery] }
+          : { type: "remove-affliction-recovery-schedules", scheduleIds: [recovery.id] },
       ).state;
     }
-    return { state: nextState, session: result.session };
+    return { state: nextState, session: resolved.session };
   } catch (cause) {
     throw new ConcentrationAfflictionError(
       409,

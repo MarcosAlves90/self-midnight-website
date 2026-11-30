@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
-import { advanceEncounterTurn, settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
+import { advanceEncounterTurn, settleEncounterAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { applySessionEvent, collectTemporaryModifiers, createSessionState, endSessionScene, type SessionState } from "@/modules/session-state";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import type { Attribute, Skill } from "@/lib/types/character";
@@ -76,7 +76,7 @@ describe("Inspire", () => {
     const source = advanceEncounterTurn(other.encounter, other.session);
     expect(collectTemporaryModifiers(source.session, "ally", "defesa")).toEqual([]);
     expect(() => executeInspire(source.encounter, source.session, "actor", ["ally"], advantages)).toThrow(/já foi usada/);
-    const withDelay = settleExtraEffortAfterDelay(source.encounter, other.session)!;
+    const withDelay = settleEncounterAfterDelay(source.encounter, other.session)!;
     expect(collectTemporaryModifiers(withDelay, "ally", "defesa")).toEqual([]);
     expect(endSessionScene(source.session).fortuneScene).toBeUndefined();
   });

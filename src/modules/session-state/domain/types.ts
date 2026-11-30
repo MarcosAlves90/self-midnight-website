@@ -1,3 +1,4 @@
+import type { MaintainedMovement } from "@/modules/power-uses/domain/maintained-movement";
 import type { CounteringDeclaration } from "@/modules/encounter-countering/countering-declaration";
 import type { CounteringInterruptDecision } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import type { DeferredResistanceFatigue } from "@/modules/extra-effort-uses/domain/deferred-resistance-fatigue";
@@ -110,6 +111,7 @@ export interface ParticipantSessionState {
   attackTradeoffStance?: import("../../advantages/domain/attack-tradeoff").AttackTradeoffChoice;
   deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;
   protectionEffects?: readonly MaintainedProtection[];
+  movementEffects?: readonly MaintainedMovement[];
   protectionReceipts?: ProtectionRoundReceipts;
   kind?: SessionParticipantKind;
   /** Constructs are characters without Stamina and therefore do not recover naturally from damage. */
@@ -326,6 +328,7 @@ export type SessionEvent =
       proneFighting?: true;
       moveByAction?: true;
       protectionEffects?: readonly MaintainedProtection[];
+      movementEffects?: readonly MaintainedMovement[];
     }
   | {
       type: "set-regeneration-source";

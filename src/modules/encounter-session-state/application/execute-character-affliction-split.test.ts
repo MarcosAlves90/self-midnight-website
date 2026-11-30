@@ -713,3 +713,57 @@ describe("character Split Affliction encounter integration", () => {
     ).toEqual(["scene:attack:first-target", "aid:actor:target-1:shared"]);
   });
 });
+
+it.each(["concentracao-aflicao", "duracao-aumentada"])(
+  "concentrates on both Split hits for one standard action at each target's original rank (%s)", async (modifierId) => {
+  const base = powerWithModifier(modifierId);
+  const concentration = modifierId === "duracao-aumentada" ? {
+    ...base, effectOptions: { aflicao: { ...base.effectOptions?.aflicao, duration: "concentracao" as const } },
+  } : base;
+  const targetCharacters = { "target-1": character("target-1"), "target-2": character("target-2") };
+  const hitDice = vi.fn().mockReturnValueOnce(18).mockReturnValueOnce(19).mockReturnValueOnce(10);
+  const initial = executeCharacterAfflictionSplit(startedEncounter(), session(), request({
+    powerId: concentration.id, actorCharacter: character("actor", concentration), targetCharacters,
+  }), hitDice);
+  expect(hitDice).toHaveBeenCalledTimes(3);
+  expect(initial.summary.attacks.map((hit) => hit.resistance?.outcome)).toEqual(["resisted", "failed"]);
+  const { getPowerConcentrationAfflictionCommandId } =
+    await import("@/modules/power-uses/domain/concentration-affliction-ledger");
+  const { manageAfflictionConcentration } = await import("./manage-affliction-concentration");
+  const tokens = initial.encounter.concentrationAfflictions ?? [];
+  expect(tokens.map(({ effectRank }) => effectRank)).toEqual([2, 3]);
+  expect(new Set(tokens.map(getPowerConcentrationAfflictionCommandId)).size).toBe(1);
+  const concentrationId = getPowerConcentrationAfflictionCommandId(tokens[0]!);
+  let due = initial.encounter;
+  for (let step = 0; step < 3; step++) due = applyEncounterEvent(due, { type: "advance-turn" }).state;
+  const roller = vi.fn().mockReturnValue(11);
+  const input = {
+    state: due, session: initial.session, userId: "actor", adminId: "gm", isAdministrator: false,
+    event: { type: "manage-affliction-concentration" as const, participantId: "actor",
+      concentrationId, mode: "maintain" as const, turnKey: "2:actor" },
+    roller,
+    loadTargetCharacter: async (id: string) => targetCharacters[id as keyof typeof targetCharacters],
+  };
+  await expect(manageAfflictionConcentration({ ...input, userId: "target-1" })).rejects.toMatchObject({ status: 403 });
+  expect(roller).not.toHaveBeenCalled();
+  const changed = { ...input.session, participants: { ...input.session.participants,
+    "target-2": { ...input.session.participants["target-2"], absentAbilities: ["PRO" as const] },
+  } };
+  await expect(manageAfflictionConcentration({ ...input, session: changed })).rejects.toMatchObject({
+    status: 409, message: expect.stringMatching(/adjudicação/),
+  });
+  expect(roller).not.toHaveBeenCalled();
+  expect(input.state.actionsByParticipant.actor.standard).toBe(1);
+  const maintained = await manageAfflictionConcentration(input);
+  expect(roller).toHaveBeenCalledTimes(2);
+  expect(maintained.state.actionsByParticipant.actor.standard).toBe(0);
+  expect(maintained.session.participants["target-1"].conditions).toEqual([]);
+  expect(maintained.session.participants["target-2"].conditions).toHaveLength(1);
+  expect(maintained.state.concentrationAfflictions?.map((token) => token.nextMaintenanceTurnKey))
+    .toEqual(["3:actor", "3:actor"]);
+  await expect(manageAfflictionConcentration({ ...input, ...maintained })).resolves.toMatchObject(maintained);
+  expect(roller).toHaveBeenCalledTimes(2);
+  const ended = await manageAfflictionConcentration({ ...input, ...maintained, event: { ...input.event, mode: "end" } });
+  expect(ended.state.concentrationAfflictions ?? []).toEqual([]);
+  expect(ended.session).toBe(maintained.session);
+});

@@ -1,3 +1,4 @@
+import { movementEffectSourceAvailable } from "@/modules/power-uses/domain/movement-effect-session";
 import type { CharacterDocument } from "@/lib/types/character";
 import { getPowerEffectProfile } from "@/modules/powers";
 import {
@@ -27,12 +28,37 @@ const feetByRank = [
     2000000, 4000000].map((miles) => miles * 5280),
 ];
 
+type MovementContext = Readonly<{
+  session: SessionState;
+  participantId: string;
+  suppressions?: EncounterState["nullifySuppressions"];
+}>;
+
 export function listChargeMovementModes(
   character: Pick<CharacterDocument, "powers" | "assets">,
+  context?: MovementContext,
 ) {
   const options: { mode: ChargeMovementMode; rank: number; label: string }[] = [
     { mode: "ground", rank: 0, label: "A pé" },
   ];
+  const stored = context?.session.participants[context.participantId]?.movementEffects;
+  if (context && stored !== undefined) {
+    for (const effect of stored) {
+      if (effect.status !== "active" ||
+        !movementEffectSourceAvailable(context.session, context.participantId, effect.powerId, context.suppressions)) continue;
+      try {
+        getCombatMovementFeet(effect.rank);
+      } catch {
+        continue;
+      }
+      const existing = options.find(({ mode }) => mode === effect.mode);
+      if (!existing) options.push({ mode: effect.mode, rank: effect.rank, label: "Voo" });
+      else if (effect.rank > existing.rank) existing.rank = effect.rank;
+    }
+    return options;
+  }
+
+  // Old encounters did not track a start/stop state; preserve the prior observed capability.
   for (const power of character.powers) {
     const effectId = power.effects[0]?.id;
     const mode =
@@ -86,9 +112,10 @@ export function listChargeMovementModes(
 
 export function getGroundMovementRank(
   character?: Pick<CharacterDocument, "powers" | "assets">,
+  context?: MovementContext,
 ): number {
   return character
-    ? (listChargeMovementModes(character).find(({ mode }) => mode === "ground")?.rank ?? 0)
+    ? (listChargeMovementModes(character, context).find(({ mode }) => mode === "ground")?.rank ?? 0)
     : 0;
 }
 
@@ -160,7 +187,7 @@ export function prepareGroundCharge(
     );
   }
   const modes = character
-    ? listChargeMovementModes(character)
+    ? listChargeMovementModes(character, { session, participantId: actorId, suppressions: encounter.nullifySuppressions })
     : [{ mode: "ground", rank: 0 }];
   const selected = modes.find((option) => option.mode === mode);
   if (!selected)

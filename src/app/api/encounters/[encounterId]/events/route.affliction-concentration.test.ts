@@ -403,3 +403,47 @@ describe("Direct Concentration Affliction persistence", () => {
     }
   });
 });
+
+it("persists a versioned free movement action for the sheet owner, but rejects another participant and replay", async () => {
+  const { document } = fixture();
+  const effect = { powerId: "flight", effectId: "voo", mode: "flight", label: "Voo",
+    duration: "sustentado", rank: 2, status: "inactive" } as const;
+  mock.doc = { ...document, session: { ...document.session, participants: {
+    ...document.session.participants, hero: { ...document.session.participants.hero, movementEffects: [effect] },
+  } } };
+  const activate = { type: "manage-movement-effect", participantId: "hero", powerId: "flight",
+    operation: "activate", expectedVersion: 1 };
+  expect((await send("other", activate)).status).toBe(403);
+  expect((await send("owner", { ...activate, rank: 20 })).status).toBe(400);
+  expect(mock.write).not.toHaveBeenCalled();
+  const result = await send("owner", activate);
+  expect(result.status, await result.clone().text()).toBe(200);
+  expect((await result.json()).encounter).toMatchObject({
+    version: 2,
+    session: { participants: { hero: { movementEffects: [{ status: "active", rank: 2, maintainedRound: 2 }] } } },
+    state: { actionsByParticipant: { hero: { free: 1, standard: 1, move: 1 } } },
+  });
+  expect(mapStoredEncounter("encounter", mock.doc).session?.participants.hero.movementEffects?.[0].status).toBe("active");
+  expect((await send("owner", activate)).status).toBe(409);
+  expect(mock.write).toHaveBeenCalledTimes(1);
+  expect(mock.roll).not.toHaveBeenCalled();
+});
+
+it("requires adjudication rather than rolling Fortitude after a bound sheet becomes a Construct", async () => {
+  const { document, maintain } = fixture();
+  const original = document.state.concentrationAfflictions![0];
+  const changedSave = { ...original, power: { ...original.power, effectOptions: {
+    ...original.power.effectOptions, aflicao: { ...original.power.effectOptions?.aflicao, aflicaoResistencia: "fortitude" },
+  } } };
+  mock.doc = { ...document, state: { ...document.state, concentrationAfflictions: [changedSave] } };
+  mock.readSheet.mockReturnValue({ exists: true, id: targetSheet.id, data: () => ({
+    ...targetSheet, constructProfile: { kind: "construct", absentAbilities: "intellect-presence",
+      noStamina: true, fortitudeImmunity: true },
+  }) });
+  const response = await send("owner", maintain);
+  expect(response.status, await response.clone().text()).toBe(409);
+  expect(await response.text()).toMatch(/adjudicação/);
+  expect(mock.roll).not.toHaveBeenCalled();
+  expect(mock.write).not.toHaveBeenCalled();
+  expect(mock.archive).not.toHaveBeenCalled();
+});

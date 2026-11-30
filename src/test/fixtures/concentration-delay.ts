@@ -203,3 +203,25 @@ export function concentrationDelayFixture(wrapsRound: boolean) {
     } as const,
   };
 }
+
+
+export function movementDelayFixture(wraps: boolean) {
+  const { document, ...fixture } = concentrationDelayFixture(wraps);
+  const { targetId, delay } = fixture;
+  const old = document.state.nullifySuppressions![0];
+  const actorId = delay.participantId;
+  const target = document.session!.participants[targetId];
+  const actor = document.session!.participants[actorId];
+  const updated: EncounterDocument = {
+    ...document,
+    state: { ...document.state, nullifySuppressions: wraps ? [...document.state.nullifySuppressions!,
+      createNullifySuppression("passive-flight", "Voo", { ...old.token, effectId: "voo" })] : document.state.nullifySuppressions },
+    session: { ...document.session!, participants: { ...document.session!.participants,
+      [targetId]: { ...target, movementEffects: [{ powerId: "passive-flight", effectId: "voo",
+        mode: "flight", label: "Voo", duration: "permanente", status: "interrupted", rank: 2 }] },
+      [actorId]: { ...actor, movementEffects: [{ powerId: "sustained-speed", effectId: "velocidade",
+        mode: "ground", label: "Velocidade", duration: "sustentado", status: "active", rank: 2, maintainedRound: 1 }] },
+    } },
+  };
+  return { document: updated, ...fixture };
+}

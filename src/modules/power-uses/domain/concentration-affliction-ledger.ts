@@ -26,6 +26,13 @@ export function getPowerConcentrationAfflictionIdentity(
   ]);
 }
 
+/** Stable command ID even if a member leaves the encounter before maintenance. */
+export function getPowerConcentrationAfflictionCommandId(token: PowerConcentrationAffliction): string {
+  return token.maintenanceGroupId === undefined ? getPowerConcentrationAfflictionIdentity(token) :
+    JSON.stringify(["group-affliction", token.encounterId, token.actorId, token.power.id, token.effectId,
+      token.maintenanceGroupId]);
+}
+
 export function validatePowerConcentrationAfflictionLedger(
   concentrations: readonly PowerConcentrationAffliction[],
 ): void {
@@ -57,6 +64,7 @@ export function clonePowerConcentrationAffliction(
     effectId,
     effectRank,
     conditionInstanceIdPrefix,
+    maintenanceGroupId,
     resistanceModifiers,
     encounterId,
     lastMaintainedTurnKey,
@@ -69,6 +77,7 @@ export function clonePowerConcentrationAffliction(
     effectId,
     effectRank,
     conditionInstanceIdPrefix,
+    ...(maintenanceGroupId === undefined ? {} : { maintenanceGroupId }),
     resistanceModifiers,
     encounterId,
     lastMaintainedTurnKey,

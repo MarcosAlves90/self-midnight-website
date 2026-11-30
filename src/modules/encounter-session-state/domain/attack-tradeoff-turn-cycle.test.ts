@@ -11,7 +11,7 @@ import {
 } from "../../session-state/domain/attack-tradeoff-stance";
 import {
   advanceEncounterTurn,
-  settleExtraEffortAfterDelay,
+  settleEncounterAfterDelay,
 } from "./advance-encounter-turn";
 
 describe("defensive stance across the encounter turn cycle", () => {
@@ -70,7 +70,7 @@ describe("defensive stance across the encounter turn cycle", () => {
               ).state;
               return {
                 encounter: next,
-                session: settleExtraEffortAfterDelay(next, persisted),
+                session: settleEncounterAfterDelay(next, persisted),
               };
             })();
       expect(next.encounter.activeParticipantId).toBe("defender");

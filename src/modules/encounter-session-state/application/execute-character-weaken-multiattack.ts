@@ -1,4 +1,7 @@
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
+import { countAttackConcentrationApplications, INCREASED_DURATION_MODIFIER_ID } from "@/modules/power-uses/domain/attack-concentration-profile";
+import { applyEncounterEvent } from "@/modules/encounter-state";
+import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
@@ -46,7 +49,6 @@ const UNSUPPORTED_MULTIATTACK_WEAKEN_MODIFIER_IDS = [
   "efeito-secundario",
   "progressiva",
   "concentracao",
-  "concentracao-enfraquecer",
   "dividido",
   "cumulativo",
   "recuperacao-instantanea",
@@ -70,6 +72,8 @@ export interface ExecuteCharacterWeakenMultiattackRequest {
   targetIds: readonly string[];
   powerId: string;
   effectId: string;
+  /** Generated from the encounter version on the server/local repository. */
+  maintenanceOccurrenceId?: string;
   actorCharacter: CharacterDocument;
   targetCharacters: Readonly<Record<string, CharacterDocument>>;
   powerAttackPenalty?: number;
@@ -160,7 +164,9 @@ function getSupportedMultiattackWeakenProfile(
   if (profile.action !== "padrao") {
     throw new Error("Multiattack Weaken action is not supported by this flow");
   }
-  if (profile.duration !== "instantaneo") {
+  const concentrationCount = countAttackConcentrationApplications(power, effectId);
+  if (concentrationCount > 1) throw new Error("Configure somente um extra de Concentração.");
+  if (profile.duration !== "instantaneo" && !(concentrationCount === 1 && profile.duration === "concentracao")) {
     throw new Error(
       "Multiattack Weaken duration is not supported by this flow",
     );
@@ -195,7 +201,9 @@ function getSupportedMultiattackWeakenProfile(
     }
     if (
       modifier.modifierId !== MULTIATTACK_MODIFIER_ID &&
-      modifier.modifierId !== ACCURATE_MODIFIER_ID
+      modifier.modifierId !== ACCURATE_MODIFIER_ID &&
+      modifier.modifierId !== "concentracao-enfraquecer" &&
+      modifier.modifierId !== INCREASED_DURATION_MODIFIER_ID
     ) {
       throw new Error(
         `Multiattack Weaken modifier ${modifier.modifierId} is not supported by this flow`,
@@ -429,6 +437,11 @@ export function executeCharacterWeakenMultiattack(
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
       ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty, session)
       : encounter;
+  const concentration = countAttackConcentrationApplications(power, effectId) === 1;
+  if (concentration && !request.maintenanceOccurrenceId?.trim())
+    throw new Error("O Enfraquecer por Concentração exige uma ocorrência do encontro.");
+  if (concentration && tradeoff.attackPenalty > 0)
+    throw new Error("Ataque Poderoso com Enfraquecer por Concentração exige adjudicação do mestre.");
   const effectivePower: Power =
     tradeoff.attackPenalty === 0
       ? power
@@ -492,6 +505,7 @@ export function executeCharacterWeakenMultiattack(
     ...resolvedEngine,
     events: [...attackModifierEvents, ...resolvedEngine.events],
   };
+  let nextEncounter = engine.encounter;
   const summaries: EncounterWeakenMultiattackTargetSummary[] = [];
 
   for (const [index, attack] of engine.attacks.entries()) {
@@ -532,6 +546,16 @@ export function executeCharacterWeakenMultiattack(
       continue;
     }
 
+    if (concentration && attack.resistance !== null) {
+      const concentrationRecord = createConcentrationWeakenRecord(encounter.id, encounter.round, {
+        power: effectivePower, actorId, targetId, effectId, traitId: targetTrait,
+        confirmedHitRank: tradeoff.effectRank,
+        resistanceModifiers: [],
+      }, request.maintenanceOccurrenceId);
+      nextEncounter = applyEncounterEvent(nextEncounter, {
+        type: "upsert-concentration-weaken", concentration: concentrationRecord,
+      }).state;
+    }
     summaries.push({
       ...common,
       outcome: "hit",
@@ -556,7 +580,7 @@ export function executeCharacterWeakenMultiattack(
   }
 
   return {
-    encounter: engine.encounter,
+    encounter: nextEncounter,
     session: engine.session,
     summary: {
       mode: "multiattack",

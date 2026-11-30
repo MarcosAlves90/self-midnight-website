@@ -1,3 +1,4 @@
+import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { releaseUnlinkedGrabAirRestrictions } from "./grab-suffocation-link";
 import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import { expireFortuneIncomingTurn } from "../../session-state/domain/fortune-scene";
@@ -477,18 +478,24 @@ function settleIncomingExtraEffortFatigue(
   return { session: nextSession, fatigueApplied, extraEffortFatigueRecovered };
 }
 
-export function settleExtraEffortAfterDelay(
+export function settleEncounterAfterDelay(
   next: EncounterState,
   session: SessionState | undefined,
 ): SessionState | undefined {
-  return session && next.activeParticipantId
-    ? settleIncomingExtraEffortFatigue(
-        expireFortuneIncomingTurn(
-          expireIncomingAttackTradeoffStance(session, next.activeParticipantId), next.activeParticipantId,
-        ),
-        next.activeParticipantId,
-      ).session
-    : session;
+  if (!session || !next.activeParticipantId) return session;
+  const restored = settleIncomingExtraEffortFatigue(
+    expireFortuneIncomingTurn(
+      expireIncomingAttackTradeoffStance(session, next.activeParticipantId), next.activeParticipantId,
+    ),
+    next.activeParticipantId,
+  ).session;
+  // Delay starts the incoming turn but does not complete the outgoing turn in
+  // the same round. Only a genuinely crossed deadline lapses that power.
+  return reconcileSessionMovement(restored, {
+    startingParticipantId: next.activeParticipantId,
+    currentRound: next.round,
+    suppressions: next.nullifySuppressions,
+  });
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -2076,7 +2083,12 @@ export function advanceEncounterTurn(
   const fatigue = settleIncomingExtraEffortFatigue(
     nextSession, activeParticipantId, options?.recoverPendingExtraEffortFatigue,
   );
-  nextSession = fatigue.session;
+  nextSession = reconcileSessionMovement(fatigue.session, {
+    ...(endingParticipantId === null ? {} : { completedOwnTurn: { participantId: endingParticipantId, round: encounter.round } }),
+    startingParticipantId: activeParticipantId,
+    currentRound: nextEncounter.round,
+    suppressions: nextEncounter.nullifySuppressions,
+  });
   const { fatigueApplied, extraEffortFatigueRecovered } = fatigue;
 
   const roundAdvanced = nextEncounter.round > encounter.round;

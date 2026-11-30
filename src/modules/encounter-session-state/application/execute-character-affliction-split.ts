@@ -1,5 +1,7 @@
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { collectSessionSharedAttackModifiers, collectSessionTargetProneModifiers } from "@/modules/session-state/domain/session-attack-modifiers";
+import { countAttackConcentrationApplications, INCREASED_DURATION_MODIFIER_ID } from "@/modules/power-uses/domain/attack-concentration-profile";
+import { registerAfflictionConcentrationHits } from "./register-affliction-concentration-hits";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
@@ -52,7 +54,6 @@ const UNSUPPORTED_SPLIT_AFFLICTION_MODIFIER_IDS = [
   "multiataque",
   "progressiva",
   "concentracao",
-  "concentracao-aflicao",
   "cumulativo",
   "condicao-extra",
   "grau-limitado",
@@ -193,7 +194,9 @@ function getSupportedSplitAfflictionProfile(
   if (profile.action !== "padrao") {
     throw new Error("Split Affliction action is not supported by this flow");
   }
-  if (profile.duration !== "instantaneo") {
+  const concentrationCount = countAttackConcentrationApplications(power, effectId);
+  if (concentrationCount > 1) throw new Error("Configure somente um extra de Concentração.");
+  if (profile.duration !== "instantaneo" && !(concentrationCount === 1 && profile.duration === "concentracao")) {
     throw new Error("Split Affliction duration is not supported by this flow");
   }
   if (profile.range !== "perto" && profile.range !== "distancia") {
@@ -231,7 +234,9 @@ function getSupportedSplitAfflictionProfile(
     }
     if (
       modifier.modifierId !== SPLIT_MODIFIER_ID &&
-      modifier.modifierId !== ACCURATE_MODIFIER_ID
+      modifier.modifierId !== ACCURATE_MODIFIER_ID &&
+      modifier.modifierId !== "concentracao-aflicao" &&
+      modifier.modifierId !== INCREASED_DURATION_MODIFIER_ID
     ) {
       throw new Error(
         "Split Affliction modifier " +
@@ -575,6 +580,18 @@ export function executeCharacterAfflictionSplit(
     events: [...attackModifierEvents, ...outcome.use.events],
   };
   let encounterWithRecovery = engine.encounter;
+  if (countAttackConcentrationApplications(effectivePower, effectId) === 1) {
+    encounterWithRecovery = registerAfflictionConcentrationHits(
+      encounterWithRecovery, { actorId, power: effectivePower, effectId,
+        maintenanceGroupId: conditionInstanceIdPrefix },
+      engine.attacks.flatMap((attack, index) =>
+        attack.kind === "resolved" && attack.resistance !== null ? [{
+          targetId: targetIds[index],
+          effectRank: attack.rank,
+          conditionInstanceIdPrefix: targets[index].conditionInstanceIdPrefix,
+        }] : []),
+    );
+  }
   const summaries: EncounterAfflictionSplitTargetSummary[] = [];
 
   for (const [index, attack] of engine.attacks.entries()) {

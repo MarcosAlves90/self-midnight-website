@@ -66,6 +66,7 @@ import { EncounterLuck } from "./encounter-luck";
 import { PageHeading } from "@/components/ui/page-heading";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterLiveConsole } from "./encounter-live-console";
+import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
 import { EncounterProtectionControls } from "./encounter-protection-controls";
 import { EncounterHeroPointAdjudications } from "./encounter-hero-point-adjudications";
 import { EncounterSkeleton } from "./encounter-skeleton";
@@ -964,6 +965,13 @@ export function EncounterPage() {
           />
         )}
       <EncounterProtectionControls
+        encounter={activeEncounter}
+        userId={user.uid}
+        isAdmin={isAdmin}
+        isApplying={isApplying}
+        onApply={applyEvent}
+      />
+      <EncounterMovementEffectControls
         encounter={activeEncounter}
         userId={user.uid}
         isAdmin={isAdmin}

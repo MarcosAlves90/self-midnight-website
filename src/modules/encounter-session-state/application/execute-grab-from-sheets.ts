@@ -104,7 +104,7 @@ export function executeGrabFromSheets(
         destination: command.destination,
         holderStrength: rank(actorSheet, actorId, "FOR"),
         targetStrength: rank(targetSheet, targetId, "FOR"),
-        groundMovementRank: getGroundMovementRank(actorSheet),
+        groundMovementRank: getGroundMovementRank(actorSheet, { session, participantId: actorId, suppressions: encounter.nullifySuppressions }),
       },
       roll,
     );
@@ -140,7 +140,7 @@ export function executeGrabFromSheets(
         actorId,
         holderId: command.holderId,
         skill: command.skill,
-        groundMovementRank: getGroundMovementRank(actorSheet),
+        groundMovementRank: getGroundMovementRank(actorSheet, { session, participantId: actorId, suppressions: encounter.nullifySuppressions }),
         ...(command.destination === undefined
           ? {}
           : { destination: command.destination }),

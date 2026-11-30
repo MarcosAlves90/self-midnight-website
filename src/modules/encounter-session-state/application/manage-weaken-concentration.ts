@@ -1,3 +1,4 @@
+import { getConcentrationWeakenCommandId } from "@/modules/power-uses/domain/concentration-weaken-ledger";
 import { getCharacterSavingThrowAbsentAbilities } from "@/modules/combat-resolution/domain/create-character-saving-throw-modifier";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -7,8 +8,8 @@ import {
   getEncounterParticipantUserId,
   type EncounterState,
 } from "@/modules/encounter-state";
-import { isSessionDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
-import { executeConcentrationPowerWeaken } from "@/modules/power-uses/domain/execute-concentration-power-weaken";
+import { isEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
+import { executeConcentrationPowerWeakenGroup } from "@/modules/power-uses/domain/execute-concentration-power-weaken";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
 import {
   getSessionActionRestriction,
@@ -50,6 +51,16 @@ export function pruneConcentrationWeaken(
   return next;
 }
 
+export function pruneDeviceWeakenConcentration(state: EncounterState, session: SessionState): EncounterState {
+  let next = state;
+  for (const token of state.concentrationWeakens ?? []) {
+    if (!isEncounterDevicePowerAvailable(state, session, token.request.actorId, token.request.power.id)) {
+      next = remove(next, token.id);
+    }
+  }
+  return next;
+}
+
 export async function manageWeakenConcentration(input: {
   state: EncounterState;
   session: SessionState;
@@ -59,6 +70,7 @@ export async function manageWeakenConcentration(input: {
   isAdministrator: boolean;
   roller: D20Roller;
   loadTargetCharacter: (participantId: string) => Promise<CharacterDocument>;
+  beforeRolling?: () => void;
 }) {
   const { state, session, event } = input;
   const actor = Object.hasOwn(state.participants, event.participantId)
@@ -74,10 +86,12 @@ export async function manageWeakenConcentration(input: {
       403,
       "Só o titular ou o mestre pode conduzir a concentração.",
     );
-  const token = state.concentrationWeakens?.find(
-    (item) => item.id === event.concentrationId,
+  const members = (state.concentrationWeakens ?? []).filter(
+    (item) => getConcentrationWeakenCommandId(item) === event.concentrationId,
   );
+  const token = members[0];
   if (!token) return { state, session };
+  const end = () => members.reduce((current, member) => remove(current, member.id), state);
   if (token.request.actorId !== actor.id)
     throw new ConcentrationAfflictionError(
       403,
@@ -89,7 +103,7 @@ export async function manageWeakenConcentration(input: {
     return { state, session };
   if (event.turnKey !== turnKey)
     throw new ConcentrationAfflictionError(409, "O turno informado já mudou.");
-  if (event.mode === "end") return { state: remove(state, token.id), session };
+  if (event.mode === "end") return { state: end(), session };
   if (
     state.activeParticipantId !== actor.id ||
     token.nextMaintenanceRound !== state.round
@@ -100,43 +114,37 @@ export async function manageWeakenConcentration(input: {
     );
   if (
     getSessionActionRestriction(session, actor.id) === "stunned" ||
-    !isSessionDevicePowerAvailable(session, actor.id, token.request.power.id)
+    !isEncounterDevicePowerAvailable(state, session, actor.id, token.request.power.id)
   )
-    return { state: remove(state, token.id), session };
+    return { state: end(), session };
   try {
-    const character = await input.loadTargetCharacter(token.request.targetId);
-    const saveRequest = {
-      character,
-      save: getWeakenResistance(token.request.power, token.request.effectId),
-      session,
-      participantId: token.request.targetId,
-    };
-    if (getCharacterSavingThrowAbsentAbilities(saveRequest).length > 0)
-      throw new Error(
-        "Esta resistência automática exige adjudicação do mestre.",
-      );
-    const result = executeConcentrationPowerWeaken(
-      state,
-      session,
-      {
-        ...token.request,
-        resistanceModifiers: [
-          createCharacterSavingThrowModifier(saveRequest),
-          ...token.request.resistanceModifiers,
-        ],
-      },
-      input.roller,
-      character,
-    );
-    const after = applyEncounterEvent(result.encounter, {
+    if (members.some((member) => member.nextMaintenanceRound !== token.nextMaintenanceRound ||
+      member.lastMaintainedRound !== token.lastMaintainedRound))
+      throw new Error("Os alvos desta concentração estão em turnos diferentes.");
+    const targets = await Promise.all(members.map(async (member) => {
+      const character = await input.loadTargetCharacter(member.request.targetId);
+      const saveRequest = {
+        character,
+        save: getWeakenResistance(member.request.power, member.request.effectId),
+        session,
+        participantId: member.request.targetId,
+      };
+      if (getCharacterSavingThrowAbsentAbilities(saveRequest).length > 0)
+        throw new Error("Esta resistência automática exige adjudicação do mestre.");
+      return { character, request: {
+        ...member.request,
+        resistanceModifiers: [createCharacterSavingThrowModifier(saveRequest),
+          ...member.request.resistanceModifiers],
+      } };
+    }));
+    input.beforeRolling?.();
+    const results = executeConcentrationPowerWeakenGroup(state, session, targets, input.roller);
+    const last = results[results.length - 1]!;
+    const after = members.reduce((encounter, member) => applyEncounterEvent(encounter, {
       type: "upsert-concentration-weaken",
-      concentration: {
-        ...token,
-        lastMaintainedRound: state.round,
-        nextMaintenanceRound: state.round + 1,
-      },
-    }).state;
-    return { state: after, session: result.session };
+      concentration: { ...member, lastMaintainedRound: state.round, nextMaintenanceRound: state.round + 1 },
+    }).state, last.encounter);
+    return { state: after, session: last.session };
   } catch (cause) {
     throw new ConcentrationAfflictionError(
       409,

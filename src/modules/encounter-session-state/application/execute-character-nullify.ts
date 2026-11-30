@@ -1,3 +1,4 @@
+import { interruptSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { createNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { interruptProtectionPower } from "@/modules/power-uses/domain/maintained-protection";
 import { applyEncounterEvent } from "@/modules/encounter-state";
@@ -316,7 +317,7 @@ function listCompatibleTargetEffects(
   }>,
   targetCharacter: CharacterDocument,
   allowBroad: boolean,
-  activeProtectionIds: ReadonlySet<string>,
+  trackedActiveEffectIds: ReadonlySet<string>,
 ): EncounterNullifyTargetEffectOption[] {
   const effects: EncounterNullifyTargetEffectOption[] = [];
   for (const targetPower of targetCharacter.powers) {
@@ -332,7 +333,7 @@ function listCompatibleTargetEffects(
       }
       const eligible = nullifyPowers.filter(({ power, profile }) =>
         !modifierAppliesToEffect(power, profile.effectId, "concentracao-nulificar") ||
-        (targetEffect.id === "protecao" && activeProtectionIds.has(targetPower.id)),
+        trackedActiveEffectIds.has(JSON.stringify([targetPower.id, targetEffect.id])),
       );
       const compatiblePowerIds = eligible
         .filter(({ power }) =>
@@ -384,8 +385,14 @@ export function listCharacterNullifyOptions(
       ordinaryPowers,
       target.character,
       context.allowBroad === true,
-      new Set(context.session?.participants[target.participantId]?.protectionEffects
-        ?.filter((effect) => effect.status === "active").map((effect) => effect.powerId) ?? []),
+      new Set([
+        ...(context.session?.participants[target.participantId]?.protectionEffects ?? [])
+          .filter((effect) => effect.status === "active")
+          .map((effect) => JSON.stringify([effect.powerId, "protecao"])),
+        ...(context.session?.participants[target.participantId]?.movementEffects ?? [])
+          .filter((effect) => effect.status === "active")
+          .map((effect) => JSON.stringify([effect.powerId, effect.effectId])),
+      ]),
     ),
   })).filter((target) => target.effects.length > 0);
   const attacks = ordinaryPowers
@@ -507,9 +514,12 @@ export function executeCharacterNullify(
     session.participants[targetId].protectionEffects?.some((effect) =>
       effect.powerId === targetPowerId && effect.status === "active",
     ) === true;
+  const activeMovement = session.participants[targetId].movementEffects?.some((effect) =>
+    effect.powerId === targetPowerId && effect.effectId === targetEffectId && effect.status === "active") === true;
+  const activeTracked = activeProtection || activeMovement;
   const concentration = modifierAppliesToEffect(power, effectId, "concentracao-nulificar");
-  if (concentration && !activeProtection)
-    throw new Error("Este fluxo de Nulificar por Concentração exige uma Proteção ativa e controlável.");
+  if (concentration && !activeTracked)
+    throw new Error("Nulificar por Concentração exige uma Proteção ou um poder de movimento ativo e rastreado.");
   const targetProfile = assertTargetEffectCompatibility(
     power,
     targetPower,
@@ -589,13 +599,15 @@ export function executeCharacterNullify(
   );
 
   let effectEncounter = engine.attack.execution.encounter;
-  const effectSession = engine.outcome === "nullified" && activeProtection
-    ? interruptProtectionPower(session, targetId, targetPowerId)
-    : session;
-  if (activeProtection && engine.concentration) {
+  let effectSession = session;
+  if (engine.outcome === "nullified") {
+    if (activeProtection) effectSession = interruptProtectionPower(effectSession, targetId, targetPowerId);
+    if (activeMovement) effectSession = interruptSessionMovement(effectSession, targetId, targetPowerId);
+  }
+  if (activeTracked && engine.concentration) {
     effectEncounter = applyEncounterEvent(effectEncounter, {
       type: "upsert-nullify-suppression",
-      suppression: createNullifySuppression(targetPowerId, targetPower.name.trim() || "Proteção", engine.concentration),
+      suppression: createNullifySuppression(targetPowerId, targetPower.name.trim() || targetProfile.effect.name.trim() || targetEffectId, engine.concentration),
     }).state;
   }
 

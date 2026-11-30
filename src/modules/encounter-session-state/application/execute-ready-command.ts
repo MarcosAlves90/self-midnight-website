@@ -220,6 +220,6 @@ function assertReadyMovement(
     encounter,
     actor.position,
     destination,
-    getCombatMovementFeet(getGroundMovementRank(character), movement === "hindered" ? 1 : 0),
+    getCombatMovementFeet(getGroundMovementRank(character, { session, participantId, suppressions: encounter.nullifySuppressions }), movement === "hindered" ? 1 : 0),
   );
 }

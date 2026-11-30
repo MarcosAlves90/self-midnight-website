@@ -278,3 +278,25 @@ describe("concentration deadlines on Delay", () => {
     },
   );
 });
+
+it.each([true, false])("reconciles the actual movement modes on HTTP Delay (wraps=%s)", async (wraps) => {
+  vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "movement delay integration key");
+  const { movementDelayFixture } = await import("@/test/fixtures/concentration-delay");
+  const { listChargeMovementModes, getGroundMovementRank } =
+    await import("@/modules/encounter-session-state/application/prepare-ground-charge");
+  const { document, caster, targetId, delay } = movementDelayFixture(wraps);
+  adminFirestore.setStoredDocument({ ...document });
+  adminFirestore.setIdentity({ uid: caster, admin: false });
+  const result = await POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+    method: "POST", headers: { Authorization: "Bearer id-token", "Content-Type": "application/json" },
+    body: JSON.stringify({ event: delay }),
+  }), { params: Promise.resolve({ encounterId: document.id }) });
+  expect(result.status, await result.clone().text()).toBe(200);
+  const { encounter } = await result.json();
+  expect(encounter.state.actionsByParticipant[targetId]).toMatchObject({ standard: 1, move: 1, free: 1 });
+  expect(listChargeMovementModes({ powers: [] }, { session: encounter.session, participantId: targetId })
+    .map(({ mode }) => mode)).toEqual(["ground", "flight"]);
+  expect(getGroundMovementRank({ powers: [] }, { session: encounter.session, participantId: delay.participantId }))
+    .toBe(wraps ? 0 : 2);
+  expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+});

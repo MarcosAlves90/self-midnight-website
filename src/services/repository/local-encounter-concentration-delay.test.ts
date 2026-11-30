@@ -64,3 +64,20 @@ describe("local concentration deadlines on Delay", () => {
     },
   );
 });
+
+it.each([true, false])("reconciles movement after local Delay without charging anybody (wraps=%s)", async (wraps) => {
+  const { movementDelayFixture } = await import("@/test/fixtures/concentration-delay");
+  const { listChargeMovementModes, getGroundMovementRank } =
+    await import("@/modules/encounter-session-state/application/prepare-ground-charge");
+  const { document, caster, targetId, delay } = movementDelayFixture(wraps);
+  localStorage.setItem(storageKey, JSON.stringify([document]));
+  const updated = await new LocalEncounterRepository(caster, false).applyEvent(document.id, delay);
+  expect(updated.state.actionsByParticipant[targetId]).toMatchObject({ standard: 1, move: 1, free: 1 });
+  const sheet = { powers: [] };
+  expect(listChargeMovementModes(sheet, { session: updated.session!, participantId: targetId }).map(({ mode }) => mode))
+    .toEqual(["ground", "flight"]);
+  expect(getGroundMovementRank(sheet, { session: updated.session!, participantId: delay.participantId }))
+    .toBe(wraps ? 0 : 2);
+  const persisted = JSON.parse(localStorage.getItem(storageKey)!)[0];
+  expect(persisted.session.participants[targetId].movementEffects[0].status).toBe("active");
+});

@@ -2,6 +2,8 @@ import type { ConcentrationPowerWeakenRequest } from "./execute-concentration-po
 
 export interface ConcentrationWeakenRecord {
   id: string;
+  maintenanceGroupId?: string;
+  encounterId?: string;
   request: ConcentrationPowerWeakenRequest & { confirmedHitRank: number };
   lastMaintainedRound: number;
   nextMaintenanceRound: number;
@@ -11,6 +13,7 @@ export function createConcentrationWeakenRecord(
   encounterId: string,
   round: number,
   request: ConcentrationPowerWeakenRequest,
+  maintenanceGroupId?: string,
 ): ConcentrationWeakenRecord {
   if (request.confirmedHitRank === undefined)
     throw new Error(
@@ -26,6 +29,7 @@ export function createConcentrationWeakenRecord(
   ]);
   return cloneConcentrationWeakenRecord({
     id,
+    ...(maintenanceGroupId === undefined ? {} : { maintenanceGroupId, encounterId }),
     request: { ...request, confirmedHitRank: request.confirmedHitRank },
     lastMaintainedRound: round,
     nextMaintenanceRound: round + 1,
@@ -35,10 +39,12 @@ export function createConcentrationWeakenRecord(
 export function cloneConcentrationWeakenRecord(
   record: ConcentrationWeakenRecord,
 ): ConcentrationWeakenRecord {
-  const { id, request, lastMaintainedRound, nextMaintenanceRound } = record;
+  const { id, maintenanceGroupId, encounterId, request, lastMaintainedRound, nextMaintenanceRound } = record;
   if (
     typeof id !== "string" ||
     !id ||
+    (maintenanceGroupId !== undefined && (typeof maintenanceGroupId !== "string" || !maintenanceGroupId.trim() ||
+      typeof encounterId !== "string" || !encounterId.trim())) ||
     !Number.isSafeInteger(lastMaintainedRound) ||
     lastMaintainedRound < 1 ||
     !Number.isSafeInteger(nextMaintenanceRound) ||
@@ -56,6 +62,7 @@ export function cloneConcentrationWeakenRecord(
     throw new Error("Registro inválido de Enfraquecer por Concentração.");
   return structuredClone({
     id,
+    ...(maintenanceGroupId === undefined ? {} : { maintenanceGroupId, encounterId }),
     request: {
       power: request.power,
       actorId: request.actorId,
@@ -74,4 +81,12 @@ export function cloneConcentrationWeakenRecord(
     lastMaintainedRound,
     nextMaintenanceRound,
   });
+}
+
+
+export function getConcentrationWeakenCommandId(record: ConcentrationWeakenRecord): string {
+  return record.maintenanceGroupId === undefined ? record.id : JSON.stringify([
+    "group-weaken", record.encounterId, record.request.actorId, record.request.power.id,
+    record.request.effectId, record.maintenanceGroupId,
+  ]);
 }

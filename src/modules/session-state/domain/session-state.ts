@@ -1,3 +1,4 @@
+import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { clearFortuneScene, getInspirationModifier } from "./fortune-scene";
 import {
   doesControlSourceRemain,
@@ -1985,7 +1986,14 @@ export function applySessionEvent(
       })),
     });
   }
-  next = interruptUnavailableProtection(next);
+  if (event.type === "register-participant" && event.kind === "character" &&
+    event.movementEffects !== undefined && next.participants[event.participantId]?.movementEffects === undefined) {
+    next = withParticipant(next, event.participantId, {
+      ...next.participants[event.participantId],
+      movementEffects: event.movementEffects.map((effect) => ({ ...effect })),
+    });
+  }
+  next = reconcileSessionMovement(interruptUnavailableProtection(next));
   return { state: next, changed: result.changed || next !== result.state };
 }
 
