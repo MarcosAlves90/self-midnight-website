@@ -117,7 +117,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
           <option value="fear">Medo</option>
           <option value="memory-alteration">Alterar ou apagar memória</option>
         </select>
-        <span className="text-muted-foreground">Confirme com o mestre. No ataque direto, Impassível e Memória Eidética usam esta classificação.</span>
+        <span className="text-muted-foreground">Confirme com o mestre. Ataques diretos e áreas perceptivas usam esta classificação para Impassível e Memória Eidética.</span>
       </label>
       <div className="p-2 border border-rose-500/20 bg-rose-500/5">
         <p className="text-[9px] font-black uppercase tracking-[0.12em] text-rose-300 mb-1.5">

@@ -312,3 +312,40 @@ it("maintains the original verified Area targets, not the blocked or out-of-rang
   expect(tokens.map(({ effectRank }) => effectRank)).toEqual([power.rank, power.rank]);
   expect(initial.summary.targets.find(({ targetId }) => targetId === "near")?.outcome).toBe("resisted");
 });
+
+describe("contextual immunity and memory in perceptual areas (Deluxe pp. 135–136)", () => {
+  it("skips only the Fearless target without consuming a save or the ability of other subjects to roll", () => {
+    const base = request();
+    const fearless = { ...base.targetCharacters.near, advantages: [
+      { id: "fearless", advantageId: "impassivel", ranks: 1 },
+    ] };
+    const roll = vi.fn(() => 8);
+    const effect = areaPower({ effectOptions: {
+      aflicao: { aflicaoContextualNature: "fear" },
+    } });
+    const result = executeCharacterAfflictionArea(encounter(), session(), {
+      ...base, actorCharacter: character("actor", [effect]),
+      targetCharacters: { ...base.targetCharacters, near: fearless },
+    }, roll);
+    expect(result.summary.targets.find(({ targetId }) => targetId === "near"))
+      .toMatchObject({ outcome: "immune", selected: true, appliedStage: null });
+    expect(result.summary.targets.find(({ targetId }) => targetId === "second")?.outcome).not.toBe("immune");
+    expect(result.session.participants.near.conditions.map(({ id }) => id)).toEqual(["near-smoke"]);
+    expect(roll.mock.calls.length).toBe(result.engine.targets.filter((entry) => entry.kind === "resolved").length);
+  });
+
+  it("adds +5 only for the target with Eidetic Memory and only for explicit memory alteration", () => {
+    const base = request();
+    const targetCharacters = { ...base.targetCharacters, near: { ...base.targetCharacters.near,
+      advantages: [{ id: "eidetic", advantageId: "memoria_eidetica", ranks: 1 }],
+    } };
+    const effect = areaPower({ effectOptions: { aflicao: { aflicaoContextualNature: "memory-alteration" } } });
+    const result = executeCharacterAfflictionArea(encounter(), session(), {
+      ...base, actorCharacter: character("actor", [effect]), targetCharacters,
+    }, () => 11);
+    const near = result.engine.targets.find(({ targetId }) => targetId === "near");
+    expect(near?.savingThrow?.modifiers).toContainEqual({ label: "Memória Eidética (resistência)", value: 5 });
+    const unrelated = result.engine.targets.find(({ targetId }) => targetId === "second");
+    expect(unrelated?.savingThrow?.modifiers).not.toContainEqual({ label: "Memória Eidética (resistência)", value: 5 });
+  });
+});
