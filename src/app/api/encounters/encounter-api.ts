@@ -1,3 +1,4 @@
+import { isDazeSkillId } from "@/modules/advantages/domain/daze-focus";
 import { parseFeintInput } from "@/modules/encounter-session-state/application/execute-feint";
 import { parseEncounterAwareness } from "@/modules/encounter-state/domain/surprise-round";
 import { parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
@@ -97,6 +98,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "restore-equipment",
   "gm-adjudicate-skill-check",
   "treatment-revive",
+  "daze",
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
@@ -1695,6 +1697,23 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       type: eventType,
       participantId: requiredString(body.event.participantId, "personagem"),
       conditionInstanceId: requiredString(body.event.conditionInstanceId, "condição"),
+    };
+  }
+
+  if (eventType === "daze") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "targetId", "skillId", "interaction", "expectedVersion"],
+      "Campos de Atordoar inválidos.");
+    const { interaction, expectedVersion, skillId } = event;
+    if (!isDazeSkillId(skillId) || typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion)
+      || expectedVersion < 1 || (interaction !== "understands" && interaction !== "cannot-understand"
+        && interaction !== "unaware" && interaction !== "immune"))
+      throw new Error("Informe a perícia, a interação e a versão atual do encontro.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "autor"),
+      targetId: requiredString(event.targetId, "alvo"),
+      skillId, interaction, expectedVersion,
     };
   }
 

@@ -1,3 +1,4 @@
+import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
 import { isUltimateEffortFocusSelection } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { isImprovedCriticalAttack, isPreciseAttackFocusSelection } from "@/modules/advantages/domain/combat-advantage-profile";
 import { isLanguageSelectionList } from "@/modules/advantages";
@@ -162,6 +163,10 @@ function validateAdvantages(
         (item.advantageId !== "esforco_supremo" || typeof item.ranks !== "number" ||
           !isUltimateEffortFocusSelection(item.ultimateEffortFocuses, item.ranks, skillIds))) {
       add(errors, `${itemPath}.ultimateEffortFocuses`, "selecione testes distintos que existam na ficha");
+    }
+    if (item.dazeSkillIds !== undefined &&
+        (item.advantageId !== "atordoar" || !isDazeFocusSelection(item.dazeSkillIds, item.ranks))) {
+      add(errors, `${itemPath}.dazeSkillIds`, "selecione Enganação ou Intimidação, uma vez cada, sem exceder os graus");
     }
     if (item.masteredSkillIds !== undefined) {
       const masteredSkillIds = item.masteredSkillIds;

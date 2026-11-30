@@ -1,3 +1,4 @@
+import type { DazeSkillId } from "./daze-focus";
 import type { UltimateEffortFocus } from "./fortune-advantage-profile";
 import type { ImprovedCriticalAttack, PreciseAttackFocus } from "./combat-advantage-profile";
 
@@ -27,6 +28,7 @@ export interface AdvantageInstance {
   /** Additional languages from the Idiomas advantage; native language is not counted. */
   additionalLanguages?: string[];
   masteredSkillIds?: Array<string | null>;
+  dazeSkillIds?: DazeSkillId[];
   /** Sheet selection; free-text notes never grant a combat mechanic. */
   improvedCriticalAttack?: ImprovedCriticalAttack;
   preciseAttackFocuses?: PreciseAttackFocus[];

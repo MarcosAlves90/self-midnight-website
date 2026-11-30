@@ -30,7 +30,12 @@ import type {
 
 export type ConditionDuration =
   | { kind: "rounds"; remaining: number }
-  | { kind: "turns"; remaining: number }
+  | {
+      kind: "turns";
+      remaining: number;
+      /** Defaults to the affected participant; can instead track the source's completed turns. */
+      anchorParticipantId?: string;
+    }
   | { kind: "scene" }
   | { kind: "until-recovery" }
   | { kind: "permanent" };

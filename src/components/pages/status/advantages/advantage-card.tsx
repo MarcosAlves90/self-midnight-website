@@ -1,5 +1,6 @@
 "use client";
 
+import { DAZE_SKILLS, DAZE_SKILL_LABELS, isDazeFocusSelection, type DazeSkillId } from "@/modules/advantages/domain/daze-focus";
 import { UltimateEffortFocusEditor } from "./ultimate-effort-focus";
 import type { UltimateEffortFocus } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { useState } from "react";
@@ -34,6 +35,7 @@ interface AdvantageCardProps {
   skills: readonly Skill[];
   powers?: readonly Power[];
   onCriticalAttack?: (attack: ImprovedCriticalAttack | undefined) => void;
+  onDazeSkills?: (skills: DazeSkillId[]) => void;
   onUltimateFocuses?: (focuses: UltimateEffortFocus[]) => void;
   onPreciseFocuses?: (focuses: PreciseAttackFocus[]) => void;
   definition: AdvantageDefinition | undefined;
@@ -54,6 +56,7 @@ export default function AdvantageCard({
   onCriticalAttack,
   onPreciseFocuses,
   onUltimateFocuses,
+  onDazeSkills,
   definition,
   violations,
   isEditMode,
@@ -83,6 +86,7 @@ export default function AdvantageCard({
     advantage.ranks === 1 ? "grau" : "graus"
   }`;
   const costText = definition ? `${advantage.ranks} PP` : "Custo não avaliado";
+  const dazeSkills = isDazeFocusSelection(advantage.dazeSkillIds, advantage.ranks) ? advantage.dazeSkillIds : [];
   const isRankLocked = Boolean(definition && !definition.ranked);
 
   return (
@@ -144,6 +148,30 @@ export default function AdvantageCard({
         </p>
       )}
 
+      {advantage.advantageId === "atordoar" && (
+        isEditMode ? (
+          <fieldset className="space-y-2 text-xs">
+            <legend className="font-semibold">Perícias de Atordoar</legend>
+            <p className="text-muted-foreground">Escolha uma perícia diferente por grau.</p>
+            {DAZE_SKILLS.map((skillId) => {
+              const checked = dazeSkills.includes(skillId);
+              return (
+                <label key={skillId} className="flex min-h-9 items-center gap-2">
+                  <input type="checkbox" checked={checked}
+                    disabled={!checked && dazeSkills.length >= advantage.ranks}
+                    onChange={(event) => onDazeSkills?.(event.target.checked
+                      ? [...dazeSkills, skillId] : dazeSkills.filter((id) => id !== skillId))} />
+                  {DAZE_SKILL_LABELS[skillId]}
+                </label>
+              );
+            })}
+          </fieldset>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Perícias de Atordoar: {dazeSkills.map((id) => DAZE_SKILL_LABELS[id]).join(", ") || "não configuradas"}.
+          </p>
+        )
+      )}
       <CombatAdvantageFocus
         advantage={advantage}
         powers={powers}

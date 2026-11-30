@@ -104,6 +104,7 @@ import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recover
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
 import { EncounterConstructLifecycle } from "./encounter-construct-lifecycle";
 import { EncounterInanimateObjectLifecycle } from "./encounter-inanimate-object-lifecycle";
+import { EncounterDazeAction } from "./encounter-daze-action";
 import { EncounterTreatmentRevive } from "./encounter-treatment-revive";
 import { EncounterDisarmAction } from "./encounter-disarm-action";
 import {
@@ -1271,6 +1272,10 @@ export function EncounterLiveConsole({
                                 encounter={encounter}
                                 isApplying={isApplying}
                                 onApplyEvent={onApplyEvent}
+                              />
+                              <EncounterDazeAction
+                                key={`${encounter.id}:${activeParticipantId}:daze`}
+                                encounter={encounter} isApplying={isApplying} onApplyEvent={onApplyEvent}
                               />
                               <EncounterTreatmentRevive
                                 key={`${encounter.id}:${encounter.state.activeParticipantId ?? "-"}:revive`}

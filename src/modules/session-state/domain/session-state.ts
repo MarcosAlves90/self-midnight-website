@@ -207,6 +207,8 @@ function validateConditionDuration(duration: ConditionDuration): void {
         "condition duration remaining must be a non-negative integer",
       );
     }
+    if (duration.kind === "turns" && duration.anchorParticipantId !== undefined)
+      assertNonEmpty(duration.anchorParticipantId, "turn duration anchor id must not be empty");
     return;
   }
 
@@ -1334,7 +1336,8 @@ function advanceTurnDuration(
 ) {
   if (duration === undefined) return { keep: true as const, duration };
   validateConditionDuration(duration);
-  if (duration.kind !== "turns" || participantId !== endedParticipantId) {
+  if (duration.kind !== "turns" ||
+      (duration.anchorParticipantId ?? participantId) !== endedParticipantId) {
     return { keep: true as const, duration: cloneDuration(duration) };
   }
   if (duration.remaining <= 1) {
@@ -1342,7 +1345,7 @@ function advanceTurnDuration(
   }
   return {
     keep: true as const,
-    duration: { kind: "turns" as const, remaining: duration.remaining - 1 },
+    duration: { ...duration, remaining: duration.remaining - 1 },
   };
 }
 

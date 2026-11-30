@@ -1,3 +1,4 @@
+import { executeDaze } from "@/modules/encounter-session-state/application/execute-daze";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, parseFortuneCommand, projectFortuneOptions, type FortuneCommand, type FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -3164,6 +3165,27 @@ export class LocalEncounterRepository implements EncounterRepository {
       } finally {
         activeConcentrationMutations.delete(encounterId);
       }
+    }
+
+    if (event.type === "daze") {
+      if (current.adminId !== this.userId)
+        throw new Error("Somente o mestre pode adjudicar Atordoar.");
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("A versão ou sessão do encontro mudou.");
+      const [actor, target] = await Promise.all([
+        this.loadEncounterCharacter(current, event.participantId),
+        this.loadEncounterCharacter(current, event.targetId),
+      ]);
+      if (encountersById.get(encounterId)?.version !== current.version)
+        throw new Error("A versão do encontro mudou.");
+      const resolved = executeDaze(current.state, current.session, event, actor, target,
+        () => Math.floor(Math.random() * 20) + 1);
+      const updated = { ...current, state: resolved.encounter, session: resolved.session,
+        version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
     }
 
     if (event.type === "treatment-revive") {

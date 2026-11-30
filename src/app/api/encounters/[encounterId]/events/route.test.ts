@@ -1855,6 +1855,46 @@ describe("Cloud review authority at the turn boundary", () => {
   });
 });
 
+describe("Atordoar event", () => {
+  it("validates GM, actual purchased skill and request concurrency", async () => {
+    adminFirestore.reset();
+    const f = disarmFixture();
+    adminFirestore.setStoredDocument({
+      state: f.encounter, adminId: "gm", version: 3, session: f.session, status: "active",
+      participantUserIds: ["actor", "holder"], title: "On the roof", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    adminFirestore.setCharacterDocument("actor", "char-actor", {
+      ...f.actor,
+      advantages: [{id: "daze-1", advantageId: "atordoar", ranks: 1, dazeSkillIds: ["ENGANACAO"]}],
+    });
+    adminFirestore.setCharacterDocument("holder", "char-holder", { ...f.holder });
+    const event = { type: "daze", participantId: "actor", targetId: "holder", skillId: "ENGANACAO",
+      interaction: "understands", expectedVersion: 3 };
+    const send = (body: unknown) => POST(new Request("http://localhost/api/encounters/encounter-1/events", {
+      method: "POST", headers: { Authorization: "Bearer test" }, body: JSON.stringify({ event: body }),
+    }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.9).mockReturnValueOnce(0.2);
+    try {
+      adminFirestore.setIdentity({ uid: "actor", admin: false });
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "gm", admin: true });
+      expect((await send({ ...event, total: 101 })).status).toBe(400);
+      expect((await send({ ...event, expectedVersion: 2 })).status).toBe(409);
+      expect((await send({ ...event, skillId: "INTIMIDACAO" })).status).toBe(409);
+      expect(random).not.toHaveBeenCalled();
+      expect((await send(event)).status).toBe(200);
+      expect(random).toHaveBeenCalledTimes(2);
+      const writes = adminFirestore.transactionUpdate.mock.calls;
+      expect(writes[writes.length - 1]?.[1]).toMatchObject({
+        version: 4,
+        state: { lastDaze: { actorId: "actor", targetId: "holder", outcome: "dazed" }},
+        session: { participants: { holder: { conditions: [{ conditionId: "tonto",
+          duration: { kind: "turns", anchorParticipantId: "actor", remaining: 2 } }] }}},
+      });
+    } finally { random.mockRestore(); }
+  });
+});
+
 describe("Revive treatment event", () => {
   it("requires the encounter GM and current version; writes state and conditions together", async () => {
     adminFirestore.reset();

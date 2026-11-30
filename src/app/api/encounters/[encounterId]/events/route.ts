@@ -1,3 +1,4 @@
+import { executeDaze } from "@/modules/encounter-session-state/application/execute-daze";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -206,6 +207,7 @@ export async function POST(
     const disarmDice: number[] = [];
     const tripDice: number[] = [];
     const combatManeuverDice: number[] = [];
+    const dazeRolls: number[] = [];
     let treatmentReviveDie: number | undefined;
     const collisionRolls: number[] = [];
     const execution = await db.runTransaction(async (transaction) => {
@@ -341,6 +343,39 @@ export async function POST(
           if (cause instanceof ConcentrationAfflictionError)
             throw new EncounterHttpError(cause.status, cause.message);
           throw cause;
+        }
+      }
+
+      if (event.type === "daze") {
+        if (user.uid !== current.adminId)
+          throw new EncounterHttpError(403, "Somente o mestre pode adjudicar Atordoar.");
+        if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "A versão ou sessão do encontro mudou.");
+        try {
+          const load = async (id: string) => {
+            const participant = Object.hasOwn(current.state.participants, id) ? current.state.participants[id] : undefined;
+            const ownerId = participant && getEncounterParticipantUserId(participant);
+            if (!participant?.characterId || participant.kind === "object" || !ownerId)
+              throw new Error("Ficha do participante não está vinculada.");
+            const snapshot = await transaction.get(
+              db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
+            );
+            if (!snapshot.exists) throw new Error("Ficha vinculada não encontrada.");
+            return mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
+          };
+          const [actor, target] = await Promise.all([load(event.participantId), load(event.targetId)]);
+          let index = 0;
+          const resolved = executeDaze(current.state, current.session, event, actor, target, () => {
+            const dieIndex = index++;
+            return (dazeRolls[dieIndex] ??= Math.floor(Math.random() * 20) + 1);
+          });
+          const data = {state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date()};
+          const document = { ...current, ...data };
+          await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+          transaction.update(reference, data);
+          return { document, cloudAreaResolutions: [] };
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Atordoar indisponível.");
         }
       }
 

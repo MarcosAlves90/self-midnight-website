@@ -17,6 +17,7 @@ import {
   type AdvantageDefinition,
   type AdvantageInstance,
 } from "@/modules/advantages";
+import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
 import AdvantageCard, { getAdvantageCategoryLabel } from "./advantage-card";
 
 type CategoryFilter = AdvantageCategory | "all";
@@ -142,6 +143,9 @@ export function changeAdvantageRanks(
         : {}),
       ...(advantage.advantageId === "ataque_preciso"
         ? { preciseAttackFocuses: Array.isArray(advantage.preciseAttackFocuses) ? advantage.preciseAttackFocuses.slice(0, ranks) : [] }
+        : {}),
+      ...(advantage.advantageId === "atordoar"
+        ? { dazeSkillIds: isDazeFocusSelection(advantage.dazeSkillIds, advantage.ranks) ? advantage.dazeSkillIds.slice(0, ranks) : [] }
         : {}),
       ...(advantage.advantageId === "maestria_em_pericia"
         ? { masteredSkillIds: advantage.masteredSkillIds?.slice(0, ranks) }
@@ -438,6 +442,10 @@ export default function AdvantageList({
                   previous.map((item) => item.id === advantage.id && item.advantageId === "esforco_supremo"
                     ? { ...item, ultimateEffortFocuses: ultimateEffortFocuses.slice(0, item.ranks) }
                     : item),
+                )}
+                onDazeSkills={(dazeSkillIds) => onAdvantagesChange((previous) =>
+                  previous.map((item) => item.id === advantage.id && item.advantageId === "atordoar" &&
+                    isDazeFocusSelection(dazeSkillIds, item.ranks) ? { ...item, dazeSkillIds } : item),
                 )}
                 onPreciseFocuses={(preciseAttackFocuses) => onAdvantagesChange((previous) =>
                   previous.map((item) => item.id === advantage.id && item.advantageId === "ataque_preciso"

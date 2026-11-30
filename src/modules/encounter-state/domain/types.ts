@@ -455,11 +455,12 @@ export interface EncounterState {
     tricksterId: string; attackerId: string; targetId: string;
     round: number; outcome: "hit" | "miss"; attackTotal: number;
   };
-  /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
+  /** Latest treatment Revive; absent on legacy saves. */
   lastTreatmentRevive?: {
     actorId: string; targetId: string; conditionLabel: string; round: number;
     outcome: "revived" | "failed"; total?: number;
   };
+  lastDaze?: import("@/modules/encounter-session-state/application/execute-daze").DazeReceipt;
   lastDisarm?: EncounterDisarmOutcome;
   defendedWeaponWindow?: import("./defended-weapon-window").DefendedWeaponWindow;
   lastWeaponDefenseReaction?: {
