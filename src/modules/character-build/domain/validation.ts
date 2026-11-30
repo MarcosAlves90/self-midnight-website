@@ -1,4 +1,5 @@
 import { isUltimateEffortFocusSelection } from "@/modules/advantages/domain/fortune-advantage-profile";
+import { diagnosePowerProfile, type PowerProfileDiagnostic } from "@/modules/powers/domain/diagnose-power-profile";
 import { isImprovedCriticalAttack, isPreciseAttackFocusSelection } from "@/modules/advantages/domain/combat-advantage-profile";
 import {
   getAdvantageDefinition,
@@ -36,6 +37,11 @@ export interface CharacterBuildReport {
   budget: PowerPointBreakdown;
   equipmentBudget: EquipmentPointBreakdown;
   violations: RuleViolation[];
+  /** Informational: does not change budgets, approval, or legacy data. */
+  powerProfileDiagnostics: {
+    powerId: string;
+    findings: readonly PowerProfileDiagnostic[];
+  }[];
 }
 
 type PartialBudgetInput = Partial<CharacterBudgetInput>;
@@ -595,6 +601,10 @@ export function validateCharacterBuild(
   return {
     budget,
     equipmentBudget,
+    powerProfileDiagnostics: normalized.powers.map((power) => ({
+      powerId: power.id,
+      findings: diagnosePowerProfile(power, normalized.powerLevel),
+    })),
     violations: [
       ...(skipBudgetValidation ? [] : validateBudget(budget)),
       ...budgetViolations,

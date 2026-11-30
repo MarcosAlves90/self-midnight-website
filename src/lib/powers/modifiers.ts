@@ -826,7 +826,7 @@ export const EFFECT_SPECIFIC_EXTRAS: Modifier[] = [
     name: "Independente",
     type: "extra",
     costPerRank: 1,
-    appliesTo: ["ilusão"],
+    appliesTo: ["ilusao"],
     description:
       "As ilusões ativas exigem apenas uma ação livre para manutenção. (+1 PP)",
   },
