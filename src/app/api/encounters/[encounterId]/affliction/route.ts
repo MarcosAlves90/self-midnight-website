@@ -1025,6 +1025,7 @@ export async function POST(
           );
         }
       } catch (cause) {
+        if (cause instanceof EncounterAfflictionHttpError) throw cause;
         throw new EncounterAfflictionHttpError(
           400,
           cause instanceof Error ? cause.message : "Aflição inválida",
