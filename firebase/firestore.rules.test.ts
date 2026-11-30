@@ -151,6 +151,22 @@ firestoreRulesDescribe("Firestore security rules", () => {
     }
   });
 
+  it("never permits client reads or writes to secret assessments, including admin claims", async () => {
+    const path = "encounterAssessments/assessment-a";
+    const owner = testEnvironment!.authenticatedContext("actor").firestore();
+    const reference = adminServer().doc(path);
+    await reference.set({ ownerId: "actor", status: "pending" });
+    for (const db of [owner, adminClient()]) {
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(updateDoc(doc(db, path), { status: "published" }));
+      await assertFails(deleteDoc(doc(db, path)));
+      await assertFails(setDoc(doc(db, "encounterAssessments/assessment-b"), {
+        ownerId: "actor", status: "published",
+      }));
+    }
+    expect((await reference.get()).data()?.status).toBe("pending");
+  });
+
   it("keeps complication proposals readable and writable only through the server", async () => {
     const path = "encounterComplicationProposals/scene/items/proposal-a";
     const player = testEnvironment!.authenticatedContext("player").firestore();

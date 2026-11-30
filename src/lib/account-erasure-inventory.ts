@@ -149,6 +149,12 @@ export function createAccountErasureInventory(
       grantPaths.push(grant.ref.path);
     }
 
+    // Each private assessment records the owning accounts on all sides. Use
+    // indexed equality lookups; unrelated tables must not consume the shared scan budget.
+    const assessments = await Promise.all(["ownerId", "targetOwnerId", "gmId"].map((field) =>
+      transaction.get(db.collection("encounterAssessments").where(field, "==", uid).limit(1))));
+    if (assessments.some((snapshot) => snapshot.size !== 0)) return unresolved;
+
     // Until each historical schema has its own scrubber, never treat a
     // reference in those ledgers as anonymous or discard another player's data.
     const history = await Promise.all(collectionGroupsWithSharedState.map((name) =>
