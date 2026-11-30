@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { PrepObstacle } from "@/modules/gm-prep/prep";
 import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import { executeMoribundFortitudeCheck } from "@/modules/combat-consequences";
+import { changeEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import { releaseUnlinkedGrabAirRestrictions } from "../domain/grab-suffocation-link";
+import { parseEnvironmentHazardCommand } from "../domain/environment-hazard-command";
+import { disarmFixture } from "./unarmed-disarm.test-fixture";
 import { executeEnvironmentHazard, type EnvironmentalHazardState } from "./execute-environment-hazard";
 import { resistanceCharacter, resistanceFixture } from "./extra-effort-resistance.fixture";
 
@@ -17,6 +21,42 @@ function setup() {
 }
 
 describe("adjudicated environmental hazards", () => {
+  it("uses the active game's grapple and owned advantage, and cannot progress once released", () => {
+    const f = disarmFixture();
+    const encounter = changeEncounterGrabHold(f.encounter, "actor", {
+      targetId: "holder", rank: 3, degree: 1, startedRound: 1, maintainedRound: 1,
+      improvedGrab: false, improvedHold: false,
+    });
+    const command = { action: "start-grab-suffocation", holderId: "actor", expectedVersion: 3,
+      operationId: "grapple-exposure" } as const;
+    const roll = vi.fn(() => 1);
+    const input = { encounter, session: f.session, target: f.holder, version: 3, roll };
+    expect(parseEnvironmentHazardCommand({ ...command, holderId: "character:one:two" }))
+      .toMatchObject({ holderId: "character:one:two" });
+    expect(() => parseEnvironmentHazardCommand({ ...command, targetId: "another" })).toThrow();
+    expect(() => executeEnvironmentHazard({ ...input, holder: f.actor, command })).toThrow(/vantagem/);
+    const holder = { ...f.actor, advantages: [{ id: "choke", advantageId: "estrangulamento", ranks: 1 }] };
+    const began = executeEnvironmentHazard({ ...input, holder, command });
+    expect(roll).not.toHaveBeenCalled();
+    expect(began.encounter!.participants.actor.grabHold?.suffocationExposureId).toBe(command.operationId);
+    expect(began.hazards.exposures[command.operationId]).toMatchObject({ participantId: "holder", grabHolderId: "actor" });
+    const due = { ...began.encounter!, round: 12 };
+    const trial = { action: "resolve", operationId: "trial", expectedVersion: 4,
+      exposureId: command.operationId } as const;
+    const failed = executeEnvironmentHazard({ ...input, encounter: due, command: trial, version: 4, stored: began.hazards });
+    expect(failed.receipt).toMatchObject({ outcome: "failed", difficulty: 10 });
+    expect(hasEnvironmentalAirRestriction(failed.session, "holder")).toBe(true);
+    const released = changeEncounterGrabHold(due, "actor", null);
+    const recoveredAir = releaseUnlinkedGrabAirRestrictions(released, failed.session);
+    expect(hasEnvironmentalAirRestriction(recoveredAir, "holder")).toBe(false);
+    expect(recoveredAir.participants.holder.conditions.some((row) => row.conditionId === "incapacitado")).toBe(true);
+    expect(() => executeEnvironmentHazard({
+      ...input, encounter: released, session: recoveredAir, stored: failed.hazards, version: 5,
+      command: { ...trial, expectedVersion: 5, operationId: "another-trial" },
+    })).toThrow(/agarrão.*terminou/);
+    expect(roll).toHaveBeenCalledTimes(1);
+  });
+
   it("starts a recorded fall without rolling, resolves its canonical Damage and replays without another die", () => {
     const f = setup();
     const staged = executeEnvironmentHazard({ ...f, command: { ...start, profile: { kind: "fall", distanceRank: 6 } } });

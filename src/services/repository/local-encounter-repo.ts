@@ -26,8 +26,7 @@ import {
   parseInterposeCommand,
 } from "@/modules/encounter-session-state/application/interpose-damage";
 import {
-  hasInterpose,
-  listConfiguredInterposers,
+  resolveConfiguredInterposerIds,
 } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeExtraEffortAfflictionResistance } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
 import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
@@ -58,6 +57,14 @@ import {
   parseDemoralizeInput,
   type DemoralizeInput,
 } from "@/modules/encounter-session-state";
+import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
+import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
+import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
+import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
+import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
+import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
+import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
+import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
   getUnarmedDisarmTarget,
@@ -1488,23 +1495,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       ),
       this.loadEncounterCharacter(current, targetId),
     ]);
-    const eligibleIds = (
-      await Promise.all(
-        listConfiguredInterposers(current.state, targetId).map(
-          async (id) => {
-            try {
-              return hasInterpose(
-                await this.loadEncounterCharacter(current, id),
-              )
-                ? id
-                : null;
-            } catch {
-              return null;
-            }
-          },
-        ),
-      )
-    ).filter((id): id is string => id !== null);
+    const eligibleIds = await resolveConfiguredInterposerIds(current.state, targetId, (id) =>
+      this.loadEncounterCharacter(current, id).catch(() => undefined));
     if (encountersById.get(encounterId) !== current)
       throw new Error("O encontro mudou. Recarregue antes de atacar.");
     const stance = readAttackTradeoffSubmission({
@@ -1521,6 +1513,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         targetId,
         powerId: input.powerId,
         effectId: input.effectId,
+        redirectSourceVersion: current.version,
         attackTradeoff: stance.attackTradeoff,
         ...(input.powerAttackPenalty === undefined
           ? {}
@@ -3248,6 +3241,79 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
+    if (event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction" || event.type === "redirect-attack" || event.type === "takedown-attack") {
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Recarregue antes da manobra.");
+      const window = event.type === "weapon-defense-reaction"
+        ? getDefendedWeaponWindow(current.state, event.defenderId, event.expectedVersion)
+        : undefined;
+      if (event.type === "weapon-defense-reaction" && !window)
+        throw new Error("A defesa recente não pertence a esta reação.");
+      const [actorId, targetId] = event.type === "weapon-defense-reaction"
+        ? [event.defenderId, window!.attackerId]
+        : event.type === "redirect-attack"
+          ? [event.tricksterId, event.targetId]
+          : event.type === "takedown-attack"
+            ? [event.actorId, event.targetId]
+            : [event.participantId, event.targetId];
+      const [actor, target, eligibleIds] = await Promise.all([
+        this.loadEncounterCharacter(current, actorId),
+        this.loadEncounterCharacter(current, targetId),
+        event.type === "scene-object-attack" || event.type === "redirect-attack" || event.type === "takedown-attack"
+          ? resolveConfiguredInterposerIds(current.state, targetId, (id) =>
+            this.loadEncounterCharacter(current, id).catch(() => undefined))
+          : [],
+      ]);
+      const interpose = { id: String(current.version + 1), eligibleIds };
+      if (encountersById.get(encounterId) !== current)
+        throw new Error("A versão do encontro mudou.");
+      const roll = () => Math.floor(Math.random() * 20) + 1;
+      const resolved = event.type === "trip-maneuver"
+        ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
+        : event.type === "scene-object-attack"
+          ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
+          : event.type === "weapon-defense-reaction"
+            ? executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll)
+            : event.type === "redirect-attack"
+            ? executeRedirectAttack(current.state, current.session, event, actor, target, roll, interpose)
+            : executeTakedown(current.state, current.session, event, actor, target, roll, interpose);
+      const updated = {
+        ...current,
+        state: resolved.encounter,
+        session: resolved.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "draw-session-weapon" || event.type === "move-by-action") {
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error(event.type === "draw-session-weapon"
+          ? "O encontro mudou. Recarregue antes de sacar a arma."
+          : "O encontro mudou. Recarregue antes de mover.");
+      const character = await this.loadEncounterCharacter(current, event.participantId);
+      if (encountersById.get(encounterId) !== current)
+        throw new Error("A versão do encontro mudou.");
+      const resolved = event.type === "draw-session-weapon"
+        ? executeDrawSessionWeapon(current.state, current.session, event, character)
+        : { encounter: executeMoveByAction(current.state, current.session, event, character), session: current.session };
+      const updated = {
+        ...current,
+        state: resolved.encounter,
+        session: resolved.session,
+        version: current.version + 1,
+        updatedAt: new Date(),
+      };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
     if (event.type === "set-extra-effort-fatigue-recovery") {
       if (current.status !== "active" || current.version !== event.expectedVersion || !current.session) {
         throw new Error("O encontro mudou. Recarregue e tente novamente.");
@@ -3630,6 +3696,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (current.version !== event.cloudReview.expectedVersion || !current.session)
         throw new Error("O encontro mudou; confirme as alturas atuais novamente.");
     }
+    if (event.type === "set-minion-category" && event.expectedVersion !== current.version)
+      throw new Error("O encontro mudou antes da classificação.");
+
     if (event.type === "convert-action" && event.expectedVersion !== current.version)
       throw new Error("O encontro mudou. Confirme a troca de ação novamente.");
     const advanced =

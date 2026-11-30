@@ -12,6 +12,7 @@ interface CommandIdentity {
 }
 export type EnvironmentHazardCommand = CommandIdentity & (
   | { action: "start"; sourceId: string; participantId: string; profile: EnvironmentHazardProfile; immunityReason?: string }
+  | { action: "start-grab-suffocation"; holderId: string }
   | { action: "resolve"; exposureId: string; elapsedSeconds?: number }
   | { action: "end"; exposureId: string }
 );
@@ -62,6 +63,12 @@ export function parseEnvironmentHazardCommand(input: unknown): EnvironmentHazard
     if (hasFields(input, ...startFields) || immune !== undefined)
       return { ...snapshot, action: "start", sourceId: input.sourceId, participantId: input.participantId,
         profile: parseProfile(input.profile), ...(immune !== undefined ? { immunityReason: immune } : {}) };
+  }
+  if (input.action === "start-grab-suffocation" &&
+    hasFields(input, ...common, "holderId") &&
+    typeof input.holderId === "string" &&
+    /^[A-Za-z0-9][A-Za-z0-9_:%!'.()~*-]{0,767}$/.test(input.holderId)) {
+    return { ...snapshot, action: "start-grab-suffocation", holderId: input.holderId };
   }
   if (input.action === "end" && hasFields(input, ...common, "exposureId") && identifier(input.exposureId)) {
     return { ...snapshot, action: "end", exposureId: input.exposureId };

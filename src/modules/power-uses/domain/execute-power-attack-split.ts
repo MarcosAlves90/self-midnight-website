@@ -20,6 +20,7 @@ const MULTIATTACK_MODIFIER_ID = "multiataque";
 export interface PowerSplitTarget {
   targetId: string;
   targetDefense: AttackTarget;
+  attackModifiers?: readonly CheckModifier[];
   rank: number;
 }
 
@@ -94,6 +95,11 @@ function validateTarget(target: PowerSplitTarget): void {
   if (!Number.isFinite(target.targetDefense.value)) {
     throw new Error("split target value must be finite");
   }
+  if (target.attackModifiers !== undefined &&
+    (!Array.isArray(target.attackModifiers) ||
+      target.attackModifiers.some((modifier) => !modifier || typeof modifier.label !== "string" ||
+        !modifier.label.trim() || !Number.isFinite(modifier.value))))
+    throw new Error("split target attack modifiers are invalid");
   if (target.targetDefense.kind !== "defesa") {
     throw new Error("split target defense must be a defense");
   }
@@ -176,7 +182,7 @@ function createTargetUse(
     actorId: request.actorId,
     targetId: target.targetId,
     rule: request.rule,
-    modifiers: request.modifiers,
+    modifiers: [...request.modifiers, ...(target.attackModifiers ?? [])],
     targetDefense: target.targetDefense,
     ...(request.actionNature === undefined
       ? {}
@@ -228,7 +234,7 @@ export function executePowerSplitAttack(
         ...(request.checkTrait === undefined
           ? {}
           : { checkTrait: request.checkTrait }),
-        modifiers: request.modifiers,
+        modifiers: targetUse.modifiers,
         targetDefense: target.targetDefense,
         defenselessMode:
           request.rule.defenselessMode ??

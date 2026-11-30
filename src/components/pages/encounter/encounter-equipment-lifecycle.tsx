@@ -92,8 +92,9 @@ export function EncounterEquipmentLifecycle({
           const wearer = encounter.session?.participants[row.participantId];
           const gear = wearer?.sessionEquipment;
           const weapon = preset === "light-pistol";
+          const explicitlyStowed = weapon && gear?.stowedWeaponIds?.includes(row.asset.id);
           const ready = weapon
-            ? !gear?.stowedWeaponIds?.includes(row.asset.id) &&
+            ? !explicitlyStowed &&
               (gear?.readyWeaponIds?.includes(row.asset.id) ||
                 wearer?.onHandAssetIds?.includes(row.asset.id))
             : gear?.equippedArmorId === row.asset.id;
@@ -137,7 +138,7 @@ export function EncounterEquipmentLifecycle({
               {preset ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <p className="text-xs">
-                    {ready ? (weapon ? "Em uso" : "Vestida") : "Guardado"}
+                    {ready ? (weapon ? "Em uso" : "Vestida") : weapon && !explicitlyStowed ? "Não preparado" : "Guardado"}
                     {depleted ? " · sem munição" : ""}
                   </p>
                   <Button
@@ -162,6 +163,24 @@ export function EncounterEquipmentLifecycle({
                         ? "Preparar arma"
                         : "Vestir armadura"}
                   </Button>
+                  {weapon && !ready && !explicitlyStowed && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isApplying}
+                      onClick={() =>
+                        apply({
+                          type: "adjudicate-session-equipment",
+                          participantId: row.participantId,
+                          assetId: row.asset.id,
+                          mode: "put-away",
+                        })
+                      }
+                    >
+                      Marcar como guardada
+                    </Button>
+                  )}
                   {weapon && (
                     <Button
                       type="button"

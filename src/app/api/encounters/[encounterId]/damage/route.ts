@@ -23,8 +23,7 @@ import {
   InterposePendingError,
 } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
-  hasInterpose,
-  listConfiguredInterposers,
+  resolveConfiguredInterposerIds,
 } from "@/modules/encounter-session-state/application/interpose-damage";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
@@ -1845,32 +1844,14 @@ export async function POST(
               "O encontro mudou. Revise o ataque antes de usar Esforço Extra.",
             );
           }
-          const eligibleIds = (
-            await Promise.all(
-              listConfiguredInterposers(current.state, input.targetId).map(async (id) => {
-                const member = current.state.participants[id];
-                if (!member?.characterId) return null;
-                const owner = getEncounterParticipantUserId(member);
-                const snapshot = await transaction.get(
-                  db
-                    .collection("users")
-                    .doc(owner)
-                    .collection("characters")
-                    .doc(member.characterId),
-                );
-                if (!snapshot.exists) return null;
-                const character = mapFirestoreToCharacter(
-                  snapshot.id,
-                  snapshot.data() ?? {},
-                );
-                return character.id === member.characterId &&
-                  character.userId === owner &&
-                  hasInterpose(character)
-                  ? id
-                  : null;
-              }),
-            )
-          ).filter((id): id is string => id !== null);
+          const eligibleIds = await resolveConfiguredInterposerIds(current.state, input.targetId, async (id) => {
+            const member = current.state.participants[id];
+            const owner = getEncounterParticipantUserId(member);
+            const snapshot = await transaction.get(
+              db.collection("users").doc(owner).collection("characters").doc(member.characterId!),
+            );
+            return snapshot.exists ? mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {}) : undefined;
+          });
           const stance = readAttackTradeoffSubmission({
             attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
             attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
@@ -1944,6 +1925,7 @@ export async function POST(
               targetId: input.targetId,
               powerId: input.powerId,
               effectId: input.effectId,
+              redirectSourceVersion: current.version,
               attackTradeoff: stance.attackTradeoff,
               ...(input.powerAttackPenalty === undefined
                 ? {}

@@ -10,6 +10,7 @@ type ExposureIdentity = {
   id: string;
   sourceId: string;
   sourceLabel?: string;
+  grabHolderId?: string;
   participantId: string;
   startRound: number;
   immunityReason?: string;

@@ -16,6 +16,8 @@ export interface SessionAttackModifierRequest {
   targetId: string;
   range: SessionAttackRange;
   checkTrait?: CheckTrait;
+  /** Confirmed for the actual attack, not inferred from the Close range category. */
+  adjacent?: boolean;
 }
 
 const PRONE_ATTACKER_CLOSE_MODIFIER: CheckModifier = {
@@ -62,7 +64,7 @@ function hasProneCondition(
 
 export function collectSessionAttackAbilityModifiers(
   session: SessionState,
-  request: SessionAttackModifierRequest,
+  request: Pick<SessionAttackModifierRequest, "attackerId" | "range" | "checkTrait">,
 ): readonly CheckModifier[] {
   const ability = getAttackAbility(request.range);
   if (ability === undefined) return [];
@@ -75,34 +77,51 @@ export function collectSessionAttackAbilityModifiers(
     : [{ label: `${ability.label} enfraquecida`, value: -weakened }];
 }
 
+export function collectSessionTargetProneModifiers(
+  session: SessionState,
+  request: Pick<SessionAttackModifierRequest, "targetId" | "range" | "adjacent">,
+): readonly CheckModifier[] {
+  if (!hasProneCondition(session, request.targetId)) return [];
+  if (request.range === "close") {
+    const protectedTarget = request.adjacent === true &&
+      session.participants[request.targetId]?.proneFighting === true;
+    return protectedTarget ? [] : [{ ...PRONE_TARGET_CLOSE_MODIFIER }];
+  }
+  return request.range === "ranged" ? [{ ...PRONE_TARGET_RANGED_MODIFIER }] : [];
+}
+
+function collectSessionAttackerConditionModifiers(
+  session: SessionState,
+  request: Pick<SessionAttackModifierRequest, "attackerId" | "range" | "checkTrait">,
+): readonly CheckModifier[] {
+  if (request.range === "other") return [];
+  const attacker = session.participants[request.attackerId];
+  return [
+    ...collectSessionConditionModifiers(attacker?.conditions ?? [], "ataque", request.checkTrait),
+    ...getInspirationModifier(session, request.attackerId),
+    ...(request.range === "close" && attacker?.proneFighting !== true && hasProneCondition(session, request.attackerId)
+      ? [{ ...PRONE_ATTACKER_CLOSE_MODIFIER }]
+      : []),
+  ];
+}
+
 export function collectSessionAttackConditionModifiers(
   session: SessionState,
   request: SessionAttackModifierRequest,
 ): readonly CheckModifier[] {
-  if (request.range === "other") {
-    return [];
-  }
-
-  const attackerIsProne = hasProneCondition(session, request.attackerId);
-  const targetIsProne = hasProneCondition(session, request.targetId);
-  const attackerConditionModifiers = [
-    ...collectSessionConditionModifiers(
-      session.participants[request.attackerId]?.conditions ?? [], "ataque", request.checkTrait,
-    ),
-    ...getInspirationModifier(session, request.attackerId),
-  ];
-
-  if (request.range === "close") {
-    return [
-      ...attackerConditionModifiers,
-      ...(attackerIsProne ? [{ ...PRONE_ATTACKER_CLOSE_MODIFIER }] : []),
-      ...(targetIsProne ? [{ ...PRONE_TARGET_CLOSE_MODIFIER }] : []),
-    ];
-  }
-
   return [
-    ...attackerConditionModifiers,
-    ...(targetIsProne ? [{ ...PRONE_TARGET_RANGED_MODIFIER }] : []),
+    ...collectSessionAttackerConditionModifiers(session, request),
+    ...collectSessionTargetProneModifiers(session, request),
+  ];
+}
+
+export function collectSessionSharedAttackModifiers(
+  session: SessionState,
+  request: Pick<SessionAttackModifierRequest, "attackerId" | "range" | "checkTrait">,
+): readonly CheckModifier[] {
+  return [
+    ...collectSessionAttackAbilityModifiers(session, request),
+    ...collectSessionAttackerConditionModifiers(session, request),
   ];
 }
 
@@ -111,7 +130,7 @@ export function collectSessionAttackModifiers(
   request: SessionAttackModifierRequest,
 ): readonly CheckModifier[] {
   return [
-    ...collectSessionAttackAbilityModifiers(session, request),
-    ...collectSessionAttackConditionModifiers(session, request),
+    ...collectSessionSharedAttackModifiers(session, request),
+    ...collectSessionTargetProneModifiers(session, request),
   ];
 }

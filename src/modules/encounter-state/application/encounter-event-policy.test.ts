@@ -59,6 +59,32 @@ describe("encounter event authorization policy", () => {
     },
   );
 
+  it("authorizes drawing only for the active sheet owner and this encounter's GM", () => {
+    const base = activeState();
+    const state = {
+      ...base,
+      participants: {
+        ...base.participants,
+        "user-1": { ...base.participants["user-1"], characterId: "sheet", userId: "owner" },
+        "user-2": { ...base.participants["user-2"], characterId: "other" },
+      },
+    };
+    const authorize = (actorId: string, isAdministrator: boolean, participantId = "user-1") =>
+      assertEncounterEventAuthorized({
+        actorId,
+        isAdministrator,
+        adminId: "gm",
+        participantUserIds: ["owner", "user-2"],
+        state,
+        event: { type: "draw-session-weapon", participantId, assetId: "weapon", expectedVersion: 1 },
+      });
+    expect(() => authorize("owner", false)).not.toThrow();
+    expect(() => authorize("gm", true)).not.toThrow();
+    expect(() => authorize("other-gm", true)).toThrow(/titular/);
+    expect(() => authorize("user-2", false)).toThrow(/titular/);
+    expect(() => authorize("gm", true, "user-2")).toThrow(/titular/);
+  });
+
   it("allows only administrators to create an encounter", () => {
     expect(() => assertEncounterCreationAuthorized(false)).toThrow(
       "administrador",

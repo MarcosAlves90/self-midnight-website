@@ -1,3 +1,9 @@
+import { hasPositiveAdvantage } from "@/modules/advantages";
+import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
+import {
+  bindGrabSuffocation, grabSuffocationSource, isGrabSuffocationLinked, unbindGrabSuffocation,
+} from "../domain/grab-suffocation-link";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import { executeMoribundFortitudeCheck, getMoribundFortitudeModifiers, hasDiehardAdvantage } from "@/modules/combat-consequences";
@@ -8,7 +14,7 @@ import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain
 import type { PrepObstacle } from "@/modules/gm-prep/prep";
 import { getDamageResistanceRank, getTargetImpervious, resolvePowerDamageResistance } from "@/modules/power-uses/domain/execute-power-attack-damage-resistance";
 import {
-  applySessionEvent, consumeTemporaryModifiersForCheck, getSessionAbilityRankProjection,
+  applySessionEvent, consumeTemporaryModifiersForCheck, getSessionAbilityRankProjection, getSessionCheckRestriction,
   type SessionState,
 } from "@/modules/session-state";
 import type { EnvironmentHazardCommand } from "../domain/environment-hazard-command";
@@ -37,7 +43,9 @@ function applyCondition(session: SessionState, exposure: HazardExposure, conditi
   const id = conditionId === "sem-ar" ? airRestriction(exposure.id) : `${sourceKey(exposure.id)}:${conditionId}`;
   return applySessionEvent(session, { type: "apply-condition", condition: {
     id, participantId: exposure.participantId, conditionId, label,
-    source: "environmental-hazard", effectSource: sourceKey(exposure.id),
+    source: "environmental-hazard",
+    effectSource: conditionId === "sem-ar" && exposure.grabHolderId !== undefined
+      ? grabSuffocationSource(exposure.id) : sourceKey(exposure.id),
     components: ["condition"], duration: { kind: "until-recovery" },
   } }).state;
 }
@@ -69,8 +77,9 @@ export function executeEnvironmentHazard(input: {
   command: EnvironmentHazardCommand;
   source?: PrepObstacle;
   target?: CharacterDocument;
+  holder?: CharacterDocument;
   roll: D20Roller;
-}): { session: SessionState; hazards: EnvironmentalHazardState; receipt: HazardReceipt; repeated: boolean } {
+}): { encounter?: EncounterState; session: SessionState; hazards: EnvironmentalHazardState; receipt: HazardReceipt; repeated: boolean } {
   const { command, encounter, version, target: inputTarget, source, roll } = input;
   const stored = input.stored ?? empty();
   const signature = JSON.stringify(command);
@@ -84,7 +93,7 @@ export function executeEnvironmentHazard(input: {
   const receiptCount = Object.keys(stored.receipts).length;
   const atOperationalLimit = receiptCount >= 200;
   const limitMessage = "Limite de operações ambientais atingido. Exposições já registradas ainda podem ser encerradas.";
-  if (atOperationalLimit && command.action === "start") throw new Error(limitMessage);
+  if (atOperationalLimit && (command.action === "start" || command.action === "start-grab-suffocation")) throw new Error(limitMessage);
 
   let session = input.session;
   const save = (exposure: HazardExposure, receipt: HazardReceipt) => ({
@@ -106,6 +115,40 @@ export function executeEnvironmentHazard(input: {
     return { target: inputTarget, status };
   };
 
+  const isActiveExposure = (entry: HazardExposure) => entry.status === "active" &&
+    (entry.grabHolderId === undefined ||
+      isGrabSuffocationLinked(encounter, entry.grabHolderId, entry.participantId, entry.id));
+
+  if (command.action === "start-grab-suffocation") {
+    const holderId = command.holderId;
+    const actor = Object.hasOwn(encounter.participants, holderId) ? encounter.participants[holderId] : undefined;
+    const hold = findEncounterGrabHold(encounter, holderId);
+    if (!encounter.started || encounter.activeParticipantId !== holderId || !actor || !hold ||
+      !input.holder || actor.characterId !== input.holder.id ||
+      getEncounterParticipantUserId(actor) !== input.holder.userId ||
+      !hasPositiveAdvantage(input.holder.advantages, "estrangulamento"))
+      throw new Error("Estrangulamento exige a vantagem na ficha ativa e um alvo agarrado.");
+    assertSessionActionAllowed(session, holderId, "free", "physical");
+    const { target, status } = checkCharacter(hold.targetId);
+    const projected = getSessionAbilityRankProjection(session, hold.targetId, "VIG");
+    const stamina = projected.status === "known" ? projected.effectiveRank :
+      target.attributes.find(({ id }) => id === "VIG")?.value;
+    if (status.noStamina || getSessionCheckRestriction(session, hold.targetId, "VIG") === "automatic-failure" || typeof stamina !== "number")
+      throw new Error("O alvo não tem Vigor utilizável. Adjudique este caso na mesa.");
+    if (Object.values(stored.exposures).some((entry) => isActiveExposure(entry) &&
+      entry.participantId === hold.targetId && entry.profile.kind === "suffocation"))
+      throw new Error("Já há uma exposição ativa de sufocamento para o alvo.");
+    const next = bindGrabSuffocation(encounter, holderId, hold.targetId, command.operationId);
+    const exposure: HazardExposure = {
+      id: command.operationId, sourceId: command.operationId, sourceLabel: "Estrangulamento (Agarrar)",
+      grabHolderId: holderId, participantId: hold.targetId, startRound: encounter.round, status: "active",
+      profile: { kind: "suffocation" },
+      progress: { kind: "suffocation", breathRounds: getSuffocationBreathRounds(Math.max(-5, stamina)),
+        priorSuccesses: 0, lastElapsedRound: -1 },
+    };
+    return { ...save(exposure, { exposureId: exposure.id, outcome: "started" }), encounter: next };
+  }
+
   if (command.action === "start") {
     if (!source || source.id !== command.sourceId || source.kind !== "hazard" ||
       typeof source.label !== "string" || !source.label.trim())
@@ -116,7 +159,7 @@ export function executeEnvironmentHazard(input: {
     if (!command.immunityReason && command.profile.kind !== "fall" && status.noStamina) {
       throw new Error("O alvo não possui Vigor. Adjudique a exposição na mesa.");
     }
-    if (Object.values(stored.exposures).some((entry) => entry.status === "active" &&
+    if (Object.values(stored.exposures).some((entry) => isActiveExposure(entry) &&
       entry.participantId === command.participantId &&
       (entry.sourceId === command.sourceId ||
         (entry.profile.kind === "suffocation" && command.profile.kind === "suffocation")))) {
@@ -148,8 +191,12 @@ export function executeEnvironmentHazard(input: {
   const id = exposure.id;
   if (command.action === "end") {
     session = removeCondition(session, exposure.participantId, airRestriction(id));
-    return save({ ...exposure, status: "ended" }, { exposureId: id, outcome: "ended" });
+    const resolved = save({ ...exposure, status: "ended" }, { exposureId: id, outcome: "ended" });
+    return exposure.grabHolderId === undefined ? resolved :
+      { ...resolved, encounter: unbindGrabSuffocation(encounter, exposure.grabHolderId, exposure.participantId, id) };
   }
+  if (!isActiveExposure(exposure))
+    throw new Error("O agarrão que mantinha esta exposição terminou.");
 
   const { target } = checkCharacter(exposure.participantId);
   const participantId = exposure.participantId;

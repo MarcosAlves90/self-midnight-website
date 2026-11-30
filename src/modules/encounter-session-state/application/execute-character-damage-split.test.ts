@@ -279,6 +279,44 @@ describe("character Split Damage encounter integration", () => {
     expect(roll).toHaveBeenCalledTimes(2);
   });
 
+  it("uses one die but the target-specific prone modifier in either selection order", () => {
+    let scene = startedEncounter();
+    for (const [participantId, x] of [["actor", 0], ["target-1", 5], ["target-2", -5]] as const) {
+      scene = applyEncounterEvent(scene, {
+        type: "set-position", participantId, position: { x, y: 0 },
+      }).state;
+    }
+    let baseline = session();
+    for (const participantId of ["target-1", "target-2"]) {
+      baseline = applySessionEvent(baseline, {
+        type: "apply-condition",
+        condition: {
+          id: `prone:${participantId}`, participantId, conditionId: "prone",
+          label: "Caído", components: ["hindered"],
+        },
+      }).state;
+    }
+    baseline = applySessionEvent(baseline, {
+      type: "register-participant", participantId: "target-1", kind: "character", proneFighting: true,
+    }).state;
+    const power = splitDamagePower();
+    power.effects = power.effects.map((effect) => ({ ...effect, range: "perto" }));
+    const request = {
+      actorId: "actor", powerId: power.id, effectId: "dano",
+      actorCharacter: character("actor", [power]),
+      targetRanks: [2, 3], targetCharacters: targetCharacters(),
+    };
+    for (const targetIds of [["target-1", "target-2"], ["target-2", "target-1"]]) {
+      const result = executeCharacterDamageSplit(scene, baseline, { ...request, targetIds }, () => 12);
+      const trained = result.engine.attacks.find(({ targetId }) => targetId === "target-1")!;
+      const normal = result.engine.attacks.find(({ targetId }) => targetId === "target-2")!;
+      expect(trained.attack.resolution.check.request.d20).toBe(12);
+      expect(normal.attack.resolution.check.request.d20).toBe(12);
+      expect(normal.attack.resolution.check.total).toBe(trained.attack.resolution.check.total + 5);
+      expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    }
+  });
+
   it("rejects invalid allocation and capacity before rolling", () => {
     const roll = vi.fn().mockReturnValue(20);
     const request = {

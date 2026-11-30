@@ -34,6 +34,21 @@ describe("encounter API input", () => {
     },
   );
 
+  it("accepts only a versioned weapon reference, never caller-specified Quick Draw", () => {
+    const event = {
+      type: "draw-session-weapon",
+      participantId: "hero",
+      assetId: "weapon",
+      expectedVersion: 4,
+    };
+    expect(parseEncounterEvent({ event })).toEqual(event);
+    for (const expectedVersion of [undefined, 0, 1.5, "4", Infinity]) {
+      expect(() => parseEncounterEvent({ event: { ...event, expectedVersion } })).toThrow();
+    }
+    expect(() => parseEncounterEvent({ event: { ...event, actionType: "free" } })).toThrow();
+    expect(() => parseEncounterEvent({ event: { ...event, assetId: "" } })).toThrow();
+  });
+
   it("validates equipment payloads and only allows the owning GM to adjudicate availability", () => {
     const input = {
       type: "adjudicate-session-equipment",

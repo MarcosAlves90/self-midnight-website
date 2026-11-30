@@ -1,10 +1,13 @@
+import { trackRoundMovement } from "./takedown";
+import { pruneRedirectTricks } from "./redirect-trick";
+import { reconcileMoveBySequence } from "./move-by";
 import { clonePerceptionAreaReceipt } from "./perception-area-receipt";
 import { getAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
 import { cloneNullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
 import { cloneConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
 import { expireEncounterReady } from "./ready-maneuver";
 import { expireUnmaintainedGrab, hasValidGrabHold } from "./grab-maneuver";
-import { consumeEncounterFeint } from "./feint-maneuver";
+import { consumeEncounterFeint, pruneEncounterSetUpFeints } from "./feint-maneuver";
 import { cloneElevatedAreaReceipt } from "../../encounter-session-state/application/elevated-nullify-cylinder";
 import { assertOpeningMovementAllowed, resolveEncounterSurprise } from "./surprise-round";
 import { assertSessionActionAllowed, getSessionActionRestriction } from "../../session-state/domain/session-action-restriction";
@@ -2422,6 +2425,33 @@ function cloneState(state: EncounterState): EncounterState {
     ...(state.staticArraySelections === undefined ? {} : {
       staticArraySelections: state.staticArraySelections.map((entry) => ({ ...entry })),
     }),
+    ...(state.minionParticipantIds === undefined ? {} : { minionParticipantIds: [...state.minionParticipantIds] }),
+    ...(state.roundMovement === undefined ? {} : { roundMovement: {
+      ...state.roundMovement, milliFeetById: { ...state.roundMovement.milliFeetById },
+    } }),
+    ...(state.takedownWindow === undefined ? {} : { takedownWindow: {
+      ...state.takedownWindow, priorPosition: { ...state.takedownWindow.priorPosition },
+      range: { ...state.takedownWindow.range }, descriptors: [...state.takedownWindow.descriptors],
+    } }),
+    ...(state.redirectAttackWindow === undefined ? {} : { redirectAttackWindow: {
+      ...state.redirectAttackWindow, range: { ...state.redirectAttackWindow.range },
+      descriptors: [...state.redirectAttackWindow.descriptors],
+    } }),
+    ...(state.redirectTricks === undefined ? {} : { redirectTricks: state.redirectTricks.map((row) => ({ ...row })) }),
+    ...(state.setUpFeints === undefined ? {} : { setUpFeints: state.setUpFeints.map((row) => ({ ...row })) }),
+    ...(state.lastFeint?.setUpAllyIds === undefined ? {} : { lastFeint: {
+      ...state.lastFeint,
+      setUpAllyIds: [...state.lastFeint.setUpAllyIds],
+    } }),
+    ...(state.moveBySequence === undefined ? {} : { moveBySequence: {
+      ...state.moveBySequence,
+      from: { ...state.moveBySequence.from },
+      intermediate: { ...state.moveBySequence.intermediate },
+    } }),
+    ...(state.defendedWeaponWindow === undefined ? {} : { defendedWeaponWindow: { ...state.defendedWeaponWindow, options: [...state.defendedWeaponWindow.options] } }),
+    ...(state.lastWeaponDefenseReaction === undefined ? {} : { lastWeaponDefenseReaction: { ...state.lastWeaponDefenseReaction } }),
+    ...(state.lastSceneObjectAttack === undefined ? {} : { lastSceneObjectAttack: { ...state.lastSceneObjectAttack } }),
+    ...(state.lastTrip === undefined ? {} : { lastTrip: { ...state.lastTrip } }),
     ...(state.lastDisarm === undefined
       ? {}
       : { lastDisarm: { ...state.lastDisarm } }),
@@ -2864,7 +2894,11 @@ export function applyEncounterEvent(
   event: EncounterEvent,
   session?: SessionState,
 ): { state: EncounterState; changed: boolean } {
-  const result = reduceEncounterEvent(state, event, session);
+  const reduced = reduceEncounterEvent(state, event, session);
+  const reconciled = reduced.changed
+    ? trackRoundMovement(state, pruneRedirectTricks(pruneEncounterSetUpFeints(reconcileMoveBySequence(reduced.state, event))))
+    : reduced.state;
+  const result = reconciled === reduced.state ? reduced : { ...reduced, state: reconciled };
   if (!result.changed || !result.state.directAttackVisibility?.length) return result;
   const current = result.state.directAttackVisibility.filter((row) => {
     const from = result.state.participants[row.attackerId]?.position;
@@ -3053,6 +3087,17 @@ function reduceEncounterEvent(
         state: nextState,
         changed: true,
       };
+    }
+
+    case "set-minion-category": {
+      const { participantId, minion } = event;
+      const row = hasOwnParticipant(state.participants, participantId) ? state.participants[participantId] : undefined;
+      if (!row?.characterId || row.kind === "object" || typeof minion !== "boolean")
+        throw new Error("Só um personagem com ficha pode ser classificado como capanga.");
+      const before = state.minionParticipantIds ?? [];
+      if (before.includes(participantId) === minion) return { state, changed: false };
+      const next = minion ? [...before, participantId] : before.filter((id) => id !== participantId);
+      return { changed: true, state: { ...state, minionParticipantIds: next } };
     }
 
     case "set-initiative": {
@@ -5905,14 +5950,15 @@ function reduceEncounterEvent(
         feint !== undefined && state.round >= feint.expiresAfterRound
           ? consumeEncounterFeint(afterGrab, activeId)
           : afterGrab;
+      const afterSetUp = pruneEncounterSetUpFeints(afterFeint, activeId, state.round);
       const aim = state.participants[activeId]?.aimManeuver;
       return {
         state:
           aim !== undefined &&
           aim.startedRound < state.round &&
           aim.maintainedRound !== state.round
-            ? withoutAimParticipant(afterFeint, activeId)
-            : afterFeint,
+            ? withoutAimParticipant(afterSetUp, activeId)
+            : afterSetUp,
         changed: true,
       };
     }

@@ -11,6 +11,7 @@ type Named = { id: string; label: string };
 type View = {
   version: number; round: number; active: boolean;
   sources: Named[]; targets: Named[]; exposures: HazardExposure[];
+  grabSuffocation?: { holderId: string; targetLabel: string };
 };
 type ActionInput = EnvironmentHazardCommand extends infer T
   ? T extends EnvironmentHazardCommand ? Omit<T, "operationId" | "expectedVersion"> : never
@@ -124,6 +125,21 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
       {pending && <Button size="sm" variant="outline" disabled={busy} onClick={() => void send(pending)}>Conferir operação pendente</Button>}
       <Button size="sm" variant="outline" disabled={busy} onClick={() => void load()}>Atualizar lista</Button>
       {view && !view.active && <p>O encontro não tem uma sessão ativa.</p>}
+      {view?.active && view.grabSuffocation && (
+        <div className="grid min-w-0 gap-2 rounded-md border p-2.5">
+          <p className="break-words text-sm">Alvo agarrado: {view.grabSuffocation.targetLabel}</p>
+          <p className="text-xs text-muted-foreground">
+            Use apenas se a ficha ativa tiver Estrangulamento. Encerrar o agarrão interrompe a exposição.
+          </p>
+          <Button size="sm" type="button" variant="outline" disabled={busy || !!pending}
+            onClick={() => {
+              if (view.grabSuffocation)
+                run({ action: "start-grab-suffocation", holderId: view.grabSuffocation.holderId });
+            }}>
+            Registrar Estrangulamento
+          </Button>
+        </div>
+      )}
       {view?.active && view.sources.length === 0 && <p>Registre um perigo na preparação antes de iniciar.</p>}
       {view?.active && view.sources.length > 0 && <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
@@ -183,7 +199,8 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
                 onClick={() => run({ action: "resolve", exposureId: exposure.id, ...(timed ? { elapsedSeconds } : {}) })}>Resolver</Button>
               <Button size="sm" variant="outline" disabled={busy || !!pending || !view?.active}
                 onClick={() => run({ action: "end", exposureId: exposure.id })}>
-                {exposure.profile.kind === "suffocation" ? "Confirmar que voltou a respirar" : "Encerrar exposição"}
+                {exposure.grabHolderId !== undefined ? "Encerrar Estrangulamento" :
+                  exposure.profile.kind === "suffocation" ? "Confirmar que voltou a respirar" : "Encerrar exposição"}
               </Button>
             </div>
           </li>;

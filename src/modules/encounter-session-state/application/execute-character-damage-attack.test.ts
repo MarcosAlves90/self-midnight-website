@@ -1,3 +1,4 @@
+import { recordRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
 import { executeUltimateEffort } from "@/modules/hero-point-uses/domain/execute-ultimate-effort";
 import { executeExtraordinaryPair } from "@/modules/extra-effort-uses/domain/execute-extraordinary-pair";
 import { adjudicateDeviceLifecycle } from "@/modules/asset-uses/domain/device-lifecycle";
@@ -116,6 +117,60 @@ function session() {
   }
   return state;
 }
+
+it("applies Prone Fighting to an adjacent target on the Damage attack path", () => {
+  const base = session();
+  const prone = applySessionEvent(base, {
+    type: "apply-condition",
+    condition: {
+      id: "fall",
+      participantId: "target",
+      conditionId: "prone",
+      label: "Caído",
+      components: ["movement", "attack"],
+    },
+  }).state;
+  const trained = applySessionEvent(prone, {
+    type: "register-participant",
+    participantId: "target",
+    kind: "character",
+    proneFighting: true,
+  }).state;
+  const power = damagePower();
+  power.effects = power.effects.map((effect) => ({ ...effect, range: "perto" }));
+  const request = {
+    actorId: "actor",
+    targetId: "target",
+    powerId: "blast",
+    effectId: "dano",
+    actorCharacter: character("actor", power),
+    targetCharacter: character("target"),
+  };
+  const roll = () => 12;
+  const normal = executeCharacterDamageAttack(startedEncounter(), prone, request, roll);
+  const fromTheGround = executeCharacterDamageAttack(startedEncounter(), trained, request, roll);
+  expect(normal.summary.attackTotal).toBe(fromTheGround.summary.attackTotal + 5);
+});
+
+it("captures only a real direct miss against the same trickster, freezing the modifiers and consuming the trick", () => {
+  const scene = recordRedirectTrick(startedEncounter(), "target", "actor", "ready");
+  const request = {
+    actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
+    actorCharacter: character("actor"), targetCharacter: character("target"), redirectSourceVersion: 3,
+  };
+  const missed = executeCharacterDamageAttack(scene, session(), request, () => 1);
+  expect(missed.summary.outcome).toBe("miss");
+  expect(wasTrickedForRedirect(missed.encounter, "actor", "target")).toBe(false);
+  expect(missed.encounter.redirectAttackWindow).toMatchObject({
+    attackerId: "actor", tricksterId: "target", allowedVersion: 4,
+    damageRank: 5, attackModifier: 4, range: { rank: 5, range: "ranged" },
+  });
+  const hit = executeCharacterDamageAttack(scene, session(), request, () => 20);
+  expect(hit.encounter.redirectAttackWindow).toBeUndefined();
+  expect(wasTrickedForRedirect(hit.encounter, "actor", "target")).toBe(false);
+  const ordinary = executeCharacterDamageAttack(startedEncounter(), session(), request, () => 1);
+  expect(ordinary.encounter.redirectAttackWindow).toBeUndefined();
+});
 
 describe("Device-linked direct Damage", () => {
   it("hides and blocks old linked IDs before rolls, then restores attack with the same build", () => {

@@ -1,3 +1,4 @@
+import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
 import { EncounterActionBudgetError } from "@/modules/encounter-state/domain/encounter-state";
@@ -28,6 +29,14 @@ import { NextResponse } from "next/server";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { executeCharacterTeleport } from "@/modules/encounter-session-state/application/execute-character-teleport";
 import { executeCharacterLeap } from "@/modules/encounter-session-state/application/execute-character-leap";
+import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
+import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
+import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
+import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
+import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
+import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
+import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
+import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
   executeUnarmedDisarm,
   getUnarmedDisarmTarget,
@@ -194,6 +203,7 @@ export async function POST(
     let extraEffortResistanceRoll: number | undefined;
     const concentrationDice: number[] = [];
     const disarmDice: number[] = [];
+    const tripDice: number[] = [];
     const combatManeuverDice: number[] = [];
     let treatmentReviveDie: number | undefined;
     const collisionRolls: number[] = [];
@@ -479,6 +489,13 @@ export async function POST(
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
+          event.type === "draw-session-weapon" ||
+          event.type === "move-by-action" ||
+          event.type === "trip-maneuver" ||
+          event.type === "scene-object-attack" ||
+          event.type === "weapon-defense-reaction" ||
+          event.type === "redirect-attack" ||
+          event.type === "takedown-attack" ||
           event.type === "manage-protection" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
@@ -509,6 +526,109 @@ export async function POST(
           403,
           cause instanceof Error ? cause.message : "Evento não autorizado",
         );
+      }
+
+      if (event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction" || event.type === "redirect-attack" || event.type === "takedown-attack") {
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes da manobra.");
+        let resolved: { encounter: EncounterState; session: typeof current.session };
+        try {
+          const window = event.type === "weapon-defense-reaction"
+            ? getDefendedWeaponWindow(current.state, event.defenderId, event.expectedVersion)
+            : undefined;
+          if (event.type === "weapon-defense-reaction" && !window)
+            throw new Error("A defesa recente não pertence a esta reação.");
+          const ids = event.type === "weapon-defense-reaction"
+            ? [event.defenderId, window!.attackerId]
+            : event.type === "redirect-attack"
+              ? [event.tricksterId, event.targetId]
+              : event.type === "takedown-attack"
+                ? [event.actorId, event.targetId]
+                : [event.participantId, event.targetId];
+          const loadLinked = async (participantId: string) => {
+            const participant = Object.hasOwn(current.state.participants, participantId)
+              ? current.state.participants[participantId] : undefined;
+            const ownerId = participant && getEncounterParticipantUserId(participant);
+            if (!ownerId || !participant.characterId) return undefined;
+            const sheet = await transaction.get(
+              db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
+            );
+            if (!sheet.exists) return undefined;
+            return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+          };
+          const [actor, target, eligibleIds] = await Promise.all([
+            loadLinked(ids[0]),
+            loadLinked(ids[1]),
+            event.type === "scene-object-attack" || event.type === "redirect-attack" || event.type === "takedown-attack"
+              ? resolveConfiguredInterposerIds(current.state, ids[1], loadLinked)
+              : [],
+          ]);
+          if (!actor || !target) throw new Error("Ficha vinculada inválida ou indisponível.");
+          const interpose = { id: String(current.version + 1), eligibleIds };
+          let dieIndex = 0;
+          const roll = () => {
+            const index = dieIndex++;
+            return tripDice[index] ?? (tripDice[index] = Math.floor(Math.random() * 20) + 1);
+          };
+          resolved = event.type === "trip-maneuver"
+            ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
+            : event.type === "scene-object-attack"
+              ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
+              : event.type === "weapon-defense-reaction"
+                ? executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll)
+                : event.type === "redirect-attack"
+                ? executeRedirectAttack(current.state, current.session, event, actor, target, roll, interpose)
+                : executeTakedown(current.state, current.session, event, actor, target, roll, interpose);
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
+        }
+        const patch = {
+          state: resolved.encounter,
+          session: resolved.session,
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const document = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document, cloudAreaResolutions: [] };
+      }
+
+      if (event.type === "draw-session-weapon" || event.type === "move-by-action") {
+        const isDrawing = event.type === "draw-session-weapon";
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, isDrawing
+            ? "O encontro mudou. Recarregue antes de sacar a arma."
+            : "O encontro mudou. Recarregue antes de mover.");
+        let resolved: { encounter: EncounterState; session?: typeof current.session };
+        try {
+          const participant = current.state.participants[event.participantId];
+          const ownerId = getEncounterParticipantUserId(participant);
+          if (!ownerId || !participant.characterId)
+            throw new Error("Ficha vinculada inválida.");
+          const snapshot = await transaction.get(
+            db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
+          );
+          if (!snapshot.exists) throw new Error("Ficha vinculada não encontrada.");
+          const character = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
+          resolved = event.type === "draw-session-weapon"
+            ? executeDrawSessionWeapon(current.state, current.session, event, character)
+            : { encounter: executeMoveByAction(current.state, current.session, event, character) };
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : isDrawing
+            ? "Não foi possível sacar a arma."
+            : "Não foi possível mover.");
+        }
+        const patch = {
+          state: resolved.encounter,
+          ...(resolved.session === undefined ? {} : { session: resolved.session }),
+          version: current.version + 1,
+          updatedAt: new Date(),
+        };
+        const document = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document, cloudAreaResolutions: [] };
       }
 
       if (event.type === "set-extra-effort-fatigue-recovery") {
@@ -1165,6 +1285,9 @@ export async function POST(
         if (current.version !== event.cloudReview.expectedVersion || !current.session)
           throw new EncounterHttpError(409, "O encontro mudou; confirme as alturas atuais novamente.");
       }
+      if (event.type === "set-minion-category" && event.expectedVersion !== current.version)
+        throw new EncounterHttpError(409, "O encontro mudou antes da classificação.");
+
       if (event.type === "convert-action" && event.expectedVersion !== current.version)
         throw new EncounterHttpError(409, "O encontro mudou. Confirme a troca de ação novamente.");
       const advanced =

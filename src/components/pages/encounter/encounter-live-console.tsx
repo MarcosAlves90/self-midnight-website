@@ -117,7 +117,14 @@ import { EncounterDefendAction } from "./encounter-defend-action";
 import { EncounterAimAction } from "./encounter-aim-action";
 import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterGrabAction } from "./encounter-grab-action";
+import { EncounterDrawWeaponAction } from "./encounter-draw-weapon-action";
+import { EncounterTripAction } from "./encounter-trip-action";
+import { EncounterSceneObjectAction } from "./encounter-scene-object-action";
+import { EncounterDefendedWeaponAction } from "./encounter-defended-weapon-action";
+import { EncounterMoveByAction } from "./encounter-move-by-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
+import { EncounterRedirectAction } from "./encounter-redirect-action";
+import { EncounterMinionClassification, EncounterTakedownAction } from "./encounter-takedown-action";
 import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
@@ -1235,6 +1242,27 @@ export function EncounterLiveConsole({
                           />
                           {currentUserId === encounter.adminId && (
                             <>
+                              <EncounterMinionClassification
+                                encounter={encounter} disabled={isApplying} onApply={onApplyEvent}
+                              />
+                              <EncounterDefendedWeaponAction
+                                key={`${encounter.id}:${encounter.state.defendedWeaponWindow?.allowedVersion ?? "-"}:defended-weapon`}
+                                encounter={encounter}
+                                isApplying={isApplying}
+                                onApply={onApplyEvent}
+                              />
+                              <EncounterSceneObjectAction
+                                key={`${encounter.id}:${activeParticipantId}:scene-object`}
+                                encounter={encounter}
+                                isApplying={isApplying}
+                                onApply={onApplyEvent}
+                              />
+                              <EncounterTripAction
+                                key={`${encounter.id}:${activeParticipantId}:trip`}
+                                encounter={encounter}
+                                isApplying={isApplying}
+                                onApply={onApplyEvent}
+                              />
                               <EncounterDisarmAction
                                 encounter={encounter}
                                 isApplying={isApplying}
@@ -1323,6 +1351,19 @@ export function EncounterLiveConsole({
           }}
         />
       )}
+      <EncounterTakedownAction
+        key={`${encounter.id}:${encounter.state.takedownWindow?.allowedVersion ?? "-"}:takedown`}
+        encounter={encounter} currentUserId={currentUserId}
+        isAdministrator={isAdministrator} isApplying={isApplying} onApply={onApplyEvent}
+      />
+      <EncounterRedirectAction
+        key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
+        encounter={encounter}
+        currentUserId={currentUserId}
+        isAdministrator={isAdministrator}
+        isApplying={isApplying}
+        onApply={onApplyEvent}
+      />
       {encounter.state.started && (
         <EncounterTurnSidebar
           encounter={encounter.state}
@@ -1385,6 +1426,21 @@ export function EncounterLiveConsole({
               />
               <EncounterGrabAction
                 key={`${encounter.id}:${activeParticipantId}:grab`}
+                encounter={encounter}
+                currentUserId={currentUserId}
+                isAdministrator={isAdministrator}
+                isApplying={isApplying}
+                onApply={onApplyEvent}
+              />
+              <EncounterMoveByAction
+                key={`${encounter.id}:${encounter.state.round}:${activeParticipantId}:move-by`}
+                encounter={encounter}
+                currentUserId={currentUserId}
+                isAdministrator={isAdministrator}
+                isApplying={isApplying}
+                onApply={onApplyEvent}
+              />
+              <EncounterDrawWeaponAction
                 encounter={encounter}
                 currentUserId={currentUserId}
                 isAdministrator={isAdministrator}

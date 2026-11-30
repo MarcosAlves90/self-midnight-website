@@ -1,3 +1,5 @@
+import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
@@ -59,6 +61,7 @@ function own<T>(
 export function getUnarmedDisarmTarget(
   encounter: EncounterState,
   event: DisarmCommand,
+  isWeaponBind = false,
 ) {
   const actor = own(encounter.participants, event.participantId);
   const object = own(encounter.participants, event.objectId);
@@ -73,7 +76,7 @@ export function getUnarmedDisarmTarget(
       pending.defenderId !== event.participantId ||
       pending.weaponObjectId !== event.objectId ||
       pending.attackerId !== holder?.id ||
-      pending.attackerId !== encounter.activeParticipantId ||
+      (pending.activeParticipantId ?? pending.attackerId) !== encounter.activeParticipantId ||
       pending.allowedVersion !== event.expectedVersion ||
       pending.round !== encounter.round
     )
@@ -82,7 +85,7 @@ export function getUnarmedDisarmTarget(
       );
   } else if (
     !encounter.started ||
-    encounter.activeParticipantId !== actor?.id
+    (!isWeaponBind && encounter.activeParticipantId !== actor?.id)
   ) {
     throw new Error("Desarmar exige o turno ativo do atacante.");
   }
@@ -120,7 +123,7 @@ function ability(
 
 export function unarmedSkill(
   character: CharacterDocument,
-  session: SessionState,
+  session: SessionState | undefined,
   participantId: string,
 ): number {
   const bonus = character.skills.flatMap((skill) => {
@@ -138,7 +141,7 @@ export function unarmedSkill(
       throw new Error("A especialização desarmada tem graduação inválida.");
     }
     return [
-      ranks + others - getWeakenedTraitPoints(session, participantId, skill.id),
+      ranks + others - (session ? getWeakenedTraitPoints(session, participantId, skill.id) : 0),
     ];
   });
   return bonus.length > 0 ? Math.max(...bonus) : 0;
@@ -151,8 +154,15 @@ export function executeUnarmedDisarm(
   actorCharacter: CharacterDocument,
   holderCharacter: CharacterDocument,
   rollD20: D20Roller,
+  isWeaponBind = false,
 ) {
-  const { actor, holder, object } = getUnarmedDisarmTarget(encounter, event);
+  if (isWeaponBind) {
+    const verified = getDefendedWeaponWindow(encounter, event.participantId, event.expectedVersion);
+    if (!verified || verified.objectId !== event.objectId || event.type === "counter-disarm" ||
+      !hasPositiveAdvantage(actorCharacter.advantages, "travar_arma"))
+      throw new Error("Não há uma defesa recente que permita Travar Arma.");
+  }
+  const { actor, holder, object } = getUnarmedDisarmTarget(encounter, event, isWeaponBind);
   const weapon =
     event.type === "disarm-weapon"
       ? listReadyDisarmWeapons(session, actor.id).find(
@@ -256,24 +266,19 @@ export function executeUnarmedDisarm(
   )
     throw new Error("A linha de efeito está bloqueada.");
   const restriction = getSessionActionRestriction(session, actor.id);
-  assertEncounterActionAllowed(
-    encounter,
-    actor.id,
-    "standard",
-    session,
-    undefined,
-    "physical",
-  );
-  const spent = applyEncounterEvent(
-    consumeEncounterFeint(encounter, actor.id),
-    {
-      type: "spend-action",
-      participantId: actor.id,
-      actionType: "standard",
-      actionNature: "physical",
-    },
-    session,
-  ).state;
+  let spent = consumeEncounterFeint(encounter, actor.id, holder.id);
+  if (isWeaponBind) {
+    assertSessionActionAllowed(session, actor.id, "reaction", "physical");
+    const { aimManeuver: _aim, ...participant } = spent.participants[actor.id];
+    spent = { ...spent, participants: { ...spent.participants, [actor.id]: participant } };
+  } else {
+    assertEncounterActionAllowed(encounter, actor.id, "standard", session, undefined, "physical");
+    spent = applyEncounterEvent(
+      spent,
+      { type: "spend-action", participantId: actor.id, actionType: "standard", actionNature: "physical" },
+      session,
+    ).state;
+  }
 
   const aim = resolveMaintainedAimBonus(
     encounter,
@@ -356,6 +361,7 @@ export function executeUnarmedDisarm(
             attackerId: actor.id,
             targetId: holder.id,
             range: attackRange,
+            adjacent: arePositionsAdjacent(actor.position, holder.position),
             ...(checkTrait ? { checkTrait } : {}),
           },
         ),
@@ -451,6 +457,7 @@ export function executeUnarmedDisarm(
       weaponObjectId: weaponToken.id,
       round: encounter.round,
       allowedVersion: event.expectedVersion + 1,
+      ...(isWeaponBind && encounter.activeParticipantId ? { activeParticipantId: encounter.activeParticipantId } : {}),
     };
   }
   return {
@@ -468,9 +475,9 @@ export function executeUnarmedDisarm(
   };
 }
 
-function weaponSpecialization(
+export function weaponSpecialization(
   character: CharacterDocument,
-  session: SessionState,
+  session: SessionState | undefined,
   participantId: string,
   name: string,
   range: "close" | "ranged",
@@ -492,7 +499,7 @@ function weaponSpecialization(
       if (!Number.isSafeInteger(ranks) || !Number.isSafeInteger(other))
         throw new Error("A especialização da arma é inválida.");
       return (
-        ranks + other - getWeakenedTraitPoints(session, participantId, skill.id)
+        ranks + other - (session ? getWeakenedTraitPoints(session, participantId, skill.id) : 0)
       );
     }),
   );

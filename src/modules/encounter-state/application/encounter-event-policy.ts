@@ -79,6 +79,24 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | ({ type: "takedown-attack" } & import("../../encounter-session-state/application/execute-takedown").TakedownRequest)
+  | ({ type: "redirect-attack" } & import("../../encounter-session-state/application/execute-redirect-attack").RedirectAttackRequest)
+  | ({
+      type: "weapon-defense-reaction";
+    } & import("../../encounter-session-state/application/execute-defense-weapon-reaction").DefenseWeaponReactionRequest)
+  | ({
+      type: "scene-object-attack";
+      expectedVersion: number;
+    } & import("../../encounter-session-state/application/execute-scene-object-attack").SceneObjectAttackRequest)
+  | ({
+      type: "trip-maneuver";
+      expectedVersion: number;
+    } & import("../../encounter-session-state/application/execute-trip-maneuver").TripManeuverRequest)
+  | ({
+      type: "move-by-action";
+      expectedVersion: number;
+    } & import("../../encounter-session-state/application/execute-move-by-action").MoveByActionRequest)
+  | { type: "draw-session-weapon"; participantId: string; assetId: string; expectedVersion: number }
   | ConcentrationAfflictionCommand
   | ConcentrationWeakenCommand
   | ConcentrationNullifyCommand
@@ -86,12 +104,7 @@ export type EncounterEventCommand =
   | { type: "drop-prone"; participantId: string }
   | ({ type: "grab-maneuver" } & GrabInput)
   | ({ type: "ready-maneuver" } & ReadyInput)
-  | {
-      type: "feint";
-      actorId: string;
-      targetId: string;
-      expectedVersion: number;
-    }
+  | ({ type: "feint" } & import("../../encounter-session-state/application/execute-feint").FeintInput)
   | {
       type: "set-extra-effort-fatigue-recovery";
       participantId: string;
@@ -167,6 +180,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "add-participant",
   "remove-participant",
   "set-initiative",
+  "set-minion-category",
   "set-position",
   "set-vehicle-position",
   "move-vehicle",
@@ -260,6 +274,10 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
+  if (event.type === "feint" && event.setUpAllyIds !== undefined &&
+    (!isAdministrator || actorId !== adminId))
+    throw new Error("O mestre precisa confirmar quais aliados percebem Preparar Aliado.");
+
   if (event.type === "feint" || event.type === "grab-maneuver" || event.type === "ready-maneuver") {
     const participant = state.participants[event.actorId];
     if (
@@ -276,6 +294,62 @@ export function assertEncounterEventAuthorized({
           ? "Só o titular ativo ou o mestre do encontro pode fintar."
           : "Só o titular ativo ou o mestre do encontro pode executar esta manobra.",
       );
+    return;
+  }
+
+  if (event.type === "set-minion-category") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode classificar capangas.");
+    return;
+  }
+
+  if (event.type === "takedown-attack") {
+    const active = Object.hasOwn(state.participants, event.actorId) ? state.participants[event.actorId] : undefined;
+    if (!active || active.kind === "object" || state.activeParticipantId !== event.actorId ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) || getEncounterParticipantUserId(active) !== actorId)))
+      throw new Error("Só o titular ativo ou o mestre pode continuar Derrubada.");
+    return;
+  }
+
+  if (event.type === "redirect-attack") {
+    const reacting = Object.hasOwn(state.participants, event.tricksterId)
+      ? state.participants[event.tricksterId] : undefined;
+    if (!reacting || reacting.kind === "object" ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) || getEncounterParticipantUserId(reacting) !== actorId)))
+      throw new Error("Só o titular da reação ou o mestre pode Redirecionar.");
+    return;
+  }
+
+  if (event.type === "weapon-defense-reaction") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode registrar a reação contra a arma.");
+    return;
+  }
+
+  if (event.type === "trip-maneuver" || event.type === "scene-object-attack") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error(event.type === "trip-maneuver"
+        ? "Somente o mestre deste encontro pode resolver Derrubar."
+        : "Somente o mestre deste encontro pode adjudicar o uso de um objeto de cena.");
+    return;
+  }
+
+  if (event.type === "draw-session-weapon" || event.type === "move-by-action") {
+    const participant = state.participants[event.participantId];
+    if (
+      !state.started ||
+      state.activeParticipantId !== event.participantId ||
+      !participant?.characterId ||
+      participant.kind === "object" ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) ||
+          getEncounterParticipantUserId(participant) !== actorId))
+    )
+      throw new Error(event.type === "draw-session-weapon"
+        ? "Só o titular ativo ou o mestre pode sacar a arma."
+        : "Só o titular ativo ou o mestre pode usar Mover por Ação.");
     return;
   }
 

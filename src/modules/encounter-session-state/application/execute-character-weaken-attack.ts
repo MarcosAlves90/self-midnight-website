@@ -1,3 +1,4 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
@@ -353,6 +354,10 @@ export function executeCharacterWeakenAttack(
   const sessionAttackModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
     targetId,
+    adjacent: arePositionsAdjacent(
+      encounter.participants[actorId]?.position,
+      encounter.participants[targetId]?.position,
+    ),
     range: isClose ? "close" : "ranged",
     ...(isClose ? { checkTrait: "fighting" as const } : {}),
   });
@@ -423,7 +428,7 @@ export function executeCharacterWeakenAttack(
   if (aim) attackModifiers.push(aim);
 
   const engine = executePowerAttackWithWeakenOutcome(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetId),
     stance.session,
     {
       use: {

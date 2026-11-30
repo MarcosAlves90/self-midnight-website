@@ -396,7 +396,7 @@ export function executeCharacterTeamWeakenAttack(
     });
   });
 
-  const attackEncounter = [...memberIds].reduce(consumeEncounterFeint, encounter);
+  const attackEncounter = [...memberIds].reduce((scene, id) => consumeEncounterFeint(scene, id, targetId), encounter);
   const engine = executeTeamAttackWithWeaken(
     attackEncounter,
     session,

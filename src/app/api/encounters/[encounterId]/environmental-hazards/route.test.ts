@@ -1,5 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { resistanceCharacter, resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
+import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
+import { changeEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import type { EncounterState } from "@/modules/encounter-state";
 import { GET, POST } from "./route";
 
 const mocks = vi.hoisted(() => ({ getAdminDb: vi.fn(), verifyIdToken: vi.fn(), erased: vi.fn() }));
@@ -113,4 +116,32 @@ it("reuses the same die and the single highest Inspire on a Fortitude transactio
   expect(die).toHaveBeenCalledTimes(1);
   expect(await (await post(resolve)).json()).toEqual({ ...payload, repeated: true });
   expect(die).toHaveBeenCalledTimes(1);
+});
+
+it("stores exactly one GM Chokehold and reports it ended immediately when the bound hold ends", async () => {
+  const { encounter, session, actor, holder } = disarmFixture();
+  const state = changeEncounterGrabHold(encounter, "actor", {
+    targetId: "holder", rank: 3, degree: 1, startedRound: 1, maintainedRound: 1,
+    improvedGrab: false, improvedHold: false,
+  });
+  rows.set(encounterPath, { ...rows.get(encounterPath), state, session });
+  rows.set("users/actor/characters/char-actor", {
+    ...actor, advantages: [{ id: "adv", advantageId: "estrangulamento", ranks: 1 }],
+  });
+  rows.set("users/holder/characters/char-holder", { ...holder });
+  const command = { action: "start-grab-suffocation", operationId: "held", holderId: "actor", expectedVersion: 3 };
+  expect((await post(command, "actor")).status).toBe(403);
+  retry = true;
+  const executed = await post(command);
+  expect(executed.status, await executed.clone().text()).toBe(200);
+  expect(await executed.json()).toMatchObject({ version: 4, receipt: { exposureId: "held", outcome: "started" } });
+  expect(await (await post(command)).json()).toMatchObject({ version: 4, repeated: true });
+  expect(rows.get(ledgerPath)).toHaveProperty("exposures.held.grabHolderId", "actor");
+  const current = rows.get(encounterPath)!;
+  const released = changeEncounterGrabHold(current.state as EncounterState, "actor", null);
+  rows.set(encounterPath, { ...current, state: released, version: 5 });
+  const view = await GET(new Request(url, { headers: { Authorization: "Bearer admin" } }), context);
+  expect(await view.json()).toMatchObject({ exposures: [{ id: "held", status: "ended" }] });
+  expect((await post({ action: "resolve", exposureId: "held", operationId: "late", expectedVersion: 5 })).status).toBe(409);
+  expect(rows.get(encounterPath)?.version).toBe(5);
 });

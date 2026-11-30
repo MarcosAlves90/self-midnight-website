@@ -5,6 +5,8 @@ import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { executeEnvironmentHazard, type EnvironmentalHazardState } from "@/modules/encounter-session-state/application/execute-environment-hazard";
 import { parseEnvironmentHazardCommand } from "@/modules/encounter-session-state/domain/environment-hazard-command";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
+import { isGrabSuffocationLinked } from "@/modules/encounter-session-state/domain/grab-suffocation-link";
 import type { EncounterPrep } from "@/modules/gm-prep/prep";
 import { assertAdministrator, EncounterRouteHttpError, mapStoredEncounter, verifyRequest } from "../encounter-route-support";
 
@@ -44,7 +46,19 @@ export async function GET(request: Request, { params }: Context) {
       targets: Object.values(encounter.state.participants).filter((entry) => entry.kind !== "object" &&
         entry.characterId && encounter.session?.participants[entry.id]?.kind !== "object")
         .map(({ id, label }) => ({ id, label })),
-      exposures: Object.values(hazards?.exposures ?? {}),
+      exposures: Object.values(hazards?.exposures ?? {}).map((entry) =>
+        entry.grabHolderId !== undefined && !isGrabSuffocationLinked(
+          encounter.state, entry.grabHolderId, entry.participantId, entry.id)
+          ? { ...entry, status: "ended" } : entry),
+      grabSuffocation: (() => {
+        const holderId = encounter.state.activeParticipantId;
+        const hold = holderId && findEncounterGrabHold(encounter.state, holderId);
+        if (!holderId || !hold || hold.suffocationExposureId) return undefined;
+        return {
+          holderId,
+          targetLabel: encounter.state.participants[hold.targetId]?.label ?? "Alvo agarrado",
+        };
+      })(),
     });
   } catch (error) {
     return errorResponse(error);
@@ -73,9 +87,14 @@ export async function POST(request: Request, { params }: Context) {
       await assertAccountNotUnderErasure(db, actor.uid, tx);
       const ledger = (await tx.get(reference.ledger)).data() as EnvironmentalHazardState | undefined;
       const isRepeat = !!ledger?.receipts && Object.hasOwn(ledger.receipts, command.operationId);
-      const currentExposure = command.action === "start" || !ledger?.exposures ||
-        !Object.hasOwn(ledger.exposures, command.exposureId) ? undefined : ledger.exposures[command.exposureId];
-      const targetId = command.action === "start" ? command.participantId : currentExposure?.participantId;
+      const currentExposure = command.action === "resolve" || command.action === "end"
+        ? (ledger?.exposures && Object.hasOwn(ledger.exposures, command.exposureId)
+          ? ledger.exposures[command.exposureId] : undefined)
+        : undefined;
+      const targetId = command.action === "start" ? command.participantId
+        : command.action === "start-grab-suffocation"
+          ? findEncounterGrabHold(current.state, command.holderId)?.targetId
+          : currentExposure?.participantId;
       let source;
       if (!isRepeat && command.action === "start") {
         const prep = (await tx.get(reference.prep)).data() as EncounterPrep | undefined;
@@ -93,6 +112,17 @@ export async function POST(request: Request, { params }: Context) {
           }
         }
       }
+      let holder;
+      if (!isRepeat && command.action === "start-grab-suffocation") {
+        const participant = Object.hasOwn(current.state.participants, command.holderId)
+          ? current.state.participants[command.holderId] : undefined;
+        const owner = participant && getEncounterParticipantUserId(participant);
+        if (owner && participant.characterId) {
+          await assertAccountsNotUnderErasure(db, [owner], tx);
+          const sheet = await tx.get(db.collection("users").doc(owner).collection("characters").doc(participant.characterId));
+          if (sheet.exists) holder = mapFirestoreToCharacter(sheet.id, sheet.data()!);
+        }
+      }
       let position = 0;
       const roll = () => {
         const index = position++;
@@ -101,13 +131,16 @@ export async function POST(request: Request, { params }: Context) {
       let outcome;
       try {
         outcome = executeEnvironmentHazard({ encounter: current.state, session: current.session,
-          version: current.version, stored: ledger, command, source, target, roll });
+          version: current.version, stored: ledger, command, source, target, holder, roll });
       } catch (error) {
         throw new EncounterRouteHttpError(409, (error as Error).message);
       }
       if (!outcome.repeated) {
         tx.set(reference.ledger, outcome.hazards);
-        tx.update(reference.encounter, { session: outcome.session, version: current.version + 1, updatedAt: new Date() });
+        tx.update(reference.encounter, {
+          ...(outcome.encounter === undefined ? {} : { state: outcome.encounter }),
+          session: outcome.session, version: current.version + 1, updatedAt: new Date(),
+        });
       }
       return { receipt: outcome.receipt, repeated: outcome.repeated,
         version: current.version + (outcome.repeated ? 0 : 1) };

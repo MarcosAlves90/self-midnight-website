@@ -1,3 +1,6 @@
+import { stageTakedownAfterDamage } from "@/modules/encounter-state/domain/takedown";
+import { consumeRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import {
   assertDamageAttackPreflight,
   type PowerAttackWithDamageResistanceRequest,
@@ -95,6 +98,15 @@ export interface ExecuteCharacterDamageAttackRequest {
   extraEffortBonus?: true;
   chargeDestination?: EncounterPosition;
   chargeMode?: ChargeMovementMode;
+  /** Version of the authoritative source attack, assigned by the repository. */
+  redirectSourceVersion?: number;
+  /** Server-assembled only, never parsed from a power attack payload. */
+  sceneAttack?: {
+    rangeRank?: number;
+    projectileId?: string;
+    permanentDamageRank: number;
+    skill?: { label: string; base: number; effective: number };
+  };
   actorCharacter: CharacterDocument;
   targetCharacter: CharacterDocument;
 }
@@ -431,8 +443,11 @@ export function executeCharacterDamageAttack(
         .filter((id) => interpose.eligibleIds.includes(id))
     : [];
   const hold = eligibleIds.length > 0;
+  const sceneAttack = request.sceneAttack;
+  const normalRange = getDirectPowerRangeProfile(power, profile);
   const range = assessDirectSpatialTarget(
-    positionedEncounter, actorId, targetId, getDirectPowerRangeProfile(power, profile),
+    positionedEncounter, actorId, targetId,
+    sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
     request.actorCharacter.advantages,
   );
   if (range.status !== "verified") throw new Error(range.message);
@@ -455,14 +470,24 @@ export function executeCharacterDamageAttack(
       value: accurateRanks * 2,
     });
   }
+  const permanentAttack = attackModifiers.reduce((total, modifier) => total + modifier.value, 0) +
+    (sceneAttack?.skill?.base ?? 0);
+  const capDamage = sceneAttack?.permanentDamageRank ?? profile.rank;
+  const powerLevel = request.actorCharacter.status.powerLevel;
+  if (sceneAttack && (!Number.isSafeInteger(powerLevel) || powerLevel < 1 ||
+    permanentAttack + capDamage > 2 * powerLevel)) {
+    throw new Error("O ataque mais o Dano excede 2 × o Nível de Poder.");
+  }
   const generalAdvantage = getPowerLevelCheckedAttackAdvantage({
     advantages: request.actorCharacter.advantages,
     range: isClose ? "close" : "ranged",
-    permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
-    effectRank: profile.rank,
-    powerLevel: request.actorCharacter.status.powerLevel,
+    permanentAttackBonus: permanentAttack,
+    effectRank: capDamage,
+    powerLevel,
   });
   if (generalAdvantage) attackModifiers.push(generalAdvantage);
+  if (sceneAttack?.skill)
+    attackModifiers.push({ label: sceneAttack.skill.label, value: sceneAttack.skill.effective });
   const threatMinimum = getImprovedCriticalThreatMinimum(
     request.actorCharacter.advantages,
     { powerId, effectId },
@@ -470,6 +495,10 @@ export function executeCharacterDamageAttack(
   attackModifiers.push(...range.modifiers);
 
   const attackContext = {
+    adjacent: arePositionsAdjacent(
+      positionedEncounter.participants[actorId]?.position,
+      positionedEncounter.participants[targetId]?.position,
+    ),
     attackerId: actorId,
     targetId,
     range: isClose ? "close" : "ranged",
@@ -592,6 +621,7 @@ export function executeCharacterDamageAttack(
       modifiers: attackModifiers,
       ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
       targetDefense,
+      ...(sceneAttack ? { actionNature: "physical" as const } : {}),
       ...(isClose ? { checkTrait: "fighting" as const } : {}),
     },
     resistanceModifiers: [],
@@ -600,7 +630,7 @@ export function executeCharacterDamageAttack(
     targetCharacter: request.targetCharacter,
   };
   if (countering) assertDamageAttackPreflight(damageRequest, stance.session);
-  if (countering && (equipmentAttack || charge || !power.descriptors.length)) {
+  if (countering && (equipmentAttack || sceneAttack || charge || !power.descriptors.length)) {
     throw new Error("Contraposição reativa exige um ataque direto de Dano com descritores, sem Investida ou arma de equipamento.");
   }
   const interrupt = countering?.beforeAttack({
@@ -640,7 +670,7 @@ export function executeCharacterDamageAttack(
     ? consumeUltimateAim(bonus?.session ?? preAttackSession, preAttackState, actorId, request.actorCharacter)
     : undefined;
   const engine = executePowerAttackWithDamageResistance(
-    consumeEncounterFeint(preAttackState, actorId),
+    consumeEncounterFeint(preAttackState, actorId, targetId),
     ultimateAimSession ?? bonus?.session ?? preAttackSession,
     ultimateAimSession
       ? { ...damageRequest, use: { ...damageRequest.use, attackRollSource: "ultimate-effort" } }
@@ -698,18 +728,54 @@ export function executeCharacterDamageAttack(
   const withCharge = chargeResult
     ? { ...engine.encounter, lastCharge: chargeResult }
     : engine.encounter;
+  const sourceVersion = request.redirectSourceVersion;
+  const sourceCanContinue = !charge && sourceVersion !== undefined && Number.isSafeInteger(sourceVersion) &&
+    sourceVersion > 0 && sourceVersion < Number.MAX_SAFE_INTEGER;
+  const descriptors = engine.request.use.power.descriptors;
+  const validDescriptors = descriptors.length <= 32 &&
+    descriptors.every((item) => typeof item === "string" && item.length <= 96);
+  const frozen = {
+    damageRank: effectRank,
+    incurable: modifierAppliesToEffect(power, effectId, "incuravel"),
+    powerId,
+    attackModifier: engine.attack.execution.resolution.request.modifiers.reduce((sum, item) => sum + item.value, 0),
+    criticalThreatMinimum: threatMinimum,
+    penetratingRank: countModifierApplications(power.modifiers, effectId, PENETRATING_MODIFIER_ID),
+    descriptors: [...descriptors],
+    range: sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
+  };
+  const ranks = request.actorCharacter.advantages.reduce((rank, item) =>
+    item.advantageId === "derrubada" && (item.ranks === 1 || item.ranks === 2) ? Math.max(item.ranks, rank) : rank, 0);
+  const nextTakedown = !sceneAttack && sourceCanContinue && validDescriptors && (ranks === 1 || ranks === 2)
+    ? { attack: frozen, ranks: ranks as 1 | 2 } : undefined;
+  const projectileId = sceneAttack?.projectileId;
   const pending =
     interpose && hold && summary.outcome === "hit"
       ? openInterposeWindow(
-          withCharge,
-          interpose.id,
-          summary,
-          engine.request.use,
-          eligibleIds,
+          withCharge, interpose.id, summary, engine.request.use, eligibleIds,
+          nextTakedown || projectileId ? {
+            ...(nextTakedown ? { takedown: nextTakedown } : {}),
+            ...(projectileId ? { projectileId } : {}),
+          } : undefined,
         )
       : withCharge;
+  let finished = pending;
+  if (sourceCanContinue) {
+    if (wasTrickedForRedirect(finished, actorId, targetId)) {
+      finished = consumeRedirectTrick(finished, actorId, targetId);
+      if (summary.outcome === "miss" && validDescriptors) {
+        finished = { ...finished, redirectAttackWindow: {
+          ...frozen, attackerId: actorId, tricksterId: targetId,
+          round: encounter.round, allowedVersion: sourceVersion + 1,
+        } };
+      }
+    }
+    if (nextTakedown && !hold && summary.outcome === "hit") {
+      finished = stageTakedownAfterDamage(finished, session, engine.session, nextTakedown, targetId, sourceVersion + 1);
+    }
+  }
   return {
-    encounter: pending,
+    encounter: finished,
     session: engine.session,
     summary: {
       ...summary,

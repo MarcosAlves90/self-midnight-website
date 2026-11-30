@@ -1,3 +1,5 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
+import { collectSessionSharedAttackModifiers, collectSessionTargetProneModifiers } from "@/modules/session-state/domain/session-attack-modifiers";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
@@ -31,7 +33,6 @@ import {
 } from "@/modules/power-uses";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
 import {
-  collectSessionAttackModifiers,
   consumeTemporaryModifiersForCheck,
   type SessionEvent,
   type SessionState,
@@ -401,9 +402,8 @@ export function executeCharacterWeakenSplit(
   if (firstTargetId === undefined) {
     throw new Error("Split Weaken requires at least two targets");
   }
-  const sessionModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
+  const sessionModifiers = collectSessionSharedAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
-    targetId: firstTargetId,
     range: isClose ? "close" : "ranged",
     ...(isClose ? { checkTrait: "fighting" as const } : {}),
   });
@@ -466,6 +466,14 @@ export function executeCharacterWeakenSplit(
         targetId,
         rank: request.targetRanks[index],
         traitId: targetTrait,
+        attackModifiers: collectSessionTargetProneModifiers(session, {
+          targetId,
+          range: isClose ? "close" : "ranged",
+          adjacent: arePositionsAdjacent(
+            actorParticipant.position,
+            encounter.participants[targetId]?.position,
+          ),
+        }),
         targetDefense: createCharacterDefenseTarget({
           character: targetCharacter,
           defense: isClose ? "aparar" : "esquiva",
@@ -484,7 +492,7 @@ export function executeCharacterWeakenSplit(
   );
   if (aim) attackModifiers.push(aim);
   const outcome = executePowerSplitWithWeakenOutcome(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetIds),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,

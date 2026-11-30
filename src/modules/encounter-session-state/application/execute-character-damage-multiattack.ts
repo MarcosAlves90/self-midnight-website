@@ -1,3 +1,4 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
@@ -366,6 +367,10 @@ export function executeCharacterDamageMultiattack(
       {
         attackerId: actorId,
         targetId,
+        adjacent: arePositionsAdjacent(
+          encounter.participants[actorId]?.position,
+          encounter.participants[targetId]?.position,
+        ),
         range: isClose ? "close" : "ranged",
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },
@@ -423,7 +428,7 @@ export function executeCharacterDamageMultiattack(
     encounter, actorId, targetIds[0], isClose ? "close" : "ranged", request.actorCharacter.advantages,
   );
   const resolvedEngine = executePowerMultiattackWithDamageResistance(
-    consumeEncounterFeint(attackEncounter, actorId),
+    consumeEncounterFeint(attackEncounter, actorId, targetIds),
     sessionAfterAttackModifiers,
     {
       power: effectivePower,

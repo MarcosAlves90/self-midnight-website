@@ -377,7 +377,7 @@ export function executeCharacterTeamDamageAttack(
     });
   });
 
-  const attackEncounter = [...memberIds].reduce(consumeEncounterFeint, encounter);
+  const attackEncounter = [...memberIds].reduce((scene, id) => consumeEncounterFeint(scene, id, targetId), encounter);
   const engine = executeTeamAttackWithDamage(
     attackEncounter,
     session,

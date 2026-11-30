@@ -1,3 +1,4 @@
+import { parseFeintInput } from "@/modules/encounter-session-state/application/execute-feint";
 import { parseEncounterAwareness } from "@/modules/encounter-state/domain/surprise-round";
 import { parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
@@ -36,6 +37,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "add-participant",
   "remove-participant",
   "set-initiative",
+  "set-minion-category",
   "set-position",
   "set-vehicle-position",
   "move-vehicle",
@@ -96,6 +98,13 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "break-entrancement-threat",
   "wake-sleeper",
   "adjudicate-session-equipment",
+  "draw-session-weapon",
+  "trip-maneuver",
+  "scene-object-attack",
+  "weapon-defense-reaction",
+  "redirect-attack",
+  "takedown-attack",
+  "move-by-action",
 ]);
 
 const EQUIPMENT_LIFECYCLE_EVENT_TYPES = new Set<
@@ -701,6 +710,153 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     };
   }
 
+  if (eventType === "takedown-attack") {
+    const event = body.event;
+    const fields = ["type", "actorId", "targetId", "expectedVersion",
+      ...(Object.hasOwn(event, "destination") ? ["destination"] : [])];
+    assertExactFields(event, fields, "Derrubada recebeu campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const destination = Object.hasOwn(event, "destination") ? parseSpatialPosition(event.destination) : undefined;
+    if (destination === null) throw new Error("A posição de Derrubada é inválida.");
+    return { type: eventType, expectedVersion,
+      actorId: requiredString(event.actorId, "atacante"),
+      targetId: requiredString(event.targetId, "capanga"),
+      ...(destination === undefined ? {} : { destination }),
+    };
+  }
+
+  if (eventType === "redirect-attack") {
+    const event = body.event;
+    assertExactFields(event, ["type", "tricksterId", "targetId", "expectedVersion"], "Redirecionar recebeu campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    return { type: eventType, expectedVersion,
+      tricksterId: requiredString(event.tricksterId, "defensor"),
+      targetId: requiredString(event.targetId, "novo alvo"),
+    };
+  }
+
+  if (eventType === "weapon-defense-reaction") {
+    const event = body.event;
+    const kind = event.kind;
+    if (kind !== "bind" && kind !== "break") throw new Error("Reação contra arma inválida.");
+    const allowed = ["type", "defenderId", "expectedVersion", "kind"];
+    if (kind === "bind" && Object.hasOwn(event, "weaponAssetId")) allowed.push("weaponAssetId");
+    if (kind === "bind" && Object.hasOwn(event, "weaponAssetId") &&
+      Object.hasOwn(event, "weaponObjectId")) allowed.push("weaponObjectId");
+    assertExactFields(event, allowed, "A reação contém campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const defenderId = requiredString(event.defenderId, "defensor");
+    const base = { type: eventType, defenderId, expectedVersion } as const;
+    if (kind === "break") return { ...base, kind };
+    return { ...base, kind,
+      ...(event.weaponAssetId === undefined ? {} : { weaponAssetId: requiredString(event.weaponAssetId, "arma") }),
+      ...(event.weaponObjectId === undefined ? {} : { weaponObjectId: requiredString(event.weaponObjectId, "objeto representando a arma") }),
+    };
+  }
+
+  if (eventType === "scene-object-attack") {
+    const event = body.event;
+    const mode = event.mode;
+    const common = ["type", "participantId", "targetId", "objectId", "mode", "expectedVersion"];
+    if (mode !== "improvised-close" && mode !== "thrown-weapon" && mode !== "harmless-thrown")
+      throw new Error("Selecione um perfil de objeto válido.");
+    if (mode !== "harmless-thrown") common.push("baseDamageRank", "strengthBased");
+    if (mode === "thrown-weapon") common.push("baseRangeRank");
+    assertExactFields(event, common, "O ataque com objeto contém campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const request = {
+      type: eventType,
+      participantId: requiredString(event.participantId, "atacante"),
+      targetId: requiredString(event.targetId, "alvo"),
+      objectId: requiredString(event.objectId, "objeto"),
+      expectedVersion,
+    } as const;
+    if (mode === "harmless-thrown") return { ...request, mode };
+    const baseDamageRank = safeInteger(event.baseDamageRank, "Dano de base");
+    if (baseDamageRank < 0 || baseDamageRank > 60 || typeof event.strengthBased !== "boolean")
+      throw new Error("Dano de base ou uso de Força inválido.");
+    if (mode === "improvised-close") return { ...request, mode, baseDamageRank, strengthBased: event.strengthBased };
+    const baseRangeRank = safeInteger(event.baseRangeRank, "alcance de base");
+    if (baseRangeRank < 1 || baseRangeRank > 60) throw new Error("Alcance de base inválido.");
+    return { ...request, mode, baseDamageRank, strengthBased: event.strengthBased, baseRangeRank };
+  }
+
+  if (eventType === "trip-maneuver") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "targetId", "landing", "expectedVersion",
+        ...(event.counterLanding === undefined ? [] : ["counterLanding"]),
+        ...(event.defenderSkill === undefined ? [] : ["defenderSkill"])],
+      "comando de Derrubar inválido",
+    );
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const landing = parseSpatialPosition(event.landing);
+    if (landing === null) throw new Error("A posição da queda é obrigatória.");
+    const counterLanding = event.counterLanding === undefined
+      ? undefined
+      : parseSpatialPosition(event.counterLanding);
+    if (counterLanding === null) throw new Error("A posição da reação é inválida.");
+    const defenderSkill = event.defenderSkill;
+    if (defenderSkill !== undefined && defenderSkill !== "acrobatics" && defenderSkill !== "athletics")
+      throw new Error("A perícia do defensor é inválida.");
+    if (counterLanding !== undefined && defenderSkill !== undefined)
+      throw new Error("Derrubar Aprimorado não admite resposta imediata.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "atacante"),
+      targetId: requiredString(event.targetId, "alvo"),
+      expectedVersion,
+      landing,
+      ...(counterLanding === undefined ? {} : { counterLanding }),
+      ...(defenderSkill === undefined ? {} : { defenderSkill }),
+    };
+  }
+
+  if (eventType === "move-by-action") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "phase", "destination", "expectedVersion"],
+      "comando de Mover por Ação inválido",
+    );
+    const phase = event.phase;
+    if (phase !== "before" && phase !== "after") throw new Error("A etapa é inválida.");
+    const destination = parseSpatialPosition(event.destination);
+    if (destination === null) throw new Error("O destino é obrigatório.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "personagem"),
+      expectedVersion,
+      destination,
+      phase,
+    };
+  }
+
+  if (eventType === "draw-session-weapon") {
+    const event = body.event;
+    assertExactFields(
+      event,
+      ["type", "participantId", "assetId", "expectedVersion"],
+      "comando para sacar arma inválido",
+    );
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    return {
+      type: eventType,
+      participantId: requiredString(event.participantId, "participante"),
+      assetId: requiredString(event.assetId, "arma"),
+      expectedVersion,
+    };
+  }
+
   if (eventType === "adjudicate-session-equipment") {
     const event = body.event;
     assertExactFields(
@@ -976,27 +1132,8 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   }
 
   if (eventType === "feint") {
-    const event = body.event;
-    assertExactFields(
-      event,
-      ["type", "actorId", "targetId", "expectedVersion"],
-      "Fintar recebeu campos inválidos.",
-    );
-    if (
-      typeof event.expectedVersion !== "number" ||
-      !Number.isSafeInteger(event.expectedVersion) ||
-      event.expectedVersion < 1
-    )
-      throw new Error("Fintar exige uma versão válida do encontro.");
-    const actorId = requiredString(event.actorId, "autor da finta");
-    const targetId = requiredString(event.targetId, "alvo da finta");
-    if (actorId === targetId) throw new Error("Escolha outro participante.");
-    return {
-      type: eventType,
-      actorId,
-      targetId,
-      expectedVersion: event.expectedVersion,
-    };
+    const { type: _type, ...input } = body.event;
+    return { type: eventType, ...parseFeintInput(input) };
   }
 
   if (eventType === "set-direct-attack-visibility") {
@@ -1300,6 +1437,16 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       position,
       expectedVersion: event.expectedVersion,
       gmConfirmedGroundedPath: true,
+    };
+  }
+
+  if (eventType === "set-minion-category") {
+    const input = body.event;
+    assertExactFields(input, ["type", "participantId", "minion", "expectedVersion"], "Classificação de capanga inválida.");
+    const expectedVersion = safeInteger(input.expectedVersion, "versão");
+    if (expectedVersion < 1 || typeof input.minion !== "boolean") throw new Error("Classificação ou versão inválida.");
+    return { type: eventType, expectedVersion, minion: input.minion,
+      participantId: requiredString(input.participantId, "personagem"),
     };
   }
 

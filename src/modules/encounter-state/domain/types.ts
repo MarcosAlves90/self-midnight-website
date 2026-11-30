@@ -442,13 +442,54 @@ export interface EncounterState {
   dynamicArrayHistory?: readonly DynamicAllocationRecord[];
   staticArraySelections?: readonly StaticArraySelection[];
   lastCharge?: EncounterChargeResolution;
+  moveBySequence?: import("./move-by").MoveBySequence;
+  setUpFeints?: readonly import("./feint-maneuver").SetUpFeint[];
+  redirectTricks?: readonly import("./redirect-trick").RedirectTrick[];
+  /** Explicit GM classification; ordinary characters and unclassified NPCs are not minions. */
+  minionParticipantIds?: readonly string[];
+  roundMovement?: import("./takedown").RoundMovementLedger;
+  takedownWindow?: import("./takedown").TakedownWindow;
+  lastTakedown?: { actorId: string; targetId: string; round: number; outcome: "hit" | "miss"; incapacitated: boolean; waitingForInterpose?: true; nonMinionTarget?: true };
+  redirectAttackWindow?: import("./redirect-trick").RedirectAttackWindow;
+  lastRedirect?: {
+    tricksterId: string; attackerId: string; targetId: string;
+    round: number; outcome: "hit" | "miss"; attackTotal: number;
+  };
   /** Latest server-resolved unarmed Disarm; absent on legacy saves. */
   lastTreatmentRevive?: {
     actorId: string; targetId: string; conditionLabel: string; round: number;
     outcome: "revived" | "failed"; total?: number;
   };
   lastDisarm?: EncounterDisarmOutcome;
+  defendedWeaponWindow?: import("./defended-weapon-window").DefendedWeaponWindow;
+  lastWeaponDefenseReaction?: {
+    defenderId: string;
+    objectId: string;
+    kind: "bind" | "break";
+    outcome: string;
+    round: number;
+  };
+  lastSceneObjectAttack?: {
+    participantId: string;
+    targetId: string;
+    objectId: string;
+    mode: "improvised-close" | "thrown-weapon" | "harmless-thrown";
+    round: number;
+    outcome: "hit" | "miss";
+    attackTotal: number;
+    damageRank: number;
+  };
+  lastTrip?: {
+    actorId: string;
+    targetId: string;
+    round: number;
+    outcome: "miss" | "tripped" | "resisted" | "counter-tripped";
+    attackTotal: number;
+    attackerSkill?: string;
+    defenderSkill?: string;
+  };
   pendingDisarmCounter?: {
+    activeParticipantId?: string;
     attackerId: string;
     defenderId: string;
     weaponAssetId: string;
@@ -478,6 +519,9 @@ export interface EncounterState {
     round: number;
     outcome: "blocked" | "failed" | "success";
     opposeWith?: "ENGANACAO" | "INTUICAO";
+    setUpAllyIds?: readonly string[];
+    redirectTrick?: true;
+    backfired?: true;
     checkTotal?: number;
     resistanceTotal?: number;
     expiresAfterRound?: number;
@@ -528,6 +572,7 @@ export interface EncounterState {
 
 export type EncounterEvent =
   | { type: "add-participant"; participant: EncounterParticipant }
+  | { type: "set-minion-category"; participantId: string; minion: boolean; expectedVersion: number }
   | { type: "remove-participant"; participantId: string }
   | { type: "seize-initiative"; participantId: string }
   | {

@@ -38,6 +38,7 @@ export function EncounterGrabAction({
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }) {
   const [selected, setSelected] = useState("");
+  const [dexterityForActor, setDexterityForActor] = useState<string>();
   const [selectedHolder, setSelectedHolder] = useState("");
   const [skill, setSkill] = useState<"athletics" | "acrobatics">("athletics");
   const [movement, setMovement] = useState<"drag" | "retreat" | null>(null);
@@ -256,7 +257,14 @@ export function EncounterGrabAction({
             onSubmit={(event) => {
               event.preventDefault();
               if (grabTarget && budget?.standard)
-                submit({ ...commandBase, kind: "grab", targetId: grabTarget });
+                submit({
+                  ...commandBase,
+                  kind: "grab",
+                  targetId: grabTarget,
+                  ...(dexterityForActor === actorId
+                    ? { useDexterity: true }
+                    : {}),
+                });
             }}
           >
             <div className="grid min-w-0 gap-1.5">
@@ -284,6 +292,20 @@ export function EncounterGrabAction({
             >
               Agarrar
             </Button>
+            <label className="flex items-start gap-2 text-xs sm:col-span-2">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                disabled={disabled}
+                checked={dexterityForActor === actorId}
+                onChange={(event) =>
+                  setDexterityForActor(
+                    event.target.checked ? actorId : undefined,
+                  )
+                }
+              />
+              Usar Destreza para manter o agarrão (requer Finesse de Agarrar)
+            </label>
             <details className="sm:col-span-2">
               <summary className="cursor-pointer text-xs text-muted-foreground">
                 Com a vantagem Agarrar Rápido
@@ -303,6 +325,9 @@ export function EncounterGrabAction({
                       ...commandBase,
                       kind: "fast-grab",
                       targetId: grabTarget,
+                      ...(dexterityForActor === actorId
+                        ? { useDexterity: true }
+                        : {}),
                     });
                 }}
               >
