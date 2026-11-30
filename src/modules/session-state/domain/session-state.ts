@@ -1,3 +1,4 @@
+import { clonePersonalSizeSnapshot } from "../../power-uses/domain/maintained-personal-size";
 import { isMeditativeTrance } from "./meditative-trance";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { clearFortuneScene, getInspirationModifier } from "./fortune-scene";
@@ -1445,6 +1446,8 @@ function cloneParticipant(
   if (participant.kind !== undefined) {
     validateSessionParticipantKind(participant.kind);
   }
+  if (participant.activePersonalSize !== undefined && participant.kind !== "character")
+    throw new Error("active size is valid only for a character participant");
   const heroPoints =
     participant.heroPoints === undefined ? 1 : participant.heroPoints;
   if (!Number.isInteger(heroPoints) || heroPoints < 0) {
@@ -1498,6 +1501,7 @@ function cloneParticipant(
 
   return {
     ...participant,
+    ...(participant.activePersonalSize === undefined ? {} : { activePersonalSize: clonePersonalSizeSnapshot(participant.activePersonalSize) }),
     ...(participant.favoredEnvironmentStance ? { favoredEnvironmentStance: { ...participant.favoredEnvironmentStance } } : {}),
     conditions: participant.conditions.map(cloneCondition),
     heroPoints,

@@ -1,3 +1,4 @@
+import { getSessionPersonalSizeProjection } from "../../power-uses/domain/personal-size-session";
 import { getAttackTradeoffDefenseAdjustment } from "../../session-state/domain/attack-tradeoff-stance";
 import {
   getSessionAbsentAbilityIds,
@@ -238,10 +239,14 @@ export function projectCharacterDefenses(
   const circumstance = input.activeDefenseCircumstance ?? 0;
   if (!Number.isSafeInteger(circumstance)) throw new Error("active defense circumstance must be an integer");
   const attackTradeoff = getAttackTradeoffDefenseAdjustment(input.session, input.participantId);
+  const size = getSessionPersonalSizeProjection(input.session, input.participantId);
   const projection = Object.fromEntries(
     CHARACTER_DEFENSE_IDS.map((id) => {
       const attributeId = DEFENSE_ATTRIBUTE_IDS[id];
-      const base = getAttributeValue(input, attributeId);
+      const sizeBase = attributeId === "VIG" ? size?.stamina ?? 0 : 0;
+      const base = getAttributeValue(input, attributeId) + sizeBase;
+      const sizeDefense = id === "esquiva" ? size?.dodge ?? 0 : id === "aparar" ? size?.parry ?? 0
+        : id === "resistencia" ? size?.directToughness ?? 0 : 0;
       const invested = input.defenses?.[id] ?? 0;
       const weakened = getWeakenedAbilityRanks(
         input.session,
@@ -261,7 +266,7 @@ export function projectCharacterDefenses(
         input.participantId,
         id,
       );
-      const normalTotal = base - weakened + invested - appliedDefenseLoss;
+      const normalTotal = base - weakened + invested - appliedDefenseLoss + sizeDefense;
       const total = ACTIVE_DEFENSE_IDS.has(id) ? normalTotal + attackTradeoff + circumstance : normalTotal;
       return [
         id,

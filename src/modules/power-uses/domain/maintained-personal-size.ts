@@ -1,3 +1,4 @@
+import { isCharacterSizeRank } from "../../encounter-state/domain/character-size";
 import { getPowerEffectProfile, type Power } from "../../powers";
 import type { PersonalSizeEffect } from "./personal-size-profile";
 
@@ -10,6 +11,29 @@ export interface PersonalSizeSource {
 export interface ActivePersonalSizeSource extends PersonalSizeSource {
   maintainedRound: number;
 }
+
+export interface PersonalSizeSnapshot extends ActivePersonalSizeSource {
+  normalSizeRank: number;
+}
+
+export function clonePersonalSizeSnapshot(
+  snapshot: PersonalSizeSnapshot | undefined,
+): PersonalSizeSnapshot | undefined {
+  if (snapshot === undefined) return undefined;
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
+      Object.keys(snapshot).length !== 5 ||
+      !["powerId", "effect", "rank", "maintainedRound", "normalSizeRank"].every((key) => Object.hasOwn(snapshot, key)) ||
+      typeof snapshot.powerId !== "string" || !snapshot.powerId.trim() || snapshot.powerId.length > 200 ||
+      (snapshot.effect !== "crescimento" && snapshot.effect !== "encolhimento") ||
+      !Number.isSafeInteger(snapshot.rank) || snapshot.rank < 1 ||
+      !Number.isSafeInteger(snapshot.maintainedRound) || snapshot.maintainedRound < 1 ||
+      !isCharacterSizeRank(snapshot.normalSizeRank)) throw new Error("Registro de tamanho ativo inválido.");
+  return {
+    powerId: snapshot.powerId, effect: snapshot.effect, rank: snapshot.rank,
+    maintainedRound: snapshot.maintainedRound, normalSizeRank: snapshot.normalSizeRank,
+  };
+}
+
 
 /** Only an independent, unmodified personal sustained profile is certified. */
 export function readBasicPersonalSizeSource(power: Power): PersonalSizeSource | undefined {

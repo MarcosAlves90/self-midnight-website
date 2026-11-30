@@ -121,6 +121,7 @@ export interface ParticipantSessionState {
   deviceLifecycle?: import("@/modules/asset-uses/domain/device-lifecycle").SessionDeviceLifecycle;
   protectionEffects?: readonly MaintainedProtection[];
   movementEffects?: readonly MaintainedMovement[];
+  activePersonalSize?: import("../../power-uses/domain/maintained-personal-size").PersonalSizeSnapshot;
   protectionReceipts?: ProtectionRoundReceipts;
   kind?: SessionParticipantKind;
   /** Constructs are characters without Stamina and therefore do not recover naturally from damage. */
