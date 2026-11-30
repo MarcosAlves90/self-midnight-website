@@ -1,3 +1,4 @@
+import { getImposedActionConditions } from "./session-agency";
 import { isMeditativeTrance } from "./meditative-trance";
 import type {
   EncounterActionType,
@@ -9,6 +10,7 @@ import {
   isDazedCondition,
   isEntrancedCondition,
   isIncapacitatingCondition,
+  isTerminalCondition,
   isParalyzedCondition,
   isStunnedCondition,
   isSurprisedCondition,
@@ -33,7 +35,7 @@ export function getSessionActionRestriction(
         isMeditativeTrance(condition) ||
         isSurprisedCondition(condition.conditionId) ||
         isAsleepCondition(condition.conditionId) ||
-        isIncapacitatingCondition(condition.conditionId),
+        isIncapacitatingCondition(condition.conditionId) || isTerminalCondition(condition.conditionId),
     ) ||
     STUNNED_DEBILITATED_ABILITY_IDS.some((abilityId) =>
       hasSessionDebilitatedAbility(session, participantId, abilityId),
@@ -54,6 +56,12 @@ export function getSessionActionRestriction(
 
 export class SessionActionRestrictionError extends Error {}
 
+/** Admission for voluntary choices, not a test of physical capacity. */
+export function assertVoluntarySessionAgency(session: SessionState, participantId: string): void {
+  if (getImposedActionConditions(session, participantId).length)
+    throw new SessionActionRestrictionError("Ação imposta: o mestre precisa confirmar a escolha do controlador.");
+}
+
 /** Shared condition gate for direct commands and higher-level combat actions. */
 export function assertSessionActionAllowed(
   session: SessionState | undefined,
@@ -62,6 +70,7 @@ export function assertSessionActionAllowed(
   actionNature?: EncounterActionNature,
 ): void {
   if (session === undefined) return;
+  assertVoluntarySessionAgency(session, participantId);
 
   const restriction = getSessionActionRestriction(session, participantId);
   if (restriction === "stunned") {

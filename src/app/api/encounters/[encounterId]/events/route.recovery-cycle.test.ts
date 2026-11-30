@@ -203,7 +203,11 @@ describe("recovery-cycle turn events", () => {
     expect((await send({ ...command, expectedVersion: 2 })).status).toBe(409);
     expect(update).not.toHaveBeenCalled();
 
-    expect((await send(command)).status).toBe(200);
+    expect((await send(command)).status).toBe(409);
+    expect(update).not.toHaveBeenCalled();
+    const suddenMovement = { type: command.type, participantId: command.participantId,
+      expectedVersion: command.expectedVersion, reason: "sudden-movement" };
+    expect((await send(suddenMovement)).status).toBe(200);
     expect(read().session?.participants.target.conditions.map(({ id }) => id)).toEqual([
       "affliction-stage", "damage-4:dying", "independent-incapacity",
     ]);

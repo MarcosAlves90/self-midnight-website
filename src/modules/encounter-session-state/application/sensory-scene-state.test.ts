@@ -58,13 +58,23 @@ it("does not use a projection from a character who lost the ability to sustain i
   expect(reconcilePrivateSensoryEffects({ ...encounter, status: "ended" }, effects)).toEqual([]);
 });
 
-it("does not let a clear-path attestation override an existing exact blocker or disabled perception", () => {
+it("does not let a clear-path attestation override an existing exact blocker; a Perception penalty does not remove hearing", () => {
   const encounter = fixture();
   encounter.state = { ...encounter.state, perceptionBlockers: [{ participantId: "actor", sense: "visual" }] };
   expect(assessEncounterSensoryPath(encounter, [], "actor", "holder", vision, "clear").observation.state).toBe("unconfirmed");
   expect(assessEncounterSensoryPath(encounter, [], "actor", "holder", hearing, "clear").observation.state).toBe("detected");
   encounter.session = applySessionEvent(encounter.session, { type: "apply-condition",
-    condition: { id: "perception", participantId: "actor", conditionId: "perception-disabled", label: "Percepção desativada",
+    condition: { id: "perception", participantId: "actor", conditionId: "perception-disabled", label: "Percepção: penalidade de −5",
       components: ["condition"] } }).state;
-  expect(assessEncounterSensoryPath(encounter, [], "actor", "holder", hearing, "clear").observation.state).toBe("unconfirmed");
+  expect(assessEncounterSensoryPath(encounter, [], "actor", "holder", hearing, "clear").observation.state).toBe("detected");
+});
+
+it("cannot counter Blind using an improved sight; normal hearing remains available", () => {
+  const encounter = fixture();
+  encounter.session = applySessionEvent(encounter.session, { type: "apply-condition",
+    condition: { id: "blind-source", participantId: "actor", conditionId: "blind", label: "Cego",
+      components: ["condition"] } }).state;
+  const counters = { ...vision, countersConcealment: true };
+  expect(assessEncounterSensoryPath(encounter, [], "actor", "holder", counters, "clear").observation.state).toBe("concealed");
+  expect(assessEncounterSensoryPath(encounter, [], "actor", "holder", hearing, "clear").observation.state).toBe("detected");
 });

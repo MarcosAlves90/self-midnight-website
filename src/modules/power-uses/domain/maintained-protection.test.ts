@@ -1,3 +1,4 @@
+import { protectionAgencyCases, protectionAgencyFixture } from "@/test/fixtures/protection-agency";
 import { adjudicateDeviceLifecycle } from "@/modules/asset-uses/domain/device-lifecycle";
 import { describe, expect, it } from "vitest";
 import { parseEncounterEvent } from "@/app/api/encounters/encounter-api";
@@ -457,4 +458,26 @@ describe("Protection effect duration (Deluxe Handbook pp. 145, 147, 174)", () =>
       executeProtectionCommand(session, state, { ...next, powerId: "damage" }),
     ).toThrow(/não encontrada/);
   });
+});
+
+it.each(protectionAgencyCases)("blocks voluntary $operation under $conditionId without a transition or receipt", ({ conditionId, operation }) => {
+  const { document: { state, session }, event } = protectionAgencyFixture(conditionId, operation);
+  const before = structuredClone(session);
+  expect(() => executeProtectionCommand(session!, state, event)).toThrow(/Ação imposta/);
+  expect(session).toEqual(before);
+
+  // Being physically able to sustain an already active effect is separate.
+  expect(getActiveMaintainedProtectionRanks(session, "actor").rank)
+    .toBe(operation === "activate" ? 0 : 4);
+  const clear = applySessionEvent(session!, {
+    type: "remove-condition", participantId: "actor", conditionInstanceId: "imposed",
+  }).state;
+  const accepted = executeProtectionCommand(clear, state, event);
+  expect(accepted.participants.actor?.protectionReceipts?.commands).toEqual([
+    { powerId: event.powerId, requestId: event.requestId, operation },
+  ]);
+  const imposedAgain = { ...accepted, participants: { ...accepted.participants, actor: {
+    ...accepted.participants.actor!, conditions: session!.participants.actor!.conditions,
+  } } };
+  expect(executeProtectionCommand(imposedAgain, state, event)).toBe(imposedAgain);
 });

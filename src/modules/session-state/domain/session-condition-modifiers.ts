@@ -60,14 +60,9 @@ export function collectSessionConditionModifiers(
       (!hasDisabled &&
         isImpairedForCheck(condition.conditionId, kind, checkTrait)),
   );
-  // An overlapping Demoralize is another expiry source for the same check
-  // penalty, not a second stacking instance. Leave legacy condition
-  // interactions unchanged.
-  const other = relevant.filter(({ source }) => source !== "demoralize");
-  return (other.length > 0 ? other : relevant.slice(0, 1)).map(
-    ({ label, conditionId }) => ({
-      label,
-      value: isDisabledForCheck(conditionId, kind, checkTrait) ? -5 : -2,
-    }),
-  );
+  // Source instances remain independent for expiry, but overlapping
+  // manifestations of the same basic condition do not impose a second
+  // penalty. Disabled supersedes Impaired for this check (Handbook p. 18).
+  const effective = relevant.find(({ source }) => source !== "demoralize") ?? relevant[0];
+  return effective ? [{ label: effective.label, value: hasDisabled ? -5 : -2 }] : [];
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
+import { EncounterAgencyPanel } from "./encounter-agency-panel";
 import { EncounterPersonalPowers } from "./encounter-personal-powers";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { EncounterObjectPowers } from "./encounter-object-powers";
@@ -1423,12 +1425,17 @@ export function EncounterLiveConsole({
         isApplying={isApplying}
         onApply={onApplyEvent}
       />
+      <EncounterAgencyPanel key={encounter.id} encounter={encounter} userId={currentUserId}
+        isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
       {encounter.state.started && (
         <EncounterTurnSidebar
           encounter={encounter.state}
           currentUserId={currentUserId}
           isAdministrator={isAdministrator}
           encounterVersion={encounter.version}
+          actionsRequireReferee={!!(activeParticipantId && encounter.session &&
+            getImposedActionConditions(encounter.session, activeParticipantId).length)}
+          canRefereeDirectedTurns={isAdministrator && currentUserId === encounter.adminId}
           surpriseMovementBlocked={Boolean(
             encounter.state.surpriseRound && activeParticipantId &&
             !canUseOpeningMovement(encounter.state, encounter.session, activeParticipantId)

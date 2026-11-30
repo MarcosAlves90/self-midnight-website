@@ -6,6 +6,7 @@ import { consumeEncounterAction } from "@/modules/combat-actions/domain/consume-
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { canEndMindReadingContact, resolveMindReadingAttempt, type MindReadingContact } from "@/modules/encounter-state/domain/mind-reading-contact";
 import { resolveIllusionRecognition, type IllusionRecognition } from "@/modules/encounter-state/domain/sensory-illusion";
+import { isSessionSenseUnavailable } from "@/modules/session-state/domain/session-sense-availability";
 import { applySessionEvent, type SessionState } from "@/modules/session-state";
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -49,7 +50,8 @@ export function executeSensoryChallenge(
     if (!skill) throw new Error("Intuição não consta na ficha.");
     const insight = getCharacterSkillCheckModifiers({ skill, attributes: target.attributes, session: current.session,
       participantId: command.targetId }).reduce((total, row) => total + row.value, 0);
-    const observerSenses = encounterSenses(targetProfiles);
+    const observerSenses = encounterSenses(targetProfiles)
+      .filter(({ type }) => !isSessionSenseUnavailable(current.session, command.targetId, type));
     const countersIllusion = observerSenses.some((sense) => sense.type === active.type && sense.countersIllusion);
     const status = existing?.recognition;
     const recognition = status === "recognized" || (status === "believed" && !command.proof && !warned && !countersIllusion)

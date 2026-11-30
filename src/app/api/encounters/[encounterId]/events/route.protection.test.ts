@@ -1,3 +1,4 @@
+import { protectionAgencyCases, protectionAgencyFixture } from "@/test/fixtures/protection-agency";
 import { concentrationDelayFixture } from "@/test/fixtures/concentration-delay";
 import { openEncounterArchive } from "@/lib/encounter-archive/archive";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -299,4 +300,37 @@ it.each([true, false])("reconciles the actual movement modes on HTTP Delay (wrap
   expect(getGroundMovementRank({ powers: [] }, { session: encounter.session, participantId: delay.participantId }))
     .toBe(wraps ? 0 : 2);
   expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+});
+
+it.each(protectionAgencyCases)("does not persist $operation while $conditionId via HTTP", async ({ conditionId, operation }) => {
+  vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "protection agency integration key");
+  const { document, event } = protectionAgencyFixture(conditionId, operation);
+  const call = () => POST(new Request(
+    `http://localhost/api/encounters/${document.id}/events`, {
+      method: "POST",
+      headers: { Authorization: "Bearer id-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ event }),
+    },
+  ), { params: Promise.resolve({ encounterId: document.id }) });
+  adminFirestore.setStoredDocument({ ...document });
+  for (const identity of [{ uid: "actor", admin: false }, { uid: "gm", admin: true }]) {
+    adminFirestore.setIdentity(identity);
+    const rejected = await call();
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toMatchObject({ message: expect.stringContaining("Ação imposta") });
+  }
+  expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+  expect(adminFirestore.transactionSet).not.toHaveBeenCalled();
+
+  const session = applySessionEvent(document.session!, {
+    type: "remove-condition", participantId: "actor", conditionInstanceId: "imposed",
+  }).state;
+  adminFirestore.setStoredDocument({ ...document, session });
+  adminFirestore.setIdentity({ uid: "actor", admin: false });
+  const accepted = await call();
+  expect(accepted.status).toBe(200);
+  const { encounter } = await accepted.json();
+  expect(encounter.version).toBe(8);
+  expect(encounter.session.participants.actor.protectionReceipts.commands).toHaveLength(1);
+  expect(adminFirestore.transactionUpdate).toHaveBeenCalledOnce();
 });

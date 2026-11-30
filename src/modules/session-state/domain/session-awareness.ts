@@ -1,6 +1,7 @@
 import type { SessionState } from "./types";
 import {
   isIncapacitatingCondition,
+  isTerminalCondition,
   isUnawareCondition,
 } from "./condition-implications";
 import { isAsleepCondition } from "./sleep-condition";
@@ -18,8 +19,9 @@ export function getSessionAwareness(
   return participant?.conditions.some(
     (condition) =>
       isAsleepCondition(condition.conditionId) ||
-      isIncapacitatingCondition(condition.conditionId) ||
-      isUnawareCondition(condition.conditionId),
+      isIncapacitatingCondition(condition.conditionId) || isTerminalCondition(condition.conditionId) ||
+      isUnawareCondition(condition.conditionId) ||
+      condition.conditionId === "inconsciente" || condition.conditionId === "unconscious",
   ) ||
     UNAWARE_DEBILITATED_ABILITY_IDS.some((abilityId) =>
       hasSessionDebilitatedAbility(session, participantId, abilityId),

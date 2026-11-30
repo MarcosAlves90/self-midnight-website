@@ -86,7 +86,10 @@ function getMoribundCondition(
   session: SessionState,
   participantId: string,
 ): ConditionInstance {
-  const condition = session.participants[participantId]?.conditions.find(
+  const row = session.participants[participantId];
+  if (row?.conditions.some(({ conditionId }) => conditionId === "morto" || conditionId === "dead"))
+    throw new Error("Um personagem morto não faz mais testes de moribundo.");
+  const condition = row?.conditions.find(
     (candidate) => candidate.conditionId === "moribundo",
   );
   if (condition === undefined) {
@@ -146,7 +149,7 @@ export function getMoribundFortitudeModifiers(
     !participant ||
     participant.kind === "object" ||
     participant.noStamina === true ||
-    participant.conditions.some((condition) => condition.conditionId === "morto")
+    participant.conditions.some(({ conditionId }) => conditionId === "morto" || conditionId === "dead")
   ) return undefined;
   const request = { character, save: "fortitude", session, participantId } as const;
   if (getCharacterSavingThrowAbsentAbilities(request).length > 0)

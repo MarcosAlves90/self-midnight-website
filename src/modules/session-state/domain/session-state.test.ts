@@ -232,7 +232,7 @@ describe("session state", () => {
   });
 
   it.each(["pericia", "ataque", "salvamento", "defesa"] as const)(
-    "projects active Impaired and Bound conditions into %s checks",
+    "does not stack the same Impaired component from Bound in %s checks",
     (kind) => {
       let state = createSessionState();
       for (const [id, conditionId, label] of [
@@ -253,7 +253,6 @@ describe("session state", () => {
 
       expect(collectTemporaryModifiers(state, "hero-1", kind)).toEqual([
         { label: "Impaired", value: -2 },
-        { label: "Bound", value: -2 },
       ]);
     },
   );

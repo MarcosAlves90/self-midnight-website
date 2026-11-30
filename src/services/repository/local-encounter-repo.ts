@@ -1,5 +1,7 @@
 import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
 import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
+import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
+import { executeSceneAgency } from "@/modules/encounter-session-state/application/execute-scene-agency";
 import { selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import { executeSensoryAction as executeSensoryCommand, isSensoryChallenge, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
 import { reconcilePrivateSensoryEffects } from "@/modules/encounter-session-state/application/sensory-scene-state";
@@ -3281,6 +3283,25 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
+
+    if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
+        current.state.activeParticipantId &&
+        getImposedActionConditions(current.session, current.state.activeParticipantId).length > 0 &&
+        !(this.isAdministrator && current.adminId === this.userId))
+      throw new Error("Somente o mestre pode encerrar o turno sob controle.");
+
+    if (event.type === "confirm-imposed-scene-action" || event.type === "manage-scene-transformation") {
+      if (!this.isAdministrator || current.adminId !== this.userId)
+        throw new Error("Somente o mestre deste encontro pode adjudicar a condição.");
+      if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
+        throw new Error("A condição ou a versão do encontro mudou.");
+      const state = executeSceneAgency(current.state, current.session, current.version, event, this.userId);
+      const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
 
     if (event.type === "wake-sleeper") {
       if (!this.isAdministrator || current.adminId !== this.userId)

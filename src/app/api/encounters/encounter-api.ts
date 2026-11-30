@@ -1,3 +1,4 @@
+import { sceneImposedActions } from "@/modules/encounter-session-state/application/execute-scene-agency";
 import { isFascinateSkill, type FascinateChoice } from "@/modules/advantages/domain/fascinate-focus";
 import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
 import { parseFavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
@@ -128,6 +129,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "connected-favor",
   "break-entrancement-threat",
   "wake-sleeper",
+  "confirm-imposed-scene-action",
+  "manage-scene-transformation",
   "adjudicate-session-equipment",
   "draw-session-weapon",
   "trip-maneuver",
@@ -662,6 +665,38 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     !REMOTE_EVENT_TYPES.has(eventType as EncounterEventCommand["type"])
   ) {
     throw new Error("evento de encontro não permitido");
+  }
+
+  if (eventType === "confirm-imposed-scene-action" || eventType === "manage-scene-transformation") {
+    const event = body.event;
+    const fields = ["type", "participantId", "conditionInstanceId", "expectedVersion"];
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const ref = (value: unknown, label: string) => {
+      const key = requiredString(value, label);
+      if (key.length > 1024 || /\p{C}/u.test(key))
+        throw new Error("A condição ou o participante informado é inválido.");
+      return key;
+    };
+    const identity = { participantId: ref(event.participantId, "personagem"),
+      conditionInstanceId: ref(event.conditionInstanceId, "origem"), expectedVersion };
+    if (eventType === "confirm-imposed-scene-action") {
+      assertExactFields(event, [...fields, "controllerId", "action"], "A ação imposta contém campos inválidos.");
+      const action = sceneImposedActions.find((value) => value === event.action);
+      if (!action) throw new Error("A ação imposta não é suportada.");
+      return { ...identity, type: eventType, controllerId: ref(event.controllerId, "controlador"), action };
+    }
+    if (event.operation === "show") {
+      assertExactFields(event, [...fields, "operation", "appearance"], "Transformado contém campos inválidos.");
+      const appearance = requiredString(event.appearance, "aparência");
+      if (appearance.length > 80 || /\p{C}/u.test(appearance)) throw new Error("A aparência temporária é inválida.");
+      return { ...identity, type: eventType, operation: "show", appearance };
+    }
+    if (event.operation === "end") {
+      assertExactFields(event, [...fields, "operation"], "Transformado contém campos inválidos.");
+      return { ...identity, type: eventType, operation: "end" };
+    }
+    throw new Error("Operação de Transformado não suportada.");
   }
 
   if (eventType === "wake-sleeper") {

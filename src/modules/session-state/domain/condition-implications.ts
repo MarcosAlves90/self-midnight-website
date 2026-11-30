@@ -5,6 +5,10 @@ export const INCAPACITATING_CONDITION_IDS = [
   "dying",
 ] as const;
 
+export function isTerminalCondition(conditionId: unknown): boolean {
+  return conditionId === "morto" || conditionId === "dead";
+}
+
 export const SURPRISED_CONDITION_IDS = ["surpreso", "surprised"] as const;
 
 export const DAZED_CONDITION_IDS = [
@@ -22,9 +26,12 @@ export function isEntrancedCondition(conditionId: unknown): boolean {
 
 export const DEFENSELESS_CONDITION_IDS = ["indefeso", "defenseless"] as const;
 
-export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable"] as const;
+export const BLIND_CONDITION_IDS = ["blind", "cego"] as const;
+export const DEAF_CONDITION_IDS = ["deaf", "surdo"] as const;
 
-export const DISABLED_CONDITION_IDS = ["disabled"] as const;
+export const VULNERABLE_CONDITION_IDS = ["vulneravel", "vulnerable", ...BLIND_CONDITION_IDS] as const;
+
+export const DISABLED_CONDITION_IDS = ["disabled", "desabilitado"] as const;
 
 export const ATTACK_DISABLED_CONDITION_IDS = ["attack-disabled"] as const;
 
@@ -44,12 +51,13 @@ export const PARALYZED_CONDITION_IDS = ["paralisado", "paralyzed"] as const;
 
 export const PRONE_CONDITION_IDS = ["caido", "prone"] as const;
 
-export const UNAWARE_CONDITION_IDS = ["unaware"] as const;
+export const UNAWARE_CONDITION_IDS = ["unaware", "desatento"] as const;
 
 export const RESTRAINED_CONDITION_IDS = ["restrained"] as const;
 
 export const IMPAIRED_CONDITION_IDS = [
   "impaired",
+  "prejudicado",
   ...EXHAUSTED_CONDITION_IDS,
   ...BOUND_CONDITION_IDS,
 ] as const;
@@ -63,6 +71,7 @@ export const PERCEPTION_IMPAIRED_CONDITION_IDS = [
 ] as const;
 
 export const HINDERED_CONDITION_IDS = [
+  ...BLIND_CONDITION_IDS,
   "impedido",
   "hindered",
   ...FATIGUED_CONDITION_IDS,

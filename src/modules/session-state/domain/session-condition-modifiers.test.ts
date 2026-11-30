@@ -141,3 +141,23 @@ describe("session condition check modifiers", () => {
     },
   );
 });
+
+it("keeps overlapping sources independent without doubling the same basic condition", () => {
+  const bound = condition("bound");
+  const exhausted = condition("exhausted");
+  const first = condition("disabled");
+  const next = { ...condition("perception-disabled"), id: "different-source" };
+  expect(collectSessionConditionModifiers([bound, exhausted], "pericia")).toEqual([{ label: "bound", value: -2 }]);
+  expect(collectSessionConditionModifiers([bound, first, next], "pericia", "perception")).toEqual([{ label: "disabled", value: -5 }]);
+  expect(collectSessionConditionModifiers([bound, next], "pericia", "perception")).toEqual([{ label: "perception-disabled", value: -5 }]);
+  expect(collectSessionConditionModifiers([bound, next], "pericia", "fighting")).toEqual([{ label: "bound", value: -2 }]);
+});
+
+it("projects exact Portuguese Affliction IDs without interpreting display labels", () => {
+  const note = condition("any-note", "Desabilitado");
+  expect(collectSessionConditionModifiers([note], "salvamento")).toEqual([]);
+  expect(collectSessionConditionModifiers([condition("prejudicado"), note], "salvamento"))
+    .toEqual([{ label: "prejudicado", value: -2 }]);
+  expect(collectSessionConditionModifiers([condition("prejudicado"), condition("desabilitado")], "salvamento"))
+    .toEqual([{ label: "desabilitado", value: -5 }]);
+});
