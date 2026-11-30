@@ -17,7 +17,8 @@ export type SpatialAssessment =
 
 export type DirectSpatialResult =
   | { status: "verified"; attackPenalty: 0 | -2 | -5; modifiers: readonly CheckModifier[] }
-  | { status: "awaiting-map" | "outside-range" | "unavailable"; message: string };
+  | { status: "awaiting-map"; message: string; legacyFallback: boolean }
+  | { status: "outside-range" | "unavailable"; message: string };
 
 export function getDirectPowerRangeProfile(
   power: Power,
@@ -44,10 +45,16 @@ export function assessDirectSpatialTarget(
   const actor = Object.hasOwn(state.participants, actorId) ? state.participants[actorId].position : undefined;
   const target = Object.hasOwn(state.participants, targetId) ? state.participants[targetId].position : undefined;
   const range = checkDirectDamageRange(actor, target, profile);
-  if (!range.eligible) return {
-    status: isValidEncounterPosition(actor) && isValidEncounterPosition(target) ? "outside-range" : "awaiting-map",
-    message: range.message,
-  };
+  if (!range.eligible) {
+    if (!isValidEncounterPosition(actor) || !isValidEncounterPosition(target)) {
+      // Only wholly uncharted legacy encounters keep the manual/table path.
+      // Missing a token in a real map is not a way around the known geometry.
+      const hasMap = Object.values(state.participants).some(({ position }) => isValidEncounterPosition(position)) ||
+        Boolean(state.lineOfEffectBlockers?.length || state.perceptionBlockers?.length || state.directAttackVisibility?.length);
+      return { status: "awaiting-map", message: range.message, legacyFallback: !hasMap };
+    }
+    return { status: "outside-range", message: range.message };
+  }
   try {
     return {
       status: "verified", attackPenalty: range.attackPenalty,

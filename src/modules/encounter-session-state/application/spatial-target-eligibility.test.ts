@@ -23,9 +23,23 @@ const partial = {
 
 describe("shared spatial decisions", () => {
   it("separates unavailable coordinates from a measured maximum", () => {
-    expect(assessDirectSpatialTarget(fixture(), "actor", "missing", ranged, [])).toMatchObject({ status: "awaiting-map" });
+    expect(assessDirectSpatialTarget(fixture(), "actor", "missing", ranged, [])).toMatchObject({ status: "awaiting-map", legacyFallback: false });
     expect(assessDirectSpatialTarget(fixture(), "actor", "target", { ...ranged, range: "close" }, [])).toMatchObject({ status: "outside-range" });
     expect(assessDirectSpatialTarget(fixture(), "actor", "target", ranged, [])).toMatchObject({ status: "verified", attackPenalty: -2 });
+  });
+
+  it("only leaves range to the GM in an uncharted legacy encounter", () => {
+    let scene = fixture();
+    for (const id of ["actor", "target"]) {
+      scene = applyEncounterEvent(scene, { type: "set-position", participantId: id, position: null }).state;
+    }
+    expect(assessDirectSpatialTarget(scene, "actor", "target", ranged, [])).toMatchObject({
+      status: "awaiting-map", legacyFallback: true,
+    });
+    scene = applyEncounterEvent(scene, { type: "set-position", participantId: "missing", position: { x: 20, y: 0 } }).state;
+    expect(assessDirectSpatialTarget(scene, "actor", "target", ranged, [])).toMatchObject({
+      status: "awaiting-map", legacyFallback: false,
+    });
   });
 
   it("keeps precise focus scoped to direct checks and range distinct", () => {
