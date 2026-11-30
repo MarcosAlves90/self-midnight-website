@@ -9,7 +9,8 @@ export type SensoryEncounterCommand = CommandFields & (
   | { kind: "communicate"; targetId: string; accepts: boolean; sharedLanguage: boolean;
       channel: "clear" | "blocked" | "unknown"; scale?: "regional" | "planetary" | "same-plane"; message: string }
   | { kind: "interpret"; languageDirection: "speaking" | "understanding" | "reading"; subjectHasLanguage: boolean }
-  | { kind: "read-mind"; targetId: string; observedSenseId: string; path: "clear" | "obscured" | "unknown" }
+  | { kind: "read-mind"; targetId: string; observedSenseId: string; path: "clear" | "obscured" | "unknown"; useExtraEffort?: true }
+  | { kind: "settle-mind-reading" | "maintain-mind-reading"; targetId: string }
   | { kind: "set-illusion"; volumeRank: number; shape: "static" | "active"; perceivedRegion: true }
   | { kind: "observe-illusion"; targetId: string; interacting: boolean; proof: boolean; informedById?: string }
 );
@@ -69,12 +70,18 @@ export function parseSensoryEncounterCommand(input: unknown): SensoryEncounterCo
       break;
     }
     case "read-mind": {
-      const { targetId, observedSenseId, path } = input;
-      if (shape(input, ["targetId", "observedSenseId", "path"]) && identifier(targetId) && targetId !== actorId &&
+      const { targetId, observedSenseId, path, useExtraEffort } = input;
+      if (shape(input, ["targetId", "observedSenseId", "path"], ["useExtraEffort"]) &&
+          (useExtraEffort === undefined || useExtraEffort === true) && identifier(targetId) && targetId !== actorId &&
           identifier(observedSenseId) && (path === "clear" || path === "obscured" || path === "unknown"))
-        return { ...base, kind, targetId, observedSenseId, path };
+        return { ...base, kind, targetId, observedSenseId, path, ...(useExtraEffort ? { useExtraEffort: true } : {}) };
       break;
     }
+    case "settle-mind-reading":
+    case "maintain-mind-reading":
+      if (shape(input, ["targetId"]) && identifier(input.targetId) && input.targetId !== actorId)
+        return { ...base, kind, targetId: input.targetId };
+      break;
     case "set-illusion": {
       const { volumeRank, shape: illusionShape, perceivedRegion } = input;
       if (shape(input, ["volumeRank", "shape", "perceivedRegion"]) && typeof volumeRank === "number" &&

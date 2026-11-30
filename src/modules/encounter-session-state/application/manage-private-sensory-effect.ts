@@ -57,7 +57,7 @@ export function managePrivateSensoryEffect(
     if (same && prior.maintainedRound === base.maintainedRound) return { state: current.state, effect: prior };
     const use = same ? getBasicIllusionMaintenanceAction(command.shape) : "standard";
     return { state: spend(use), effect: {
-      ...base, kind: "illusion", type: purchased.senseType, shape: command.shape, volumeRank: command.volumeRank,
+      ...base, kind: "illusion", edition: same ? prior.edition : current.version + 1, type: purchased.senseType, shape: command.shape, volumeRank: command.volumeRank,
     } };
   }
   throw new Error("A ação não corresponde ao poder comprado.");

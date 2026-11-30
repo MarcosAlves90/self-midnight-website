@@ -116,6 +116,7 @@ const EXTRA_EFFORT_BENEFITS: readonly ExtraEffortBenefit[] = [
   "cure-retry",
   "nullify-retry",
   "nullify-reactivation",
+  "mind-reading-retry",
   "speed",
   "strength",
 ];

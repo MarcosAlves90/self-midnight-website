@@ -177,6 +177,7 @@ export type ExtraEffortBenefit =
   | "cure-retry"
   | "nullify-retry"
   | "nullify-reactivation"
+  | "mind-reading-retry"
   | "speed"
   | "strength";
 

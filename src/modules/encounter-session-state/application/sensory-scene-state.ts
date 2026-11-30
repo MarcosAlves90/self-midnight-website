@@ -21,7 +21,7 @@ type SustainedSource = {
 export type PrivateSensoryEffect = SustainedSource & (
   | { readonly kind: "concealment"; readonly concealment: SensoryConcealment }
   | { readonly kind: "remote"; readonly type: SenseType; readonly origin: EncounterPosition }
-  | { readonly kind: "illusion"; readonly type: SenseType; readonly volumeRank: number; readonly shape: "static" | "active" }
+  | { readonly kind: "illusion"; readonly edition: number; readonly type: SenseType; readonly volumeRank: number; readonly shape: "static" | "active" }
 );
 
 export type SensoryTurnBoundary = { participantId: string; round: number };
