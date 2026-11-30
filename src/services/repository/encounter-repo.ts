@@ -1,3 +1,4 @@
+import type { EncounterCounteredDamageSummary } from "@/modules/encounter-session-state/application/execute-character-damage-attack";
 import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { AttackTradeoffCaps, AttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
@@ -520,6 +521,8 @@ export interface EncounterCureExecution {
 export interface ExecuteEncounterDamageAttackInput extends AttackTradeoffSubmission {
   /** Requests Bônus and binds it to the rendered encounter snapshot. */
   extraEffortBonusVersion?: number;
+  /** Exact public announcement for a direct attack; allows safe retry. */
+  counteringDeclarationId?: string;
   powerId: string;
   effectId: string;
   targetId: string;
@@ -682,6 +685,7 @@ export type ExecuteEncounterDamageInput =
 export interface EncounterDamageAttackExecution {
   encounter: EncounterDocument;
   summary:
+    | EncounterCounteredDamageSummary
     | EncounterDamageAttackSummary
     | EncounterVehicleDamageAttackSummary
     | EncounterObjectDamageAttackSummary;

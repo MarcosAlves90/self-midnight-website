@@ -1,4 +1,28 @@
-import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import { ATTACKED_REACTION_TRIGGER_KIND } from "@/modules/encounter-state/domain/reaction-trigger-catalog";
+import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
+import {
+  declareIncomingDamage,
+  requireCounteringDeclaration,
+  sameCounteringDescriptors,
+  replaceCounteringDeclaration,
+  type CounteringDeclarationRequest,
+} from "@/modules/encounter-countering/countering-declaration";
+import { listCharacterDamageAttackOptions } from "@/modules/encounter-session-state/application/execute-character-damage-attack";
+import { getPowerEffectProfile } from "@/modules/powers";
+import {
+  proposeCounteringInterrupt,
+  adjudicateCounteringInterrupt,
+} from "@/modules/encounter-countering/countering-interrupt-ledger";
+import type { CounteringInterruptRequest } from "@/modules/encounter-countering/resolve-countering-interrupt";
+import {
+  counteringManifestationRef,
+  findPersistentCounteringManifestation,
+  listPersistentCounteringManifestations,
+} from "@/modules/encounter-countering/countering-persistent-manifestation";
+import {
+  assertAccountNotUnderErasure,
+  assertAccountsNotUnderErasure,
+} from "@/lib/account-erasure-write-guard";
 import {
   isEncounterDevicePowerAvailable,
   requireEncounterDevicePowerAvailable,
@@ -22,6 +46,7 @@ import {
 import type {
   CounteringEffectRef,
   CounteringInput,
+  CounteringOccurrence,
 } from "@/modules/encounter-countering/countering-types";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -73,18 +98,48 @@ function readRef(value: unknown): CounteringEffectRef {
   };
 }
 
+function readOccurrence(value: unknown): CounteringOccurrence {
+  const { kind, occurrenceId } = record(value, ["kind", "occurrenceId"]);
+  if (
+    (kind !== "secondary" &&
+      kind !== "concentration-affliction" &&
+      kind !== "concentration-weaken") ||
+    typeof occurrenceId !== "string" ||
+    occurrenceId.length > 2048 ||
+    occurrenceId.trim() !== occurrenceId ||
+    occurrenceId.length === 0
+  ) {
+    throw new HttpError(400, "Identificador de manifestação inválido.");
+  }
+  return { kind, occurrenceId };
+}
+
 function parseCounteringCommand(
   value: unknown,
 ):
   | { action: "propose"; input: CounteringInput }
-  | { action: "approve" | "reject"; id: string } {
+  | { action: "declare-damage"; input: CounteringDeclarationRequest }
+  | { action: "withdraw-damage"; id: string }
+  | { action: "propose-interrupt"; input: CounteringInterruptRequest }
+  | { action: "approve" | "reject"; id: string }
+  | { action: "approve-interrupt" | "reject-interrupt"; id: string } {
   const action =
     value && typeof value === "object" && "action" in value
       ? value.action
       : null;
   if (action === "propose") {
     const body = record(value, ["action", "input"]);
-    const input = record(body.input, ["id", "counter", "source", "subjectId"]);
+    const hasManifestation =
+      body.input !== null &&
+      typeof body.input === "object" &&
+      Object.hasOwn(body.input, "manifestation");
+    const input = record(body.input, [
+      "id",
+      "counter",
+      "source",
+      "subjectId",
+      ...(hasManifestation ? ["manifestation"] : []),
+    ]);
     return {
       action,
       input: {
@@ -92,8 +147,62 @@ function parseCounteringCommand(
         counter: readRef(input.counter),
         source: readRef(input.source),
         subjectId: readId(input.subjectId),
+        ...(hasManifestation
+          ? { manifestation: readOccurrence(input.manifestation) }
+          : {}),
       },
     };
+  }
+  if (action === "declare-damage") {
+    const body = record(value, ["action", "input"]);
+    const input = record(body.input, ["id", "incoming", "subjectId"]);
+    const id = readId(input.id);
+    if (!/^[a-zA-Z0-9_-]{1,96}$/.test(id))
+      throw new HttpError(400, "Identificador de anúncio inválido.");
+    return {
+      action,
+      input: {
+        id,
+        incoming: readRef(input.incoming),
+        subjectId: readId(input.subjectId),
+      },
+    };
+  }
+  if (action === "withdraw-damage") {
+    const body = record(value, ["action", "id"]);
+    return { action, id: readId(body.id) };
+  }
+  if (action === "propose-interrupt") {
+    const body = record(value, ["action", "input"]);
+    const input = record(body.input, [
+      "id",
+      "declarationId",
+      "counter",
+      "incoming",
+      "subjectId",
+      "method",
+    ]);
+    const { method } = input;
+    if (method !== "ready" && method !== "reaction" && method !== "hero-point")
+      throw new HttpError(400, "Escolha um método reativo válido.");
+    const id = readId(input.id);
+    if (id.length > 96)
+      throw new HttpError(400, "Identificador reativo muito longo.");
+    return {
+      action,
+      input: {
+        id,
+        declarationId: readId(input.declarationId),
+        method,
+        counter: readRef(input.counter),
+        incoming: readRef(input.incoming),
+        subjectId: readId(input.subjectId),
+      },
+    };
+  }
+  if (action === "approve-interrupt" || action === "reject-interrupt") {
+    const body = record(value, ["action", "id"]);
+    return { action, id: readId(body.id) };
   }
   if (action === "approve" || action === "reject") {
     const body = record(value, ["action", "id"]);
@@ -187,17 +296,46 @@ async function resolvePowers(
     ).powers.find((power) => power.id === input.counter.powerId);
   // The incoming effect already happened. Its original rank and descriptors
   // live in the recovery schedule, not in the source's current array selection.
-  const sourcePower = counteringRecoverySchedule(
-    encounter.state,
-    input.subjectId,
-    input.source,
-  )?.request.power;
+  const manifestation = counteringManifestationRef(input);
+  const sourcePower = manifestation
+    ? findPersistentCounteringManifestation(encounter.state, manifestation)
+        ?.power
+    : counteringRecoverySchedule(encounter.state, input.subjectId, input.source)
+        ?.request.power;
   if (!counterPower || !sourcePower)
     throw new HttpError(409, "Poder não encontrado na ficha vinculada.");
-  requireEncounterDevicePowerAvailable(encounter.state, encounter.session, input.counter.participantId, counterPower.id);
+  requireEncounterDevicePowerAvailable(
+    encounter.state,
+    encounter.session,
+    input.counter.participantId,
+    counterPower.id,
+  );
   // The opposing condition is already on its subject. It can still be
   // countered when the Device which produced it is no longer available.
   return { counter: counterPower, source: sourcePower };
+}
+
+async function resolveActiveSheetPower(
+  db: FirebaseFirestore.Firestore,
+  tx: FirebaseFirestore.Transaction,
+  encounter: ReturnType<typeof requireEncounter>,
+  ref: CounteringEffectRef,
+) {
+  const sheet = await loadSheet(db, encounter, ref.participantId, tx);
+  const power =
+    sheet &&
+    projectDynamicPowers(encounter.state, ref.participantId, sheet).powers.find(
+      ({ id }) => id === ref.powerId,
+    );
+  if (!power)
+    throw new HttpError(409, "Poder não encontrado na ficha vinculada.");
+  requireEncounterDevicePowerAvailable(
+    encounter.state,
+    encounter.session,
+    ref.participantId,
+    power.id,
+  );
+  return power;
 }
 
 function failure(cause: unknown) {
@@ -222,6 +360,67 @@ export async function GET(request: Request, { params }: Context) {
       await db.collection("encounters").doc(encounterId).get(),
       uid,
     );
+    const reactingParticipantId = new URL(request.url).searchParams.get(
+      "reactingParticipantId",
+    );
+    if (reactingParticipantId) {
+      const id = readId(reactingParticipantId);
+      if (participantOwner(encounter, id)?.userId !== uid)
+        throw new HttpError(
+          403,
+          "Só o titular pode consultar as reações da ficha.",
+        );
+      const sheet = await loadSheet(db, encounter, id);
+      if (!sheet) throw new HttpError(409, "Ficha vinculada indisponível.");
+      const powers = projectDynamicPowers(
+        encounter.state,
+        id,
+        sheet,
+      ).powers.filter(
+        (power) =>
+          power.descriptors.length &&
+          isEncounterDevicePowerAvailable(
+            encounter.state,
+            encounter.session,
+            id,
+            power.id,
+          ),
+      );
+      const options = powers.flatMap((power) =>
+        power.effects.flatMap((effect) => {
+          try {
+            const profile = getPowerEffectProfile(power, effect.id);
+            if (
+              effect.id === "nulificar" ||
+              profile.rank < 1 ||
+              !["padrao", "movimento", "livre", "reacao"].includes(
+                profile.action,
+              )
+            )
+              return [];
+            if (profile.action === "reacao" && profile.reactionTrigger?.kind !== ATTACKED_REACTION_TRIGGER_KIND) return [];
+            return [
+              {
+                powerId: power.id,
+                effectId: effect.id,
+                label: `${power.name} · ${effect.name}`,
+                rank: profile.rank,
+                nativeReaction: profile.action === "reacao",
+                personal: profile.range === "pessoal",
+              },
+            ];
+          } catch {
+            return [];
+          }
+        }),
+      );
+      return NextResponse.json({
+        options,
+        damageOptions: listCharacterDamageAttackOptions({ powers }).map(
+          ({ powerId, effectId, label }) => ({ powerId, effectId, label }),
+        ),
+      });
+    }
     const { activeParticipantId: actorId } = encounter.state;
     if (!actorId || participantOwner(encounter, actorId)?.userId !== uid) {
       return NextResponse.json({ actorId: null, counters: [], targets: [] });
@@ -273,15 +472,43 @@ export async function GET(request: Request, { params }: Context) {
         },
       );
     });
+    const persistentTargets = listPersistentCounteringManifestations(
+      encounter.state,
+    ).flatMap(({ reference, label }) => {
+      if (
+        reference.participantId === actorId ||
+        !participantOwner(encounter, reference.participantId) ||
+        !participantOwner(encounter, reference.subjectId)
+      )
+        return [];
+      const { kind, occurrenceId, subjectId, ...source } = reference;
+      const timing =
+        kind === "secondary"
+          ? "Efeito secundário pendente"
+          : "Concentração ativa";
+      return [
+        {
+          source,
+          subjectId,
+          manifestation: { kind, occurrenceId },
+          label: `${encounter.state.participants[subjectId]?.label ?? subjectId} · ${label} · ${timing}`,
+        },
+      ];
+    });
     return NextResponse.json({
       actorId,
       counters: listCounteringPowers(
         counters.filter((power) =>
-          isEncounterDevicePowerAvailable(encounter.state, encounter.session, actorId, power.id),
+          isEncounterDevicePowerAvailable(
+            encounter.state,
+            encounter.session,
+            actorId,
+            power.id,
+          ),
         ),
         "counter",
       ),
-      targets,
+      targets: [...targets, ...persistentTargets],
     });
   } catch (cause) {
     return failure(cause);
@@ -310,7 +537,172 @@ export async function POST(request: Request, { params }: Context) {
       let state = encounter.state;
       let session = encounter.session;
       let result;
-      if (command.action === "propose") {
+      if (command.action === "declare-damage") {
+        const input = command.input;
+        if (
+          participantOwner(encounter, input.incoming.participantId)?.userId !==
+          uid
+        )
+          throw new HttpError(
+            403,
+            "Só o titular pode anunciar o próprio ataque.",
+          );
+        const known = session.counteringDeclarations?.some(
+          ({ id }) => id === input.id,
+        );
+        const power = known
+          ? undefined
+          : await resolveActiveSheetPower(
+              db,
+              transaction,
+              encounter,
+              input.incoming,
+            );
+        if (
+          power &&
+          !listCharacterDamageAttackOptions({ powers: [power] }).some(
+            (option) =>
+              option.powerId === power.id &&
+              option.effectId === input.incoming.effectId,
+          )
+        )
+          throw new HttpError(
+            400,
+            "O poder não oferece um Dano direto compatível.",
+          );
+        ({ session, declaration: result } = declareIncomingDamage(
+          state,
+          session,
+          input,
+          uid,
+          power,
+        ));
+      } else if (command.action === "withdraw-damage") {
+        const declaration = session.counteringDeclarations?.find(
+          ({ id }) => id === command.id,
+        );
+        if (!declaration || declaration.ownerId !== uid)
+          throw new HttpError(404, "Anúncio não encontrado.");
+        if (
+          declaration.status === "announced" &&
+          session.counteringInterrupts?.some(
+            (row) =>
+              row.declarationId === declaration.id &&
+              (isPendingCounteringInterruptLive(state, row) ||
+                (row.status === "approved" &&
+                  row.authorizedTurn ===
+                    `${state.round}:${state.activeParticipantId}`)),
+          )
+        )
+          throw new HttpError(
+            409,
+            "O mestre precisa encerrar a resposta vinculada antes de retirar este anúncio.",
+          );
+        result =
+          declaration.status === "announced"
+            ? { ...declaration, status: "withdrawn" as const }
+            : declaration;
+        if (result !== declaration)
+          session = replaceCounteringDeclaration(session, result);
+      } else if (command.action === "propose-interrupt") {
+        const input = command.input;
+        if (
+          participantOwner(encounter, input.counter.participantId)?.userId !==
+          uid
+        )
+          throw new HttpError(
+            403,
+            "Só o titular pode escolher a reação da própria ficha.",
+          );
+        const known = session.counteringInterrupts?.some(
+          ({ id }) => id === input.id,
+        );
+        if (!known)
+          requireCounteringDeclaration(state, session, {
+            id: input.declarationId!,
+            incoming: input.incoming,
+            subjectId: input.subjectId,
+          });
+        const power = known
+          ? undefined
+          : await resolveActiveSheetPower(
+              db,
+              transaction,
+              encounter,
+              input.counter,
+            );
+        ({
+          encounter: state,
+          session,
+          receipt: result,
+        } = proposeCounteringInterrupt(state, session, input, uid, power));
+      } else if (
+        command.action === "approve-interrupt" ||
+        command.action === "reject-interrupt"
+      ) {
+        if (encounter.adminId !== uid)
+          throw new HttpError(403, "Só o mestre pode julgar a reação.");
+        const pending = session.counteringInterrupts?.find(
+          ({ id }) => id === command.id,
+        );
+        if (!pending)
+          throw new HttpError(404, "Pedido reativo não encontrado.");
+        const approve = command.action === "approve-interrupt";
+        let powers;
+        if (approve && pending.status === "pending") {
+          const declaration = requireCounteringDeclaration(state, session, {
+            id: pending.declarationId!,
+            incoming: pending.incoming,
+            subjectId: pending.subjectId,
+          });
+          const owners = [
+            pending.counter.participantId,
+            pending.incoming.participantId,
+            pending.subjectId,
+          ].flatMap((id) => {
+            const owner = participantOwner(encounter, id);
+            return owner ? [owner.userId] : [];
+          });
+          await assertAccountsNotUnderErasure(db, owners, transaction);
+          const [counterPower, incomingPower] = await Promise.all([
+            resolveActiveSheetPower(
+              db,
+              transaction,
+              encounter,
+              pending.counter,
+            ),
+            resolveActiveSheetPower(
+              db,
+              transaction,
+              encounter,
+              pending.incoming,
+            ),
+          ]);
+          if (
+            !sameCounteringDescriptors(
+              incomingPower.descriptors,
+              declaration.descriptors,
+            )
+          )
+            throw new HttpError(
+              409,
+              "Os descritores do anúncio mudaram; retire e anuncie novamente.",
+            );
+          powers = { counterPower, incomingPower };
+        }
+        ({
+          encounter: state,
+          session,
+          receipt: result,
+        } = adjudicateCounteringInterrupt({
+          encounter: state,
+          session,
+          id: command.id,
+          approve,
+          masterId: uid,
+          powers,
+        }));
+      } else if (command.action === "propose") {
         if (
           participantOwner(encounter, command.input.counter.participantId)
             ?.userId !== uid
@@ -344,6 +736,17 @@ export async function POST(request: Request, { params }: Context) {
           (entry) => entry.id === command.id,
         );
         if (!pending) throw new HttpError(404, "Pedido não encontrado.");
+        if (command.action === "approve" && pending.status === "pending") {
+          const owners = [
+            pending.counter.participantId,
+            pending.source.participantId,
+            pending.subjectId,
+          ].flatMap((id) => {
+            const owner = participantOwner(encounter, id);
+            return owner ? [owner.userId] : [];
+          });
+          await assertAccountsNotUnderErasure(db, owners, transaction);
+        }
         const powers =
           command.action === "approve" && pending.status === "pending"
             ? await resolvePowers(db, transaction, encounter, pending)

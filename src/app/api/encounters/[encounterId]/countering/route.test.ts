@@ -53,6 +53,8 @@ import {
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { POST as postEvent } from "../events/route";
+import { resistanceCharacter } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
+import { POST as postDamage } from "../damage/route";
 import { POST as recoverDamage } from "../recover-damage/route";
 import { createAfflictionRecoverySchedule } from "@/modules/power-uses";
 import { selectStaticArray } from "@/modules/power-uses/domain/static-alternate-effects";
@@ -135,6 +137,144 @@ describe("Countering HTTP authority", () => {
     ).toBe(403);
     expect(mock.write).not.toHaveBeenCalled();
   });
+  it.each([true, false])("authorizes exact announced Dano and resolves or continues once (counter wins: %s)", async (win) => {
+    let state = createEncounterState("arena");
+    let session = createSessionState();
+    for (const [id, userId, characterId, initiative, x] of [
+      ["enemy", "enemy-owner", "enemy-sheet", 20, 0],
+      ["hero", "player", "hero-sheet", 10, 1],
+    ] as const) {
+      state = applyEncounterEvent(state, { type: "add-participant",
+        participant: { id, userId, characterId, label: id, initiative, position: { x, y: 0 } },
+      }).state;
+      session = applySessionEvent(session, { type: "register-participant", participantId: id, kind: "character" }).state;
+    }
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const power = (id: string): Power => ({
+      id, name: id, rank: 5, descriptors: [id], modifiers: [],
+      effects: [{ id: "dano", name: "Dano", action: "padrao", range: "distancia",
+        baseCost: 1, category: "ataque", description: "", duration: "instantaneo" }],
+    });
+    mock.sheets.set("users/player/characters/hero-sheet", {
+      ...resistanceCharacter(), id: "hero-sheet", userId: "player", powers: [power("water")],
+    });
+    mock.sheets.set("users/enemy-owner/characters/enemy-sheet", {
+      ...resistanceCharacter(), id: "enemy-sheet", userId: "enemy-owner", powers: [power("fire")],
+    });
+    mock.data = { ...mock.data, state, session };
+    const published = { id: "tag-attack-1", incoming: { ...input.source, effectId: "dano" }, subjectId: "hero" };
+    const command = { action: "propose-interrupt", input: {
+      id: "hero-interrupt", declarationId: published.id, method: "hero-point", counter: input.counter,
+      incoming: published.incoming, subjectId: "hero",
+    } };
+    expect((await post("player", { action: "declare-damage", input: published })).status).toBe(403);
+    expect((await post("player", command)).status).toBe(409);
+    expect(mock.write).not.toHaveBeenCalled();
+    expect((await post("enemy-owner", { action: "declare-damage", input: published })).status).toBe(200);
+    expect((await post("enemy-owner", command)).status).toBe(403);
+    expect((await post("player", { ...command, input: { ...command.input, subjectId: "enemy" } })).status).toBe(409);
+    expect((await post("player", command)).status).toBe(200);
+    expect(mock.write).toHaveBeenCalledTimes(2);
+    expect((await post("player", command)).status).toBe(200);
+    expect(mock.write).toHaveBeenCalledTimes(2);
+    expect((await post("player", { action: "approve-interrupt", id: "hero-interrupt" })).status).toBe(403);
+    const beforeDecision = await postDamage(new Request("https://midnight.invalid/api/encounters/arena/damage", {
+      method: "POST",
+      headers: { Authorization: "Bearer enemy-owner" },
+      body: JSON.stringify({ powerId: "fire", effectId: "dano", targetId: "hero", counteringDeclarationId: published.id }),
+    }), context);
+    expect(beforeDecision.status).toBe(409);
+    expect((await beforeDecision.json()).message).toMatch(/mestre ainda precisa/);
+    expect((await post("enemy-owner", { action: "withdraw-damage", id: published.id })).status).toBe(409);
+    expect(mock.write).toHaveBeenCalledTimes(2);
+    const approved = await post("gm", { action: "approve-interrupt", id: "hero-interrupt" });
+    expect(approved.status).toBe(200);
+    expect((await approved.json()).record).toMatchObject({ status: "approved",
+      authorizedTurn: "1:enemy", subjectId: "hero", approvedBy: "gm", declarationId: published.id,
+    });
+    expect((mock.data.session as typeof session).participants.hero.heroPoints).toBe(1);
+    expect(mock.roll).not.toHaveBeenCalled();
+
+    const execute = (body: unknown, token = "enemy-owner") => postDamage(new Request("https://midnight.invalid/api/encounters/arena/damage", {
+      method: "POST", body: JSON.stringify(body), headers: { Authorization: `Bearer ${token}` },
+    }), context);
+    const attack = { powerId: "fire", effectId: "dano", targetId: "hero", counteringDeclarationId: published.id };
+    const dice = vi.spyOn(Math, "random")
+      .mockReturnValueOnce(win ? 0.99 : 0).mockReturnValueOnce(win ? 0 : 0.99).mockReturnValue(0);
+    try {
+      expect((await execute(attack, "player")).status).toBe(403);
+      expect((await execute({ ...attack, powerId: "water" })).status).toBe(409);
+      expect((await execute({ powerId: "fire", effectId: "dano", targetId: "hero" })).status).toBe(409);
+      expect(dice).not.toHaveBeenCalled();
+      const sourcePath = "users/enemy-owner/characters/enemy-sheet";
+      const originalSource = mock.sheets.get(sourcePath)!;
+      mock.sheets.set(sourcePath, {
+        ...originalSource,
+        powers: [{ ...originalSource.powers[0]!, descriptors: ["descritor alterado"] }],
+      });
+      const altered = await execute(attack);
+      expect(altered.status).toBe(409);
+      expect((await altered.json()).message).toMatch(/descritores mudaram/);
+      expect(dice).not.toHaveBeenCalled();
+      expect((mock.data.session as typeof session).participants.hero.heroPoints).toBe(1);
+      mock.sheets.set(sourcePath, originalSource);
+      const originalSession = mock.data.session as typeof session;
+      const originalWrites = mock.write.mock.calls.length;
+      for (const restriction of ["fighting", "dexterity"] as const) {
+        mock.data.session = {
+          ...originalSession,
+          participants: {
+            ...originalSession.participants,
+            enemy: {
+              ...originalSession.participants.enemy,
+              ...(restriction === "fighting" ? { baseAbilityRanks: { LUT: -6 } } : { absentAbilities: ["DES"] }),
+            },
+          },
+        };
+        const originalPower = originalSource.powers[0]!;
+        mock.sheets.set(sourcePath, { ...originalSource, powers: [{
+          ...originalPower,
+          effects: originalPower.effects.map((effect) => ({
+            ...effect, range: restriction === "fighting" ? "perto" : "distancia",
+          })),
+        }] });
+        const forbidden = await execute(attack);
+        expect(forbidden.status).toBe(400);
+        expect((await forbidden.json()).message).toMatch(
+          restriction === "fighting" ? /debilitated Fighting/ : /absent Dexterity/,
+        );
+        expect(dice).not.toHaveBeenCalled();
+        expect(mock.write).toHaveBeenCalledTimes(originalWrites);
+        expect((mock.data.session as typeof session).participants.hero.heroPoints).toBe(1);
+        expect((mock.data.session as typeof session).counteringInterrupts?.[0]?.status).toBe("approved");
+        expect((mock.data.state as typeof state).actionsByParticipant.enemy.standard).toBe(1);
+      }
+      mock.data.session = originalSession;
+      mock.sheets.set(sourcePath, originalSource);
+      const response = await execute(attack);
+      const outcome = await response.json();
+      expect(response.status, outcome.message).toBe(200);
+      if (win) expect(outcome.summary).toMatchObject({
+        mode: "countered", receipt: { result: { outcome: "countered", firstD20: 20, secondD20: 1 } },
+      });
+      else expect(outcome.summary).toMatchObject({ outcome: "miss", attackTotal: expect.any(Number) });
+      const committed = mock.data.session as typeof session;
+      expect(committed.participants.hero.heroPoints).toBe(0);
+      expect(committed.counteringInterrupts?.[0]?.result?.outcome).toBe(win ? "countered" : "failed");
+      expect(committed.counteringDeclarations?.[0]?.status).toBe("resolved");
+      expect((mock.data.state as typeof state).actionsByParticipant.enemy.standard).toBe(0);
+      expect(dice).toHaveBeenCalledTimes(win ? 2 : 3);
+      const before = mock.write.mock.calls.length;
+      const replay = await execute(attack);
+      expect(replay.status).toBe(200);
+      expect((await replay.json()).summary).toEqual(outcome.summary);
+      expect(mock.write).toHaveBeenCalledTimes(before);
+      expect(dice).toHaveBeenCalledTimes(win ? 2 : 3);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
   it("uses only the active array member at GET, proposal and approval, while retaining the incoming Affliction snapshot", async () => {
     let state = createEncounterState("arena");
     let session = createSessionState();

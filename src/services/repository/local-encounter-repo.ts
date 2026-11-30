@@ -931,6 +931,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     input: ExecuteEncounterDamageInput,
   ): Promise<EncounterDamageExecution> {
+    if ("counteringDeclarationId" in input && input.counteringDeclarationId)
+      throw new Error("A contraposição vinculada a um anúncio está disponível apenas em encontros online.");
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);

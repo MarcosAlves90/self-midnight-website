@@ -1,5 +1,6 @@
 "use client";
 
+import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
 import { areaTargetStatus } from "./spatial-result-label";
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
 import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
@@ -807,6 +808,14 @@ export function EncounterDamageAction({
     encounter.session,
     encounter.state.activeParticipantId ?? "",
   );
+  const announcedDamage = encounter.session?.counteringDeclarations?.find((declaration) =>
+    isCounteringDeclarationCurrent(encounter.state, declaration) &&
+    declaration.ownerId === currentUserId &&
+    declaration.incoming.participantId === actorParticipantId &&
+    declaration.incoming.powerId === selectedAttack?.powerId &&
+    declaration.incoming.effectId === selectedAttack?.effectId &&
+    declaration.subjectId === selectedTargetId,
+  );
   const execute = async (extraEffort = false) => {
     if (
       !canSubmit ||
@@ -822,6 +831,8 @@ export function EncounterDamageAction({
         targetId: selectedTargetId,
         powerAttackPenalty: selectedPowerAttackPenalty,
               ...(attackTradeoff && !activeTradeoff ? { attackTradeoff, attackTradeoffVersion: encounter.version } : {}),
+        ...(announcedDamage && !extraEffort && !chargeEnabled
+          ? { counteringDeclarationId: announcedDamage.id } : {}),
         ...(extraEffort ? { extraEffortBonusVersion: encounter.version } : {}),
         ...(chargeDestination ? { chargeDestination, ...(activeChargeMode === "flight" ? { chargeMode: activeChargeMode } : {}) } : {}),
       });
@@ -2999,6 +3010,7 @@ export function EncounterDamageAction({
         )}
 
         {lastSummary &&
+          !("mode" in lastSummary && lastSummary.mode === "countered") &&
           !isPerceptionAreaSummary(lastSummary) &&
           !isPerceptionLineAreaSummary(lastSummary) &&
           !isAreaSummary(lastSummary) &&
@@ -3052,6 +3064,17 @@ export function EncounterDamageAction({
               </p>
             </div>
           )}
+        {lastSummary && "mode" in lastSummary && lastSummary.mode === "countered" && (
+          <div role="status" className="space-y-1 rounded-lg border border-border px-3 py-3 text-sm">
+            <p className="font-medium">Ataque interrompido por contraposição</p>
+            {lastSummary.receipt.result && (
+              <p className="text-muted-foreground">
+                Contrapartida {lastSummary.receipt.result.firstTotal} × ataque {lastSummary.receipt.result.secondTotal}.
+                O alvo não recebeu Dano.
+              </p>
+            )}
+          </div>
+        )}
         {lastSummary && isVehicleSummary(lastSummary) && (
           <div
             role="status"

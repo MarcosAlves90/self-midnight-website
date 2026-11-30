@@ -3,7 +3,10 @@ import {
   applyEncounterEvent,
   createEncounterState,
 } from "@/modules/encounter-state";
-import { createAfflictionRecoverySchedule } from "@/modules/power-uses";
+import {
+  createAfflictionRecoverySchedule,
+  createSecondaryEffectSchedule,
+} from "@/modules/power-uses";
 import type { Effect, Power } from "@/modules/powers";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { decideCountering, prepareCountering } from "./countering";
@@ -253,4 +256,91 @@ describe("ongoing Affliction countering", () => {
     ).toBe("rejected");
     expect(rolls).not.toHaveBeenCalled();
   });
+});
+
+it("adjudicates the exact pending manifestation without touching a prior condition", () => {
+  const original = fixture();
+  const ember = power("faisca", "dano");
+  const pendingPulse = createSecondaryEffectSchedule("damage", {
+    use: {
+      power: ember,
+      actorId: "enemy",
+      targetId: "friend",
+      rule: { effectId: "dano", actionType: "standard" },
+      modifiers: [],
+      targetDefense: { label: "Esquiva", value: 10, kind: "defesa" },
+    },
+    initialTurnKey: "1:enemy",
+    damageRank: 7,
+    resistanceModifiers: [],
+  });
+  const state = applyEncounterEvent(original.state, {
+    type: "enqueue-secondary-effect-schedules",
+    schedules: [pendingPulse],
+  }).state;
+  const command: CounteringInput = {
+    ...input,
+    source: { participantId: "enemy", powerId: ember.id, effectId: "dano" },
+    manifestation: {
+      kind: "secondary",
+      occurrenceId: pendingPulse.occurrenceId!,
+    },
+  };
+  const proposal = prepareCountering(
+    state,
+    original.session,
+    command,
+    "hero-owner",
+    original.counter,
+    ember,
+  );
+  expect(proposal.record.sourceEffect.rank).toBe(7);
+  expect(proposal.record.manifestationBinding).toBeDefined();
+  expect(proposal.record.conditionIds).toEqual([]);
+  const roll = vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(2);
+  const result = decideCountering(
+    state,
+    proposal.session,
+    command.id,
+    true,
+    { counter: original.counter, source: ember },
+    roll,
+  );
+  expect(result.state.secondaryEffectSchedule?.pending).toEqual([]);
+  expect(result.session.participants.friend.conditions).toEqual(
+    original.session.participants.friend.conditions,
+  );
+  expect(result.state.actionsByParticipant.hero.standard).toBe(0);
+  expect(result.record.result?.outcome).toBe("countered");
+  expect(
+    decideCountering(result.state, result.session, command.id, true, null, roll)
+      .record,
+  ).toEqual(result.record);
+  expect(roll).toHaveBeenCalledTimes(2);
+
+  const replaced = applyEncounterEvent(state, {
+    type: "enqueue-secondary-effect-schedules",
+    schedules: [
+      createSecondaryEffectSchedule("damage", {
+        ...pendingPulse.request,
+        initialTurnKey: "2:enemy",
+      }),
+    ],
+  }).state;
+  const unused = vi.fn(() => 10);
+  expect(() =>
+    decideCountering(
+      replaced,
+      proposal.session,
+      command.id,
+      true,
+      {
+        counter: original.counter,
+        source: ember,
+      },
+      unused,
+    ),
+  ).toThrow(/manifestação/i);
+  expect(unused).not.toHaveBeenCalled();
+  expect(replaced.actionsByParticipant.hero.standard).toBe(1);
 });

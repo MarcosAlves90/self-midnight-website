@@ -1,11 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { EncounterCounteringReaction } from "./encounter-countering-reaction";
 import { Button } from "@/components/ui/button";
 import type {
   CounteringEffectRef,
   CounteringInput,
   CounteringRecord,
+  CounteringOccurrence,
 } from "@/modules/encounter-countering/countering-types";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
@@ -17,7 +19,12 @@ interface Options {
     label: string;
     rank: number;
   }[];
-  targets: { source: CounteringEffectRef; subjectId: string; label: string }[];
+  targets: {
+    source: CounteringEffectRef;
+    subjectId: string;
+    label: string;
+    manifestation?: CounteringOccurrence;
+  }[];
 }
 
 export function EncounterCounteringAction({
@@ -113,6 +120,7 @@ export function EncounterCounteringAction({
       },
       source: target.source,
       subjectId: target.subjectId,
+      ...(target.manifestation ? { manifestation: target.manifestation } : {}),
     };
     const key = JSON.stringify(refs);
     if (requestId.current?.key !== key)
@@ -143,12 +151,18 @@ export function EncounterCounteringAction({
   return (
     <details className="mt-3 rounded border border-slate-700 p-2">
       <summary className="cursor-pointer font-medium">
-        Contrapor uma Aflição (Countering)
+        Contrapor um efeito
       </summary>
       <div className="mt-2 space-y-2 text-xs">
+        <EncounterCounteringReaction
+          encounter={encounter}
+          currentUserId={currentUserId}
+          getToken={getToken}
+        />
+        <h3 className="font-medium">Contrapor um efeito em andamento</h3>
         <p>
-          O GM verifica descritores e alcance. Só a Aflição ativa de uma
-          aplicação direta pode ser contraposta aqui.
+          O mestre verifica descritores e alcance. Você pode escolher uma
+          Aflição ativa, um efeito secundário pendente ou uma concentração.
         </p>
         <Button
           type="button"
@@ -164,7 +178,7 @@ export function EncounterCounteringAction({
         )}
         {options?.actorId &&
           (options.targets.length === 0 || options.counters.length === 0) && (
-            <p>Sem combinação de poder e Aflição disponível neste encontro.</p>
+            <p>Sem combinação de efeitos para contrapor neste turno.</p>
           )}
         {options?.actorId &&
           options.targets.length > 0 &&
