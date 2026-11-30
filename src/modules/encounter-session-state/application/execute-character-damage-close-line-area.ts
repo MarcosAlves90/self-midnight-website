@@ -1,3 +1,4 @@
+import { assessAreaSpatialTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -377,19 +378,18 @@ export function executeCharacterDamageCloseLineArea(
     );
   }
   const targets = targetEntries.map((entry) => {
-    const position = encounter.participants[entry.targetId]?.position;
-    if (!isValidEncounterPosition(position)) {
-      throw new Error("Close Line Damage Area target position is required");
-    }
+    const spatial = assessAreaSpatialTarget(
+      encounter, actorId, entry.targetId, origin,
+      (position) => isWithinLineArea(origin, request.direction, position, dimensions.lengthFeet, dimensions.widthFeet),
+      { kind: "dodge-area" },
+    );
+    if (spatial.status === "awaiting-map") throw new Error("Close Line Damage Area target position is required");
+    const selected = spatial.status === "verified";
     return {
       targetId: entry.targetId,
-      selected: isWithinLineArea(
-        origin,
-        request.direction,
-        position,
-        dimensions.lengthFeet,
-        dimensions.widthFeet,
-      ),
+      selected,
+      spatialAssessment: spatial.status,
+      ...(spatial.status === "verified" && spatial.dodgeCoverBonus !== 0 ? { dodgeCoverBonus: spatial.dodgeCoverBonus } : {}),
       targetCharacter: getTargetCharacter(
         entry.targetId,
         actorId,
@@ -408,10 +408,11 @@ export function executeCharacterDamageCloseLineArea(
       areaRange: "close",
       areaShape: "line",
       modifiers: [],
-      targets,
+      targets: targets.map(({ spatialAssessment: _displayOnly, ...target }) => target),
     },
     rollD20,
   );
+  const spatialByTarget = new Map(targets.map((target) => [target.targetId, target.spatialAssessment]));
   const labels = new Map(
     targetEntries.map((entry) => [entry.targetId, entry.label]),
   );
@@ -428,13 +429,14 @@ export function executeCharacterDamageCloseLineArea(
       direction: request.direction,
       ...dimensions,
       includeSelf,
-      targets: engine.targets.map((target) =>
-        getTargetSummary(
+      targets: engine.targets.map((target) => ({
+        ...getTargetSummary(
           target,
           labels.get(target.targetId) ?? target.targetId,
           engine.session,
         ),
-      ),
+        spatialAssessment: spatialByTarget.get(target.targetId),
+      })),
     },
     engine,
   };

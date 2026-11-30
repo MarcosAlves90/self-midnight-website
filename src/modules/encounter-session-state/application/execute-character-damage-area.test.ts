@@ -167,6 +167,31 @@ function session() {
 }
 
 describe("character Damage Area encounter integration", () => {
+  it("adds the declared origin-relative cover only to Dodge and skips targets with no line of effect", () => {
+    const power = damageAreaPower();
+    let encounter = applyEncounterEvent(encounterWithPositions(), {
+      type: "set-direct-attack-visibility", attackerId: "actor", targetId: "near",
+      expectedVersion: 1, cover: "heavy", concealment: "unknown-location",
+    }).state;
+    encounter = applyEncounterEvent(encounter, {
+      type: "add-line-of-effect-blocker",
+      blocker: { id: "private-wall", start: { x: 15, y: -1 }, end: { x: 15, y: 1 } },
+    }).state;
+    const roller = vi.fn().mockReturnValue(11);
+    const result = executeCharacterDamageArea(encounter, session(), {
+      actorId: "actor", powerId: power.id, effectId: "dano",
+      actorCharacter: character("actor", [power]),
+      targetCharacters: { near: character("near"), boundary: character("boundary"), far: character("far") },
+    }, roller);
+    expect(result.engine.targets[0].dodge?.modifiers).toContainEqual({ label: "Cobertura da área", value: 5 });
+    expect(result.engine.targets[0].resistance?.request.modifiers).not.toContainEqual(expect.objectContaining({ label: "Cobertura da área" }));
+    expect(result.summary.targets.map(({ targetId, selected, spatialAssessment }) => [targetId, selected, spatialAssessment])).toEqual([
+      ["near", true, "verified"], ["boundary", false, "unavailable"], ["far", false, "outside-range"],
+    ]);
+    expect(roller).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(result.summary)).not.toContain("private-wall");
+  });
+
   it("derives the inclusive 30-foot Burst roster, excludes the actor and resolves each selected target", () => {
     const power = damageAreaPower();
     const result = executeCharacterDamageArea(

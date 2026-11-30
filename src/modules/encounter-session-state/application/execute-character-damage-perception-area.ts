@@ -1,9 +1,8 @@
+import { assessAreaSpatialTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   getBurstAreaDistanceFeet,
-  isEncounterPerceptionBlocked,
-  isLineOfEffectBlocked,
   isValidEncounterPosition,
   isWithinDistance,
   type EncounterPosition,
@@ -53,6 +52,7 @@ export interface EncounterDamagePerceptionAreaTargetOption {
 export interface EncounterDamagePerceptionAreaTargetSummary {
   targetId: string;
   selected: boolean;
+  spatialAssessment?: "verified" | "outside-range" | "unavailable";
   outcome: "not-selected" | "impervious" | "resisted" | "failed";
   resistance?: {
     outcome: "resisted" | "failed";
@@ -404,27 +404,19 @@ export function executeCharacterDamagePerceptionArea(
     countModifierApplications(power.modifiers, effectId, AREA_MODIFIER_ID) - 1,
   );
   const targets = targetEntries.map((entry) => {
-    const position = encounter.participants[entry.participantId]?.position;
-    if (!isValidEncounterPosition(position)) {
-      throw new Error("Damage Perception Area target position is required");
-    }
-    const inside = isWithinDistance(request.origin, position, radiusFeet);
-    const blocked =
+    const spatial = assessAreaSpatialTarget(
+      encounter, actorId, entry.participantId, request.origin,
+      (position) => isWithinDistance(request.origin, position, radiusFeet),
       area.perceptionBlockMode === "cover"
-        ? isLineOfEffectBlocked(
-            request.origin,
-            position,
-            encounter.lineOfEffectBlockers,
-          )
-        : isEncounterPerceptionBlocked(
-            encounter,
-            entry.participantId,
-            area.perceptionSense,
-          );
+        ? { kind: "perception-cover" }
+        : { kind: "perception-sense", sense: area.perceptionSense },
+    );
+    if (spatial.status === "awaiting-map") throw new Error("Damage Perception Area target position is required");
     return {
       targetId: entry.participantId,
+      spatialAssessment: spatial.status,
       selected:
-        inside && !blocked && selectedTargetIds.has(entry.participantId),
+        spatial.status === "verified" && selectedTargetIds.has(entry.participantId),
       targetCharacter: getTargetCharacter(
         entry.participantId,
         actorId,
@@ -441,10 +433,11 @@ export function executeCharacterDamagePerceptionArea(
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: [],
-      targets,
+      targets: targets.map(({ spatialAssessment: _displayOnly, ...target }) => target),
     },
     rollD20,
   );
+  const spatialByTarget = new Map(targets.map((target) => [target.targetId, target.spatialAssessment]));
   const labels = new Map(
     targetEntries.map((entry) => [entry.participantId, entry.label]),
   );
@@ -466,13 +459,14 @@ export function executeCharacterDamagePerceptionArea(
         effectId,
         SELECTIVE_MODIFIER_ID,
       ),
-      targets: engine.targets.map((target) =>
-        getTargetSummary(
+      targets: engine.targets.map((target) => ({
+        ...getTargetSummary(
           target,
           labels.get(target.targetId) ?? target.targetId,
           engine.session,
         ),
-      ),
+        spatialAssessment: spatialByTarget.get(target.targetId),
+      })),
     },
     engine,
   };

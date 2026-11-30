@@ -1,4 +1,4 @@
-import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
+import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
@@ -90,6 +90,7 @@ export interface EncounterWeakenAttackSummary {
   outcome: "hit" | "miss";
   attackTotal: number;
   defenseClass: number;
+  spatialAssessment?: "verified" | "awaiting-map";
   criticalHit: boolean;
   resistance?: {
     save: SavingThrowKind;
@@ -302,10 +303,19 @@ export function executeCharacterWeakenAttack(
     request.actorCharacter.advantages,
     { powerId, effectId },
   );
-  attackModifiers.push(...getDirectAttackVisibilityModifiers(
-    encounter, actorId, targetId, isClose ? "close" : "ranged",
+  const spatial = assessDirectSpatialTarget(
+    encounter, actorId, targetId, getDirectPowerRangeProfile(power, profile),
     request.actorCharacter.advantages,
-  ));
+  );
+  if (spatial?.status === "outside-range" || spatial?.status === "unavailable" ||
+    (spatial?.status === "awaiting-map" && !spatial.legacyFallback)) throw new Error(spatial.message);
+  if (spatial?.status === "verified") {
+    attackModifiers.push(...spatial.modifiers);
+    if (spatial.attackPenalty !== 0) attackModifiers.push({
+      label: spatial.attackPenalty === -2 ? "Alcance médio" : "Alcance longo",
+      value: spatial.attackPenalty,
+    });
+  }
 
   const grabDefense = getEncounterGrabDefense(encounter, targetId);
   const targetDefense = createCharacterDefenseTarget({
@@ -475,6 +485,7 @@ export function executeCharacterWeakenAttack(
       outcome: attack.execution.resolution.outcome,
       attackTotal: attack.execution.resolution.check.total,
       defenseClass: attack.execution.resolution.check.request.target.value,
+      ...(spatial ? { spatialAssessment: spatial.status } : {}),
       criticalHit: attack.execution.criticalHit,
       ...(resistanceResult === null
         ? {}

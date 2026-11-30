@@ -1118,7 +1118,7 @@ describe("mounted vehicle Affliction", () => {
       kind: "character",
       equipmentAssets: [ownVehicle],
     }).state;
-    const actor = {
+    const actor: CharacterDocument = {
       ...character("actor"),
       assets: [ownVehicle],
       powers: [],
@@ -1199,6 +1199,46 @@ describe("mounted vehicle Affliction", () => {
       executeCharacterAfflictionAttack(distant, initialized, request, roll),
     ).toThrow(/alcance/);
     expect(roll).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["complete", "none"],
+    ["none", "unknown-location"],
+  ] as const)("honors the mounted visibility veto (%s / %s) before rolling", (cover, concealment) => {
+    const { encounter, initialized, request } = setup();
+    const judged = applyEncounterEvent(encounter, {
+      type: "set-direct-attack-visibility", attackerId: "actor", targetId: "target",
+      cover, concealment, expectedVersion: 1,
+    }).state;
+    const originalEncounter = structuredClone(judged);
+    const originalSession = structuredClone(initialized);
+    const roll = vi.fn(() => 20);
+    expect(() => executeCharacterAfflictionAttack(judged, initialized, request, roll))
+      .toThrow(/não está disponível/);
+    expect(roll).not.toHaveBeenCalled();
+    expect(judged).toEqual(originalEncounter);
+    expect(initialized).toEqual(originalSession);
+  });
+
+  it.each([
+    ["partial", "none", -2],
+    ["heavy", "known-location", -10],
+  ] as const)("retains mounted attack penalties (%s / %s) without changing resistance", (cover, concealment, penalty) => {
+    const { encounter, initialized, request } = setup();
+    // A personal advantage must not cancel the equipment's visibility penalty.
+    request.actorCharacter.advantages.push({
+      id: "precise", advantageId: "ataque_preciso", ranks: 2,
+      preciseAttackFocuses: ["close-cover", "close-concealment"],
+    });
+    const judged = applyEncounterEvent(encounter, {
+      type: "set-direct-attack-visibility", attackerId: "actor", targetId: "target",
+      cover, concealment, expectedVersion: 1,
+    }).state;
+    const baseline = executeCharacterAfflictionAttack(encounter, initialized, request, () => 20);
+    const result = executeCharacterAfflictionAttack(judged, initialized, request, () => 20);
+    expect(result.summary.attackTotal).toBe(baseline.summary.attackTotal! + penalty);
+    expect(result.summary.resistance).toBeDefined();
+    expect(result.summary.resistance).toEqual(baseline.summary.resistance);
   });
 
   it("resolves a miss, a Fortitude save, and a failed save without changing actor, sheet, or initiative", () => {
@@ -1290,4 +1330,30 @@ it("consumes maintained Aim in a direct affliction attack without modifying resi
   expect(result.summary.resistance).toBeDefined();
   expect(result.summary.resistance).toEqual(baseline.summary.resistance);
   expect(result.encounter.participants.actor.aimManeuver).toBeUndefined();
+});
+
+describe("mapped affliction range", () => {
+  it("distinguishes missing geometry, adds a medium band once known, and rejects a distant target before rolling", () => {
+    const original = afflictionPower();
+    const power: Power = { ...original, effects: original.effects.map((effect) => ({ ...effect, range: "distancia" })) };
+    const actorCharacter = character("actor", power);
+    const targetCharacter = character("target");
+    const prepare = (targetX: number) => {
+      const positioned = applyEncounterEvent(startedEncounter(), {
+        type: "set-position", participantId: "actor", position: { x: 0, y: 0 },
+      }).state;
+      return applyEncounterEvent(positioned, {
+        type: "set-position", participantId: "target", position: { x: targetX, y: 0 },
+      }).state;
+    };
+    const input = { actorId: "actor", targetId: "target", powerId: power.id, effectId: "aflicao", actorCharacter, targetCharacter, conditionInstanceIdPrefix: "mapped-affliction" };
+    const unmapped = executeCharacterAfflictionAttack(startedEncounter(), session(), input, () => 15);
+    expect(unmapped.summary.spatialAssessment).toBe("awaiting-map");
+    const mid = executeCharacterAfflictionAttack(prepare(power.rank * 30), session(), input, () => 15);
+    expect(mid.summary.spatialAssessment).toBe("verified");
+    expect(mid.summary.attackTotal).toBe(unmapped.summary.attackTotal - 2);
+    const die = vi.fn(() => 20);
+    expect(() => executeCharacterAfflictionAttack(prepare(power.rank * 101), session(), input, die)).toThrow(/fora de alcance/);
+    expect(die).not.toHaveBeenCalled();
+  });
 });

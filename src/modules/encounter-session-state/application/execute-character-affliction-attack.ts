@@ -1,4 +1,5 @@
 import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
+import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
@@ -106,6 +107,7 @@ export interface EncounterAfflictionAttackSummary {
   outcome: "hit" | "miss";
   attackTotal: number;
   defenseClass: number;
+  spatialAssessment?: "verified" | "awaiting-map";
   criticalHit: boolean;
   resistance?: {
     save: AfflictionResistance;
@@ -486,10 +488,25 @@ export function executeCharacterAfflictionAttack(
     mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
     { powerId, effectId },
   );
-  attackModifiers.push(...getDirectAttackVisibilityModifiers(
-    encounter, actorId, targetId, isClose ? "close" : "ranged",
-    mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
-  ));
+  const spatial = mountedVehicle === undefined ? assessDirectSpatialTarget(
+    encounter, actorId, targetId, getDirectPowerRangeProfile(power, profile),
+    request.actorCharacter.advantages,
+  ) : undefined;
+  if (mountedVehicle !== undefined) {
+    // Mounted equipment keeps the existing GM visibility judgment, not the rider's advantages.
+    attackModifiers.push(...getDirectAttackVisibilityModifiers(
+      encounter, actorId, targetId, isClose ? "close" : "ranged", undefined,
+    ));
+  }
+  if (spatial?.status === "outside-range" || spatial?.status === "unavailable" ||
+    (spatial?.status === "awaiting-map" && !spatial.legacyFallback)) throw new Error(spatial.message);
+  if (spatial?.status === "verified") {
+    attackModifiers.push(...spatial.modifiers);
+    if (spatial.attackPenalty !== 0) attackModifiers.push({
+      label: spatial.attackPenalty === -2 ? "Alcance médio" : "Alcance longo",
+      value: spatial.attackPenalty,
+    });
+  }
 
   const activePowerAttackPenalty =
     encounter.participants[actorId]?.powerAttackManeuver?.penalty;
@@ -743,6 +760,7 @@ export function executeCharacterAfflictionAttack(
       outcome: engine.attack.execution.resolution.outcome,
       attackTotal: engine.attack.execution.resolution.check.total,
       defenseClass: engine.attack.execution.resolution.check.request.target.value,
+      ...(spatial ? { spatialAssessment: spatial.status } : {}),
       criticalHit: engine.attack.execution.criticalHit,
       ...(engine.resistance === null
         ? {}
