@@ -1,5 +1,8 @@
 "use client";
 
+import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
+import { getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
+import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useState } from "react";
 import type {
@@ -124,6 +127,8 @@ export function EncounterWeakenAction({
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [selectedTargetRanks, setSelectedTargetRanks] = useState<number[]>([]);
+  const [attackTradeoff, setAttackTradeoff] = useState<AttackTradeoffChoice>();
+  const activeTradeoff = getAttackTradeoffStance(encounter.session, encounter.state.activeParticipantId ?? undefined);
   const [selectedPowerAttackPenalty, setSelectedPowerAttackPenalty] =
     useState(0);
   const [lastSummary, setLastSummary] = useState<EncounterWeakenSummary | null>(
@@ -299,6 +304,7 @@ export function EncounterWeakenAction({
               effectId: selectedAttack!.effectId,
               targetId: selectedTargetId,
               powerAttackPenalty: selectedPowerAttackPenalty,
+              ...(attackTradeoff && !activeTradeoff ? { attackTradeoff, attackTradeoffVersion: encounter.version } : {}),
             });
       setLastSummary(summary);
     } catch (cause) {
@@ -593,6 +599,15 @@ export function EncounterWeakenAction({
               </div>
               {(selectedAttack || selectedMultiattack || selectedSplit) && (
                 <div className="space-y-2">
+                  {selectedAttack && (
+                    <EncounterAttackTradeoffControls
+                      value={attackTradeoff}
+                      active={activeTradeoff}
+                  caps={options.attackTradeoffCaps}
+                      onChange={setAttackTradeoff}
+                      disabled={isExecuting || activePowerAttackPenalty !== undefined || selectedPowerAttackPenalty > 0}
+                    />
+                  )}
                   <Label htmlFor="encounter-weaken-power-attack">
                     Ataque Poderoso
                   </Label>
@@ -601,7 +616,7 @@ export function EncounterWeakenAction({
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPowerAttackPenalty}
                     disabled={
-                      isExecuting || activePowerAttackPenalty !== undefined
+                      (Boolean(selectedAttack) && Boolean(attackTradeoff || activeTradeoff)) || isExecuting || activePowerAttackPenalty !== undefined
                     }
                     onChange={(event) => {
                       const nextPenalty = Number(event.target.value);

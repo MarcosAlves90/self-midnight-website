@@ -479,7 +479,10 @@ export function settleExtraEffortAfterDelay(
   session: SessionState | undefined,
 ): SessionState | undefined {
   return session && next.activeParticipantId
-    ? settleIncomingExtraEffortFatigue(session, next.activeParticipantId).session
+    ? settleIncomingExtraEffortFatigue(
+        expireIncomingAttackTradeoffStance(session, next.activeParticipantId),
+        next.activeParticipantId,
+      ).session
     : session;
 }
 

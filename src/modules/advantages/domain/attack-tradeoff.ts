@@ -56,6 +56,19 @@ function hasManeuverAdvantage(
   return matches[0]?.ranks === 1;
 }
 
+export type AttackTradeoffCaps = Readonly<
+  Record<AttackTradeoffManeuver, 2 | 5>
+>;
+export function getAttackTradeoffCaps(
+  advantages?: readonly AdvantageInstance[],
+): AttackTradeoffCaps {
+  return {
+    accurate: hasManeuverAdvantage("accurate", advantages) ? 5 : 2,
+    "all-out": hasManeuverAdvantage("all-out", advantages) ? 5 : 2,
+    defensive: hasManeuverAdvantage("defensive", advantages) ? 5 : 2,
+  };
+}
+
 /** Handbook Deluxe, pp. 131, 134–135, 249. Exchange equal values; protect floors and doubling. */
 export function maxAttackTradeoff(
   maneuver: AttackTradeoffManeuver,
@@ -87,4 +100,31 @@ export function resolveAttackTradeoff(
     activeDefenseAdjustment:
       maneuver === "all-out" ? -amount : maneuver === "defensive" ? amount : 0,
   };
+}
+
+export interface AttackTradeoffSubmission {
+  attackTradeoff?: AttackTradeoffChoice;
+  attackTradeoffVersion?: number;
+}
+
+export function readAttackTradeoffSubmission(input: {
+  attackTradeoff?: unknown;
+  attackTradeoffVersion?: unknown;
+}): AttackTradeoffSubmission {
+  if (
+    input.attackTradeoff === undefined &&
+    input.attackTradeoffVersion === undefined
+  )
+    return {};
+  const attackTradeoff = parseAttackTradeoffChoice(input.attackTradeoff);
+  const version = input.attackTradeoffVersion;
+  if (
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    version < 1
+  )
+    throw new Error(
+      "A manobra precisa corresponder à versão exibida do encontro.",
+    );
+  return { attackTradeoff, attackTradeoffVersion: version };
 }

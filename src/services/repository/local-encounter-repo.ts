@@ -1,4 +1,5 @@
 import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
+import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { settleExtraEffortAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { applyEncounterArrayInput, listEncounterArrayOptions, parseEncounterArrayInput, type EncounterArrayInput, type EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
@@ -893,6 +894,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
     return {
       actorId,
+      attackTradeoffCaps: getAttackTradeoffCaps(actorCharacter.advantages),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
         ? 5
         : 2,
@@ -1500,6 +1502,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     ).filter((id): id is string => id !== null);
     if (encountersById.get(encounterId) !== current)
       throw new Error("O encontro mudou. Recarregue antes de atacar.");
+    const stance = readAttackTradeoffSubmission({
+      attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
+      attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
+    });
+    if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
+      throw new Error("O encontro mudou. Confirme a manobra novamente.");
     const result = executeCharacterDamageAttack(
       current.state,
       session,
@@ -1508,6 +1516,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         targetId,
         powerId: input.powerId,
         effectId: input.effectId,
+        attackTradeoff: stance.attackTradeoff,
         ...(input.powerAttackPenalty === undefined
           ? {}
           : { powerAttackPenalty: input.powerAttackPenalty }),
@@ -2365,6 +2374,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       targets: this.listCombatTargets(current, actorId),
       areaPerceptions: listCharacterAfflictionAreaOptions(actorCharacter),
       areaTargets: this.listAfflictionAreaTargets(current),
+      attackTradeoffCaps: getAttackTradeoffCaps(actorCharacter.advantages),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
         ? 5
         : 2,
@@ -2577,11 +2587,20 @@ export class LocalEncounterRepository implements EncounterRepository {
       ),
       this.loadEncounterCharacter(current, targetId),
     ]);
+    const stance = readAttackTradeoffSubmission({
+      attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
+      attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
+    });
+    if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
+      throw new Error("O encontro mudou. Confirme a manobra novamente.");
+    if (stance.attackTradeoff && input.mountedVehicleAssetId !== undefined)
+      throw new Error("Manobra não disponível no ataque montado.");
     const result = executeCharacterAfflictionAttack(current.state, session, {
       actorId,
       targetId,
       powerId: input.powerId,
       effectId: input.effectId,
+      attackTradeoff: stance.attackTradeoff,
       powerAttackPenalty: input.powerAttackPenalty,
       mountedVehicleAssetId: input.mountedVehicleAssetId,
       conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetId}`,
@@ -2872,6 +2891,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       multiattacks: listCharacterWeakenMultiattackOptions(actorCharacter),
       splits: listCharacterWeakenSplitOptions(actorCharacter),
       targets: this.listCombatTargets(current, actorId),
+      attackTradeoffCaps: getAttackTradeoffCaps(actorCharacter.advantages),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(actorCharacter.advantages)
         ? 5
         : 2,
@@ -2959,11 +2979,18 @@ export class LocalEncounterRepository implements EncounterRepository {
       ),
       this.loadEncounterCharacter(current, targetId),
     ]);
+    const stance = readAttackTradeoffSubmission({
+      attackTradeoff: "attackTradeoff" in input ? input.attackTradeoff : undefined,
+      attackTradeoffVersion: "attackTradeoffVersion" in input ? input.attackTradeoffVersion : undefined,
+    });
+    if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
+      throw new Error("O encontro mudou. Confirme a manobra novamente.");
     const result = executeCharacterWeakenAttack(current.state, session, {
       actorId,
       targetId,
       powerId: input.powerId,
       effectId: input.effectId,
+      attackTradeoff: stance.attackTradeoff,
       powerAttackPenalty: input.powerAttackPenalty,
       actorCharacter,
       targetCharacter,

@@ -1,3 +1,5 @@
+import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
+import { resolveEncounterAttackTradeoff } from "./resolve-encounter-attack-tradeoff";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
 import {
@@ -83,6 +85,7 @@ export interface ExecuteCharacterAfflictionAttackRequest {
   powerId: string;
   effectId: string;
   powerAttackPenalty?: number;
+  attackTradeoff?: AttackTradeoffChoice;
   mountedVehicleAssetId?: string;
   conditionInstanceIdPrefix: string;
   actorCharacter: CharacterDocument;
@@ -492,12 +495,21 @@ export function executeCharacterAfflictionAttack(
     "aid",
     [targetId],
   );
+  const attackBonus = [
+    ...attackModifiers,
+    ...sessionAttackModifiers,
+    ...aidAttackModifiers,
+  ].reduce((total, modifier) => total + modifier.value, 0);
+  const stance = resolveEncounterAttackTradeoff(
+    encounter, session, actorId, request.actorCharacter, {
+      choice: request.attackTradeoff,
+      attackBonus,
+      effectRank: profile.rank,
+      powerAttackPenalty: request.powerAttackPenalty,
+    },
+  );
   const tradeoff = resolvePowerAttackTradeoff({
-    attackBonus: [
-      ...attackModifiers,
-      ...sessionAttackModifiers,
-      ...aidAttackModifiers,
-    ].reduce((total, modifier) => total + modifier.value, 0),
+    attackBonus,
     effectRank: profile.rank,
     hasPowerAttack: hasPowerAttackAdvantage(request.actorCharacter.advantages),
     selectedPenalty:
@@ -514,17 +526,18 @@ export function executeCharacterAfflictionAttack(
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
       ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
       : encounter;
+  const effectRank = stance.effectRank - profile.rank + tradeoff.effectRank;
   const effectivePower: Power =
-    tradeoff.attackPenalty === 0
+    effectRank === profile.rank
       ? power
       : {
           ...power,
-          rank: Math.max(power.rank, tradeoff.effectRank),
+          rank: Math.max(power.rank, effectRank),
           effectOptions: {
             ...(power.effectOptions ?? {}),
             [effectId]: {
               ...(power.effectOptions?.[effectId] ?? {}),
-              rank: tradeoff.effectRank,
+              rank: effectRank,
             },
           },
         };
@@ -547,7 +560,7 @@ export function executeCharacterAfflictionAttack(
     effectId,
     save,
     modifiers: [],
-    difficulty: getPowerSavingThrowDifficulty(tradeoff.effectRank),
+    difficulty: getPowerSavingThrowDifficulty(effectRank),
     character: request.targetCharacter,
     session,
     participantId: targetId,
@@ -557,6 +570,8 @@ export function executeCharacterAfflictionAttack(
       "Affliction resistance with an absent ability is not supported by this encounter flow",
     );
   }
+
+  if (stance.attackModifier) attackModifiers.push(stance.attackModifier);
 
   const aim = resolveMaintainedAimBonus(
     encounter,
@@ -582,7 +597,7 @@ export function executeCharacterAfflictionAttack(
 
   const engine = executePowerAttackWithAffliction(
     consumeEncounterFeint(attackEncounter, actorId),
-    session,
+    stance.session,
     {
       use: {
         power: effectivePower,
@@ -594,9 +609,7 @@ export function executeCharacterAfflictionAttack(
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },
       resistanceModifiers: [],
-      ...(tradeoff.attackPenalty === 0
-        ? {}
-        : { effectRank: tradeoff.effectRank }),
+      ...(effectRank === profile.rank ? {} : { effectRank }),
       conditionInstanceIdPrefix,
       criticalEffect: "increased-effect",
       targetCharacter: request.targetCharacter,
@@ -641,7 +654,7 @@ export function executeCharacterAfflictionAttack(
         targetId,
         power: effectivePower,
         effectId,
-        effectRank: tradeoff.effectRank,
+        effectRank,
         conditionInstanceIdPrefix,
         resistanceModifiers: [],
       },
@@ -722,7 +735,7 @@ export function executeCharacterAfflictionAttack(
         conditions: targetState.conditions.map((condition) => condition.label),
       },
       powerAttackPenalty: tradeoff.attackPenalty,
-      effectiveAfflictionRank: tradeoff.effectRank,
+      effectiveAfflictionRank: effectRank,
     },
     engine,
   };

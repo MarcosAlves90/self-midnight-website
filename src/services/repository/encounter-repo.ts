@@ -1,3 +1,4 @@
+import type { AttackTradeoffCaps, AttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
 import { createNullifySuppression } from "@/modules/power-uses/domain/nullify-suppression-ledger";
@@ -398,6 +399,7 @@ export interface EncounterDamageAttackOptions {
   chargeModes?: readonly { mode: ChargeMovementMode; label: string }[];
   /** Server-resolved per-character cap: 2 for the basic maneuver, 5 with Power Attack. */
   maxPowerAttackPenalty?: number;
+  attackTradeoffCaps?: AttackTradeoffCaps;
   /** Active server-stored tradeoff, locked until the actor's next turn. */
   activePowerAttackPenalty?: number;
   attacks: readonly EncounterDamageAttackOption[];
@@ -514,7 +516,7 @@ export interface EncounterCureExecution {
   summary: EncounterCureSummary;
 }
 
-export interface ExecuteEncounterDamageAttackInput {
+export interface ExecuteEncounterDamageAttackInput extends AttackTradeoffSubmission {
   /** Requests Bônus and binds it to the rendered encounter snapshot. */
   extraEffortBonusVersion?: number;
   powerId: string;
@@ -827,10 +829,11 @@ export interface EncounterAfflictionAttackOptions {
   areaPerceptions: readonly EncounterAfflictionAreaOption[];
   areaTargets: readonly EncounterAfflictionAreaTargetOption[];
   maxPowerAttackPenalty?: number;
+  attackTradeoffCaps?: AttackTradeoffCaps;
   activePowerAttackPenalty?: number;
 }
 
-export interface ExecuteEncounterAfflictionAttackInput {
+export interface ExecuteEncounterAfflictionAttackInput extends AttackTradeoffSubmission {
   mode?: "single";
   mountedVehicleAssetId?: string;
   powerId: string;
@@ -980,10 +983,11 @@ export interface EncounterWeakenAttackOptions {
   splits: readonly EncounterWeakenSplitOption[];
   targets: readonly EncounterWeakenTargetOption[];
   maxPowerAttackPenalty?: number;
+  attackTradeoffCaps?: AttackTradeoffCaps;
   activePowerAttackPenalty?: number;
 }
 
-export interface ExecuteEncounterWeakenAttackInput {
+export interface ExecuteEncounterWeakenAttackInput extends AttackTradeoffSubmission {
   mode?: "single";
   powerId: string;
   effectId: string;
