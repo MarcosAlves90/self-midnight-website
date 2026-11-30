@@ -1,5 +1,6 @@
-import { type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 "use client";
+
+import type { EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 
 import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
