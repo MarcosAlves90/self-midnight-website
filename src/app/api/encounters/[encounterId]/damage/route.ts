@@ -1,3 +1,4 @@
+import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import type { Power } from "@/modules/powers";
 import { isEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
@@ -831,6 +832,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     "chargeDestination",
     "chargeMode",
     "counteringDeclarationId",
+    "ricochet",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
@@ -857,6 +859,10 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
        input.chargeDestination !== undefined || input.extraEffortBonusVersion !== undefined)) {
     throw new Error("O anúncio só pode ser usado no ataque direto indicado, sem Investida ou bônus imediato.");
   }
+  const ricochet = input.ricochet === undefined ? undefined : parseRicochetSelection(input.ricochet);
+  if (ricochet && (input.chargeDestination !== undefined || counteringDeclarationId !== undefined ||
+      input.extraEffortBonusVersion !== undefined))
+    throw new Error("O ricochete não se combina com Investida, anúncio ou Bônus de Esforço Extra.");
   const chargeMode = input.chargeMode;
   if (chargeMode !== undefined && ((chargeMode !== "ground" && chargeMode !== "flight") || input.chargeDestination === undefined))
     throw new Error("Modo de Investida inválido ou sem destino.");
@@ -866,6 +872,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     effectId,
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
     ...(counteringDeclarationId === undefined ? {} : { counteringDeclarationId }),
+    ...(ricochet === undefined ? {} : { ricochet }),
     ...parseExtraEffortBonusVersion(input.extraEffortBonusVersion),
     ...(chargeMode === undefined ? {} : { chargeMode }),
     ...(input.chargeDestination === undefined
@@ -1260,6 +1267,9 @@ export async function POST(
       );
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       const declaredId = "counteringDeclarationId" in input ? input.counteringDeclarationId : undefined;
+      const ricochet = "ricochet" in input ? input.ricochet : undefined;
+      if (ricochet && current.version !== ricochet.expectedVersion)
+        throw new EncounterDamageHttpError(409, "O mapa mudou. Confirme novamente a trajetória de ricochete.");
       if (declaredId && current.session && "targetId" in input) {
         const declaration = current.session.counteringDeclarations?.find(({ id }) => id === declaredId);
         const declaredActor = declaration && current.state.participants[declaration.incoming.participantId];
@@ -1926,6 +1936,7 @@ export async function POST(
               powerId: input.powerId,
               effectId: input.effectId,
               redirectSourceVersion: current.version,
+              ...(ricochet ? { ricochetWaypoints: ricochet.waypoints } : {}),
               attackTradeoff: stance.attackTradeoff,
               ...(input.powerAttackPenalty === undefined
                 ? {}

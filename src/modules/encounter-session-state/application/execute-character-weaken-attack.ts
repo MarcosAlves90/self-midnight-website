@@ -1,3 +1,4 @@
+import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { countAttackConcentrationApplications } from "@/modules/power-uses/domain/attack-concentration-profile";
 import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
@@ -153,6 +154,7 @@ function getSupportedWeakenProfile(
   power: Power,
   effectId: string,
 ): PowerEffectProfile & { range: "perto" | "distancia" } {
+  assertIndividualOffensiveUseAvailable(power);
   const profile = getPowerEffectProfile(power, effectId);
   if (profile.effectId !== "enfraquecer") {
     throw new Error("selected power effect is not Weaken");

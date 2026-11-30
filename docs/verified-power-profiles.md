@@ -48,6 +48,17 @@ um ID desatualizado não ativa o principal por engano.
 - **Não suportado:** um membro Permanente ou um subarranjo aninhado. A automação de drenagem genérica por nome ou o desconto Removível na compra de um arranjo não são garantidos por este perfil; não use o vínculo operacional para alterar o preço.
 
 
+## Perfis ofensivos compostos (#261)
+
+| Perfil | Cobertura | Limite operacional |
+| --- | --- | --- |
+| Ligado · Dano, Aflição, Enfraquecer | **Verificado** (Deluxe pp. 149–150, 156–157, 186–187, 194) | Dois ou três efeitos instantâneos padrão, mesmo alcance comprado, um alvo de ficha real. Uma ação e um ataque; Fortitude compartilhada conserva o mesmo total, com a CD de cada efeito. Fonte indisponível e versão antiga são rejeitadas antes da rolagem. |
+| Split, Multiattack, Efeito Secundário | **Verificado** nos perfis já existentes, **não suportado** quando sobreposto a Ligado | Não ganha nova ação, nova rolagem de ataque ou composição fora de seus consumidores atuais. Este PR não universaliza perfis. |
+| Ricochete para Dano à distância | **Verificado** no mapa 2D (p. 196) | O roteiro tem um alvo, uma posição interna numa superfície sólida confirmada por ricochete e caminho desimpedido entre pontos. MidNight usa o comprimento total para a faixa de alcance. Essa é uma decisão de implementação; ocultação continua aplicável, surpresa cabe ao mestre. |
+| Reversível para Aflição direta | **Verificado** no recorte (p. 196) | Fonte ainda disponível e efeito vivo vinculado ao autor e alvo exatos. Ação livre no turno com o alvo dentro do alcance no mapa; remove só as condições registradas e agenda correspondente. Antes da entrega, efeitos legados sem registro não podem ser revertidos automaticamente. |
+| Indireto | **Adjudicado pelo mestre** (pp. 193–194) | A ficha não guarda origem/direção adquiridas nem existe confirmação da origem no mapa para estas variantes. Não inferir a trajetória pelo nome, pela posição do usuário ou por cobertura. |
+| Outras reversões, reações com Ligado, Interposição ou contraposição conjunta | **Não suportado neste perfil** (pp. 147–148, 194–196) | Os consumidores existentes continuam disponíveis para efeitos individuais válidos. Um efeito já imposto pode manter sua oposição histórica; a ação Ligada não dispara parcialmente como reação. Interposição elegível e anúncio aberto bloqueiam a ação conjunta, sem gasto. Não remover Dano por fonte ambígua. |
+
 ## Inventário do catálogo da ficha
 
 Custo base/rank e parâmetros abaixo são **metadados do catálogo local**, não preços canônicos para escolhas de subefeitos, variantes ou efeitos de custo variável. Resistência não é metadado uniforme do catálogo; só constam valores certificados/opiniões testáveis nos perfis acima. Não inferir resistência, alvo específico ou executor para as demais linhas.

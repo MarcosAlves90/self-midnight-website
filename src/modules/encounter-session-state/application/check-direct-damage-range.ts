@@ -45,6 +45,22 @@ export function checkDirectDamageRange(
   const separationSquared =
     (targetPosition.x - actorPosition.x) ** 2 +
     (targetPosition.y - actorPosition.y) ** 2;
+  return assessAttackDistanceSquared(separationSquared, profile);
+}
+
+export function checkRangedPathDistance(
+  distanceFeet: number,
+  profile: DirectDamageRangeProfile,
+): DirectDamageRangeEligibility {
+  if (!Number.isFinite(distanceFeet) || distanceFeet <= 0 || profile.range !== "ranged")
+    return { eligible: false, message: "Ricochete de Dano exige uma trajetória à distância válida." };
+  return assessAttackDistanceSquared(distanceFeet ** 2, profile);
+}
+
+function assessAttackDistanceSquared(
+  separationSquared: number,
+  profile: DirectDamageRangeProfile,
+): DirectDamageRangeEligibility {
   const extraRanks = profile.rangeExtraRanks ?? 0;
   const isClose = profile.range === "close";
   const bands = RANGED_FEET_PER_RANK[profile.diminishedRangeRanks ?? 0];

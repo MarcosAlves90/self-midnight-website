@@ -1,3 +1,4 @@
+import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import {
   executeAttack,
@@ -283,6 +284,7 @@ export function assertPowerAttackPreflight(
   session?: SessionState,
 ) {
   validatePowerAttackUseRequest(request);
+  assertIndividualOffensiveUseAvailable(request.power);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
   assertPowerReactionActionMatches(effect, request.rule.actionType);
   const homingApplications = validateHomingRange(request, effect);

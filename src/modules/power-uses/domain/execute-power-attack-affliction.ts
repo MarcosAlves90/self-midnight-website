@@ -1,3 +1,4 @@
+import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
 import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
 import type { AdvantageInstance } from "../../advantages/domain/types";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
@@ -122,6 +123,7 @@ export interface PowerAfflictionAfterHitRequest {
   session: SessionState;
   resistanceDifficultyBonus?: number;
   rollD20?: D20Roller;
+  linkedResistance?: LinkedResistanceSnapshot;
 }
 
 export interface PowerAfflictionResolution {
@@ -341,12 +343,15 @@ function createResistanceModifiers(
   session: SessionState,
   request: PowerAttackWithAfflictionRequest,
   save: AfflictionResistance,
+  linkedResistance?: LinkedResistanceSnapshot,
 ): {
   modifiers: readonly CheckModifier[];
   state: SessionState;
   events: readonly SessionEvent[];
 } {
-  const temporary = consumeTemporaryModifiersForCheck(
+  const temporary = linkedResistance
+    ? { modifiers: linkedResistance.temporaryModifiers, state: session, events: [] }
+    : consumeTemporaryModifiersForCheck(
     session,
     request.use.targetId,
     "salvamento",
@@ -359,7 +364,7 @@ function createResistanceModifiers(
           createCharacterSavingThrowModifier({
             character: request.targetCharacter,
             save,
-            session,
+            session: linkedResistance?.defenseSession ?? session,
             participantId: request.use.targetId,
           }),
         ];
@@ -408,6 +413,7 @@ export function resolvePowerAfflictionAfterHit(
     input.session,
     request,
     input.save,
+    input.linkedResistance,
   );
   const resistance = resolveSavingThrow(
     {
@@ -477,7 +483,7 @@ export function resolvePowerAfflictionAfterHitOutcome(
     const automaticFailure = getCharacterSavingThrowAutomaticFailureDetails({
       ...preflightSavingThrow,
       character: request.targetCharacter,
-      session: input.session,
+      session: input.linkedResistance?.defenseSession ?? input.session,
       participantId: request.use.targetId,
     } satisfies CharacterSavingThrowRequest);
 
@@ -486,6 +492,7 @@ export function resolvePowerAfflictionAfterHitOutcome(
         input.session,
         request,
         input.save,
+        input.linkedResistance,
       );
       return {
         kind: "automatic-failure",

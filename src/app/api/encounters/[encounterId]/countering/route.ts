@@ -1,3 +1,4 @@
+import { hasLinkedOffensiveModifier } from "@/modules/powers/domain/linked-offensive-profile";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import { ATTACKED_REACTION_TRIGGER_KIND } from "@/modules/encounter-state/domain/reaction-trigger-catalog";
 import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
@@ -305,6 +306,8 @@ async function resolvePowers(
         ?.request.power;
   if (!counterPower || !sourcePower)
     throw new HttpError(409, "Poder não encontrado na ficha vinculada.");
+  if (hasLinkedOffensiveModifier(counterPower))
+    throw new HttpError(409, "Use o efeito pelo ataque Ligado; ele não contraria isoladamente.");
   requireEncounterDevicePowerAvailable(
     encounter.state,
     encounter.session,
@@ -330,6 +333,8 @@ async function resolveActiveSheetPower(
     );
   if (!power)
     throw new HttpError(409, "Poder não encontrado na ficha vinculada.");
+  if (hasLinkedOffensiveModifier(power))
+    throw new HttpError(409, "A reação não executa apenas um componente de um poder Ligado.");
   requireEncounterDevicePowerAvailable(
     encounter.state,
     encounter.session,

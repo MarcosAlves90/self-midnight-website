@@ -1,3 +1,4 @@
+import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
 import { resolveSecondChance } from "../../advantages/domain/second-chance";
 import { isEncounterMinion } from "@/modules/encounter-state/domain/takedown";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
@@ -368,13 +369,16 @@ interface DamageResistanceResolutionInput {
   rollD20?: D20Roller;
   rollMoribundFortitude?: D20Roller;
   allowSecondChance?: boolean;
+  linkedResistance?: LinkedResistanceSnapshot;
 }
 
 export function resolvePowerDamageResistance(
   input: DamageResistanceResolutionInput,
 ): DamageResistanceResolution {
   const { request } = input;
-  const temporary = consumeTemporaryModifiersForCheck(
+  const temporary = input.linkedResistance
+    ? { modifiers: input.linkedResistance.temporaryModifiers, state: input.session, events: [] }
+    : consumeTemporaryModifiersForCheck(
     input.session,
     request.use.targetId,
     "salvamento",
@@ -387,7 +391,7 @@ export function resolvePowerDamageResistance(
           createCharacterSavingThrowModifier({
             character: request.targetCharacter,
             save: "resistencia",
-            session: input.session,
+            session: input.linkedResistance?.defenseSession ?? input.session,
             participantId: request.use.targetId,
           }),
         ];

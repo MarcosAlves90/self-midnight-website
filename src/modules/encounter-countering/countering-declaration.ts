@@ -1,3 +1,4 @@
+import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import type { EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
 import type {
@@ -94,6 +95,7 @@ export function declareIncomingDamage(
     throw new Error(
       "Anuncie um Dano direto da sua ficha contra um personagem do encontro.",
     );
+  assertIndividualOffensiveUseAvailable(power);
   const profile = getPowerEffectProfile(power, input.incoming.effectId);
   if (
     profile.action !== "padrao" ||

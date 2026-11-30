@@ -1,3 +1,4 @@
+import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import type { D20Roller } from "../../check-resolution";
 import {
   validateEncounterActionNature,
@@ -128,6 +129,7 @@ export function getPowerSavingThrowEffect(
   request: PowerSavingThrowUseRequest,
 ): PowerEffectProfile {
   validatePowerSavingThrowRequest(request);
+  assertIndividualOffensiveUseAvailable(request.power);
   const effect = getPowerEffectProfile(request.power, request.rule.effectId);
   assertPowerReactionActionMatches(effect, request.rule.actionType);
   if (request.rule.actionType === "reaction") {

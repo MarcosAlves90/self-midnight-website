@@ -1,3 +1,4 @@
+import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
 import { countAttackConcentrationApplications } from "./attack-concentration-profile";
 import { resolveWeakenTraitBudget } from "./weaken-trait-budget";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
@@ -179,6 +180,7 @@ export interface PowerWeakenAfterHitRequest {
   session: SessionState;
   resistanceDifficultyBonus?: number;
   rollD20?: D20Roller;
+  linkedResistance?: LinkedResistanceSnapshot;
 }
 
 const HOMING_MODIFIER_ID = "teleguiado";
@@ -493,6 +495,7 @@ export function resolvePowerWeakenAfterHit(
     input.session,
     request,
     resistanceSave,
+    input.linkedResistance,
   );
   const resistance = resolveSavingThrow(
     {
@@ -597,12 +600,15 @@ function createWeakenResistanceModifiers(
   session: SessionState,
   request: PowerAttackWithWeakenRequest,
   resistanceSave: ReturnType<typeof getWeakenResistance>,
+  linkedResistance?: LinkedResistanceSnapshot,
 ): {
   modifiers: readonly CheckModifier[];
   state: SessionState;
   events: readonly SessionEvent[];
 } {
-  const temporary = consumeTemporaryModifiersForCheck(
+  const temporary = linkedResistance
+    ? { modifiers: linkedResistance.temporaryModifiers, state: session, events: [] }
+    : consumeTemporaryModifiersForCheck(
     session,
     request.use.targetId,
     "salvamento",
@@ -615,7 +621,7 @@ function createWeakenResistanceModifiers(
           createCharacterSavingThrowModifier({
             character: request.targetCharacter,
             save: resistanceSave,
-            session,
+            session: linkedResistance?.defenseSession ?? session,
             participantId: request.use.targetId,
           }),
         ];
@@ -671,7 +677,7 @@ export function resolvePowerWeakenAfterHitOutcome(
   const automaticFailure = getCharacterSavingThrowAutomaticFailureDetails({
     ...preflightSavingThrow,
     character: targetCharacter,
-    session: input.session,
+    session: input.linkedResistance?.defenseSession ?? input.session,
     participantId: request.use.targetId,
   } satisfies CharacterSavingThrowRequest);
 
@@ -686,6 +692,7 @@ export function resolvePowerWeakenAfterHitOutcome(
     input.session,
     request,
     resistanceSave,
+    input.linkedResistance,
   );
   return {
     kind: "automatic-failure",
