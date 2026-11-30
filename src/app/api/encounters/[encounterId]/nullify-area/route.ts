@@ -155,7 +155,7 @@ function parsePerceptionEvidence(
     ) {
       throw new Error("A evidência de Perception contém campos não permitidos");
     }
-    if (candidate.targetPointPerceived !== true) {
+    if (typeof candidate.targetPointPerceived !== "boolean") {
       throw new Error(
         "A evidência de Perception deve confirmar o ponto percebido",
       );
@@ -169,7 +169,7 @@ function parsePerceptionEvidence(
         candidate.sense,
         "O sentido da evidência de Perception é obrigatório",
       ),
-      targetPointPerceived: true as const,
+      targetPointPerceived: candidate.targetPointPerceived,
     };
   });
   if (

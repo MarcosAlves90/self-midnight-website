@@ -1,3 +1,4 @@
+import { assessPerceptionShapeTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   isElevatableAreaShape,
@@ -168,7 +169,7 @@ export type EncounterNullifyAreaGeometryInput =
 export interface EncounterNullifyAreaPerceptionEvidence {
   targetId: string;
   sense: string;
-  targetPointPerceived: true;
+  targetPointPerceived: boolean;
 }
 
 export interface EncounterNullifyAreaRangePerceptionInput {
@@ -370,7 +371,7 @@ function normalizePerceptionEvidence(
         "Nullify area Perception evidence contains unsupported fields",
       );
     }
-    if (evidence.targetPointPerceived !== true) {
+    if (typeof evidence.targetPointPerceived !== "boolean") {
       throw new Error(
         "Nullify area Perception evidence must confirm the target point",
       );
@@ -384,7 +385,7 @@ function normalizePerceptionEvidence(
         evidence.sense,
         "Nullify area Perception evidence sense is required",
       ),
-      targetPointPerceived: true as const,
+      targetPointPerceived: evidence.targetPointPerceived,
     };
   });
   if (
@@ -1386,8 +1387,7 @@ export function executeCharacterNullifyArea(
         geometry.evidence.some(
           (evidence) =>
             !targets.some((target) => target.targetId === evidence.targetId) ||
-            evidence.sense !== perceptionSense ||
-            evidence.targetPointPerceived !== true,
+            evidence.sense !== perceptionSense,
         )
       ) {
         throw new Error(
@@ -1401,12 +1401,8 @@ export function executeCharacterNullifyArea(
       }
       selectedTargetIds = targets
         .filter(
-          (target) =>
-            !isEncounterPerceptionBlocked(
-              encounter,
-              target.targetId,
-              perceptionSense!,
-            ),
+          (target) => assessPerceptionShapeTarget(encounter, target.targetId, perceptionSense!,
+            evidenceByTarget.get(target.targetId)!.targetPointPerceived).status === "verified",
         )
         .map((target) => target.targetId);
     } else if (isRangePerception) {

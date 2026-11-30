@@ -119,6 +119,7 @@ export function EncounterNullifyAreaAction({
     | "shapeable"
   >("manual");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
+  const [perceptionUnavailable, setPerceptionUnavailable] = useState<Record<string, boolean>>({});
   const [useElevation, setUseElevation] = useState(false);
   const [groundSurface, setGroundSurface] = useState(false);
   const [elevationVersion, setElevationVersion] = useState<
@@ -160,7 +161,6 @@ export function EncounterNullifyAreaAction({
     encounter.state.participants[actorParticipantId ?? ""]?.position;
   const actorPositionX = actorPosition?.x;
   const actorPositionY = actorPosition?.y;
-  const perceptionBlockers = encounter.state.perceptionBlockers ?? [];
 
   const load = async () => {
     setLoadState("loading");
@@ -541,7 +541,7 @@ export function EncounterNullifyAreaAction({
                     evidence: targets.map((target) => ({
                       targetId: target.targetId,
                       sense: selectedAttack.perceptionSense ?? "",
-                      targetPointPerceived: true as const,
+                      targetPointPerceived: perceptionUnavailable[target.targetId] !== true,
                     })),
                   },
                 }
@@ -646,6 +646,7 @@ export function EncounterNullifyAreaAction({
                   disabled={isExecuting}
                   onChange={(event) => {
                     setSelectedAttackKey(event.target.value);
+                    setPerceptionUnavailable({});
                     setSelectedEffects({});
                     setActionError(null);
                   }}
@@ -1071,7 +1072,7 @@ export function EncounterNullifyAreaAction({
                           step="1"
                           value={originX}
                           disabled={isExecuting}
-                          onChange={(event) => setOriginX(event.target.value)}
+                          onChange={(event) => { setOriginX(event.target.value); setPerceptionUnavailable({}); }}
                         />
                       </div>
                       <div className="space-y-1">
@@ -1086,7 +1087,7 @@ export function EncounterNullifyAreaAction({
                           step="1"
                           value={originY}
                           disabled={isExecuting}
-                          onChange={(event) => setOriginY(event.target.value)}
+                          onChange={(event) => { setOriginY(event.target.value); setPerceptionUnavailable({}); }}
                         />
                       </div>
                     </div>
@@ -1205,14 +1206,30 @@ export function EncounterNullifyAreaAction({
                         compatíveis para projetá-los em ground-level.
                       </p>
                     )}
-                    {areaMode === "perception" && perceptionAvailable && (
-                      <p className="text-muted-foreground">
-                        {selectedTargetIds.length} alvo(s) percebido(s) serão
-                        enviados como evidência do sentido configurado; o
-                        servidor valida a elegibilidade, respeita os{" "}
-                        {perceptionBlockers.length} bloqueio(s) configurado(s) e
-                        aplica Dodge.
-                      </p>
+                    {areaMode === "perception" && perceptionAvailable && selectedTargets.length > 0 && (
+                      <fieldset className="space-y-2 rounded-md border p-3">
+                        <legend className="px-1 font-medium">Quem percebe o ponto?</legend>
+                        <p className="text-muted-foreground">
+                          Desmarque quem não percebe o ponto pelo sentido configurado.
+                          Os bloqueios da cena também se aplicam. Se um alvo perceber e passar em Esquiva, fica ileso.
+                        </p>
+                        <ul className="grid gap-2 sm:grid-cols-2">
+                          {selectedTargets.map((target) => (
+                            <li key={target.participantId} className="min-w-0">
+                              <label className="flex items-start gap-2">
+                                <input type="checkbox" className="mt-0.5"
+                                  checked={perceptionUnavailable[target.participantId] !== true}
+                                  disabled={isExecuting}
+                                  onChange={(event) => {
+                                    const unavailable = !event.target.checked;
+                                    setPerceptionUnavailable((old) => ({ ...old, [target.participantId]: unavailable }));
+                                  }} />
+                                <span className="break-words">{target.label}</span>
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                      </fieldset>
                     )}
                     {((areaMode === "burst" && burstAvailable) ||
                       (areaMode === "line" && lineAvailable) ||
@@ -1234,7 +1251,7 @@ export function EncounterNullifyAreaAction({
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">
                     {areaMode === "perception"
-                      ? "Alvos que percebem o ponto"
+                      ? "Alvos a avaliar"
                       : "Alvos"}
                   </legend>
                   <div className="space-y-2 rounded-lg border border-border/60 px-3 py-3">

@@ -998,6 +998,27 @@ describe("character Nullify Area", () => {
     expect(roller).toHaveBeenCalledTimes(2);
   });
 
+  it("handles a mixed Shape Perception witness without Dodge for the unavailable target", () => {
+    const { encounter: initialEncounter, session } = setup();
+    const encounter = applyEncounterEvent(initialEncounter, {
+      type: "set-position", participantId: "actor", position: { x: 0, y: 0 },
+    }).state;
+    const rolled = vi.fn(() => 20);
+    const output = executeCharacterNullifyArea(encounter, session, {
+      actorId: "actor", powerId: "perception-nullify", effectId: "nulificar",
+      geometry: { shape: "perception", origin: { x: 30, y: 0 }, evidence: [
+        { targetId: "target-a", sense: "visual", targetPointPerceived: false },
+        { targetId: "target-b", sense: "visual", targetPointPerceived: true },
+      ] },
+      targets: targetInputs(), actorCharacter: character("actor", [perceptionAreaPower()]),
+      targetCharacters: targetCharacters(),
+    }, rolled);
+    expect(output.summary.targets.map((row) => row.outcome)).toEqual(["not-selected", "unaffected"]);
+    expect(output.summary.targets[0]?.dodge).toBeUndefined();
+    expect(output.summary.targets[1]?.dodge?.outcome).toBe("dodged");
+    expect(rolled).toHaveBeenCalledTimes(2);
+  });
+
   it("uses the server-derived planar Cone projection for target membership", () => {
     const { encounter: positionedEncounter, session } = positionedSetup();
     let encounter = applyEncounterEvent(positionedEncounter, {

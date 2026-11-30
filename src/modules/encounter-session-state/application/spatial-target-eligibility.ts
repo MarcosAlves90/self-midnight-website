@@ -119,3 +119,16 @@ export function assessAreaSpatialTarget(
     dodgeCoverBonus: mode.kind === "dodge-area" ? cover === "heavy" ? 5 : cover === "partial" ? 2 : 0 : 0,
   };
 }
+
+// Unlike an Area effect at Perception range, Perception as the shape does
+// not need a geometric target position. The witness is on the target side.
+export function assessPerceptionShapeTarget(
+  state: EncounterState,
+  targetId: string,
+  sense: string,
+  targetCanPerceiveOrigin: boolean,
+): { status: "verified"; dodge: "negates" } | { status: "unavailable" } {
+  if (!Object.hasOwn(state.participants, targetId) || !targetCanPerceiveOrigin ||
+      isEncounterPerceptionBlocked(state, targetId, sense)) return { status: "unavailable" };
+  return { status: "verified", dodge: "negates" };
+}
