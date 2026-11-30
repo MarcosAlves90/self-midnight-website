@@ -1,4 +1,6 @@
-import { executeSensoryContact, selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
+import { selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
+import { executeSensoryAction as executeSensoryCommand, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
+import { bindPrivateSensoryEffect, readBoundPrivateSensoryEffect, type PrivateSensoryEffectRecord } from "@/modules/encounter-session-state/application/sensory-private-effect-record";
 import { parseSensoryEncounterCommand, type SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import { getSensoryReceiptView, type PrivateSensoryReceipt, type SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
@@ -275,6 +277,7 @@ const localProposals = new Map<string, readonly ComplicationProposal[]>();
 // Browser-only mode has no authenticated private database. Keep plaintext out
 // of localStorage and shared encounter objects; the bounded inbox is in-memory.
 const localSensoryReceipts: PrivateSensoryReceipt[] = [];
+const localSensoryEffects = new Map<string, PrivateSensoryEffectRecord>();
 
 interface EncounterListener {
   userId: string;
@@ -384,6 +387,7 @@ function ensureStorageLoaded(): void {
       encountersById.clear();
       localProposals.clear();
   localSensoryReceipts.length = 0;
+  localSensoryEffects.clear();
       ensureStorageLoaded();
       emit();
     });
@@ -954,19 +958,31 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("Somente o administrador do encontro pode registrar ações sensoriais.");
     if (!current.session || current.status !== "active" || current.version !== command.expectedVersion)
       throw new Error("O encontro mudou. Confira a ação sensorial novamente.");
-    if (command.kind !== "communicate" && command.kind !== "interpret")
-      throw new Error("A ação selecionada não está disponível.");
     const [actor, recipient] = await Promise.all([
       this.loadEncounterCharacter(current, command.actorId),
-      command.kind === "communicate" ? this.loadEncounterCharacter(current, command.targetId) : undefined,
+      "targetId" in command ? this.loadEncounterCharacter(current, command.targetId) : undefined,
     ]);
     if (encountersById.get(encounterId) !== current)
       throw new Error("O encontro mudou. Confira a ação sensorial novamente.");
-    const result = executeSensoryContact({ ...current, session: current.session }, command, actor, recipient);
+    const sourceRows = isSensoryLedgerCommand(command) ? [...localSensoryEffects.values()].filter((row) => row.encounterId === encounterId) : [];
+    const effects = sourceRows.flatMap((record) => {
+      const bound = readBoundPrivateSensoryEffect(current, record);
+      return bound ? [bound] : [];
+    });
+    const result = executeSensoryCommand({ ...current, session: current.session }, command, actor, recipient, effects);
     const view = getSensoryReceiptView(current, this.userId, result.receipt);
     if (!view) throw new Error("A ação sensorial está indisponível.");
+    const mutation = result.effectMutation;
+    const key = mutation && JSON.stringify([encounterId, command.actorId, command.powerId]);
+    const bound = mutation?.kind === "set" ? bindPrivateSensoryEffect(current, mutation.effect) : undefined;
+    if (key && bound && !localSensoryEffects.has(key) && sourceRows.length >= 64)
+      throw new Error("O encontro atingiu o limite de efeitos sensoriais.");
     const updated = { ...current, state: result.state, version: result.receipt.actionVersion, updatedAt: new Date() };
     this.commitEncounterMutation(encounterId, updated);
+    if (key) {
+      if (bound) localSensoryEffects.set(key, bound);
+      else localSensoryEffects.delete(key);
+    }
     if (localSensoryReceipts.length >= 100) localSensoryReceipts.shift();
     localSensoryReceipts.push(result.receipt);
     persist();
@@ -4468,6 +4484,7 @@ export function resetLocalEncounterRepositoryForTests(): void {
   encountersById.clear();
   localProposals.clear();
   localSensoryReceipts.length = 0;
+  localSensoryEffects.clear();
   listeners.clear();
   storageLoaded = false;
   if (

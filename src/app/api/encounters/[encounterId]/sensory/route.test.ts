@@ -11,7 +11,10 @@ function rig() {
   const { actor, holder, encounter: state, session } = disarmFixture();
   actor.powers = [{ id: "psy", name: "Psi", rank: 1, modifiers: [], descriptors: [],
     effects: EFFECTS.filter(({ id }) => id === "comunicacao"),
-    effectOptions: { comunicacao: { encounterSensoryScope: "mental" } } }];
+    effectOptions: { comunicacao: { encounterSensoryScope: "mental" } } },
+    { id: "remote", name: "Sentido Remoto", rank: 1, modifiers: [], descriptors: [],
+      effects: EFFECTS.filter(({ id }) => id === "sentido-remoto"),
+      effectOptions: { "sentido-remoto": { encounterSensoryScope: "visual", ppCost: 2 } } }];
   const record: EncounterDocument = {
     id: state.id, title: "Teste", version: 4, adminId: "gm", status: "active",
     participantUserIds: ["actor", "holder", "observer"], state, session, createdAt: new Date(0), updatedAt: new Date(0),
@@ -24,11 +27,25 @@ function rig() {
   const doc = (prefix: string, id: string) => ({
     path: `${prefix}/${id}`, id, collection: (name: string) => collection(`${prefix}/${id}/${name}`),
   });
-  const collection = (prefix: string) => ({ doc: (id: string) => doc(prefix, id) });
+  const collection = (prefix: string) => ({
+    doc: (id: string) => doc(prefix, id),
+    where: (field: string, op: string, value: unknown) => ({
+      limit: (limit: number) => ({ path: prefix, id: prefix, field, op, value, limit }),
+    }),
+  });
   const tx = {
-    get: vi.fn(async (ref: { path: string; id: string }) => ({
-      exists: rows.has(ref.path), id: ref.id, data: () => rows.get(ref.path),
-    })),
+    get: vi.fn(async (ref: { path: string; id: string; field?: string; value?: unknown; limit?: number }) => {
+      if (ref.field) {
+        const field = ref.field;
+        const docs = [...rows.entries()].filter(([path, row]) =>
+          path.startsWith(ref.path + "/") && (row as Record<string, unknown>)[field] === ref.value,
+        ).slice(0, ref.limit).map(([path, row]) => ({ id: path.split("/").at(-1), data: () => row }));
+        return { size: docs.length, docs };
+      }
+      return { exists: rows.has(ref.path), id: ref.id, data: () => rows.get(ref.path) };
+    }),
+    set: vi.fn((ref: { path: string }, data: object) => rows.set(ref.path, data)),
+    delete: vi.fn((ref: { path: string }) => rows.delete(ref.path)),
     create: vi.fn((ref: { path: string }, data: object) => {
       if (rows.has(ref.path)) throw new Error("already exists");
       rows.set(ref.path, data);
@@ -98,5 +115,28 @@ it("exposes only bought source options, and only to the actual GM", async () => 
   const ok = await GET(request("gm", undefined, "ator=actor"), context);
   expect(ok.status).toBe(200);
   expect(await ok.json()).toEqual({ actorId: "actor", encounterVersion: 4,
-    powers: [{ powerId: "psy", name: "Psi", effect: "comunicacao", rank: 1 }] });
+    powers: [{ powerId: "psy", name: "Psi", effect: "comunicacao", rank: 1 },
+      { powerId: "remote", name: "Sentido Remoto", effect: "sentido-remoto", rank: 1 }] });
+});
+
+
+it("stores and ends a validated remote origin without exposing it in state, receipts or other players' views", async () => {
+  const { context, request, rows, tx, record } = rig();
+  const remote = { kind: "set-remote-origin", actorId: "actor", powerId: "remote", expectedVersion: 4,
+    origin: { x: 58, y: 0 } };
+  expect((await POST(request("actor", remote), context)).status).toBe(403);
+  expect((await POST(request("gm", { ...remote, origin: { x: 61, y: 0 } }), context)).status).toBe(409);
+  expect(tx.set).not.toHaveBeenCalled();
+  const start = await POST(request("gm", remote), context);
+  expect(start.status).toBe(200);
+  expect((await start.json()).view.outcome).toEqual({ kind: "sustained-effect", status: "active" });
+  const privateEntry = [...rows.entries()].find(([path]) => path.startsWith("encounterSensoryEffects/"));
+  expect(privateEntry?.[0]).toMatch(/^encounterSensoryEffects\/[a-f0-9]{64}$/);
+  expect(privateEntry?.[1]).toMatchObject({ ownerId: "actor", effect: { origin: { x: 58, y: 0 } } });
+  expect(JSON.stringify(rows.get(`encounters/${record.id}`))).not.toContain('"origin"');
+  expect(await (await GET(request("holder"), context)).json()).toEqual({ views: [] });
+  const end = await POST(request("gm", { kind: "end-sensory-power", actorId: "actor", powerId: "remote", expectedVersion: 5 }), context);
+  expect(end.status).toBe(200);
+  expect((await end.json()).view.outcome).toEqual({ kind: "sustained-effect", status: "ended" });
+  expect(rows.has(privateEntry![0])).toBe(false);
 });

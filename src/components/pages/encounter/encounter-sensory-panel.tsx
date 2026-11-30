@@ -23,6 +23,7 @@ function resultText({ outcome }: SensoryReceiptView) {
     case "communication": return outcome.text;
     case "comprehend": return outcome.interpretable ? "A opção da ficha permite este uso." : "A opção da ficha não permite este uso.";
     case "mind-reading": return contactLabels[outcome.contact];
+    case "sustained-effect": return outcome.status === "active" ? "Efeito mantido." : "Efeito encerrado.";
     case "illusion": return outcome.recognition === "recognized" ? "A ilusão foi reconhecida." : "A ilusão não foi reconhecida.";
   }
 }

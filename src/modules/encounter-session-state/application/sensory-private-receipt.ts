@@ -14,7 +14,8 @@ type PrivateSensoryOutcome =
   | { readonly kind: "communication"; readonly text: string }
   | { readonly kind: "mind-reading"; readonly contact: MindReadingContact | "resisted" }
   | { readonly kind: "illusion"; readonly recognition: IllusionRecognition }
-  | { readonly kind: "comprehend"; readonly interpretable: boolean };
+  | { readonly kind: "comprehend"; readonly interpretable: boolean }
+  | { readonly kind: "sustained-effect"; readonly status: "active" | "ended" };
 
 export type PrivateSensoryReceipt = {
   readonly encounterId: string;
@@ -53,7 +54,7 @@ export function buildPrivateSensoryReceipt(
 ): PrivateSensoryReceipt {
   const actor = getLink(scope.state, actorId);
   const target = targetId === undefined ? undefined : getLink(scope.state, targetId);
-  const needsTarget = outcome.kind !== "comprehend";
+  const needsTarget = outcome.kind !== "comprehend" && outcome.kind !== "sustained-effect";
   if (!Number.isSafeInteger(version) || version < 1 ||
       !actor || !stillBound(scope, actor) ||
       (needsTarget ? !target || target.participantId === actorId || !stillBound(scope, target) : targetId !== undefined))

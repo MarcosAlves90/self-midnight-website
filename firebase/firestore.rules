@@ -142,6 +142,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /encounterSensoryEffects/{document=**} {
+      allow read, write: if false;
+    }
+
     match /encounterSensoryReceipts/{document=**} {
       allow read, write: if false;
     }
@@ -199,6 +203,7 @@ service cloud.firestore {
         && collectionName != "encounterAssessments"
         && collectionName != "encounterInformationOpportunities"
         && collectionName != "encounterSensoryReceipts"
+        && collectionName != "encounterSensoryEffects"
         && collectionName != "encounterInventionProjects"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
@@ -217,6 +222,7 @@ service cloud.firestore {
         && collectionName != "encounterAssessments"
         && collectionName != "encounterInformationOpportunities"
         && collectionName != "encounterSensoryReceipts"
+        && collectionName != "encounterSensoryEffects"
         && collectionName != "encounterInventionProjects"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
