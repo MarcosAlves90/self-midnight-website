@@ -2,6 +2,7 @@ import type { SavingThrowResolution } from "../../combat-resolution";
 import {
   applySessionEvent,
   DAMAGE_RESISTANCE_SOURCE,
+  wakeAfterEffectResistance,
   type ConditionInstance,
   type SessionEvent,
   type SessionState,
@@ -277,25 +278,34 @@ export function applyDamageResistanceConsequences(
     "active participant id must not be empty",
   );
 
+  const targetId = resolution.request.targetId;
+  const wake = wakeAfterEffectResistance(state, targetId);
   if (resolution.outcome === "resisted") {
-    return { resolution, degree: 0, state, events: [], changed: false };
+    return {
+      resolution, degree: 0, state: wake.session, events: wake.events,
+      changed: wake.session !== state,
+    };
   }
 
-  const targetId = resolution.request.targetId;
   const degree = Math.min(4, Math.abs(resolution.check.degree));
-  const current = getCurrentDamageCondition(state, targetId);
-  const nextConditionId = getNextConditionId(
-    degree,
-    current?.conditionId as DamageConditionId | undefined,
-  );
+  const current = getCurrentDamageCondition(wake.session, targetId);
+  const allConditions = wake.session.participants[targetId]?.conditions ?? [];
+  const currentSeverity = allConditions.some(
+    ({ conditionId }) => conditionId === "morto" || conditionId === "dead",
+  ) ? "morto" : allConditions.some(
+    ({ conditionId }) => conditionId === "moribundo" || conditionId === "dying",
+  ) ? "moribundo" : allConditions.some(
+    ({ conditionId }) => conditionId === "incapacitado" || conditionId === "incapacitated",
+  ) ? "incapacitado" : current?.conditionId as DamageConditionId | undefined;
+  const nextConditionId = getNextConditionId(degree, currentSeverity);
   const penalty = applyDamagePenalty(
-    state,
+    wake.session,
     targetId,
     options.incurable === true,
     options.effectSource,
   );
   let nextState = penalty.state;
-  const events: SessionEvent[] = [penalty.event];
+  const events: SessionEvent[] = [...wake.events, penalty.event];
 
   if (nextConditionId !== null) {
     const condition = applyDamageCondition(

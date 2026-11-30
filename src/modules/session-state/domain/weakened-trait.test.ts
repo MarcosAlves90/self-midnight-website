@@ -70,6 +70,34 @@ describe("weakened trait session state", () => {
     ]);
   });
 
+  it.each([undefined, "automatic"] as const)(
+    "retains an object's weakened Toughness with legacy recovery policy %s",
+    (recoveryPolicy) => {
+      const object = applySessionEvent(createSessionState(), {
+        type: "register-participant",
+        participantId: "object-1",
+        kind: "object",
+      }).state;
+      const loss: WeakenedTrait = {
+        ...weakenedTrait,
+        id: "legacy-toughness",
+        participantId: "object-1",
+        traitId: "toughness",
+        ...(recoveryPolicy === undefined ? {} : { recoveryPolicy }),
+      };
+      const weakened = applySessionEvent(object, {
+        type: "apply-weakened-trait",
+        weakenedTrait: loss,
+      }).state;
+
+      expect(
+        advanceSessionTurnDurations(weakened, "object-1").participants[
+          "object-1"
+        ].weakenedTraits,
+      ).toEqual([loss]);
+    },
+  );
+
   it("keeps automatic recovery available for another trait on the same object", () => {
     let state = applySessionEvent(createSessionState(), {
       type: "register-participant",

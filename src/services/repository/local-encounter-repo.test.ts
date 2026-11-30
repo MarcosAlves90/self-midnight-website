@@ -316,7 +316,8 @@ describe("local encounter Cloud persistence", () => {
       "advanceEncounterTurn(current.state, current.session",
     );
     expect(source).toContain("state: nextState");
-    expect(source).toContain("session: advanced.session");
+    expect(source).toContain("advanced?.session ?? delayedSession");
+    expect(source).toContain("session: resolvedTurnSession");
   });
 
   it("spends one Hero Point and persists recovery for an off-turn owner", async () => {
@@ -1484,7 +1485,7 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
-  it("persists a Direct Damage Interpose claim locally after rehydrating the held hit", async () => {
+  it.each(["claim", "finish"] as const)("persists a Direct Damage Interpose %s locally after rehydrating the held hit", async (mode) => {
     const storage = new Map<string, string>();
     vi.stubGlobal("window", { addEventListener: () => undefined });
     vi.stubGlobal("localStorage", {
@@ -1658,12 +1659,33 @@ describe("local encounter Cloud persistence", () => {
       ).rejects.toThrow(/Interposição pendente/);
       expect(storage.get("midnight-local-encounters")).toBe(pendingStorage);
       expect(random).toHaveBeenCalledTimes(1);
-      const persisted = JSON.parse(pendingStorage!);
-      storage.set(
-        "midnight-local-encounters",
-        JSON.stringify(persisted, null, 2),
-      );
+      const persisted = JSON.parse(pendingStorage!) as EncounterDocument[];
+      if (mode === "finish") {
+        const snapshot = persisted.find(({ id }) => id === created.id)!;
+        snapshot.session = applySessionEvent(snapshot.session!, {
+          type: "apply-condition",
+          condition: {
+            id: "independent-incapacity", source: "extra-effort-fatigue", participantId: ally,
+            conditionId: "incapacitado", label: "Incapacitado", components: ["condition"],
+          },
+        }).state;
+      }
+      storage.set("midnight-local-encounters", JSON.stringify(persisted, null, 2));
       resetLocalEncounterRepositoryForTests();
+      if (mode === "finish") {
+        random.mockReset().mockReturnValueOnce(0).mockReturnValueOnce(0.99);
+        const finish = { command: "finish", version: attack.encounter.version, windowId: window.id } as const;
+        const resumedGm = new LocalEncounterRepository("interpose-gm", true);
+        const done = await resumedGm.applyInterposeCommand(created.id, finish);
+        expect(random).toHaveBeenCalledTimes(2);
+        expect(done.version).toBe(attack.encounter.version + 1);
+        expect(done.state.interposeWindow).toBeUndefined();
+        expect(done.session?.participants[ally].conditions.map(({ id }) => id)).toEqual(["independent-incapacity"]);
+        const after = storage.get("midnight-local-encounters");
+        await expect(resumedGm.applyInterposeCommand(created.id, finish)).rejects.toThrow();
+        expect(storage.get("midnight-local-encounters")).toBe(after);
+        return;
+      }
       const claim = {
         command: "claim",
         version: attack.encounter.version,

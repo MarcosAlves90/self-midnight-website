@@ -189,6 +189,30 @@ describe("applyDamageResistanceConsequences", () => {
     },
   );
 
+  it("starts Dying from a Damage failure while incapacitated by fatigue, without removing fatigue", () => {
+    const fatigue = condition("incapacitado", { id: "fatigue-incapacity", source: "extra-effort-fatigue" });
+    const state = withCondition(fatigue);
+    const failed = applyDamageResistanceConsequences(state, resolveSavingThrowFor(14), "hero-1");
+    expect(failed.state.participants["villain-1"].conditions).toEqual([
+      fatigue,
+      expect.objectContaining({ conditionId: "moribundo", source: DAMAGE_RESISTANCE_SOURCE }),
+    ]);
+    expect(applyDamageResistanceConsequences(state, resolveSavingThrowFor(20), "hero-1").state).toBe(state);
+  });
+
+  it("wakes from a rolled incoming resistance without clearing another condition", () => {
+    const asleep = condition("adormecido", { id: "sleep", source: "power:sleep:effect:aflicao" });
+    const dazed = condition("tonto", { id: "unrelated-dazed", source: "other" });
+    const state = applySessionEvent(withCondition(asleep), {
+      type: "apply-condition", condition: dazed,
+    }).state;
+    const result = applyDamageResistanceConsequences(state, resolveSavingThrowFor(20), "hero-1");
+    expect(result.state.participants["villain-1"].conditions).toEqual([dazed]);
+    expect(result.events).toEqual([
+      { type: "remove-condition", participantId: "villain-1", conditionInstanceId: "sleep" },
+    ]);
+  });
+
   it("keeps existing unrelated conditions and does not mutate inputs", () => {
     const unrelated = condition("atordoado", {
       id: "unrelated",

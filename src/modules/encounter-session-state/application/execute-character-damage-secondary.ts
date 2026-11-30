@@ -1,3 +1,4 @@
+import { getEncounterParticipantUserId } from "../../encounter-state";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -196,7 +197,7 @@ function assertLinkedCharacter(
   }
   if (
     character.id !== participant.characterId ||
-    character.userId !== participantId
+    character.userId !== getEncounterParticipantUserId(participant)
   ) {
     throw new Error(message);
   }

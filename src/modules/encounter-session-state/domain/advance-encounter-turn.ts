@@ -1635,6 +1635,73 @@ function createCloudAreaLingerRequest(
   };
 }
 
+export function advanceEncounterRoundDurations(
+  previous: EncounterState,
+  next: EncounterState,
+  session: SessionState,
+): { session: SessionState; regeneration: RegenerationAdvanceResult[] } {
+  const regeneration: RegenerationAdvanceResult[] = [];
+  if (next.round <= previous.round) return { session, regeneration };
+  let advanced = advanceSessionDurations(session);
+  for (const participantId of Object.keys(advanced.participants)) {
+    const result = advanceRegeneration(advanced, participantId);
+    advanced = result.state;
+    if (result.changed) regeneration.push(result);
+  }
+  return { session: advanced, regeneration };
+}
+
+export function settleRoundMoribundFortitude(
+  previousEncounter: EncounterState,
+  nextEncounter: EncounterState,
+  previousSession: SessionState,
+  nextSession: SessionState,
+  scheduled: Readonly<Record<string, readonly CheckModifier[]>> | undefined,
+  roll?: (participantId: string) => number,
+  automaticStabilization?: ReadonlySet<string>,
+): {
+  session: SessionState;
+  checks: MoribundFortitudeCheckResult[];
+} {
+  const checks: MoribundFortitudeCheckResult[] = [];
+  let session = nextSession;
+  if (nextEncounter.round <= previousEncounter.round) {
+    return { session, checks };
+  }
+  for (const participantId of nextEncounter.initiativeOrder) {
+    const stabilize = automaticStabilization?.has(participantId) === true;
+    const modifiers = scheduled && Object.hasOwn(scheduled, participantId)
+      ? scheduled[participantId]
+      : undefined;
+    if (!stabilize && modifiers === undefined) continue;
+    const previous = previousSession.participants[participantId]?.conditions.find(
+      (condition) => condition.conditionId === "moribundo",
+    );
+    const current = session.participants[participantId]?.conditions.find(
+      (condition) => condition.conditionId === "moribundo",
+    );
+    // Expired, cured and newly applied conditions are not the scheduled source.
+    if (!previous || !current || previous.id !== current.id) continue;
+    if (stabilize) {
+      session = applySessionEvent(session, {
+        type: "remove-condition",
+        participantId,
+        conditionInstanceId: current.id,
+      }).state;
+      continue;
+    }
+    if (modifiers === undefined) continue;
+    const result = executeMoribundFortitudeCheck(
+      session,
+      { participantId, modifiers },
+      roll === undefined ? undefined : () => roll(participantId),
+    );
+    session = result.session;
+    checks.push(result);
+  }
+  return { session, checks };
+}
+
 export function advanceEncounterTurn(
   encounter: EncounterState,
   session: SessionState,
@@ -2006,15 +2073,11 @@ export function advanceEncounterTurn(
   const { fatigueApplied, extraEffortFatigueRecovered } = fatigue;
 
   const roundAdvanced = nextEncounter.round > encounter.round;
-  const regeneration: RegenerationAdvanceResult[] = [];
-  if (roundAdvanced) {
-    nextSession = advanceSessionDurations(nextSession);
-    for (const participantId of Object.keys(nextSession.participants)) {
-      const result = advanceRegeneration(nextSession, participantId);
-      nextSession = result.state;
-      if (result.changed) regeneration.push(result);
-    }
-  }
+  const roundDurations = advanceEncounterRoundDurations(
+    encounter, nextEncounter, nextSession,
+  );
+  nextSession = roundDurations.session;
+  const { regeneration } = roundDurations;
 
   const cloudAreaResolutions: CloudAreaResolutionRecord[] = [];
   for (const schedule of cloudAreaConsumption.due) {
@@ -2769,22 +2832,15 @@ export function advanceEncounterTurn(
       nextEncounter.progressiveSimultaneousWeakenSchedule ?? { pending: [] };
   }
 
-  const moribundFortitude: MoribundFortitudeCheckResult[] = [];
-  if (roundAdvanced && options?.moribundFortitude !== undefined) {
-    for (const participantId of nextEncounter.initiativeOrder) {
-      const modifiers = options.moribundFortitude[participantId];
-      if (modifiers === undefined) continue;
-      const result = executeMoribundFortitudeCheck(
-        nextSession,
-        { participantId, modifiers },
-        options.rollMoribundFortitude === undefined
-          ? undefined
-          : () => options.rollMoribundFortitude?.(participantId) ?? 1,
-      );
-      nextSession = result.session;
-      moribundFortitude.push(result);
-    }
-  }
+  const roundFortitude = settleRoundMoribundFortitude(
+    encounter,
+    nextEncounter,
+    session,
+    nextSession,
+    options?.moribundFortitude,
+    options?.rollMoribundFortitude,
+  );
+  nextSession = roundFortitude.session;
 
   return {
     encounter: nextEncounter,
@@ -2794,7 +2850,7 @@ export function advanceEncounterTurn(
     extraEffortFatigueRecovered,
     roundAdvanced,
     regeneration,
-    moribundFortitude,
+    moribundFortitude: roundFortitude.checks,
     progressiveAfflictionSaves,
     progressiveWeakenSaves,
     progressiveSimultaneousWeakenSaves,

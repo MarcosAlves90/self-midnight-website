@@ -24,6 +24,7 @@ import {
 } from "./execute-power-saving-throw";
 import {
   consumeTemporaryModifiersForCheck,
+  wakeAfterEffectResistance,
   type AbsentAbilityId,
   type SessionEvent,
   type SessionState,
@@ -100,11 +101,12 @@ export function executePowerSavingThrowWithSession(
     session,
   );
 
+  const wake = wakeAfterEffectResistance(temporary.state, request.targetId);
   return {
     ...use,
     request: enrichedRequest,
-    session: temporary.state,
-    events: temporary.events,
+    session: wake.session,
+    events: [...temporary.events, ...wake.events],
   };
 }
 

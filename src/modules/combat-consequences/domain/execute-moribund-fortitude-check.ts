@@ -1,4 +1,9 @@
 import {
+  createCharacterSavingThrowModifier,
+  getCharacterSavingThrowAbsentAbilities,
+  type CharacterSavingThrowModifierRequest,
+} from "../../combat-resolution/domain/create-character-saving-throw-modifier";
+import {
   resolveSavingThrow,
   type SavingThrowResolution,
 } from "../../combat-resolution";
@@ -119,6 +124,32 @@ function replaceWithDeath(
   deadCondition.label = "Morto";
   deadCondition.duration = { kind: "permanent" };
   return replaceCondition(session, deadCondition);
+}
+
+export function hasDiehardAdvantage(
+  character: CharacterSavingThrowModifierRequest["character"] | undefined,
+): boolean {
+  return character?.advantages?.some(
+    ({ advantageId, ranks }) => advantageId === "duro_de_matar" && ranks === 1,
+  ) ?? false;
+}
+
+export function getMoribundFortitudeModifiers(
+  session: SessionState,
+  participantId: string,
+  character: CharacterSavingThrowModifierRequest["character"],
+): readonly CheckModifier[] | undefined {
+  const participant = session.participants[participantId];
+  if (
+    !participant ||
+    participant.kind === "object" ||
+    participant.noStamina === true ||
+    participant.conditions.some((condition) => condition.conditionId === "morto")
+  ) return undefined;
+  const request = { character, save: "fortitude", session, participantId } as const;
+  if (getCharacterSavingThrowAbsentAbilities(request).length > 0)
+    return undefined;
+  return [createCharacterSavingThrowModifier(request)];
 }
 
 export function executeMoribundFortitudeCheck(

@@ -18,7 +18,7 @@ describe("Team Attack Damage route", () => {
   it("resolves selected powers from linked sheets before calling the domain pipeline", () => {
     expect(source).toContain("mapCharacterSnapshot");
     expect(source).toContain("executeCharacterTeamDamageAttack(");
-    expect(source).toContain("fixedRoller(checkRolls)");
+    expect(source).toContain("rollForAttempt()");
     expect(source).toContain("participant.characterId");
     expect(source).toContain(
       'message: "Não foi possível executar o Team Attack com Dano"',

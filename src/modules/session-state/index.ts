@@ -161,6 +161,7 @@ export {
 export { getSessionCheckRestriction } from "./domain/session-check-restriction";
 export {
   isAsleepCondition,
+  wakeAfterEffectResistance,
   wakeSessionParticipant,
 } from "./domain/sleep-condition";
 export type { CheckKind, CheckTrait } from "../check-resolution";

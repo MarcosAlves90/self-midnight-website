@@ -1,3 +1,4 @@
+import type { WakeSleeperCommand } from "../../encounter-session-state/application/execute-wake-sleeper";
 import type { ConcentrationNullifyCommand } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
 import type { ConcentrationWeakenCommand } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import type { TreatmentReviveCommand } from "@/modules/encounter-session-state/application/execute-treatment-revive";
@@ -67,6 +68,7 @@ export function isEncounterConstructCommand(
 }
 
 export type EncounterEventCommand =
+  | WakeSleeperCommand
   | EncounterVehicleCollisionCommand
   | ExtraEffortActionCommand
   | TreatmentReviveCommand
@@ -221,6 +223,12 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
+
+  if (event.type === "wake-sleeper") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Só o mestre deste encontro pode confirmar o despertar.");
+    return;
+  }
 
   if (event.type === "manage-affliction-concentration" || event.type === "manage-weaken-concentration" || event.type === "manage-nullify-concentration") {
     throw new Error("Concentração de Aflição exige validação da sessão.");

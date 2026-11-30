@@ -872,7 +872,8 @@ describe("encounter event Cloud advancement", () => {
 
   it("persists the server-derived session after a round advancement", () => {
     expect(source).toContain("current.session");
-    expect(source).toContain("session: advanced.session");
+    expect(source).toContain("advanced?.session ?? delayedSession");
+    expect(source).toContain("session: resolvedTurnSession");
     expect(source).not.toContain("regeneration:");
   });
 
