@@ -1,7 +1,5 @@
-import {
-  resolveOpposedCheck,
-  type D20Roller,
-} from "@/modules/check-resolution";
+import type { D20Roller } from "@/modules/check-resolution";
+import { resolveCounteringCheck } from "./resolve-countering-check";
 import { consumeEncounterAction } from "@/modules/combat-actions";
 import {
   applyEncounterEvent,
@@ -340,19 +338,10 @@ export function decideCountering(
       current.counterEffect.action,
       session,
     ).encounter;
-    const side = ({ label, rank }: CounteringManifestation) => ({
-      label,
-      kind: "pericia" as const,
-      modifiers: [{ label: "Graduação do efeito", value: rank }],
-    });
-    const roll = resolveOpposedCheck(
-      {
-        first: side(current.counterEffect),
-        second: side(current.sourceEffect),
-      },
-      roller,
+    const result = resolveCounteringCheck(
+      current.counterEffect, current.sourceEffect, roller,
     );
-    if (roll.winner === "first") {
+    if (result.outcome === "countered") {
       const recovery = counteringRecoverySchedule(
         state,
         pending.subjectId,
@@ -375,14 +364,7 @@ export function decideCountering(
     record = {
       ...pending,
       status: "resolved",
-      result: {
-        outcome: roll.winner === "first" ? "countered" : "failed",
-        firstD20: roll.first.request.d20,
-        secondD20: roll.second.request.d20,
-        firstTotal: roll.first.total,
-        secondTotal: roll.second.total,
-        ...(roll.tieBreak ? { tieBreakD20: roll.tieBreak.d20 } : {}),
-      },
+      result,
     };
   }
   return {
