@@ -4,6 +4,9 @@ import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { isShopId, readShopListing } from "@/lib/campaign-shop/contract";
 import { computeShopPurchase } from "@/lib/campaign-shop/purchase";
+import {
+  calculateShopServiceCancellation, readServiceReceipt, shopServiceRecord, type ShopServiceFulfillment,
+} from "@/lib/campaign-shop/service-fulfillment";
 import { campaignFromDocument, verifyCampaignRequest } from "../../campaign-api";
 
 export const runtime = "nodejs";
@@ -38,16 +41,46 @@ export async function GET(request: Request, { params }: Context) {
   try {
     const { campaignId } = await params;
     if (!isShopId(campaignId)) throw new ShopError(400, "Campanha inválida.");
-    const campaign = getAdminDb().collection("campaigns").doc(campaignId);
+    const db = getAdminDb();
+    const campaign = db.collection("campaigns").doc(campaignId);
     const { campaign: info, actor } = member(await campaign.get(), user.uid);
-    const [wallet, receipts, listings] = await Promise.all([
+    const [wallet, receipts, listings, managedServices] = await Promise.all([
       campaign.collection("shopWallets").doc(scopedId(user.uid)).get(),
       campaign.collection("shopReceipts").where("buyerId", "==", user.uid).get(),
       campaign.collection("shopListings").where("published", "==", true).get(),
+      actor.role === "administrator"
+        ? campaign.collection("shopReceipts").where("kind", "==", "service").get()
+        : undefined,
     ]);
+    const unavailable = new Set<string>();
+    function readVisibleService(receipt: FirebaseFirestore.QueryDocumentSnapshot) {
+      try { return [shopServiceRecord(receipt.id, readServiceReceipt(receipt.data()))]; }
+      catch { unavailable.add(receipt.id); return []; }
+    }
+    const serviceOrders = managedServices?.docs.flatMap(readVisibleService) ?? [];
+    const purchases = receipts.docs.flatMap((receipt) => {
+      const item = receipt.data();
+      return item.kind === "service"
+        ? readVisibleService(receipt).map((record) => ({
+            ...record, kind: item.kind, listingId: item.listingId,
+            listingVersion: item.listingVersion, unitPrice: item.unitPrice,
+          }))
+        : [{ ...item, id: receipt.id }];
+    });
+    const activeMembers = new Set(info.members.map(({ userId }) => userId));
+    const buyers = [...new Set(serviceOrders.map(({ buyerId }) => buyerId).filter((uid) => activeMembers.has(uid)))];
+    const names = new Map(await Promise.all(buyers.map(async (uid) => {
+      const snap = await db.collection("users").doc(uid).get();
+      const name = snap.data()?.displayName;
+      return [uid, typeof name === "string" && name.trim() ? name.trim().slice(0, 100) : undefined] as const;
+    })));
+    serviceOrders.sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") ||
+      b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
     return NextResponse.json({
       credits: wallet.data()?.credits ?? 0,
-      purchases: receipts.docs.map((receipt) => ({ ...receipt.data(), id: receipt.id })),
+      purchases,
+      serviceRecordsNeedReview: unavailable.size > 0,
+      serviceOrders: serviceOrders.map((order) => ({ ...order, buyerLabel: names.get(order.buyerId) })),
       offers: listings.docs.map((item) => readShopListing(item.id, item.data())).filter((item) => item.published && item.stock !== 0),
       creditRecipients: actor.role === "administrator" ? info.members.map(({ userId }) => userId) : [],
     });
@@ -91,6 +124,63 @@ export async function POST(request: Request, { params }: Context) {
       });
       return NextResponse.json({ receipt });
     }
+    if (raw.action === "resolve-service") {
+      const { receiptId, decision, key } = raw;
+      if (typeof receiptId !== "string" || !/^[a-f0-9]{64}$/.test(receiptId) ||
+          (decision !== "complete" && decision !== "cancel") ||
+          Object.keys(raw).some((field) => !["action","receiptId","decision","key"].includes(field)))
+        throw new ShopError(400, "Decisão de serviço inválida.");
+
+      const receipt = await db.runTransaction(async (tx) => {
+        await assertAccountNotUnderErasure(db, user.uid, tx);
+        const { actor } = member(await tx.get(reference), user.uid);
+        if (actor.role !== "administrator")
+          throw new ShopError(403, "Somente o mestre da campanha pode resolver serviços.");
+        const order = reference.collection("shopReceipts").doc(receiptId);
+        const snapshot = await tx.get(order);
+        if (!snapshot.exists) throw new ShopError(404, "Pedido de serviço não encontrado.");
+        let service;
+        try { service = readServiceReceipt(snapshot.data()); }
+        catch (error) { throw new ShopError(409, error instanceof Error ? error.message : "Pedido inválido."); }
+        const status = decision === "complete" ? "completed" : "canceled";
+        if (service.serviceFulfillment) {
+          const old = service.serviceFulfillment;
+          if (old.status === status && old.requestKey === key && old.decidedBy === user.uid)
+            return shopServiceRecord(receiptId, service);
+          throw new ShopError(409, "Este serviço já foi encerrado. Atualize os pedidos.");
+        }
+        if (service.buyerId !== user.uid) await assertAccountNotUnderErasure(db, service.buyerId, tx);
+        const resolution: ShopServiceFulfillment = {
+          status, decidedBy: user.uid, decidedAt: new Date().toISOString(),
+          requestKey: key, refundedCredits: decision === "cancel" ? service.total : 0, restoredStock: 0,
+        };
+        if (decision === "cancel") {
+          const listingRef = reference.collection("shopListings").doc(service.listingId);
+          const wallet = reference.collection("shopWallets").doc(scopedId(service.buyerId));
+          const counter = reference.collection("shopCounts").doc(scopedId(service.buyerId, service.listingId));
+          const [listing, balance, count] = await Promise.all([tx.get(listingRef), tx.get(wallet), tx.get(counter)]);
+          try {
+            const current = listing.exists ? readShopListing(listingRef.id, listing.data() ?? {}) : undefined;
+            const change = calculateShopServiceCancellation(service, {
+              credits: balance.data()?.credits, quantity: count.data()?.quantity, listing: current,
+            });
+            const nextVersion = current ? current.version + 1 : undefined;
+            if (change.stock !== undefined && !Number.isSafeInteger(nextVersion))
+              throw new Error("Versão do estoque esgotada.");
+            resolution.restoredStock = change.restoredStock;
+            if (change.stockNeedsReview) resolution.stockNeedsReview = true;
+            tx.set(wallet, { credits: change.credits });
+            tx.set(counter, { quantity: change.quantity });
+            if (change.stock !== undefined) tx.update(listingRef, { stock: change.stock, version: nextVersion });
+          } catch (error) {
+            throw new ShopError(409, error instanceof Error ? error.message : "Não foi possível conciliar o estorno.");
+          }
+        }
+        tx.update(order, { serviceFulfillment: resolution });
+        return shopServiceRecord(receiptId, { ...service, serviceFulfillment: resolution });
+      });
+      return NextResponse.json({ receipt });
+    }
     if (raw.action !== "buy" || !isShopId(raw.listingId) ||
       Object.keys(raw).some((field) => !["action","key","listingId","quantity","version","price"].includes(field))) {
       throw new ShopError(400, "Pedido de compra inválido.");
@@ -124,6 +214,7 @@ export async function POST(request: Request, { params }: Context) {
       const entry = {
         buyerId: user.uid, listingId, listingVersion: version, name: listing.name, kind: listing.kind,
         quantity, unitPrice: price, total: result.total, createdAt: new Date().toISOString(),
+        ...(listing.kind === "service" ? { reservedStock: listing.stock === null ? 0 : quantity } : {}),
       };
       tx.set(purchase, entry);
       tx.set(wallet, { credits: result.credits });

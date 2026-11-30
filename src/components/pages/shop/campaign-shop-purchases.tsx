@@ -3,17 +3,68 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import { useAuth } from "@/contexts/AuthContext";
 import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
-import { shopRequest } from "@/lib/campaign-shop/client";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { shopRequest, type ShopActor } from "@/lib/campaign-shop/client";
 import { shopUnit, type ShopListing } from "@/lib/campaign-shop/contract";
+import type { ShopServiceDecision, ShopServiceRecord } from "@/lib/campaign-shop/service-fulfillment";
 
 type Summary = {
   credits: number;
   offers: ShopListing[];
-  purchases: { id: string; name: string; kind: string; quantity: number; total: number }[];
+  purchases: ({
+    id: string; name: string; kind: "equipment"; quantity: number; total: number;
+  } | (ShopServiceRecord & { kind: "service" }))[];
+  serviceOrders: (ShopServiceRecord & { buyerLabel?: string })[];
+  serviceRecordsNeedReview?: boolean;
   creditRecipients: string[];
 };
 
-function Checkout({ user, campaignId }: { user: User; campaignId: string }) {
+const serviceStatus = { pending: "Aguardando o mestre", completed: "Concluído", canceled: "Cancelado" } as const;
+
+function ServiceStatus({ order }: { order: ShopServiceRecord }) {
+  return <span className="block text-sm text-muted-foreground">
+    {serviceStatus[order.status]}
+    {order.status === "canceled" && ` · ${order.refundedCredits ?? 0} ${shopUnit} devolvidos`}
+  </span>;
+}
+
+function ServiceDecision({ order, decision, busy, onApply }: {
+  order: ShopServiceRecord;
+  decision: ShopServiceDecision;
+  busy: boolean;
+  onApply: (order: ShopServiceRecord, decision: ShopServiceDecision) => void;
+}) {
+  const cancel = decision === "cancel";
+  return <AlertDialog>
+    <AlertDialogTrigger asChild>
+      <Button type="button" variant={cancel ? "outline" : "secondary"} disabled={busy}>
+        {cancel ? "Cancelar e estornar" : "Marcar concluído"}
+      </Button>
+    </AlertDialogTrigger>
+    <AlertDialogContent>
+      <AlertDialogHeader className="min-w-0 break-words">
+        <AlertDialogTitle>{cancel ? "Cancelar este serviço?" : "Confirmar serviço realizado?"}</AlertDialogTitle>
+        <AlertDialogDescription>
+          {order.name}. {cancel
+            ? `O comprador recebe de volta ${order.total} ${shopUnit} fictícios. O serviço não será realizado.`
+            : "Isso registra o que já aconteceu na campanha. Não altera fichas nem executa um efeito de jogo."}
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Voltar</AlertDialogCancel>
+        <AlertDialogAction onClick={() => onApply(order, decision)} disabled={busy}>
+          {cancel ? "Confirmar estorno" : "Confirmar conclusão"}
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
+
+export function CampaignShopCheckout({ user, campaignId }: { user: ShopActor; campaignId: string }) {
   const path = `/api/campaigns/${encodeURIComponent(campaignId)}/shop-purchases`;
   const [data, setData] = useState<Summary>();
   const [notice, setNotice] = useState("");
@@ -61,6 +112,12 @@ function Checkout({ user, campaignId }: { user: User; campaignId: string }) {
     void submit({ action: "buy", listingId: offer.id, price: offer.price, version: offer.version, quantity: count }, "Compra confirmada.");
   }
 
+  function resolveService(order: ShopServiceRecord, decision: ShopServiceDecision) {
+    if (busy || order.status !== "pending") return;
+    void submit({ action: "resolve-service", receiptId: order.id, decision },
+      decision === "complete" ? "Serviço marcado como concluído." : "Serviço cancelado e créditos devolvidos.");
+  }
+
   return (
     <section aria-label="Compras e inventário da loja" className="grid gap-3 rounded border p-3">
       {error && <p role="alert">{error}</p>}
@@ -68,6 +125,9 @@ function Checkout({ user, campaignId }: { user: User; campaignId: string }) {
       {!data && !error && <p role="status">Carregando compras…</p>}
       {data && <>
         <p>Seu saldo: {data.credits} {shopUnit}</p>
+        {data.serviceRecordsNeedReview && <p role="status" className="text-sm text-muted-foreground">
+          Há registros de serviço que precisam de conferência. As outras compras continuam disponíveis.
+        </p>}
         <button type="button" className="justify-self-start underline" disabled={busy} onClick={() => {
           setError("");
           void shopRequest<Summary>(user, path).then(setData, (e) => setError(String(e?.message ?? "Falha ao atualizar.")));
@@ -80,10 +140,37 @@ function Checkout({ user, campaignId }: { user: User; campaignId: string }) {
           <label>Quantidade <input type="number" min={1} max={99} step={1} value={count} disabled={busy} onChange={(e) => setCount(Number(e.target.value))} /></label>
           <button type="submit" className="justify-self-start rounded border px-3 py-1" disabled={busy || !offer}>Confirmar aquisição</button>
         </form>
-        <h3 className="font-semibold">Inventário da Loja</h3>
-        {data.purchases.length === 0 ? <p>Nenhuma aquisição.</p> : <ul className="list-disc pl-5">
-          {data.purchases.map((item) => <li key={item.id}>{item.quantity} × {item.name} · {item.kind === "service" ? "Serviço" : "Equipamento"} · {item.total} {shopUnit}</li>)}
-        </ul>}
+        <div>
+          <h3 className="font-semibold">Histórico de compras</h3>
+          {data.purchases.length === 0 ? <p>Nenhuma aquisição.</p> : <ul className="mt-2 grid gap-2">
+            {data.purchases.map((item) => <li key={item.id} className="min-w-0 break-words">
+              {item.quantity} × {item.name} · {item.kind === "service" ? "Serviço" : "Equipamento"} · {item.total} {shopUnit}
+              {item.kind === "service" && <ServiceStatus order={item} />}
+            </li>)}
+          </ul>}
+        </div>
+        {data.creditRecipients.length > 0 && <section aria-label="Pedidos de serviço da campanha" className="grid min-w-0 gap-2 border-t pt-3">
+          <div>
+            <h3 className="font-semibold">Pedidos de serviço</h3>
+            <p className="text-sm text-muted-foreground">Confirme quando o serviço for realizado na campanha ou cancele para devolver os créditos.</p>
+          </div>
+          {data.serviceOrders.length === 0 ? <p>Nenhum serviço solicitado.</p> : <ul className="grid gap-2">
+            {data.serviceOrders.map((order) => <li key={order.id} className="grid min-w-0 gap-2 rounded-md border p-3">
+              <div className="min-w-0 break-words">
+                <p className="font-medium">{order.quantity} × {order.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  Comprador: {order.buyerLabel ?? `Integrante · pedido ${order.id.slice(0, 8)}`}
+                </p>
+                <ServiceStatus order={order} />
+                {order.stockNeedsReview && <p className="text-sm">O estoque anterior não pôde ser confirmado. Confira o anúncio.</p>}
+              </div>
+              {order.status === "pending" && <div className="flex flex-wrap gap-2">
+                <ServiceDecision order={order} decision="complete" busy={busy} onApply={resolveService} />
+                <ServiceDecision order={order} decision="cancel" busy={busy} onApply={resolveService} />
+              </div>}
+            </li>)}
+          </ul>}
+        </section>}
         {data.creditRecipients.length > 0 && <form className="grid gap-2 border-t pt-2" onSubmit={(event) => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);
@@ -121,7 +208,7 @@ function PurchasesForMember({ user }: { user: User }) {
       <option value="">Selecione uma campanha</option>
       {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>}
-    {campaign && <Checkout key={campaign} user={user} campaignId={campaign} />}
+    {campaign && <CampaignShopCheckout key={campaign} user={user} campaignId={campaign} />}
   </section>;
 }
 
