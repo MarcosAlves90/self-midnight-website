@@ -1,3 +1,4 @@
+import { getBeginnersLuckSceneRanks, getInspirationModifier } from "../../session-state/domain/fortune-scene";
 import { resolveSkillCheck } from "./resolve-skill";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import { isCheckTrait } from "../../check-resolution";
@@ -288,7 +289,10 @@ export function getCharacterSkillCheckModifiers({
   checkTrait,
 }: SkillModifierProjectionInput): readonly CheckModifier[] {
   const attribute = getAttribute(attributes, skill.attribute);
-  validateSkillValues(skill, attribute);
+  const temporaryRanks = getBeginnersLuckSceneRanks(session, participantId, skill.id);
+  validateSkillValues(
+    temporaryRanks === 0 ? skill : { ...skill, value: (skill.value ?? 0) + temporaryRanks }, attribute,
+  );
 
   const attributePoints = getWeakenedPoints(
     session,
@@ -319,5 +323,7 @@ export function getCharacterSkillCheckModifiers({
           checkTrait,
         );
 
-  return [...modifiers, ...conditionModifiers];
+  if (temporaryRanks > 0) modifiers.push({ label: "Sorte de Principiante", value: temporaryRanks });
+  const inspiration = session && participantId ? getInspirationModifier(session, participantId) : [];
+  return [...modifiers, ...inspiration, ...conditionModifiers];
 }

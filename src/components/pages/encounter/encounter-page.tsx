@@ -1,5 +1,7 @@
 "use client";
 
+import { EncounterFortuneActions } from "./encounter-fortune-actions";
+import type { FortuneCommand } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -422,6 +424,24 @@ export function EncounterPage() {
       }
       return repository.listComplicationOptions(activeEncounter.id);
     }, [activeEncounter, repository]);
+
+  const loadFortuneOptions = useCallback(async (actorId: string) => {
+    if (!repository || !activeEncounter) throw new Error("Encontro indisponível.");
+    return repository.listFortuneOptions(activeEncounter.id, actorId);
+  }, [repository, activeEncounter]);
+
+  const applyFortuneCommand = useCallback(async (command: FortuneCommand) => {
+    if (!repository || !activeEncounter) throw new Error("Encontro indisponível.");
+    setIsApplying(true);
+    try {
+      const updated = await repository.applyFortuneCommand(activeEncounter.id, command);
+      setEncounters((current) => current.map((item) =>
+        item.id === updated.id && item.version <= updated.version ? updated : item,
+      ));
+    } finally {
+      setIsApplying(false);
+    }
+  }, [repository, activeEncounter]);
 
   const executeDemoralize = useCallback(
     async (input: DemoralizeInput): Promise<void> => {
@@ -963,6 +983,16 @@ export function EncounterPage() {
               getToken={() => user.getIdToken()}
             />
           ) : undefined
+        }
+        fortunePanel={
+          <EncounterFortuneActions
+            encounter={activeEncounter}
+            currentUserId={user.uid}
+            isAdministrator={isAdmin}
+            isApplying={isApplying}
+            load={loadFortuneOptions}
+            execute={applyFortuneCommand}
+          />
         }
         luckPanel={
           !isLocalMode ? (

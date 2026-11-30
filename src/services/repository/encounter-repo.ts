@@ -1,3 +1,4 @@
+import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { AttackTradeoffCaps, AttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
 import { createConcentrationWeakenRecord } from "@/modules/power-uses/domain/concentration-weaken-ledger";
@@ -1028,6 +1029,8 @@ export interface EncounterWeakenAttackExecution {
 export type EncounterUnsubscribe = () => void;
 
 export interface EncounterRepository {
+  listFortuneOptions(encounterId: string, actorId: string): Promise<FortuneOptions>;
+  applyFortuneCommand(encounterId: string, command: FortuneCommand): Promise<EncounterDocument>;
   executeDemoralize(
     encounterId: string,
     input: DemoralizeInput,

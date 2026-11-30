@@ -133,6 +133,7 @@ export type HeroPointPurpose =
   | "reroll"
   | "inspiration"
   | "leadership"
+  | "beginners-luck"
   | "edit-scene"
   | "heroic-feat"
   | "instant-counter"
@@ -285,6 +286,7 @@ export interface ConstructDamageMilestone {
 }
 
 export interface SessionState {
+  fortuneScene?: import("./fortune-scene").FortuneScene;
   demoralizeHistory?: readonly DemoralizeOccurrence[];
   counteringRecords?: readonly CounteringRecord[];
   /** Latest server-derived damage/repair transitions for Constructs. */

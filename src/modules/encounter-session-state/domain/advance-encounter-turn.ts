@@ -1,3 +1,4 @@
+import { expireFortuneIncomingTurn } from "../../session-state/domain/fortune-scene";
 import { expireIncomingAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
 import { startExtraEffortResistanceFatigue } from "@/modules/session-state";
 import { pruneEncounterConcentration } from "../application/prune-encounter-concentration";
@@ -480,7 +481,9 @@ export function settleExtraEffortAfterDelay(
 ): SessionState | undefined {
   return session && next.activeParticipantId
     ? settleIncomingExtraEffortFatigue(
-        expireIncomingAttackTradeoffStance(session, next.activeParticipantId),
+        expireFortuneIncomingTurn(
+          expireIncomingAttackTradeoffStance(session, next.activeParticipantId), next.activeParticipantId,
+        ),
         next.activeParticipantId,
       ).session
     : session;
@@ -2065,7 +2068,9 @@ export function advanceEncounterTurn(
           finishProtectionTurn(session, endingParticipantId, encounter.round),
           endingParticipantId,
         );
-  nextSession = expireIncomingAttackTradeoffStance(nextSession, activeParticipantId);
+  nextSession = expireFortuneIncomingTurn(
+    expireIncomingAttackTradeoffStance(nextSession, activeParticipantId), activeParticipantId,
+  );
   const fatigue = settleIncomingExtraEffortFatigue(
     nextSession, activeParticipantId, options?.recoverPendingExtraEffortFatigue,
   );

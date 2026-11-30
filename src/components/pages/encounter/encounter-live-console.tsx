@@ -148,6 +148,7 @@ export interface EncounterLiveConsoleProps {
   availableMaps?: readonly EncounterDocument[];
   gmPrepPanel?: import("react").ReactNode;
   luckPanel?: import("react").ReactNode;
+  fortunePanel?: import("react").ReactNode;
   counteringPanel?: import("react").ReactNode;
   error?: string | null;
   isAdministrator: boolean;
@@ -680,6 +681,7 @@ export function EncounterLiveConsole({
   availableMaps,
   gmPrepPanel,
   luckPanel,
+  fortunePanel,
   counteringPanel,
   error,
   isAdministrator,
@@ -1190,6 +1192,7 @@ export function EncounterLiveConsole({
                     <div className="space-y-3 border-t p-3">
                       {gmPrepPanel}
                       {luckPanel}
+                      {fortunePanel}
                       {counteringPanel}
                       <EncounterConcentrationControls
                         encounter={encounter}

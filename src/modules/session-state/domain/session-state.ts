@@ -1,3 +1,4 @@
+import { clearFortuneScene, getInspirationModifier } from "./fortune-scene";
 import {
   doesControlSourceRemain,
   releaseDeferredResistanceFatigue,
@@ -84,6 +85,7 @@ const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "reroll",
   "inspiration",
   "leadership",
+  "beginners-luck",
   "edit-scene",
   "heroic-feat",
   "instant-counter",
@@ -1824,7 +1826,7 @@ export function endSessionScene(state: SessionState): SessionState {
   }
 
   return settleDeferredResistanceFatigue(withParticipantsAndEquipmentLifecycle(
-    state,
+    clearFortuneScene(state),
     participants,
     expireEquipmentLifecycleJuryRigs(state),
     state.complicationOccurrences,
@@ -2999,7 +3001,7 @@ export function collectTemporaryModifiers(
     checkTrait,
   );
 
-  return [...temporaryModifiers, ...conditionModifiers];
+  return [...temporaryModifiers, ...getInspirationModifier(state, participantId), ...conditionModifiers];
 }
 
 function matchesDescriptorScope(
