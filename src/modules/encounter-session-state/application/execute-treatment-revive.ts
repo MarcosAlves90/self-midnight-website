@@ -16,16 +16,22 @@ import {
 } from "@/modules/session-state";
 import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
 import { resolveCharacterSkillCheckOutcome } from "@/modules/skill-resolution";
+import {
+  getToolCircumstanceModifiers,
+  type ToolAvailability,
+} from "@/modules/skill-resolution/domain/tool-circumstance";
 import { checkDirectDamageRange } from "./check-direct-damage-range";
 
-export interface TreatmentReviveCommand {
+export type TreatmentReviveCommand = {
   type: "treatment-revive";
   participantId: string;
   targetId: string;
   conditionInstanceId: string;
-  withoutSupplies: boolean;
   expectedVersion: number;
-}
+} & (
+  | { tools: ToolAvailability; withoutSupplies?: never }
+  | { withoutSupplies: boolean; tools?: never }
+);
 
 const BLOCK_REVIVE = new Set(["moribundo", "dying", "morto", "dead"]);
 const EXACT_DAZED_OR_STUNNED = new Set([
@@ -78,7 +84,7 @@ export function executeTreatmentRevive(
   encounter: EncounterState,
   session: SessionState,
   command: TreatmentReviveCommand,
-  sheet: Pick<CharacterDocument, "id" | "userId" | "attributes" | "skills">,
+  sheet: Pick<CharacterDocument, "id" | "userId" | "attributes" | "skills" | "advantages">,
   roll: D20Roller,
 ): { encounter: EncounterState; session: SessionState } {
   assertEncounterMutationAllowed(encounter);
@@ -146,9 +152,11 @@ export function executeTreatmentRevive(
       session,
       participantId,
       target: { label: "Reviver", kind: "cd", value: 15 },
-      ...(command.withoutSupplies
-        ? { modifiers: [{ label: "Sem suprimentos médicos", value: -5 }] }
-        : {}),
+      modifiers: getToolCircumstanceModifiers(
+        command.tools ?? (command.withoutSupplies ? "none" : "adequate"),
+        sheet.advantages,
+        "Sem suprimentos médicos",
+      ),
     },
     roll,
   );

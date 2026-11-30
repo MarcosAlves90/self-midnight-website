@@ -1,9 +1,13 @@
+import type { AdvantageInstance } from "../../advantages";
+import { getToolCircumstanceModifiers, type ToolAvailability } from "./tool-circumstance";
 import {
   buildTechnologyDifficulty,
+  defaultTechnologyOptions,
   type TechnologyOptions,
 } from "./technology-context";
 import {
   buildTraversalDifficulty,
+  defaultTraversalOptions,
   type TraversalOptions,
 } from "./athletics-context";
 import {
@@ -307,6 +311,8 @@ export function buildContextualSkillTarget(
   useId: string,
   options: {
     withoutSupplies?: boolean;
+    tools?: ToolAvailability;
+    advantages?: readonly AdvantageInstance[];
     selfTreatment?: boolean;
     evidenceAnalysis?: EvidenceAnalysisOptions;
     sceneSearch?: SceneSearchOptions;
@@ -364,21 +370,38 @@ export function buildContextualSkillTarget(
         : use.id === "swim-water"
           ? "swim"
           : "jump",
-      options.traversal,
+      options.tools === undefined ? options.traversal : {
+        ...(options.traversal ?? defaultTraversalOptions),
+        withoutTools: false,
+      },
     );
     return {
       target: { label: use.label, value: result.dc, kind: "cd" },
-      modifiers: result.modifiers,
+      modifiers: [
+        ...result.modifiers,
+        ...(use.id === "climb-surface" && options.tools !== undefined
+          ? getToolCircumstanceModifiers(options.tools, options.advantages, "Sem ferramentas exigidas")
+          : []),
+      ],
     };
   }
   if (use.id === "operate-device" || use.id === "build-item" || use.id === "repair-item") {
-    const { dc, modifiers } = buildTechnologyDifficulty(use.id, options.technology);
+    const { dc, modifiers } = buildTechnologyDifficulty(
+      use.id,
+      options.tools === undefined ? options.technology : {
+        ...(options.technology ?? defaultTechnologyOptions),
+        noTools: false,
+      },
+    );
+    if (options.tools !== undefined) modifiers.push(...getToolCircumstanceModifiers(options.tools, options.advantages));
     return { target: { label: use.label, value: dc, kind: "cd" }, modifiers };
   }
   const modifiers: CheckModifier[] = [];
   if (use.id === "diagnose" || use.id === "long-term-care") {
-    if (options.withoutSupplies)
-      modifiers.push({ value: -5, label: "Sem suprimentos médicos" });
+    if (options.tools !== undefined || options.withoutSupplies)
+      modifiers.push(...getToolCircumstanceModifiers(
+        options.tools ?? "none", options.advantages, "Sem suprimentos médicos",
+      ));
     if (options.selfTreatment)
       modifiers.push({ value: -5, label: "Tratamento em si mesmo" });
   }

@@ -161,11 +161,6 @@ export function AthleticTraversalFields({
               onChange({ ...value, avoidVulnerability })
             }
           />
-          <Flag
-            label="Sem as ferramentas exigidas pelo mestre (−5 no teste)"
-            checked={value.withoutTools}
-            onChange={(withoutTools) => onChange({ ...value, withoutTools })}
-          />
         </>
       ) : (
         <>

@@ -1882,8 +1882,13 @@ describe("Revive treatment event", () => {
       adminFirestore.setIdentity({uid:"gm",admin:true});
       expect((await send({...event,total:50})).status).toBe(400);
       expect((await send({...event,expectedVersion:2})).status).toBe(409);
+      expect((await send({...event,tools:"adequate"})).status).toBe(400);
+      const { withoutSupplies: legacyRequired, ...base } = event;
+      expect(legacyRequired).toBe(false);
+      expect((await send({...base,tools:"any"})).status).toBe(400);
+      expect((await send(base)).status).toBe(400);
       expect(random).not.toHaveBeenCalled();
-      const response=await send(event);
+      const response=await send({...base,tools:"adequate"});
       expect(response.status).toBe(200);
       expect(adminFirestore.transactionUpdate).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({
         version:4, state:expect.objectContaining({lastTreatmentRevive:expect.objectContaining({outcome:"revived",total:22})}),

@@ -3,6 +3,7 @@ import { parseEncounterAwareness } from "@/modules/encounter-state/domain/surpri
 import { parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { parseElevatedCloudReview } from "@/modules/encounter-session-state/application/elevated-cloud-review";
+import { isToolAvailability } from "@/modules/skill-resolution/domain/tool-circumstance";
 import { findContextualSkillUse } from "@/modules/skill-resolution/domain/contextual-skill-uses";
 import {
   PROTECTION_COMMANDS,
@@ -1699,17 +1700,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
 
   if (eventType === "treatment-revive") {
     const event = body.event;
-    assertExactFields(event, ["type", "participantId", "targetId", "conditionInstanceId", "withoutSupplies", "expectedVersion"],
+    assertExactFields(event, ["type", "participantId", "targetId", "conditionInstanceId", Object.hasOwn(event, "tools") ? "tools" : "withoutSupplies", "expectedVersion"],
       "Campos de Reviver inválidos.");
+    const supplies = isToolAvailability(event.tools) && !Object.hasOwn(event, "withoutSupplies")
+      ? { tools: event.tools }
+      : typeof event.withoutSupplies === "boolean" && !Object.hasOwn(event, "tools")
+        ? { withoutSupplies: event.withoutSupplies }
+        : undefined;
     if (typeof event.expectedVersion !== "number" || !Number.isSafeInteger(event.expectedVersion) ||
-        event.expectedVersion < 1 || typeof event.withoutSupplies !== "boolean")
+        event.expectedVersion < 1 || !supplies)
       throw new Error("Informe suprimentos e uma versão válida para Reviver.");
     return {
       type: eventType,
       participantId: requiredString(event.participantId, "Personagem que faz o Tratamento"),
       targetId: requiredString(event.targetId, "Paciente"),
       conditionInstanceId: requiredString(event.conditionInstanceId, "Condição a remover"),
-      withoutSupplies: event.withoutSupplies, expectedVersion: event.expectedVersion,
+      ...supplies, expectedVersion: event.expectedVersion,
     };
   }
 

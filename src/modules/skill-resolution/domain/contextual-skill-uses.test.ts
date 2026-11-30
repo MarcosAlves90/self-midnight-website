@@ -155,3 +155,37 @@ describe("contextual adjudication for opposed checks", () => {
     expect(listAdjudicationSkillUses("PRESTIDIGITACAO").map(({id}) => id)).toContain("observed-trick");
   });
 });
+
+
+describe("Ferramentas Improvisadas (Deluxe p. 137)", () => {
+  const advantage = { id: "improvised-1", advantageId: "ferramentas_improvisadas", ranks: 1 };
+
+  it.each([
+    ["ATLETISMO", "climb-surface"],
+    ["TECNOLOGIA", "operate-device"],
+    ["TECNOLOGIA", "build-item"],
+    ["TECNOLOGIA", "repair-item"],
+    ["TRATAMENTO", "diagnose"],
+    ["TRATAMENTO", "long-term-care"],
+  ])("applies only the tools circumstance to %s / %s", (skillId, useId) => {
+    const get = (tools: "adequate" | "improvised" | "none", ranks?: number) =>
+      buildContextualSkillTarget(skillId, useId, {
+        tools,
+        advantages: ranks === undefined ? [] : [{ ...advantage, ranks }],
+      });
+    expect(get("adequate", 1).modifiers).toEqual([]);
+    expect(get("improvised").modifiers.map(({ value }) => value)).toEqual([-5]);
+    expect(get("improvised", 0).modifiers.map(({ value }) => value)).toEqual([-5]);
+    expect(get("improvised", 1).modifiers).toEqual([]);
+    expect(get("none", 1).modifiers.map(({ value }) => value)).toEqual([-2]);
+  });
+
+  it("does not discard other penalties, affect an unrelated use or change the DC", () => {
+    const options = { tools: "none" as const, selfTreatment: true, advantages: [advantage] };
+    expect(buildContextualSkillTarget("TRATAMENTO", "diagnose", options)).toMatchObject({
+      target: { value: 10 },
+      modifiers: [{ value: -2 }, { label: "Tratamento em si mesmo", value: -5 }],
+    });
+    expect(buildContextualSkillTarget("ATLETISMO", "ordinary-jump", options).modifiers).toEqual([]);
+  });
+});

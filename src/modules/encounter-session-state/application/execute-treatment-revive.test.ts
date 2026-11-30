@@ -91,6 +91,23 @@ describe("Reviver com Tratamento (Handbook p. 129)", () => {
     expect(r.encounter.actionsByParticipant.actor.standard).toBe(0);
   });
 
+  it.each([
+    ["improvised", 19],
+    ["none", 17],
+  ] as const)("applies the sheet's advantage with supplies %s", (tools, total) => {
+    const f = disarmFixture();
+    const session = add(f.session, "candidate", "dazed");
+    const result = executeTreatmentRevive(
+      f.encounter, session,
+      { type: "treatment-revive", participantId: "actor", targetId: "holder",
+        conditionInstanceId: "candidate", expectedVersion: 3, tools },
+      { ...f.actor, skills: [training],
+        advantages: [{ id: "tools-1", advantageId: "ferramentas_improvisadas", ranks: 1 }] },
+      () => 17,
+    );
+    expect(result.encounter.lastTreatmentRevive).toMatchObject({ outcome: "revived", total });
+  });
+
   it("awakens damage incapacity as Staggered without removing penalties or unrelated conditions", () => {
     const f = disarmFixture();
     const session = add(

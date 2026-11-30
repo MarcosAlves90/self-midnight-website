@@ -45,6 +45,9 @@ import { SceneSearchFields } from "./scene-search-fields";
 import { defaultEvidenceAnalysisOptions } from "@/modules/skill-resolution/domain/analyze-evidence";
 import { EvidenceAnalysisFields } from "./evidence-analysis-fields";
 
+import { ToolAvailabilityField } from "@/components/shared/tool-availability-field";
+import type { ToolAvailability } from "@/modules/skill-resolution/domain/tool-circumstance";
+
 export interface SkillCheckDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -222,7 +225,7 @@ export function SkillCheckDialog({
   const targetModeId = useId();
   const contextualUseId = useId();
   const [contextId, setContextId] = useState("");
-  const [withoutSupplies, setWithoutSupplies] = useState(false);
+  const [tools, setTools] = useState<ToolAvailability>("adequate");
   const [selfTreatment, setSelfTreatment] = useState(false);
   const [sceneSearch, setSceneSearch] = useState(defaultSceneSearchOptions);
   const [balance, setBalance] = useState(defaultBalanceOptions);
@@ -265,7 +268,8 @@ export function SkillCheckDialog({
   const contextTarget =
     selectedContext &&
     buildContextualSkillTarget(skill.id, selectedContext.id, {
-      withoutSupplies,
+      tools,
+      advantages,
       selfTreatment,
       evidenceAnalysis,
       sceneSearch,
@@ -476,7 +480,7 @@ export function SkillCheckDialog({
       setExpertiseTaskContext("");
       setExpertiseGmApproved(false);
       setContextId("");
-      setWithoutSupplies(false);
+      setTools("adequate");
       setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
     }
     onOpenChange(nextOpen);
@@ -598,7 +602,7 @@ export function SkillCheckDialog({
                 value={selectedContext?.id ?? ""}
                 onChange={(event) => {
                   setContextId(event.target.value);
-                  setWithoutSupplies(false);
+                  setTools("adequate");
                   setSelfTreatment(false);
                   setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
                   setSceneSearch(defaultSceneSearchOptions);
@@ -656,19 +660,15 @@ export function SkillCheckDialog({
               {selectedContext?.id === "search-scene" && (
                 <SceneSearchFields value={sceneSearch} onChange={(value) => { setSceneSearch(value); clearResult(); }} />
               )}
+              {selectedContext && ["climb-surface", "operate-device", "build-item", "repair-item", "diagnose", "long-term-care"].includes(selectedContext.id) && (
+                <ToolAvailabilityField
+                  value={tools}
+                  medical={selectedContext.id === "diagnose" || selectedContext.id === "long-term-care"}
+                  onChange={(value) => { setTools(value); clearResult(); }}
+                />
+              )}
               {(selectedContext?.id === "diagnose" || selectedContext?.id === "long-term-care") && (
                 <div className="grid gap-2 text-xs">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={withoutSupplies}
-                      onChange={(event) => {
-                        setWithoutSupplies(event.target.checked);
-                        clearResult();
-                      }}
-                    />
-                    Sem suprimentos médicos adequados (−5)
-                  </label>
                   <label className="flex gap-2">
                     <input type="checkbox" checked={selfTreatment} onChange={(event) => {
                       setSelfTreatment(event.target.checked); clearResult();
