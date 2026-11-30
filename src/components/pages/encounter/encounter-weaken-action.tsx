@@ -1,7 +1,7 @@
 "use client";
 
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
-import { getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
+import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useState } from "react";
@@ -265,7 +265,9 @@ export function EncounterWeakenAction({
     Number.isInteger(selectedPowerAttackPenalty) &&
     selectedPowerAttackPenalty >= 0 &&
     selectedPowerAttackPenalty <= maxPowerAttackPenalty;
+  const blockedTradeoffProfile = Boolean(activeTradeoff) && Boolean(selectedMultiattack || selectedSplit);
   const canSubmit =
+    !blockedTradeoffProfile &&
     canAttack &&
     loadState === "ready" &&
     powerAttackSelectionValid &&
@@ -608,6 +610,11 @@ export function EncounterWeakenAction({
                       disabled={isExecuting || activePowerAttackPenalty !== undefined || selectedPowerAttackPenalty > 0}
                     />
                   )}
+                  {blockedTradeoffProfile && (
+                    <p role="status" className="text-xs text-muted-foreground">
+                      {ATTACK_TRADEOFF_UNSUPPORTED_PROFILE}
+                    </p>
+                  )}
                   <Label htmlFor="encounter-weaken-power-attack">
                     Ataque Poderoso
                   </Label>
@@ -616,7 +623,7 @@ export function EncounterWeakenAction({
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPowerAttackPenalty}
                     disabled={
-                      (Boolean(selectedAttack) && Boolean(attackTradeoff || activeTradeoff)) || isExecuting || activePowerAttackPenalty !== undefined
+                      (Boolean(selectedAttack) && Boolean(attackTradeoff || activeTradeoff)) || blockedTradeoffProfile || isExecuting || activePowerAttackPenalty !== undefined
                     }
                     onChange={(event) => {
                       const nextPenalty = Number(event.target.value);

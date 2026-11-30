@@ -1,3 +1,4 @@
+import { storeAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
@@ -463,4 +464,14 @@ describe("character Multiattack Weaken encounter integration", () => {
     ).toEqual([]);
     expect(roll).toHaveBeenCalledTimes(3);
   });
+});
+
+it("rejects a Multiattack follow-up while a direct combat stance is locked", () => {
+  const encounter = startedEncounter();
+  const initial = storeAttackTradeoffStance(session(), "actor", { maneuver: "defensive", amount: 2 });
+  const roll = vi.fn(() => 12);
+  expect(() => executeCharacterWeakenMultiattack(encounter, initial, request({ powerAttackPenalty: 1 }), roll))
+    .toThrow("manobra continua ativa");
+  expect(roll).not.toHaveBeenCalled();
+  expect(initial.participants.actor.attackTradeoffStance).toEqual({ maneuver: "defensive", amount: 2 });
 });

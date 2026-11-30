@@ -1,3 +1,4 @@
+import { getAttackTradeoffStance } from "../../session-state/domain/attack-tradeoff-stance";
 import { cloneNullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
 import { cloneConcentrationWeakenRecord } from "../../power-uses/domain/concentration-weaken-ledger";
 import { expireEncounterReady } from "./ready-maneuver";
@@ -2778,6 +2779,7 @@ export function declarePowerAttackManeuver(
   state: EncounterState,
   participantId: string,
   penalty: number,
+  session?: SessionState,
 ): EncounterState {
   if (!state.started) {
     throw new Error("encounter must be started before declaring Power Attack");
@@ -2799,6 +2801,9 @@ export function declarePowerAttackManeuver(
   if (participant.powerAttackManeuver !== undefined) {
     throw new Error("Power Attack cannot be changed before the next turn");
   }
+  if (getAttackTradeoffStance(session, participantId))
+    throw new Error("Não combine esta manobra com Ataque Poderoso.");
+
 
   const nextState = cloneState(state);
   return {

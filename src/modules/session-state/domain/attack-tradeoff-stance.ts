@@ -65,3 +65,14 @@ export function expireIncomingAttackTradeoffStance(
     participants: { ...session.participants, [participantId]: incoming },
   };
 }
+
+export const ATTACK_TRADEOFF_UNSUPPORTED_PROFILE =
+  "A manobra continua ativa. Este tipo de ataque não aplica seu ajuste; escolha um ataque direto ou aguarde seu próximo turno.";
+
+export function assertNoAttackTradeoffForProfile(
+  session: SessionState | undefined,
+  actorId: string,
+): void {
+  if (getAttackTradeoffStance(session, actorId))
+    throw new Error(ATTACK_TRADEOFF_UNSUPPORTED_PROFILE);
+}

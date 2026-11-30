@@ -1,3 +1,4 @@
+import { assertNoAttackTradeoffForProfile, ATTACK_TRADEOFF_UNSUPPORTED_PROFILE } from "../../session-state/domain/attack-tradeoff-stance";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
 import { resolveEncounterAttackTradeoff } from "./resolve-encounter-attack-tradeoff";
 import { withGrabCheckConditions } from "./grab-check-conditions";
@@ -403,6 +404,10 @@ export function executeCharacterAfflictionAttack(
   }
 
   const mountedVehicle = request.mountedVehicleAssetId;
+  if (mountedVehicle !== undefined) {
+    assertNoAttackTradeoffForProfile(session, actorId);
+    if (request.attackTradeoff) throw new Error(ATTACK_TRADEOFF_UNSUPPORTED_PROFILE);
+  }
   const actor = encounter.participants[actorId];
   const target = encounter.participants[targetId];
   if (
@@ -524,7 +529,7 @@ export function executeCharacterAfflictionAttack(
     );
   const attackEncounter =
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
-      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty, session)
       : encounter;
   const effectRank = stance.effectRank - profile.rank + tradeoff.effectRank;
   const effectivePower: Power =
