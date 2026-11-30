@@ -37,7 +37,7 @@ export function AttackTradeoffStatus({
       <strong className="font-medium text-foreground">
         {labels[maneuver]}
       </strong>{" "}
-      · {summary}. Até o início do seu próximo turno.
+      · {summary}. Expira no início do próximo turno do combatente.
     </p>
   );
 }

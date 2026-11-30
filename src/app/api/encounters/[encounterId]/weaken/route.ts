@@ -668,6 +668,7 @@ export async function POST(
           );
         }
       } catch (cause) {
+        if (cause instanceof EncounterWeakenHttpError) throw cause;
         throw new EncounterWeakenHttpError(
           400,
           cause instanceof Error
