@@ -2182,10 +2182,18 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
-    const elevation =
-      input.geometry && "elevation" in input.geometry
-        ? input.geometry.elevation
-        : undefined;
+    const geometry = input.geometry?.shape === "perception" ? structuredClone(input.geometry) : input.geometry;
+    const perception = geometry?.shape === "perception" ? geometry : undefined;
+    const elevation = geometry && "elevation" in geometry ? geometry.elevation : undefined;
+    const perceptionVersion = perception?.expectedVersion;
+    const assertPerceptionVersion = (version: number | undefined) => {
+      if (!perception) return;
+      if (typeof perceptionVersion !== "number" || !Number.isSafeInteger(perceptionVersion) || perceptionVersion < 1)
+        throw new Error("Confirme a percepção na versão atual do encontro.");
+      if (perceptionVersion !== version)
+        throw new Error("O encontro mudou; confirme novamente quem percebe a origem.");
+    };
+    assertPerceptionVersion(current.version);
     if (elevation && (!this.isAdministrator || current.adminId !== this.userId))
       throw new Error("Somente o mestre pode confirmar elevação.");
     if (elevation && current.version !== elevation.expectedVersion)
@@ -2227,7 +2235,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         projectDynamicPowers(current.state, actorId, character),
       ),
       Promise.all(
-        (input.geometry
+        (geometry
           ? this.listCombatTargets(current, actorId).map(
               (target) => target.participantId,
             )
@@ -2241,10 +2249,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         ),
       ),
     ]);
-    if (
-      elevation &&
-      encountersById.get(encounterId)?.version !== current.version
-    )
+    const latestVersion = encountersById.get(encounterId)?.version;
+    assertPerceptionVersion(latestVersion);
+    if (elevation && latestVersion !== current.version)
       throw new Error("O encontro mudou; confirme as alturas novamente.");
     const result = executeCharacterNullifyArea(current.state, session, {
       actorId,
@@ -2253,7 +2260,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       targets,
       actorCharacter,
       targetCharacters: Object.fromEntries(targetEntries),
-      ...(input.geometry === undefined ? {} : { geometry: input.geometry }),
+      ...(geometry === undefined ? {} : { geometry }),
       ...(input.perception === undefined
         ? {}
         : { perception: input.perception }),

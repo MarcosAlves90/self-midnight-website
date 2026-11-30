@@ -823,6 +823,47 @@ describe("character Nullify Area", () => {
     expect(roller).toHaveBeenCalledTimes(3);
   });
 
+  it("checks confirmed Shapeable occupation and replays the exact selected targets", () => {
+    const { encounter: original, session } = positionedSetup();
+    const encounter = ["target-a", "target-b"].reduce((state, participantId) =>
+      applyEncounterEvent(state, { type: "set-position", participantId, position: { x: 1, y: 0 } }).state,
+      original,
+    );
+    const cells = [6, 7, 8, 9].map((z) => ({ x: 1, y: 0, z }));
+    const elevation = {
+      mode: "elevated-v1" as const, expectedVersion: 1, actorZ: 0, originZ: 6,
+      targets: [
+        { participantId: "target-a", z: 6, solidBarrier: false, size: "average" as const, occupiedCells: cells },
+        { participantId: "target-b", z: 6, solidBarrier: false, size: "average" as const, occupiedCells: cells.slice(0, 3) },
+      ],
+    };
+    const request = {
+      actorId: "actor", effectId: "nulificar", powerId: "shapeable-nullify",
+      targets: targetInputs(), actorCharacter: character("actor", [shapeableAreaPower()]),
+      targetCharacters: targetCharacters(),
+      geometry: { shape: "shapeable" as const, origin: { x: 1, y: 0 }, cells, elevation },
+    };
+    const output = executeCharacterNullifyArea(encounter, session, request, () => 20);
+    expect(output.summary.geometry).toMatchObject({ shape: "shapeable", projection: "elevated-v1", cellCount: 4 });
+    expect(output.summary.targets.map(({ outcome }) => outcome)).toEqual(["nullified", "not-selected"]);
+    const receipt = output.encounter.lastElevatedArea!;
+    expect(receipt).toMatchObject({ shape: "shapeable", cells, elevation, selectedTargetIds: ["target-a"] });
+    const replayed = replayEncounterEventJournal({ version: 1, records: [{
+      eventId: "shapeable", recordedAt: 2, revision: 1, source: "server",
+      event: { type: "record-elevated-area", receipt },
+    }] }, encounter);
+    expect(replayed.lastElevatedArea).toEqual(receipt);
+    expect(replayed.lastElevatedArea).not.toBe(receipt);
+    const roll = vi.fn(() => 20);
+    expect(() => executeCharacterNullifyArea(encounter, session, {
+      ...request,
+      geometry: { ...request.geometry, elevation: { ...elevation, targets: [
+        { ...elevation.targets[0]!, occupiedCells: cells.slice(1) }, elevation.targets[1]!,
+      ] } },
+    }, roll)).toThrow(/posição atual/);
+    expect(roll).not.toHaveBeenCalled();
+  });
+
   it("rejects disconnected Shapeable geometry before rolling or spending action", () => {
     const { encounter, session } = positionedSetup();
     const roller = vi.fn(() => 20);
@@ -883,16 +924,17 @@ describe("character Nullify Area", () => {
               sense: "visual",
               targetPointPerceived: true,
             },
+            { targetId: "target-b", sense: "visual", targetPointPerceived: false },
           ],
         },
-        targets: [targetInputs()[0]!],
+        targets: targetInputs(),
         actorCharacter: character("actor", [perceptionAreaPower()]),
         targetCharacters: targetCharacters(),
       },
       roller,
     );
 
-    expect(result.summary.targetIds).toEqual(["target-a"]);
+    expect(result.summary.targetIds).toEqual(["target-a", "target-b"]);
     expect(result.summary.geometry).toEqual({
       shape: "perception",
       sense: "visual",
@@ -996,6 +1038,39 @@ describe("character Nullify Area", () => {
     expect(result.summary.targets[1]?.dodge?.outcome).toBe("dodged");
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("handles a mixed Shape Perception witness without Dodge for the unavailable target", () => {
+    const { encounter: initialEncounter, session } = setup();
+    const encounter = applyEncounterEvent(initialEncounter, {
+      type: "set-position", participantId: "actor", position: { x: 0, y: 0 },
+    }).state;
+    const rolled = vi.fn(() => 20);
+    const output = executeCharacterNullifyArea(encounter, session, {
+      actorId: "actor", powerId: "perception-nullify", effectId: "nulificar",
+      geometry: { shape: "perception", origin: { x: 30, y: 0 }, evidence: [
+        { targetId: "target-a", sense: "visual", targetPointPerceived: false },
+        { targetId: "target-b", sense: "visual", targetPointPerceived: true },
+      ] },
+      targets: targetInputs(), actorCharacter: character("actor", [perceptionAreaPower()]),
+      targetCharacters: targetCharacters(),
+    }, rolled);
+    expect(output.summary.targets.map((row) => row.outcome)).toEqual(["not-selected", "unaffected"]);
+    expect(output.summary.targets[0]?.dodge).toBeUndefined();
+    expect(output.summary.targets[1]?.dodge?.outcome).toBe("dodged");
+    const receipt = output.encounter.lastPerceptionArea!;
+    expect(receipt.targets).toEqual([
+      { targetId: "target-a", couldPerceive: false, outcome: "not-selected" },
+      { targetId: "target-b", couldPerceive: true, outcome: "unaffected",
+        dodge: expect.objectContaining({ outcome: "dodged" }) },
+    ]);
+    const replayed = replayEncounterEventJournal({ version: 1, records: [{
+      eventId: "shape-perception", recordedAt: 3, revision: 1, source: "server",
+      event: { type: "record-perception-area", receipt },
+    }] }, encounter);
+    expect(replayed.lastPerceptionArea).toEqual(receipt);
+    expect(replayed.lastPerceptionArea).not.toBe(receipt);
+    expect(rolled).toHaveBeenCalledTimes(2);
   });
 
   it("uses the server-derived planar Cone projection for target membership", () => {
@@ -1243,6 +1318,46 @@ describe("character Nullify Area", () => {
         ),
       ).toThrow();
     expect(roller).not.toHaveBeenCalled();
+  });
+
+  it("projects confirmed Line and Cone at derived dimensions and preserves the replay receipt", () => {
+    const { encounter: original, session } = positionedSetup();
+    const origin = { x: 0, y: 0 };
+    const direction = { x: 1, y: 0 };
+    const encounter = ["target-a", "target-b"].reduce((state, participantId) =>
+      applyEncounterEvent(state, { type: "set-position", participantId, position: { x: 30, y: 0 } }).state,
+      original,
+    );
+    for (const shape of ["line", "cone"] as const) {
+      const height = shape === "line" ? 3 : 15;
+      const elevation = {
+        mode: "elevated-v1" as const, expectedVersion: 1, actorZ: 0, originZ: 0,
+        ...(shape === "cone" ? { groundSurface: true } : {}),
+        targets: [
+          { participantId: "target-a", z: height, solidBarrier: false },
+          { participantId: "target-b", z: height + 1, solidBarrier: false },
+        ],
+      };
+      const powerId = shape + "-elevated-nullify";
+      const result = executeCharacterNullifyArea(encounter, session, {
+        actorId: "actor", effectId: "nulificar", powerId, targets: targetInputs(),
+        actorCharacter: character("actor", [areaPower(powerId, ["energia"], [{
+          id: shape, modifierId: "area", modifier: areaModifier, options: { rank: 1, areaShape: shape },
+        }])]),
+        targetCharacters: targetCharacters(), geometry: { shape, origin, direction, elevation },
+      }, vi.fn(() => 20));
+      expect(result.summary.geometry).toMatchObject({ shape, projection: "elevated-v1", elevation });
+      expect(result.summary.targets.map(({ outcome }) => outcome)).toEqual(["nullified", "not-selected"]);
+      const receipt = result.encounter.lastElevatedArea!;
+      expect(receipt).toMatchObject({
+        shape, origin, direction, elevation, selectedTargetIds: ["target-a"],
+      });
+      const journal = { version: 1 as const, records: [{
+        eventId: "directed-elevation", recordedAt: 1, revision: 1, source: "server" as const,
+        event: { type: "record-elevated-area" as const, receipt },
+      }] };
+      expect(replayEncounterEventJournal(journal, encounter).lastElevatedArea).toEqual(receipt);
+    }
   });
 
   it("uses the same 3D Cloud volume for the cast and a later review at current heights", () => {

@@ -1,3 +1,5 @@
+import { normalizeConfirmedShapeableVolume, parseConfirmedShapeableElevation,
+} from "@/modules/encounter-session-state/application/confirmed-shapeable-nullify";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
@@ -5,7 +7,7 @@ import {
   InterposePendingError,
 } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
-import { isElevatableAreaShape, parseNullifyAreaElevation } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
+import { isElevatableAreaShape, isElevatedDirectedShape, parseNullifyAreaElevation } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -155,7 +157,7 @@ function parsePerceptionEvidence(
     ) {
       throw new Error("A evidência de Perception contém campos não permitidos");
     }
-    if (candidate.targetPointPerceived !== true) {
+    if (typeof candidate.targetPointPerceived !== "boolean") {
       throw new Error(
         "A evidência de Perception deve confirmar o ponto percebido",
       );
@@ -169,7 +171,7 @@ function parsePerceptionEvidence(
         candidate.sense,
         "O sentido da evidência de Perception é obrigatório",
       ),
-      targetPointPerceived: true as const,
+      targetPointPerceived: candidate.targetPointPerceived,
     };
   });
   if (
@@ -221,12 +223,16 @@ function parseGeometry(
   }
   const geometry = value as Record<string, unknown>;
   const allowedFields =
-    geometry.shape === "line" || geometry.shape === "cone"
-      ? new Set(["shape", "origin", "direction"])
+    isElevatedDirectedShape(geometry.shape)
+      ? new Set(Object.prototype.hasOwnProperty.call(geometry, "elevation")
+          ? ["shape", "origin", "direction", "elevation"]
+          : ["shape", "origin", "direction"])
       : geometry.shape === "shapeable"
-        ? new Set(["shape", "origin", "cells"])
+        ? new Set(Object.prototype.hasOwnProperty.call(geometry, "elevation")
+            ? ["shape", "origin", "cells", "elevation"]
+            : ["shape", "origin", "cells"])
         : geometry.shape === "perception"
-          ? new Set(["shape", "origin", "evidence"])
+          ? new Set(["shape", "origin", "evidence", "expectedVersion"])
           : isElevatableAreaShape(geometry.shape) &&
               Object.prototype.hasOwnProperty.call(geometry, "elevation")
             ? new Set(["shape", "origin", "elevation"])
@@ -245,6 +251,12 @@ function parseGeometry(
     );
   }
   if (geometry.shape === "shapeable") {
+    if (Object.prototype.hasOwnProperty.call(geometry, "elevation")) {
+      const elevation = parseConfirmedShapeableElevation(geometry.elevation);
+      const origin = { x: geometry.origin.x, y: geometry.origin.y };
+      const cells = normalizeConfirmedShapeableVolume({ ...origin, z: elevation.originZ }, geometry.cells);
+      return { shape: "shapeable", origin, cells, elevation };
+    }
     const cells = geometry.cells;
     validateShapeableArea(
       { x: geometry.origin.x, y: geometry.origin.y },
@@ -279,10 +291,15 @@ function parseGeometry(
     };
   }
   if (geometry.shape === "perception") {
+    const expectedVersion = geometry.expectedVersion;
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      throw new Error("Confirme a percepção na versão atual do encontro.");
+    }
     return {
       shape: "perception",
       origin: { x: geometry.origin.x, y: geometry.origin.y },
       evidence: parsePerceptionEvidence(geometry.evidence),
+      expectedVersion,
     };
   }
   if (
@@ -304,6 +321,9 @@ function parseGeometry(
     shape: geometry.shape,
     origin: { x: geometry.origin.x, y: geometry.origin.y },
     direction: { x: geometry.direction.x, y: geometry.direction.y },
+    ...(Object.prototype.hasOwnProperty.call(geometry, "elevation") ? {
+      elevation: parseNullifyAreaElevation(geometry.shape, geometry.elevation),
+    } : {}),
   };
 }
 
@@ -590,6 +610,13 @@ export async function POST(
             409,
             "O encontro mudou; confirme as alturas novamente.",
           );
+      }
+      if (input.geometry?.shape === "perception" &&
+          input.geometry.expectedVersion !== current.version) {
+        throw new EncounterNullifyAreaHttpError(
+          409,
+          "O encontro mudou; confirme novamente quem percebe a origem.",
+        );
       }
       const captureArchive = await prepareEncounterArchiveCapture(
         db,

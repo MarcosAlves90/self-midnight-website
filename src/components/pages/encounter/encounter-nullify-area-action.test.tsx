@@ -42,14 +42,14 @@ describe("EncounterNullifyAreaAction", () => {
     expect(source).toContain('areaMode === "perception"');
     expect(source).toContain("targetPointPerceived");
     expect(source).toContain("perceptionSense");
-    expect(source).toContain("perceptionBlockers");
-    expect(source).toContain("ocultado");
+    expect(source).toContain("isEncounterPerceptionBlocked");
+    expect(source).toContain("Bloqueado pela cena");
     expect(source).toContain("Shapeable");
     expect(source).toContain("shapeableAvailable");
     expect(source).toContain('areaMode === "shapeable"');
     expect(source).toContain("shapeableCells");
     expect(source).toContain("volumeCubicFeet");
-    expect(source).toContain("ground-level");
+    expect(source).toContain("nível zero");
     expect(source).toContain("x,y,z");
     expect(source).toContain('areaMode === "cone"');
     expect(source).toContain("coneAvailable");

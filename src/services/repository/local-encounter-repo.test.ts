@@ -312,6 +312,107 @@ describe("local encounter Cloud persistence", () => {
     expect(success?.value.encounter.version).toBe(started.version + 1);
   });
 
+  it("rejects missing, stale, and in-flight Perception confirmations locally without rolling or persisting", async () => {
+    const gmId = "perception-gm";
+    const targetUser = "perception-target";
+    const otherUser = "perception-other";
+    const sourceData = complicationCharacterData(gmId);
+    sourceData.powers = [{
+      id: "n", name: "N", descriptors: ["energia"], rank: 5,
+      effects: [EFFECTS.find(({ id }) => id === "nulificar")!],
+      modifiers: [{ id: "area", modifierId: "area",
+        modifier: { id: "area", name: "Área", type: "extra", costPerRank: 1, description: "" },
+        options: { rank: 1, areaShape: "perception", perceptionSense: "visual" },
+      }],
+    }];
+    const target = (owner: string) => {
+      const data = complicationCharacterData(owner);
+      data.powers = [{ id: "p", name: "P", descriptors: ["energia"], rank: 1,
+        modifiers: [], effects: [EFFECTS.find(({ id }) => id === "protecao")!],
+      }];
+      return data;
+    };
+    const actorSheet = await new LocalCharacterRepository(gmId).saveCharacter(sourceData);
+    const targetSheet = await new LocalCharacterRepository(targetUser).saveCharacter(target(targetUser));
+    const otherSheet = await new LocalCharacterRepository(otherUser).saveCharacter(target(otherUser));
+    const gm = new LocalEncounterRepository(gmId, true);
+    const created = await gm.createEncounter({ title: "Percepção",
+      participants: [
+        { userId: gmId, characterId: actorSheet },
+        { userId: targetUser, characterId: targetSheet },
+        { userId: otherUser, characterId: otherSheet },
+      ],
+    });
+    const idFor = (sheet: string) => created.state.initiativeOrder.find(
+      (id) => created.state.participants[id].characterId === sheet,
+    )!;
+    const actorId = idFor(actorSheet), targetId = idFor(targetSheet), otherId = idFor(otherSheet);
+    await gm.applyEvent(created.id, { type: "set-position", participantId: actorId, position: { x: 0, y: 0 } });
+    let started = await gm.applyEvent(created.id, { type: "start-encounter" });
+    for (let i = 0; i < 2 && started.state.activeParticipantId !== actorId; i++)
+      started = await gm.applyEvent(created.id, { type: "advance-turn" });
+    expect(started.state.activeParticipantId).toBe(actorId);
+    const persisted = () => new Promise<EncounterDocument>((resolve) => {
+      const unsubscribe = gm.onAvailableEncounters((list) => {
+        unsubscribe();
+        resolve(list.find(({ id }) => id === created.id)!);
+      });
+    });
+    const input = {
+      powerId: "n", effectId: "nulificar",
+      targets: [targetId, otherId].map((targetId) => ({ targetId, targetPowerId: "p", targetEffectId: "protecao" })),
+      geometry: { shape: "perception" as const, origin: { x: 0, y: 0 }, evidence: [
+        { targetId, sense: "visual", targetPointPerceived: true },
+        { targetId: otherId, sense: "visual", targetPointPerceived: false },
+      ] },
+    };
+    const call = (expectedVersion: number) => gm.executeNullifyArea(created.id, {
+      ...input, geometry: { ...input.geometry, expectedVersion },
+    });
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const originalGet = LocalCharacterRepository.prototype.getCharacter;
+    const loads = vi.spyOn(LocalCharacterRepository.prototype, "getCharacter");
+    try {
+      await expect(gm.executeNullifyArea(created.id, input)).rejects.toThrow(/versão atual/);
+      await expect(call(started.version - 1)).rejects.toThrow(/encontro mudou/);
+      expect(loads).not.toHaveBeenCalled();
+      expect(dice).not.toHaveBeenCalled();
+      expect(await persisted()).toMatchObject({
+        version: started.version, state: { actionsByParticipant: { [actorId]: { standard: 1 } } },
+      });
+
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      loads.mockImplementation(async function (this: LocalCharacterRepository, sheetId: string) {
+        await gate;
+        return originalGet.call(this, sheetId);
+      });
+      const inFlight = call(started.version);
+      expect(loads).toHaveBeenCalled();
+      const changed = await gm.applyEvent(created.id, {
+        type: "set-position", participantId: targetId, position: { x: 1, y: 0 },
+      });
+      release();
+      await expect(inFlight).rejects.toThrow(/encontro mudou/);
+      expect(dice).not.toHaveBeenCalled();
+      expect(await persisted()).toMatchObject({
+        version: changed.version, state: { actionsByParticipant: { [actorId]: { standard: 1 } } },
+      });
+
+      const result = await call(changed.version);
+      expect(result.encounter.version).toBe(changed.version + 1);
+      expect(result.encounter.state.lastPerceptionArea?.targets).toEqual([
+        expect.objectContaining({ targetId, couldPerceive: true, dodge: expect.objectContaining({ outcome: "dodged" }) }),
+        { targetId: otherId, couldPerceive: false, outcome: "not-selected" },
+      ]);
+      expect(dice).toHaveBeenCalledTimes(2);
+      expect((await persisted()).state.lastPerceptionArea).toEqual(result.encounter.state.lastPerceptionArea);
+    } finally {
+      loads.mockRestore();
+      dice.mockRestore();
+    }
+  });
+
   it("advances the encounter through the same server-owned Cloud schedule path", () => {
     expect(source).toContain(
       "advanceEncounterTurn(current.state, current.session",

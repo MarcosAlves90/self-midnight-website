@@ -20,9 +20,18 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import {
   isElevatableAreaShape,
+  isElevatedDirectedShape,
+  isWithinElevatedDirectedArea,
   isWithinElevatedArea,
   isWithinElevatedNullifyRange,
 } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
+
+import {
+  normalizeConfirmedShapeableVolume,
+  parseConfirmedShapeableElevation,
+  selectConfirmedShapeableTarget,
+  type ConfirmedShapeableElevation,
+} from "@/modules/encounter-session-state/application/confirmed-shapeable-nullify";
 
 export interface EncounterNullifyAreaActionProps {
   encounter: EncounterDocument;
@@ -40,7 +49,10 @@ const TARGET_OUTCOMES = {
   "not-nullified": "Resistiu a Nulificar",
   nullified: "Efeito nulificado",
   randomized: "Efeito randomizado",
-} satisfies Record<EncounterNullifyAreaSummary["targets"][number]["outcome"], string>;
+} satisfies Record<
+  EncounterNullifyAreaSummary["targets"][number]["outcome"],
+  string
+>;
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 
@@ -69,12 +81,15 @@ function safeInteger(value: string): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
-function parseShapeableCells(value: string): EncounterShapeableCell[] | null {
+function parseShapeableCells(
+  value: string,
+  maxCells = 30,
+): EncounterShapeableCell[] | null {
   const rows = value
     .split(/\r?\n/)
     .map((row) => row.trim())
     .filter(Boolean);
-  if (rows.length === 0 || rows.length > 30) return null;
+  if (rows.length === 0 || rows.length > maxCells) return null;
 
   const cells: EncounterShapeableCell[] = [];
   for (const row of rows) {
@@ -119,6 +134,15 @@ export function EncounterNullifyAreaAction({
     | "shapeable"
   >("manual");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
+  const [perceptionConfirmation, setPerceptionConfirmation] = useState<{
+    scene: string;
+    answers: Record<string, boolean>;
+  }>();
+  const perceptionScene = JSON.stringify([encounter.id, encounter.version]);
+  const perceptionWitness =
+    perceptionConfirmation?.scene === perceptionScene
+      ? perceptionConfirmation.answers
+      : {};
   const [useElevation, setUseElevation] = useState(false);
   const [groundSurface, setGroundSurface] = useState(false);
   const [elevationVersion, setElevationVersion] = useState<
@@ -137,6 +161,12 @@ export function EncounterNullifyAreaAction({
   const [directionX, setDirectionX] = useState("1");
   const [directionY, setDirectionY] = useState("0");
   const [shapeableCells, setShapeableCells] = useState("");
+  const [targetOccupiedCells, setTargetOccupiedCells] = useState<
+    Record<string, string>
+  >({});
+  const [targetMinimumVolume, setTargetMinimumVolume] = useState<
+    Record<string, string>
+  >({});
   const [selectedEffects, setSelectedEffects] = useState<
     Record<string, SelectedTargetEffect>
   >({});
@@ -160,7 +190,6 @@ export function EncounterNullifyAreaAction({
     encounter.state.participants[actorParticipantId ?? ""]?.position;
   const actorPositionX = actorPosition?.x;
   const actorPositionY = actorPosition?.y;
-  const perceptionBlockers = encounter.state.perceptionBlockers ?? [];
 
   const load = async () => {
     setLoadState("loading");
@@ -196,7 +225,6 @@ export function EncounterNullifyAreaAction({
       setDirectionX("1");
       setDirectionY("0");
       setShapeableCells(`${actorPositionX ?? 0},${actorPositionY ?? 0},0`);
-      setLastSummary(null);
       setLoadState("ready");
     } catch (cause) {
       setOptions(null);
@@ -212,7 +240,6 @@ export function EncounterNullifyAreaAction({
       setSelectedAttackKey("");
       setSelectedTargetIds([]);
       setSelectedEffects({});
-      setLastSummary(null);
       return;
     }
     void load();
@@ -221,11 +248,20 @@ export function EncounterNullifyAreaAction({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canNullifyArea, encounter.id, encounter.version, currentUserId]);
 
+  useEffect(() => {
+    setLastSummary(null);
+  }, [encounter.id, encounter.state.round, actorParticipantId]);
+
   const selectedAttack = options?.attacks.find(
     (attack) =>
       attackKey(attack.powerId, attack.effectId) === selectedAttackKey,
   );
   const isRangePerception = selectedAttack?.range === "perception";
+  const manualAvailable =
+    selectedAttack !== undefined &&
+    !isRangePerception &&
+    selectedAttack.areaShape !== "cloud" &&
+    selectedAttack.areaShape !== "perception";
 
   const geometryTargetIds = useMemo(
     () =>
@@ -262,6 +298,24 @@ export function EncounterNullifyAreaAction({
     selectedAttack?.areaShape === "perception" &&
     actorPositionX !== undefined &&
     actorPositionY !== undefined;
+  const availableGeometry = {
+    burst: burstAvailable,
+    line: lineAvailable,
+    cone: coneAvailable,
+    cylinder: cylinderAvailable,
+    cloud: cloudAvailable,
+    perception: perceptionAvailable,
+    shapeable: shapeableAvailable,
+  };
+  const modeLabels = {
+    burst: "Explosão",
+    line: "Linha",
+    cone: "Cone",
+    cylinder: "Cilindro",
+    cloud: "Nuvem",
+    perception: "Área de Percepção",
+    shapeable: "Área moldável",
+  };
   const burstOrigin = {
     x: safeInteger(originX),
     y: safeInteger(originY),
@@ -274,6 +328,16 @@ export function EncounterNullifyAreaAction({
     lineDirection.x !== null &&
     lineDirection.y !== null &&
     (lineDirection.x !== 0 || lineDirection.y !== 0);
+  const showElevation =
+    (isElevatableAreaShape(areaMode) ||
+      isElevatedDirectedShape(areaMode) ||
+      areaMode === "shapeable") &&
+    currentUserId === encounter.adminId &&
+    !isRangePerception;
+  const elevatedArea = showElevation && useElevation;
+  const shapeableElevated = areaMode === "shapeable" && elevatedArea;
+  const actorElevation = safeInteger(actorZ);
+  const originElevation = safeInteger(originZ);
   const parsedShapeableCells = parseShapeableCells(shapeableCells);
   const shapeableCellsReady = (() => {
     if (
@@ -285,10 +349,16 @@ export function EncounterNullifyAreaAction({
       return false;
     }
     try {
-      validateShapeableArea(
-        { x: burstOrigin.x!, y: burstOrigin.y! },
-        parsedShapeableCells,
-      );
+      const origin = { x: burstOrigin.x, y: burstOrigin.y };
+      if (shapeableElevated) {
+        if (originElevation === null) return false;
+        normalizeConfirmedShapeableVolume(
+          { ...origin, z: originElevation },
+          parsedShapeableCells,
+        );
+      } else {
+        validateShapeableArea(origin, parsedShapeableCells);
+      }
       return true;
     } catch {
       return false;
@@ -331,6 +401,7 @@ export function EncounterNullifyAreaAction({
       (areaMode === "cone" && coneAvailable) ||
       (areaMode === "cylinder" && cylinderAvailable) ||
       (areaMode === "cloud" && cloudAvailable) ||
+      (areaMode === "perception" && perceptionAvailable) ||
       (areaMode === "shapeable" && shapeableAvailable)
         ? geometryTargetIds
         : selectedTargetIds,
@@ -342,6 +413,7 @@ export function EncounterNullifyAreaAction({
       cloudAvailable,
       geometryTargetIds,
       lineAvailable,
+      perceptionAvailable,
       selectedTargetIds,
       shapeableAvailable,
     ],
@@ -401,23 +473,75 @@ export function EncounterNullifyAreaAction({
       )
     );
   });
-  const elevatedArea =
-    isElevatableAreaShape(areaMode) &&
-    useElevation &&
-    currentUserId === encounter.adminId &&
-    !isRangePerception;
+  const elevationPayload = elevatedArea
+    ? {
+        mode: "elevated-v1" as const,
+        expectedVersion: elevationVersion,
+        actorZ: actorElevation,
+        originZ: originElevation,
+        ...(areaMode === "burst" || areaMode === "cloud" || areaMode === "cone"
+          ? { groundSurface }
+          : {}),
+        targets: selectedTargets.map(({ participantId }) => ({
+          participantId,
+          z: safeInteger(targetHeights[participantId] ?? ""),
+          solidBarrier: solidBarriers[participantId] === true,
+        })),
+      }
+    : undefined;
+  const shapeableEvidence = (() => {
+    const selected = new Map<string, boolean>();
+    if (!shapeableElevated || !shapeableCellsReady || !elevationPayload)
+      return { selected };
+    try {
+      const elevation: ConfirmedShapeableElevation =
+        parseConfirmedShapeableElevation({
+          ...elevationPayload,
+          targets: elevationPayload.targets.map((row) => {
+            const rawMinimum = targetMinimumVolume[row.participantId]?.trim();
+            return {
+              ...row,
+              occupiedCells: parseShapeableCells(
+                targetOccupiedCells[row.participantId] ?? "",
+                512,
+              ),
+              ...(rawMinimum
+                ? {
+                    size: "adjudicated",
+                    minimumCubicFeet: safeInteger(rawMinimum),
+                  }
+                : { size: "average" }),
+            };
+          }),
+        });
+      for (const row of elevation.targets) {
+        const position =
+          encounter.state.participants[row.participantId]?.position;
+        if (!position) return { selected };
+        selected.set(
+          row.participantId,
+          selectConfirmedShapeableTarget(
+            { x: burstOrigin.x!, y: burstOrigin.y! },
+            parsedShapeableCells!,
+            elevation,
+            position,
+            row.participantId,
+          ),
+        );
+      }
+      return { selected, elevation };
+    } catch {
+      return { selected };
+    }
+  })();
   const hasHeights =
-    !elevatedArea ||
+    !elevationPayload ||
     (elevationVersion === encounter.version &&
-      safeInteger(actorZ) !== null &&
-      safeInteger(originZ) !== null &&
+      actorElevation !== null &&
+      originElevation !== null &&
       selectedTargets.length <= 100 &&
-      selectedTargets.every(
-        (target) =>
-          safeInteger(targetHeights[target.participantId] ?? "") !== null,
-      ));
-  const actorElevation = safeInteger(actorZ);
-  const originElevation = safeInteger(originZ);
+      elevationPayload.targets.every(({ z }) => z !== null) &&
+      (!shapeableElevated || shapeableEvidence.elevation !== undefined));
   const outsideElevatedRange =
     elevatedArea &&
     selectedAttack !== undefined &&
@@ -433,30 +557,38 @@ export function EncounterNullifyAreaAction({
       originElevation,
       getRangedShortRangeFeet(selectedAttack.rank),
     );
+  const isPerceptionBlocked = (id: string) =>
+    selectedAttack?.perceptionSense !== undefined &&
+    isEncounterPerceptionBlocked(
+      encounter.state,
+      id,
+      selectedAttack.perceptionSense,
+    );
+  const perceptionEvidenceReady =
+    areaMode !== "perception" ||
+    selectedTargets.every(
+      ({ participantId }) =>
+        isPerceptionBlocked(participantId) ||
+        perceptionWitness[participantId] !== undefined,
+    );
+  const hasGeometryOrigin = burstOrigin.x !== null && burstOrigin.y !== null;
+  const geometryReady =
+    areaMode === "manual"
+      ? manualAvailable
+      : availableGeometry[areaMode] &&
+        hasGeometryOrigin &&
+        ((areaMode !== "line" && areaMode !== "cone") || lineDirectionReady) &&
+        (areaMode !== "shapeable" || shapeableCellsReady);
   const canSubmit =
     canNullifyArea &&
     loadState === "ready" &&
     selectedAttack !== undefined &&
     selectedTargets.length > 0 &&
     selectedEffectsReady &&
+    perceptionEvidenceReady &&
     hasHeights &&
     !outsideElevatedRange &&
-    (areaMode === "manual" ||
-      (burstAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
-      (lineAvailable &&
-        lineDirectionReady &&
-        burstOrigin.x !== null &&
-        burstOrigin.y !== null) ||
-      (coneAvailable &&
-        lineDirectionReady &&
-        burstOrigin.x !== null &&
-        burstOrigin.y !== null) ||
-      (cylinderAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
-      (cloudAvailable && burstOrigin.x !== null && burstOrigin.y !== null) ||
-      (perceptionAvailable &&
-        burstOrigin.x !== null &&
-        burstOrigin.y !== null) ||
-      shapeableCellsReady) &&
+    geometryReady &&
     !isExecuting;
 
   const execute = async () => {
@@ -480,6 +612,18 @@ export function EncounterNullifyAreaAction({
               })),
             }
           : undefined;
+      const elevation = elevationPayload
+        ? {
+            ...elevationPayload,
+            expectedVersion: elevationVersion!,
+            actorZ: actorElevation!,
+            originZ: originElevation!,
+            targets: elevationPayload.targets.map((row) => ({
+              ...row,
+              z: row.z!,
+            })),
+          }
+        : undefined;
       const summary = await onExecute({
         powerId: selectedAttack.powerId,
         effectId: selectedAttack.effectId,
@@ -495,25 +639,7 @@ export function EncounterNullifyAreaAction({
                   x: burstOrigin.x!,
                   y: burstOrigin.y!,
                 },
-                ...(elevatedArea
-                  ? {
-                      elevation: {
-                        mode: "elevated-v1" as const,
-                        expectedVersion: elevationVersion!,
-                        actorZ: safeInteger(actorZ)!,
-                        originZ: safeInteger(originZ)!,
-                        ...(areaMode === "cylinder" ? {} : { groundSurface }),
-                        targets: selectedTargets.map((target) => ({
-                          participantId: target.participantId,
-                          z: safeInteger(
-                            targetHeights[target.participantId] ?? "",
-                          )!,
-                          solidBarrier:
-                            solidBarriers[target.participantId] === true,
-                        })),
-                      },
-                    }
-                  : {}),
+                ...(elevation ? { elevation } : {}),
               },
             }
           : areaMode === "line" || areaMode === "cone"
@@ -528,12 +654,14 @@ export function EncounterNullifyAreaAction({
                     x: lineDirection.x!,
                     y: lineDirection.y!,
                   },
+                  ...(elevation ? { elevation } : {}),
                 },
               }
             : areaMode === "perception"
               ? {
                   geometry: {
                     shape: "perception" as const,
+                    expectedVersion: encounter.version,
                     origin: {
                       x: burstOrigin.x!,
                       y: burstOrigin.y!,
@@ -541,7 +669,9 @@ export function EncounterNullifyAreaAction({
                     evidence: targets.map((target) => ({
                       targetId: target.targetId,
                       sense: selectedAttack.perceptionSense ?? "",
-                      targetPointPerceived: true as const,
+                      targetPointPerceived:
+                        !isPerceptionBlocked(target.targetId) &&
+                        perceptionWitness[target.targetId] === true,
                     })),
                   },
                 }
@@ -554,6 +684,9 @@ export function EncounterNullifyAreaAction({
                         y: burstOrigin.y!,
                       },
                       cells: parsedShapeableCells!,
+                      ...(shapeableEvidence.elevation
+                        ? { elevation: shapeableEvidence.elevation }
+                        : {}),
                     },
                   }
                 : {}),
@@ -575,10 +708,8 @@ export function EncounterNullifyAreaAction({
           Nulificar em Área
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Selecione uma Nulificar com o extra Área, use a forma configurada
-          quando as posições estiverem disponíveis ou mantenha a seleção manual.
-          O servidor compartilha o teste de poder e resolve a oposição
-          individualmente.
+          Escolha um poder e use a forma de área da ficha. O teste do poder é
+          compartilhado, mas cada alvo resiste separadamente.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -646,6 +777,9 @@ export function EncounterNullifyAreaAction({
                   disabled={isExecuting}
                   onChange={(event) => {
                     setSelectedAttackKey(event.target.value);
+                    setPerceptionConfirmation(undefined);
+                    setUseElevation(false);
+                    setElevationVersion(undefined);
                     setSelectedEffects({});
                     setActionError(null);
                   }}
@@ -672,7 +806,7 @@ export function EncounterNullifyAreaAction({
                         selectedAttack.areaLengthFeet +
                         " pés; "
                       : selectedAttack.areaShape === "cone"
-                        ? "Cone planar: largura " +
+                        ? "Cone: largura " +
                           selectedAttack.areaWidthFeet +
                           " pés; comprimento " +
                           selectedAttack.areaLengthFeet +
@@ -692,7 +826,7 @@ export function EncounterNullifyAreaAction({
                               : selectedAttack.areaShape === "shapeable"
                                 ? "Shapeable: volume base de " +
                                   selectedAttack.volumeCubicFeet +
-                                  " cubic feet; projeção dos participantes em ground-level; "
+                                  " pés³; no plano, considera alvos no nível zero; "
                                 : "Burst: raio " +
                                   selectedAttack.areaRadiusFeet +
                                   " pés; "}
@@ -728,126 +862,52 @@ export function EncounterNullifyAreaAction({
                   aria-label="Modo de seleção de área"
                   className="flex flex-wrap gap-2"
                 >
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={areaMode === "burst" ? "default" : "outline"}
-                    disabled={isExecuting || !burstAvailable}
-                    onClick={() => {
-                      setAreaMode("burst");
-                      setActionError(null);
-                    }}
-                  >
-                    Burst
-                    {selectedAttack
-                      ? selectedAttack.areaShape === "burst"
-                        ? " (" + selectedAttack.areaRadiusFeet + " pés)"
-                        : ""
-                      : ""}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={areaMode === "line" ? "default" : "outline"}
-                    disabled={isExecuting || !lineAvailable}
-                    onClick={() => {
-                      setAreaMode("line");
-                      setActionError(null);
-                    }}
-                  >
-                    Line
-                    {selectedAttack?.areaShape === "line"
-                      ? " (" + selectedAttack.areaLengthFeet + " pés)"
-                      : ""}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={areaMode === "cone" ? "default" : "outline"}
-                    disabled={isExecuting || !coneAvailable}
-                    onClick={() => {
-                      setAreaMode("cone");
-                      setActionError(null);
-                    }}
-                  >
-                    Cone
-                    {selectedAttack?.areaShape === "cone"
-                      ? " (" + selectedAttack.areaLengthFeet + " pés)"
-                      : ""}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={areaMode === "cylinder" ? "default" : "outline"}
-                    disabled={isExecuting || !cylinderAvailable}
-                    onClick={() => {
-                      setAreaMode("cylinder");
-                      setActionError(null);
-                    }}
-                  >
-                    Cylinder
-                    {selectedAttack?.areaShape === "cylinder"
-                      ? " (" + selectedAttack.areaRadiusFeet + " pés)"
-                      : ""}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={areaMode === "cloud" ? "default" : "outline"}
-                    disabled={isExecuting || !cloudAvailable}
-                    onClick={() => {
-                      setAreaMode("cloud");
-                      setActionError(null);
-                    }}
-                  >
-                    Cloud
-                    {selectedAttack?.areaShape === "cloud"
-                      ? " (" + selectedAttack.areaRadiusFeet + " pés)"
-                      : ""}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={areaMode === "perception" ? "default" : "outline"}
-                    disabled={isExecuting || !perceptionAvailable}
-                    onClick={() => {
-                      setAreaMode("perception");
-                      setActionError(null);
-                    }}
-                  >
-                    Perception
-                    {selectedAttack?.areaShape === "perception"
-                      ? " (" + selectedAttack.perceptionSense + ")"
-                      : ""}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={areaMode === "shapeable" ? "default" : "outline"}
-                    disabled={isExecuting || !shapeableAvailable}
-                    onClick={() => {
-                      setAreaMode("shapeable");
-                      setActionError(null);
-                    }}
-                  >
-                    Shapeable
-                    {selectedAttack?.areaShape === "shapeable"
-                      ? " (30 cubic feet)"
-                      : ""}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={areaMode === "manual" ? "default" : "outline"}
-                    disabled={isExecuting}
-                    onClick={() => {
-                      setAreaMode("manual");
-                      setActionError(null);
-                    }}
-                  >
-                    Seleção manual
-                  </Button>
+                  {selectedAttack && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={
+                        areaMode === selectedAttack.areaShape
+                          ? "default"
+                          : "outline"
+                      }
+                      aria-pressed={areaMode === selectedAttack.areaShape}
+                      disabled={
+                        isExecuting ||
+                        !availableGeometry[selectedAttack.areaShape]
+                      }
+                      onClick={() => {
+                        setAreaMode(selectedAttack.areaShape);
+                        setActionError(null);
+                      }}
+                    >
+                      {modeLabels[selectedAttack.areaShape]}
+                    </Button>
+                  )}
+                  {manualAvailable && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={areaMode === "manual" ? "default" : "outline"}
+                      aria-pressed={areaMode === "manual"}
+                      disabled={isExecuting}
+                      onClick={() => {
+                        setAreaMode("manual");
+                        setActionError(null);
+                      }}
+                    >
+                      Seleção manual
+                    </Button>
+                  )}
                 </div>
+                {selectedAttack &&
+                  !availableGeometry[selectedAttack.areaShape] && (
+                    <p className="text-muted-foreground">
+                      {selectedAttack.areaShape === "perception"
+                        ? "Inclua a posição do personagem ativo para definir o ponto da área."
+                        : "Inclua as posições necessárias no mapa para usar a forma da Área."}
+                    </p>
+                  )}
                 {(areaMode === "burst" ||
                   areaMode === "line" ||
                   areaMode === "cone" ||
@@ -856,53 +916,58 @@ export function EncounterNullifyAreaAction({
                   areaMode === "perception" ||
                   areaMode === "shapeable") && (
                   <div className="space-y-3">
-                    {isElevatableAreaShape(areaMode) &&
-                      currentUserId === encounter.adminId &&
-                      !isRangePerception && (
-                        <fieldset
-                          className="space-y-2 rounded-md border p-3"
-                          disabled={isExecuting}
-                        >
-                          <legend className="px-1">
-                            Alturas da área (mestre)
-                          </legend>
-                          <label className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={useElevation}
-                              onChange={(event) => {
-                                setUseElevation(event.target.checked);
-                                setElevationVersion(
-                                  event.target.checked
-                                    ? encounter.version
-                                    : undefined,
-                                );
-                              }}
-                            />
-                            Adotar alturas neste lançamento
-                          </label>
-                          {elevatedArea && (
-                            <>
-                              {elevationVersion !== encounter.version && (
-                                <p>
-                                  O encontro mudou. Desative e volte a confirmar
-                                  as alturas antes de lançar.
-                                </p>
-                              )}
-                              {outsideElevatedRange && (
-                                <p role="status">
-                                  A origem está fora do alcance curto em 3D.
-                                </p>
-                              )}
-                              <p className="text-muted-foreground">
-                                Use pés inteiros, inclusive negativos.{" "}
-                                {areaMode === "cylinder"
-                                  ? "O cilindro sobe a partir da base."
-                                  : "Fora do chão, o alcance forma uma esfera. No chão nivelado, só vale a metade de cima."}{" "}
-                                Marque só barreiras sólidas que bloqueiam
-                                totalmente o efeito; fumaça e cobertura parcial
-                                não contam.
+                    {showElevation && (
+                      <fieldset
+                        className="space-y-2 rounded-md border p-3"
+                        disabled={isExecuting}
+                      >
+                        <legend className="px-1">
+                          Alturas da área (mestre)
+                        </legend>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={useElevation}
+                            onChange={(event) => {
+                              setUseElevation(event.target.checked);
+                              setElevationVersion(
+                                event.target.checked
+                                  ? encounter.version
+                                  : undefined,
+                              );
+                            }}
+                          />
+                          Adotar alturas neste lançamento
+                        </label>
+                        {elevatedArea && (
+                          <>
+                            {elevationVersion !== encounter.version && (
+                              <p>
+                                O encontro mudou. Desative e volte a confirmar
+                                as alturas antes de lançar.
                               </p>
+                            )}
+                            {outsideElevatedRange && (
+                              <p role="status">
+                                A origem está fora do alcance curto em 3D.
+                              </p>
+                            )}
+                            <p className="text-muted-foreground">
+                              Use pés inteiros, inclusive negativos.{" "}
+                              {areaMode === "cylinder"
+                                ? "O cilindro sobe a partir da base."
+                                : areaMode === "cone"
+                                  ? "O cone segue o rumo no mapa. No chão nivelado, só vale a metade de cima."
+                                  : areaMode === "line"
+                                    ? "A linha segue o rumo no mapa e usa sua largura como diâmetro."
+                                    : areaMode === "shapeable"
+                                      ? "Informe as células ocupadas por cada alvo para calcular quanto do volume o atingiu."
+                                      : "Fora do chão, a área forma uma esfera. No chão nivelado, só vale a metade de cima."}{" "}
+                              Marque só barreiras sólidas que bloqueiam
+                              totalmente o efeito; fumaça e cobertura parcial
+                              não contam.
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-2">
                               <label className="grid gap-1 text-sm">
                                 Altura do personagem ativo{" "}
                                 <Input
@@ -914,18 +979,6 @@ export function EncounterNullifyAreaAction({
                                   }
                                 />
                               </label>
-                              {areaMode !== "cylinder" && (
-                                <label className="flex items-center gap-2">
-                                  <input
-                                    type="checkbox"
-                                    checked={groundSurface}
-                                    onChange={(event) =>
-                                      setGroundSurface(event.target.checked)
-                                    }
-                                  />
-                                  A origem está no chão nivelado
-                                </label>
-                              )}
                               <label className="grid gap-1 text-sm">
                                 {areaMode === "cylinder"
                                   ? "Altura da base do cilindro"
@@ -939,6 +992,22 @@ export function EncounterNullifyAreaAction({
                                   }
                                 />
                               </label>
+                            </div>
+                            {(areaMode === "burst" ||
+                              areaMode === "cloud" ||
+                              areaMode === "cone") && (
+                              <label className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={groundSurface}
+                                  onChange={(event) =>
+                                    setGroundSurface(event.target.checked)
+                                  }
+                                />
+                                A origem está no chão nivelado
+                              </label>
+                            )}
+                            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                               {selectedTargets.map((target) => {
                                 const id = target.participantId;
                                 const pos =
@@ -948,25 +1017,53 @@ export function EncounterNullifyAreaAction({
                                 );
                                 const base = safeInteger(originZ);
                                 const inside =
-                                  pos &&
-                                  height !== null &&
-                                  base !== null &&
-                                  burstOrigin.x !== null &&
-                                  burstOrigin.y !== null &&
-                                  isElevatableAreaShape(areaMode) &&
-                                  isWithinElevatedArea(
-                                    areaMode,
-                                    { x: burstOrigin.x, y: burstOrigin.y },
-                                    base,
-                                    pos,
-                                    height,
-                                    selectedAttack?.areaRadiusFeet ??
-                                      (areaMode === "cloud" ? 15 : 30),
-                                    groundSurface,
-                                  );
+                                  areaMode === "shapeable"
+                                    ? shapeableEvidence.selected.get(id)
+                                    : pos &&
+                                      height !== null &&
+                                      base !== null &&
+                                      burstOrigin.x !== null &&
+                                      burstOrigin.y !== null &&
+                                      (isElevatedDirectedShape(areaMode)
+                                        ? lineDirection.x !== null &&
+                                          lineDirection.y !== null &&
+                                          (lineDirection.x !== 0 ||
+                                            lineDirection.y !== 0) &&
+                                          isWithinElevatedDirectedArea(
+                                            areaMode,
+                                            {
+                                              x: burstOrigin.x,
+                                              y: burstOrigin.y,
+                                            },
+                                            {
+                                              x: lineDirection.x,
+                                              y: lineDirection.y,
+                                            },
+                                            { originZ: base, groundSurface },
+                                            pos,
+                                            height,
+                                            selectedAttack?.areaLengthFeet ??
+                                              (areaMode === "cone" ? 60 : 30),
+                                            selectedAttack?.areaWidthFeet ??
+                                              (areaMode === "cone" ? 60 : 6),
+                                          )
+                                        : isElevatableAreaShape(areaMode) &&
+                                          isWithinElevatedArea(
+                                            areaMode,
+                                            {
+                                              x: burstOrigin.x,
+                                              y: burstOrigin.y,
+                                            },
+                                            base,
+                                            pos,
+                                            height,
+                                            selectedAttack?.areaRadiusFeet ??
+                                              (areaMode === "cloud" ? 15 : 30),
+                                            groundSurface,
+                                          ));
                                 return (
                                   <div
-                                    className="space-y-2 rounded-md border border-border/60 p-2"
+                                    className="min-w-0 space-y-2 rounded-md border border-border/60 p-2"
                                     key={id}
                                   >
                                     <label className="grid gap-1 text-sm">
@@ -998,20 +1095,81 @@ export function EncounterNullifyAreaAction({
                                       />{" "}
                                       Barreira sólida completa
                                     </label>
-                                    {height !== null && base !== null && (
-                                      <p>
-                                        {inside && !solidBarriers[id]
-                                          ? "Dentro do volume, sem barreira marcada"
-                                          : "Fora do volume ou bloqueado"}
-                                      </p>
+                                    {areaMode === "shapeable" && (
+                                      <div className="grid min-w-0 gap-2">
+                                        <label className="grid min-w-0 gap-1 text-sm">
+                                          Células ocupadas por {target.label}
+                                          <textarea
+                                            className="min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
+                                            placeholder={
+                                              pos && height !== null
+                                                ? `${pos.x},${pos.y},${height}`
+                                                : "x,y,z"
+                                            }
+                                            value={
+                                              targetOccupiedCells[id] ?? ""
+                                            }
+                                            onChange={(event) => {
+                                              const value = event.target.value;
+                                              setTargetOccupiedCells(
+                                                (previous) => ({
+                                                  ...previous,
+                                                  [id]: value,
+                                                }),
+                                              );
+                                            }}
+                                          />
+                                          <span className="text-xs text-muted-foreground">
+                                            Uma por linha. Inclua a posição
+                                            atual do alvo.
+                                          </span>
+                                        </label>
+                                        <label className="grid gap-1 text-sm">
+                                          Volume mínimo (pés³, opcional)
+                                          <Input
+                                            type="number"
+                                            min="1"
+                                            max="512"
+                                            step="1"
+                                            placeholder="4"
+                                            value={
+                                              targetMinimumVolume[id] ?? ""
+                                            }
+                                            onChange={(event) => {
+                                              const value = event.target.value;
+                                              setTargetMinimumVolume(
+                                                (previous) => ({
+                                                  ...previous,
+                                                  [id]: value,
+                                                }),
+                                              );
+                                            }}
+                                          />
+                                          <span className="text-xs text-muted-foreground">
+                                            Vazio: 4 pés³ (tamanho médio).
+                                          </span>
+                                        </label>
+                                      </div>
                                     )}
+                                    {height !== null &&
+                                      base !== null &&
+                                      typeof inside === "boolean" && (
+                                        <p className="text-xs text-muted-foreground">
+                                          {solidBarriers[id]
+                                            ? "Fora do efeito: barreira sólida"
+                                            : inside
+                                              ? "Dentro do volume"
+                                              : "Fora do volume"}
+                                        </p>
+                                      )}
                                   </div>
                                 );
                               })}
-                            </>
-                          )}
-                        </fieldset>
-                      )}
+                            </div>
+                          </>
+                        )}
+                      </fieldset>
+                    )}
                     <p className="text-muted-foreground">
                       {elevatedArea && areaMode === "cloud"
                         ? "A Nuvem mantém a origem e exige que o mestre confirme a altura atual no turno da próxima rodada."
@@ -1024,7 +1182,9 @@ export function EncounterNullifyAreaAction({
                               (selectedAttack?.areaLengthFeet ?? 30) +
                               " pés de comprimento, orientado pelo vetor informado."
                             : areaMode === "cone"
-                              ? "Cone planar usa um triângulo de " +
+                              ? (elevatedArea
+                                  ? "Cone elevado: "
+                                  : "Cone planar usa um triângulo de ") +
                                 (selectedAttack?.areaWidthFeet ?? 60) +
                                 " pés de largura na extremidade por " +
                                 (selectedAttack?.areaLengthFeet ?? 60) +
@@ -1071,7 +1231,10 @@ export function EncounterNullifyAreaAction({
                           step="1"
                           value={originX}
                           disabled={isExecuting}
-                          onChange={(event) => setOriginX(event.target.value)}
+                          onChange={(event) => {
+                            setOriginX(event.target.value);
+                            setPerceptionConfirmation(undefined);
+                          }}
                         />
                       </div>
                       <div className="space-y-1">
@@ -1086,18 +1249,21 @@ export function EncounterNullifyAreaAction({
                           step="1"
                           value={originY}
                           disabled={isExecuting}
-                          onChange={(event) => setOriginY(event.target.value)}
+                          onChange={(event) => {
+                            setOriginY(event.target.value);
+                            setPerceptionConfirmation(undefined);
+                          }}
                         />
                       </div>
                     </div>
                     {areaMode === "shapeable" && (
                       <div className="space-y-1">
                         <Label htmlFor="encounter-nullify-area-shapeable-cells">
-                          Células Shapeable (x,y,z)
+                          Células da área moldável (x,y,z)
                         </Label>
                         <textarea
                           id="encounter-nullify-area-shapeable-cells"
-                          aria-label="Células Shapeable"
+                          aria-label="Células da área moldável"
                           className="flex min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
                           value={shapeableCells}
                           disabled={isExecuting}
@@ -1111,8 +1277,10 @@ export function EncounterNullifyAreaAction({
                           {parsedShapeableCells === null
                             ? "Informe de 1 a 30 células, uma por linha, com três inteiros no formato x,y,z."
                             : shapeableCellsReady
-                              ? `${parsedShapeableCells.length} célula(s) válida(s); a origem precisa estar ancorada em z=0.`
-                              : "As células precisam ser únicas, contíguas, conter a origem em z=0 e ter no máximo 30 unidades cúbicas."}
+                              ? `${parsedShapeableCells.length} de 30 pés³ usados.`
+                              : shapeableElevated
+                                ? "Use células únicas e contíguas e inclua a origem com a altura confirmada."
+                                : "Use células únicas e contíguas e inclua a origem em z=0."}
                         </p>
                       </div>
                     )}
@@ -1205,15 +1373,87 @@ export function EncounterNullifyAreaAction({
                         compatíveis para projetá-los em ground-level.
                       </p>
                     )}
-                    {areaMode === "perception" && perceptionAvailable && (
-                      <p className="text-muted-foreground">
-                        {selectedTargetIds.length} alvo(s) percebido(s) serão
-                        enviados como evidência do sentido configurado; o
-                        servidor valida a elegibilidade, respeita os{" "}
-                        {perceptionBlockers.length} bloqueio(s) configurado(s) e
-                        aplica Dodge.
-                      </p>
-                    )}
+                    {areaMode === "perception" &&
+                      perceptionAvailable &&
+                      selectedTargets.length > 0 && (
+                        <fieldset className="space-y-2 rounded-md border p-3">
+                          <legend className="px-1 font-medium">
+                            Quem percebe o ponto?
+                          </legend>
+                          <p className="text-muted-foreground">
+                            Confirme, para cada alvo compatível, se ele percebe
+                            a origem pelo sentido configurado. Quem percebe e
+                            passa em Esquiva evita todo o efeito.
+                          </p>
+                          <ul className="grid gap-2 sm:grid-cols-2">
+                            {selectedTargets.map(({ participantId, label }) => {
+                              const blocked =
+                                isPerceptionBlocked(participantId);
+                              const witness = perceptionWitness[participantId];
+                              return (
+                                <li key={participantId} className="min-w-0">
+                                  <label className="grid min-w-0 gap-1 text-sm">
+                                    <span className="break-words">{label}</span>
+                                    <select
+                                      className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm"
+                                      aria-label={`Percepção de ${label}`}
+                                      value={
+                                        blocked
+                                          ? "blocked"
+                                          : witness === undefined
+                                            ? ""
+                                            : witness
+                                              ? "yes"
+                                              : "no"
+                                      }
+                                      disabled={isExecuting || blocked}
+                                      onChange={(event) => {
+                                        const value = event.target.value;
+                                        setPerceptionConfirmation(
+                                          (previous) => {
+                                            const next =
+                                              previous?.scene ===
+                                              perceptionScene
+                                                ? { ...previous.answers }
+                                                : {};
+                                            if (value === "")
+                                              delete next[participantId];
+                                            else
+                                              next[participantId] =
+                                                value === "yes";
+                                            return {
+                                              scene: perceptionScene,
+                                              answers: next,
+                                            };
+                                          },
+                                        );
+                                      }}
+                                    >
+                                      {blocked ? (
+                                        <option value="blocked">
+                                          Bloqueado pela cena
+                                        </option>
+                                      ) : (
+                                        <>
+                                          <option value="">
+                                            Confirmar percepção…
+                                          </option>
+                                          <option value="yes">
+                                            Percebe o ponto
+                                          </option>
+                                          <option value="no">
+                                            Não percebe o ponto
+                                          </option>
+                                        </>
+                                      )}
+                                    </select>
+                                  </label>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </fieldset>
+                      )}
                     {((areaMode === "burst" && burstAvailable) ||
                       (areaMode === "line" && lineAvailable) ||
                       (areaMode === "cone" && coneAvailable) ||
@@ -1230,26 +1470,14 @@ export function EncounterNullifyAreaAction({
                 )}
               </div>
 
-              {(areaMode === "manual" || areaMode === "perception") && (
+              {areaMode === "manual" && manualAvailable && (
                 <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">
-                    {areaMode === "perception"
-                      ? "Alvos que percebem o ponto"
-                      : "Alvos"}
-                  </legend>
+                  <legend className="text-sm font-medium">Alvos</legend>
                   <div className="space-y-2 rounded-lg border border-border/60 px-3 py-3">
                     {options.targets.map((target) => {
                       const checked = selectedTargetIds.includes(
                         target.participantId,
                       );
-                      const perceptionBlocked =
-                        areaMode === "perception" &&
-                        selectedAttack?.perceptionSense !== undefined &&
-                        isEncounterPerceptionBlocked(
-                          encounter.state,
-                          target.participantId,
-                          selectedAttack.perceptionSense,
-                        );
                       return (
                         <label
                           key={target.participantId}
@@ -1259,7 +1487,7 @@ export function EncounterNullifyAreaAction({
                             type="checkbox"
                             className="mt-1"
                             checked={checked}
-                            disabled={isExecuting || perceptionBlocked}
+                            disabled={isExecuting}
                             onChange={(event) => {
                               setSelectedTargetIds((current) =>
                                 event.target.checked
@@ -1275,10 +1503,6 @@ export function EncounterNullifyAreaAction({
                           />
                           <span>
                             {target.label} · {target.effects.length} efeito(s)
-                            {perceptionBlocked
-                              ? " · ocultado para " +
-                                selectedAttack?.perceptionSense
-                              : ""}
                           </span>
                         </label>
                       );
@@ -1383,7 +1607,8 @@ export function EncounterNullifyAreaAction({
               <p className="text-muted-foreground">
                 {lastSummary.geometry.shape === "line" ? (
                   <>
-                    Line: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.elevation ? "Linha elevada" : "Linha"}
+                    : origem ({lastSummary.geometry.origin.x},{" "}
                     {lastSummary.geometry.origin.y}) · direção (
                     {lastSummary.geometry.direction.x},{" "}
                     {lastSummary.geometry.direction.y}) · largura{" "}
@@ -1392,7 +1617,10 @@ export function EncounterNullifyAreaAction({
                   </>
                 ) : lastSummary.geometry.shape === "cone" ? (
                   <>
-                    Cone planar: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.elevation
+                      ? "Cone elevado"
+                      : "Cone planar"}
+                    : origem ({lastSummary.geometry.origin.x},{" "}
                     {lastSummary.geometry.origin.y}) · direção (
                     {lastSummary.geometry.direction.x},{" "}
                     {lastSummary.geometry.direction.y}) · largura{" "}
@@ -1436,10 +1664,16 @@ export function EncounterNullifyAreaAction({
                   </>
                 ) : lastSummary.geometry.shape === "shapeable" ? (
                   <>
-                    Shapeable: origem ({lastSummary.geometry.origin.x},{" "}
-                    {lastSummary.geometry.origin.y}) ·{" "}
-                    {lastSummary.geometry.cellCount} célula(s) · volume{" "}
-                    {lastSummary.geometry.volumeCubicFeet} cubic feet
+                    {lastSummary.geometry.elevation
+                      ? "Área moldável em 3D"
+                      : "Área moldável"}
+                    : origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.origin.y}
+                    {lastSummary.geometry.elevation
+                      ? ", " + lastSummary.geometry.elevation.originZ
+                      : ""}
+                    ) · {lastSummary.geometry.cellCount} de{" "}
+                    {lastSummary.geometry.volumeCubicFeet} pés³
                   </>
                 ) : lastSummary.geometry.shape === "burst" &&
                   "range" in lastSummary.geometry &&
@@ -1492,8 +1726,8 @@ export function EncounterNullifyAreaAction({
             <ul className="space-y-1 text-muted-foreground">
               {lastSummary.targets.map((target) => (
                 <li key={target.targetId}>
-                  {target.label}: {TARGET_OUTCOMES[target.outcome]} · resistência{" "}
-                  {target.targetResistance ?? "—"}
+                  {target.label}: {TARGET_OUTCOMES[target.outcome]} ·
+                  resistência {target.targetResistance ?? "—"}
                   {target.dodge && (
                     <>
                       {" "}
