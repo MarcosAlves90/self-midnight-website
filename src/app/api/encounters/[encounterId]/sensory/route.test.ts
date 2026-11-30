@@ -3,7 +3,8 @@ import { EFFECTS } from "@/lib/powers/effects";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
-const mocks = vi.hoisted(() => ({ getAdminDb: vi.fn(), verifyIdToken: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getAdminDb: vi.fn(), verifyIdToken: vi.fn(), randomInt: vi.fn() }));
+vi.mock("node:crypto", async (original) => ({ ...(await original<typeof import("node:crypto")>()), randomInt: mocks.randomInt }));
 vi.mock("@/lib/firebaseAdmin", () => mocks);
 import { GET, POST } from "./route";
 
@@ -14,7 +15,9 @@ function rig() {
     effectOptions: { comunicacao: { encounterSensoryScope: "mental" } } },
     { id: "remote", name: "Sentido Remoto", rank: 1, modifiers: [], descriptors: [],
       effects: EFFECTS.filter(({ id }) => id === "sentido-remoto"),
-      effectOptions: { "sentido-remoto": { encounterSensoryScope: "visual", ppCost: 2 } } }];
+      effectOptions: { "sentido-remoto": { encounterSensoryScope: "visual", ppCost: 2 } } },
+    { id: "mind", name: "Leitura", rank: 8, modifiers: [], descriptors: [],
+      effects: EFFECTS.filter(({ id }) => id === "leitura-mental") }];
   const record: EncounterDocument = {
     id: state.id, title: "Teste", version: 4, adminId: "gm", status: "active",
     participantUserIds: ["actor", "holder", "observer"], state, session, createdAt: new Date(0), updatedAt: new Date(0),
@@ -116,7 +119,8 @@ it("exposes only bought source options, and only to the actual GM", async () => 
   expect(ok.status).toBe(200);
   expect(await ok.json()).toEqual({ actorId: "actor", encounterVersion: 4,
     powers: [{ powerId: "psy", name: "Psi", effect: "comunicacao", rank: 1 },
-      { powerId: "remote", name: "Sentido Remoto", effect: "sentido-remoto", rank: 1 }] });
+      { powerId: "remote", name: "Sentido Remoto", effect: "sentido-remoto", rank: 1 },
+      { powerId: "mind", name: "Leitura", effect: "leitura-mental", rank: 8 }] });
 });
 
 
@@ -139,4 +143,20 @@ it("stores and ends a validated remote origin without exposing it in state, rece
   expect(end.status).toBe(200);
   expect((await end.json()).view.outcome).toEqual({ kind: "sustained-effect", status: "ended" });
   expect(rows.has(privateEntry![0])).toBe(false);
+});
+
+
+it("privately persists a Mind Reading contest using server rolls and the actual target binding", async () => {
+  const { context, request, rows, record } = rig();
+  mocks.randomInt.mockReturnValueOnce(6).mockReturnValueOnce(3);
+  const response = await POST(request("gm", { kind: "read-mind", actorId: "actor", targetId: "holder",
+    powerId: "mind", expectedVersion: 4, observedSenseId: "normal-sight", path: "clear",
+  }), context);
+  expect(response.status).toBe(200);
+  expect((await response.json()).view.outcome).toEqual({ kind: "mind-reading", contact: "memory" });
+  const privateRow = [...rows.entries()].find(([path]) => path.startsWith("encounterSensoryChallenges/"));
+  expect(privateRow?.[1]).toMatchObject({ ownerId: "actor", targetOwnerId: "holder", challenge: { contact: "memory" } });
+  for (const viewer of ["holder", "observer"]) expect(await (await GET(request(viewer), context)).json()).toEqual({ views: [] });
+  expect(JSON.stringify(rows.get("encounters/" + record.id))).not.toContain('"contact"');
+  expect(mocks.randomInt).toHaveBeenCalledTimes(2);
 });

@@ -181,7 +181,7 @@ firestoreRulesDescribe("Firestore security rules", () => {
 
   it("keeps sensory receipts server-only for both endpoints, spectators and global admins", async () => {
     const clients = ["sender", "recipient", "spectator"].map((id) => testEnvironment!.authenticatedContext(id).firestore());
-    for (const collection of ["encounterSensoryReceipts", "encounterSensoryEffects"]) {
+    for (const collection of ["encounterSensoryReceipts", "encounterSensoryEffects", "encounterSensoryChallenges"]) {
       const path = collection + "/" + "a".repeat(64);
       await adminServer().doc(path).set({ ownerId: "sender", targetOwnerId: "recipient", outcome: { text: "private" } });
       for (const db of [...clients, adminClient()]) {

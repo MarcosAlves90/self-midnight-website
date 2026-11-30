@@ -24,11 +24,12 @@ const PRIVATE_ENCOUNTER_LEDGERS = [
   ["encounterInformationOpportunities", ["ownerId", "targetOwnerId", "gmId"]],
   ["encounterSensoryReceipts", ["ownerId", "targetOwnerId", "gmId"]],
   ["encounterSensoryEffects", ["ownerId", "gmId"]],
+  ["encounterSensoryChallenges", ["ownerId", "targetOwnerId", "gmId"]],
 ] as const;
 
 export function isPrivateEncounterLedgerPath(value: unknown): value is string {
   return typeof value === "string" &&
-    /^(encounterAssessments|encounterInventionProjects|encounterInformationOpportunities|encounterSensoryReceipts|encounterSensoryEffects)\/[a-f0-9]{64}$/.test(value);
+    /^(encounterAssessments|encounterInventionProjects|encounterInformationOpportunities|encounterSensoryReceipts|encounterSensoryEffects|encounterSensoryChallenges)\/[a-f0-9]{64}$/.test(value);
 }
 
 const privateCollectionsWithMedia = ["characters", "powers", "notes", "folders", "note_folders"];

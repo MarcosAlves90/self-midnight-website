@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { AccountErasureWriteLocked, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -6,7 +6,8 @@ import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { InterposePendingError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { selectEncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
-import { executeSensoryAction, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
+import { executeSensoryAction, isSensoryChallenge, isSensoryLedgerCommand } from "@/modules/encounter-session-state/application/execute-sensory-action";
+import { bindSensoryChallenge, readSensoryChallenge, type PrivateSensoryChallengeRecord } from "@/modules/encounter-session-state/application/sensory-private-challenge-record";
 import { bindPrivateSensoryEffect, readBoundPrivateSensoryEffect, type PrivateSensoryEffectRecord } from "@/modules/encounter-session-state/application/sensory-private-effect-record";
 import { parseSensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import { getSensoryReceiptView, type PrivateSensoryReceipt } from "@/modules/encounter-session-state/application/sensory-private-receipt";
@@ -15,6 +16,7 @@ import { assertAdministrator, EncounterRouteHttpError, mapStoredEncounter, verif
 export const runtime = "nodejs";
 const PRIVATE_RECEIPTS = "encounterSensoryReceipts";
 const PRIVATE_EFFECTS = "encounterSensoryEffects";
+const PRIVATE_TESTS = "encounterSensoryChallenges";
 const json = (body: object, status = 200) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 type Route = { params: Promise<{ encounterId: string }> };
@@ -23,6 +25,9 @@ const idFor = (encounterId: string, version: number) =>
 
 const effectIdFor = (encounterId: string, actorId: string, powerId: string) =>
   createHash("sha256").update(JSON.stringify(["sensory-effect-v1", encounterId, actorId, powerId])).digest("hex");
+
+const challengeIdFor = (encounterId: string, actorId: string, powerId: string, targetId: string) =>
+  createHash("sha256").update(JSON.stringify(["sensory-challenge-v1", encounterId, actorId, powerId, targetId])).digest("hex");
 
 function handleFailure(error: unknown) {
   if (error instanceof EncounterRouteHttpError) return json({ message: error.message }, error.status);
@@ -102,6 +107,7 @@ export async function POST(request: Request, { params }: Route) {
     const { encounterId } = await params;
     const db = getAdminDb();
     const encounter = db.collection("encounters").doc(encounterId);
+    const dice: number[] = [];
     const action = await db.runTransaction(async (tx) => {
       const snap = await tx.get(encounter);
       if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
@@ -128,8 +134,24 @@ export async function POST(request: Request, { params }: Route) {
         const row = readBoundPrivateSensoryEffect(current, doc.data() as PrivateSensoryEffectRecord);
         return row ? [row] : [];
       }) ?? [];
+      const contest = isSensoryChallenge(command) ? command : undefined;
+      const contestRef = contest && db.collection(PRIVATE_TESTS).doc(challengeIdFor(encounterId, contest.actorId, contest.powerId, contest.targetId));
+      const readPrior = async (targetId: string) => {
+        if (!contest) return;
+        const prior = await tx.get(db.collection(PRIVATE_TESTS).doc(challengeIdFor(encounterId, contest.actorId, contest.powerId, targetId)));
+        return readSensoryChallenge(current, contest.actorId, targetId, contest.powerId, prior.data() as PrivateSensoryChallengeRecord | undefined);
+      };
+      const [prior, informant] = await Promise.all([
+        contest ? readPrior(contest.targetId) : undefined,
+        contest?.kind === "observe-illusion" && contest.informedById ? readPrior(contest.informedById) : undefined,
+      ]);
+      let rolls = 0;
+      const challenge = contest && { prior, informant, roll: () => {
+        const index = rolls++;
+        return dice[index] ??= randomInt(1, 21);
+      } };
       let result;
-      try { result = executeSensoryAction(current, command, actorSheet, recipientSheet, effects); }
+      try { result = executeSensoryAction(current, command, actorSheet, recipientSheet, effects, challenge); }
       catch (error) {
         throw new EncounterRouteHttpError(409, error instanceof Error ? error.message : "Ação sensorial indisponível.");
       }
@@ -145,11 +167,14 @@ export async function POST(request: Request, { params }: Route) {
           tx.set(ref, bindPrivateSensoryEffect(current, mutation.effect));
         } else tx.delete(ref);
       }
+      if (contest && contestRef && result.challenge) {
+        tx.set(contestRef, bindSensoryChallenge(current, contest.actorId, contest.targetId, contest.powerId, result.challenge));
+      }
       const version = result.receipt.actionVersion;
       tx.create(db.collection(PRIVATE_RECEIPTS).doc(idFor(encounterId, version)), result.receipt);
       // Shared state contains no receipt, subject, payload, result or action kind.
       const patch = result.state === current.state ? { version } : { state: result.state, version };
-      tx.update(encounter, { ...patch, updatedAt: new Date() });
+      tx.update(encounter, { ...patch, ...(result.session && result.session !== current.session ? { session: result.session } : {}), updatedAt: new Date() });
       return { view };
     });
     return json(action);

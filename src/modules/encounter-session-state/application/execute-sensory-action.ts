@@ -1,5 +1,7 @@
+import type { D20Roller } from "@/modules/check-resolution";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { executeSensoryChallenge, type PrivateChallengeState } from "./execute-sensory-challenge";
 import { executeSensoryContact } from "./execute-sensory-contact";
 import { managePrivateSensoryEffect } from "./manage-private-sensory-effect";
 import type { SensoryEncounterCommand } from "./sensory-encounter-command";
@@ -16,10 +18,22 @@ export function isSensoryLedgerCommand(command: SensoryEncounterCommand): boolea
   return command.kind !== "communicate" && command.kind !== "interpret";
 }
 
+export function isSensoryChallenge(command: SensoryEncounterCommand): command is Extract<SensoryEncounterCommand,
+  { kind: "read-mind" | "settle-mind-reading" | "maintain-mind-reading" | "observe-illusion" }> {
+  return command.kind === "read-mind" || command.kind === "settle-mind-reading" ||
+    command.kind === "maintain-mind-reading" || command.kind === "observe-illusion";
+}
+
 export function executeSensoryAction(
   current: Encounter, command: SensoryEncounterCommand,
   actor: CharacterDocument, target: CharacterDocument | undefined, effects: readonly PrivateSensoryEffect[],
-): { state: EncounterDocument["state"]; receipt: PrivateSensoryReceipt; effectMutation?: SensoryEffectMutation } {
+  challenge?: { prior?: PrivateChallengeState; informant?: PrivateChallengeState; roll: D20Roller },
+): { state: EncounterDocument["state"]; receipt: PrivateSensoryReceipt; effectMutation?: SensoryEffectMutation;
+     session?: Encounter["session"]; challenge?: PrivateChallengeState } {
+  if (isSensoryChallenge(command)) {
+    if (!target || !challenge) throw new Error("O teste sensorial precisa do alvo vinculado.");
+    return executeSensoryChallenge(current, command, actor, target, effects, challenge.prior, challenge.informant, challenge.roll);
+  }
   switch (command.kind) {
     case "communicate":
     case "interpret":
