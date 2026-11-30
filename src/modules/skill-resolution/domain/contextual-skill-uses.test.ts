@@ -189,3 +189,32 @@ describe("Ferramentas Improvisadas (Deluxe p. 137)", () => {
     expect(buildContextualSkillTarget("ATLETISMO", "ordinary-jump", options).modifiers).toEqual([]);
   });
 });
+
+
+describe("Rastreamento (Deluxe pp. 140 e 179)", () => {
+  const instance = { id: "tracking", advantageId: "rastreamento", ranks: 1 };
+  it("only exposes and builds visual tracking for an actual positive rank", () => {
+    const ids = (advantages = [instance]) =>
+      listContextualSkillUses("PERCEPCAO", advantages).map(({ id }) => id);
+    expect(ids([])).not.toContain("follow-visual-trail");
+    expect(ids([{ ...instance, ranks: 0 }])).not.toContain("follow-visual-trail");
+    expect(ids()).toContain("follow-visual-trail");
+    expect(() => buildContextualSkillTarget("PERCEPCAO", "follow-visual-trail")).toThrow(/Rastreamento/);
+    expect(() => buildContextualSkillTarget("ATLETISMO", "follow-visual-trail", {
+      advantages: [instance],
+    })).toThrow(/perícia/);
+  });
+  it("defaults to CD 10 and only uses the GM-entered CD for an actual visual trail", () => {
+    const options = { advantages: [instance] };
+    expect(buildContextualSkillTarget("PERCEPCAO", "follow-visual-trail", options)).toEqual({
+      target: { label: "Seguir rastros visuais", kind: "cd", value: 10 }, modifiers: [],
+    });
+    expect(buildContextualSkillTarget("PERCEPCAO", "follow-visual-trail", {
+      ...options, trailDc: 21,
+    }).target.value).toBe(21);
+    for (const trailDc of [-1, 2.5, Infinity, Number.MAX_SAFE_INTEGER + 1])
+      expect(() => buildContextualSkillTarget("PERCEPCAO", "follow-visual-trail", { ...options, trailDc })).toThrow(/CD válida/);
+    expect(describeContextualSkillResult("follow-visual-trail", "success", 2)).toMatch(/reduzida em uma graduação/);
+    expect(describeContextualSkillResult("follow-visual-trail", "failure", -1)).toMatch(/não conseguiu/);
+  });
+});

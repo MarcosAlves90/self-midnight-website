@@ -225,6 +225,8 @@ export function SkillCheckDialog({
   const targetModeId = useId();
   const contextualUseId = useId();
   const [contextId, setContextId] = useState("");
+  const trailDifficultyId = useId();
+  const [trailDifficulty, setTrailDifficulty] = useState("10");
   const [tools, setTools] = useState<ToolAvailability>("adequate");
   const [selfTreatment, setSelfTreatment] = useState(false);
   const [sceneSearch, setSceneSearch] = useState(defaultSceneSearchOptions);
@@ -263,13 +265,18 @@ export function SkillCheckDialog({
 
   if (!skill) return null;
 
-  const contexts = listContextualSkillUses(skill.id);
-  const selectedContext = findFixedContextualSkillUse(skill.id, contextId);
-  const contextTarget =
-    selectedContext &&
-    buildContextualSkillTarget(skill.id, selectedContext.id, {
+  const contexts = listContextualSkillUses(skill.id, advantages);
+  const selectedContext = contexts.some(({ id }) => id === contextId)
+    ? findFixedContextualSkillUse(skill.id, contextId)
+    : undefined;
+  const trailDc = parseSkillCheckDifficulty(trailDifficulty);
+  const trailDifficultyValid = trailDc !== null && Number.isSafeInteger(trailDc);
+  const validContext = selectedContext?.id !== "follow-visual-trail" || trailDifficultyValid;
+  const contextTarget = selectedContext && validContext
+    ? buildContextualSkillTarget(skill.id, selectedContext.id, {
       tools,
       advantages,
+      trailDc: trailDc ?? undefined,
       selfTreatment,
       evidenceAnalysis,
       sceneSearch,
@@ -277,7 +284,8 @@ export function SkillCheckDialog({
       perception,
       traversal,
       technology,
-    });
+    })
+    : undefined;
   function clearResult() {
     setError(null);
     setOutcome(undefined);
@@ -321,6 +329,7 @@ export function SkillCheckDialog({
   const expertiseDifficulty = parseSkillCheckDifficulty(difficulty);
   const canRollCheck =
     canAttemptCheck &&
+    validContext &&
     !hasPrecisionOverflow &&
     (!isUntrainedExpertise ||
       (expertiseTaskContext.trim() !== "" &&
@@ -345,6 +354,7 @@ export function SkillCheckDialog({
       : buildSkillCheckPassiveTarget(opponentLabel, parsedOppositionModifier);
 
   const buildRequest = () => {
+    if (!validContext) return null;
     if (contextTarget) {
       return {
         skillId: skill.id,
@@ -481,6 +491,7 @@ export function SkillCheckDialog({
       setExpertiseGmApproved(false);
       setContextId("");
       setTools("adequate");
+      setTrailDifficulty("10");
       setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
     }
     onOpenChange(nextOpen);
@@ -603,6 +614,7 @@ export function SkillCheckDialog({
                 onChange={(event) => {
                   setContextId(event.target.value);
                   setTools("adequate");
+                  setTrailDifficulty("10");
                   setSelfTreatment(false);
                   setEvidenceAnalysis(defaultEvidenceAnalysisOptions);
                   setSceneSearch(defaultSceneSearchOptions);
@@ -622,9 +634,17 @@ export function SkillCheckDialog({
               </select>
               {selectedContext && (
                 <p className="text-xs text-muted-foreground">
-                  CD {contextTarget?.target.value} · Handbook, p.{" "}
+                  CD {contextTarget ? contextTarget.target.value : "—"} · Handbook, p.{" "}
                   {selectedContext.page}. {selectedContext.guidance}
                 </p>
+              )}
+              {selectedContext?.id === "follow-visual-trail" && (
+                <div className="grid gap-1">
+                  <Label htmlFor={trailDifficultyId}>CD dos rastros (definida pelo mestre)</Label>
+                  <Input id={trailDifficultyId} type="number" min={0} step={1} inputMode="numeric"
+                    value={trailDifficulty} aria-invalid={!trailDifficultyValid}
+                    onChange={(event) => { setTrailDifficulty(event.target.value); clearResult(); }} />
+                </div>
               )}
               {selectedContext?.id === "analyze-evidence" && (
                 <EvidenceAnalysisFields
@@ -946,7 +966,7 @@ export function SkillCheckDialog({
 
         <DialogFooter>
           {canUseRoutine && (
-            <Button type="button" variant="outline" onClick={handleRoutine}>
+            <Button type="button" variant="outline" onClick={handleRoutine} disabled={!validContext}>
               {underPressure
                 ? "Usar Maestria em Perícia"
                 : "Testar como rotina"}

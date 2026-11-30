@@ -1,4 +1,4 @@
-import type { AdvantageInstance } from "../../advantages";
+import { hasPositiveAdvantage, type AdvantageInstance } from "../../advantages";
 import { getToolCircumstanceModifiers, type ToolAvailability } from "./tool-circumstance";
 import {
   buildTechnologyDifficulty,
@@ -100,6 +100,15 @@ export const contextualSkillUses = [
     page: 124,
     guidance:
       "Se alguém se esconde, está disfarçado ou ocultou o objeto, use a oposição apropriada. O mestre pode rolar em segredo.",
+  },
+  {
+    id: "follow-visual-trail",
+    skillId: "PERCEPCAO",
+    label: "Seguir rastros visuais",
+    dc: 10,
+    page: 140,
+    guidance:
+      "CD base 10; o mestre ajusta conforme os rastros reais. Você segue à velocidade reduzida em uma graduação (Sentidos, p. 179). A rolagem não detecta trilhas sem visão nem move a ficha.",
   },
   {
     id: "evaluate-mood",
@@ -294,8 +303,12 @@ export function findContextualSkillUse(
 
 export function listContextualSkillUses(
   skillId: string,
+  advantages: readonly AdvantageInstance[] = [],
 ): readonly FixedSkillUse[] {
-  return contextualSkillUses.filter((use) => use.skillId === skillId);
+  return contextualSkillUses.filter((use) =>
+    use.skillId === skillId &&
+    (use.id !== "follow-visual-trail" || hasPositiveAdvantage(advantages, "rastreamento")),
+  );
 }
 
 export function listAdjudicationSkillUses(skillId: string): readonly ContextualSkillUse[] {
@@ -312,6 +325,7 @@ export function buildContextualSkillTarget(
   options: {
     withoutSupplies?: boolean;
     tools?: ToolAvailability;
+    trailDc?: number;
     advantages?: readonly AdvantageInstance[];
     selfTreatment?: boolean;
     evidenceAnalysis?: EvidenceAnalysisOptions;
@@ -324,6 +338,15 @@ export function buildContextualSkillTarget(
 ): { target: CheckTarget; modifiers: CheckModifier[] } {
   const use = findFixedContextualSkillUse(skillId, useId);
   if (!use) throw new Error("Este uso não pertence à perícia escolhida.");
+
+  if (use.id === "follow-visual-trail") {
+    if (!hasPositiveAdvantage(options.advantages ?? [], "rastreamento"))
+      throw new Error("Seguir rastros visuais exige a vantagem Rastreamento.");
+    const dc = options.trailDc ?? use.dc;
+    if (!Number.isSafeInteger(dc) || dc < 0)
+      throw new Error("Informe uma CD válida para os rastros.");
+    return { target: { label: use.label, value: dc, kind: "cd" }, modifiers: [] };
+  }
 
   if (use.id === "analyze-evidence") {
     const { dc, modifiers } = resolveEvidenceAnalysis(options.evidenceAnalysis);
@@ -413,6 +436,10 @@ export function describeContextualSkillResult(
   outcome: "success" | "failure",
   degree: number,
 ): string | undefined {
+  if (useId === "follow-visual-trail")
+    return outcome === "success"
+      ? "Você segue os rastros visíveis à velocidade reduzida em uma graduação. O mestre descreve o trajeto."
+      : "Você não conseguiu seguir os rastros nas condições atuais.";
   if (useId === "hear-stimulus" || useId === "see-stimulus")
     return describePerceptionResult(outcome, degree);
   if (useId === "build-item" || useId === "repair-item") {
