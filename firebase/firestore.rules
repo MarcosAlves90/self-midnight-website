@@ -134,6 +134,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /encounterInventionProjects/{document=**} {
+      allow read, write: if false;
+    }
+
     match /encounterAssessments/{document=**} {
       allow read, write: if false;
     }
@@ -185,6 +189,7 @@ service cloud.firestore {
         && collectionName != "gmCampaignPrep"
         && collectionName != "gmEncounterPrep"
         && collectionName != "encounterAssessments"
+        && collectionName != "encounterInventionProjects"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
         && collectionName != "encounterLuck";
@@ -200,6 +205,7 @@ service cloud.firestore {
         && collectionName != "gmCampaignPrep"
         && collectionName != "gmEncounterPrep"
         && collectionName != "encounterAssessments"
+        && collectionName != "encounterInventionProjects"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
         && collectionName != "encounterLuck"

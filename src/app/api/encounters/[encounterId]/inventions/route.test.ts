@@ -1,0 +1,279 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
+import { INITIAL_SKILLS } from "@/lib/character/skills";
+import { EFFECTS } from "@/lib/powers/effects";
+import {
+  applyEncounterEvent,
+  createEncounterState,
+} from "@/modules/encounter-state";
+import {
+  applySessionEvent,
+  createSessionState,
+  type SessionState,
+} from "@/modules/session-state";
+import { GET, POST } from "./route";
+
+const mocked = vi.hoisted(() => ({
+  getAdminDb: vi.fn(),
+  verifyIdToken: vi.fn(),
+  mapFirestoreToCharacter: vi.fn(),
+  randomInt: vi.fn(),
+}));
+vi.mock("@/lib/firebaseAdmin", () => mocked);
+vi.mock("@/lib/mappers/character-mapper", () => mocked);
+vi.mock("node:crypto", async (actual) => ({
+  ...(await actual<typeof import("node:crypto")>()),
+  randomInt: mocked.randomInt,
+}));
+type Data = Record<string, unknown>;
+type Ref = {
+  id: string;
+  path: string;
+  collection: (name: string) => Collection;
+};
+type Collection = {
+  doc: (id: string) => Ref;
+  limit: (maximum: number) => { root: string; maximum: number };
+};
+const rows = new Map<string, Data>();
+const writes: string[] = [];
+const template = {
+  id: "shield",
+  name: "Escudo",
+  rank: 2,
+  descriptors: ["escudo"],
+  effects: [EFFECTS.find(({ id }) => id === "imunidade")!],
+  modifiers: [],
+};
+const params = { params: Promise.resolve({ encounterId: "scene" }) };
+const url = "http://localhost/api/encounters/scene/inventions";
+const offer = {
+  action: "approve-rush",
+  actorId: "actor",
+  expectedVersion: 4,
+  source: "gm-library",
+  powerId: "shield",
+  method: "inventor",
+  clock: 1,
+};
+function send(body: object, uid = "gm") {
+  return POST(
+    new Request(url, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { Authorization: `Bearer ${uid}` },
+    }),
+    params,
+  );
+}
+function read(uid: string, options = false) {
+  return GET(
+    new Request(url + "?actorId=actor" + (options ? "&options=1" : ""), {
+      headers: { Authorization: `Bearer ${uid}` },
+    }),
+    params,
+  );
+}
+function heroPoints() {
+  return (rows.get("encounters/scene")?.session as SessionState).participants
+    .actor.heroPoints;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  rows.clear();
+  writes.length = 0;
+  let state = createEncounterState("scene");
+  let session = createSessionState();
+  state = applyEncounterEvent(state, {
+    type: "add-participant",
+    participant: {
+      id: "actor",
+      userId: "owner",
+      characterId: "sheet",
+      initiative: 10,
+      label: "Personagem",
+    },
+  }).state;
+  state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+  session = applySessionEvent(session, {
+    type: "register-participant",
+    participantId: "actor",
+    kind: "character",
+  }).state;
+  session = applySessionEvent(session, {
+    type: "grant-hero-point",
+    participantId: "actor",
+    occurrenceId: "award",
+    reason: "Exemplo",
+    source: "roleplaying",
+  }).state;
+  rows.set("encounters/scene", {
+    state,
+    session,
+    version: 4,
+    adminId: "gm",
+    participantUserIds: ["owner"],
+  });
+  rows.set("users/gm/powers/shield", template);
+  rows.set("users/owner/characters/sheet", { userId: "owner" });
+  const collection = (path: string): Collection => ({
+    limit: (maximum) => ({ root: path, maximum }),
+    doc: (id) => ({
+      id,
+      path: `${path}/${id}`,
+      collection: (name) => collection(`${path}/${id}/${name}`),
+    }),
+  });
+  mocked.getAdminDb.mockReturnValue({
+    collection,
+    runTransaction: async (callback: (tx: unknown) => Promise<unknown>) => {
+      let writing = false;
+      const mutate = (path: string) => {
+        writing = true;
+        writes.push(path);
+      };
+      return callback({
+        get: async (ref: Ref | { root: string; maximum: number }) => {
+          if (writing)
+            throw new Error("All transaction reads must precede writes");
+          if ("root" in ref) {
+            const prefix = ref.root + "/";
+            return {
+              docs: [...rows]
+                .filter(([path]) => path.startsWith(prefix))
+                .slice(0, ref.maximum)
+                .map(([path, data]) => ({
+                  id: path.slice(prefix.length),
+                  data: () => data,
+                })),
+            };
+          }
+          return {
+            id: ref.id,
+            exists: rows.has(ref.path),
+            data: () => rows.get(ref.path),
+          };
+        },
+        set: (ref: Ref, data: Data) => {
+          mutate(ref.path);
+          rows.set(ref.path, data);
+        },
+        update: (ref: Ref, data: Data) => {
+          mutate(ref.path);
+          rows.set(ref.path, { ...rows.get(ref.path), ...data });
+        },
+        delete: (ref: Ref) => {
+          mutate(ref.path);
+          rows.delete(ref.path);
+        },
+      });
+    },
+  });
+  mocked.verifyIdToken.mockImplementation(async (uid) => ({
+    uid,
+    admin: uid === "site-admin",
+  }));
+  mocked.mapFirestoreToCharacter.mockImplementation((id, data) => ({
+    id,
+    userId: data.userId,
+    status: { powerLevel: 10 },
+    powers: [],
+    attributes: INITIAL_ATTRIBUTES,
+    skills: [
+      { ...INITIAL_SKILLS.find(({ id }) => id === "TECNOLOGIA"), value: 5 },
+    ],
+    advantages: [{ id: "inventor", advantageId: "inventor", ranks: 1 }],
+  }));
+  mocked.randomInt.mockReset().mockReturnValue(2);
+});
+
+describe("private invention transport and atomic Hero Point spending", () => {
+  it("lists only the linked advantages and actual recipes to the GM", async () => {
+    expect(await (await read("owner", true)).json()).toEqual({
+      invention: null,
+    });
+    expect(await (await read("gm", true)).json()).toEqual({
+      invention: null,
+      options: {
+        methods: ["inventor"],
+        recipes: [
+          {
+            id: "shield",
+            name: "Escudo",
+            source: "gm-library",
+            attackBonuses: [],
+          },
+        ],
+      },
+    });
+  });
+
+  it("separates the GM offer from explicit owner consent and never debits a replay", async () => {
+    const startPoints = heroPoints();
+    const opened = await send(offer);
+    expect(opened.status).toBe(200);
+    expect(opened.headers.get("cache-control")).toBe("no-store");
+    const { invention } = await opened.json();
+    expect(invention).toMatchObject({
+      stage: "rush-offer",
+      project: { recipe: { auditedPowerPointCost: 2 } },
+    });
+    expect(heroPoints()).toBe(startPoints);
+    const projectId = invention.project.id;
+    const approve = {
+      action: "accept-rush",
+      actorId: "actor",
+      expectedVersion: 4,
+      projectId,
+    };
+    expect((await send(approve)).status).toBe(403);
+    expect((await read("site-admin")).status).toBe(404);
+    expect((await send(approve, "owner")).status).toBe(200);
+    expect(writes.slice(-2)[0]).toMatch(/^encounterInventionProjects\//);
+    expect(writes.at(-1)).toBe("encounters/scene");
+    expect(heroPoints()).toBe(startPoints - 1);
+    expect(rows.get("encounters/scene")?.version).toBe(5);
+    expect((await send(approve, "owner")).status).toBe(409);
+    const writesBeforeReplay = writes.length;
+    expect(
+      (await send({ ...approve, expectedVersion: 5 }, "owner")).status,
+    ).toBe(200);
+    expect(writes.length).toBe(writesBeforeReplay);
+    expect(heroPoints()).toBe(startPoints - 1);
+    const view = (await (await read("owner")).json()).invention;
+    expect(view.project.phase).toBe("working");
+    expect(view).not.toHaveProperty("ruling");
+    expect(view).not.toHaveProperty("build");
+    expect((await (await read("gm")).json()).invention).toHaveProperty(
+      "ruling",
+    );
+  });
+
+  it("does not settle an invalid markup, roll, payment or erasure-locked entry", async () => {
+    const points = heroPoints();
+    expect((await send({ ...offer, auditedPowerPointCost: 0 })).status).toBe(
+      400,
+    );
+    expect((await send({ ...offer, powerId: "../shield" })).status).toBe(400);
+    expect((await send(offer, "site-admin")).status).toBe(403);
+    const { invention } = await (await send(offer)).json();
+    rows.set("privateAccountErasureLocks/owner", { locked: true });
+    expect(
+      (
+        await send(
+          {
+            action: "accept-rush",
+            actorId: "actor",
+            expectedVersion: 4,
+            projectId: invention.project.id,
+          },
+          "owner",
+        )
+      ).status,
+    ).toBe(409);
+    expect(writes).toHaveLength(1);
+    expect(heroPoints()).toBe(points);
+    expect(mocked.randomInt).not.toHaveBeenCalled();
+  });
+});

@@ -154,6 +154,9 @@ export function createAccountErasureInventory(
     const assessments = await Promise.all(["ownerId", "targetOwnerId", "gmId"].map((field) =>
       transaction.get(db.collection("encounterAssessments").where(field, "==", uid).limit(1))));
     if (assessments.some((snapshot) => snapshot.size !== 0)) return unresolved;
+    const inventions = await Promise.all(["ownerId", "gmId"].map((field) =>
+      transaction.get(db.collection("encounterInventionProjects").where(field, "==", uid).limit(1))));
+    if (inventions.some((snapshot) => snapshot.size !== 0)) return unresolved;
 
     // Until each historical schema has its own scrubber, never treat a
     // reference in those ledgers as anonymous or discard another player's data.
