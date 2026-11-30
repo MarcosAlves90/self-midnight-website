@@ -1,3 +1,4 @@
+import { createMaintainedMovementOptions } from "@/modules/power-uses/domain/maintained-movement";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import { createProtectionEffectOptions } from "@/modules/power-uses/domain/maintained-protection";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -51,6 +52,7 @@ export function createCharacterEncounterSessionRegistration(
   const protectionEffects = createProtectionEffectOptions(
     character.powers ?? [],
   );
+  const movementEffects = createMaintainedMovementOptions(character.powers ?? []);
   const equipmentAssets = character.assets?.filter(
     (asset) => asset.kind === "equipment",
   );
@@ -64,6 +66,7 @@ export function createCharacterEncounterSessionRegistration(
     });
     return {
       ...registration,
+      movementEffects,
       ...(equipmentAssets === undefined ? {} : { equipmentAssets }),
       ...(protectionEffects.length ? { protectionEffects } : {}),
       ...(proneFighting ? { proneFighting: true } : {}),
@@ -75,6 +78,7 @@ export function createCharacterEncounterSessionRegistration(
     type: "register-participant",
     participantId: normalizedParticipantId,
     kind: "character",
+    movementEffects,
     baseAbilityRanks,
     ...(regeneration === undefined ? {} : { regeneration }),
     ...(equipmentAssets === undefined ? {} : { equipmentAssets }),

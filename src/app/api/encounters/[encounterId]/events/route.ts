@@ -1,3 +1,4 @@
+import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
@@ -497,6 +498,7 @@ export async function POST(
           event.type === "redirect-attack" ||
           event.type === "takedown-attack" ||
           event.type === "manage-protection" ||
+          event.type === "manage-movement-effect" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
           event.type === "feint" ||
@@ -996,6 +998,23 @@ export async function POST(
             );
           }
         }
+      }
+
+      if (event.type === "manage-movement-effect") {
+        if (!current.session) throw new EncounterHttpError(409, "O encontro não tem sessão persistida.");
+        let result;
+        try {
+          result = manageMovementEffect(current.state, current.session, current.version, event);
+        } catch (cause) {
+          throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Ação de movimento inválida.");
+        }
+        if (result.session === current.session && result.state === current.state)
+          return { document: current, cloudAreaResolutions: [] };
+        const patch = { ...result, version: current.version + 1, updatedAt: new Date() };
+        const updated = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document: updated, cloudAreaResolutions: [] };
       }
 
       if (event.type === "manage-protection") {

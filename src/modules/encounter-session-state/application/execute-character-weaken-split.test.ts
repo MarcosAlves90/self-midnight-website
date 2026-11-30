@@ -565,6 +565,17 @@ it("charges one standard action for two Weaken targets and preserves losses afte
   const records = initial.encounter.concentrationWeakens ?? [];
   expect(records.map(({ request }) => request.confirmedHitRank)).toEqual([2, 3]);
   expect(new Set(records.map(getConcentrationWeakenCommandId)).size).toBe(1);
+  const { duplicateEncounterDocument } = await import("@/services/repository/encounter-repo");
+  const clone = duplicateEncounterDocument({
+    id: initial.encounter.id, title: "Dreno", status: "active", adminId: "gm",
+    participantUserIds: ["actor", "target-1", "target-2"], version: 3,
+    state: initial.encounter, session: initial.session, createdAt: new Date(0), updatedAt: new Date(0),
+  }, "copied-scene", { title: "Cópia" });
+  const copied = clone.state.concentrationWeakens ?? [];
+  expect(copied).toHaveLength(records.length);
+  expect(new Set(copied.map(getConcentrationWeakenCommandId)).size).toBe(1);
+  expect(getConcentrationWeakenCommandId(copied[0]!)).not.toBe(getConcentrationWeakenCommandId(records[0]!));
+
   let state = initial.encounter;
   for (let step = 0; step < 3; step++) state = applyEncounterEvent(state, { type: "advance-turn" }).state;
   const roller = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(20);

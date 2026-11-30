@@ -15,7 +15,7 @@ export function cloneNullifySuppression(
     !id ||
     !targetPowerId ||
     !targetPowerLabel ||
-    token?.effectId !== "protecao" ||
+    !["protecao", "voo", "velocidade"].includes(token?.effectId) ||
     token?.targetRole !== "user" ||
     token.targetId !== token.effectUserId ||
     !token.nullifierId ||
@@ -24,7 +24,7 @@ export function cloneNullifySuppression(
     !token.lastMaintainedTurnKey ||
     !token.nextMaintenanceTurnKey
   )
-    throw new Error("Registro inválido de supressão de Proteção.");
+    throw new Error("Registro inválido de supressão de poder ativo.");
   return structuredClone({ id, targetPowerId, targetPowerLabel, token });
 }
 
@@ -48,7 +48,7 @@ export function createNullifySuppression(
   });
 }
 
-export function hasSuppressedProtection(
+export function hasSuppressedActivePower(
   suppressions: readonly NullifySuppression[] | undefined,
   participantId: string,
   powerId: string,
@@ -61,3 +61,5 @@ export function hasSuppressedProtection(
     ) === true
   );
 }
+
+export const hasSuppressedProtection = hasSuppressedActivePower;

@@ -492,3 +492,42 @@ describe("character Nullify encounter integration", () => {
     ).toBeUndefined();
   });
 });
+
+it.each([false, true])("interrupts Permanent Flight and restores it only after the external suppression passes (%s)", async (concentration) => {
+  const nullify = nullifyPower({ modifiers: concentration ? [modifierInstance("concentracao-nulificar", ["nulificar"])] : [] });
+  const flight = targetPower({
+    id: "flight", name: "Voo", modifiers: [modifierInstance("duracao-aumentada", ["voo"]), {
+      ...modifierInstance("permanente", ["voo"]), modifier: {
+        ...modifierInstance("permanente", ["voo"]).modifier, type: "falha", costPerRank: -1,
+      },
+    }],
+    effects: [effect("voo", "Voo", { category: "movimento", action: "livre", duration: "sustentado" })],
+  });
+  const { createMaintainedMovementOptions } = await import("@/modules/power-uses/domain/maintained-movement");
+  const { listChargeMovementModes } = await import("./prepare-ground-charge");
+  const { advanceEncounterTurn } = await import("../domain/advance-encounter-turn");
+  const initial = session();
+  const stored = { ...initial, participants: { ...initial.participants,
+    target: { ...initial.participants.target, movementEffects: createMaintainedMovementOptions([flight]) },
+  } };
+  const target = character("target", [flight]);
+  const actor = character("actor", [nullify]);
+  expect(listCharacterNullifyOptions(actor, [{ participantId: "target", label: "Alvo", character: target }],
+    { session: stored }).targets[0].effects).toMatchObject([{ powerId: "flight", effectId: "voo" }]);
+  const result = executeCharacterNullify(startedEncounter(), stored, { ...request(),
+    targetPowerId: "flight", targetEffectId: "voo", actorCharacter: actor, targetCharacter: target,
+  }, vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(10).mockReturnValueOnce(1));
+  expect(result.summary.outcome).toBe("nullified");
+  expect(result.session.participants.target.movementEffects?.[0].status).toBe("interrupted");
+  expect(listChargeMovementModes(target, { session: result.session, participantId: "target",
+    suppressions: result.encounter.nullifySuppressions }).map(({ mode }) => mode)).toEqual(["ground"]);
+  let next = advanceEncounterTurn(result.encounter, result.session);
+  expect(next.session.participants.target.movementEffects?.[0].status).toBe(concentration ? "interrupted" : "active");
+  if (concentration) {
+    expect(next.encounter.nullifySuppressions?.[0].token.effectId).toBe("voo");
+    next = advanceEncounterTurn(next.encounter, next.session);
+    next = advanceEncounterTurn(next.encounter, next.session);
+    expect(next.encounter.nullifySuppressions).toEqual([]);
+    expect(next.session.participants.target.movementEffects?.[0].status).toBe("active");
+  }
+});

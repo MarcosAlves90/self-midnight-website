@@ -1,3 +1,4 @@
+import { isPermanentMovementPower } from "@/modules/power-uses/domain/maintained-movement";
 import {
   getPowerEffectProfile,
   type Power,
@@ -97,6 +98,8 @@ export function executeExtraEffortPowerStunt(
     request.alternativeEffectId,
   );
   validateEffect(effect);
+  if (isPermanentMovementPower(alternative, effect.effectId))
+    throw new Error("extra-effort power stunt cannot use permanent effects");
 
   const event: Extract<SessionEvent, { type: "use-extra-effort" }> = {
     type: "use-extra-effort",

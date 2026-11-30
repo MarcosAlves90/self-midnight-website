@@ -71,6 +71,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "issue-construct-order",
   "recover-hero-point",
   "manage-protection",
+  "manage-movement-effect",
   "use-extra-effort-action",
   "seize-initiative",
   "stand-up",
@@ -676,6 +677,20 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   if (eventType === "grab-maneuver") {
     const { type: _type, ...input } = body.event;
     return { type: eventType, ...parseGrabInput(input) };
+  }
+
+  if (eventType === "manage-movement-effect") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "powerId", "operation", "expectedVersion"],
+      "evento de movimento contém campos inválidos");
+    const { operation, expectedVersion } = event;
+    if ((operation !== "activate" && operation !== "maintain" && operation !== "end") ||
+      typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      throw new Error("ação ou versão do poder de movimento inválida");
+    }
+    return { type: eventType, operation, expectedVersion,
+      participantId: requiredString(event.participantId, "participante do movimento"),
+      powerId: requiredString(event.powerId, "poder de movimento") };
   }
 
   if (eventType === "manage-protection") {

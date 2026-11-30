@@ -1868,7 +1868,7 @@ export function duplicateEncounterDocument(
       }),
       ...(duplicate.state.concentrationWeakens === undefined ? {} : {
         concentrationWeakens: duplicate.state.concentrationWeakens.map((record) =>
-          createConcentrationWeakenRecord(id, record.lastMaintainedRound, record.request)),
+          createConcentrationWeakenRecord(id, record.lastMaintainedRound, record.request, record.maintenanceGroupId)),
       }),
       ...(duplicate.state.nullifySuppressions === undefined ? {} : {
         nullifySuppressions: duplicate.state.nullifySuppressions.map((entry) =>

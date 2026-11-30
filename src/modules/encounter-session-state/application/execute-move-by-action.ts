@@ -68,7 +68,7 @@ export function executeMoveByAction(
       isProneCondition(conditionId) || isParalyzedCondition(conditionId))
   ) throw new Error("O personagem não pode dividir o movimento no estado atual.");
   assertSessionActionAllowed(session, participantId, "move", "physical");
-  const currentMaximumFeet = getCombatMovementFeet(getGroundMovementRank(sheet), movement === "hindered" ? 1 : 0);
+  const currentMaximumFeet = getCombatMovementFeet(getGroundMovementRank(sheet, { session, participantId, suppressions: encounter.nullifySuppressions }), movement === "hindered" ? 1 : 0);
   const pending = getMoveBySequence(encounter, participantId);
   if (phase === "before") {
     if (pending || (encounter.actionsByParticipant[participantId]?.standard ?? 0) < 1)

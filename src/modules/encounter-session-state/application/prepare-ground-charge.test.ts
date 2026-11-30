@@ -161,3 +161,35 @@ describe("charge movement is read from the linked sheet", () => {
     ).toThrow(/linha reta/);
   });
 });
+
+it("allows a tracked ground power only when active, and loses its rank after the missed own turn", async () => {
+  const f = disarmFixture();
+  const encounter = applyEncounterEvent(f.encounter, {
+    type: "set-position", participantId: "holder", position: { x: 45, y: 0 },
+  }).state;
+  const character = { ...f.actor, powers: [movement("velocidade", 1)] };
+  const { createMaintainedMovementOptions } = await import("@/modules/power-uses/domain/maintained-movement");
+  const { manageMovementEffect } = await import("./manage-movement-effect");
+  const { advanceEncounterTurn } = await import("../domain/advance-encounter-turn");
+  const session = { ...f.session, participants: { ...f.session.participants,
+    actor: { ...f.session.participants.actor, movementEffects: createMaintainedMovementOptions(character.powers) },
+  } };
+  const target = { x: 42, y: 0 };
+  expect(() => prepareGroundCharge(encounter, session, "actor", "holder", target, character)).toThrow(/30/);
+  const activated = manageMovementEffect(encounter, session, 7, {
+    type: "manage-movement-effect", participantId: "actor", powerId: "power-velocidade",
+    operation: "activate", expectedVersion: 7,
+  });
+  const charged = prepareGroundCharge(activated.state, activated.session, "actor", "holder", target, character);
+  expect(charged.to).toEqual(target);
+  expect(activated.state.actionsByParticipant.actor).toEqual(encounter.actionsByParticipant.actor);
+  let state = activated.state;
+  let stored = activated.session;
+  for (let i = 0; i < 5 && stored.participants.actor.movementEffects?.[0].status === "active"; i++) {
+    const advanced = advanceEncounterTurn(state, stored);
+    state = advanced.encounter;
+    stored = advanced.session;
+  }
+  expect(stored.participants.actor.movementEffects?.[0].status).toBe("lapsed");
+  expect(listChargeMovementModes(character, { session: stored, participantId: "actor" })[0].rank).toBe(0);
+});

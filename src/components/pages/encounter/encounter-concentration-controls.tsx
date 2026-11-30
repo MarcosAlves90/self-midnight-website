@@ -41,6 +41,7 @@ export function EncounterConcentrationControls({
       targetId: token.targetId,
       label: token.power.name,
       due: token.nextMaintenanceTurnKey === turnKey,
+      maintained: token.lastMaintainedTurnKey === turnKey,
       action: "standard" as const,
     })),
     ...(state.concentrationWeakens ?? []).map((token) => ({
@@ -50,6 +51,7 @@ export function EncounterConcentrationControls({
       targetId: token.request.targetId,
       label: token.request.power.name,
       due: token.nextMaintenanceRound === state.round,
+      maintained: token.lastMaintainedRound === state.round && state.activeParticipantId === token.request.actorId,
       action: "standard" as const,
     })),
     ...(state.nullifySuppressions ?? []).map(
@@ -60,6 +62,7 @@ export function EncounterConcentrationControls({
         targetId: token.effectUserId,
         label: "Suprimindo " + targetPowerLabel,
         due: token.nextMaintenanceTurnKey === turnKey,
+        maintained: token.lastMaintainedTurnKey === turnKey,
         action:
           token.maintenanceActionType === "free"
             ? ("free" as const)
@@ -98,7 +101,7 @@ export function EncounterConcentrationControls({
       <h3 className="font-medium">{title}</h3>
       <p className="text-xs text-muted-foreground">
         {kinds.size === 1 && kinds.has("manage-nullify-concentration")
-          ? "Mantenha no turno da fonte para que a Proteção continue suprimida."
+          ? "Mantenha no turno da fonte para que o poder continue suprimido."
           : "Mantenha no turno da fonte. Aflição e Enfraquecer forçam uma nova resistência sem outro ataque."}
       </p>
       {[...visibleGroups.values()].map((token) => {
@@ -128,9 +131,8 @@ export function EncounterConcentrationControls({
                 disabled={!due || isApplying}
                 onClick={() => void run("maintain")}
               >
-                {token.action === "free"
-                  ? "Manter (ação livre)"
-                  : "Manter concentração"}
+                {token.maintained ? "Mantida nesta rodada" :
+                  token.action === "free" ? "Manter (ação livre)" : "Manter concentração"}
               </Button>
               <Button
                 type="button"
@@ -153,7 +155,7 @@ export function EncounterConcentrationControls({
         return (
           <div key={id + ":target"} className="mt-2 space-y-1 text-xs">
             <p>
-              {targetPowerLabel} está suprimida. Esforço Extra permite uma nova
+              Supressão de {targetPowerLabel}. Esforço Extra permite uma nova
               disputa.
             </p>
             <Button
@@ -171,7 +173,7 @@ export function EncounterConcentrationControls({
                 })
               }
             >
-              Tentar reativar (Esforço Extra)
+              Tentar romper a supressão (Esforço Extra)
             </Button>
           </div>
         );

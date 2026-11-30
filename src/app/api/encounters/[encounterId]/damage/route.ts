@@ -1169,7 +1169,7 @@ export async function GET(
 
     const options: EncounterDamageAttackOptions = {
       actorId,
-      chargeModes: listChargeMovementModes(character).map(({ mode, label }) => ({ mode, label })),
+      chargeModes: listChargeMovementModes(character, { session: current.session, participantId: actorId, suppressions: current.state.nullifySuppressions }).map(({ mode, label }) => ({ mode, label })),
       attackTradeoffCaps: getAttackTradeoffCaps(character.advantages),
       maxPowerAttackPenalty: hasPowerAttackAdvantage(character.advantages)
         ? 5

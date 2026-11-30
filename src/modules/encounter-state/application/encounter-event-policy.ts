@@ -1,3 +1,4 @@
+import type { ManageMovementEffectCommand } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import type { WakeSleeperCommand } from "../../encounter-session-state/application/execute-wake-sleeper";
 import type { ConcentrationNullifyCommand } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
 import type { ConcentrationWeakenCommand } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
@@ -101,6 +102,7 @@ export type EncounterEventCommand =
   | ConcentrationWeakenCommand
   | ConcentrationNullifyCommand
   | ManageProtectionCommand
+  | ManageMovementEffectCommand
   | { type: "drop-prone"; participantId: string }
   | ({ type: "grab-maneuver" } & GrabInput)
   | ({ type: "ready-maneuver" } & ReadyInput)
@@ -382,7 +384,7 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "manage-protection") {
+  if (event.type === "manage-protection" || event.type === "manage-movement-effect") {
     const participant = state.participants[event.participantId];
     if (
       !participant ||
@@ -393,7 +395,9 @@ export function assertEncounterEventAuthorized({
           getEncounterParticipantUserId(participant) !== actorId))
     ) {
       throw new Error(
-        "Somente o titular da ficha ou o mestre deste encontro pode gerenciar sua Proteção.",
+        event.type === "manage-protection"
+          ? "Somente o titular da ficha ou o mestre deste encontro pode gerenciar sua Proteção."
+          : "Somente o titular da ficha ou o mestre deste encontro pode gerenciar seu poder de movimento.",
       );
     }
     return;

@@ -1,3 +1,4 @@
+import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { releaseUnlinkedGrabAirRestrictions } from "./grab-suffocation-link";
 import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import { expireFortuneIncomingTurn } from "../../session-state/domain/fortune-scene";
@@ -2076,7 +2077,11 @@ export function advanceEncounterTurn(
   const fatigue = settleIncomingExtraEffortFatigue(
     nextSession, activeParticipantId, options?.recoverPendingExtraEffortFatigue,
   );
-  nextSession = fatigue.session;
+  nextSession = reconcileSessionMovement(fatigue.session, {
+    ...(endingParticipantId === null ? {} : { completedOwnTurn: { participantId: endingParticipantId, round: encounter.round } }),
+    startingParticipantId: activeParticipantId,
+    suppressions: nextEncounter.nullifySuppressions,
+  });
   const { fatigueApplied, extraEffortFatigueRecovered } = fatigue;
 
   const roundAdvanced = nextEncounter.round > encounter.round;

@@ -1,3 +1,4 @@
+import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, parseFortuneCommand, projectFortuneOptions, type FortuneCommand, type FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
 import { advanceEncounterRoundDurations } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
@@ -913,7 +914,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       ...(activePowerAttackPenalty === undefined
         ? {}
         : { activePowerAttackPenalty }),
-      chargeModes: listChargeMovementModes(actorCharacter).map(({ mode, label }) => ({ mode, label })),
+      chargeModes: listChargeMovementModes(actorCharacter, { session, participantId: actorId, suppressions: current.state.nullifySuppressions }).map(({ mode, label }) => ({ mode, label })),
       attacks: listCharacterDamageAttackOptions(actorCharacter, {
         session,
         actorId,
@@ -3532,6 +3533,18 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "manage-movement-effect") {
+      if (current.status !== "active" || !current.session)
+        throw new Error("O encontro não tem uma sessão ativa persistida.");
+      const result = manageMovementEffect(current.state, current.session, current.version, event);
+      if (result.session === current.session && result.state === current.state) return { encounter: clone(current) };
+      const updated = { ...current, ...result, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();

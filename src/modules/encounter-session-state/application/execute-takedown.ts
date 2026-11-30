@@ -78,7 +78,7 @@ export function executeTakedown(
       getSessionActionRestriction(session, actorId) !== "none" ||
       session.participants[actorId]?.conditions.some(({ conditionId }) => isProneCondition(conditionId)))
       throw new Error("O combatente não pode se deslocar nesta sequência.");
-    const remaining = getCombatMovementFeet(getGroundMovementRank(actorSheet), movement === "hindered" ? 1 : 0) * 1_000 -
+    const remaining = getCombatMovementFeet(getGroundMovementRank(actorSheet, { session, participantId: actorId, suppressions: encounter.nullifySuppressions }), movement === "hindered" ? 1 : 0) * 1_000 -
       getRoundMovementMilliFeet(encounter, actorId);
     const distance = measureMovementMilliFeet(source.position, destination);
     if (distance <= 0 || distance > remaining) throw new Error("A movimentação total da rodada ultrapassaria a velocidade.");
