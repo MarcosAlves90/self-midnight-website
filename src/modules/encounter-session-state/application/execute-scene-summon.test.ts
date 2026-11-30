@@ -1,0 +1,59 @@
+import { expect, it, vi } from "vitest";
+import { EFFECTS } from "@/lib/powers/effects";
+import type { Campaign } from "@/modules/campaigns";
+import { applyEncounterEvent } from "@/modules/encounter-state";
+import { createNpcTemplate } from "@/modules/gm-prep/prep";
+import { disarmCharacter, disarmFixture } from "./unarmed-disarm.test-fixture";
+import { findClosestSummonPosition, startSceneSummon } from "./execute-scene-summon";
+
+function fixture() {
+  const { actor: caster, encounter: state, session } = disarmFixture();
+  const templateSheet = { ...disarmCharacter("clockwork", 2, 0), userId: "gm", status: { powerLevel: 3, extraPoints: 0 } };
+  const campaign: Campaign = { id: "campaign", name: "Campanha", ownerUserId: "gm",
+    members: [{ userId: "gm", role: "administrator", characterIds: [templateSheet.id], joinedAt: new Date(0) }],
+    version: 1, createdAt: new Date(0), updatedAt: new Date(0), invitations: [], vehicleAssetIds: [] };
+  const template = createNpcTemplate(campaign, "gm", {
+    sheetId: templateSheet.id, role: "minion", animalMinion: false, estimatedPowerLevel: 3, context: "Treino",
+  }, templateSheet);
+  caster.powers = [{ id: "summon", name: "Invocar autômato", rank: 3, modifiers: [], descriptors: [],
+    effects: EFFECTS.filter(({ id }) => id === "invocar"), effectOptions: { invocar: { summonTemplateId: templateSheet.id } } }];
+  return { state, session, caster, templateSheet, template, campaign, casterId: "actor", powerId: "summon",
+    expectedVersion: 4, currentVersion: 4, gmId: "gm", roll: vi.fn(() => 15) };
+}
+
+it("spawns a campaign-linked minion at the nearest open position, pays standard and rolls one initiative", () => {
+  const input = fixture();
+  const result = startSceneSummon(input);
+  const token = result.source.token;
+  expect(result.state.activeParticipantId).toBe("actor");
+  expect(result.state.actionsByParticipant.actor.standard).toBe(0);
+  expect(result.state.actionsByParticipant[token]).toEqual({ standard: 0, move: 0, free: 0 });
+  expect(result.state.participants[token]).toMatchObject({ userId: "gm", characterId: input.templateSheet.id,
+    npcCampaignId: input.campaign.id, initiative: 15, position: { x: 0, y: -5 } });
+  expect(result.state.minionParticipantIds).toContain(token);
+  expect(result.session.participants[token].conditions).toMatchObject([{ conditionId: "tonto" }]);
+  expect(result.session.participants[token].heroPoints).toBe(0);
+  expect(input.roll).toHaveBeenCalledTimes(1);
+  expect(applyEncounterEvent(result.state, { type: "advance-turn" }, result.session).state.activeParticipantId).toBe("holder");
+  expect(input.state.participants[token]).toBeUndefined();
+});
+
+it("won't roll or spend for a different template, stale version or existing sheet representation", () => {
+  const input = fixture();
+  expect(() => startSceneSummon({ ...input, gmId: "other" })).toThrow(/modelo/);
+  expect(() => startSceneSummon({ ...input, expectedVersion: 5 })).toThrow(/ficha/);
+  const already = { ...input.state, participants: { ...input.state.participants,
+    holder: { ...input.state.participants.holder, userId: "gm", characterId: input.templateSheet.id },
+  } };
+  expect(() => startSceneSummon({ ...input, state: already })).toThrow(/já tem um participante/);
+  expect(input.roll).not.toHaveBeenCalled();
+  expect(input.state.actionsByParticipant.actor.standard).toBe(1);
+});
+
+it("does not place a summoned token on an occupied space", () => {
+  const { state } = fixture();
+  const occupied = { ...state, participants: { ...state.participants,
+    holder: { ...state.participants.holder, position: { x: 0, y: -5 } },
+  } };
+  expect(findClosestSummonPosition(occupied, { x: 0, y: 0 })).toEqual({ x: 5, y: 0 });
+});
