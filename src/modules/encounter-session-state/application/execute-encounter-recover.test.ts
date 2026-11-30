@@ -1,4 +1,7 @@
 import { expect, it, vi } from "vitest";
+import { applyAfflictionStage } from "@/modules/combat-consequences";
+import { resolveSavingThrow } from "@/modules/combat-resolution";
+import { createAfflictionStages } from "@/modules/power-uses";
 import { projectCharacterDefenses } from "@/modules/character-defense";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { EFFECTS } from "@/lib/powers/effects";
@@ -6,6 +9,8 @@ import type { Power } from "@/modules/powers";
 import { createAfflictionRecoverySchedule } from "@/modules/power-uses/domain/affliction-recovery-schedule";
 import { applySessionEvent, type SessionState } from "@/modules/session-state";
 import { advanceEncounterTurn, settleEncounterAfterDelay } from "../domain/advance-encounter-turn";
+import { executeExtraEffortAfflictionResistance, getExtraEffortAfflictionResistanceOptions } from "./execute-extra-effort-affliction-resistance";
+import { resistanceCharacter, resistanceFixture } from "./extra-effort-resistance.fixture";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
 import { executeEncounterRecover, listEncounterRecoverChoices, listRecoverAfflictions } from "./execute-encounter-recover";
 
@@ -114,4 +119,51 @@ it("does not offer a legacy Progressive schedule that the ordinary save cannot r
   expect(() => executeEncounterRecover(state, session, 4,
     { ...command, choice: "resistance", scheduleId: modified.id }, actor, roll)).toThrow();
   expect(roll).not.toHaveBeenCalled();
+});
+
+it.each(["compelled", "controlled"] as const)("does not turn Recover into voluntary resistance under %s", (kind) => {
+  let { state, session: original } = resistanceFixture(false, false);
+  const participantId = "target";
+  const condition = original!.participants.target.conditions[0];
+  const schedule = state.afflictionRecoverySchedule!.pending[0];
+  let session = applySessionEvent(original!, {
+    type: "remove-condition", participantId, conditionInstanceId: condition.id,
+  }).state;
+  if (kind === "compelled") {
+    session = applySessionEvent(session, {
+      type: "apply-condition", condition: { ...condition, conditionId: kind, stage: 2 },
+    }).state;
+  } else {
+    const power = { ...schedule.request.power, effectOptions: { aflicao: {
+      ...schedule.request.power.effectOptions?.aflicao, aflicaoGrau3: "controlado",
+    } } };
+    const { stages } = createAfflictionStages(power, "aflicao", participantId, "recover-control-test");
+    const failed = resolveSavingThrow({ attackerId: "caster", targetId: participantId, effectId: "aflicao", save: "vontade",
+      modifiers: [], difficulty: { label: "CD", kind: "cd", value: 16 } }, () => 1);
+    session = applyAfflictionStage(session, failed, stages, { resistanceDescriptors: power.descriptors }).state;
+    state = applyEncounterEvent(state, { type: "remove-affliction-recovery-schedules", scheduleIds: [schedule.id] }).state;
+  }
+  session = applySessionEvent(session, { type: "apply-condition", condition: {
+    id: "unrelated-fatigue", participantId, conditionId: "fatigado", label: "Fatigado", components: ["condition"], source: "outside",
+  } }).state;
+  const fatigue = { ...command, participantId, choice: "fatigue" } as const;
+  const roll = vi.fn(() => 20);
+  const before = structuredClone({ state, session });
+  expect(() => executeEncounterRecover(state, session, 4, fatigue, resistanceCharacter(), roll)).toThrow(/Ação imposta/);
+  if (kind === "compelled")
+    expect(() => executeEncounterRecover(state, session, 4, {
+      ...command, participantId, choice: "resistance", scheduleId: schedule.id,
+    }, resistanceCharacter(), roll)).toThrow(/Ação imposta/);
+  expect(roll).not.toHaveBeenCalled();
+  expect({ state, session }).toEqual(before);
+  const option = getExtraEffortAfflictionResistanceOptions(state, session, participantId)[0]!;
+  const freed = executeExtraEffortAfflictionResistance(state, session,
+    { participantId, scheduleId: option.id }, resistanceCharacter(), roll);
+  expect(roll).toHaveBeenCalledOnce();
+  expect(freed.encounter.actionsByParticipant.target).toEqual(state.actionsByParticipant.target);
+  expect(freed.session.participants.target.conditions.some(({ id }) => id === "unrelated-fatigue")).toBe(true);
+  const recovered = executeEncounterRecover(freed.encounter, freed.session, 4, fatigue);
+  expect(recovered.session.participants.target.recoverDefenseGuard).toBe(true);
+  expect(recovered.session.participants.target.conditions.some(({ id }) => id === "unrelated-fatigue")).toBe(false);
+  expect(() => executeEncounterRecover(recovered.encounter, recovered.session, 4, fatigue)).toThrow();
 });
