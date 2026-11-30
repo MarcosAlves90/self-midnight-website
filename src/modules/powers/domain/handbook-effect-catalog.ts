@@ -3,7 +3,7 @@
  */
 export type EffectBasePrice =
   | { kind: "fixed-rate"; pointsPerRank: number }
-  | { kind: "option-rate"; allowedRates: readonly number[] }
+  | { kind: "option-rate"; allowedRates: readonly number[]; exhaustiveBaseRate?: true }
   | { kind: "trait-rate" };
 
 type HandbookEffect = {
@@ -53,7 +53,10 @@ export const HANDBOOK_EFFECTS = {
   sentidos: fixed("Senses", 1, 147),
   "sentido-remoto": option("Remote Sensing", [1, 2, 3, 4, 5]),
   teleporte: fixed("Teleport", 2, 147),
-  transformacao: option("Transform", [2, 3, 4, 5], 147),
+  transformacao: {
+    heading: "Transform", page: 147,
+    price: { kind: "option-rate", allowedRates: [2, 3, 4, 5], exhaustiveBaseRate: true },
+  },
   variavel: fixed("Variable", 7, 147),
   velocidade: fixed("Speed", 1, 147),
   voo: fixed("Flight", 2),

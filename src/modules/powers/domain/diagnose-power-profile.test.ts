@@ -29,6 +29,56 @@ describe("power profile diagnostics", () => {
     }));
   });
 
+  it.each([2, 3, 4, 5, 99])("checks the effective Transform rate %s without replacing it", (ppCost) => {
+    const power = draft("transformacao");
+    power.effectOptions = { transformacao: { ppCost } };
+    const original = structuredClone(power);
+    const entry = diagnosePowerProfile(power).find(({ component }) => component === "Transformação");
+    expect(entry?.configurationProblem).toBe(ppCost === 99 ? true : undefined);
+    if (ppCost !== 99) expect(entry?.state).toBe("gm");
+    expect(power).toEqual(original);
+  });
+
+  it("leaves an aggregate Environment cost to component-level review", () => {
+    const power = draft("ambiente");
+    power.effectOptions = { ambiente: { ppCost: 4 } };
+    expect(diagnosePowerProfile(power)).toContainEqual(expect.objectContaining({
+      component: power.name, state: "gm", message: expect.stringContaining("por componente"),
+    }));
+    expect(diagnosePowerProfile(power).find(({ component }) => component === power.name)?.configurationProblem)
+      .toBeUndefined();
+  });
+
+  it.each(["stored", "override", "basis", "per-rank", "canonical"] as const)(
+    "diagnoses Accurate's effective price and basis: %s", (variant) => {
+      const power = draft("dano");
+      const accurate = structuredClone(getHandbookModifierDefinition("acurado")!);
+      if (variant === "stored") accurate.costPerRank = 0;
+      if (variant === "per-rank") accurate.isFlat = false;
+      if (variant === "basis") accurate.pricingByEffect = { dano: { rankBasis: "effect" } };
+      power.modifiers = [{ id: "m", modifierId: accurate.id, modifier: accurate,
+        ...(variant === "override" ? { options: { costPerRank: 0 } } : {}),
+      }];
+      expect(diagnosePowerProfile(power).find(({ component }) => component === accurate.name)?.configurationProblem)
+        .toBe(variant === "canonical" ? undefined : true);
+    },
+  );
+
+  it.each(["default", "missing", "empty", "explicit"] as const)(
+    "evaluates actual application in a mixed power when the saved scope is %s", (variant) => {
+      const power = draft("enfraquecer");
+      power.effects.push(draft("dano").effects[0]);
+      const broad = structuredClone(getHandbookModifierDefinition("amplo")!);
+      if (variant === "missing") delete broad.appliesTo;
+      if (variant === "empty") broad.appliesTo = [];
+      power.modifiers = [{ id: "m", modifierId: broad.id, modifier: broad,
+        ...(variant === "explicit" ? { appliesTo: ["dano"] } : {}),
+      }];
+      expect(diagnosePowerProfile(power).find(({ component }) => component === broad.name)?.configurationProblem)
+        .toBe(variant === "default" ? undefined : true);
+    },
+  );
+
   it("states the right power-level rule without treating an Area band as the full attack", () => {
     const power = draft("dano");
     expect(diagnosePowerProfile(power, 2)).toContainEqual(expect.objectContaining({

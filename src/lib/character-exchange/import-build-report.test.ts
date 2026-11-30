@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
+import { getHandbookModifierDefinition } from "@/modules/powers/domain/handbook-modifier-catalog";
 import { inspectImportedBuilds } from "./import-build-report";
 import { parseCharacterPack } from "./parse";
 import { createCharacterPackTemplate } from "./template";
@@ -52,6 +53,27 @@ it("reports an unverifiable inherited power cost without repairing or rejecting 
     severity: "not-evaluable",
     path: "characters[0].powers[0]",
   }));
+  expect(plan).toEqual(before);
+});
+
+it("advises about impossible option/flat prices and unrestricted legacy scope without repricing", () => {
+  const plan = minimalPlan();
+  const find = (id: string) => ({ ...EFFECTS.find((item) => item.id === id)! });
+  const accurate = structuredClone(getHandbookModifierDefinition("acurado")!);
+  const broad = structuredClone(getHandbookModifierDefinition("amplo")!);
+  delete broad.appliesTo;
+  plan.characters[0].data.powers = [{
+    id: "legacy", name: "Legado", rank: 2, descriptors: [],
+    effects: ["transformacao", "dano", "enfraquecer"].map(find),
+    effectOptions: { transformacao: { ppCost: 99 } },
+    modifiers: [
+      { id: "m", modifierId: "acurado", modifier: accurate, options: { costPerRank: 0 } },
+      { id: "b", modifierId: "amplo", modifier: broad },
+    ],
+  }];
+  const before = structuredClone(plan);
+  const warnings = inspectImportedBuilds(plan).filter((row) => row.code === "power.profile-configuration-unverified");
+  expect(warnings.map(({ message }) => message.split(":")[0])).toEqual(["Transformação", "Acurado", "Amplo"]);
   expect(plan).toEqual(before);
 });
 

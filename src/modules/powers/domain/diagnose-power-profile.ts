@@ -2,6 +2,7 @@ import { getHandbookEffect } from "./handbook-effect-catalog";
 import { auditHandbookRankPrice } from "./handbook-price-breakdown";
 import { getHandbookModifierDefinition, getHandbookModifierRuntime } from "./handbook-modifier-catalog";
 import { getPowerEffectProfile } from "./power-effect-profile";
+import { doesModifierApplyToEffectDomain, getPowerModifierPricingDomain } from "./power-cost";
 import { reviewDirectDamageMember, reviewStaticDamageArray } from "./static-array-readiness";
 import type { Power } from "./types";
 
@@ -12,6 +13,9 @@ export interface PowerProfileDiagnostic {
   source: string;
   configurationProblem?: true;
 }
+
+// These entries have one unambiguous flat point for each purchased modifier rank.
+const fixedFlatModifierPages = new Map([["acurado", 188], ["alcance", 195], ["penetrante", 195]]);
 
 const runtimePaths = new Set(["aflicao", "cura", "dano", "enfraquecer", "nulificar"]);
 
@@ -89,9 +93,17 @@ function diagnoseProfile(
       continue;
     }
     if (pricing.kind !== "fixed-rate") {
+      const effectiveBaseCost = typeof chosenCost === "number" ? chosenCost : effect.baseCost;
+      if (pricing.kind === "option-rate" && pricing.exhaustiveBaseRate &&
+        !pricing.allowedRates.includes(effectiveBaseCost)) {
+        emit("not-evaluable", `A taxa-base salva (${effectiveBaseCost} PP/graduação) não corresponde às opções do livro (${pricing.allowedRates.join(", ")}). Nenhum valor foi alterado.`);
+        continue;
+      }
       emit("gm", pricing.kind === "trait-rate"
         ? "O custo vem do traço melhorado. O valor padrão do catálogo não o confirma."
-        : "O custo depende da opção, sentido ou componente escolhido. A faixa do catálogo não valida o preço total.");
+        : pricing.exhaustiveBaseRate
+          ? "A taxa-base está entre as opções do livro. Confirme se corresponde ao tipo de transformação escolhido."
+          : "O custo depende dos componentes escolhidos. Os valores por componente não validam o preço total.");
       continue;
     }
     emit("partial", runtimePaths.has(effect.id)
@@ -101,22 +113,36 @@ function diagnoseProfile(
   for (const instance of power.modifiers) {
     const definition = getHandbookModifierDefinition(instance.modifierId);
     const component = instance.modifier.name;
-    const source = definition?.type === "falha" ? "Flaws, pp. 197–203" : "Modifiers, pp. 187–197";
+    const fixedPage = fixedFlatModifierPages.get(instance.modifierId);
+    const source = fixedPage
+      ? `Extras, p. ${fixedPage}`
+      : definition?.type === "falha" ? "Flaws, pp. 197–203" : "Modifiers, pp. 187–197";
     if (!definition || instance.modifierId !== instance.modifier.id || instance.modifier.type !== definition.type) {
       result.push({ state: "not-evaluable", configurationProblem: true, component, source, message: "Definição do modificador não corresponde ao catálogo." });
       continue;
     }
-    // Definition scopes list eligible effects, not effects required in this power.
+    // An absent or empty saved scope is unrestricted in the real pricing engine.
+    // An intact embedded definition is not: it can name eligible but absent effects.
     const eligible = definition.appliesTo;
     const saved = instance.modifier.appliesTo;
-    const matchesCatalogDefault = Array.isArray(saved) && eligible !== undefined &&
-      saved.length === eligible.length && eligible.every((id) => saved.includes(id));
-    const pick = instance.appliesTo ?? (matchesCatalogDefault ? undefined : saved);
-    if ((pick !== undefined && (!Array.isArray(pick) || pick.length === 0 ||
-      pick.some((id) => !knownEffects.has(id) || (eligible && !eligible.includes(id))))) ||
-      (pick === undefined && eligible && !eligible.some((id) => knownEffects.has(id)))) {
+    const explicit = instance.appliesTo;
+    const chosen = explicit ?? saved;
+    const matchesCatalogDefault = explicit === undefined && Array.isArray(saved) &&
+      eligible !== undefined && saved.length === eligible.length &&
+      eligible.every((id) => saved.includes(id));
+    if (chosen !== undefined && (!Array.isArray(chosen) || chosen.some((id) =>
+      typeof id !== "string" || (!matchesCatalogDefault && !knownEffects.has(id)) ||
+      (eligible && !eligible.includes(id))))) {
       result.push({ state: "not-evaluable", configurationProblem: true, component, source,
         message: "O modificador se refere a um efeito ausente ou incompatível no editor." });
+      continue;
+    }
+    const applied = power.effects.filter(({ id }) => doesModifierApplyToEffectDomain(instance, id));
+    if (eligible && (applied.length === 0 || applied.some(({ id }) => !eligible.includes(id)))) {
+      result.push({ state: "not-evaluable", configurationProblem: true, component, source,
+        message: applied.length === 0
+          ? "O escopo salvo não alcança um efeito compatível no poder."
+          : "O escopo salvo também aplica o modificador a um efeito incompatível." });
       continue;
     }
     if (!Number.isFinite(instance.modifier.costPerRank) ||
@@ -127,8 +153,16 @@ function diagnoseProfile(
         message: "O modificador tem valor ou graduação incompatíveis com um orçamento verificável." });
       continue;
     }
+    if (fixedPage && applied.some((effect) => {
+      const price = getPowerModifierPricingDomain(effect, instance);
+      return price.costPerRank !== 1 || !price.isFlat || price.rankBasis !== "modifier";
+    })) {
+      result.push({ state: "not-evaluable", configurationProblem: true, component, source,
+        message: "O livro cobra 1 PP fixo por graduação deste modificador; o custo ou a base de cálculo salva é diferente. Nenhum valor foi alterado." });
+      continue;
+    }
     const runtime = getHandbookModifierRuntime(instance.modifierId)
-      .find(({ effect }) => (pick ? pick.includes(effect) : knownEffects.has(effect)));
+      .find(({ effect }) => applied.some(({ id }) => id === effect));
     result.push({ state: "partial", component, source,
       message: runtime
         ? `Exemplo de uso no encontro: ${runtime.surface}. As condições específicas ainda precisam ser conferidas.`

@@ -244,3 +244,11 @@ extras fixos antes de exibir o detalhamento. Não presume a sobreposição
 de graduações parciais, arbitragem em faixa fracionária ou os limites
 especiais de Arranjo/Removível. Não substitui o resolvedor nem certifica
 todas as combinações reconhecidas pelo editor.
+
+A taxa-base salva de Transformação é comparada às opções de 2 a 5 PP por
+graduação, mas a escolha específica continua contextual. Para Acurado,
+Alcance e Penetrante, a taxa fixa é conferida conforme o valor aplicado
+pelo cálculo real. Escopos vazios ou ausentes são tratados como
+irrestritos, tal como no cálculo salvo: se atingirem um efeito
+incompatível, a importação avisa sem corrigir a ficha. Valores por
+componente de Ambiente não representam limites do preço agregado.
