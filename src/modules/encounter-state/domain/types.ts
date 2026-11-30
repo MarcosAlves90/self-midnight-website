@@ -445,6 +445,11 @@ export interface EncounterState {
   moveBySequence?: import("./move-by").MoveBySequence;
   setUpFeints?: readonly import("./feint-maneuver").SetUpFeint[];
   redirectTricks?: readonly import("./redirect-trick").RedirectTrick[];
+  /** Explicit GM classification; ordinary characters and unclassified NPCs are not minions. */
+  minionParticipantIds?: readonly string[];
+  roundMovement?: import("./takedown").RoundMovementLedger;
+  takedownWindow?: import("./takedown").TakedownWindow;
+  lastTakedown?: { actorId: string; targetId: string; round: number; outcome: "hit" | "miss"; incapacitated: boolean };
   redirectAttackWindow?: import("./redirect-trick").RedirectAttackWindow;
   lastRedirect?: {
     tricksterId: string; attackerId: string; targetId: string;
@@ -567,6 +572,7 @@ export interface EncounterState {
 
 export type EncounterEvent =
   | { type: "add-participant"; participant: EncounterParticipant }
+  | { type: "set-minion-category"; participantId: string; minion: boolean; expectedVersion: number }
   | { type: "remove-participant"; participantId: string }
   | { type: "seize-initiative"; participantId: string }
   | {

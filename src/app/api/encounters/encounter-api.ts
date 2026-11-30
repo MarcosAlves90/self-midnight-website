@@ -37,6 +37,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "add-participant",
   "remove-participant",
   "set-initiative",
+  "set-minion-category",
   "set-position",
   "set-vehicle-position",
   "move-vehicle",
@@ -102,6 +103,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "scene-object-attack",
   "weapon-defense-reaction",
   "redirect-attack",
+  "takedown-attack",
   "move-by-action",
 ]);
 
@@ -705,6 +707,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       operation: operation as ProtectionOperation,
       round: event.round,
       requestId: event.requestId,
+    };
+  }
+
+  if (eventType === "takedown-attack") {
+    const event = body.event;
+    const fields = ["type", "actorId", "targetId", "expectedVersion",
+      ...(Object.hasOwn(event, "destination") ? ["destination"] : [])];
+    assertExactFields(event, fields, "Derrubada recebeu campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    const destination = Object.hasOwn(event, "destination") ? parseSpatialPosition(event.destination) : undefined;
+    if (destination === null) throw new Error("A posição de Derrubada é inválida.");
+    return { type: eventType, expectedVersion,
+      actorId: requiredString(event.actorId, "atacante"),
+      targetId: requiredString(event.targetId, "capanga"),
+      ...(destination === undefined ? {} : { destination }),
     };
   }
 
@@ -1419,6 +1437,16 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       position,
       expectedVersion: event.expectedVersion,
       gmConfirmedGroundedPath: true,
+    };
+  }
+
+  if (eventType === "set-minion-category") {
+    const input = body.event;
+    assertExactFields(input, ["type", "participantId", "minion", "expectedVersion"], "Classificação de capanga inválida.");
+    const expectedVersion = safeInteger(input.expectedVersion, "versão");
+    if (expectedVersion < 1 || typeof input.minion !== "boolean") throw new Error("Classificação ou versão inválida.");
+    return { type: eventType, expectedVersion, minion: input.minion,
+      participantId: requiredString(input.participantId, "personagem"),
     };
   }
 

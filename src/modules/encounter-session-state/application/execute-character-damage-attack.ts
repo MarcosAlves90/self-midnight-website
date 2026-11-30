@@ -1,3 +1,6 @@
+import { isEncounterMinion } from "@/modules/encounter-state/domain/takedown";
+import { isIncapacitatingCondition } from "@/modules/session-state";
+import { isValidEncounterPosition } from "@/modules/encounter-state/domain/area-geometry";
 import { consumeRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import {
@@ -739,23 +742,41 @@ export function executeCharacterDamageAttack(
   let finished = pending;
   const sourceVersion = request.redirectSourceVersion;
   if (!charge && sourceVersion !== undefined && Number.isSafeInteger(sourceVersion) &&
-    sourceVersion > 0 && sourceVersion < Number.MAX_SAFE_INTEGER &&
-    wasTrickedForRedirect(pending, actorId, targetId)) {
-    finished = consumeRedirectTrick(pending, actorId, targetId);
+    sourceVersion > 0 && sourceVersion < Number.MAX_SAFE_INTEGER) {
     const descriptors = engine.request.use.power.descriptors;
-    if (summary.outcome === "miss" && descriptors.length <= 32 &&
-      descriptors.every((item) => typeof item === "string" && item.length <= 96)) {
-      finished = { ...finished, redirectAttackWindow: {
-        attackerId: actorId, tricksterId: targetId, round: encounter.round,
-        allowedVersion: sourceVersion + 1,
-        damageRank: effectRank,
-        incurable: modifierAppliesToEffect(power, effectId, "incuravel"),
-        powerId,
-        attackModifier: engine.attack.execution.resolution.request.modifiers.reduce((sum, item) => sum + item.value, 0),
-        criticalThreatMinimum: threatMinimum,
-        penetratingRank: countModifierApplications(power.modifiers, effectId, PENETRATING_MODIFIER_ID),
-        descriptors: [...descriptors],
-        range: sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
+    const validDescriptors = descriptors.length <= 32 &&
+      descriptors.every((item) => typeof item === "string" && item.length <= 96);
+    const frozen = {
+      damageRank: effectRank,
+      incurable: modifierAppliesToEffect(power, effectId, "incuravel"),
+      powerId,
+      attackModifier: engine.attack.execution.resolution.request.modifiers.reduce((sum, item) => sum + item.value, 0),
+      criticalThreatMinimum: threatMinimum,
+      penetratingRank: countModifierApplications(power.modifiers, effectId, PENETRATING_MODIFIER_ID),
+      descriptors: [...descriptors],
+      range: sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
+    };
+    if (wasTrickedForRedirect(finished, actorId, targetId)) {
+      finished = consumeRedirectTrick(finished, actorId, targetId);
+      if (summary.outcome === "miss" && validDescriptors) {
+        finished = { ...finished, redirectAttackWindow: {
+          ...frozen, attackerId: actorId, tricksterId: targetId,
+          round: encounter.round, allowedVersion: sourceVersion + 1,
+        } };
+      }
+    }
+    const hasLeftTargetStanding = !session.participants[targetId].conditions.some(
+      ({ conditionId }) => isIncapacitatingCondition(conditionId));
+    const targetIncapacitated = targetState.conditions.some(({ conditionId }) => isIncapacitatingCondition(conditionId));
+    const ranks = request.actorCharacter.advantages.reduce((rank, item) =>
+      item.advantageId === "derrubada" && (item.ranks === 1 || item.ranks === 2) ? Math.max(item.ranks, rank) : rank, 0);
+    // Only direct, repeatable attacks presently open the bonus attack.
+    if (!sceneAttack && !hold && summary.outcome === "hit" && validDescriptors &&
+      isEncounterMinion(encounter, targetId) && hasLeftTargetStanding && targetIncapacitated &&
+      (ranks === 1 || ranks === 2) && isValidEncounterPosition(targetOnMap.position)) {
+      finished = { ...finished, takedownWindow: {
+        ...frozen, actorId, priorTargetId: targetId, priorPosition: { ...targetOnMap.position },
+        round: encounter.round, allowedVersion: sourceVersion + 1, ranks,
       } };
     }
   }

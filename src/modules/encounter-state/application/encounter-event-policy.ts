@@ -79,6 +79,7 @@ export type EncounterEventCommand =
   | RecoverHeroPointCommand
   | SeizeInitiativeCommand
   | EncounterStandUpCommand
+  | ({ type: "takedown-attack" } & import("../../encounter-session-state/application/execute-takedown").TakedownRequest)
   | ({ type: "redirect-attack" } & import("../../encounter-session-state/application/execute-redirect-attack").RedirectAttackRequest)
   | ({
       type: "weapon-defense-reaction";
@@ -179,6 +180,7 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "add-participant",
   "remove-participant",
   "set-initiative",
+  "set-minion-category",
   "set-position",
   "set-vehicle-position",
   "move-vehicle",
@@ -292,6 +294,21 @@ export function assertEncounterEventAuthorized({
           ? "Só o titular ativo ou o mestre do encontro pode fintar."
           : "Só o titular ativo ou o mestre do encontro pode executar esta manobra.",
       );
+    return;
+  }
+
+  if (event.type === "set-minion-category") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode classificar capangas.");
+    return;
+  }
+
+  if (event.type === "takedown-attack") {
+    const active = Object.hasOwn(state.participants, event.actorId) ? state.participants[event.actorId] : undefined;
+    if (!active || active.kind === "object" || state.activeParticipantId !== event.actorId ||
+      (!(isAdministrator && actorId === adminId) &&
+        (!participantUserIds.includes(actorId) || getEncounterParticipantUserId(active) !== actorId)))
+      throw new Error("Só o titular ativo ou o mestre pode continuar Derrubada.");
     return;
   }
 

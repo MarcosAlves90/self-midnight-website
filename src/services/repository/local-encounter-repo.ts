@@ -63,6 +63,7 @@ import { executeTripManeuver } from "@/modules/encounter-session-state/applicati
 import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
 import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
 import { executeRedirectAttack } from "@/modules/encounter-session-state/application/execute-redirect-attack";
+import { executeTakedown } from "@/modules/encounter-session-state/application/execute-takedown";
 import { getDefendedWeaponWindow } from "@/modules/encounter-state/domain/defended-weapon-window";
 import { executeMoveByAction } from "@/modules/encounter-session-state/application/execute-move-by-action";
 import {
@@ -3256,7 +3257,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
-    if (event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction" || event.type === "redirect-attack") {
+    if (event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction" || event.type === "redirect-attack" || event.type === "takedown-attack") {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("O encontro mudou. Recarregue antes da manobra.");
       const window = event.type === "weapon-defense-reaction"
@@ -3268,7 +3269,9 @@ export class LocalEncounterRepository implements EncounterRepository {
         ? [event.defenderId, window!.attackerId]
         : event.type === "redirect-attack"
           ? [event.tricksterId, event.targetId]
-          : [event.participantId, event.targetId];
+          : event.type === "takedown-attack"
+            ? [event.actorId, event.targetId]
+            : [event.participantId, event.targetId];
       const [actor, target] = await Promise.all([
         this.loadEncounterCharacter(current, actorId),
         this.loadEncounterCharacter(current, targetId),
@@ -3282,7 +3285,9 @@ export class LocalEncounterRepository implements EncounterRepository {
           ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll)
           : event.type === "weapon-defense-reaction"
             ? executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll)
-            : executeRedirectAttack(current.state, current.session, event, actor, target, roll);
+            : event.type === "redirect-attack"
+            ? executeRedirectAttack(current.state, current.session, event, actor, target, roll)
+            : executeTakedown(current.state, current.session, event, actor, target, roll);
       const updated = {
         ...current,
         state: resolved.encounter,
@@ -3702,6 +3707,9 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (current.version !== event.cloudReview.expectedVersion || !current.session)
         throw new Error("O encontro mudou; confirme as alturas atuais novamente.");
     }
+    if (event.type === "set-minion-category" && event.expectedVersion !== current.version)
+      throw new Error("O encontro mudou antes da classificação.");
+
     if (event.type === "convert-action" && event.expectedVersion !== current.version)
       throw new Error("O encontro mudou. Confirme a troca de ação novamente.");
     const advanced =

@@ -124,6 +124,7 @@ import { EncounterDefendedWeaponAction } from "./encounter-defended-weapon-actio
 import { EncounterMoveByAction } from "./encounter-move-by-action";
 import { EncounterFeintAction } from "./encounter-feint-action";
 import { EncounterRedirectAction } from "./encounter-redirect-action";
+import { EncounterMinionClassification, EncounterTakedownAction } from "./encounter-takedown-action";
 import { canUseEncounterExtraAction } from "@/modules/encounter-session-state/application/resolve-encounter-extra-action";
 import { EncounterNullifyAreaAction } from "./encounter-nullify-area-action";
 import { EncounterNullifySimultaneousAction } from "./encounter-nullify-simultaneous-action";
@@ -1241,6 +1242,9 @@ export function EncounterLiveConsole({
                           />
                           {currentUserId === encounter.adminId && (
                             <>
+                              <EncounterMinionClassification
+                                encounter={encounter} disabled={isApplying} onApply={onApplyEvent}
+                              />
                               <EncounterDefendedWeaponAction
                                 key={`${encounter.id}:${encounter.state.defendedWeaponWindow?.allowedVersion ?? "-"}:defended-weapon`}
                                 encounter={encounter}
@@ -1347,6 +1351,11 @@ export function EncounterLiveConsole({
           }}
         />
       )}
+      <EncounterTakedownAction
+        key={`${encounter.id}:${encounter.state.takedownWindow?.allowedVersion ?? "-"}:takedown`}
+        encounter={encounter} currentUserId={currentUserId}
+        isAdministrator={isAdministrator} isApplying={isApplying} onApply={onApplyEvent}
+      />
       <EncounterRedirectAction
         key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
         encounter={encounter}

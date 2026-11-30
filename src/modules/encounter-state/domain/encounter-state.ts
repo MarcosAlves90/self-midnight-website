@@ -1,3 +1,4 @@
+import { trackRoundMovement } from "./takedown";
 import { pruneRedirectTricks } from "./redirect-trick";
 import { reconcileMoveBySequence } from "./move-by";
 import { clonePerceptionAreaReceipt } from "./perception-area-receipt";
@@ -2424,6 +2425,14 @@ function cloneState(state: EncounterState): EncounterState {
     ...(state.staticArraySelections === undefined ? {} : {
       staticArraySelections: state.staticArraySelections.map((entry) => ({ ...entry })),
     }),
+    ...(state.minionParticipantIds === undefined ? {} : { minionParticipantIds: [...state.minionParticipantIds] }),
+    ...(state.roundMovement === undefined ? {} : { roundMovement: {
+      ...state.roundMovement, milliFeetById: { ...state.roundMovement.milliFeetById },
+    } }),
+    ...(state.takedownWindow === undefined ? {} : { takedownWindow: {
+      ...state.takedownWindow, priorPosition: { ...state.takedownWindow.priorPosition },
+      range: { ...state.takedownWindow.range }, descriptors: [...state.takedownWindow.descriptors],
+    } }),
     ...(state.redirectAttackWindow === undefined ? {} : { redirectAttackWindow: {
       ...state.redirectAttackWindow, range: { ...state.redirectAttackWindow.range },
       descriptors: [...state.redirectAttackWindow.descriptors],
@@ -2887,7 +2896,7 @@ export function applyEncounterEvent(
 ): { state: EncounterState; changed: boolean } {
   const reduced = reduceEncounterEvent(state, event, session);
   const reconciled = reduced.changed
-    ? pruneRedirectTricks(pruneEncounterSetUpFeints(reconcileMoveBySequence(reduced.state, event)))
+    ? trackRoundMovement(state, pruneRedirectTricks(pruneEncounterSetUpFeints(reconcileMoveBySequence(reduced.state, event))))
     : reduced.state;
   const result = reconciled === reduced.state ? reduced : { ...reduced, state: reconciled };
   if (!result.changed || !result.state.directAttackVisibility?.length) return result;
@@ -3078,6 +3087,17 @@ function reduceEncounterEvent(
         state: nextState,
         changed: true,
       };
+    }
+
+    case "set-minion-category": {
+      const { participantId, minion } = event;
+      const row = hasOwnParticipant(state.participants, participantId) ? state.participants[participantId] : undefined;
+      if (!row?.characterId || row.kind === "object" || typeof minion !== "boolean")
+        throw new Error("Só um personagem com ficha pode ser classificado como capanga.");
+      const before = state.minionParticipantIds ?? [];
+      if (before.includes(participantId) === minion) return { state, changed: false };
+      const next = minion ? [...before, participantId] : before.filter((id) => id !== participantId);
+      return { changed: true, state: { ...state, minionParticipantIds: next } };
     }
 
     case "set-initiative": {

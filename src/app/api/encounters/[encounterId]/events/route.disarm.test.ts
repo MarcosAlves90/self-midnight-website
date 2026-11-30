@@ -416,6 +416,49 @@ describe("Versioned maneuver events", () => {
     }
   });
 
+  it("saves one Takedown continuation without a second standard or a client-supplied rank", async () => {
+    const { actor, encounter, session } = disarmFixture();
+    const third = disarmCharacter("third", 0, 0);
+    const state = { ...encounter, minionParticipantIds: ["holder", "third"], participants: { ...encounter.participants,
+      third: { id: "third", label: "third", userId: "third", characterId: third.id, initiative: 0, position: { x: 5, y: 5 } },
+    }, takedownWindow: { actorId: "actor", priorTargetId: "holder", priorPosition: { x: 3, y: 4 }, ranks: 1,
+      allowedVersion: 3, round: 1, damageRank: 5, attackModifier: 6, penetratingRank: 0, criticalThreatMinimum: 20,
+      incurable: false, powerId: "damage", descriptors: [], range: { range: "ranged", rank: 5 } },
+    };
+    const registered = applySessionEvent(session, { type: "register-participant", kind: "character", participantId: "third" }).state;
+    h.store.set(doc, { ...h.store.get(doc), state, session: registered });
+    h.store.set("users/actor/characters/char-actor", {
+      ...actor, advantages: [{ id: "td", advantageId: "derrubada", ranks: 1 }],
+    });
+    h.store.set("users/third/characters/char-third", { ...third });
+    const command = { type: "takedown-attack", actorId: "actor", targetId: "third", expectedVersion: 3 };
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.45).mockReturnValueOnce(0.9);
+    try {
+      h.identity("holder");
+      expect((await request(command)).status).toBe(403);
+      h.identity("actor");
+      expect((await request({ ...command, ranks: 2 })).status).toBe(400);
+      const toggle = { type: "set-minion-category", participantId: "actor", minion: true, expectedVersion: 3 };
+      expect((await request(toggle)).status).toBe(403);
+      h.identity("gm");
+      expect((await request({ ...toggle, expectedVersion: 2 })).status).toBe(409);
+      h.identity("actor");
+      expect(dice).not.toHaveBeenCalled();
+      h.replay(true);
+      const response = await request(command);
+      expect(response.status, await response.clone().text()).toBe(200);
+      expect(await response.json()).toMatchObject({ encounter: { version: 4, state: {
+        lastTakedown: { actorId: "actor", targetId: "third", outcome: "hit", incapacitated: true },
+        actionsByParticipant: { actor: { standard: 1 } },
+      } } });
+      expect((await request(command)).status).toBe(409);
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect(dice).toHaveBeenCalledTimes(2);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
   it("authorizes the active owner to feint once, with stable dice under transaction retry", async () => {
     const dice = vi
       .spyOn(Math, "random")
