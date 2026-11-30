@@ -8,7 +8,7 @@ import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 type Option = { id: string; label: string; profile: LinkedOffensiveReview };
 type Reversal = { powerId: string; targetId: string; powerName: string; targetName: string; available: boolean; reason?: string };
-type Options = { version: number; options: Option[]; targets: { id: string; label: string }[]; reversals?: Reversal[] };
+type Options = { version: number; options: Option[]; targets: { id: string; label: string }[]; reversals?: Reversal[]; limits?: string[] };
 type Summary = {
   outcome: "hit" | "miss";
   critical: boolean;
@@ -134,6 +134,9 @@ export function EncounterLinkedOffense({
           {pending ? "Resolvendo…" : "Executar ataque ligado"}
         </Button>
       </form>}
+      {open && Boolean(options?.limits?.length) && <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
+        {options?.limits?.map((limit) => <li key={limit}>{limit}</li>)}
+      </ul>}
       {open && Boolean(options?.reversals?.length) && <section className="mt-3 space-y-2 rounded-md border p-3">
         <h3 className="text-sm font-medium">Reverter Aflição</h3>
         <p className="text-xs text-muted-foreground">Remova só a Aflição que você aplicou, como ação livre e com o alvo dentro do alcance.</p>

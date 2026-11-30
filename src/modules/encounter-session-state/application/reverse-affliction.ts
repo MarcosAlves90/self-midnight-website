@@ -16,7 +16,7 @@ export interface ReversibleAfflictionReceipt {
   conditionIds: readonly string[];
 }
 
-function reversible(power: Power): boolean {
+export function isVerifiedReversibleAffliction(power: Power): boolean {
   const compatible = new Set(["reversivel", "acurado", "distancia-aumentada", "alcance", "alcance-estendido", "alcance-diminuido"]);
   return power.effects.length === 1 && power.effects[0].id === "aflicao" &&
     power.modifiers.every(({ modifierId }) => compatible.has(modifierId)) &&
@@ -27,7 +27,7 @@ export function captureReversibleAffliction(
   state: EncounterState, power: Power, actorId: string, targetId: string,
   application: AfflictionStageResult | null | undefined,
 ): EncounterState {
-  if (!reversible(power) || !application?.changed || !application.stage) return state;
+  if (!isVerifiedReversibleAffliction(power) || !application?.changed || !application.stage) return state;
   const candidates = [application.stage.condition.id, ...(application.stage.additionalConditions ?? []).map(({ id }) => id)];
   const conditionIds = application.state.participants[targetId]?.conditions
     .filter(({ id }) => candidates.includes(id)).map(({ id }) => id) ?? [];
@@ -48,7 +48,7 @@ export function listReversibleAfflictions(state: EncounterState, session: Sessio
     if (receipt.actorId !== actorId || !activeConditionIds(session, receipt).length) return [];
     const power = powers.find(({ id }) => receipt.powerId === id);
     const target = Object.hasOwn(state.participants, receipt.targetId) ? state.participants[receipt.targetId] : undefined;
-    if (!power || !target || !reversible(power)) return [];
+    if (!power || !target || !isVerifiedReversibleAffliction(power)) return [];
     const profile = getPowerEffectProfile(power, "aflicao");
     if (profile.range !== "perto" && profile.range !== "distancia") return [];
     const range = assessDirectSpatialTarget(state, actorId, receipt.targetId,

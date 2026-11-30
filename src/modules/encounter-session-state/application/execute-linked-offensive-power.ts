@@ -15,6 +15,7 @@ import { createAfflictionStages } from "@/modules/power-uses/domain/execute-powe
 import { createAfflictionRecoverySchedule } from "@/modules/power-uses/domain/affliction-recovery-schedule";
 import { getAfflictionAdvantageContext } from "@/modules/advantages/domain/affliction-advantage-context";
 import { getPowerLevelCheckedAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
+import { getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { consumeTemporaryModifiersForCheck, type SessionState } from "@/modules/session-state";
 import { createLinkedResistanceRolls } from "@/modules/power-uses/domain/linked-resistance-rolls";
 import type { LinkedResistanceSnapshot } from "@/modules/power-uses/domain/linked-resistance-snapshot";
@@ -104,7 +105,7 @@ export function executeLinkedOffensivePower(
   const verified = distance.filter((result) => result.status === "verified");
   const modifier = actor.attributes.find(({ id }) => id === (isClose ? "LUT" : "DES"))?.value;
   if (!Number.isSafeInteger(modifier)) throw new Error("A ficha não possui a habilidade de ataque.");
-  if (encounter.participants[actorId].powerAttackManeuver)
+  if (encounter.participants[actorId].powerAttackManeuver || getAttackTradeoffStance(session, actorId))
     throw new Error("Troca ofensiva não está disponível para este ataque Ligado.");
   const base = modifier!;
   const maximumRank = Math.max(...review.components.map(({ rank }) => rank));

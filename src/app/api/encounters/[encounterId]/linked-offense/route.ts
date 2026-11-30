@@ -1,4 +1,4 @@
-import { listReversibleAfflictions, reverseAffliction } from "@/modules/encounter-session-state/application/reverse-affliction";
+import { isVerifiedReversibleAffliction, listReversibleAfflictions, reverseAffliction } from "@/modules/encounter-session-state/application/reverse-affliction";
 import { randomInt, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -69,7 +69,17 @@ export async function GET(request: Request, { params }: Context) {
       entry.id !== actorId && entry.kind !== "object" && entry.characterId &&
         Object.hasOwn(session.participants, entry.id) ? [{ id: entry.id, label: entry.label }] : []);
     const reversals = listReversibleAfflictions(current.state, session, actorId, character);
-    return json({ version: current.version, options, targets, reversals });
+    const limits = new Set<string>();
+    for (const power of projected.powers) {
+      const modifiers = new Set(power.modifiers.map(({ modifierId }) => modifierId));
+      if (modifiers.has("indireto"))
+        limits.add("Ataques Indiretos ficam com o mestre: o mapa não registra a origem e direção compradas.");
+      if (modifiers.has("reversivel") && !isVerifiedReversibleAffliction(power))
+        limits.add("A reversão automática só cobre Aflição direta com autoria registrada.");
+      if (modifiers.has("ligado") && modifiers.has("reacao"))
+        limits.add("Um poder Ligado não pode ser disparado parcialmente ao reagir.");
+    }
+    return json({ version: current.version, options, targets, reversals, limits: [...limits] });
   } catch (error) { return failure(error); }
 }
 function parseInput(value: unknown) {
