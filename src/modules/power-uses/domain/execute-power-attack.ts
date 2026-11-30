@@ -57,6 +57,7 @@ export interface PowerAttackUseRequest {
   actionNature?: EncounterActionNature;
   checkTrait?: CheckTrait;
   criticalThreatMinimum?: number;
+  attackRollSource?: AttackRequest["attackRollSource"];
 }
 
 export interface PowerHomingAttackRequest {
@@ -246,8 +247,9 @@ function createHomingRetry(
   ) {
     return undefined;
   }
+  const { attackRollSource: _oneCheckOnly, ...retry } = request;
   return {
-    use: request,
+    use: retry,
     attemptsRemaining,
     nextTurnKey: getNextTurnKey(execution.encounter, request.actorId),
   };
@@ -319,6 +321,7 @@ export function executePowerAttack(
     ...(request.criticalThreatMinimum === undefined
       ? {}
       : { criticalThreatMinimum: request.criticalThreatMinimum }),
+    ...(request.attackRollSource ? { attackRollSource: request.attackRollSource } : {}),
     targetDefense: request.targetDefense,
   };
   const execution = executeAttack(

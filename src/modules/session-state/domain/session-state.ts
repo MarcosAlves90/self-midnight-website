@@ -86,6 +86,7 @@ const HERO_POINT_PURPOSES: readonly HeroPointPurpose[] = [
   "inspiration",
   "leadership",
   "beginners-luck",
+  "ultimate-effort",
   "edit-scene",
   "heroic-feat",
   "instant-counter",

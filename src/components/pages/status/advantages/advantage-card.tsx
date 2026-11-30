@@ -1,5 +1,7 @@
 "use client";
 
+import { UltimateEffortFocusEditor } from "./ultimate-effort-focus";
+import type { UltimateEffortFocus } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { useState } from "react";
 import { getAdditionalLanguageCapacity, getLanguageSelectionKey, isLanguageSelectionList } from "@/modules/advantages";
 import type { RuleViolation } from "@/modules/character-build";
@@ -32,6 +34,7 @@ interface AdvantageCardProps {
   skills: readonly Skill[];
   powers?: readonly Power[];
   onCriticalAttack?: (attack: ImprovedCriticalAttack | undefined) => void;
+  onUltimateFocuses?: (focuses: UltimateEffortFocus[]) => void;
   onPreciseFocuses?: (focuses: PreciseAttackFocus[]) => void;
   definition: AdvantageDefinition | undefined;
   violations: RuleViolation[];
@@ -50,6 +53,7 @@ export default function AdvantageCard({
   powers = [],
   onCriticalAttack,
   onPreciseFocuses,
+  onUltimateFocuses,
   definition,
   violations,
   isEditMode,
@@ -147,6 +151,9 @@ export default function AdvantageCard({
         onCriticalAttack={onCriticalAttack}
         onPreciseFocuses={onPreciseFocuses}
       />
+      {advantage.advantageId === "esforco_supremo" && (
+        <UltimateEffortFocusEditor advantage={advantage} skills={skills} editing={isEditMode} update={onUltimateFocuses} />
+      )}
       {advantage.advantageId === "linguista" && (
         <fieldset className="space-y-2 text-xs text-muted-foreground">
           <legend className="font-semibold text-foreground">Idiomas adicionais</legend>

@@ -37,15 +37,16 @@ export function resolveDefenselessAttack(
   rollD20?: D20Roller,
 ): DefenselessAttackResolution {
   validateRequest(request);
+  const { attackRollSource: _source, ...routineAttack } = request.attack;
   const attack: AttackResolution =
     request.mode === "routine"
-      ? resolveAttack(request.attack, () => 10)
+      ? resolveAttack(routineAttack, () => 10)
       : resolveAttack(request.attack, rollD20);
 
   return {
     request,
     attack,
     mode: request.mode,
-    criticalHit: request.mode === "normal" && attack.outcome === "hit",
+    criticalHit: request.mode === "normal" && attack.outcome === "hit" && attack.check.request.rollSource !== "ultimate-effort",
   };
 }

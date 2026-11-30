@@ -1,3 +1,5 @@
+import { executeUltimateEffort } from "@/modules/hero-point-uses/domain/execute-ultimate-effort";
+import { executeExtraordinaryPair } from "@/modules/extra-effort-uses/domain/execute-extraordinary-pair";
 import { adjudicateDeviceLifecycle } from "@/modules/asset-uses/domain/device-lifecycle";
 import { describe, expect, it, vi } from "vitest";
 import { SESSION_EQUIPMENT_PRESETS } from "../../character-assets/domain/session-equipment";
@@ -1029,6 +1031,54 @@ describe("Aim in direct character Damage", () => {
       targetCharacter: character("target"),
     };
   }
+
+  it("resolves purchased, preapproved Ultimate Aim without drawing an attack die or creating a critical", () => {
+    const state = aimed();
+    const input = request();
+    input.actorCharacter.advantages = [{
+      id: "ultimate", advantageId: "esforco_supremo", ranks: 1, ultimateEffortFocuses: [{ kind: "aim" }],
+    }];
+    const initial = session();
+    const armed = executeUltimateEffort(state, initial, "actor", input.actorCharacter, { focus: { kind: "aim" } });
+    expect(armed.participants.actor.heroPoints).toBe(1);
+    const roller = vi.fn(() => 10);
+    const result = executeCharacterDamageAttack(state, armed, input, roller);
+    expect(result.summary).toMatchObject({ attackTotal: 29, criticalHit: false, outcome: "hit" });
+    expect(roller).toHaveBeenCalledTimes(1); // resistance only
+    expect(result.session.participants.actor.heroPoints).toBe(0);
+    expect(result.session.fortuneScene?.ultimateAim).toEqual([]);
+  });
+
+  it("cannot use Ultimate Aim before maintaining last round's aim and does not grant an automatic hit", () => {
+    const input = request();
+    input.actorCharacter.advantages = [{
+      id: "ultimate", advantageId: "esforco_supremo", ranks: 1, ultimateEffortFocuses: [{ kind: "aim" }],
+    }];
+    expect(() => executeUltimateEffort(aimed(false), session(), "actor", input.actorCharacter, { focus: { kind: "aim" } })).toThrow(/Mantenha/);
+    const state = aimed();
+    input.targetCharacter.defenses = { ...input.targetCharacter.defenses!, esquiva: 25 };
+    const paid = executeUltimateEffort(state, session(), "actor", input.actorCharacter, { focus: { kind: "aim" } });
+    const roller = vi.fn(() => 10);
+    const result = executeCharacterDamageAttack(state, paid, input, roller);
+    expect(result.summary).toMatchObject({ attackTotal: 29, criticalHit: false, outcome: "miss" });
+    expect(roller).not.toHaveBeenCalled();
+    expect(result.session.participants.actor.heroPoints).toBe(0);
+  });
+
+  it("spends the two stacked Extraordinary bonus steps only on the first eligible check", () => {
+    const state = startedEncounter();
+    const input = request();
+    input.actorCharacter.advantages = [{ id: "extra", advantageId: "esforco_extraordinario", ranks: 1 }];
+    // Keep enough standard budget for a second check after the first consumes the pending benefit.
+    const withAction = applyEncounterEvent(state, { type: "grant-action", participantId: "actor", actionType: "standard", source: "extra-effort" }).state;
+    const paid = executeExtraordinaryPair(withAction, session(), "actor", input.actorCharacter.advantages, ["bonus", "bonus"]);
+    const first = executeCharacterDamageAttack(paid.encounter, paid.session, input, () => 10);
+    expect(first.summary.extraEffortBonus).toBe(5);
+    expect(first.session.participants.actor.extraEffort.pendingFatigue).toBe(2);
+    expect(first.session.fortuneScene?.extraordinaryDamageBonus).toEqual([]);
+    const later = executeCharacterDamageAttack(first.encounter, first.session, input, () => 10);
+    expect(later.summary.extraEffortBonus).toBeUndefined();
+  });
 
   it("adds the maintained bonus once and leaves resistance unchanged", () => {
     const state = aimed();

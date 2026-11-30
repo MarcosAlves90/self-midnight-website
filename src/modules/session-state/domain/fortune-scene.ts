@@ -1,7 +1,11 @@
+import type { UltimateEffortFocus } from "@/modules/advantages/domain/fortune-advantage-profile";
 import type { CheckModifier } from "@/modules/check-resolution";
 import type { SessionState } from "./types";
 
 export interface FortuneScene {
+  extraordinaryDamageBonus?: readonly { actorId: string; round: number; count: number }[];
+  ultimateAim?: readonly { actorId: string; round: number }[];
+  lastUltimateCheck?: { actorId: string; focus: UltimateEffortFocus; total: number; difficulty: number; outcome: "success" | "failure" };
   beginnersLuck?: readonly { participantId: string; skillId: string }[];
   inspirations?: readonly {
     actorId: string;
@@ -31,11 +35,19 @@ export function getInspirationModifier(
 export function expireFortuneIncomingTurn(
   session: SessionState, participantId: string,
 ): SessionState {
-  const history = session.fortuneScene?.inspirations;
-  if (!history?.some((entry) => entry.active && entry.actorId === participantId)) return session;
+  const scene = session.fortuneScene;
+  if (!scene) return session;
+  const inspireChanged = scene.inspirations?.some((entry) => entry.active && entry.actorId === participantId);
+  const aimChanged = scene.ultimateAim?.some(({ actorId }) => actorId === participantId);
+  const extraChanged = scene.extraordinaryDamageBonus?.some(({ actorId }) => actorId === participantId);
+  if (!inspireChanged && !aimChanged && !extraChanged) return session;
   return { ...session, fortuneScene: {
-    ...session.fortuneScene,
-    inspirations: history.map((entry) => entry.actorId === participantId ? { ...entry, active: false } : entry),
+    ...scene,
+    ...(inspireChanged ? {
+      inspirations: scene.inspirations!.map((entry) => entry.actorId === participantId ? { ...entry, active: false } : entry),
+    } : {}),
+    ...(extraChanged ? { extraordinaryDamageBonus: scene.extraordinaryDamageBonus!.filter(({ actorId }) => actorId !== participantId) } : {}),
+    ...(aimChanged ? { ultimateAim: scene.ultimateAim!.filter(({ actorId }) => actorId !== participantId) } : {}),
   } };
 }
 

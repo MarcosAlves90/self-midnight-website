@@ -314,9 +314,9 @@ const seeds = [
     id: "esforco_supremo",
     name: "Esforço Supremo",
     category: "sorte",
-    ranked: false,
+    ranked: true,
     summary:
-      "Escolhe um teste aprovado pelo mestre e gasta um ponto heroico para tratá-lo como uma rolagem de 20 antes de rolar.",
+      "Escolhe um teste distinto por grau, aprovado pelo mestre. Gasta um ponto heroico antes de rolar para obter 20 efetivo, não natural.",
   },
   {
     id: "avaliacao",

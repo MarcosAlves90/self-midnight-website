@@ -1,3 +1,5 @@
+import { consumeExtraordinaryDamageBonus } from "@/modules/extra-effort-uses/domain/execute-extraordinary-pair";
+import { consumeUltimateAim } from "@/modules/hero-point-uses/domain/execute-ultimate-effort";
 import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
@@ -564,19 +566,23 @@ export function executeCharacterDamageAttack(
       isVulnerableToFeint(encounter, actorId, targetId),
   });
 
-  const bonus =
-    request.extraEffortBonus === true
-      ? resolveEncounterDamageExtraEffort(encounter, stance.session, actorId, [
-          ...collectSessionAttackConditionModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), attackContext),
-          ...aidAttackModifiers,
-          { label: "Alcance", value: range.attackPenalty },
-        ])
-      : undefined;
+  const circumstances = [
+    ...collectSessionAttackConditionModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), attackContext),
+    ...aidAttackModifiers,
+    { label: "Alcance", value: range.attackPenalty },
+  ];
+  const extraordinary = consumeExtraordinaryDamageBonus(stance.session, encounter, actorId, circumstances);
+  const bonus = request.extraEffortBonus === true
+    ? resolveEncounterDamageExtraEffort(encounter, stance.session, actorId, circumstances)
+    : extraordinary;
   if (bonus) attackModifiers.push(bonus.modifier);
 
+  const ultimateAimSession = aim
+    ? consumeUltimateAim(bonus?.session ?? stance.session, positionedEncounter, actorId, request.actorCharacter)
+    : undefined;
   const engine = executePowerAttackWithDamageResistance(
     consumeEncounterFeint(attackEncounter, actorId),
-    bonus?.session ?? stance.session,
+    ultimateAimSession ?? bonus?.session ?? stance.session,
     {
       use: {
         power: effectivePower,
@@ -585,6 +591,7 @@ export function executeCharacterDamageAttack(
         rule: { effectId, actionType: "standard" },
         modifiers: attackModifiers,
         ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
+        ...(ultimateAimSession ? { attackRollSource: "ultimate-effort" as const } : {}),
         targetDefense,
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },

@@ -11,6 +11,7 @@ export { rerollCheck } from "./domain/reroll-check";
 export { rollCheck } from "./application/roll-check";
 export { CHECK_TRAITS, isCheckTrait } from "./domain/types";
 export type {
+  CheckContext,
   CheckKind,
   CheckModifier,
   CheckRequest,

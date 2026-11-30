@@ -1,3 +1,4 @@
+import type { UltimateEffortFocus } from "./fortune-advantage-profile";
 import type { ImprovedCriticalAttack, PreciseAttackFocus } from "./combat-advantage-profile";
 
 export type AdvantageCategory = "combate" | "pericia" | "sorte" | "geral";
@@ -29,6 +30,7 @@ export interface AdvantageInstance {
   /** Sheet selection; free-text notes never grant a combat mechanic. */
   improvedCriticalAttack?: ImprovedCriticalAttack;
   preciseAttackFocuses?: PreciseAttackFocus[];
+  ultimateEffortFocuses?: UltimateEffortFocus[];
   /** Personal sheet reference; entitlement is determined live, never by this ID. */
   companionCharacterId?: string;
   [key: string]: unknown;

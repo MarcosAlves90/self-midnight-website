@@ -134,6 +134,7 @@ export type HeroPointPurpose =
   | "inspiration"
   | "leadership"
   | "beginners-luck"
+  | "ultimate-effort"
   | "edit-scene"
   | "heroic-feat"
   | "instant-counter"

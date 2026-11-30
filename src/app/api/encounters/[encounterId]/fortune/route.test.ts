@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 const mocks = vi.hoisted(() => ({
   verifyIdToken: vi.fn(), getAdminDb: vi.fn(), mapFirestoreToCharacter: vi.fn(),
@@ -57,11 +57,15 @@ beforeEach(() => {
   stored = { state, session, version: 4, adminId: "gm", participantUserIds: ["actor", "ally", "other"] };
   mocks.verifyIdToken.mockImplementation(async (token: string) => ({ uid: token }));
   mocks.mapFirestoreToCharacter.mockImplementation((id: string, record: { userId: string }) => ({
-    id, userId: record.userId, skills: [{ id: "TECNOLOGIA", name: "Tecnologia", attribute: "INT", value: 0 }],
+    id, userId: record.userId,
+    attributes: [{ id: "INT", name: "Intelecto", abbreviation: "INT", color: "", value: 2, type: "attribute" }],
+    skills: [{ id: "TECNOLOGIA", name: "Tecnologia", attribute: "INT", value: 0 }],
     advantages: [
       { id: "luck", advantageId: "sortudo_iniciante", ranks: 1 },
       { id: "leader", advantageId: "lideranca", ranks: 1 },
       { id: "inspiration", advantageId: "inspiracao", ranks: 3 },
+      { id: "ultimate", advantageId: "esforco_supremo", ranks: 1, ultimateEffortFocuses: [{ kind: "skill", skillId: "TECNOLOGIA" }] },
+      { id: "extra", advantageId: "esforco_extraordinario", ranks: 1 },
     ],
   }));
   const collection = (path: string): { doc: (id: string) => object } => ({
@@ -81,6 +85,53 @@ beforeEach(() => {
 });
 
 describe("fortune command API", () => {
+  it("exposes only eligible options and does not reveal another player’s sheet", async () => {
+    const options = (token: string) => GET(new Request("http://localhost/api/encounters/scene/fortune?actorId=actor", {
+      headers: { Authorization: `Bearer ${token}` },
+    }), { params: Promise.resolve({ encounterId: "scene" }) });
+    expect((await options("other")).status).toBe(403);
+    const own = await options("actor");
+    expect(own.status).toBe(200);
+    expect((await own.json()).options).toMatchObject({
+      actorId: "actor", expectedVersion: 4, leadership: false, inspire: false,
+      extraordinaryEffort: true, ultimateEffort: [],
+    });
+    const gm = await options("gm");
+    expect((await gm.json()).options).toMatchObject({
+      leadership: true, inspire: true,
+      ultimateEffort: [{ focus: { kind: "skill", skillId: "TECNOLOGIA" } }],
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("records a failed, purchased effective-20 skill test without allowing prior-roll inputs", async () => {
+    const command = { ...baseline, type: "ultimate-effort", check: { focus: { kind: "skill", skillId: "TECNOLOGIA" }, difficulty: 24 } };
+    expect((await send(command, "actor")).status).toBe(403);
+    expect((await send({ ...command, check: { ...command.check, d20: 1 } }, "gm")).status).toBe(400);
+    expect((await send({ ...command, check: { ...command.check, focus: { kind: "resistance", defense: "vontade" } } }, "gm")).status).toBe(409);
+    const result = await send(command, "gm");
+    expect(result.status, await result.text()).toBe(200);
+    expect(stored.session.participants.actor.heroPoints).toBe(0);
+    expect(stored.session.fortuneScene?.lastUltimateCheck).toMatchObject({ outcome: "failure", total: 22 });
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the owner spend a single Extraordinary Effort slot for two actions and retains fatigue when the GM ends the scene", async () => {
+    const command = { ...baseline, type: "extraordinary-effort", benefits: ["action", "action"] };
+    expect((await send(command, "other")).status).toBe(403);
+    expect((await send(command, "actor")).status).toBe(200);
+    expect(stored.state.actionsByParticipant.actor.standard).toBe(3);
+    expect(stored.session.participants.actor.extraEffort.pendingFatigue).toBe(2);
+    expect((await send({ ...command, expectedVersion: 5 }, "actor")).status).toBe(409);
+    expect((await send({ ...luck, expectedVersion: 5 }, "actor")).status).toBe(200);
+    const stop = { type: "end-fortune-scene", expectedVersion: 6 };
+    expect((await send(stop, "actor")).status).toBe(403);
+    expect((await send(stop, "gm")).status).toBe(200);
+    expect(stored.session.fortuneScene).toBeUndefined();
+    expect(stored.session.participants.actor.extraEffort.pendingFatigue).toBe(2);
+    expect(update).toHaveBeenCalledTimes(3);
+  });
+
   it("lets only the sheet owner use Beginner's Luck; stale replays cannot debit again", async () => {
     expect((await send(luck)).status).toBe(401);
     expect((await send(luck, "other")).status).toBe(403);

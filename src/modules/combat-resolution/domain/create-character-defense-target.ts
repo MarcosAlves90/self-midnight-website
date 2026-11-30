@@ -1,3 +1,4 @@
+import { getInspirationModifier } from "../../session-state/domain/fortune-scene";
 import type { Attribute, CharacterDocument } from "@/lib/types/character";
 import {
   CHARACTER_DEFENSE_IDS,
@@ -74,7 +75,9 @@ export function createCharacterDefenseTarget(
     ...(isActiveDefense && !defenseless && request.encounterDefending === true
       ? {
           defendCheck: {
-            rank: projection[request.defense].total,
+            rank: projection[request.defense].total + (request.session && request.participantId
+              ? getInspirationModifier(request.session, request.participantId)[0]?.value ?? 0
+              : 0),
             improved: request.character.advantages?.some(
               ({ advantageId, ranks }) => advantageId === "defesa_aprimorada" && ranks === 1,
             ) ?? false,

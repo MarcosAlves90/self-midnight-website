@@ -4,15 +4,17 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
-import { isLeadershipConditionId } from "@/modules/advantages/domain/fortune-advantage-profile";
+import { ultimateEffortFocusKey, isLeadershipConditionId } from "@/modules/advantages/domain/fortune-advantage-profile";
 import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
-type Action = "beginners-luck" | "inspire" | "leadership";
+type Action = "beginners-luck" | "inspire" | "leadership" | "ultimate-effort" | "extraordinary-effort";
 const labels: Record<Action, string> = {
   "beginners-luck": "Sorte de Principiante",
   inspire: "Inspiração",
   leadership: "Liderança",
+  "ultimate-effort": "Esforço Supremo",
+  "extraordinary-effort": "Esforço Extraordinário",
 };
 const fieldClass = "block w-full min-w-0 rounded-md border bg-background px-2 py-2 text-sm";
 
@@ -35,6 +37,9 @@ export function EncounterFortuneActions({
   const [allies, setAllies] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [condition, setCondition] = useState("");
+  const [ultimate, setUltimate] = useState("");
+  const [difficulty, setDifficulty] = useState("");
+  const [pair, setPair] = useState<"action-action" | "action-bonus" | "bonus-bonus">("action-action");
   const [confirmed, setConfirmed] = useState(false);
   const [closeConfirmed, setCloseConfirmed] = useState(false);
   const [error, setError] = useState("");
@@ -51,6 +56,7 @@ export function EncounterFortuneActions({
   const targets = participants.filter((entry) => entry.id !== actorId);
   const conditions = encounter.session?.participants[target]?.conditions.filter((entry) => isLeadershipConditionId(entry.conditionId)) ?? [];
   const hasScene = Boolean(encounter.session?.fortuneScene);
+  const lastUltimate = encounter.session?.fortuneScene?.lastUltimateCheck;
 
   useEffect(() => {
     if (!open || !actorId) return;
@@ -71,11 +77,18 @@ export function EncounterFortuneActions({
     ...(activeOptions?.beginnersLuckSkills.length ? ["beginners-luck"] as const : []),
     ...(activeOptions?.inspire ? ["inspire"] as const : []),
     ...(activeOptions?.leadership ? ["leadership"] as const : []),
+    ...(activeOptions?.ultimateEffort.length ? ["ultimate-effort"] as const : []),
+    ...(activeOptions?.extraordinaryEffort ? ["extraordinary-effort"] as const : []),
   ];
   const currentAction = actions.includes(action) ? action : actions[0];
+  const selectedCheck = activeOptions?.ultimateEffort.find(({ focus }) => ultimateEffortFocusKey(focus) === ultimate)?.focus;
+  const numericDifficulty = Number(difficulty);
   const ready = !!actorId && !!activeOptions && !isApplying && !encounter.state.interposeWindow &&
-    (encounter.session?.participants[actorId]?.heroPoints ?? 0) > 0 &&
-    (currentAction === "beginners-luck" ? activeOptions.beginnersLuckSkills.some(({ id }) => id === skill) :
+    (currentAction === "extraordinary-effort" || (encounter.session?.participants[actorId]?.heroPoints ?? 0) > 0) &&
+    (currentAction === "extraordinary-effort" ? true :
+      currentAction === "ultimate-effort" ? Boolean(confirmed && selectedCheck &&
+        (selectedCheck.kind === "aim" || (Number.isInteger(numericDifficulty) && numericDifficulty >= 1 && numericDifficulty <= 100))) :
+      currentAction === "beginners-luck" ? activeOptions.beginnersLuckSkills.some(({ id }) => id === skill) :
       (encounter.state.actionsByParticipant[actorId]?.standard ?? 0) > 0 && confirmed &&
       (currentAction === "inspire" ? allies.length > 0 && allies.every((ally) => targets.some(({ id }) => id === ally)) :
         currentAction === "leadership" && targets.some(({ id }) => id === target) && conditions.some(({ id }) => id === condition)));
@@ -98,10 +111,24 @@ export function EncounterFortuneActions({
     event.preventDefault();
     if (!ready || !actorId || !currentAction) return;
     const base = { actorId, expectedVersion: encounter.version };
-    const command: FortuneCommand = currentAction === "beginners-luck" ? { ...base, type: currentAction, skillId: skill } :
-      currentAction === "inspire" ? { ...base, type: currentAction, allyIds: allies } :
-        { ...base, type: currentAction, allyId: target, conditionInstanceId: condition };
-    void apply(command, `${labels[currentAction]} aplicada.`);
+    let command: FortuneCommand;
+    switch (currentAction) {
+      case "beginners-luck": command = { ...base, type: currentAction, skillId: skill }; break;
+      case "inspire": command = { ...base, type: currentAction, allyIds: allies }; break;
+      case "leadership": command = { ...base, type: currentAction, allyId: target, conditionInstanceId: condition }; break;
+      case "extraordinary-effort":
+        command = { ...base, type: currentAction, benefits: pair === "action-action" ? ["action", "action"] :
+          pair === "action-bonus" ? ["action", "bonus"] : ["bonus", "bonus"] };
+        break;
+      case "ultimate-effort":
+        if (!selectedCheck) return;
+        command = { ...base, type: currentAction, check: selectedCheck.kind === "aim"
+          ? { focus: selectedCheck } : { focus: selectedCheck, difficulty: numericDifficulty } };
+        break;
+    }
+    void apply(command, currentAction === "ultimate-effort" && selectedCheck?.kind === "aim"
+      ? "Esforço Supremo aprovado para o próximo Dano direto com Mira." :
+        `Vantagem aplicada: ${labels[currentAction]}.`);
   }
 
   return (
@@ -135,7 +162,9 @@ export function EncounterFortuneActions({
             <p className="text-sm text-muted-foreground">
               {currentAction === "beginners-luck" ? "Custa 1 Ponto Heroico para ganhar 5 graduações na perícia até o fim da cena." :
                 currentAction === "inspire" ? "Custa uma ação padrão e 1 Ponto Heroico. Os aliados ganham o bônus até o próximo turno de quem inspirou." :
-                  "Custa uma ação padrão e 1 Ponto Heroico do líder. Remove Tonto, Fatigado ou Atordoado de um aliado."}
+                  currentAction === "ultimate-effort" ? "Custa 1 Ponto Heroico. O resultado é 20 efetivo, sem crítico. Perícia e resistência são testes avulsos aprovados pelo mestre." :
+                    currentAction === "extraordinary-effort" ? "Escolha dois benefícios. A fadiga é aplicada em dois níveis no início do próximo turno." :
+                      "Custa uma ação padrão e 1 Ponto Heroico do líder. Remove Tonto, Fatigado ou Atordoado de um aliado."}
             </p>
             {currentAction === "beginners-luck" && (
               <label className="block space-y-1 text-sm">Perícia
@@ -181,10 +210,43 @@ export function EncounterFortuneActions({
                 </label>
               </div>
             )}
-            {currentAction !== "beginners-luck" && (
+            {currentAction === "ultimate-effort" && (
+              <div className="grid min-w-0 gap-3 md:grid-cols-2">
+                <label className="block min-w-0 space-y-1 text-sm">Teste da ficha
+                  <select className={fieldClass} value={ultimate} onChange={(event) => {
+                    setUltimate(event.target.value); setConfirmed(false);
+                  }}>
+                    <option value="">Escolha o teste aprovado</option>
+                    {activeOptions?.ultimateEffort.map(({ focus, label }) => {
+                      const key = ultimateEffortFocusKey(focus);
+                      return <option value={key} key={key}>{label}</option>;
+                    })}
+                  </select>
+                </label>
+                {selectedCheck && selectedCheck.kind !== "aim" && (
+                  <label className="block space-y-1 text-sm">Classe de dificuldade
+                    <input className={fieldClass} type="number" min="1" max="100" inputMode="numeric" value={difficulty}
+                      onChange={(event) => { setDifficulty(event.target.value); setConfirmed(false); }} />
+                  </label>
+                )}
+              </div>
+            )}
+            {currentAction === "extraordinary-effort" && (
+              <label className="block min-w-0 space-y-1 text-sm">Par de benefícios
+                <select className={fieldClass} value={pair} onChange={(event) => setPair(event.target.value as typeof pair)}>
+                  <option value="action-action">Duas ações padrão</option>
+                  <option value="action-bonus">Uma ação e bônus de Dano</option>
+                  <option value="bonus-bonus">Dois níveis de bônus de Dano</option>
+                </select>
+                {pair !== "action-action" && (
+                  <span className="block text-xs text-muted-foreground">O bônus vale para o próximo ataque de Dano direto deste turno.</span>
+                )}
+              </label>
+            )}
+            {currentAction !== "beginners-luck" && currentAction !== "extraordinary-effort" && (
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-                Confirmo que os selecionados são aliados e conseguem interagir.
+                {currentAction === "ultimate-effort" ? "Confirmo este teste antes da rolagem." : "Confirmo que os selecionados são aliados e conseguem interagir."}
               </label>
             )}
             <Button type="submit" size="sm" disabled={!ready} className="w-full sm:w-auto">Usar vantagem</Button>
@@ -201,6 +263,11 @@ export function EncounterFortuneActions({
               Encerrar efeitos
             </Button>
           </div>
+        )}
+        {lastUltimate && (isGm || lastUltimate.actorId === actorId) && (
+          <p className="rounded-md border px-2 py-2 text-sm">
+            Último Esforço Supremo: 20 efetivo, total {lastUltimate.total} contra CD {lastUltimate.difficulty} ({lastUltimate.outcome === "success" ? "sucesso" : "falha"}).
+          </p>
         )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {result && <p role="status" className="text-sm">{result}</p>}

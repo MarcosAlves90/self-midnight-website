@@ -52,3 +52,29 @@ export function getBeginnersLuckTemporaryRanks(baseRanks: number): 0 | 5 {
 export function isLeadershipConditionId(value: string): boolean {
   return ["tonto", "dazed", "fatigado", "fatigued", "atordoado", "stunned"].includes(value);
 }
+
+export function isUltimateEffortFocusSelection(
+  value: unknown, ranks: number, knownSkillIds?: ReadonlySet<string>,
+): value is UltimateEffortFocus[] {
+  if (!Array.isArray(value) || !Number.isSafeInteger(ranks) || ranks < 1 || value.length > ranks) return false;
+  const distinct = new Set<string>();
+  for (const item of value) {
+    const focus = parseUltimateEffortFocus(item);
+    if (!focus || (focus.kind === "skill" && knownSkillIds && !knownSkillIds.has(focus.skillId))) return false;
+    const key = ultimateEffortFocusKey(focus);
+    if (distinct.has(key)) return false;
+    distinct.add(key);
+  }
+  return true;
+}
+
+export function getPurchasedUltimateEffortFocuses(
+  advantages: readonly { advantageId: string; ranks: number; ultimateEffortFocuses?: unknown }[],
+): UltimateEffortFocus[] {
+  const records = advantages.filter((entry) => entry.advantageId === FORTUNE_ADVANTAGES.ultimateEffort);
+  if (records.length !== 1) return [];
+  const { ranks, ultimateEffortFocuses } = records[0];
+  return isUltimateEffortFocusSelection(ultimateEffortFocuses, ranks)
+    ? ultimateEffortFocuses.map((focus) => ({ ...focus }))
+    : [];
+}

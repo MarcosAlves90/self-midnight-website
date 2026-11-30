@@ -1,8 +1,10 @@
+import { executeUltimateEffort } from "./execute-ultimate-effort";
+import { executeExtraordinaryPair, type ExtraordinaryPair } from "@/modules/extra-effort-uses/domain/execute-extraordinary-pair";
 import type { CharacterDocument } from "@/lib/types/character";
 import { getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
 import { executeBeginnersLuck, executeInspire } from "./execute-fortune-scene";
-import { FORTUNE_ADVANTAGES, getBeginnersLuckTemporaryRanks } from "@/modules/advantages/domain/fortune-advantage-profile";
+import { FORTUNE_ADVANTAGES, getBeginnersLuckTemporaryRanks, getPurchasedUltimateEffortFocuses, parseUltimateEffortFocus, type UltimateEffortFocus } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { clearFortuneScene, getBeginnersLuckSceneRanks } from "@/modules/session-state/domain/fortune-scene";
 import { executeLeadership } from "./execute-leadership";
 
@@ -15,6 +17,8 @@ export type FortuneCommand = BaseCommand & (
   | { type: "beginners-luck"; skillId: string }
   | { type: "inspire"; allyIds: readonly string[] }
   | { type: "leadership"; allyId: string; conditionInstanceId: string }
+  | { type: "ultimate-effort"; check: Parameters<typeof executeUltimateEffort>[4] }
+  | { type: "extraordinary-effort"; benefits: ExtraordinaryPair }
 ) | { type: "end-fortune-scene"; expectedVersion: number };
 
 export interface FortuneOptions {
@@ -23,6 +27,8 @@ export interface FortuneOptions {
   beginnersLuckSkills: readonly { id: string; label: string }[];
   inspire: boolean;
   leadership: boolean;
+  ultimateEffort: readonly { focus: UltimateEffortFocus; label: string }[];
+  extraordinaryEffort: boolean;
 }
 
 export function parseFortuneCommand(raw: unknown): FortuneCommand {
@@ -47,6 +53,27 @@ export function parseFortuneCommand(raw: unknown): FortuneCommand {
     case "beginners-luck":
       if (Object.keys(data).length !== 4) break;
       return { ...base, type, skillId: value("skillId") };
+    case "ultimate-effort": {
+      if (Object.keys(data).length !== 4 || !Object.hasOwn(data, "check") ||
+        !data.check || typeof data.check !== "object" || Array.isArray(data.check)) break;
+      const candidate = data.check as Record<string, unknown>;
+      if (!Object.hasOwn(candidate, "focus")) break;
+      const focus = parseUltimateEffortFocus(candidate.focus);
+      if (!focus) break;
+      if (focus.kind === "aim" && Object.keys(candidate).length === 1) return { ...base, type, check: { focus } };
+      const difficulty = candidate.difficulty;
+      if (focus.kind !== "aim" && Object.keys(candidate).length === 2 && Object.hasOwn(candidate, "difficulty") &&
+        typeof difficulty === "number" && Number.isSafeInteger(difficulty) && difficulty >= 1 && difficulty <= 100)
+        return { ...base, type, check: { focus, difficulty } };
+      break;
+    }
+    case "extraordinary-effort": {
+      if (!Object.hasOwn(data, "benefits") || Object.keys(data).length !== 4 ||
+        !Array.isArray(data.benefits) || data.benefits.length !== 2) break;
+      const [first, second] = data.benefits;
+      if ((first !== "action" && first !== "bonus") || (second !== "action" && second !== "bonus")) break;
+      return { ...base, type, benefits: [first, second] };
+    }
     case "leadership":
       if (Object.keys(data).length !== 5) break;
       return { ...base, type, allyId: value("allyId"), conditionInstanceId: value("conditionInstanceId") };
@@ -65,7 +92,8 @@ export function canExecuteFortuneCommand(
   state: EncounterState, command: FortuneCommand, userId: string, isEncounterGm: boolean,
 ): boolean {
   if (isEncounterGm) return true;
-  if (command.type !== "beginners-luck" || !Object.hasOwn(state.participants, command.actorId)) return false;
+  if ((command.type !== "beginners-luck" && command.type !== "extraordinary-effort") ||
+    !Object.hasOwn(state.participants, command.actorId)) return false;
   return getEncounterParticipantUserId(state.participants[command.actorId]) === userId;
 }
 
@@ -86,6 +114,10 @@ export function applyFortuneCommand(
       return { encounter, session: executeBeginnersLuck(session, command.actorId, command.skillId, sheet.skills, sheet.advantages) };
     case "inspire":
       return executeInspire(encounter, session, command.actorId, command.allyIds, sheet.advantages);
+    case "ultimate-effort":
+      return { encounter, session: executeUltimateEffort(encounter, session, command.actorId, sheet, command.check) };
+    case "extraordinary-effort":
+      return executeExtraordinaryPair(encounter, session, command.actorId, sheet.advantages, command.benefits);
     case "leadership":
       return executeLeadership(encounter, session, command, {
         actorAdvantages: sheet.advantages, alliedInteractionConfirmed: true,
@@ -105,6 +137,15 @@ export function projectFortuneOptions(
     throw new Error("Ficha vinculada não encontrada.");
   const has = (id: string) => sheet.advantages.some((item) => item.advantageId === id && item.ranks > 0);
   const isOwnTurn = isGm && state.activeParticipantId === actorId;
+  const defenses = { esquiva: "Esquiva", aparar: "Aparar", fortitude: "Fortitude", resistencia: "Resistência", vontade: "Vontade" };
+  const aim = participant.aimManeuver;
+  const ultimateEffort = isGm ? getPurchasedUltimateEffortFocuses(sheet.advantages).flatMap<{ focus: UltimateEffortFocus; label: string }>((focus) => {
+    if (focus.kind === "aim") return isOwnTurn && aim?.maintainedRound === state.round && aim.startedRound < state.round
+      ? [{ focus, label: "Próximo Dano direto após Mirar" }] : [];
+    const label = focus.kind === "resistance" ? "Resistir com " + defenses[focus.defense]
+      : sheet.skills.find((entry) => entry.id === focus.skillId && !entry.isTemplate)?.name;
+    return label ? [{ focus, label }] : [];
+  }) : [];
   return {
     actorId, expectedVersion: version,
     beginnersLuckSkills: has(FORTUNE_ADVANTAGES.beginnersLuck) ? sheet.skills
@@ -114,5 +155,9 @@ export function projectFortuneOptions(
     inspire: isOwnTurn && has(FORTUNE_ADVANTAGES.inspire) &&
       !session.fortuneScene?.inspirations?.some((entry) => entry.actorId === actorId),
     leadership: isOwnTurn && has(FORTUNE_ADVANTAGES.leadership),
+    ultimateEffort,
+    extraordinaryEffort: state.activeParticipantId === actorId && has(FORTUNE_ADVANTAGES.extraordinaryEffort) &&
+      session.participants[actorId]?.extraEffort.usedTurnKey !== `${state.round}:${actorId}`,
+
   };
 }

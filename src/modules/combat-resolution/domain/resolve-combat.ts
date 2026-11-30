@@ -1,5 +1,7 @@
 import {
   rollCheck,
+  resolveUltimateEffortCheck,
+  type CheckContext,
   isCheckTrait,
   type CheckModifier,
   type CheckTarget,
@@ -116,6 +118,9 @@ function validateAttackRequest(request: AttackRequest): void {
   ) {
     throw new Error("critical threat range must start between 16 and 20");
   }
+  if (request.attackRollSource !== undefined &&
+      (!Object.hasOwn(request, "attackRollSource") || request.attackRollSource !== "ultimate-effort"))
+    throw new Error("attack roll source is invalid");
   validateTarget(request.targetDefense);
   const defend = request.targetDefense.defendCheck;
   if (defend !== undefined &&
@@ -157,19 +162,17 @@ export function resolveAttack(
     const adjustedD20 = d20 <= 10 ? d20 + 10 : d20;
     return { d20, adjustedD20, total: adjustedD20 + defend.rank + (defend.improved ? 2 : 0) };
   })();
-  const check = rollCheck(
-    {
-      kind: "ataque",
-      ...(request.checkTrait === undefined
-        ? {}
-        : { checkTrait: request.checkTrait }),
-      modifiers: request.modifiers,
-      target: opposedDefense
-        ? { kind: "defesa", label: request.targetDefense.label + " (Defender)", value: opposedDefense.total }
-        : request.targetDefense,
-    },
-    rollD20,
-  );
+  const context: CheckContext = {
+    kind: "ataque",
+    ...(request.checkTrait === undefined ? {} : { checkTrait: request.checkTrait }),
+    modifiers: request.modifiers,
+    target: opposedDefense
+      ? { kind: "defesa", label: request.targetDefense.label + " (Defender)", value: opposedDefense.total }
+      : request.targetDefense,
+  };
+  const check = request.attackRollSource === "ultimate-effort"
+    ? resolveUltimateEffortCheck(context)
+    : rollCheck(context, rollD20);
 
   return {
     request,

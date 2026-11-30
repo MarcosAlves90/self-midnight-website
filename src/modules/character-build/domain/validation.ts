@@ -1,3 +1,4 @@
+import { isUltimateEffortFocusSelection } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { isImprovedCriticalAttack, isPreciseAttackFocusSelection } from "@/modules/advantages/domain/combat-advantage-profile";
 import {
   getAdvantageDefinition,
@@ -316,6 +317,18 @@ const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
           !isPreciseAttackFocusSelection(advantage.preciseAttackFocuses, advantage.ranks)) {
         violations.push(makeViolation("advantage.precise-invalid-selection", path, "error",
           "As combinações devem ser únicas e não exceder os graus adquiridos."));
+      }
+    }
+    if (advantage.advantageId === "esforco_supremo") {
+      const path = `advantages[${index}].ultimateEffortFocuses`;
+      const selected = advantage.ultimateEffortFocuses;
+      const skills = new Set(input.skills.filter((entry) => entry.isTemplate !== true).map(({ id }) => id).filter((id): id is string => typeof id === "string"));
+      if (selected !== undefined && !isUltimateEffortFocusSelection(selected, advantage.ranks, skills)) {
+        violations.push(makeViolation("advantage.ultimate-effort-invalid-focus", path, "error",
+          "Cada teste de Esforço Supremo precisa ser distinto e fazer parte da ficha."));
+      } else if (selected?.length !== advantage.ranks) {
+        violations.push(makeViolation("advantage.ultimate-effort-missing-focus", path, "not-evaluable",
+          "Selecione um teste distinto para cada grau de Esforço Supremo."));
       }
     }
     if (!definition) return;
