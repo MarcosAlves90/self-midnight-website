@@ -1,5 +1,7 @@
 "use client";
 
+import { EncounterRicochetPlanner, type RicochetDraft } from "./encounter-ricochet-planner";
+import { assessRicochetSpatialTarget } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
 import { areaTargetStatus } from "./spatial-result-label";
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
@@ -198,6 +200,7 @@ export function EncounterDamageAction({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
+  const [ricochetRows, setRicochetRows] = useState<RicochetDraft[]>([]);
   const [attackTradeoff, setAttackTradeoff] = useState<AttackTradeoffChoice>();
   const activeTradeoff = getAttackTradeoffStance(encounter.session, encounter.state.activeParticipantId ?? undefined);
   const [selectedPowerAttackPenalty, setSelectedPowerAttackPenalty] =
@@ -540,6 +543,7 @@ export function EncounterDamageAction({
       setLoadState("idle");
       setOptions(null);
       setSelectedAttackKey("");
+      setRicochetRows([]);
       setSelectedTargetId("");
       setSelectedVehicleTargetKey("");
       setSelectedVehicleDamageMode("circumstance-penalty");
@@ -598,15 +602,23 @@ export function EncounterDamageAction({
     Number.isSafeInteger(Number(chargeY))
       ? { x: Number(chargeX), y: Number(chargeY) }
       : undefined;
-  const getDirectTargetRange = (targetId: string) =>
-    selectedAttack && options && targetId
-      ? checkDirectDamageRange(
-          chargeDestination ??
-            encounter.state.participants[options.actorId]?.position,
-          encounter.state.participants[targetId]?.position,
-          selectedAttack,
-        )
-      : null;
+  const ricochetsBought = selectedAttack?.ricochetBounces ?? 0;
+  const ricochetEnabled = ricochetsBought > 0 && ricochetRows.length > 0;
+  const ricochetWaypoints = ricochetRows.every(({ surfaceId, x, y }) =>
+    surfaceId && x.trim() && y.trim() && Number.isSafeInteger(Number(x)) && Number.isSafeInteger(Number(y)),
+  ) ? ricochetRows.map(({ surfaceId, x, y }) => ({ surfaceId, point: { x: Number(x), y: Number(y) } })) : undefined;
+  const getDirectTargetRange = (targetId: string) => {
+    if (!selectedAttack || !options || !targetId) return null;
+    if (ricochetEnabled) {
+      if (!ricochetWaypoints) return { eligible: false as const, message: "Preencha todos os pontos do caminho." };
+      const path = assessRicochetSpatialTarget(encounter.state, options.actorId, targetId, selectedAttack,
+        ricochetsBought, ricochetWaypoints, undefined);
+      return path.status === "verified" ? { eligible: true as const, attackPenalty: path.attackPenalty }
+        : { eligible: false as const, message: path.message };
+    }
+    return checkDirectDamageRange(chargeDestination ?? encounter.state.participants[options.actorId]?.position,
+      encounter.state.participants[targetId]?.position, selectedAttack);
+  };
   const selectedTargetRange = getDirectTargetRange(selectedTargetId);
   // This options field projects the server-stored EncounterParticipant.powerAttackManeuver.
   const activePowerAttackPenalty = options?.activePowerAttackPenalty;
@@ -803,7 +815,7 @@ export function EncounterDamageAction({
     (perceptionLineDirectionX !== 0 || perceptionLineDirectionY !== 0) &&
     !isExecuting;
 
-  const canDeclareExtraEffort = !chargeEnabled && canUseDamageExtraEffort(
+  const canDeclareExtraEffort = !chargeEnabled && !ricochetEnabled && canUseDamageExtraEffort(
     encounter.state,
     encounter.session,
     encounter.state.activeParticipantId ?? "",
@@ -820,7 +832,8 @@ export function EncounterDamageAction({
     if (
       !canSubmit ||
       !selectedAttack ||
-      (extraEffort && !canDeclareExtraEffort)
+      (extraEffort && !canDeclareExtraEffort) ||
+      (ricochetEnabled && (announcedDamage || !ricochetWaypoints))
     )
       return;
     setActionError(null);
@@ -831,7 +844,8 @@ export function EncounterDamageAction({
         targetId: selectedTargetId,
         powerAttackPenalty: selectedPowerAttackPenalty,
               ...(attackTradeoff && !activeTradeoff ? { attackTradeoff, attackTradeoffVersion: encounter.version } : {}),
-        ...(announcedDamage && !extraEffort && !chargeEnabled
+        ...(ricochetEnabled && ricochetWaypoints ? { ricochet: { expectedVersion: encounter.version, waypoints: ricochetWaypoints } } : {}),
+        ...(announcedDamage && !ricochetEnabled && !extraEffort && !chargeEnabled
           ? { counteringDeclarationId: announcedDamage.id } : {}),
         ...(extraEffort ? { extraEffortBonusVersion: encounter.version } : {}),
         ...(chargeDestination ? { chargeDestination, ...(activeChargeMode === "flight" ? { chargeMode: activeChargeMode } : {}) } : {}),
@@ -2357,6 +2371,7 @@ export function EncounterDamageAction({
                     disabled={isExecuting}
                     onChange={(event) => {
                       setSelectedAttackKey(event.target.value);
+                      setRicochetRows([]);
                       setSelectedPowerAttackPenalty(
                         activePowerAttackPenalty ?? 0,
                       );
@@ -2454,6 +2469,12 @@ export function EncounterDamageAction({
                     : "O máximo é calculado pela vantagem do personagem e pela graduação do efeito; o servidor também verifica o bônus de ataque disponível antes de rolar."}
                 </p>
               </div>
+              {ricochetsBought > 0 && <EncounterRicochetPlanner rows={ricochetRows}
+                maximum={ricochetsBought} walls={encounter.state.lineOfEffectBlockers ?? []}
+                disabled={isExecuting} onChange={setRicochetRows} />}
+              {ricochetEnabled && announcedDamage && <p role="status" className="text-xs text-muted-foreground">
+                Retire ou resolva o anúncio antes do ataque com ricochete.
+              </p>}
               {selectedAttack?.range === "close" && (
                 <div className="space-y-2 rounded-md border p-3">
                   <label className="flex items-center gap-2 text-sm">
@@ -2510,9 +2531,10 @@ export function EncounterDamageAction({
                   )}
                 </div>
               )}
-              <Button type="button" disabled={!canSubmit} onClick={() => void execute()}>
+              <Button type="button" disabled={!canSubmit || (ricochetEnabled && Boolean(announcedDamage))} onClick={() => void execute()}>
                 {isExecuting
                   ? "Resolvendo ataque…"
+                  : ricochetEnabled ? "Atacar com ricochete"
                   : chargeEnabled
                     ? "Executar Investida"
                     : "Atacar"}

@@ -1,3 +1,4 @@
+import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
 import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
@@ -950,6 +951,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
+    const ricochet = "ricochet" in input && input.ricochet ? parseRicochetSelection(input.ricochet) : undefined;
+    if (ricochet && current.version !== ricochet.expectedVersion)
+      throw new Error("O mapa mudou. Confirme novamente a trajetória de ricochete.");
     const { actorId, session } = this.getCombatActor(current);
     const bonusVersion =
       "extraEffortBonusVersion" in input
@@ -1521,6 +1525,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         powerId: input.powerId,
         effectId: input.effectId,
         redirectSourceVersion: current.version,
+        ...(ricochet ? { ricochetWaypoints: ricochet.waypoints } : {}),
         attackTradeoff: stance.attackTradeoff,
         ...(input.powerAttackPenalty === undefined
           ? {}

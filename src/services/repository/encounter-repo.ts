@@ -1,3 +1,4 @@
+import type { RicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import type { EncounterCounteredDamageSummary } from "@/modules/encounter-session-state/application/execute-character-damage-attack";
 import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { AttackTradeoffCaps, AttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
@@ -529,6 +530,7 @@ export interface ExecuteEncounterDamageAttackInput extends AttackTradeoffSubmiss
   powerAttackPenalty?: number;
   chargeDestination?: { x: number; y: number };
   chargeMode?: ChargeMovementMode;
+  ricochet?: RicochetSelection;
 }
 
 export interface ExecuteEncounterDamageVehicleInput {

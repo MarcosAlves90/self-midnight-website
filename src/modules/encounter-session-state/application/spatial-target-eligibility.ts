@@ -6,7 +6,9 @@ import {
 } from "@/modules/encounter-state";
 import type { DirectAttackVisibility } from "@/modules/encounter-state/domain/types";
 import { countModifierApplications, type Power, type PowerEffectProfile } from "@/modules/powers";
-import { checkDirectDamageRange } from "./check-direct-damage-range";
+import { checkDirectDamageRange, checkRangedPathDistance } from "./check-direct-damage-range";
+import { getPreciseAttackFocuses } from "@/modules/advantages/domain/combat-advantage-profile";
+import { assessRicochetPath, type RicochetWaypoint } from "./assess-ricochet-path";
 import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
 
 export type SpatialAssessment =
@@ -65,6 +67,34 @@ export function assessDirectSpatialTarget(
     // Do not return private map records, coordinates, descriptors, or sensory causes.
     return { status: "unavailable", message: error.message };
   }
+}
+
+export function assessRicochetSpatialTarget(
+  state: EncounterState,
+  actorId: string,
+  targetId: string,
+  profile: ReturnType<typeof getDirectPowerRangeProfile>,
+  boughtBounces: number,
+  waypoints: readonly RicochetWaypoint[],
+  advantages: readonly AdvantageInstance[] | undefined,
+): DirectSpatialResult {
+  if (profile.range !== "ranged") return { status: "unavailable", message: "Ricochete exige Dano à distância." };
+  const path = assessRicochetPath(state, actorId, targetId, boughtBounces, waypoints);
+  if (path.status !== "verified") return path;
+  // Measure the confirmed path for this map rather than borrowing direct range.
+  const range = checkRangedPathDistance(path.distanceFeet, profile);
+  if (!range.eligible) return { status: "outside-range", message: range.message };
+  const actor = state.participants[actorId]?.position, target = state.participants[targetId]?.position;
+  const direct = actor && target ? state.directAttackVisibility?.find((row) =>
+    row.attackerId === actorId && row.targetId === targetId &&
+    samePosition(actor, row.attackerPosition) && samePosition(target, row.targetPosition)) : undefined;
+  // Cover has a new line of effect after a verified bounce; concealment is
+  // not automatically removed. Surprise remains a GM ruling.
+  const modifiers: CheckModifier[] = [];
+  if (direct?.concealment && direct.concealment !== "none" &&
+      !getPreciseAttackFocuses(advantages).has("ranged-concealment"))
+    modifiers.push({ label: "Ocultação", value: direct.concealment === "partial" ? -2 : -5 });
+  return { status: "verified", attackPenalty: range.attackPenalty, modifiers };
 }
 
 function samePosition(first: EncounterPosition, second: EncounterPosition): boolean {

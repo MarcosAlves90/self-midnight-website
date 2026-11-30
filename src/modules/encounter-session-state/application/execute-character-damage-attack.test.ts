@@ -1373,3 +1373,38 @@ describe("opening combat attack tradeoffs for direct Damage", () => {
   });
 
 });
+
+it("uses a purchased Ricochet over a verified two-leg path without bypassing concealment", () => {
+  const base = startedEncounter();
+  const map = {
+    ...base,
+    participants: { ...base.participants, target: { ...base.participants.target, position: { x: 8, y: 0 } } },
+    lineOfEffectBlockers: [
+      { id: "surface", start: { x: 0, y: 3 }, end: { x: 8, y: 3 } },
+      { id: "direct-wall", start: { x: 4, y: -1 }, end: { x: 4, y: 1 } },
+    ],
+    directAttackVisibility: [{
+      attackerId: "actor", targetId: "target",
+      attackerPosition: { x: 0, y: 0 }, targetPosition: { x: 8, y: 0 },
+      cover: "complete" as const, concealment: "partial" as const,
+    }],
+  };
+  const ricochet = { id: "ricochet", modifierId: "ricochetear",
+    modifier: { id: "ricochetear", type: "extra" as const, name: "Ricochetear", costPerRank: 1, description: "", isFlat: true },
+  };
+  const powered = damagePower({ modifiers: [ricochet] });
+  const request = { actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
+    actorCharacter: character("actor", powered), targetCharacter: character("target") };
+  const roll = vi.fn().mockReturnValue(15);
+  expect(listCharacterDamageAttackOptions(request.actorCharacter)[0].ricochetBounces).toBe(1);
+  expect(() => executeCharacterDamageAttack(map, session(), request, roll)).toThrow(/linha de efeito/i);
+  const path = [{ surfaceId: "surface", point: { x: 4, y: 3 } }];
+  expect(() => executeCharacterDamageAttack(map, session(), { ...request,
+    actorCharacter: character("actor"), ricochetWaypoints: path }, roll)).toThrow(/disponíveis/);
+  expect(roll).not.toHaveBeenCalled();
+  const result = executeCharacterDamageAttack(map, session(), { ...request, ricochetWaypoints: path }, roll);
+  expect(result.summary.outcome).toBe("hit");
+  expect(result.summary.attackTotal).toBe(17); // 15 + Destreza 4 − ocultação 2
+  expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  expect(roll).toHaveBeenCalledTimes(2);
+});

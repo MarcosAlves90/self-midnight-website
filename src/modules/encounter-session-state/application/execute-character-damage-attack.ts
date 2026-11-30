@@ -9,7 +9,8 @@ import {
 import type { CounteringInterruptDecision, ConfirmedIncomingCounteringEffect } from "@/modules/encounter-countering/resolve-countering-interrupt";
 import { consumeExtraordinaryDamageBonus } from "@/modules/extra-effort-uses/domain/execute-extraordinary-pair";
 import { consumeUltimateAim } from "@/modules/hero-point-uses/domain/execute-ultimate-effort";
-import { assessDirectSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
+import type { RicochetWaypoint } from "./assess-ricochet-path";
+import { assessDirectSpatialTarget, assessRicochetSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
@@ -87,6 +88,7 @@ export interface EncounterDamageAttackOption {
   range: EncounterDamageAttackRange;
   rangeExtraRanks?: number;
   diminishedRangeRanks?: number;
+  ricochetBounces?: number;
 }
 
 export interface ExecuteCharacterDamageAttackRequest {
@@ -99,6 +101,7 @@ export interface ExecuteCharacterDamageAttackRequest {
   extraEffortBonus?: true;
   chargeDestination?: EncounterPosition;
   chargeMode?: ChargeMovementMode;
+  ricochetWaypoints?: readonly RicochetWaypoint[];
   /** Version of the authoritative source attack, assigned by the repository. */
   redirectSourceVersion?: number;
   /** Server-assembled only, never parsed from a power attack payload. */
@@ -323,6 +326,9 @@ export function listCharacterDamageAttackOptions(
           effectId: profile.effectId,
           label: getPowerLabel(power, profile),
           ...getDirectPowerRangeProfile(power, profile),
+          ...(profile.range === "distancia" && countModifierApplications(power.modifiers, effect.id, "ricochetear") > 0
+            ? { ricochetBounces: Math.min(8, countModifierApplications(power.modifiers, effect.id, "ricochetear")) }
+            : {}),
         });
       } catch {
         // Unsupported Damage variants stay unavailable until their complete
@@ -447,11 +453,19 @@ export function executeCharacterDamageAttack(
   const hold = eligibleIds.length > 0;
   const sceneAttack = request.sceneAttack;
   const normalRange = getDirectPowerRangeProfile(power, profile);
-  const range = assessDirectSpatialTarget(
-    positionedEncounter, actorId, targetId,
-    sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
-    request.actorCharacter.advantages,
-  );
+  if (request.ricochetWaypoints && (request.chargeDestination || sceneAttack || countering || request.extraEffortBonus))
+    throw new Error("O ricochete deste perfil não se combina com Investida, anúncio ou ataque de objeto.");
+  const range = request.ricochetWaypoints
+    ? assessRicochetSpatialTarget(
+        positionedEncounter, actorId, targetId, normalRange,
+        countModifierApplications(power.modifiers, effectId, "ricochetear"),
+        request.ricochetWaypoints, request.actorCharacter.advantages,
+      )
+    : assessDirectSpatialTarget(
+        positionedEncounter, actorId, targetId,
+        sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
+        request.actorCharacter.advantages,
+      );
   if (range.status !== "verified") throw new Error(range.message);
   const attackAbility = isClose ? "LUT" : "DES";
   const attackAbilityLabel = isClose ? "Luta" : "Destreza";
