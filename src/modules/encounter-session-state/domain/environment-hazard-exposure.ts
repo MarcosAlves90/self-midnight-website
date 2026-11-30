@@ -61,13 +61,20 @@ export function getDueHazardStep(
   }
   if (exposure.progress.kind === "suffocation") {
     if (exposure.progress.dyingApplied) throw new Error("A exposição só pode ser encerrada quando o alvo voltar a respirar.");
-    const elapsedRounds = now.round - exposure.startRound;
-    if (elapsedRounds <= exposure.progress.lastElapsedRound) throw new Error("Esta rodada já foi processada.");
-    const step = classifySuffocationRound({ elapsedRounds, ...exposure.progress });
+    const elapsed = now.round - exposure.startRound;
+    const progress = exposure.progress;
+    const due = progress.failedAtRound !== undefined
+      ? progress.failedAtRound + 1
+      : Math.max(progress.breathRounds + 1, progress.lastElapsedRound + 1);
+    if (elapsed < due) {
+      if (elapsed <= progress.breathRounds) throw new Error("A reserva de fôlego ainda não terminou.");
+      throw new Error("Esta rodada já foi processada.");
+    }
+    const step = classifySuffocationRound({ elapsedRounds: due, ...progress });
     if (step.kind === "holding-breath") throw new Error("A reserva de fôlego ainda não terminou.");
     return step.kind === "dying"
-      ? { kind: "dying", elapsedRounds }
-      : { kind: "breath", elapsedRounds, difficulty: step.difficulty };
+      ? { kind: "dying", elapsedRounds: due }
+      : { kind: "breath", elapsedRounds: due, difficulty: step.difficulty };
   }
   throw new Error("Progresso da exposição incompatível.");
 }

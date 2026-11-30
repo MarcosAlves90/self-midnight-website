@@ -81,7 +81,10 @@ export function executeEnvironmentHazard(input: {
   }
   if (command.expectedVersion !== version) throw new Error("O encontro mudou. Atualize antes de resolver.");
   assertEncounterMutationAllowed(encounter);
-  if (Object.keys(stored.receipts).length >= 200) throw new Error("Limite do registro ambiental do encontro atingido.");
+  const receiptCount = Object.keys(stored.receipts).length;
+  const atOperationalLimit = receiptCount >= 200;
+  const limitMessage = "Limite de operações ambientais atingido. Exposições já registradas ainda podem ser encerradas.";
+  if (atOperationalLimit && command.action === "start") throw new Error(limitMessage);
 
   let session = input.session;
   const save = (exposure: HazardExposure, receipt: HazardReceipt) => ({
@@ -151,6 +154,9 @@ export function executeEnvironmentHazard(input: {
   const { target } = checkCharacter(exposure.participantId);
   const participantId = exposure.participantId;
   const step = getDueHazardStep(exposure, { round: encounter.round, elapsedSeconds: command.elapsedSeconds });
+  // At most two completion receipts per previously admitted exposure:
+  // overdue dying and then end, or end alone. No arbitrary new work at the cap.
+  if (atOperationalLimit && step.kind !== "dying") throw new Error(limitMessage);
   if (step.kind === "fall") {
     const completed = recordHazardStep(exposure, step);
     if (!step.damageRank) return save(completed, { exposureId: id, outcome: "no-damage" });
@@ -185,7 +191,7 @@ export function executeEnvironmentHazard(input: {
     attackerId: participantId, targetId: participantId, effectId: step.kind, character: target,
     save: "fortitude", difficulty: { label: "CD de Fortitude", value: step.difficulty, kind: "cd" },
     session, participantId, modifiers: temporary.modifiers,
-  }, roll);
+  }, roll, "assembled");
   const result = check.kind === "resolved" ? check.result.savingThrow : undefined;
   session = temporary.state;
   if (step.kind === "poison-damage") {

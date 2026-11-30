@@ -93,3 +93,24 @@ it("commits a private causal receipt and retries a verified roll only once", asy
   expect(rows.get(ledgerPath)).toHaveProperty("exposures.start.status", "ended");
   expect(rows.get(encounterPath)?.version).toBe(5);
 });
+
+it("reuses the same die and the single highest Inspire on a Fortitude transaction retry", async () => {
+  const f = resistanceFixture();
+  rows.set(encounterPath, { ...f, session: { ...f.session!, fortuneScene: {
+    inspirations: [
+      { actorId: "primary", allyIds: ["target"], active: true, rank: 3 },
+      { actorId: "secondary", allyIds: ["target"], active: true, rank: 2 },
+      { actorId: "expired", allyIds: ["target"], active: false, rank: 5 },
+    ],
+  } } });
+  expect((await post({ ...start, profile: { kind: "poison-damage", rank: 3 } })).status).toBe(200);
+  retry = true;
+  const die = vi.spyOn(Math, "random").mockReturnValue(0.55);
+  const resolved = await post(resolve);
+  expect(resolved.status, await resolved.clone().text()).toBe(200);
+  const payload = await resolved.json();
+  expect(payload).toMatchObject({ receipt: { difficulty: 18, total: 15, outcome: "failed" } });
+  expect(die).toHaveBeenCalledTimes(1);
+  expect(await (await post(resolve)).json()).toEqual({ ...payload, repeated: true });
+  expect(die).toHaveBeenCalledTimes(1);
+});

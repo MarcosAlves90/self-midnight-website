@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PrepObstacle } from "@/modules/gm-prep/prep";
 import { hasEnvironmentalAirRestriction } from "@/modules/session-state/domain/air-restriction";
 import { executeMoribundFortitudeCheck } from "@/modules/combat-consequences";
-import { executeEnvironmentHazard } from "./execute-environment-hazard";
+import { executeEnvironmentHazard, type EnvironmentalHazardState } from "./execute-environment-hazard";
 import { resistanceCharacter, resistanceFixture } from "./extra-effort-resistance.fixture";
 
 const source: PrepObstacle = { id: "source", kind: "hazard", label: "Passagem", check: "sem efeito automático",
@@ -78,6 +78,76 @@ describe("adjudicated environmental hazards", () => {
       command: { ...next, expectedVersion: 5, operationId: "temp-2", elapsedSeconds: 120 } });
     expect(second.receipt).toMatchObject({ difficulty: 11, condition: "Exausto" });
     expect(f.roll).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [{ kind: "temperature", direction: "cold", intensity: "extreme" }, 5, 10, 8],
+    [{ kind: "suffocation" }, 5, 10, 8],
+    [{ kind: "poison-damage", rank: 3 }, 12, 18, 15],
+  ] as const)("applies only the highest active Inspire once on %j", (profile, die, difficulty, total) => {
+    const f = setup();
+    f.roll.mockReturnValue(die);
+    const session = { ...f.session, fortuneScene: {
+      inspirations: [
+        { actorId: "one", allyIds: ["target"], active: true, rank: 3 },
+        { actorId: "two", allyIds: ["target"], active: true, rank: 2 },
+        { actorId: "expired", allyIds: ["target"], active: false, rank: 5 },
+      ],
+    } };
+    const began = executeEnvironmentHazard({ ...f, session, command: { ...start, profile } });
+    const resolved = executeEnvironmentHazard({ ...f, session, version: 4, stored: began.hazards,
+      encounter: { ...f.encounter, round: f.encounter.round + 11 },
+      command: { action: "resolve", operationId: "resolve", expectedVersion: 4, exposureId: "exposure",
+        ...(profile.kind === "temperature" ? { elapsedSeconds: 60 } : {}) },
+    });
+    expect(resolved.receipt).toMatchObject({ total, difficulty, outcome: "failed" });
+    expect(f.roll).toHaveBeenCalledTimes(1);
+  });
+
+  const withReceipts = (count: number): EnvironmentalHazardState => ({ exposures: {},
+    receipts: Object.fromEntries(Array.from({ length: count }, (_, index) => [`previous-${index}`, {
+      signature: "old", receipt: { exposureId: "old", outcome: "ended" as const },
+    }])),
+  });
+
+  it("allows safe closure and pending dying after 200 receipts, without new starts or duplicate dice", () => {
+    const f = setup();
+    const profile = { kind: "suffocation" } as const;
+    const staged = executeEnvironmentHazard({ ...f, stored: withReceipts(198), command: { ...start, profile } });
+    expect(Object.keys(staged.hazards.receipts)).toHaveLength(199);
+    const fail = executeEnvironmentHazard({ ...f, version: 4, stored: staged.hazards,
+      encounter: { ...f.encounter, round: f.encounter.round + 15 },
+      command: { action: "resolve", operationId: "breath", expectedVersion: 4, exposureId: "exposure" },
+    });
+    expect(Object.keys(fail.hazards.receipts)).toHaveLength(200);
+    expect(() => executeEnvironmentHazard({ ...f, version: 5, stored: fail.hazards,
+      command: { ...start, profile, operationId: "extra-start", expectedVersion: 5 } })).toThrow(/Limite/);
+    const dying = executeEnvironmentHazard({ ...f, version: 5, session: fail.session, stored: fail.hazards,
+      encounter: { ...f.encounter, round: f.encounter.round + 15 },
+      command: { action: "resolve", operationId: "late-dying", expectedVersion: 5, exposureId: "exposure" },
+    });
+    expect(dying.receipt.outcome).toBe("dying");
+    const command = { action: "end", operationId: "return-to-air", expectedVersion: 6, exposureId: "exposure" } as const;
+    const ended = executeEnvironmentHazard({ ...f, version: 6, session: dying.session, stored: dying.hazards, command });
+    expect(hasEnvironmentalAirRestriction(ended.session, "target")).toBe(false);
+    expect(executeMoribundFortitudeCheck(ended.session, { participantId: "target",
+      modifiers: [{ label: "Fortitude", value: 10 }] }, () => 20).status).toBe("stabilized");
+    expect(executeEnvironmentHazard({ ...f, version: 7, session: ended.session,
+      stored: ended.hazards, command })).toMatchObject({ repeated: true, receipt: ended.receipt });
+    expect(f.roll).toHaveBeenCalledTimes(1);
+  });
+
+  it("reserves end for an exposure started as the 200th normal operation", () => {
+    const f = setup();
+    const command = { ...start, profile: { kind: "fall", distanceRank: 0 } } as const;
+    const staged = executeEnvironmentHazard({ ...f, stored: withReceipts(199), command });
+    const late = { ...f, version: 4, stored: staged.hazards };
+    expect(() => executeEnvironmentHazard({ ...late,
+      command: { action: "resolve", operationId: "ran-out", exposureId: "exposure", expectedVersion: 4 } })).toThrow(/Limite/);
+    expect(executeEnvironmentHazard({ ...late,
+      command: { action: "end", operationId: "safe-end", exposureId: "exposure", expectedVersion: 4 } }).receipt.outcome)
+      .toBe("ended");
+    expect(f.roll).not.toHaveBeenCalled();
   });
 
   it("keeps the air restriction after dying; resumes the possibility of stabilization when air returns", () => {

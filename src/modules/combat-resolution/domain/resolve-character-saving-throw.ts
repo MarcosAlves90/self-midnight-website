@@ -24,11 +24,12 @@ function validateRequest(request: CharacterSavingThrowRequest): void {
 
 export function buildCharacterSavingThrowRequest(
   request: CharacterSavingThrowRequest,
+  sessionEnvelope: "standalone" | "assembled" = "standalone",
 ): SavingThrowRequest {
   validateRequest(request);
   const characterModifier = createCharacterSavingThrowModifier(request);
   // This standalone builder does not assemble the session check envelope.
-  const inspiration = request.session && request.participantId
+  const inspiration = sessionEnvelope === "standalone" && request.session && request.participantId
     ? getInspirationModifier(request.session, request.participantId) : [];
 
   return {
@@ -62,8 +63,9 @@ export function getCharacterSavingThrowAutomaticFailureDetails(
 export function resolveCharacterSavingThrowOutcome(
   request: CharacterSavingThrowRequest,
   rollD20?: D20Roller,
+  sessionEnvelope: "standalone" | "assembled" = "standalone",
 ): CharacterSavingThrowOutcome {
-  const savingThrow = buildCharacterSavingThrowRequest(request);
+  const savingThrow = buildCharacterSavingThrowRequest(request, sessionEnvelope);
   const automaticFailure =
     getCharacterSavingThrowAutomaticFailureDetails(request);
 

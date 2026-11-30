@@ -42,3 +42,16 @@ it("isolates suffocation to the authoritative encounter round and persists succe
   expect(untreated.status).toBe("active");
   expect(() => getDueHazardStep(untreated, { round: 15 })).toThrow(/voltar a respirar/);
 });
+
+
+it("processes unobserved breath rounds in order and schedules overdue dying with no new resistance", () => {
+  const initial: HazardExposure = { ...base, profile: { kind: "suffocation" },
+    progress: { kind: "suffocation", breathRounds: 10, priorSuccesses: 0, lastElapsedRound: 0 } };
+  const first = getDueHazardStep(initial, { round: 16 });
+  expect(first).toEqual({ kind: "breath", elapsedRounds: 11, difficulty: 10 });
+  const passed = recordHazardStep(initial, first, true);
+  const second = getDueHazardStep(passed, { round: 16 });
+  expect(second).toEqual({ kind: "breath", elapsedRounds: 12, difficulty: 11 });
+  const failed = recordHazardStep(passed, second, false);
+  expect(getDueHazardStep(failed, { round: 16 })).toEqual({ kind: "dying", elapsedRounds: 13 });
+});
