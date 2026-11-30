@@ -440,7 +440,7 @@ export interface EncounterState {
   sceneTransformations?: Readonly<Record<string, import("@/modules/encounter-session-state/application/execute-scene-agency").SceneTransformation>>;
   lastFinishingAttack?: import("@/modules/encounter-session-state/application/execute-finishing-attack").FinishingAttackReceipt;
   lastSlam?: import("@/modules/encounter-session-state/application/execute-slam-attack").SlamAttackReceipt;
-  verifiedMovementByParticipant?: Readonly<Record<string, { round: number; mode: string; fullSpeed: boolean }>>;
+  verifiedMovementByParticipant?: Readonly<Record<string, { round: number; mode: string; fullSpeed: boolean; destination: EncounterPosition }>>;
   recoverUsedByParticipant?: Readonly<Record<string, import("@/modules/encounter-session-state/application/execute-encounter-recover").EncounterRecoverReceipt>>;
   /** Last round in which each participant actually finished a turn (not Delayed). */
   completedTurnRoundByParticipant?: Readonly<Record<string, number>>;

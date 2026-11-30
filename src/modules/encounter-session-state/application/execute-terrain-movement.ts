@@ -75,10 +75,8 @@ export function executeTerrainMovement(
   const dx = BigInt(destination.x) - BigInt(actor.position.x);
   const dy = BigInt(destination.y) - BigInt(actor.position.y);
   const fullSpeed = maxFeet > 0 && dx * dx + dy * dy === BigInt(maxFeet) ** BigInt(2);
-  const previous = moved.verifiedMovementByParticipant?.[participantId];
   return { ...moved, verifiedMovementByParticipant: { ...moved.verifiedMovementByParticipant,
-    [participantId]: { round: state.round, mode: fresh.mode, fullSpeed: fullSpeed ||
-      (previous?.round === state.round && previous.mode === fresh.mode && previous.fullSpeed) },
+    [participantId]: { round: state.round, mode: fresh.mode, fullSpeed, destination: { ...destination } },
   } };
 
 }

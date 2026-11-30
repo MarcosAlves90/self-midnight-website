@@ -3,6 +3,7 @@ import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/co
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
+  isValidEncounterPosition,
   type EncounterState,
   type EncounterPosition,
 } from "@/modules/encounter-state";
@@ -10,6 +11,7 @@ import {
   findEncounterGrabHold,
   projectEncounterGrabMovement,
 } from "@/modules/encounter-state/domain/grab-maneuver";
+import { getEnvironmentSpeedReduction } from "./execute-scene-environment";
 import { assertGrabMovementPath } from "./grab-movement";
 import { getCombatMovementFeet, getGroundMovementRank } from "./prepare-ground-charge";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
@@ -208,6 +210,7 @@ function assertReadyMovement(
   );
   if (
     !actor ||
+    !isValidEncounterPosition(actor.position) ||
     actor.ridingVehicleParticipantId ||
     (actor.vehicleAssetId && actor.vehicleControlMode !== "remote") ||
     movement === "immobile" ||
@@ -225,6 +228,9 @@ function assertReadyMovement(
     encounter,
     actor.position,
     destination,
-    getCombatMovementFeet(getGroundMovementRank(character, { session, participantId, suppressions: encounter.nullifySuppressions }), movement === "hindered" ? 1 : 0),
+    getCombatMovementFeet(
+      getGroundMovementRank(character, { session, participantId, suppressions: encounter.nullifySuppressions }),
+      getEnvironmentSpeedReduction(encounter, session, actor.position, destination) + (movement === "hindered" ? 1 : 0),
+    ),
   );
 }

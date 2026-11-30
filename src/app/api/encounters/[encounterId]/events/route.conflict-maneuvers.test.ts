@@ -11,15 +11,19 @@ const slam = { type: "slam-attack", participantId: "actor", targetId: "holder", 
   destination: { x: 15, y: 0 }, movementMode: "ground" };
 const recover = { type: "recover-in-conflict", participantId: "actor", choice: "fatigue", expectedVersion: 4 };
 
-function fixture() {
+function fixture(defenseless = false) {
   vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
   const { encounter, session, actor, holder } = disarmFixture();
   encounter.participants.holder.position = { x: 20, y: 0 };
   actor.attributes = actor.attributes.map((row) => row.id === "FOR" ? { ...row, value: 3 } : row);
+  const initial = defenseless ? applySessionEvent(session, { type: "apply-condition", condition: {
+    id: "bound", participantId: "holder", conditionId: "bound", label: "Amarrado", components: ["condition"],
+  } }).state : session;
+  if (defenseless) encounter.participants.holder.position = { x: 5, y: 0 };
   const rows = new Map<string, unknown>([
     ["encounters/" + encounter.id, { id: encounter.id, adminId: "gm", title: "Teste", status: "active", version: 4,
       participantUserIds: ["actor", "holder"], state: encounter, createdAt: new Date(0), updatedAt: new Date(0),
-      session: applySessionEvent(session, { type: "apply-condition", condition: {
+      session: applySessionEvent(initial, { type: "apply-condition", condition: {
         id: "fatigue", participantId: "actor", conditionId: "fatigado", label: "Fatigado", components: ["condition"],
       } }).state,
     }],
@@ -72,4 +76,22 @@ it("loads the attacker and target sheets, and never lets a player set the series
   expect(get.mock.calls.map(([ref]) => ref.path).filter((path) => path.startsWith("users/"))).toEqual([
     "users/actor/characters/char-actor", "users/holder/characters/char-holder",
   ]);
+});
+
+it("requires the active encounter GM for a final lethal outcome and stamps only the native resistance", async () => {
+  const { send, update } = fixture(true);
+  const event = { type: "finishing-attack", participantId: "actor", targetId: "holder",
+    expectedVersion: 4, resolution: "lethal" };
+  const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.95).mockReturnValueOnce(0);
+  expect((await send("actor", event)).status).toBe(403);
+  expect((await send("other-admin", event)).status).toBe(403);
+  expect((await send("gm", { ...event, defeated: true })).status).toBe(400);
+  const result = await send("gm", event);
+  expect(result.status, await result.clone().text()).toBe(200);
+  expect(await result.json()).toMatchObject({ encounter: { version: 5, state: {
+    lastFinishingAttack: { resolution: "lethal", critical: true, defeated: true },
+  } } });
+  expect((await send("gm", event)).status).toBe(409);
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(dice).toHaveBeenCalledTimes(2);
 });

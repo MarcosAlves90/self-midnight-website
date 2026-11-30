@@ -47,9 +47,14 @@ it("recognizes only a verified full movement in the same turn, not raw map reloc
   };
   const noProvenance = executeSlamAttack(ready, session, 4, base, actor, holder, rolls);
   expect(noProvenance.receipt).toMatchObject({ rank: 4, priorFullMove: false });
-  const verified = { ...ready, verifiedMovementByParticipant: { actor: { mode: "ground", round: 1, fullSpeed: true } } };
+  const verified = { ...ready, verifiedMovementByParticipant: { actor: { mode: "ground", round: 1, fullSpeed: true, destination: { x: 0, y: 0 } } } };
   expect(executeSlamAttack(verified, session, 4, base, actor, holder, rolls).receipt)
     .toMatchObject({ rank: 5, priorFullMove: true });
+  const repositioned = { ...verified, participants: { ...verified.participants,
+    actor: { ...verified.participants.actor, position: { x: 5, y: 0 } },
+  } };
+  expect(executeSlamAttack(repositioned, session, 4, base, actor, holder, rolls).receipt)
+    .toMatchObject({ rank: 4, priorFullMove: false });
 });
 
 it("does not spend the action or roll when the target, destination, or version is not eligible", () => {

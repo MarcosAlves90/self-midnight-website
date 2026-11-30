@@ -68,7 +68,8 @@ export function executeSlamAttack(
   const normalDamageRank = getUnarmedSceneDamageRank(actorSheet, session, participantId);
   const prior = state.verifiedMovementByParticipant?.[participantId];
   const priorFullMove = prior?.round === state.round && prior.mode === movementMode &&
-    prior.fullSpeed && state.actionsByParticipant[participantId]?.move === 0;
+    prior.fullSpeed && prior.destination?.x === charge.from.x && prior.destination?.y === charge.from.y &&
+    state.actionsByParticipant[participantId]?.move === 0;
   const ranks = resolveSlamRanks({
     movementRank: charge.effectiveMovementRank, normalDamageRank, movedFullSpeedFirst: priorFullMove,
     ...(seriesCap === undefined ? {} : { baseRankLimit: seriesCap }),

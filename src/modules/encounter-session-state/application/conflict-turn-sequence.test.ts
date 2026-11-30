@@ -78,3 +78,19 @@ it("picks only an eligible reaction from the active window and never redelivers 
   const completed = applyEncounterEvent(claimed, { type: "complete-reaction-dispatches", dispatchIds: [id] }).state;
   expect(selectNextReactionDispatchForExecution(reload(completed), { authorizedActorIds: ["holder"] }, window)).toBeUndefined();
 });
+
+it("reuses the live Environment movement penalty for Ready and split movement", () => {
+  const { encounter, session, actor, holder } = disarmFixture();
+  actor.advantages = [{ id: "adv", advantageId: "mover_por_acao", ranks: 1 }];
+  const field = { ...encounter, activeSceneEnvironment: [{ participantId: "holder", ownerId: holder.userId,
+    sheetId: holder.id, powerId: "wind", mode: "impeded-movement", tier: 1, rank: 1,
+    startedVersion: 3, maintainedRound: 1 }] as const };
+  expect(() => executeReadyCommand(field, session, { actorId: "actor", expectedVersion: 4,
+    operation: "declare", actionKind: "move", action: "Avançar", trigger: "Sinal", destination: { x: -20, y: 0 },
+  })).toThrow();
+  expect(() => executeMoveByAction(field, session, { participantId: "actor", phase: "before", destination: { x: -20, y: 0 } }, actor)).toThrow();
+  const first = executeMoveByAction(field, session, { participantId: "actor", phase: "before", destination: { x: -10, y: 0 } }, actor);
+  const standard = applyEncounterEvent(first, { type: "begin-defend", participantId: "actor" }, session).state;
+  const last = executeMoveByAction(standard, session, { participantId: "actor", phase: "after", destination: { x: -15, y: 0 } }, actor);
+  expect(last.participants.actor.position).toEqual({ x: -15, y: 0 });
+});
