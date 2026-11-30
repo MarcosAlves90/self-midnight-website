@@ -135,6 +135,51 @@ describe("Countering HTTP authority", () => {
     ).toBe(403);
     expect(mock.write).not.toHaveBeenCalled();
   });
+  it("lets only the defending owner stage a Hero Point and the GM bind it to the actual opposing turn", async () => {
+    let state = createEncounterState("arena");
+    let session = createSessionState();
+    for (const [id, userId, characterId, initiative] of [
+      ["enemy", "enemy-owner", "enemy-sheet", 20],
+      ["hero", "player", "hero-sheet", 10],
+    ] as const) {
+      state = applyEncounterEvent(state, { type: "add-participant",
+        participant: { id, userId, characterId, label: id, initiative },
+      }).state;
+      session = applySessionEvent(session, { type: "register-participant", participantId: id, kind: "character" }).state;
+    }
+    state = applyEncounterEvent(state, { type: "start-encounter" }).state;
+    const power = (id: string, effectId: string): Power => ({
+      id, name: id, rank: 5, descriptors: [id], modifiers: [],
+      effects: [{ id: effectId, name: effectId, action: "padrao", range: "distancia",
+        baseCost: 1, category: "ataque", description: "", duration: "instantaneo" }],
+    });
+    mock.sheets.set("users/player/characters/hero-sheet", {
+      id: "hero-sheet", userId: "player", powers: [power("water", "dano")],
+    } as CharacterDocument);
+    mock.sheets.set("users/enemy-owner/characters/enemy-sheet", {
+      id: "enemy-sheet", userId: "enemy-owner", powers: [power("fire", "aflicao")],
+    } as CharacterDocument);
+    mock.data = { ...mock.data, state, session };
+    const command = { action: "propose-interrupt", input: {
+      id: "hero-interrupt", method: "hero-point", counter: input.counter, incoming: input.source, subjectId: "hero",
+    } };
+    expect((await post("enemy-owner", command)).status).toBe(403);
+    expect((await post("player", { ...command, input: { ...command.input, subjectId: "enemy" } })).status).toBe(409);
+    expect(mock.write).not.toHaveBeenCalled();
+    expect((await post("player", command)).status).toBe(200);
+    expect(mock.write).toHaveBeenCalledOnce();
+    expect((await post("player", command)).status).toBe(200);
+    expect(mock.write).toHaveBeenCalledOnce();
+    expect((await post("player", { action: "approve-interrupt", id: "hero-interrupt" })).status).toBe(403);
+    const approved = await post("gm", { action: "approve-interrupt", id: "hero-interrupt" });
+    expect(approved.status).toBe(200);
+    expect((await approved.json()).record).toMatchObject({ status: "approved",
+      authorizedTurn: "1:enemy", subjectId: "hero", approvedBy: "gm",
+    });
+    expect((mock.data.session as typeof session).participants.hero.heroPoints).toBe(1);
+    expect(mock.roll).not.toHaveBeenCalled();
+  });
+
   it("uses only the active array member at GET, proposal and approval, while retaining the incoming Affliction snapshot", async () => {
     let state = createEncounterState("arena");
     let session = createSessionState();
