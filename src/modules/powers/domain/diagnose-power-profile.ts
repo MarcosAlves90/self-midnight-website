@@ -16,6 +16,14 @@ export interface PowerProfileDiagnostic {
 const runtimePaths = new Set(["aflicao", "cura", "dano", "enfraquecer", "nulificar"]);
 
 export function diagnosePowerProfile(power: Power, powerLevel?: number): readonly PowerProfileDiagnostic[] {
+  return diagnoseProfile(power, powerLevel, true);
+}
+
+function diagnoseProfile(
+  power: Power,
+  powerLevel: number | undefined,
+  includeAlternatives: boolean,
+): PowerProfileDiagnostic[] {
   if (!power || !Array.isArray(power.effects) || !Array.isArray(power.modifiers) ||
     power.effects.some((effect) => !effect || typeof effect.id !== "string") ||
     power.modifiers.some((entry) => !entry || !entry.modifier || typeof entry.modifierId !== "string")
@@ -58,17 +66,17 @@ export function diagnosePowerProfile(power: Power, powerLevel?: number): readonl
       const perceptionDirect = profile.range === "percepcao" && !isArea;
       const rolledDirect = (profile.range === "perto" || profile.range === "distancia") && !isArea;
       if (perceptionDirect || rolledDirect || isArea) {
-        const canCompare = perceptionDirect && typeof powerLevel === "number" &&
-          Number.isSafeInteger(powerLevel) && powerLevel > 0;
+        const cap = perceptionDirect && typeof powerLevel === "number" &&
+          Number.isSafeInteger(powerLevel) && powerLevel > 0 ? powerLevel : undefined;
         result.push({
-          state: canCompare && rank > powerLevel! ? "not-evaluable" : "partial",
+          state: cap !== undefined && rank > cap ? "not-evaluable" : "partial",
           component: `NP · ${effect.name}`, source: "Power Level: Attack & Effect, p. 25",
           message: isArea
             ? "Uma parcela sem teste de ataque pode ter graduação própria. Confira o limite só após identificar a graduação que atinge a Área."
             : rolledDirect
               ? "Ataque mais graduação do efeito não pode exceder 2× o NP. O poder sozinho não informa todos os bônus da ficha."
-              : canCompare
-                ? `Graduação ${rank} ${rank > powerLevel! ? "ultrapassa" : "não ultrapassa"} NP ${powerLevel}. Este limite é só do ataque sem teste de ataque; não valida a composição.`
+              : cap !== undefined
+                ? `Graduação ${rank} ${rank > cap ? "ultrapassa" : "não ultrapassa"} NP ${cap}. Este limite é só do ataque sem teste de ataque; não valida a composição.`
                 : "Com resistência e sem teste de ataque, a graduação não pode exceder o NP da série.",
         });
       }
@@ -123,7 +131,7 @@ export function diagnosePowerProfile(power: Power, powerLevel?: number): readonl
       .find(({ effect }) => (pick ? pick.includes(effect) : knownEffects.has(effect)));
     result.push({ state: "partial", component, source,
       message: runtime
-        ? `Escopo reconhecido. Caminho disponível: ${runtime.surface}. A combinação ainda precisa cumprir as condições do resolvedor.`
+        ? `Exemplo de uso no encontro: ${runtime.surface}. As condições específicas ainda precisam ser conferidas.`
         : "Escopo reconhecido no editor. Não há caminho de execução comprovado para esta combinação na matriz." });
   }
   const descriptorSource = "Power Descriptors, pp. 204–207";
@@ -141,8 +149,17 @@ export function diagnosePowerProfile(power: Power, powerLevel?: number): readonl
         : "A ficha guarda os descritores; a relevância de cada um depende da situação e da avaliação do mestre." });
   }
   const base = { component: "Perfil do poder", source: "cap. 6, pp. 143–147, 188–190" };
+  if (includeAlternatives && Array.isArray(power.alternatives)) {
+    power.alternatives.forEach((member, index) => {
+      const label = `Alternativo ${index + 1}`;
+      for (const entry of diagnoseProfile(member, powerLevel, false)) {
+        if (entry.component === "Perfil do poder" && !entry.configurationProblem) continue;
+        result.push({ ...entry, component: `${label} · ${entry.component}` });
+      }
+    });
+  }
   const malformed = result.some((row) => row.state === "not-evaluable");
-  const array = reviewStaticDamageArray(power);
+  const array = includeAlternatives ? reviewStaticDamageArray(power) : { status: "not-an-array" } as const;
   const ordinary = array.status === "not-an-array" ? reviewDirectDamageMember(power) : undefined;
   if (!malformed && (array.status === "eligible" || ordinary)) {
     const cost = array.status === "eligible" ? array.constructionCost : ordinary!.cost;
@@ -159,10 +176,12 @@ export function diagnosePowerProfile(power: Power, powerLevel?: number): readonl
       }
     }
     result.push({ ...base, state: "verified",
-      message: `Perfil de Dano validado pelo resolvedor existente: ${cost} PP no recorte suportado.${comparison}` });
+      message: `O recorte de Dano de perto custa ${cost} PP.${comparison}` });
   } else {
     result.push({ ...base, state: "not-evaluable",
-      message: "Não há verificação completa desta combinação. O motor não presume que um esquema válido seja um poder legal ou executável." });
+      message: "reason" in array
+        ? array.reason
+        : "Esta combinação ainda não foi conferida por completo. Poder salvá-la não confirma que funciona no encontro." });
   }
   return result;
 }

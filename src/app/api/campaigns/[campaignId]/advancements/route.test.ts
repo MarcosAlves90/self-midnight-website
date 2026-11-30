@@ -71,6 +71,19 @@ it("records authoritative cost and approval revision once across a replay", asyn
   expect([...database.keys()].filter((key) => key.includes("/advancementHistory/"))).toHaveLength(1);
 });
 
+it("keeps the authenticated advancement and stored legacy power intact when the profile audit is informational", async () => {
+  const legacyPower = {
+    id: "legacy-armor", name: "Armadura legada", rank: 2, descriptors: ["metal"], modifiers: [],
+    effects: [{ id: "protecao", name: "Proteção", baseCost: 9, description: "",
+      category: "defesa", action: "nenhuma", range: "pessoal", duration: "permanente" }],
+  };
+  database.set(sheetPath, { userId: "owner", version: 2, powers: [legacyPower] });
+  const response = await submit("owner");
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect(await response.json()).toMatchObject({ receipt: { cost: 2, availableAfter: 2 } });
+  expect(database.get(sheetPath)?.powers).toEqual([legacyPower]);
+});
+
 function seedDefenseTradeOff(dodge = 4) {
   const ranks: Record<string, number> = { AGI: 8, LUT: 10, VIG: 4 };
   database.set(sheetPath, {

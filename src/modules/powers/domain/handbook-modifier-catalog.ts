@@ -23,7 +23,7 @@ const localAliases = new Map([
   ["independente", "Independent, Illusion (p. 164)"],
   ["sonifero", "Sleep, p. 196 (perfil de Aflição)"],
   ["efeito-alternativo-dinamico", "Dynamic Alternate Effects (p. 190)"],
-  ["percepcao-extra", "Increased Range por efeito (pp. 192, 195)"],
+  ["percepcao-extra", "Increased Range, p. 193, e regras do efeito"],
 ]);
 
 // Printed page numbers, not PDF page numbers. Multiple editor choices may

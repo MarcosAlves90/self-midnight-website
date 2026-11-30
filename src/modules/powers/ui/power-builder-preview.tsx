@@ -148,7 +148,6 @@ export const PowerBuilderPreview = memo(
           <div>
             <PowerCard power={power} isEditMode={false} />
             {selectedEffects.length > 0 && <PowerProfileDiagnostics power={power} />}
-
           </div>
 
           <div

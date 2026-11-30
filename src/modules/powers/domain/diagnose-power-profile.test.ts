@@ -61,6 +61,18 @@ describe("power profile diagnostics", () => {
     expect(power.descriptors).toEqual(["Energia cristalina", "  "]);
   });
 
+  it("isolates alternative discrepancies without promoting a member to complete array verification", () => {
+    const primary = draft("dano");
+    const alternate = draft("dano");
+    alternate.id = "alternative";
+    alternate.effects[0].baseCost = 8;
+    primary.alternatives = [alternate];
+    expect(diagnosePowerProfile(primary)).toContainEqual(expect.objectContaining({
+      component: "Alternativo 1 · Dano", configurationProblem: true,
+    }));
+    expect(diagnosePowerProfile(primary)).not.toContainEqual(expect.objectContaining({ state: "verified" }));
+  });
+
   it("does not reinterpret the cost or scope in an imported legacy sheet", () => {
     const legacy = draft("dano");
     legacy.effects[0].baseCost = 9;
