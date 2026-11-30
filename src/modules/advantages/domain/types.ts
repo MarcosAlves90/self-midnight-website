@@ -1,3 +1,4 @@
+import type { SecondChanceFocus } from "./second-chance";
 import type { DazeSkillId } from "./daze-focus";
 import type { UltimateEffortFocus } from "./fortune-advantage-profile";
 import type { ImprovedCriticalAttack, PreciseAttackFocus } from "./combat-advantage-profile";
@@ -29,6 +30,7 @@ export interface AdvantageInstance {
   additionalLanguages?: string[];
   masteredSkillIds?: Array<string | null>;
   dazeSkillIds?: DazeSkillId[];
+  secondChanceFocuses?: SecondChanceFocus[];
   /** Sheet selection; free-text notes never grant a combat mechanic. */
   improvedCriticalAttack?: ImprovedCriticalAttack;
   preciseAttackFocuses?: PreciseAttackFocus[];

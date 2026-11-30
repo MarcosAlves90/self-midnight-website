@@ -1,3 +1,4 @@
+import { hasSecondChanceFocus, resolveSecondChance } from "../../advantages/domain/second-chance";
 import { resolveEideticSkillUse } from "./eidetic-memory";
 import { hasPositiveAdvantage } from "../../advantages";
 import { getBeginnersLuckSceneRanks, getInspirationModifier } from "../../session-state/domain/fortune-scene";
@@ -131,6 +132,11 @@ function validateRequest(request: CharacterSkillCheckRequest): void {
   }
 
   assertNonEmpty(request.skillId, "skill id must not be empty");
+  if (request.useSecondChance !== undefined && typeof request.useSecondChance !== "boolean")
+    throw new Error("Escolha de Segunda Chance inválida.");
+  if (request.useSecondChance === true &&
+      !hasSecondChanceFocus(request.advantages, { kind: "skill", skillId: request.skillId }))
+    throw new Error("A Segunda Chance precisa estar definida para esta perícia na ficha.");
   validateCollection(request.skills, "skills");
   validateCollection(request.attributes, "attributes");
   if (request.modifiers !== undefined && !Array.isArray(request.modifiers)) {
@@ -251,16 +257,28 @@ export function buildCharacterSkillCheckRequest(
   };
 }
 
+function resolveSkillWithSecondChance(
+  request: CharacterSkillCheckRequest,
+  skill: SkillCheckRequest,
+  rollD20?: D20Roller,
+): CharacterSkillCheckResolution {
+  const selected = request.useSecondChance === true;
+  const { result, reroll } = resolveSecondChance(
+    selected,
+    () => resolveSkillCheck(skill, rollD20),
+    ({ check }) => ({ total: check.total, failed: check.outcome === "failure" }),
+  );
+  return { request, skill: result, ...(reroll === undefined ? {} : { secondChance: reroll }) };
+}
 export function resolveCharacterSkillCheck(
   request: CharacterSkillCheckRequest,
   rollD20?: D20Roller,
 ): CharacterSkillCheckResolution {
-  const skillResolution = resolveSkillCheck(
+  return resolveSkillWithSecondChance(
+    request,
     buildCharacterSkillCheckRequest(request, { allowUntrainedExpertise: true }),
     rollD20,
   );
-
-  return { request, skill: skillResolution };
 }
 
 export function resolveCharacterSkillCheckOutcome(
@@ -284,10 +302,7 @@ export function resolveCharacterSkillCheckOutcome(
 
   return {
     kind: "resolved",
-    result: {
-      request,
-      skill: resolveSkillCheck(skillRequest, rollD20),
-    },
+    result: resolveSkillWithSecondChance(request, skillRequest, rollD20),
   };
 }
 

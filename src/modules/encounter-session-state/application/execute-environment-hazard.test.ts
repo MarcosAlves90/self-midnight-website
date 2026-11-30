@@ -74,6 +74,45 @@ describe("adjudicated environmental hazards", () => {
       command: { ...command, expectedVersion: 5 } })).toThrow(/já utilizado/);
   });
 
+  it("applies only the best of two rolls for the exact chosen hazard, once per persisted operation", () => {
+    const f = setup();
+    const target = { ...f.target, advantages: [{
+      id: "chance", advantageId: "segunda_chance", ranks: 1,
+      secondChanceFocuses: [{ kind: "hazard", hazard: "cold" }] as const,
+    }].map((entry) => ({...entry, secondChanceFocuses: [...entry.secondChanceFocuses] })) };
+    const command = parseEnvironmentHazardCommand({ action: "resolve", expectedVersion: 4, operationId: "resolve",
+      exposureId: "exposure", elapsedSeconds: 60, useSecondChance: true });
+    expect(() => parseEnvironmentHazardCommand({ ...command, useSecondChance: 1 })).toThrow();
+    const cold = executeEnvironmentHazard({ ...f, target,
+      command: { ...start, profile: { kind: "temperature", direction: "cold", intensity: "extreme" } } });
+    const heat = executeEnvironmentHazard({ ...f, target,
+      command: { ...start, profile: { kind: "temperature", direction: "heat", intensity: "extreme" } } });
+    expect(() => executeEnvironmentHazard({ ...f, target, command, stored: heat.hazards, version: 4 })).toThrow(/não se aplica/);
+    expect(f.roll).not.toHaveBeenCalled();
+    f.roll.mockReturnValueOnce(1).mockReturnValueOnce(18);
+    const result = executeEnvironmentHazard({ ...f, target, command, stored: cold.hazards, version: 4 });
+    expect(result.receipt).toMatchObject({ outcome: "resisted", total: 18, secondChance: { first: 1, second: 18 } });
+    expect(result.session.participants.target.conditions).toEqual(f.session.participants.target.conditions);
+    expect(f.roll).toHaveBeenCalledTimes(2);
+    expect(executeEnvironmentHazard({ ...f, target, command, stored: result.hazards, version: 5 }).repeated).toBe(true);
+    expect(f.roll).toHaveBeenCalledTimes(2);
+  });
+
+  it("redos fall before committing Damage, never applying the provisional consequences", () => {
+    const f = setup();
+    const target = { ...f.target, advantages: [{ id: "chance", advantageId: "segunda_chance", ranks: 1,
+      secondChanceFocuses: [{ kind: "hazard" as const, hazard: "fall" as const }] }] };
+    const staged = executeEnvironmentHazard({ ...f, target, command: { ...start,
+      profile: { kind: "fall", distanceRank: 0 } } });
+    f.roll.mockReturnValueOnce(2).mockReturnValueOnce(20);
+    const result = executeEnvironmentHazard({ ...f, target, version: 4, stored: staged.hazards,
+      command: { action: "resolve", expectedVersion: 4, operationId: "resolve",
+        exposureId: "exposure", useSecondChance: true } });
+    expect(result.receipt).toMatchObject({ outcome: "resisted", secondChance: { first: 2, second: 20 } });
+    expect(result.session.participants.target.conditions).toEqual(f.session.participants.target.conditions);
+    expect(f.roll).toHaveBeenCalledTimes(2);
+  });
+
   it("does not roll for a stale version or an untracked source", () => {
     const f = setup();
     const command = { ...start, profile: { kind: "suffocation" } } as const;

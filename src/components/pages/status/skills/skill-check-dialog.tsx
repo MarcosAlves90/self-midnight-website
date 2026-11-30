@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { hasSecondChanceFocus } from "@/modules/advantages/domain/second-chance";
 import { hasPositiveAdvantage, type AdvantageInstance } from "@/modules/advantages";
 import type { Attribute, Skill } from "@/lib/types/character";
 import { resolveRoutineOpposedSide } from "@/modules/check-resolution";
@@ -155,7 +156,9 @@ export function presentSkillCheckOutcome(
         }
       : isRoutine
         ? { methodLabel: "Teste de rotina (d20 = 10)" }
-        : {}),
+        : "secondChance" in outcome.result && outcome.result.secondChance
+          ? { methodLabel: `Segunda Chance: ${outcome.result.secondChance.first} e ${outcome.result.secondChance.second}; vale o melhor resultado` }
+          : {}),
     d20: check.request.d20,
     modifierTotal: check.modifierTotal,
     total: check.total,
@@ -227,6 +230,7 @@ export function SkillCheckDialog({
   const targetModeId = useId();
   const contextualUseId = useId();
   const [contextId, setContextId] = useState("");
+  const [secondChanceSkillId, setSecondChanceSkillId] = useState<string>();
   const trailDifficultyId = useId();
   const [trailDifficulty, setTrailDifficulty] = useState("10");
   const eideticInputId = useId();
@@ -355,6 +359,8 @@ export function SkillCheckDialog({
     masteredSkillIds,
   });
   const isMastered = masteredSkillIds.includes(skill.id);
+  const hasSecondChance = hasSecondChanceFocus(advantages, { kind: "skill", skillId: skill.id });
+  const useSecondChance = hasSecondChance && secondChanceSkillId === skill.id;
   const parsedOppositionModifier =
     parseSkillCheckOppositionModifier(oppositionModifier);
   const passiveTarget =
@@ -446,10 +452,11 @@ export function SkillCheckDialog({
 
     try {
       const nextOutcome = resolveCharacterSkillCheckOutcome(
-        request,
+        useSecondChance ? { ...request, useSecondChance: true } : request,
         () => rollDice({ count: 1, faces: 20 }).selected,
       );
 
+      setSecondChanceSkillId(undefined);
       setError(null);
       setOutcome(nextOutcome);
     } catch (cause) {
@@ -500,6 +507,7 @@ export function SkillCheckDialog({
       setExpertiseTaskContext("");
       setExpertiseGmApproved(false);
       setContextId("");
+      setSecondChanceSkillId(undefined);
       setTools("adequate");
       setTrailDifficulty("10");
       setEideticChoice(undefined);
@@ -512,7 +520,7 @@ export function SkillCheckDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className={
-          isUntrainedExpertise || offersEidetic || contexts.length > 0
+          isUntrainedExpertise || offersEidetic || hasSecondChance || contexts.length > 0
             ? "max-h-[90vh] max-w-md overflow-y-auto"
             : "max-w-md"
         }
@@ -527,6 +535,13 @@ export function SkillCheckDialog({
         </DialogHeader>
 
         <div className="grid gap-4">
+          {hasSecondChance && (
+            <label className="flex items-start gap-2 text-xs">
+              <input type="checkbox" className="mt-0.5" checked={useSecondChance}
+                onChange={(event) => { setSecondChanceSkillId(event.target.checked ? skill.id : undefined); clearResult(); }} />
+              Usar Segunda Chance se esta rolagem falhar e houver consequência (confirme com o mestre)
+            </label>
+          )}
           {hasPrecisionOverflow && (
             <div
               role="status"

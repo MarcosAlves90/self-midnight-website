@@ -43,6 +43,7 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
   const [intensity, setIntensity] = useState<TemperatureIntensity>("uncomfortable");
   const [immunity, setImmunity] = useState("");
   const [showImmunity, setShowImmunity] = useState(false);
+  const [secondChanceId, setSecondChanceId] = useState<string>();
   const [minutes, setMinutes] = useState<Record<string, string>>({});
 
   async function request(command?: EnvironmentHazardCommand) {
@@ -120,6 +121,7 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
         {receiptLabels[receipt.outcome]}
         {receipt.difficulty !== undefined && ` CD ${receipt.difficulty}.`}
         {receipt.total !== undefined && ` Resultado ${receipt.total}.`}
+        {receipt.secondChance && ` Segunda Chance: ${receipt.secondChance.first} e ${receipt.secondChance.second}.`}
         {receipt.condition && ` Condição: ${receipt.condition}.`}
       </p>}
       {pending && <Button size="sm" variant="outline" disabled={busy} onClick={() => void send(pending)}>Conferir operação pendente</Button>}
@@ -194,9 +196,21 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
               <input className={inputClass} min="0" max={525600} type="number" value={time}
                 onChange={(event) => setMinutes((old) => ({ ...old, [exposure.id]: event.target.value }))} />
             </label>}
+            {exposure.profile.kind !== "poison-damage" && (
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-0.5" checked={secondChanceId === exposure.id}
+                  disabled={busy || !!pending} onChange={(event) => setSecondChanceId(event.target.checked ? exposure.id : undefined)} />
+                Usar Segunda Chance se falhar (o foco deve estar na ficha)
+              </label>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" disabled={busy || !!pending || !view?.active || (timed && (time === "" || !Number.isSafeInteger(elapsedSeconds) || elapsedSeconds < 0 || elapsedSeconds > 31_536_000))}
-                onClick={() => run({ action: "resolve", exposureId: exposure.id, ...(timed ? { elapsedSeconds } : {}) })}>Resolver</Button>
+                onClick={() => {
+                  const useSecondChance = secondChanceId === exposure.id && exposure.profile.kind !== "poison-damage";
+                  setSecondChanceId(undefined);
+                  void run({ action: "resolve", exposureId: exposure.id, ...(timed ? { elapsedSeconds } : {}),
+                    ...(useSecondChance ? { useSecondChance: true as const } : {}) });
+                }}>Resolver</Button>
               <Button size="sm" variant="outline" disabled={busy || !!pending || !view?.active}
                 onClick={() => run({ action: "end", exposureId: exposure.id })}>
                 {exposure.grabHolderId !== undefined ? "Encerrar Estrangulamento" :

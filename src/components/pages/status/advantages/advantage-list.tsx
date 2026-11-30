@@ -17,6 +17,7 @@ import {
   type AdvantageDefinition,
   type AdvantageInstance,
 } from "@/modules/advantages";
+import { getSecondChanceFocuses, isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
 import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
 import AdvantageCard, { getAdvantageCategoryLabel } from "./advantage-card";
 
@@ -143,6 +144,9 @@ export function changeAdvantageRanks(
         : {}),
       ...(advantage.advantageId === "ataque_preciso"
         ? { preciseAttackFocuses: Array.isArray(advantage.preciseAttackFocuses) ? advantage.preciseAttackFocuses.slice(0, ranks) : [] }
+        : {}),
+      ...(advantage.advantageId === "segunda_chance"
+        ? { secondChanceFocuses: getSecondChanceFocuses(advantage).slice(0, ranks) }
         : {}),
       ...(advantage.advantageId === "atordoar"
         ? { dazeSkillIds: isDazeFocusSelection(advantage.dazeSkillIds, advantage.ranks) ? advantage.dazeSkillIds.slice(0, ranks) : [] }
@@ -442,6 +446,10 @@ export default function AdvantageList({
                   previous.map((item) => item.id === advantage.id && item.advantageId === "esforco_supremo"
                     ? { ...item, ultimateEffortFocuses: ultimateEffortFocuses.slice(0, item.ranks) }
                     : item),
+                )}
+                onSecondChanceFocuses={(secondChanceFocuses) => onAdvantagesChange((previous) =>
+                  previous.map((item) => item.id === advantage.id && item.advantageId === "segunda_chance" &&
+                    isSecondChanceFocusSelection(secondChanceFocuses, item.ranks) ? { ...item, secondChanceFocuses } : item),
                 )}
                 onDazeSkills={(dazeSkillIds) => onAdvantagesChange((previous) =>
                   previous.map((item) => item.id === advantage.id && item.advantageId === "atordoar" &&

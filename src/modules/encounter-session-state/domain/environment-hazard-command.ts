@@ -13,7 +13,7 @@ interface CommandIdentity {
 export type EnvironmentHazardCommand = CommandIdentity & (
   | { action: "start"; sourceId: string; participantId: string; profile: EnvironmentHazardProfile; immunityReason?: string }
   | { action: "start-grab-suffocation"; holderId: string }
-  | { action: "resolve"; exposureId: string; elapsedSeconds?: number }
+  | { action: "resolve"; exposureId: string; elapsedSeconds?: number; useSecondChance?: true }
   | { action: "end"; exposureId: string }
 );
 
@@ -74,12 +74,17 @@ export function parseEnvironmentHazardCommand(input: unknown): EnvironmentHazard
     return { ...snapshot, action: "end", exposureId: input.exposureId };
   }
   if (input.action === "resolve" && identifier(input.exposureId)) {
-    if (hasFields(input, ...common, "exposureId"))
-      return { ...snapshot, action: "resolve", exposureId: input.exposureId };
-    if (hasFields(input, ...common, "exposureId", "elapsedSeconds") &&
-      integer(input.elapsedSeconds, 0, 31_536_000)) {
-      return { ...snapshot, action: "resolve", exposureId: input.exposureId, elapsedSeconds: input.elapsedSeconds };
-    }
+    const fields = [...common, "exposureId"];
+    const timed = Object.hasOwn(input, "elapsedSeconds");
+    const reroll = Object.hasOwn(input, "useSecondChance");
+    if (timed) fields.push("elapsedSeconds");
+    if (reroll) fields.push("useSecondChance");
+    const { elapsedSeconds } = input;
+    if (hasFields(input, ...fields) && (!timed || integer(elapsedSeconds, 0, 31_536_000)) &&
+      (!reroll || input.useSecondChance === true))
+      return { ...snapshot, action: "resolve", exposureId: input.exposureId,
+        ...(typeof elapsedSeconds === "number" ? { elapsedSeconds } : {}),
+        ...(reroll ? { useSecondChance: true } : {}) };
   }
   throw new Error("Comando do perigo ambiental incompleto ou inválido.");
 }

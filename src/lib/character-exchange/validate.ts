@@ -1,3 +1,4 @@
+import { isSecondChanceFocusSelection } from "@/modules/advantages/domain/second-chance";
 import { isDazeFocusSelection } from "@/modules/advantages/domain/daze-focus";
 import { isUltimateEffortFocusSelection } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { isImprovedCriticalAttack, isPreciseAttackFocusSelection } from "@/modules/advantages/domain/combat-advantage-profile";
@@ -163,6 +164,11 @@ function validateAdvantages(
         (item.advantageId !== "esforco_supremo" || typeof item.ranks !== "number" ||
           !isUltimateEffortFocusSelection(item.ultimateEffortFocuses, item.ranks, skillIds))) {
       add(errors, `${itemPath}.ultimateEffortFocuses`, "selecione testes distintos que existam na ficha");
+    }
+    if (item.secondChanceFocuses !== undefined &&
+        (item.advantageId !== "segunda_chance" || !isSecondChanceFocusSelection(item.secondChanceFocuses, item.ranks) ||
+          item.secondChanceFocuses.some((focus) => focus.kind === "skill" && !skillIds.has(focus.skillId)))) {
+      add(errors, `${itemPath}.secondChanceFocuses`, "selecione focos distintos existentes até o número de graus");
     }
     if (item.dazeSkillIds !== undefined &&
         (item.advantageId !== "atordoar" || !isDazeFocusSelection(item.dazeSkillIds, item.ranks))) {

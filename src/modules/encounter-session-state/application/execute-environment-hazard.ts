@@ -1,3 +1,4 @@
+import { hasSecondChanceFocus, resolveSecondChance, type SecondChanceHazard } from "@/modules/advantages/domain/second-chance";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
@@ -27,6 +28,7 @@ export type HazardReceipt = {
   difficulty?: number;
   total?: number;
   condition?: string;
+  secondChance?: { first: number; second: number };
 };
 export interface EnvironmentalHazardState {
   exposures: Readonly<Record<string, HazardExposure>>;
@@ -204,6 +206,14 @@ export function executeEnvironmentHazard(input: {
   // At most two completion receipts per previously admitted exposure:
   // overdue dying and then end, or end alone. No arbitrary new work at the cap.
   if (atOperationalLimit && step.kind !== "dying") throw new Error(limitMessage);
+  const hazard: SecondChanceHazard | undefined = step.kind === "fall" ? "fall"
+    : step.kind === "breath" ? "suffocation"
+    : step.kind === "temperature" && exposure.profile.kind === "temperature"
+      ? exposure.profile.direction === "heat" ? "heat" : "cold"
+      : undefined;
+  const useSecondChance = command.useSecondChance === true;
+  if (useSecondChance && (hazard === undefined || !hasSecondChanceFocus(target.advantages, { kind: "hazard", hazard })))
+    throw new Error("A Segunda Chance não se aplica a este teste de perigo.");
   if (step.kind === "fall") {
     const completed = recordHazardStep(exposure, step);
     if (!step.damageRank) return save(completed, { exposureId: id, outcome: "no-damage" });
@@ -211,6 +221,7 @@ export function executeEnvironmentHazard(input: {
     if (rank === null) return save(completed, { exposureId: id, outcome: "immune" });
     const resolved = resolvePowerDamageResistance({
       encounter, session, rank, criticalHit: false, activeParticipantId: encounter.activeParticipantId, rollD20: roll,
+      allowSecondChance: useSecondChance,
       request: { use: {
         power: { id: sourceKey(id), name: "Queda", rank, effects: [], descriptors: ["impacto"], modifiers: [] },
         actorId: participantId, targetId: participantId,
@@ -223,6 +234,7 @@ export function executeEnvironmentHazard(input: {
       outcome: resolved.resistance.outcome,
       difficulty: resolved.resistance.request.difficulty.value,
       total: resolved.resistance.check.total,
+      ...(resolved.secondChance === undefined ? {} : { secondChance: resolved.secondChance }),
     });
   }
   if (step.kind === "dying") {
@@ -240,11 +252,13 @@ export function executeEnvironmentHazard(input: {
     hasPositiveAdvantage(target.advantages, "grande_resistencia")
     ? [{ label: "Grande Resistência", value: 5 }]
     : [];
-  const check = resolveCharacterSavingThrowOutcome({
+  const { result: check, reroll } = resolveSecondChance(useSecondChance, () => resolveCharacterSavingThrowOutcome({
     attackerId: participantId, targetId: participantId, effectId: step.kind, character: target,
     save: "fortitude", difficulty: { label: "CD de Fortitude", value: step.difficulty, kind: "cd" },
     session, participantId, modifiers: [...temporary.modifiers, ...endurance],
-  }, roll, "assembled");
+  }, roll, "assembled"), (attempt) => attempt.kind === "resolved" ? {
+    total: attempt.result.savingThrow.check.total, failed: attempt.result.savingThrow.outcome === "failed",
+  } : undefined);
   const result = check.kind === "resolved" ? check.result.savingThrow : undefined;
   session = temporary.state;
   if (step.kind === "poison-damage") {
@@ -278,5 +292,6 @@ export function executeEnvironmentHazard(input: {
   return save(progressed, { exposureId: id,
     outcome: passed ? "resisted" : "failed", difficulty: step.difficulty,
     ...(result ? { total: result.check.total } : {}), ...(condition ? { condition } : {}),
+    ...(reroll === undefined ? {} : { secondChance: reroll }),
   });
 }

@@ -524,3 +524,34 @@ describe("Memória Eidética (Deluxe p. 135)", () => {
     expect(normal.skill.check.request.modifiers.some(({ label }) => label === "Memória Eidética")).toBe(false);
   });
 });
+
+describe("Segunda Chance (Deluxe p. 139)", () => {
+  const chance = { id: "chance", advantageId: "segunda_chance", ranks: 1,
+    secondChanceFocuses: [{ kind: "skill" as const, skillId: request.skillId }] };
+  const trial = { ...request, target: { ...request.target, value: 22 },
+    advantages: [chance], useSecondChance: true };
+
+  it("tries the exact failed roll again once and keeps the best, even when both fail", () => {
+    const dice = vi.fn().mockReturnValueOnce(10).mockReturnValueOnce(2);
+    const result = resolveCharacterSkillCheck(trial, dice);
+    expect(result.secondChance).toEqual({ first: 20, second: 12 });
+    expect(result.skill.check).toMatchObject({ total: 20, outcome: "failure" });
+    expect(dice).toHaveBeenCalledTimes(2);
+    const victory = resolveCharacterSkillCheck(trial, vi.fn().mockReturnValueOnce(2).mockReturnValueOnce(15));
+    expect(victory.skill.check).toMatchObject({ total: 25, outcome: "success" });
+  });
+
+  it("never rerolls a successful or non-opted check and rejects a wrong focus before rolling", () => {
+    const roller = vi.fn(() => 15);
+    expect(resolveCharacterSkillCheck(trial, roller).secondChance).toBeUndefined();
+    expect(roller).toHaveBeenCalledTimes(1);
+    const ordinary = vi.fn(() => 1);
+    expect(resolveCharacterSkillCheck({ ...trial, useSecondChance: false }, ordinary).secondChance).toBeUndefined();
+    expect(ordinary).toHaveBeenCalledTimes(1);
+    const wrong = vi.fn();
+    expect(() => resolveCharacterSkillCheck({ ...trial, advantages: [{ ...chance, secondChanceFocuses: [
+      { kind: "skill", skillId: "INTUICAO" },
+    ] }] }, wrong)).toThrow(/precisa estar definida/);
+    expect(wrong).not.toHaveBeenCalled();
+  });
+});

@@ -1,3 +1,4 @@
+import { resolveSecondChance } from "../../advantages/domain/second-chance";
 import { isEncounterMinion } from "@/modules/encounter-state/domain/takedown";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
@@ -345,6 +346,7 @@ interface DamageResistanceRequestLike {
 }
 
 export interface DamageResistanceResolution {
+  secondChance?: { first: number; second: number };
   resistance: SavingThrowResolution;
   consequence: DamageResistanceConsequenceResult;
   moribundFortitude: MoribundFortitudeCheckResult | null;
@@ -365,6 +367,7 @@ interface DamageResistanceResolutionInput {
   activeParticipantId: string | null;
   rollD20?: D20Roller;
   rollMoribundFortitude?: D20Roller;
+  allowSecondChance?: boolean;
 }
 
 export function resolvePowerDamageResistance(
@@ -388,25 +391,29 @@ export function resolvePowerDamageResistance(
             participantId: request.use.targetId,
           }),
         ];
-  const resistance = resolveSavingThrow(
-    {
-      attackerId: request.use.actorId,
-      targetId: request.use.targetId,
-      effectId: request.use.rule.effectId,
-      save: "resistencia",
-      modifiers: [
-        ...characterModifiers,
-        ...request.resistanceModifiers,
-        ...temporary.modifiers,
-      ],
-      difficulty: getDifficulty(
-        input.rank,
-        input.criticalHit,
-        input.criticalEffect,
-        input.resistanceDifficultyBonus,
-      ),
-    },
-    input.rollD20,
+  const { result: resistance, reroll } = resolveSecondChance(
+    input.allowSecondChance === true,
+    () => resolveSavingThrow(
+      {
+        attackerId: request.use.actorId,
+        targetId: request.use.targetId,
+        effectId: request.use.rule.effectId,
+        save: "resistencia",
+        modifiers: [
+          ...characterModifiers,
+          ...request.resistanceModifiers,
+          ...temporary.modifiers,
+        ],
+        difficulty: getDifficulty(
+          input.rank,
+          input.criticalHit,
+          input.criticalEffect,
+          input.resistanceDifficultyBonus,
+        ),
+      },
+      input.rollD20,
+    ),
+    (result) => ({ total: result.check.total, failed: result.outcome === "failed" }),
   );
   const emittedReactionTrigger =
     request.damageReactionTriggerId === undefined ||
@@ -466,6 +473,7 @@ export function resolvePowerDamageResistance(
 
   return {
     resistance,
+    ...(reroll === undefined ? {} : { secondChance: reroll }),
     consequence,
     moribundFortitude,
     ...(emittedReactionTrigger === undefined ? {} : { emittedReactionTrigger }),
