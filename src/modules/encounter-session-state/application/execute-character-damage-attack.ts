@@ -551,6 +551,7 @@ export function executeCharacterDamageAttack(
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterDefending: encounter.participants[targetId]?.defending === true,
     encounterDefenseless: grabDefense === "defenseless",
     encounterVulnerable:
       grabDefense === "vulnerable" ||
@@ -617,7 +618,7 @@ export function executeCharacterDamageAttack(
     effectId,
     outcome: engine.attack.execution.resolution.outcome,
     attackTotal: engine.attack.execution.resolution.check.total,
-    defenseClass: targetDefense.value,
+    defenseClass: engine.attack.execution.resolution.check.request.target.value,
     criticalHit: engine.attack.execution.criticalHit,
     ...(engine.resistance === null
       ? {}

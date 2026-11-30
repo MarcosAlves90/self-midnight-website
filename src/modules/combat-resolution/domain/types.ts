@@ -12,6 +12,7 @@ import type { Power } from "@/modules/powers/domain/types";
 export interface AttackTarget extends CheckTarget {
   kind: "defesa";
   defenseless?: boolean;
+  defendCheck?: { rank: number; improved: boolean };
 }
 
 export interface AttackRequest {
@@ -41,6 +42,7 @@ export interface DefenselessAttackResolution {
 
 export interface AttackResolution {
   request: AttackRequest;
+  opposedDefense?: { d20: number; adjustedD20: number; total: number };
   check: ResolutionResult;
   outcome: "hit" | "miss";
 }

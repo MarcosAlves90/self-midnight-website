@@ -112,6 +112,7 @@ import {
 } from "./encounter-complication-action";
 import { EncounterNullifyAction } from "./encounter-nullify-action";
 import { EncounterExtraAction } from "./encounter-extra-action";
+import { EncounterDefendAction } from "./encounter-defend-action";
 import { EncounterAimAction } from "./encounter-aim-action";
 import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterGrabAction } from "./encounter-grab-action";
@@ -1356,6 +1357,13 @@ export function EncounterLiveConsole({
                     apply={onApplyEvent}
                   />
                 )}
+              <EncounterDefendAction
+                encounter={encounter}
+                currentUserId={currentUserId}
+                isAdministrator={isAdministrator}
+                disabled={isApplying}
+                apply={onApplyEvent}
+              />
               <EncounterAimAction
                 encounter={encounter}
                 currentUserId={currentUserId}

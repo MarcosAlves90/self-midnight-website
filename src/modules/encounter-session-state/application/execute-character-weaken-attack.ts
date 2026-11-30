@@ -308,6 +308,7 @@ export function executeCharacterWeakenAttack(
     defense: isClose ? "aparar" : "esquiva",
     session,
     participantId: targetId,
+    encounterDefending: encounter.participants[targetId]?.defending === true,
     encounterDefenseless: grabDefense === "defenseless",
     encounterVulnerable:
       grabDefense === "vulnerable" ||
@@ -468,7 +469,7 @@ export function executeCharacterWeakenAttack(
       effectId,
       outcome: attack.execution.resolution.outcome,
       attackTotal: attack.execution.resolution.check.total,
-      defenseClass: targetDefense.value,
+      defenseClass: attack.execution.resolution.check.request.target.value,
       criticalHit: attack.execution.criticalHit,
       ...(resistanceResult === null
         ? {}

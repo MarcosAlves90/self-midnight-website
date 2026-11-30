@@ -259,6 +259,7 @@ export interface EncounterParticipant {
   powerAttackManeuver?: { penalty: number };
   readiedAction?: import("./ready-maneuver").EncounterReadyAction;
   grabHold?: import("./grab-maneuver").EncounterGrabHold;
+  defending?: true;
   aimManeuver?: { startedRound: number; maintainedRound?: number };
   feintManeuver?: { targetId: string; expiresAfterRound: number };
   /** This participant went first automatically without an initiative check. */
@@ -591,6 +592,7 @@ export type EncounterEvent =
       actionNature?: EncounterActionNature;
       reactionTrigger?: EncounterReactionTrigger;
     }
+  | { type: "begin-defend"; participantId: string; expectedVersion?: number }
   | { type: "begin-aim"; participantId: string; expectedVersion?: number }
   | { type: "maintain-aim"; participantId: string; expectedVersion?: number }
   | { type: "delay-turn"; participantId: string; expectedVersion?: number }

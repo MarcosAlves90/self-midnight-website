@@ -53,6 +53,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "start-encounter",
   "spend-action",
   "convert-action",
+  "begin-defend",
   "begin-aim",
   "feint",
   "grab-maneuver",
@@ -995,6 +996,14 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       targetId,
       expectedVersion: event.expectedVersion,
     };
+  }
+
+  if (eventType === "begin-defend") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "expectedVersion"], "Defender recebeu campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("Defender exige uma versão válida do encontro.");
+    return { type: eventType, participantId: requiredString(event.participantId, "combatente"), expectedVersion };
   }
 
   if (eventType === "begin-aim" || eventType === "maintain-aim") {

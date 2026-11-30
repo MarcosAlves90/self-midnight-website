@@ -732,6 +732,9 @@ function validateParticipant(participant: EncounterParticipant): void {
     !hasValidGrabHold(participant, participant.grabHold)
   )
     throw new Error("grab hold is invalid");
+  if (participant.defending !== undefined &&
+      (participant.defending !== true || participant.kind === "object"))
+    throw new Error("defend maneuver is invalid");
   if (participant.aimManeuver !== undefined) {
     const aim = participant.aimManeuver;
     if (
@@ -1130,6 +1133,7 @@ function cloneParticipant(
     ...(participant.grabHold === undefined
       ? {}
       : { grabHold: { ...participant.grabHold } }),
+    ...(participant.defending === true ? { defending: true as const } : {}),
     ...(participant.aimManeuver === undefined
       ? {}
       : { aimManeuver: { ...participant.aimManeuver } }),
@@ -3963,6 +3967,23 @@ export function applyEncounterEvent(
       return { state: nextState, changed: true };
     }
 
+    case "begin-defend": {
+      const participant = state.participants[event.participantId];
+      if (!state.started || state.activeParticipantId !== event.participantId ||
+          !participant || participant.kind === "object")
+        throw new Error("Somente o combatente ativo pode Defender.");
+      if (participant.defending) throw new Error("Defender já está ativo.");
+      const spent = applyEncounterEvent(state, {
+        type: "spend-action", participantId: event.participantId,
+        actionType: "standard", actionNature: "physical",
+      }, session).state;
+      return { state: {
+        ...spent, participants: { ...spent.participants, [event.participantId]: {
+          ...spent.participants[event.participantId], defending: true,
+        } },
+      }, changed: true };
+    }
+
     case "begin-aim":
     case "maintain-aim": {
       const participant = state.participants[event.participantId];
@@ -4158,6 +4179,10 @@ export function applyEncounterEvent(
       if (wrapsRound) {
         delete delayedTurns[nextParticipantId];
         nextState.round += 1;
+      }
+      if (nextState.participants[nextParticipantId]?.defending) {
+        const { defending: _defend, ...nextParticipant } = nextState.participants[nextParticipantId];
+        nextState.participants = { ...nextState.participants, [nextParticipantId]: nextParticipant };
       }
       nextState.activeParticipantId = nextParticipantId;
       if (wrapsRound) {
@@ -5775,9 +5800,10 @@ export function applyEncounterEvent(
       const nextState = cloneState(state);
       if (wrapsRound && state.surpriseRound) delete nextState.surpriseRound;
       const nextParticipant = nextState.participants[nextParticipantId];
-      if (nextParticipant?.powerAttackManeuver !== undefined) {
+      if (nextParticipant?.powerAttackManeuver !== undefined || nextParticipant?.defending) {
         const clearedParticipant = { ...nextParticipant };
         delete clearedParticipant.powerAttackManeuver;
+        delete clearedParticipant.defending;
         nextState.participants = {
           ...nextState.participants,
           [nextParticipantId]: clearedParticipant,

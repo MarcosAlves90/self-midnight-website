@@ -1250,4 +1250,21 @@ describe("opening combat attack tradeoffs for direct Damage", () => {
     expect(roll).not.toHaveBeenCalled();
   });
 
+  it("uses the active opposed defense total and adds Improved Defense only there", () => {
+    const base = startedEncounter();
+    const defended = { ...base, participants: {
+      ...base.participants, target: { ...base.participants.target, defending: true as const },
+    } };
+    const request = makeRequest();
+    request.targetCharacter = {
+      ...request.targetCharacter,
+      defenses: { ...request.targetCharacter.defenses!, esquiva: 4 },
+      advantages: [{ id: "greater-defense", advantageId: "defesa_aprimorada", ranks: 1 }],
+    };
+    const dice = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(11);
+    const blocked = executeCharacterDamageAttack(defended, session(), request, dice);
+    expect(blocked.summary).toMatchObject({ outcome: "miss", defenseClass: 20, attackTotal: 16 });
+    expect(dice).toHaveBeenCalledTimes(2);
+  });
+
 });
