@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { EncounterSensoryActionFields } from "./encounter-sensory-action-fields";
+import type { SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import { Button } from "@/components/ui/button";
 import type { EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import type { SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
@@ -58,7 +60,7 @@ export function EncounterSensoryPanel({ encounter, userId, repository }: Props) 
   const links = Object.values(state.participants).filter((part) => part.kind !== "object" && part.characterId);
   const actorId = chosenActor || state.activeParticipantId || "";
   const optionsCurrent = options?.actorId === actorId && options.encounterVersion === version;
-  const sources = optionsCurrent ? options.powers.filter((row) => row.effect === "comunicacao" || row.effect === "compreender") : [];
+  const sources = optionsCurrent ? options.powers : [];
   const source = sources.find((row) => row.powerId === powerId);
   const views = inbox?.version === version ? inbox.views : [];
   const receiptList = fresh && fresh.encounterVersion > version ? [fresh, ...views] : views;
@@ -85,16 +87,16 @@ export function EncounterSensoryPanel({ encounter, userId, repository }: Props) 
     catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível consultar a ficha."); }
     finally { setBusy(false); }
   };
-  const submit = async () => {
-    if (!source || !canManage) return;
+  const submit = async (command?: SensoryEncounterCommand) => {
+    if (!source || !canManage || (!command && source.effect !== "comunicacao" && source.effect !== "compreender")) return;
     setBusy(true);
     setError(undefined);
     const common = { actorId, powerId: source.powerId, expectedVersion: version };
     try {
-      const saved = await repository.executeSensoryAction(id, source.effect === "comunicacao"
+      const saved = await repository.executeSensoryAction(id, command ?? (source.effect === "comunicacao"
         ? { ...common, kind: "communicate", targetId, message, accepts, sharedLanguage: language, channel,
           ...(scale ? { scale } : {}) }
-        : { ...common, kind: "interpret", languageDirection: direction, subjectHasLanguage: hasLanguage });
+        : { ...common, kind: "interpret", languageDirection: direction, subjectHasLanguage: hasLanguage }));
       setFresh(saved);
       setMessage("");
       setOptions(undefined);
@@ -179,6 +181,9 @@ export function EncounterSensoryPanel({ encounter, userId, repository }: Props) 
             O interlocutor usa um idioma.</label>
           <Button type="submit" disabled={busy}>Verificar compreensão</Button>
         </>}
+        {source && <EncounterSensoryActionFields key={actorId + ":" + source.powerId}
+          effect={source.effect} powerId={source.powerId} actorId={actorId} version={version} rank={source.rank}
+          participants={links} busy={busy} onSend={(command) => { if (!busy) void submit(command); }} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </form>}
       <section aria-label="Resultados privados" className="grid min-w-0 gap-2 border-t pt-3">

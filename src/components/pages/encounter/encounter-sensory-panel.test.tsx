@@ -60,3 +60,21 @@ it("does not show another person's power controls to a participant or an uninvit
   expect(view.container.querySelector("details")).toBeNull();
   expect(repository.listSensoryActionOptions).not.toHaveBeenCalled();
 });
+
+it("offers the versioned remote point control and requires both coordinates", async () => {
+  const { encounter, repository } = services();
+  repository.listSensoryActionOptions.mockResolvedValue({ actorId: "actor", encounterVersion: 4,
+    powers: [{ powerId: "remote", name: "Sentido remoto", effect: "sentido-remoto", rank: 1 }] });
+  const view = render(<EncounterSensoryPanel encounter={encounter} userId="gm" repository={repository} />);
+  view.container.querySelector("details")!.open = true;
+  fireEvent.click(within(view.container).getByRole("button", { name: "Consultar ficha" }));
+  fireEvent.change(await within(view.container).findByRole("combobox", { name: "Poder" }), { target: { value: "remote" } });
+  const action = within(view.container).getByRole("button", { name: "Definir ponto remoto" }) as HTMLButtonElement;
+  expect(action.disabled).toBe(true);
+  fireEvent.change(within(view.container).getByRole("spinbutton", { name: "Coordenada X" }), { target: { value: "58" } });
+  fireEvent.change(within(view.container).getByRole("spinbutton", { name: "Coordenada Y" }), { target: { value: "0" } });
+  fireEvent.click(action);
+  expect(repository.executeSensoryAction).toHaveBeenCalledWith(encounter.id, {
+    kind: "set-remote-origin", actorId: "actor", powerId: "remote", expectedVersion: 4, origin: { x: 58, y: 0 },
+  });
+});
