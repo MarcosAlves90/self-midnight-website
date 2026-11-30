@@ -1,3 +1,4 @@
+import { projectEncounterGrabConditions } from "@/modules/encounter-state/domain/grab-maneuver";
 import { applySessionEvent } from "@/modules/session-state";
 import { describe, expect, it, vi } from "vitest";
 import { getDamageResistancePenalty } from "./execute-character-damage-attack";
@@ -338,4 +339,55 @@ describe("Agarrar Dodge resistance with Weaken", () => {
       expect(dice).toHaveBeenCalledTimes(2);
     },
   );
+});
+
+it("allows optional Dexterity only with Grabbing Finesse and projects no vulnerability even with Strength", () => {
+  const f = disarmFixture();
+  const selectDex = { ...input, useDexterity: true } as const;
+  const never = vi.fn(() => 20);
+  expect(() =>
+    executeGrabFromSheets(
+      f.encounter,
+      f.session,
+      selectDex,
+      f.actor,
+      f.holder,
+      never,
+    ),
+  ).toThrow(/Finesse/);
+  expect(never).not.toHaveBeenCalled();
+  expect(() => parseGrabInput({ ...input, useDexterity: false })).toThrow();
+  expect(parseGrabInput(selectDex)).toEqual(selectDex);
+  const actor = {
+    ...f.actor,
+    attributes: f.actor.attributes.map((attr) =>
+      attr.id === "DES" ? { ...attr, value: 8 } : attr,
+    ),
+    advantages: [
+      { id: "finesse", advantageId: "finesse_de_agarrar", ranks: 1 },
+    ],
+  };
+  for (const [command, rank] of [
+    [input, 4],
+    [selectDex, 8],
+  ] as const) {
+    const roll = vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(11);
+    const result = executeGrabFromSheets(
+      f.encounter,
+      f.session,
+      command,
+      actor,
+      f.holder,
+      roll,
+    );
+    expect(result.encounter.participants.actor.grabHold).toMatchObject({
+      rank,
+      grabbingFinesse: true,
+      improvedGrab: false,
+    });
+    expect([
+      ...projectEncounterGrabConditions(result.encounter, "actor"),
+    ]).toEqual(["hindered"]);
+    expect(roll).toHaveBeenCalledTimes(2);
+  }
 });

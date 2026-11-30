@@ -11,9 +11,7 @@ import {
   projectEncounterGrabMovement,
 } from "@/modules/encounter-state/domain/grab-maneuver";
 import type { EncounterState } from "@/modules/encounter-state/domain/types";
-import {
-  type SessionState,
-} from "@/modules/session-state";
+import { type SessionState } from "@/modules/session-state";
 import { resolveGrabEscape, resolveGrabResistance } from "./grab-checks";
 import {
   assertGrabMovementPath,
@@ -34,6 +32,7 @@ export type ResolvedGrabAction =
       dodge: number;
       improvedGrab: boolean;
       improvedHold: boolean;
+      grabbingFinesse?: true;
     }
   | { kind: "maintain" | "release"; actorId: string }
   | {
@@ -94,12 +93,16 @@ export function executeResolvedGrabAction(
       undefined,
       "physical",
     );
-    const after = applyEncounterEvent(encounter, {
-      type: "spend-action",
-      participantId: actorId,
-      actionType: "standard",
-      actionNature: "physical",
-    }, session).state;
+    const after = applyEncounterEvent(
+      encounter,
+      {
+        type: "spend-action",
+        participantId: actorId,
+        actionType: "standard",
+        actionNature: "physical",
+      },
+      session,
+    ).state;
     if (!action.attackHit()) {
       return {
         encounter: previous
@@ -127,6 +130,9 @@ export function executeResolvedGrabAction(
             maintainedRound: encounter.round,
             improvedGrab: action.improvedGrab,
             improvedHold: action.improvedHold,
+            ...(action.grabbingFinesse
+              ? { grabbingFinesse: true as const }
+              : {}),
             ...(previous?.dragBlockedRound === undefined
               ? {}
               : { dragBlockedRound: previous.dragBlockedRound }),
@@ -166,7 +172,12 @@ export function executeResolvedGrabAction(
       x: target.position.x + delta.dx,
       y: target.position.y + delta.dy,
     };
-    assertGrabMovementPath(encounter, target.position, targetDestination, maxFeet);
+    assertGrabMovementPath(
+      encounter,
+      target.position,
+      targetDestination,
+      maxFeet,
+    );
     const after = applyEncounterEvent(
       encounter,
       {
@@ -235,7 +246,10 @@ export function executeResolvedGrabAction(
         encounter,
         participant.position,
         action.destination,
-        getCombatMovementFeet(action.groundMovementRank ?? 0, movement === "hindered" ? 2 : 1),
+        getCombatMovementFeet(
+          action.groundMovementRank ?? 0,
+          movement === "hindered" ? 2 : 1,
+        ),
       );
     }
     const after = applyEncounterEvent(

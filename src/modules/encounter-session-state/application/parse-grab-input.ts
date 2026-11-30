@@ -4,7 +4,7 @@ import type {
 } from "@/modules/encounter-state/domain/types";
 import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 export type GrabInput = { actorId: string; expectedVersion: number } & (
-  | { kind: "grab" | "fast-grab"; targetId: string }
+  | { kind: "grab" | "fast-grab"; targetId: string; useDexterity?: true }
   | { kind: "drag"; destination: EncounterPosition }
   | { kind: "maintain" | "release" }
   | { kind: "damage" }
@@ -35,6 +35,7 @@ export function parseGrabInput(raw: unknown): GrabInput {
     case "grab":
     case "fast-grab":
       fields.push("targetId");
+      if (Object.hasOwn(input, "useDexterity")) fields.push("useDexterity");
       break;
     case "drag":
       fields.push("destination");
@@ -64,7 +65,14 @@ export function parseGrabInput(raw: unknown): GrabInput {
   if (kind === "grab" || kind === "fast-grab") {
     if (!isId(input.targetId) || input.targetId === actorId)
       throw new Error("Selecione outro personagem para agarrar.");
-    return { ...base, kind, targetId: input.targetId };
+    if (Object.hasOwn(input, "useDexterity") && input.useDexterity !== true)
+      throw new Error("A escolha de Destreza para agarrar é inválida.");
+    return {
+      ...base,
+      kind,
+      targetId: input.targetId,
+      ...(input.useDexterity === true ? { useDexterity: true } : {}),
+    };
   }
   if (kind === "drag") {
     return { ...base, kind, destination: parseDestination(input.destination) };

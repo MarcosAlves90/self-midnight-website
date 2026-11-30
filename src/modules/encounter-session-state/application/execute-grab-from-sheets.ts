@@ -183,7 +183,7 @@ export function executeGrabFromSheets(
   function rank(
     sheet: CharacterDocument,
     participantId: string,
-    trait: "FOR" | "LUT" | "AGI",
+    trait: "FOR" | "LUT" | "AGI" | "DES",
   ) {
     const value = sheet.attributes.find((entry) => entry.id === trait)?.value;
     if (value === undefined || !Number.isSafeInteger(value))
@@ -196,9 +196,23 @@ export function executeGrabFromSheets(
     );
   }
 
+  // Deluxe p. 136 (Grabbing Finesse): the optional Dexterity rank governs
+  // the hold, never the Fighting attack check or the unarmed Strength damage.
+  const finesse = hasPositiveAdvantage(
+    actorSheet.advantages,
+    "finesse_de_agarrar",
+  );
+  if (command.useDexterity && !finesse)
+    throw new Error(
+      "Agarrar com Destreza exige a vantagem Finesse de Agarrar.",
+    );
+  const basis = command.useDexterity ? "DES" : "FOR";
   if (
-    getSessionCheckRestriction(session, actorId, "FOR") ===
+    getSessionCheckRestriction(session, actorId, basis) ===
       "automatic-failure" ||
+    (fast &&
+      getSessionCheckRestriction(session, actorId, "FOR") ===
+        "automatic-failure") ||
     getSessionCheckRestriction(session, actorId, "LUT") === "automatic-failure"
   )
     throw new Error("O atacante não pode realizar Agarrar desarmado.");
@@ -218,7 +232,7 @@ export function executeGrabFromSheets(
     !Number.isSafeInteger(unmodifiedFighting)
   )
     throw new Error("A ficha não possui Luta válida.");
-  const strength = rank(actorSheet, actorId, "FOR");
+  const grabRank = rank(actorSheet, actorId, basis);
   const purchasedDodge = targetSheet.defenses?.esquiva ?? 0;
   let damage: ReturnType<typeof applyGrabStrengthDamage> | undefined;
   const result = executeResolvedGrabAction(
@@ -228,7 +242,8 @@ export function executeGrabFromSheets(
       kind: "grab",
       actorId,
       targetId: target.id,
-      rank: strength,
+      rank: grabRank,
+      ...(finesse ? { grabbingFinesse: true } : {}),
       strength: rank(targetSheet, target.id, "FOR"),
       // Choosing Dodge as a resistance uses its rank, not the active defense
       // after circumstances such as Vulnerable or Defenseless are applied.
@@ -306,7 +321,7 @@ export function executeGrabFromSheets(
               actorId,
               targetId: target.id,
               targetCharacter: targetSheet,
-              strength,
+              strength: rank(actorSheet, actorId, "FOR"),
               criticalHit: attack.criticalHit,
             },
             roll,
