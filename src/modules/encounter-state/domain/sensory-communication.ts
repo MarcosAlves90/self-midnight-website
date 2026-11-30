@@ -60,15 +60,15 @@ export function checkCommunicationLink(input: {
 }): LinkStatus {
   const { rank, senderOrigin, recipientOrigin } = input;
   if (!Number.isSafeInteger(rank) || rank < 1 || rank > 5) throw new Error("Graduação de Comunicação inválida.");
-  const canReceive = input.receiverMediums.includes(input.medium) ||
-    (input.medium === "mental" && input.recipientConscious);
+  const canReceive = input.medium === "mental"
+    ? input.recipientConscious
+    : input.receiverMediums.includes(input.medium);
   if (!canReceive || !input.recipientAccepts || !input.sameLanguageOrComprehend || input.channel === "blocked") {
     return "blocked";
   }
   if (input.channel === "unknown") return "unconfirmed";
-  if (rank >= 3) {
-    const scope = rank as 3 | 4 | 5;
-    return input.confirmedScope === EXACT_SCOPE[scope] ? "eligible" : "unconfirmed";
+  if (rank === 3 || rank === 4 || rank === 5) {
+    return input.confirmedScope === EXACT_SCOPE[rank] ? "eligible" : "unconfirmed";
   }
   if (
     !senderOrigin || !recipientOrigin ||
@@ -77,6 +77,6 @@ export function checkCommunicationLink(input: {
 
   const dx = BigInt(senderOrigin.x) - BigInt(recipientOrigin.x);
   const dy = BigInt(senderOrigin.y) - BigInt(recipientOrigin.y);
-  const max = BigInt(RANGE_FEET[rank as 1 | 2]);
+  const max = BigInt(RANGE_FEET[rank]);
   return dx * dx + dy * dy <= max * max ? "eligible" : "blocked";
 }

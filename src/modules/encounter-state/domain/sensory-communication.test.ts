@@ -42,6 +42,7 @@ describe("Communication p. 151", () => {
   it("allows conscious reception of mental Communication without a bought receiver", () => {
     expect(checkCommunicationLink({ ...local, medium: "mental", receiverMediums: [] })).toBe("eligible");
     expect(checkCommunicationLink({ ...local, medium: "mental", receiverMediums: [], recipientConscious: false })).toBe("blocked");
+    expect(checkCommunicationLink({ ...local, medium: "mental", receiverMediums: ["mental"], recipientConscious: false })).toBe("blocked");
   });
 });
 
