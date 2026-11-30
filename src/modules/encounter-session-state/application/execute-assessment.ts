@@ -122,13 +122,17 @@ export function executeAssessment(
     };
   }
   const { first, second, winner } = resolution.result;
+  const margin = first.check.total - second.check.total;
   return {
     encounter: afterAction,
     privateDraft: {
       ownerId: actorSheet.userId,
       outcome: winner === "first" ? "success" : "failure",
+      // Deluxe p. 14: a failure by exactly 5 is one degree, not two.
       degree:
-        Math.floor(Math.abs(first.check.total - second.check.total) / 5) + 1,
+        winner === "first"
+          ? Math.floor(margin / 5) + 1
+          : Math.max(1, Math.ceil(-margin / 5)),
     },
   };
 }

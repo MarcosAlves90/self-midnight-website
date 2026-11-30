@@ -23,6 +23,10 @@ import {
   isAssessmentParticipantId,
   parseAssessmentCommand,
 } from "@/modules/encounter-session-state/application/assessment-command";
+import type {
+  AssessmentView,
+  PublishedAssessmentView,
+} from "@/modules/encounter-session-state/application/assessment-response";
 import {
   discloseAssessment,
   executeAssessment,
@@ -106,7 +110,7 @@ function resultRef(
     .digest("hex");
   return db.collection("encounterAssessments").doc(key);
 }
-function gmView(row: StoredAssessment) {
+function gmView(row: StoredAssessment): AssessmentView {
   return row.status === "pending"
     ? {
         status: row.status,
@@ -123,7 +127,9 @@ function gmView(row: StoredAssessment) {
         report: row.report,
       };
 }
-function ownerView(row: Extract<StoredAssessment, { status: "published" }>) {
+function ownerView(
+  row: Extract<StoredAssessment, { status: "published" }>,
+): PublishedAssessmentView {
   return {
     status: row.status,
     assessmentId: row.assessmentId,

@@ -10,7 +10,7 @@ import type { UserProfile } from "@/services/user-service";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin } from "@/contexts/AdminContext";
 import { isLocalMode } from "@/lib/runtime-mode";
-import type { EncounterEventCommand } from "@/modules/encounter-state";
+import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
 import type {
   EncounterAfflictionAttackSummary,
   EncounterAfflictionAreaSummary,
@@ -71,6 +71,7 @@ import { EncounterProtectionControls } from "./encounter-protection-controls";
 import { EncounterHeroPointAdjudications } from "./encounter-hero-point-adjudications";
 import { EncounterSkeleton } from "./encounter-skeleton";
 import { EncounterComplicationProposals } from "./encounter-complication-proposals";
+import { EncounterAssessment } from "./encounter-assessment";
 import type { ComplicationProposalCommand } from "@/modules/encounter-session-state/application/complication-proposals";
 
 function localUserProfile(user: User): UserProfile {
@@ -1070,6 +1071,25 @@ export function EncounterPage() {
         onExecuteCure={executeCure}
         onLoadNaturalDamageRecoveryOptions={loadNaturalDamageRecoveryOptions}
         onExecuteNaturalDamageRecovery={executeNaturalDamageRecovery}
+        assessmentPanel={
+          !isLocalMode && activeEncounter.session && activeEncounter.state.started && (
+            <EncounterAssessment
+              key={`${activeEncounter.id}:${user.uid}:${activeEncounter.adminId}`}
+              encounterId={activeEncounter.id}
+              viewerId={user.uid}
+              canReview={activeEncounter.adminId === user.uid}
+              activeParticipantId={activeEncounter.state.activeParticipantId}
+              active={activeEncounter.status === "active"}
+              version={activeEncounter.version}
+              participants={Object.values(activeEncounter.state.participants).flatMap((participant) =>
+                participant.kind !== "object" && participant.characterId &&
+                activeEncounter.session?.participants[participant.id]?.kind === "character"
+                  ? [{ id: participant.id, label: participant.label, ownerId: getEncounterParticipantUserId(participant) }]
+                  : [],
+              )}
+            />
+          )
+        }
         complicationProposals={
           activeEncounter.session && (
             <EncounterComplicationProposals

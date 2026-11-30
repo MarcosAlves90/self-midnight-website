@@ -80,6 +80,33 @@ describe("secret Assessment (Deluxe Handbook, printed p. 132)", () => {
     expect(roll).not.toHaveBeenCalled();
   });
 
+  it("uses the Handbook's failure degrees at exact five-point margins", () => {
+    const input = fixture();
+    const comparison = [
+      { id: "dodge", label: "Esquiva", own: 3, opponent: 11 },
+    ];
+    const selection = {
+      comparisons: comparison,
+      misdirection: [{ id: "dodge", relative: "lower" as const }],
+    };
+    const fail = (targetDie: number) =>
+      executeAssessment(
+        input,
+        vi.fn().mockReturnValueOnce(6).mockReturnValueOnce(targetDie),
+      ).privateDraft;
+    expect(fail(14)).toMatchObject({ outcome: "failure", degree: 1 });
+    expect(() =>
+      discloseAssessment(fail(14), input.actorSheet.userId, selection),
+    ).toThrow(/dois graus/);
+    expect(fail(15)).toMatchObject({ outcome: "failure", degree: 2 });
+    expect(
+      discloseAssessment(fail(15), input.actorSheet.userId, selection),
+    ).toEqual({
+      kind: "comparison",
+      bonuses: [{ id: "dodge", label: "Esquiva", relative: "lower" }],
+    });
+  });
+
   it("checks the recipient and never exposes the secret degree or opposing values beyond the allowed choices", () => {
     const input = fixture();
     const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(12);
