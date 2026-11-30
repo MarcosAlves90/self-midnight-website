@@ -1,6 +1,9 @@
+import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
+import { canInspectPersonalPowerOptions, listPersonalPowerOptions, type EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
+import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
 import { listBasicObjectPowerOptions, type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
-import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
+import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
@@ -810,8 +813,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     // Persist both halves of an expired Create together. The freshly built
     // document is also the one returned by callers, so subscribers and the
     // command result observe the same token set.
-    if (updated.session && updated.state.sustainedObjectEffects?.length) {
-      const reconciled = reconcileEncounterObjectEffects(updated.state, updated.session);
+    if (updated.session) {
+      const reconciled = reconcileSustainedEncounterEffects(updated.state, updated.session);
       updated.state = reconciled.encounter;
       updated.session = reconciled.session;
     }
@@ -909,6 +912,22 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(updated);
+  }
+
+  async listPersonalPowerOptions(encounterId: string): Promise<EncounterPersonalPowerOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current || !canInspectPersonalPowerOptions(current, this.userId, this.isAdministrator))
+      throw new Error("Somente o titular da ficha ativa ou o mestre do encontro pode consultar essas opções.");
+    const actorId = current.state.activeParticipantId;
+    const actor = actorId && Object.hasOwn(current.state.participants, actorId) ? current.state.participants[actorId] : undefined;
+    const empty = { actorId, version: current.version, powers: [] };
+    if (current.status !== "active" || !current.session || !actorId || !actor?.characterId) return empty;
+    const owner = getEncounterParticipantUserId(actor);
+    if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return empty;
+    const sheet = await new LocalCharacterRepository(owner).getCharacter(actor.characterId);
+    if (!sheet) return empty;
+    if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
+    return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet) };
   }
 
   async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {
@@ -3612,14 +3631,18 @@ export class LocalEncounterRepository implements EncounterRepository {
       return { encounter: clone(updated) };
     }
 
-    if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait") {
+    if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect") {
       if (!current.session || current.version !== event.expectedVersion || current.status !== "active")
         throw new Error("O encontro mudou. Confira o poder novamente.");
       const character = await this.loadEncounterCharacter(current, event.participantId);
       if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou. Confira o poder novamente.");
       const result = event.type === "manage-personal-size"
         ? executePersonalSize(current.state, current.session, current.version, event, character)
-        : executeEnhancedTrait(current.state, current.session, current.version, event, character);
+        : event.type === "manage-enhanced-trait"
+              ? executeEnhancedTrait(current.state, current.session, current.version, event, character)
+              : event.type === "manage-personal-form"
+                ? executePersonalForm(current.state, current.session, current.version, event, character)
+                : executeDeflect(current.state, current.session, current.version, event, character);
       if (result.session === current.session && result.encounter === current.state) return { encounter: clone(current) };
       const updated = { ...current, state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
@@ -3897,7 +3920,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           : { session: resolvedTurnSession };
     const objectSession = sessionUpdate.session ?? current.session;
     const reconciledObjects = objectSession === undefined
-      ? undefined : reconcileEncounterObjectEffects(stateBeforeObjectExpiry, objectSession);
+      ? undefined : reconcileSustainedEncounterEffects(stateBeforeObjectExpiry, objectSession);
     const nextState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
     const updated: EncounterDocument = {
       ...current,

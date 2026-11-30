@@ -1,4 +1,4 @@
-import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
+import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import { isPendingCounteringInterruptLive } from "@/modules/encounter-countering/resolve-countering-interrupt";
@@ -1429,7 +1429,7 @@ export async function POST(
           );
         }
 
-        const objectEffects = reconcileEncounterObjectEffects(result.encounter, result.session);
+        const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
         const updated: EncounterDocument = {
           ...current,
           state: objectEffects.encounter,
@@ -1521,7 +1521,7 @@ export async function POST(
           );
         }
 
-        const objectEffects = reconcileEncounterObjectEffects(result.encounter, result.session);
+        const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
         const updated: EncounterDocument = {
           ...current,
           state: objectEffects.encounter,
@@ -1978,7 +1978,7 @@ export async function POST(
         );
       }
 
-      const objectEffects = reconcileEncounterObjectEffects(result.encounter, result.session);
+      const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
       const updated: EncounterDocument = {
         ...current,
         state: objectEffects.encounter,

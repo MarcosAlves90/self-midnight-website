@@ -279,6 +279,11 @@ export function EncounterPage() {
     }
   };
 
+  const loadPersonalPowerOptions = useCallback(async () => {
+    if (!repository || !activeEncounter) throw new Error("Encontro indisponível.");
+    return repository.listPersonalPowerOptions(activeEncounter.id);
+  }, [activeEncounter, repository]);
+
   const loadObjectPowerOptions = useCallback(async () => {
     if (!repository || !activeEncounter) throw new Error("Encontro indisponível.");
     return repository.listObjectPowerOptions(activeEncounter.id);
@@ -1081,6 +1086,7 @@ export function EncounterPage() {
               }
             : undefined
         }
+        onLoadPersonalPowerOptions={loadPersonalPowerOptions}
         onLoadObjectPowerOptions={loadObjectPowerOptions}
         onLoadDamageAttackOptions={loadDamageAttackOptions}
         onExecuteDamageAttack={executeDamageAttack}

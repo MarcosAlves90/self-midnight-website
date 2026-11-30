@@ -1,5 +1,7 @@
+import { executeDeflect } from "@/modules/encounter-session-state/application/execute-deflect";
+import { executePersonalForm } from "@/modules/encounter-session-state/application/execute-personal-form";
 import { executeSustainedObjectAction, isSustainedObjectAction } from "@/modules/encounter-session-state/application/execute-sustained-object-action";
-import { reconcileEncounterObjectEffects } from "@/modules/encounter-session-state/application/created-object-topology";
+import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
@@ -549,6 +551,8 @@ export async function POST(
           event.type === "manage-movement-effect" ||
           event.type === "manage-personal-size" ||
           event.type === "manage-enhanced-trait" ||
+          event.type === "manage-personal-form" ||
+          event.type === "prepare-deflect" ||
           event.type === "use-extra-effort-action" ||
           event.type === "drop-prone" ||
           event.type === "feint" ||
@@ -1059,7 +1063,7 @@ export async function POST(
         }
       }
 
-      if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait") {
+      if (event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect") {
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Confira o poder novamente.");
         const actor = current.state.participants[event.participantId];
@@ -1073,7 +1077,11 @@ export async function POST(
           const sheet = mapFirestoreToCharacter(snapshot.id, snapshot.data() ?? {});
           result = event.type === "manage-personal-size"
             ? executePersonalSize(current.state, current.session, current.version, event, sheet)
-            : executeEnhancedTrait(current.state, current.session, current.version, event, sheet);
+            : event.type === "manage-enhanced-trait"
+              ? executeEnhancedTrait(current.state, current.session, current.version, event, sheet)
+              : event.type === "manage-personal-form"
+                ? executePersonalForm(current.state, current.session, current.version, event, sheet)
+                : executeDeflect(current.state, current.session, current.version, event, sheet);
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "Não foi possível ajustar o tamanho.");
         }
@@ -1502,7 +1510,7 @@ export async function POST(
       }
       const objectSession = sessionUpdate.session ?? current.session;
       const reconciledObjects = objectSession === undefined
-        ? undefined : reconcileEncounterObjectEffects(stateBeforeObjectExpiry, objectSession);
+        ? undefined : reconcileSustainedEncounterEffects(stateBeforeObjectExpiry, objectSession);
       const nextState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
       const nextDocument: EncounterDocument = {
         ...current,

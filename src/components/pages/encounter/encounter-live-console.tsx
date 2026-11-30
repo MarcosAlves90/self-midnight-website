@@ -1,5 +1,7 @@
 "use client";
 
+import { EncounterPersonalPowers } from "./encounter-personal-powers";
+import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { EncounterObjectPowers } from "./encounter-object-powers";
 import type { EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 import { EncounterWakeSleeper } from "./encounter-wake-sleeper";
@@ -177,6 +179,7 @@ export interface EncounterLiveConsoleProps {
   ) => Promise<EncounterDocument | undefined>;
   onInterpose?: (command: InterposeCommand) => Promise<void>;
   dynamicArrayHandlers?: DynamicArrayPanelHandlers;
+  onLoadPersonalPowerOptions?: () => Promise<EncounterPersonalPowerOptions>;
   onLoadObjectPowerOptions?: () => Promise<EncounterObjectPowerOptions>;
   onLoadDamageAttackOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecuteDamageAttack: (
@@ -713,6 +716,7 @@ export function EncounterLiveConsole({
   onApplyEventWithResult,
   onInterpose,
   dynamicArrayHandlers,
+  onLoadPersonalPowerOptions,
   onLoadObjectPowerOptions,
   onLoadDamageAttackOptions,
   onExecuteDamageAttack,
@@ -1505,6 +1509,15 @@ export function EncounterLiveConsole({
                 currentUserId={currentUserId}
                 isAdministrator={isAdministrator}
                 isApplying={isApplying}
+                onApply={onApplyEvent}
+              />
+              <EncounterPersonalPowers
+                key={`${encounter.id}:${activeParticipantId}:personal-powers`}
+                encounter={encounter}
+                userId={currentUserId}
+                isAdmin={isAdministrator}
+                isApplying={isApplying}
+                onLoad={onLoadPersonalPowerOptions}
                 onApply={onApplyEvent}
               />
               <EncounterObjectPowers

@@ -1,3 +1,4 @@
+import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { countAttackConcentrationApplications } from "@/modules/power-uses/domain/attack-concentration-profile";
@@ -324,7 +325,7 @@ export function executeCharacterWeakenAttack(
   }
 
   const grabDefense = getEncounterGrabDefense(encounter, targetId);
-  const targetDefense = createCharacterDefenseTarget({
+  const targetDefense = applyPreparedDeflect(encounter, session, targetId, request.targetCharacter, createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
@@ -335,7 +336,7 @@ export function executeCharacterWeakenAttack(
       grabDefense === "vulnerable" ||
       encounter.participants[targetId].aimManeuver !== undefined ||
       isVulnerableToFeint(encounter, actorId, targetId),
-  });
+  }));
 
   const activePowerAttackPenalty =
     encounter.participants[actorId]?.powerAttackManeuver?.penalty;

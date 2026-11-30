@@ -1,5 +1,6 @@
 "use client";
 
+import { getSessionPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
@@ -1246,8 +1247,12 @@ export function EncounterSpatialPosition({
         isHeroPointRecoverableConditionId(condition.conditionId),
       );
 
+    const form = getSessionPersonalForm(encounter.session, participant.id);
     return {
-      participant: { ...participant, sizeRank: projectedSize(participant) },
+      participant: {
+        ...participant, sizeRank: projectedSize(participant),
+        ...(form?.effectId === "morfar" ? { label: form.alternateAppearance } : {}),
+      },
       cellSize,
       isSelected: selectedId === participant.id,
       isApplying,

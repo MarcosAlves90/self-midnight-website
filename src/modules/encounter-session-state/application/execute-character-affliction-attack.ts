@@ -1,3 +1,4 @@
+import { applyPreparedDeflect } from "./execute-deflect";
 import { captureReversibleAffliction } from "./reverse-affliction";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
@@ -636,7 +637,7 @@ export function executeCharacterAfflictionAttack(
   if (aim) attackModifiers.push(aim);
 
   const grabDefense = getEncounterGrabDefense(encounter, targetId);
-  const targetDefense = createCharacterDefenseTarget({
+  const targetDefense = applyPreparedDeflect(encounter, session, targetId, request.targetCharacter, createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
@@ -647,7 +648,7 @@ export function executeCharacterAfflictionAttack(
       grabDefense === "vulnerable" ||
       encounter.participants[targetId].aimManeuver !== undefined ||
       isVulnerableToFeint(encounter, actorId, targetId),
-  });
+  }));
 
   const engine = executePowerAttackWithAffliction(
     consumeEncounterFeint(attackEncounter, actorId, targetId),

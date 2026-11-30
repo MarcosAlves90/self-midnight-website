@@ -1,3 +1,5 @@
+import { classifyBasicInsubstantialDamage } from "./personal-form-profile";
+import { getSessionPersonalForm } from "./personal-form-session";
 import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
 import { resolveSecondChance } from "../../advantages/domain/second-chance";
 import { isEncounterMinion } from "@/modules/encounter-state/domain/takedown";
@@ -507,12 +509,32 @@ function validateDamageAttackRequest(request: PowerAttackWithDamageResistanceReq
   return { damageProfile, penetratingRank };
 }
 
+function getDirectDamageFormOutcome(request: PowerAttackWithDamageResistanceRequest, session: SessionState) {
+  const form = getSessionPersonalForm(session, request.use.targetId);
+  if (!form || form.effectId !== "intangibilidade" || form.rank !== 2) return "normal";
+  const descriptors = request.use.power.descriptors.map((value) =>
+    value.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase());
+  const physical = descriptors.includes("fisico") || descriptors.includes("physical");
+  const energy = descriptors.includes("energia") || descriptors.includes("energy");
+  const extra = countModifierApplications(request.use.power.modifiers, request.use.rule.effectId, "afeta-intangivel");
+  const area = countModifierApplications(request.use.power.modifiers, request.use.rule.effectId, "area") > 0;
+  if (extra > 2) throw new Error("Afeta Intangível exige uma ou duas graduações verificáveis.");
+  const disposition = classifyBasicInsubstantialDamage(form, {
+    nature: physical === energy ? "unknown" : physical ? "physical" : "energy",
+    area, affectsInsubstantial: extra === 2 ? 2 : extra === 1 ? 1 : 0,
+  });
+  if (disposition === "needs-confirmation")
+    throw new Error("O mestre precisa confirmar se este Dano é Físico ou de Energia contra a forma gasosa.");
+  return disposition;
+}
+
 /** Share deterministic Damage and power eligibility checks with the countering boundary. */
 export function assertDamageAttackPreflight(
   request: PowerAttackWithDamageResistanceRequest,
   session: SessionState,
 ): void {
   validateDamageAttackRequest(request);
+  getDirectDamageFormOutcome(request, session);
   assertPowerAttackPreflight(request.use, session);
 }
 
@@ -527,6 +549,7 @@ export function executePowerAttackWithDamageResistance(
   validateMoribundFortitudeRoller(rollMoribundFortitude);
   const { damageProfile, penetratingRank } = validateDamageAttackRequest(request);
 
+  const formDamage = getDirectDamageFormOutcome(request, session);
   const attack = executePowerAttack(encounter, request.use, rollD20, session);
   if (attack.execution.resolution.outcome === "miss") {
     const homing = createHomingDamageRetry(request, attack);
@@ -554,6 +577,11 @@ export function executePowerAttackWithDamageResistance(
       session,
       events: [],
     };
+  }
+
+  if (formDamage === "immune") {
+    return { request, attack, resistance: null, consequence: null, moribundFortitude: null,
+      encounter: attack.execution.encounter, session, events: [] };
   }
 
   const secondaryEffect: SecondaryDamageResistanceRequest | undefined =
@@ -593,8 +621,9 @@ export function executePowerAttackWithDamageResistance(
     session,
     request.use.targetId,
   );
+  const rawDamageRank = request.damageRank ?? damageProfile.rank;
   const resistanceRank = getDamageResistanceRank(
-    request.damageRank ?? damageProfile.rank,
+    formDamage === "half" ? Math.floor(rawDamageRank / 2) : rawDamageRank,
     targetImpervious,
     penetratingRank,
   );

@@ -1,3 +1,4 @@
+import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { stageTakedownAfterDamage } from "@/modules/encounter-state/domain/takedown";
 import { consumeRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
@@ -616,7 +617,7 @@ export function executeCharacterDamageAttack(
   }
 
   const grabDefense = getEncounterGrabDefense(encounter, targetId);
-  const targetDefense = createCharacterDefenseTarget({
+  const targetDefense = applyPreparedDeflect(positionedEncounter, session, targetId, request.targetCharacter, createCharacterDefenseTarget({
     character: request.targetCharacter,
     defense: isClose ? "aparar" : "esquiva",
     session,
@@ -627,7 +628,7 @@ export function executeCharacterDamageAttack(
       grabDefense === "vulnerable" ||
       targetOnMap.aimManeuver !== undefined ||
       isVulnerableToFeint(encounter, actorId, targetId),
-  });
+  }));
 
   const damageRequest: PowerAttackWithDamageResistanceRequest = {
     use: {

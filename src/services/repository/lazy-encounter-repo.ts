@@ -1,3 +1,4 @@
+import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { type EncounterObjectPowerOptions } from "@/modules/encounter-session-state/application/object-power-profile";
 import type { FortuneCommand, FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
@@ -219,6 +220,10 @@ export class LazyEncounterRepository implements EncounterRepository {
       encounterId,
       input,
     );
+  }
+
+  async listPersonalPowerOptions(encounterId: string): Promise<EncounterPersonalPowerOptions> {
+    return (await this.getRepository()).listPersonalPowerOptions(encounterId);
   }
 
   async listObjectPowerOptions(encounterId: string): Promise<EncounterObjectPowerOptions> {

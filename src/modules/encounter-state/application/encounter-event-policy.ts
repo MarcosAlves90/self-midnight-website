@@ -1,3 +1,5 @@
+import type { DeflectCommand } from "@/modules/encounter-session-state/application/execute-deflect";
+import type { PersonalFormCommand } from "@/modules/encounter-session-state/application/execute-personal-form";
 import type { EnhancedTraitCommand } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import type { PersonalSizeCommand } from "@/modules/encounter-session-state/application/execute-personal-size";
 import type { ConnectedFavorCommand } from "@/modules/encounter-session-state/application/execute-connected-favor";
@@ -137,6 +139,8 @@ export type EncounterEventCommand =
   | ManageMovementEffectCommand
   | PersonalSizeCommand
   | EnhancedTraitCommand
+  | PersonalFormCommand
+  | DeflectCommand
   | { type: "drop-prone"; participantId: string }
   | ({ type: "grab-maneuver" } & GrabInput)
   | ({ type: "ready-maneuver" } & ReadyInput)
@@ -460,7 +464,7 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "manage-protection" || event.type === "manage-movement-effect" || event.type === "manage-personal-size" || event.type === "manage-enhanced-trait") {
+  if (event.type === "manage-protection" || event.type === "manage-movement-effect" || event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect") {
     const participant = state.participants[event.participantId];
     if (
       !participant ||
@@ -473,7 +477,7 @@ export function assertEncounterEventAuthorized({
       throw new Error(
         event.type === "manage-protection"
           ? "Somente o titular da ficha ou o mestre deste encontro pode gerenciar sua Proteção."
-          : event.type === "manage-personal-size" || event.type === "manage-enhanced-trait"
+          : event.type === "manage-personal-size" || event.type === "manage-enhanced-trait" || event.type === "manage-personal-form" || event.type === "prepare-deflect"
             ? "Somente o titular da ficha ou o mestre deste encontro pode gerenciar o efeito pessoal."
             : "Somente o titular da ficha ou o mestre deste encontro pode gerenciar seu poder de movimento.",
       );

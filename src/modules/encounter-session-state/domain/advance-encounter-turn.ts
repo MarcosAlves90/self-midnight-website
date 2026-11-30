@@ -1,7 +1,6 @@
+import { clearDeflectForIncomingTurn } from "../application/execute-deflect";
 import { expireExtendedTeleportOnIncomingTurn } from "../application/execute-character-teleport";
-import { reconcileEncounterObjectEffects } from "../application/created-object-topology";
-import { reconcileSessionEnhancedTraits } from "@/modules/power-uses/domain/enhanced-trait-session";
-import { reconcileSessionPersonalSize } from "@/modules/power-uses/domain/personal-size-session";
+import { reconcileSustainedEncounterEffects, reconcileSustainedPersonalEffects } from "../application/reconcile-sustained-personal-effects";
 import { expireIncomingFavoredEnvironment } from "../../session-state/domain/favored-environment-stance";
 import { reconcileSessionMovement } from "@/modules/power-uses/domain/movement-effect-session";
 import { releaseUnlinkedGrabAirRestrictions } from "./grab-suffocation-link";
@@ -498,12 +497,10 @@ export function settleEncounterAfterDelay(
   ).session;
   // Delay starts the incoming turn but does not complete the outgoing turn in
   // the same round. Only a genuinely crossed deadline lapses that power.
-  const matured = reconcileSessionPersonalSize(reconcileSessionMovement(expireExtendedTeleportOnIncomingTurn(restored, next.activeParticipantId), {
-    startingParticipantId: next.activeParticipantId,
-    currentRound: next.round,
-    suppressions: next.nullifySuppressions,
-  }), { currentRound: next.round, suppressions: next.nullifySuppressions });
-  return reconcileSessionEnhancedTraits(matured, { currentRound: next.round, suppressions: next.nullifySuppressions });
+  const matured = reconcileSessionMovement(expireExtendedTeleportOnIncomingTurn(restored, next.activeParticipantId), {
+    startingParticipantId: next.activeParticipantId, currentRound: next.round, suppressions: next.nullifySuppressions,
+  });
+  return reconcileSustainedPersonalEffects(next, clearDeflectForIncomingTurn(matured, next.activeParticipantId));
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -2872,14 +2869,8 @@ export function advanceEncounterTurn(
     options?.moribundFortitude,
     options?.rollMoribundFortitude,
   );
-  const personalTiming = {
-    currentRound: nextEncounter.round,
-    completedOwnTurn: endingParticipantId === null ? undefined : { participantId: endingParticipantId, round: encounter.round },
-    suppressions: nextEncounter.nullifySuppressions,
-  };
-  nextSession = reconcileSessionEnhancedTraits(reconcileSessionPersonalSize(roundFortitude.session, personalTiming), personalTiming);
-  ({ encounter: nextEncounter, session: nextSession } = reconcileEncounterObjectEffects(
-    nextEncounter, nextSession,
+  ({ encounter: nextEncounter, session: nextSession } = reconcileSustainedEncounterEffects(
+    nextEncounter, clearDeflectForIncomingTurn(roundFortitude.session, nextEncounter.activeParticipantId),
     endingParticipantId === null ? undefined : { participantId: endingParticipantId, round: encounter.round },
   ));
 

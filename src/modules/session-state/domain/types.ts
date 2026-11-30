@@ -122,6 +122,9 @@ export interface ParticipantSessionState {
   protectionEffects?: readonly MaintainedProtection[];
   movementEffects?: readonly MaintainedMovement[];
   activeEnhancedTraits?: readonly import("../../power-uses/domain/enhanced-trait-session").ActiveEnhancedTraitSource[];
+  activeDeflect?: import("../../power-uses/domain/deflect-profile").ActiveDeflect;
+  activePersonalForm?: import("../../power-uses/domain/personal-form-session").ActivePersonalForm;
+  lastInsubstantialSwitchRound?: number;
   activePersonalSize?: import("../../power-uses/domain/maintained-personal-size").PersonalSizeSnapshot;
   protectionReceipts?: ProtectionRoundReceipts;
   kind?: SessionParticipantKind;
