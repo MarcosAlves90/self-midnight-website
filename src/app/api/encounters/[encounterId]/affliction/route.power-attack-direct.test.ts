@@ -439,3 +439,38 @@ describe("versioned attack tradeoffs on direct Affliction", () => {
     });
   });
 });
+
+it("authoritatively applies medium range and cover before rolling a positioned Affliction", async () => {
+  const { data, transaction } = fixture();
+  for (const [participantId, x] of [["actor-participant", 0], ["target-participant", 150]] as const) {
+    data.state = applyEncounterEvent(data.state, { type: "set-position", participantId, position: { x, y: 0 } }).state;
+  }
+  data.state = applyEncounterEvent(data.state, {
+    type: "set-direct-attack-visibility", attackerId: "actor-participant", targetId: "target-participant",
+    expectedVersion: 1, cover: "partial", concealment: "none",
+  }).state;
+  const die = vi.spyOn(Math, "random").mockReturnValueOnce(0.85).mockReturnValueOnce(0.8);
+  const response = await execute({ powerId: payload.powerId, effectId: payload.effectId, targetId: payload.targetId });
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect((await response.json()).summary).toMatchObject({ spatialAssessment: "verified", attackTotal: 18 });
+  expect(die).toHaveBeenCalledTimes(2);
+  expect(transaction.update).toHaveBeenCalledTimes(1);
+});
+
+it("does not draw or write when a positioned target is behind a private barrier", async () => {
+  const { data, transaction } = fixture();
+  for (const [participantId, x] of [["actor-participant", 0], ["target-participant", 30]] as const) {
+    data.state = applyEncounterEvent(data.state, { type: "set-position", participantId, position: { x, y: 0 } }).state;
+  }
+  data.state = applyEncounterEvent(data.state, { type: "add-line-of-effect-blocker",
+    blocker: { id: "private-map-wall", start: { x: 15, y: -1 }, end: { x: 15, y: 1 } },
+  }).state;
+  const die = vi.spyOn(Math, "random");
+  const response = await execute({ powerId: payload.powerId, effectId: payload.effectId, targetId: payload.targetId });
+  expect(response.status).toBe(400);
+  const body = await response.text();
+  expect(body).toMatch(/linha de efeito/);
+  expect(body).not.toContain("private-map-wall");
+  expect(die).not.toHaveBeenCalled();
+  expect(transaction.update).not.toHaveBeenCalled();
+});
