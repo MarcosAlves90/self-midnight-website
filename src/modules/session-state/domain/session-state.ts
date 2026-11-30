@@ -1511,6 +1511,7 @@ function cloneParticipant(
   return {
     ...participant,
     ...(participant.luckBestowReceipt === undefined ? {} : { luckBestowReceipt: cloneLuckBestowReceipt(participant.luckBestowReceipt) }),
+    ...(participant.variableConfiguredAt === undefined ? {} : { variableConfiguredAt: { ...participant.variableConfiguredAt } }),
     ...(participant.activeSensoryDefense === undefined ? {} : { activeSensoryDefense: { ...participant.activeSensoryDefense } }),
     ...(participant.activeDeflect === undefined ? {} : { activeDeflect: cloneActiveDeflect(participant.activeDeflect) }),
     ...(participant.activePersonalForm === undefined ? {} : { activePersonalForm: cloneActivePersonalForm(participant.activePersonalForm) }),
