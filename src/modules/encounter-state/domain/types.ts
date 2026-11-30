@@ -554,6 +554,8 @@ export interface EncounterState {
   /** Optional for legacy encounters; absent is equivalent to no blockers. */
   directAttackVisibility?: readonly DirectAttackVisibility[];
   lineOfEffectBlockers?: readonly EncounterLineOfEffectBlocker[];
+  /** Terrain zones explicitly confirmed by the encounter GM. */
+  confirmedMovementZones?: readonly import("./confirmed-movement-terrain").ConfirmedMovementZone[];
   /** Optional for legacy encounters; absent is equivalent to no sensory blockers. */
   perceptionBlockers?: readonly EncounterPerceptionBlocker[];
   delayedTurnsByParticipant?: Readonly<Record<string, DelayedTurn>>;
@@ -654,6 +656,8 @@ export type EncounterEvent =
       participantId: string;
       sense: string;
     }
+  | { type: "add-confirmed-movement-zone"; zone: import("./confirmed-movement-terrain").ConfirmedMovementZone }
+  | { type: "remove-confirmed-movement-zone"; zoneId: string }
   | { type: "start-encounter"; awareness?: readonly EncounterAwarenessChoice[] }
   | {
       type: "spend-action";

@@ -1,4 +1,5 @@
 import { trackRoundMovement } from "./takedown";
+import { addConfirmedMovementZone } from "./confirmed-movement-terrain";
 import { pruneRedirectTricks } from "./redirect-trick";
 import { reconcileMoveBySequence } from "./move-by";
 import { clonePerceptionAreaReceipt } from "./perception-area-receipt";
@@ -2344,6 +2345,12 @@ function cloneState(state: EncounterState): EncounterState {
         ...record, attackerPosition: { ...record.attackerPosition }, targetPosition: { ...record.targetPosition },
       })),
     }),
+    ...(state.confirmedMovementZones === undefined ? {} : {
+      confirmedMovementZones: state.confirmedMovementZones.reduce(
+        (zones, zone) => addConfirmedMovementZone(zones, zone),
+        [] as NonNullable<EncounterState["confirmedMovementZones"]>,
+      ),
+    }),
     ...(state.lineOfEffectBlockers === undefined
       ? {}
       : {
@@ -3880,6 +3887,21 @@ function reduceEncounterEvent(
         state: { ...state, participants, actionsByParticipant },
         changed: true,
       };
+    }
+
+    case "add-confirmed-movement-zone": {
+      const zones = state.confirmedMovementZones ?? [];
+      return {
+        state: { ...state, confirmedMovementZones: addConfirmedMovementZone(zones, event.zone) },
+        changed: true,
+      };
+    }
+    case "remove-confirmed-movement-zone": {
+      assertNonEmpty(event.zoneId, "Informe qual região deve ser removida.");
+      const zones = state.confirmedMovementZones ?? [];
+      const remaining = zones.filter(({ id }) => id !== event.zoneId);
+      if (remaining.length === zones.length) throw new Error("Região confirmada não encontrada.");
+      return { state: { ...state, confirmedMovementZones: remaining }, changed: true };
     }
 
     case "add-line-of-effect-blocker": {

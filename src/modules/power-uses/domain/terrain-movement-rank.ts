@@ -1,5 +1,6 @@
+import type { ConfirmedMovementMedium } from "../../encounter-state/domain/confirmed-movement-terrain";
+
 export type TerrainMovementEffect = "escavacao" | "natacao";
-export type ConfirmedMovementMedium = "loose-soil" | "packed-earth" | "rock" | "water";
 export type TerrainMovementRank =
   | { status: "verified"; rank: number }
   | { status: "adjudication"; reason: "missing-medium" | "incompatible-medium" | "mixed-medium" };

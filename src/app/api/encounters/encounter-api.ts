@@ -15,6 +15,7 @@ import {
   PROTECTION_COMMANDS,
   type ProtectionOperation,
 } from "@/modules/power-uses/domain/maintained-protection";
+import { parseConfirmedMovementZone } from "@/modules/encounter-state/domain/confirmed-movement-terrain";
 import { parseVehicleCollisionCommand } from "@/modules/encounter-state/domain/vehicle-collision-types";
 import type {
   EncounterEventCommand,
@@ -55,6 +56,8 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "board-vehicle",
   "leave-vehicle",
   "set-size-rank",
+  "add-confirmed-movement-zone",
+  "remove-confirmed-movement-zone",
   "add-line-of-effect-blocker",
   "remove-line-of-effect-blocker",
   "add-perception-blocker",
@@ -1636,6 +1639,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
         integer(event.sizeRank, "rank de tamanho"),
       ),
     };
+  }
+
+  if (eventType === "add-confirmed-movement-zone") {
+    const { event } = body;
+    if (Object.keys(event).length !== 2 || !Object.hasOwn(event, "zone"))
+      throw new Error("Evento de terreno com campos inválidos.");
+    return { type: eventType, zone: parseConfirmedMovementZone(event.zone) };
+  }
+
+  if (eventType === "remove-confirmed-movement-zone") {
+    const { event } = body;
+    if (Object.keys(event).length !== 2 || !Object.hasOwn(event, "zoneId") ||
+      typeof event.zoneId !== "string" || event.zoneId.trim() !== event.zoneId ||
+      !event.zoneId || event.zoneId.length > 128)
+      throw new Error("Informe apenas o ID da região confirmada.");
+    return { type: eventType, zoneId: event.zoneId };
   }
 
   if (eventType === "add-line-of-effect-blocker") {

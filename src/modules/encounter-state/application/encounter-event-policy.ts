@@ -222,6 +222,8 @@ const ADMIN_EVENT_TYPES: readonly EncounterEvent["type"][] = [
   "spend-action",
   "delay-turn",
   "spend-team-attack",
+  "add-confirmed-movement-zone",
+  "remove-confirmed-movement-zone",
   "add-line-of-effect-blocker",
   "remove-line-of-effect-blocker",
   "add-perception-blocker",
@@ -266,6 +268,12 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
+
+  if (event.type === "add-confirmed-movement-zone" || event.type === "remove-confirmed-movement-zone") {
+    if (!isAdministrator || !actorId || actorId !== adminId)
+      throw new Error("Só o mestre do encontro pode confirmar ou remover terreno.");
+    return;
+  }
 
   if (event.type === "wake-sleeper") {
     if (!isAdministrator || actorId !== adminId)
