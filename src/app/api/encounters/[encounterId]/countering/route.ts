@@ -1,4 +1,12 @@
-import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
+import {
+  counteringManifestationRef,
+  findPersistentCounteringManifestation,
+  listPersistentCounteringManifestations,
+} from "@/modules/encounter-countering/countering-persistent-manifestation";
+import {
+  assertAccountNotUnderErasure,
+  assertAccountsNotUnderErasure,
+} from "@/lib/account-erasure-write-guard";
 import {
   isEncounterDevicePowerAvailable,
   requireEncounterDevicePowerAvailable,
@@ -22,6 +30,7 @@ import {
 import type {
   CounteringEffectRef,
   CounteringInput,
+  CounteringOccurrence,
 } from "@/modules/encounter-countering/countering-types";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -73,6 +82,22 @@ function readRef(value: unknown): CounteringEffectRef {
   };
 }
 
+function readOccurrence(value: unknown): CounteringOccurrence {
+  const { kind, occurrenceId } = record(value, ["kind", "occurrenceId"]);
+  if (
+    (kind !== "secondary" &&
+      kind !== "concentration-affliction" &&
+      kind !== "concentration-weaken") ||
+    typeof occurrenceId !== "string" ||
+    occurrenceId.length > 2048 ||
+    occurrenceId.trim() !== occurrenceId ||
+    occurrenceId.length === 0
+  ) {
+    throw new HttpError(400, "Identificador de manifestação inválido.");
+  }
+  return { kind, occurrenceId };
+}
+
 function parseCounteringCommand(
   value: unknown,
 ):
@@ -84,7 +109,17 @@ function parseCounteringCommand(
       : null;
   if (action === "propose") {
     const body = record(value, ["action", "input"]);
-    const input = record(body.input, ["id", "counter", "source", "subjectId"]);
+    const hasManifestation =
+      body.input !== null &&
+      typeof body.input === "object" &&
+      Object.hasOwn(body.input, "manifestation");
+    const input = record(body.input, [
+      "id",
+      "counter",
+      "source",
+      "subjectId",
+      ...(hasManifestation ? ["manifestation"] : []),
+    ]);
     return {
       action,
       input: {
@@ -92,6 +127,9 @@ function parseCounteringCommand(
         counter: readRef(input.counter),
         source: readRef(input.source),
         subjectId: readId(input.subjectId),
+        ...(hasManifestation
+          ? { manifestation: readOccurrence(input.manifestation) }
+          : {}),
       },
     };
   }
@@ -187,14 +225,20 @@ async function resolvePowers(
     ).powers.find((power) => power.id === input.counter.powerId);
   // The incoming effect already happened. Its original rank and descriptors
   // live in the recovery schedule, not in the source's current array selection.
-  const sourcePower = counteringRecoverySchedule(
-    encounter.state,
-    input.subjectId,
-    input.source,
-  )?.request.power;
+  const manifestation = counteringManifestationRef(input);
+  const sourcePower = manifestation
+    ? findPersistentCounteringManifestation(encounter.state, manifestation)
+        ?.power
+    : counteringRecoverySchedule(encounter.state, input.subjectId, input.source)
+        ?.request.power;
   if (!counterPower || !sourcePower)
     throw new HttpError(409, "Poder não encontrado na ficha vinculada.");
-  requireEncounterDevicePowerAvailable(encounter.state, encounter.session, input.counter.participantId, counterPower.id);
+  requireEncounterDevicePowerAvailable(
+    encounter.state,
+    encounter.session,
+    input.counter.participantId,
+    counterPower.id,
+  );
   // The opposing condition is already on its subject. It can still be
   // countered when the Device which produced it is no longer available.
   return { counter: counterPower, source: sourcePower };
@@ -273,15 +317,43 @@ export async function GET(request: Request, { params }: Context) {
         },
       );
     });
+    const persistentTargets = listPersistentCounteringManifestations(
+      encounter.state,
+    ).flatMap(({ reference, label }) => {
+      if (
+        reference.participantId === actorId ||
+        !participantOwner(encounter, reference.participantId) ||
+        !participantOwner(encounter, reference.subjectId)
+      )
+        return [];
+      const { kind, occurrenceId, subjectId, ...source } = reference;
+      const timing =
+        kind === "secondary"
+          ? "Efeito secundário pendente"
+          : "Concentração ativa";
+      return [
+        {
+          source,
+          subjectId,
+          manifestation: { kind, occurrenceId },
+          label: `${encounter.state.participants[subjectId]?.label ?? subjectId} · ${label} · ${timing}`,
+        },
+      ];
+    });
     return NextResponse.json({
       actorId,
       counters: listCounteringPowers(
         counters.filter((power) =>
-          isEncounterDevicePowerAvailable(encounter.state, encounter.session, actorId, power.id),
+          isEncounterDevicePowerAvailable(
+            encounter.state,
+            encounter.session,
+            actorId,
+            power.id,
+          ),
         ),
         "counter",
       ),
-      targets,
+      targets: [...targets, ...persistentTargets],
     });
   } catch (cause) {
     return failure(cause);
@@ -344,6 +416,17 @@ export async function POST(request: Request, { params }: Context) {
           (entry) => entry.id === command.id,
         );
         if (!pending) throw new HttpError(404, "Pedido não encontrado.");
+        if (command.action === "approve" && pending.status === "pending") {
+          const owners = [
+            pending.counter.participantId,
+            pending.source.participantId,
+            pending.subjectId,
+          ].flatMap((id) => {
+            const owner = participantOwner(encounter, id);
+            return owner ? [owner.userId] : [];
+          });
+          await assertAccountsNotUnderErasure(db, owners, transaction);
+        }
         const powers =
           command.action === "approve" && pending.status === "pending"
             ? await resolvePowers(db, transaction, encounter, pending)

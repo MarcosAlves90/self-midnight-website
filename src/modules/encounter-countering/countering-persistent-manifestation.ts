@@ -4,17 +4,23 @@ import {
 } from "@/modules/encounter-state";
 import { getPowerConcentrationAfflictionIdentity } from "@/modules/power-uses/domain/concentration-affliction-ledger";
 import { getPowerEffectProfile, type Power } from "@/modules/powers";
-import type { CounteringEffectRef } from "./countering-types";
+import type {
+  CounteringEffectRef,
+  CounteringInput,
+  CounteringOccurrence,
+} from "./countering-types";
 
-export type PersistentCounteringKind =
-  | "secondary"
-  | "concentration-affliction"
-  | "concentration-weaken";
-
-export interface PersistentCounteringRef extends CounteringEffectRef {
-  kind: PersistentCounteringKind;
-  occurrenceId: string;
+export interface PersistentCounteringRef
+  extends CounteringEffectRef, CounteringOccurrence {
   subjectId: string;
+}
+
+export function counteringManifestationRef(
+  input: CounteringInput,
+): PersistentCounteringRef | undefined {
+  return input.manifestation
+    ? { ...input.source, subjectId: input.subjectId, ...input.manifestation }
+    : undefined;
 }
 
 export interface PersistentCounteringManifestation {
@@ -24,6 +30,7 @@ export interface PersistentCounteringManifestation {
   label: string;
   rank: number;
   descriptors: readonly string[];
+  power: Power;
 }
 
 interface StoredManifestation {
@@ -131,6 +138,7 @@ export function listPersistentCounteringManifestations(
       return [
         {
           reference,
+          power,
           binding: JSON.stringify([binding, rank, power.descriptors]),
           label: `${power.name} · ${profile.effect.name}`,
           rank,

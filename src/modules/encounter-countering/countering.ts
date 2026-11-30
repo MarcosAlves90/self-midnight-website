@@ -1,3 +1,8 @@
+import {
+  counteringManifestationRef,
+  findPersistentCounteringManifestation,
+  endPersistentCounteringManifestation,
+} from "./countering-persistent-manifestation";
 import type { D20Roller } from "@/modules/check-resolution";
 import { resolveCounteringCheck } from "./resolve-countering-check";
 import { consumeEncounterAction } from "@/modules/combat-actions";
@@ -67,6 +72,55 @@ function eligibleCountering(
     throw new Error("Os poderes não correspondem às fichas indicadas.");
   }
   const counter = getPowerEffectProfile(counterPower, input.counter.effectId);
+  const manifestation = counteringManifestationRef(input);
+  const counterAction =
+    supportedActions[counter.action as keyof typeof supportedActions];
+  if (manifestation) {
+    const active = findPersistentCounteringManifestation(state, manifestation);
+    if (!active)
+      throw new Error("A manifestação indicada não está mais ativa.");
+    const source = getPowerEffectProfile(
+      active.power,
+      active.reference.effectId,
+    );
+    const sourceAction =
+      supportedActions[source.action as keyof typeof supportedActions];
+    if (
+      !counterAction ||
+      !sourceAction ||
+      counter.effectId === "nulificar" ||
+      counter.rank < 1 ||
+      counterPower.descriptors.length === 0
+    ) {
+      throw new Error(
+        "Use uma contrapartida com ação e descritores compatíveis.",
+      );
+    }
+    if (
+      counter.range === "pessoal" &&
+      input.counter.participantId !== input.subjectId
+    ) {
+      throw new Error("Um efeito pessoal só alcança o próprio usuário.");
+    }
+    return {
+      counterEffect: {
+        label: `${counterPower.name} · ${counter.effect.name}`,
+        rank: counter.rank,
+        descriptors: [...counterPower.descriptors],
+        action: counterAction,
+        range: counter.range,
+      },
+      sourceEffect: {
+        label: active.label,
+        rank: active.rank,
+        descriptors: active.descriptors,
+        action: sourceAction,
+        range: source.range,
+      },
+      conditionIds: [],
+      manifestationBinding: active.binding,
+    };
+  }
   const schedule = counteringRecoverySchedule(
     state,
     input.subjectId,
@@ -292,6 +346,9 @@ function counteringFingerprint(input: CounteringInput) {
     effectRefFingerprint(input.counter),
     effectRefFingerprint(input.source),
     input.subjectId,
+    input.manifestation
+      ? [input.manifestation.kind, input.manifestation.occurrenceId]
+      : null,
   ]);
 }
 
@@ -327,10 +384,11 @@ export function decideCountering(
       JSON.stringify(current.sourceEffect) !==
         JSON.stringify(pending.sourceEffect) ||
       JSON.stringify(current.conditionIds) !==
-        JSON.stringify(pending.conditionIds)
+        JSON.stringify(pending.conditionIds) ||
+      current.manifestationBinding !== pending.manifestationBinding
     )
       throw new Error(
-        "Ficha ou Aflição mudou desde o pedido. Envie um novo pedido.",
+        "Ficha ou manifestação mudou desde o pedido. Envie um novo pedido.",
       );
     nextState = consumeEncounterAction(
       state,
@@ -339,26 +397,37 @@ export function decideCountering(
       session,
     ).encounter;
     const result = resolveCounteringCheck(
-      current.counterEffect, current.sourceEffect, roller,
+      current.counterEffect,
+      current.sourceEffect,
+      roller,
     );
     if (result.outcome === "countered") {
-      const recovery = counteringRecoverySchedule(
-        state,
-        pending.subjectId,
-        pending.source,
-      );
-      if (recovery) {
-        nextState = applyEncounterEvent(nextState, {
-          type: "remove-affliction-recovery-schedules",
-          scheduleIds: [recovery.id],
-        }).state;
-      }
-      for (const id of current.conditionIds) {
-        nextSession = applySessionEvent(nextSession, {
-          type: "remove-condition",
-          participantId: pending.subjectId,
-          conditionInstanceId: id,
-        }).state;
+      const manifestation = counteringManifestationRef(pending);
+      if (manifestation && current.manifestationBinding) {
+        nextState = endPersistentCounteringManifestation(
+          nextState,
+          manifestation,
+          current.manifestationBinding,
+        );
+      } else {
+        const recovery = counteringRecoverySchedule(
+          state,
+          pending.subjectId,
+          pending.source,
+        );
+        if (recovery) {
+          nextState = applyEncounterEvent(nextState, {
+            type: "remove-affliction-recovery-schedules",
+            scheduleIds: [recovery.id],
+          }).state;
+        }
+        for (const id of current.conditionIds) {
+          nextSession = applySessionEvent(nextSession, {
+            type: "remove-condition",
+            participantId: pending.subjectId,
+            conditionInstanceId: id,
+          }).state;
+        }
       }
     }
     record = {
