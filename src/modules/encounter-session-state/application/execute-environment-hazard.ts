@@ -118,7 +118,8 @@ export function executeEnvironmentHazard(input: {
         (entry.profile.kind === "suffocation" && command.profile.kind === "suffocation")))) {
       throw new Error("Já há uma exposição ativa deste perigo para o participante.");
     }
-    const initial = { id: command.operationId, sourceId: command.sourceId, participantId: command.participantId,
+    const initial = { id: command.operationId, sourceId: command.sourceId,
+      sourceLabel: source.label.slice(0, 160), participantId: command.participantId,
       startRound: encounter.round, status: "active" as const,
       ...(command.immunityReason ? { immunityReason: command.immunityReason } : {}) };
     let exposure: HazardExposure;

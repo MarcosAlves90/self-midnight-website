@@ -9,6 +9,7 @@ import {
 type ExposureIdentity = {
   id: string;
   sourceId: string;
+  sourceLabel?: string;
   participantId: string;
   startRound: number;
   immunityReason?: string;

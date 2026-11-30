@@ -173,6 +173,7 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
           const elapsedSeconds = Number(time) * 60;
           return <li key={exposure.id} className="min-w-0 space-y-2 rounded-md border p-3">
             <p className="break-words font-medium">{labels[exposure.profile.kind]} · {view?.targets.find((row) => row.id === exposure.participantId)?.label ?? "Participante"}</p>
+            {exposure.sourceLabel && <p className="break-words text-muted-foreground">Origem: {exposure.sourceLabel}</p>}
             {timed && <label className="block">Minutos de cena desde o início
               <input className={inputClass} min="0" max={525600} type="number" value={time}
                 onChange={(event) => setMinutes((old) => ({ ...old, [exposure.id]: event.target.value }))} />
