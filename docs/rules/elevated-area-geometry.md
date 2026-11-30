@@ -49,7 +49,9 @@ O perfil antigo preserva a seleção pontual no plano Z=0.
 ## Área de Percepção
 
 O sentido vem da ficha. Todos os alvos com efeitos compatíveis são
-avaliados, sem exigir posição X/Y deles. Um bloqueio explícito daquele
+avaliados, sem exigir posição X/Y deles. As confirmações são refeitas
+sempre que a versão do encontro muda e o servidor recusa uma versão
+antiga antes de rolar ou consumir ação. Um bloqueio explícito daquele
 sentido na cena prevalece sobre a confirmação do usuário. Quem não
 percebe fica fora e não faz teste de Esquiva; quem percebe e passa
 em Esquiva evita todo o efeito. Se falhar, Nulificar segue para a

@@ -66,7 +66,7 @@ describe("character Area Nullify route", () => {
 
   it("parses strict Shape Perception evidence without accepting geometric authority", () => {
     expect(source).toContain('geometry.shape === "perception"');
-    expect(source).toContain('new Set(["shape", "origin", "evidence"])');
+    expect(source).toContain('new Set(["shape", "origin", "evidence", "expectedVersion"])');
     expect(source).toContain("targetPointPerceived");
     expect(source).toContain("sense");
     expect(source).toContain("Perception");

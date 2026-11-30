@@ -277,7 +277,7 @@ describe("real elevated-cylinder HTTP transaction with in-memory Firestore", () 
   it("separates Shape Perception witness from range and returns no Dodge when the target cannot perceive", async () => {
     setup("perception");
     const evidence = [{ targetId: "target", sense: "visual", targetPointPerceived: false }];
-    const sensed = { shape: "perception", origin: { x: 0, y: 0 }, evidence };
+    const sensed = { shape: "perception", expectedVersion: 4, origin: { x: 0, y: 0 }, evidence };
     expect((await submit({ ...sensed, elevation })).status).toBe(400);
     expect((await submit({ ...sensed, evidence: [{ ...evidence[0], sense: "auditory" }] })).status).toBe(400);
     expect(back.update).not.toHaveBeenCalled();
@@ -288,6 +288,23 @@ describe("real elevated-cylinder HTTP transaction with in-memory Firestore", () 
     expect(body.encounter.state.lastPerceptionArea).toMatchObject({ sense: "visual",
       targets: [{ targetId: "target", couldPerceive: false, outcome: "not-selected" }],
     });
+  });
+
+  it("rejects stale and unversioned Shape Perception evidence before any die or write", async () => {
+    setup("perception");
+    const geometry = { shape: "perception", origin: { x: 0, y: 0 },
+      evidence: [{ targetId: "target", sense: "visual", targetPointPerceived: true }],
+    };
+    const random = vi.spyOn(Math, "random");
+    try {
+      expect((await submit(geometry)).status).toBe(400);
+      expect((await submit({ ...geometry, expectedVersion: "4" })).status).toBe(400);
+      expect((await submit({ ...geometry, expectedVersion: 3 })).status).toBe(409);
+      expect(random).not.toHaveBeenCalled();
+      expect(back.update).not.toHaveBeenCalled();
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it("accepts legacy planar input without a perception field", async () => {

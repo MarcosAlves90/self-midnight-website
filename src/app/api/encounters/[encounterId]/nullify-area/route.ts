@@ -232,7 +232,7 @@ function parseGeometry(
             ? ["shape", "origin", "cells", "elevation"]
             : ["shape", "origin", "cells"])
         : geometry.shape === "perception"
-          ? new Set(["shape", "origin", "evidence"])
+          ? new Set(["shape", "origin", "evidence", "expectedVersion"])
           : isElevatableAreaShape(geometry.shape) &&
               Object.prototype.hasOwnProperty.call(geometry, "elevation")
             ? new Set(["shape", "origin", "elevation"])
@@ -291,10 +291,15 @@ function parseGeometry(
     };
   }
   if (geometry.shape === "perception") {
+    const expectedVersion = geometry.expectedVersion;
+    if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      throw new Error("Confirme a percepção na versão atual do encontro.");
+    }
     return {
       shape: "perception",
       origin: { x: geometry.origin.x, y: geometry.origin.y },
       evidence: parsePerceptionEvidence(geometry.evidence),
+      expectedVersion,
     };
   }
   if (
@@ -605,6 +610,13 @@ export async function POST(
             409,
             "O encontro mudou; confirme as alturas novamente.",
           );
+      }
+      if (input.geometry?.shape === "perception" &&
+          input.geometry.expectedVersion !== current.version) {
+        throw new EncounterNullifyAreaHttpError(
+          409,
+          "O encontro mudou; confirme novamente quem percebe a origem.",
+        );
       }
       const captureArchive = await prepareEncounterArchiveCapture(
         db,

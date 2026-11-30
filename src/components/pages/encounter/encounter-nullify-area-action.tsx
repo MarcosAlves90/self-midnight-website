@@ -134,9 +134,15 @@ export function EncounterNullifyAreaAction({
     | "shapeable"
   >("manual");
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
-  const [perceptionWitness, setPerceptionWitness] = useState<
-    Record<string, boolean>
-  >({});
+  const [perceptionConfirmation, setPerceptionConfirmation] = useState<{
+    scene: string;
+    answers: Record<string, boolean>;
+  }>();
+  const perceptionScene = JSON.stringify([encounter.id, encounter.version]);
+  const perceptionWitness =
+    perceptionConfirmation?.scene === perceptionScene
+      ? perceptionConfirmation.answers
+      : {};
   const [useElevation, setUseElevation] = useState(false);
   const [groundSurface, setGroundSurface] = useState(false);
   const [elevationVersion, setElevationVersion] = useState<
@@ -234,7 +240,6 @@ export function EncounterNullifyAreaAction({
       setSelectedAttackKey("");
       setSelectedTargetIds([]);
       setSelectedEffects({});
-      setLastSummary(null);
       return;
     }
     void load();
@@ -663,6 +668,7 @@ export function EncounterNullifyAreaAction({
               ? {
                   geometry: {
                     shape: "perception" as const,
+                    expectedVersion: encounter.version,
                     origin: {
                       x: burstOrigin.x!,
                       y: burstOrigin.y!,
@@ -778,7 +784,7 @@ export function EncounterNullifyAreaAction({
                   disabled={isExecuting}
                   onChange={(event) => {
                     setSelectedAttackKey(event.target.value);
-                    setPerceptionWitness({});
+                    setPerceptionConfirmation(undefined);
                     setUseElevation(false);
                     setElevationVersion(undefined);
                     setSelectedEffects({});
@@ -1234,7 +1240,7 @@ export function EncounterNullifyAreaAction({
                           disabled={isExecuting}
                           onChange={(event) => {
                             setOriginX(event.target.value);
-                            setPerceptionWitness({});
+                            setPerceptionConfirmation(undefined);
                           }}
                         />
                       </div>
@@ -1252,7 +1258,7 @@ export function EncounterNullifyAreaAction({
                           disabled={isExecuting}
                           onChange={(event) => {
                             setOriginY(event.target.value);
-                            setPerceptionWitness({});
+                            setPerceptionConfirmation(undefined);
                           }}
                         />
                       </div>
@@ -1410,15 +1416,24 @@ export function EncounterNullifyAreaAction({
                                       disabled={isExecuting || blocked}
                                       onChange={(event) => {
                                         const value = event.target.value;
-                                        setPerceptionWitness((old) => {
-                                          const next = { ...old };
-                                          if (value === "")
-                                            delete next[participantId];
-                                          else
-                                            next[participantId] =
-                                              value === "yes";
-                                          return next;
-                                        });
+                                        setPerceptionConfirmation(
+                                          (previous) => {
+                                            const next =
+                                              previous?.scene ===
+                                              perceptionScene
+                                                ? { ...previous.answers }
+                                                : {};
+                                            if (value === "")
+                                              delete next[participantId];
+                                            else
+                                              next[participantId] =
+                                                value === "yes";
+                                            return {
+                                              scene: perceptionScene,
+                                              answers: next,
+                                            };
+                                          },
+                                        );
                                       }}
                                     >
                                       {blocked ? (

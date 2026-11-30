@@ -172,6 +172,8 @@ export type EncounterNullifyAreaGeometryInput =
   | {
       shape: "perception";
       origin: EncounterPosition;
+      /** Required by the authenticated HTTP boundary and asserted against its transaction snapshot. */
+      expectedVersion?: number;
       evidence: readonly EncounterNullifyAreaPerceptionEvidence[];
     };
 
@@ -460,7 +462,9 @@ function normalizeGeometry(
             ? ["shape", "origin", "cells", "elevation"]
             : ["shape", "origin", "cells"])
         : geometry.shape === "perception"
-          ? new Set(["shape", "origin", "evidence"])
+          ? new Set(Object.hasOwn(geometry, "expectedVersion")
+              ? ["shape", "origin", "evidence", "expectedVersion"]
+              : ["shape", "origin", "evidence"])
           : isElevatableAreaShape(geometry.shape) &&
               Object.prototype.hasOwnProperty.call(geometry, "elevation")
             ? new Set(["shape", "origin", "elevation"])
@@ -512,10 +516,16 @@ function normalizeGeometry(
     };
   }
   if (geometry.shape === "perception") {
+    const expectedVersion = geometry.expectedVersion;
+    if (Object.hasOwn(geometry, "expectedVersion") &&
+        (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1)) {
+      throw new Error("A versão da confirmação de Percepção é inválida.");
+    }
     return {
       shape: "perception",
       origin: { x: geometry.origin.x, y: geometry.origin.y },
       evidence: normalizePerceptionEvidence(geometry.evidence),
+      ...(typeof expectedVersion === "number" ? { expectedVersion } : {}),
     };
   }
   if (geometry.shape !== "line" && geometry.shape !== "cone") {
