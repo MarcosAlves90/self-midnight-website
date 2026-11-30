@@ -1,3 +1,4 @@
+import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
@@ -485,6 +486,10 @@ export function executeCharacterAfflictionAttack(
     mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
     { powerId, effectId },
   );
+  attackModifiers.push(...getDirectAttackVisibilityModifiers(
+    encounter, actorId, targetId, isClose ? "close" : "ranged",
+    mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
+  ));
 
   const activePowerAttackPenalty =
     encounter.participants[actorId]?.powerAttackManeuver?.penalty;

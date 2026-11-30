@@ -1,3 +1,4 @@
+import { getDirectAttackVisibilityModifiers } from "./direct-attack-visibility";
 import {
   getPowerLevelCheckedAttackAdvantage,
   getImprovedCriticalThreatMinimum,
@@ -301,6 +302,10 @@ export function executeCharacterWeakenAttack(
     request.actorCharacter.advantages,
     { powerId, effectId },
   );
+  attackModifiers.push(...getDirectAttackVisibilityModifiers(
+    encounter, actorId, targetId, isClose ? "close" : "ranged",
+    request.actorCharacter.advantages,
+  ));
 
   const grabDefense = getEncounterGrabDefense(encounter, targetId);
   const targetDefense = createCharacterDefenseTarget({

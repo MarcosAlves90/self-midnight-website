@@ -279,6 +279,12 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
+  if (event.type === "set-direct-attack-visibility") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Só o mestre deste encontro registra cobertura e ocultação.");
+    return;
+  }
+
   if (event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim") {
     const participant = state.participants[event.participantId];
     if (

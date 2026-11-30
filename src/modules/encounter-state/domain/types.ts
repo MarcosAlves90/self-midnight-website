@@ -70,6 +70,18 @@ export type {
   CloudAreaScheduleState,
 } from "../../power-uses/domain/cloud-area-schedule";
 
+export type DirectAttackCover = "none" | "partial" | "heavy" | "complete";
+export type DirectAttackConcealment = "none" | "partial" | "known-location" | "unknown-location";
+
+export interface DirectAttackVisibility {
+  attackerId: string;
+  targetId: string;
+  attackerPosition: EncounterPosition;
+  targetPosition: EncounterPosition;
+  cover: DirectAttackCover;
+  concealment: DirectAttackConcealment;
+}
+
 export interface EncounterPosition {
   /** X coordinate in integer feet on the encounter plane. */
   x: number;
@@ -485,6 +497,7 @@ export interface EncounterState {
   /** Latest completed opposed vehicle pursuit, when one has been resolved. */
   lastVehiclePursuit?: EncounterVehiclePursuitResolution;
   /** Optional for legacy encounters; absent is equivalent to no blockers. */
+  directAttackVisibility?: readonly DirectAttackVisibility[];
   lineOfEffectBlockers?: readonly EncounterLineOfEffectBlocker[];
   /** Optional for legacy encounters; absent is equivalent to no sensory blockers. */
   perceptionBlockers?: readonly EncounterPerceptionBlocker[];
@@ -591,6 +604,14 @@ export type EncounterEvent =
       actionType: EncounterActionType;
       actionNature?: EncounterActionNature;
       reactionTrigger?: EncounterReactionTrigger;
+    }
+  | {
+      type: "set-direct-attack-visibility";
+      attackerId: string;
+      targetId: string;
+      cover: DirectAttackCover;
+      concealment: DirectAttackConcealment;
+      expectedVersion: number;
     }
   | { type: "begin-defend"; participantId: string; expectedVersion?: number }
   | { type: "begin-aim"; participantId: string; expectedVersion?: number }

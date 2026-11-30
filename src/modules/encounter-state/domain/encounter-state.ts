@@ -2335,6 +2335,11 @@ function cloneState(state: EncounterState): EncounterState {
       ? {}
       : { surpriseRound: { actingIds: [...state.surpriseRound.actingIds] } }),
     actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+    ...(state.directAttackVisibility === undefined ? {} : {
+      directAttackVisibility: state.directAttackVisibility.map((record) => ({
+        ...record, attackerPosition: { ...record.attackerPosition }, targetPosition: { ...record.targetPosition },
+      })),
+    }),
     ...(state.lineOfEffectBlockers === undefined
       ? {}
       : {
@@ -2851,6 +2856,23 @@ function withoutAimParticipant(
 }
 
 export function applyEncounterEvent(
+  state: EncounterState,
+  event: EncounterEvent,
+  session?: SessionState,
+): { state: EncounterState; changed: boolean } {
+  const result = reduceEncounterEvent(state, event, session);
+  if (!result.changed || !result.state.directAttackVisibility?.length) return result;
+  const current = result.state.directAttackVisibility.filter((row) => {
+    const from = result.state.participants[row.attackerId]?.position;
+    const to = result.state.participants[row.targetId]?.position;
+    return from?.x === row.attackerPosition.x && from?.y === row.attackerPosition.y &&
+      to?.x === row.targetPosition.x && to?.y === row.targetPosition.y;
+  });
+  if (current.length === result.state.directAttackVisibility.length) return result;
+  return { ...result, state: { ...result.state, directAttackVisibility: current } };
+}
+
+function reduceEncounterEvent(
   state: EncounterState,
   event: EncounterEvent,
   session?: SessionState,
@@ -3965,6 +3987,28 @@ export function applyEncounterEvent(
         ]),
       );
       return { state: nextState, changed: true };
+    }
+
+    case "set-direct-attack-visibility": {
+      const { attackerId, targetId, cover, concealment } = event;
+      if (attackerId === targetId || !Object.hasOwn(state.participants, attackerId) ||
+          !Object.hasOwn(state.participants, targetId))
+        throw new Error("Escolha dois combatentes deste encontro.");
+      if (!(["none", "partial", "heavy", "complete"] as const).includes(cover) ||
+          !(["none", "partial", "known-location", "unknown-location"] as const).includes(concealment))
+        throw new Error("Cobertura ou ocultação inválida.");
+      const rows = (state.directAttackVisibility ?? []).filter((row) =>
+        row.attackerId !== attackerId || row.targetId !== targetId);
+      if (cover !== "none" || concealment !== "none") {
+        const attackerPosition = state.participants[attackerId].position;
+        const targetPosition = state.participants[targetId].position;
+        if (!attackerPosition || !targetPosition)
+          throw new Error("Posicione atacante e alvo no mapa antes de registrar a circunstância.");
+        if (rows.length >= 64) throw new Error("Remova uma circunstância antes de registrar outra.");
+        rows.push({ attackerId, targetId, cover, concealment,
+          attackerPosition: { ...attackerPosition }, targetPosition: { ...targetPosition } });
+      }
+      return { changed: true, state: { ...state, directAttackVisibility: rows } };
     }
 
     case "begin-defend": {

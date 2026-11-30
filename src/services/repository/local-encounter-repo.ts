@@ -3254,12 +3254,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     if (
-      (event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim") &&
+      (event.type === "set-direct-attack-visibility" || event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim") &&
       (current.status !== "active" ||
         !current.session ||
         event.expectedVersion !== current.version)
     )
-      throw new Error(event.type === "begin-defend" ? "O encontro mudou. Confirme Defender novamente." : "O encontro mudou. Recarregue e tente mirar novamente.");
+      throw new Error(event.type === "set-direct-attack-visibility" ? "O encontro mudou. Confirme a circunstância novamente." : event.type === "begin-defend" ? "O encontro mudou. Confirme Defender novamente." : "O encontro mudou. Recarregue e tente mirar novamente.");
 
     if (event.type === "ready-maneuver") {
       const { type: _type, ...fields } = event;

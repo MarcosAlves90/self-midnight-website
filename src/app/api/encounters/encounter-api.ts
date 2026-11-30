@@ -53,6 +53,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "start-encounter",
   "spend-action",
   "convert-action",
+  "set-direct-attack-visibility",
   "begin-defend",
   "begin-aim",
   "feint",
@@ -995,6 +996,25 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       actorId,
       targetId,
       expectedVersion: event.expectedVersion,
+    };
+  }
+
+  if (eventType === "set-direct-attack-visibility") {
+    const input = body.event;
+    assertExactFields(input, ["type", "attackerId", "targetId", "cover", "concealment", "expectedVersion"],
+      "Cobertura e ocultação receberam campos inválidos.");
+    const { cover, concealment } = input;
+    if (cover !== "none" && cover !== "partial" && cover !== "heavy" && cover !== "complete")
+      throw new Error("Cobertura inválida.");
+    if (concealment !== "none" && concealment !== "partial" &&
+        concealment !== "known-location" && concealment !== "unknown-location")
+      throw new Error("Ocultação inválida.");
+    const expectedVersion = safeInteger(input.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    return {
+      type: eventType, cover, concealment, expectedVersion,
+      attackerId: requiredString(input.attackerId, "atacante"),
+      targetId: requiredString(input.targetId, "alvo"),
     };
   }
 

@@ -530,14 +530,14 @@ export async function POST(
       }
 
       if (
-        (event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim") &&
+        (event.type === "set-direct-attack-visibility" || event.type === "begin-defend" || event.type === "begin-aim" || event.type === "maintain-aim") &&
         (current.status !== "active" ||
           !current.session ||
           event.expectedVersion !== current.version)
       )
         throw new EncounterHttpError(
           409,
-          event.type === "begin-defend" ? "O encontro mudou. Confirme Defender novamente." : "O encontro mudou. Recarregue e tente mirar novamente.",
+          event.type === "set-direct-attack-visibility" ? "O encontro mudou. Confirme a circunstância novamente." : event.type === "begin-defend" ? "O encontro mudou. Confirme Defender novamente." : "O encontro mudou. Recarregue e tente mirar novamente.",
         );
 
       if (event.type === "ready-maneuver") {
