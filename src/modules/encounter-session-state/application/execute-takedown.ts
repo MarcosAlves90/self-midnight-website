@@ -1,3 +1,4 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import { applyEncounterEvent, getEncounterParticipantUserId, type EncounterPosition, type EncounterState } from "@/modules/encounter-state";
@@ -10,6 +11,7 @@ import { assertSessionAttackAllowed, getSessionActionRestriction, isIncapacitati
 import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
 import { assertGrabMovementPath } from "./grab-movement";
 import { getCombatMovementFeet, getGroundMovementRank } from "./prepare-ground-charge";
+import type { DirectAttackInterposeContext } from "./interpose-damage";
 import { resolveFrozenDirectAttack } from "./resolve-frozen-direct-attack";
 import { assessDirectSpatialTarget } from "./spatial-target-eligibility";
 
@@ -44,7 +46,9 @@ export function listTakedownTargetIds(encounter: EncounterState, session: Sessio
 export function executeTakedown(
   encounter: EncounterState, session: SessionState, request: TakedownRequest,
   actorSheet: CharacterDocument, targetSheet: CharacterDocument, roll: D20Roller,
+  interpose?: DirectAttackInterposeContext,
 ) {
+  assertEncounterMutationAllowed(encounter);
   const { actorId, targetId, expectedVersion, destination } = request;
   const window = getTakedownWindow(encounter, actorId, expectedVersion);
   if (!window) throw new Error("A sequência de Derrubada não está mais disponível.");
@@ -88,7 +92,15 @@ export function executeTakedown(
     throw new Error("O capanga está fora do alcance do ataque original.");
 
   const resolved = resolveFrozenDirectAttack({ encounter: next, session, attack: window,
-    attackerId: actorId, targetId, target: targetSheet, roller: roll });
+    attackerId: actorId, targetId, target: targetSheet, roller: roll, interpose,
+    takedown: { attack: window, ranks: window.ranks, reportFollowUp: true },
+  });
+  if (resolved.encounter.interposeWindow) {
+    return { encounter: { ...resolved.encounter, lastTakedown: {
+      actorId, targetId, round: encounter.round, outcome: "hit" as const,
+      incapacitated: false, waitingForInterpose: true as const,
+    } }, session: resolved.session };
+  }
   const incapacitated = resolved.outcome === "hit" && isIncapacitatedForTakedown(resolved.session, targetId);
   const position = resolved.encounter.participants[targetId]?.position;
   let final = resolved.encounter;

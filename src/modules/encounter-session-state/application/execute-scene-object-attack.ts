@@ -5,6 +5,7 @@ import { closeDefendedWeaponWindow } from "@/modules/encounter-state/domain/defe
 import type { Power } from "@/modules/powers";
 import { getSessionCheckRestriction, getWeakenedTraitPoints, type SessionState } from "@/modules/session-state";
 import { getWeakenedAbilityRankLoss } from "@/modules/session-state/domain/weakened-ability-rank-loss";
+import type { DirectAttackInterposeContext } from "./interpose-damage";
 import { executeCharacterDamageAttack } from "./execute-character-damage-attack";
 import { unarmedSkill, weaponSpecialization } from "./execute-unarmed-disarm";
 
@@ -42,6 +43,7 @@ export function executeSceneObjectAttack(
   actorSheet: CharacterDocument,
   targetSheet: CharacterDocument,
   rollD20: D20Roller,
+  interpose?: DirectAttackInterposeContext,
 ) {
   const { participantId, objectId, targetId, mode } = request;
   const participant = (id: string) => Object.hasOwn(encounter.participants, id)
@@ -111,10 +113,11 @@ export function executeSceneObjectAttack(
     targetCharacter: targetSheet,
     sceneAttack: {
       permanentDamageRank: permanentRank,
+      ...(!isClose ? { projectileId: objectId } : {}),
       ...(skill === undefined ? {} : { skill }),
       ...(rangeRank === undefined ? {} : { rangeRank }),
     },
-  }, rollD20);
+  }, rollD20, interpose);
   let next = closeDefendedWeaponWindow(resolved.encounter);
   const defenseOptions = [
     ...(advantageRank(targetSheet, "travar_arma") > 0 ? ["bind" as const] : []),
@@ -135,7 +138,7 @@ export function executeSceneObjectAttack(
     next = { ...next, participants: {
       ...next.participants, [objectId]: {
         ...released,
-        ...(resolved.summary.outcome === "hit" && targetPosition ? { position: targetPosition } : {}),
+        ...(resolved.summary.outcome === "hit" && !next.interposeWindow && targetPosition ? { position: targetPosition } : {}),
       },
     } };
   }

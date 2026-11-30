@@ -1,3 +1,4 @@
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import type { CharacterDocument } from "@/lib/types/character";
 import { hasPositiveAdvantage } from "@/modules/advantages";
 import type { D20Roller } from "@/modules/check-resolution";
@@ -6,6 +7,7 @@ import { arePositionsAdjacent, isLineOfEffectBlocked, isValidEncounterPosition }
 import { getRedirectAttackWindow } from "@/modules/encounter-state/domain/redirect-trick";
 import { assertSessionActionAllowed } from "@/modules/session-state/domain/session-action-restriction";
 import type { SessionState } from "@/modules/session-state";
+import type { DirectAttackInterposeContext } from "./interpose-damage";
 import { resolveFrozenDirectAttack } from "./resolve-frozen-direct-attack";
 import { assessDirectSpatialTarget } from "./spatial-target-eligibility";
 
@@ -33,7 +35,9 @@ export function listRedirectTargetIds(encounter: EncounterState, session: Sessio
 export function executeRedirectAttack(
   encounter: EncounterState, session: SessionState, request: RedirectAttackRequest,
   tricksterSheet: CharacterDocument, targetSheet: CharacterDocument, roll: D20Roller,
+  interpose?: DirectAttackInterposeContext,
 ) {
+  assertEncounterMutationAllowed(encounter);
   const { tricksterId, targetId, expectedVersion } = request;
   const window = getRedirectAttackWindow(encounter, tricksterId, expectedVersion);
   if (!window) throw new Error("Não há um ataque recente para redirecionar.");
@@ -52,7 +56,7 @@ export function executeRedirectAttack(
   const next = { ...encounter };
   delete next.redirectAttackWindow;
   const resolved = resolveFrozenDirectAttack({ encounter: next, session, attack: window,
-    attackerId: window.attackerId, targetId, target: targetSheet, roller: roll });
+    attackerId: window.attackerId, targetId, target: targetSheet, roller: roll, interpose });
   return {
     encounter: { ...resolved.encounter, lastRedirect: {
       tricksterId, attackerId: window.attackerId, targetId, round: encounter.round,

@@ -1,3 +1,5 @@
+import { isIncapacitatingCondition } from "@/modules/session-state/domain/condition-implications";
+import type { SessionState } from "@/modules/session-state";
 import type { EncounterPosition, EncounterState } from "./types";
 import type { FrozenDirectAttack } from "./redirect-trick";
 import { isValidEncounterPosition } from "./area-geometry";
@@ -9,6 +11,36 @@ export interface TakedownWindow extends FrozenDirectAttack {
   ranks: 1 | 2;
   round: number;
   allowedVersion: number;
+}
+
+export interface TakedownContinuation {
+  attack: FrozenDirectAttack;
+  ranks: 1 | 2;
+  /** An extra attack records its final result for the encounter console. */
+  reportFollowUp?: true;
+}
+
+export function stageTakedownAfterDamage(
+  encounter: EncounterState, before: SessionState, after: SessionState,
+  source: TakedownContinuation, targetId: string, allowedVersion: number,
+): EncounterState {
+  const actorId = encounter.activeParticipantId;
+  const position = encounter.participants[targetId]?.position;
+  const wasIncapacitated = before.participants[targetId]?.conditions.some(
+    ({ conditionId }) => isIncapacitatingCondition(conditionId)) ?? false;
+  const nowIncapacitated = after.participants[targetId]?.conditions.some(
+    ({ conditionId }) => isIncapacitatingCondition(conditionId)) ?? false;
+  const qualifies = !wasIncapacitated && nowIncapacitated && isEncounterMinion(encounter, targetId);
+  const report = source.reportFollowUp && actorId ? {
+    lastTakedown: { actorId, targetId, round: encounter.round, outcome: "hit" as const, incapacitated: qualifies },
+  } : undefined;
+  if (!actorId || !qualifies || !Number.isSafeInteger(allowedVersion) ||
+    !isValidEncounterPosition(position)) return report ? { ...encounter, ...report } : encounter;
+  return {
+    ...encounter, ...report,
+    takedownWindow: { ...source.attack, actorId, priorTargetId: targetId, priorPosition: { ...position },
+      round: encounter.round, allowedVersion, ranks: source.ranks },
+  };
 }
 
 export interface RoundMovementLedger {

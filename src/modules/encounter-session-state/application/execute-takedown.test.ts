@@ -1,8 +1,10 @@
+import { grantEncounterSetUpFeints, isVulnerableToFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import { describe, expect, it, vi } from "vitest";
 import { applyEncounterEvent, type EncounterState } from "@/modules/encounter-state";
 import { applySessionEvent } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
 import { executeCharacterDamageAttack } from "./execute-character-damage-attack";
+import { finishInterposeWindow } from "./interpose-damage";
 import { executeTakedown, listTakedownTargetIds } from "./execute-takedown";
 import { disarmCharacter, disarmFixture } from "./unarmed-disarm.test-fixture";
 
@@ -63,6 +65,55 @@ describe("Takedown (Deluxe p. 140)", () => {
     expect(() => executeTakedown(extra.encounter, extra.session, {
       actorId: "actor", targetId: "second", expectedVersion: 4,
     }, actor, disarmCharacter("second", 0, 0), roll())).toThrow(/disponível/);
+  });
+
+  it("holds a Takedown source hit first, then stages the sequence only on the settled Minion", () => {
+    const { state, session, victim, actor } = fixture(1);
+    const configured = { ...state, interposeAllies: [
+      { interposerId: "second", allyId: "holder", movementFeet: 15 },
+    ] };
+    const firstDie = roll(16);
+    const initial = executeCharacterDamageAttack(configured, session, {
+      actorId: "actor", targetId: "holder", powerId: "blast", effectId: "dano",
+      actorCharacter: actor, targetCharacter: victim, redirectSourceVersion: 3,
+    }, firstDie, { id: "4", eligibleIds: ["second"] });
+    expect(initial.encounter.takedownWindow).toBeUndefined();
+    expect(initial.encounter.interposeWindow?.continuations?.takedown?.ranks).toBe(1);
+    expect(initial.session.participants.holder.conditions).toEqual([]);
+    expect(firstDie).toHaveBeenCalledTimes(1);
+    const save = roll(19);
+    const resolved = finishInterposeWindow(initial.encounter, initial.session,
+      { command: "finish", version: 4, windowId: "4" }, victim, save);
+    expect(resolved.encounter.takedownWindow).toMatchObject({ priorTargetId: "holder", allowedVersion: 5 });
+    expect(resolved.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the bonus snapshot but consumes only the new target's directional defense benefit even on a miss", () => {
+    const { state, session, victim, actor } = fixture(1);
+    const initial = executeCharacterDamageAttack(state, session, {
+      actorId: "actor", targetId: "holder", powerId: "blast", effectId: "dano",
+      actorCharacter: actor, targetCharacter: victim, redirectSourceVersion: 3,
+    }, roll(16, 19));
+    let withGrants = grantEncounterSetUpFeints(initial.encounter, "farthest", "second", ["actor", "distant"], 2);
+    withGrants = grantEncounterSetUpFeints(withGrants, "second", "distant", ["actor"], 2);
+    withGrants = { ...withGrants, participants: { ...withGrants.participants,
+      actor: { ...withGrants.participants.actor, feintManeuver: { targetId: "farthest", expiresAfterRound: 2 } },
+    } };
+    const target = { ...disarmCharacter("second", 0, 0), defenses: {
+      esquiva: 8, aparar: 0, fortitude: 0, resistencia: 0, vontade: 0,
+    } };
+    for (const d20 of [15, 1]) {
+      const rolled = d20 === 15 ? roll(d20, 19) : roll(d20);
+      const result = executeTakedown(withGrants, initial.session, {
+        actorId: "actor", targetId: "second", expectedVersion: 4,
+      }, actor, target, rolled);
+      expect(result.encounter.lastTakedown?.outcome).toBe(d20 === 15 ? "hit" : "miss");
+      expect(isVulnerableToFeint(result.encounter, "actor", "second")).toBe(false);
+      expect(isVulnerableToFeint(result.encounter, "distant", "second")).toBe(true);
+      expect(isVulnerableToFeint(result.encounter, "actor", "distant")).toBe(true);
+      expect(result.encounter.participants.actor.feintManeuver?.targetId).toBe("farthest");
+    }
   });
 
   it("reduces rank-two movement by all recorded movement this round, and does not reset after an extra attack", () => {

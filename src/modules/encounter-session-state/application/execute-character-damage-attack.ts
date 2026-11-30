@@ -1,6 +1,4 @@
-import { isEncounterMinion } from "@/modules/encounter-state/domain/takedown";
-import { isIncapacitatingCondition } from "@/modules/session-state";
-import { isValidEncounterPosition } from "@/modules/encounter-state/domain/area-geometry";
+import { stageTakedownAfterDamage } from "@/modules/encounter-state/domain/takedown";
 import { consumeRedirectTrick, wasTrickedForRedirect } from "@/modules/encounter-state/domain/redirect-trick";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import {
@@ -105,6 +103,7 @@ export interface ExecuteCharacterDamageAttackRequest {
   /** Server-assembled only, never parsed from a power attack payload. */
   sceneAttack?: {
     rangeRank?: number;
+    projectileId?: string;
     permanentDamageRank: number;
     skill?: { label: string; base: number; effective: number };
   };
@@ -729,33 +728,39 @@ export function executeCharacterDamageAttack(
   const withCharge = chargeResult
     ? { ...engine.encounter, lastCharge: chargeResult }
     : engine.encounter;
+  const sourceVersion = request.redirectSourceVersion;
+  const sourceCanContinue = !charge && sourceVersion !== undefined && Number.isSafeInteger(sourceVersion) &&
+    sourceVersion > 0 && sourceVersion < Number.MAX_SAFE_INTEGER;
+  const descriptors = engine.request.use.power.descriptors;
+  const validDescriptors = descriptors.length <= 32 &&
+    descriptors.every((item) => typeof item === "string" && item.length <= 96);
+  const frozen = {
+    damageRank: effectRank,
+    incurable: modifierAppliesToEffect(power, effectId, "incuravel"),
+    powerId,
+    attackModifier: engine.attack.execution.resolution.request.modifiers.reduce((sum, item) => sum + item.value, 0),
+    criticalThreatMinimum: threatMinimum,
+    penetratingRank: countModifierApplications(power.modifiers, effectId, PENETRATING_MODIFIER_ID),
+    descriptors: [...descriptors],
+    range: sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
+  };
+  const ranks = request.actorCharacter.advantages.reduce((rank, item) =>
+    item.advantageId === "derrubada" && (item.ranks === 1 || item.ranks === 2) ? Math.max(item.ranks, rank) : rank, 0);
+  const nextTakedown = !sceneAttack && sourceCanContinue && validDescriptors && (ranks === 1 || ranks === 2)
+    ? { attack: frozen, ranks: ranks as 1 | 2 } : undefined;
+  const projectileId = sceneAttack?.projectileId;
   const pending =
     interpose && hold && summary.outcome === "hit"
       ? openInterposeWindow(
-          withCharge,
-          interpose.id,
-          summary,
-          engine.request.use,
-          eligibleIds,
+          withCharge, interpose.id, summary, engine.request.use, eligibleIds,
+          nextTakedown || projectileId ? {
+            ...(nextTakedown ? { takedown: nextTakedown } : {}),
+            ...(projectileId ? { projectileId } : {}),
+          } : undefined,
         )
       : withCharge;
   let finished = pending;
-  const sourceVersion = request.redirectSourceVersion;
-  if (!charge && sourceVersion !== undefined && Number.isSafeInteger(sourceVersion) &&
-    sourceVersion > 0 && sourceVersion < Number.MAX_SAFE_INTEGER) {
-    const descriptors = engine.request.use.power.descriptors;
-    const validDescriptors = descriptors.length <= 32 &&
-      descriptors.every((item) => typeof item === "string" && item.length <= 96);
-    const frozen = {
-      damageRank: effectRank,
-      incurable: modifierAppliesToEffect(power, effectId, "incuravel"),
-      powerId,
-      attackModifier: engine.attack.execution.resolution.request.modifiers.reduce((sum, item) => sum + item.value, 0),
-      criticalThreatMinimum: threatMinimum,
-      penetratingRank: countModifierApplications(power.modifiers, effectId, PENETRATING_MODIFIER_ID),
-      descriptors: [...descriptors],
-      range: sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
-    };
+  if (sourceCanContinue) {
     if (wasTrickedForRedirect(finished, actorId, targetId)) {
       finished = consumeRedirectTrick(finished, actorId, targetId);
       if (summary.outcome === "miss" && validDescriptors) {
@@ -765,19 +770,8 @@ export function executeCharacterDamageAttack(
         } };
       }
     }
-    const hasLeftTargetStanding = !session.participants[targetId].conditions.some(
-      ({ conditionId }) => isIncapacitatingCondition(conditionId));
-    const targetIncapacitated = targetState.conditions.some(({ conditionId }) => isIncapacitatingCondition(conditionId));
-    const ranks = request.actorCharacter.advantages.reduce((rank, item) =>
-      item.advantageId === "derrubada" && (item.ranks === 1 || item.ranks === 2) ? Math.max(item.ranks, rank) : rank, 0);
-    // Only direct, repeatable attacks presently open the bonus attack.
-    if (!sceneAttack && !hold && summary.outcome === "hit" && validDescriptors &&
-      isEncounterMinion(encounter, targetId) && hasLeftTargetStanding && targetIncapacitated &&
-      (ranks === 1 || ranks === 2) && isValidEncounterPosition(targetOnMap.position)) {
-      finished = { ...finished, takedownWindow: {
-        ...frozen, actorId, priorTargetId: targetId, priorPosition: { ...targetOnMap.position },
-        round: encounter.round, allowedVersion: sourceVersion + 1, ranks,
-      } };
+    if (nextTakedown && !hold && summary.outcome === "hit") {
+      finished = stageTakedownAfterDamage(finished, session, engine.session, nextTakedown, targetId, sourceVersion + 1);
     }
   }
   return {

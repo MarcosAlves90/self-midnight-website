@@ -1,3 +1,4 @@
+import { stageTakedownAfterDamage, type TakedownContinuation } from "@/modules/encounter-state/domain/takedown";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { projectEncounterGrabMovement, findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
@@ -30,12 +31,24 @@ export interface InterposeAlly {
   movementFeet: number;
 }
 
+export interface DirectAttackInterposeContext {
+  id: string;
+  eligibleIds: readonly string[];
+}
+
+interface InterposeContinuations {
+  takedown?: TakedownContinuation;
+  /** A thrown scene token is released at the attack and placed at the actual target after settlement. */
+  projectileId?: string;
+}
+
 export interface InterposeWindow {
   id: string;
   round: number;
   eligibleIds: readonly string[];
   hit: EncounterDamageAttackSummary;
   use: PowerAttackWithDamageResistanceRequest["use"];
+  continuations?: InterposeContinuations;
 }
 
 export type InterposeCommand =
@@ -262,12 +275,31 @@ export function listInterposeCandidates(
   );
 }
 
+/** Resolve only GM-configured allies whose actual linked sheet has Interpose.
+ * Positional/round availability is checked on the final attack position. */
+export async function resolveConfiguredInterposerIds(
+  state: EncounterState, targetId: string,
+  load: (id: string) => Promise<CharacterDocument | undefined>,
+): Promise<readonly string[]> {
+  const ids = [...new Set(listConfiguredInterposers(state, targetId))];
+  const checked = await Promise.all(ids.map(async (id) => {
+    const member = Object.hasOwn(state.participants, id) ? state.participants[id] : undefined;
+    if (!member?.characterId || member.kind === "object") return undefined;
+    const character = await load(id);
+    return character && character.id === member.characterId &&
+      character.userId === getEncounterParticipantUserId(member) &&
+      hasInterpose(character) ? id : undefined;
+  }));
+  return checked.filter((id): id is string => id !== undefined);
+}
+
 export function openInterposeWindow(
   state: EncounterState,
   id: string,
   hit: EncounterDamageAttackSummary,
   use: InterposeWindow["use"],
   eligibleIds: readonly string[],
+  continuations?: InterposeContinuations,
 ): EncounterState {
   if (
     state.interposeWindow ||
@@ -299,6 +331,7 @@ export function openInterposeWindow(
       hit,
       use: resistanceUse,
       eligibleIds,
+      ...(continuations === undefined ? {} : { continuations }),
     },
   };
 }
@@ -392,8 +425,20 @@ export function finishInterposeWindow(
           rollD20,
         });
   const nextSession = result?.session ?? session;
+  let next = result?.encounter ?? encounter;
+  const continuation = window.continuations;
+  if (continuation?.projectileId) {
+    const item = next.participants[continuation.projectileId];
+    const target = next.participants[targetId]?.position;
+    if (item?.kind === "object" && !item.heldByParticipantId && isValidEncounterPosition(target)) {
+      next = applyEncounterEvent(next, { type: "set-position", participantId: item.id, position: target }, nextSession).state;
+    }
+  }
+  if (continuation?.takedown) {
+    next = stageTakedownAfterDamage(next, session, nextSession, continuation.takedown, targetId, command.version + 1);
+  }
   return {
-    encounter: result?.encounter ?? encounter,
+    encounter: next,
     session: nextSession,
     targetId,
     originalTargetId: window.hit.targetId,

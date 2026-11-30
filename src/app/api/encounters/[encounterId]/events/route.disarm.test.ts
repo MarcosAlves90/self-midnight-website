@@ -3,6 +3,7 @@ import { disarmFixture, disarmCharacter } from "@/modules/encounter-session-stat
 import { SESSION_EQUIPMENT_PRESETS } from "@/modules/character-assets/domain/session-equipment";
 import { applySessionEvent } from "@/modules/session-state";
 import { POST } from "./route";
+import { POST as postInterpose } from "../interpose/route";
 
 const h = vi.hoisted(() => {
   let identity = "gm";
@@ -29,7 +30,7 @@ const h = vi.hoisted(() => {
     replay: (enabled: boolean) => {
       replayTransaction = enabled;
     },
-    verify: () => ({ uid: identity, admin: true }),
+    verify: async () => ({ uid: identity, admin: true }),
     db: {
       collection,
       runTransaction: async (
@@ -56,6 +57,7 @@ vi.mock("@/lib/firebaseAdmin", () => ({
 }));
 vi.mock("@/lib/encounter-archive/storage", () => ({
   captureEncounterArchiveOutcome: vi.fn(),
+  prepareEncounterArchiveCapture: vi.fn(async () => () => undefined),
 }));
 vi.mock("@/lib/mappers/character-mapper", () => ({
   mapFirestoreToCharacter: (_id: string, data: unknown) => data,
@@ -453,6 +455,141 @@ describe("Versioned maneuver events", () => {
       } } });
       expect((await request(command)).status).toBe(409);
       expect(h.write).toHaveBeenCalledTimes(1);
+      expect(dice).toHaveBeenCalledTimes(2);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
+  function setupInterpose(kind: "takedown" | "redirect" | "scene") {
+    const { actor, encounter, session, holder } = disarmFixture();
+    const third = disarmCharacter("third", 0, 0);
+    const guard = { ...disarmCharacter("guard", 0, 0), advantages: [{ id: "guard-reaction", advantageId: "interpor", ranks: 1 }] };
+    const fallback = disarmCharacter("further", 0, 0);
+    const targetId = kind === "scene" ? "holder" : "third";
+    const state = { ...encounter, minionParticipantIds: ["holder", "third", "further"],
+      interposeAllies: [{ interposerId: "guard", allyId: targetId, movementFeet: 30 }],
+      actionsByParticipant: { ...encounter.actionsByParticipant,
+        actor: { standard: kind === "scene" ? 1 : 0, move: 1, free: 1 },
+        guard: { standard: 1, move: 1, free: 1 },
+        third: { standard: 1, move: 1, free: 1 },
+        further: { standard: 1, move: 1, free: 1 },
+      }, participants: { ...encounter.participants,
+        object: { ...encounter.participants.object, heldByParticipantId: "actor" },
+        third: { id: "third", label: "third", characterId: third.id, userId: "third", initiative: 0, position: { x: 5, y: 5 } },
+        guard: { id: "guard", label: "guard", characterId: guard.id, userId: "guard", initiative: 0, position: { x: 4, y: 6 } },
+        further: { id: "further", label: "further", characterId: fallback.id, userId: "further", initiative: 0, position: { x: 8, y: 4 } },
+      },
+    };
+    const snapshot = { round: 1, allowedVersion: 3, damageRank: 5, attackModifier: 6,
+      penetratingRank: 0, criticalThreatMinimum: 20, incurable: false, powerId: "damage", descriptors: [],
+      range: { range: "ranged", rank: 5 } };
+    const withWindow = kind === "takedown" ? { ...state,
+      takedownWindow: { ...snapshot, actorId: "actor", priorTargetId: "holder", priorPosition: { x: 3, y: 4 }, ranks: 1 },
+    } : kind === "redirect" ? { ...state,
+      redirectAttackWindow: { ...snapshot, attackerId: "actor", tricksterId: "holder" },
+    } : state;
+    const registered = ["third", "guard", "further", "object"].reduce((current, participantId) =>
+      applySessionEvent(current, { type: "register-participant", participantId, kind: participantId === "object" ? "object" : "character" }).state, session);
+    h.store.set(doc, { ...h.store.get(doc), state: withWindow, session: registered,
+      participantUserIds: ["actor", "holder", "third", "guard", "further"], version: 3 });
+    h.store.set("users/actor/characters/char-actor", {
+      ...actor, advantages: [
+        { id: "td", advantageId: "derrubada", ranks: 1 },
+        { id: "last", advantageId: "maestria_em_arremesso", ranks: 2 },
+      ],
+    });
+    h.store.set("users/holder/characters/char-holder", {
+      ...holder, advantages: [{ id: "redirect", advantageId: "redirecionar", ranks: 1 }],
+    });
+    h.store.set("users/third/characters/char-third", { ...third });
+    h.store.set("users/guard/characters/char-guard", { ...guard });
+    h.store.set("users/further/characters/char-further", { ...fallback });
+    const command = kind === "takedown" ? { type: "takedown-attack", actorId: "actor", targetId, expectedVersion: 3 }
+      : kind === "redirect" ? { type: "redirect-attack", tricksterId: "holder", targetId, expectedVersion: 3 }
+        : { type: "scene-object-attack", participantId: "actor", targetId, objectId: "object", mode: "harmless-thrown", expectedVersion: 3 };
+    return { command, targetId };
+  }
+
+  function replyInterpose(event: unknown) {
+    return postInterpose(new Request("http://localhost/api/encounters/disarm-encounter/interpose", {
+      method: "POST", headers: { Authorization: "Bearer test" }, body: JSON.stringify(event),
+    }), { params: Promise.resolve({ encounterId: "disarm-encounter" }) });
+  }
+
+  it.each(["takedown", "redirect", "scene"] as const)(
+    "holds only the hit in %s until an actual eligible interposer claims it", async (kind) => {
+    const { command, targetId } = setupInterpose(kind);
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.75).mockReturnValueOnce(0.6);
+    try {
+      h.identity(kind === "takedown" ? "actor" : kind === "redirect" ? "holder" : "gm");
+      h.replay(true);
+      const attack = await request(command);
+      expect(attack.status, await attack.clone().text()).toBe(200);
+      const pending = (await attack.json()).encounter;
+      expect(pending).toMatchObject({ version: 4, state: { interposeWindow: {
+        id: "4", hit: { targetId, outcome: "hit" }, eligibleIds: ["guard"],
+      }, actionsByParticipant: { actor: { standard: 0 } } } });
+      expect(pending.session.participants[targetId].conditions).toEqual([]);
+      expect(dice).toHaveBeenCalledTimes(1);
+      if (kind === "scene") expect(pending.state.participants.object.position).toBeUndefined();
+      const claim = { command: "claim", version: 4, windowId: "4", interposerId: "guard" };
+      h.identity("guard");
+      const reaction = await replyInterpose(claim);
+      expect(reaction.status, await reaction.clone().text()).toBe(200);
+      const settled = (await reaction.json()).encounter;
+      expect(settled.version).toBe(5);
+      expect(settled.state.interposeWindow).toBeUndefined();
+      expect(settled.state.interposeUsedRound.guard).toBe(1);
+      expect(settled.session.participants[targetId].conditions).toEqual([]);
+      expect(settled.session.participants.guard.temporaryModifiers).toEqual(
+        expect.arrayContaining([expect.objectContaining({ value: -1 })]));
+      if (kind === "scene") expect(settled.state.participants.object.position).toEqual(settled.state.participants.guard.position);
+      if (kind === "takedown") {
+        expect(settled.state.takedownWindow).toBeUndefined();
+        expect(settled.state.lastTakedown).toMatchObject({ targetId: "guard", incapacitated: false });
+      }
+      expect(await replyInterpose(claim)).toHaveProperty("status", 409);
+      expect(h.write).toHaveBeenCalledTimes(2);
+      expect(dice).toHaveBeenCalledTimes(2);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
+  it("does not open Interpose for a configured candidate whose linked sheet no longer has the advantage", async () => {
+    const { command } = setupInterpose("takedown");
+    h.store.set("users/guard/characters/char-guard", { ...disarmCharacter("guard", 0, 0), advantages: [] });
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.75).mockReturnValueOnce(0.85);
+    try {
+      h.identity("actor");
+      const response = await request(command);
+      expect(response.status).toBe(200);
+      const resolved = (await response.json()).encounter;
+      expect(resolved.state.interposeWindow).toBeUndefined();
+      expect(resolved.state.lastTakedown).toMatchObject({ targetId: "third", incapacitated: true });
+      expect(dice).toHaveBeenCalledTimes(2);
+      expect(h.write).toHaveBeenCalledTimes(1);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
+  it("resumes Takedown at the new version only after the GM settles the original capanga", async () => {
+    const { command } = setupInterpose("takedown");
+    const dice = vi.spyOn(Math, "random").mockReturnValueOnce(0.75).mockReturnValueOnce(0.8);
+    try {
+      h.identity("actor");
+      expect(await request(command)).toHaveProperty("status", 200);
+      expect(dice).toHaveBeenCalledTimes(1);
+      h.identity("gm");
+      const finish = { command: "finish", version: 4, windowId: "4" };
+      const response = await replyInterpose(finish);
+      expect(response.status, await response.clone().text()).toBe(200);
+      const settled = (await response.json()).encounter;
+      expect(settled.state.takedownWindow).toMatchObject({ actorId: "actor", priorTargetId: "third", allowedVersion: 5 });
+      expect(settled.state.lastTakedown).toMatchObject({ targetId: "third", incapacitated: true });
+      expect(await replyInterpose(finish)).toHaveProperty("status", 409);
       expect(dice).toHaveBeenCalledTimes(2);
     } finally {
       dice.mockRestore();

@@ -1,3 +1,4 @@
+import { grantEncounterSetUpFeints } from "@/modules/encounter-state/domain/feint-maneuver";
 import { expect, it, vi } from "vitest";
 import { applySessionEvent } from "@/modules/session-state";
 import { disarmFixture, disarmCharacter } from "./unarmed-disarm.test-fixture";
@@ -52,4 +53,18 @@ it("forbids stale, outside-range, nonadjacent, foreign or self targets without a
   expect(() => executeRedirectAttack(encounter, session, command, { ...guide, userId: "someone" }, victim, dice))
     .toThrow(/vinculadas/);
   expect(dice).not.toHaveBeenCalled();
+});
+
+it("qualifies only the original attacker's directional Set-up and does not spend the trickster's grant", () => {
+  const { encounter, session, guide, victim } = fixture();
+  const target = { ...victim, defenses: { esquiva: 8, aparar: 0, fortitude: 0, resistencia: 0, vontade: 0 } };
+  const state = grantEncounterSetUpFeints(encounter, "object", "third", ["actor", "holder"], 2);
+  // 9 + the frozen 6 misses DC 18 but hits the vulnerable target at DC 14.
+  const dice = vi.fn().mockReturnValueOnce(9).mockReturnValueOnce(19);
+  const result = executeRedirectAttack(state, session, command, guide, target, dice);
+  expect(result.encounter.lastRedirect).toMatchObject({ outcome: "hit", attackTotal: 15 });
+  expect(result.encounter.setUpFeints).toMatchObject([{ beneficiaryId: "holder", targetId: "third" }]);
+  const miss = executeRedirectAttack(state, session, command, guide, target, () => 1);
+  expect(miss.encounter.lastRedirect?.outcome).toBe("miss");
+  expect(miss.encounter.setUpFeints).toMatchObject([{ beneficiaryId: "holder", targetId: "third" }]);
 });

@@ -1,3 +1,4 @@
+import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
 import { EncounterActionBudgetError } from "@/modules/encounter-state/domain/encounter-state";
@@ -544,19 +545,26 @@ export async function POST(
               : event.type === "takedown-attack"
                 ? [event.actorId, event.targetId]
                 : [event.participantId, event.targetId];
-          const [actor, target] = await Promise.all(
-            ids.map(async (participantId) => {
-              const participant = Object.hasOwn(current.state.participants, participantId)
-                ? current.state.participants[participantId] : undefined;
-              const ownerId = participant && getEncounterParticipantUserId(participant);
-              if (!ownerId || !participant.characterId) throw new Error("Ficha vinculada inválida.");
-              const sheet = await transaction.get(
-                db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
-              );
-              if (!sheet.exists) throw new Error("Ficha vinculada não encontrada.");
-              return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
-            }),
-          );
+          const loadLinked = async (participantId: string) => {
+            const participant = Object.hasOwn(current.state.participants, participantId)
+              ? current.state.participants[participantId] : undefined;
+            const ownerId = participant && getEncounterParticipantUserId(participant);
+            if (!ownerId || !participant.characterId) return undefined;
+            const sheet = await transaction.get(
+              db.collection("users").doc(ownerId).collection("characters").doc(participant.characterId),
+            );
+            if (!sheet.exists) return undefined;
+            return mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
+          };
+          const [actor, target, eligibleIds] = await Promise.all([
+            loadLinked(ids[0]),
+            loadLinked(ids[1]),
+            event.type === "scene-object-attack" || event.type === "redirect-attack" || event.type === "takedown-attack"
+              ? resolveConfiguredInterposerIds(current.state, ids[1], loadLinked)
+              : [],
+          ]);
+          if (!actor || !target) throw new Error("Ficha vinculada inválida ou indisponível.");
+          const interpose = { id: String(current.version + 1), eligibleIds };
           let dieIndex = 0;
           const roll = () => {
             const index = dieIndex++;
@@ -565,12 +573,12 @@ export async function POST(
           resolved = event.type === "trip-maneuver"
             ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
             : event.type === "scene-object-attack"
-              ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll)
+              ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
               : event.type === "weapon-defense-reaction"
                 ? executeDefenseWeaponReaction(current.state, current.session, event, actor, target, roll)
                 : event.type === "redirect-attack"
-                ? executeRedirectAttack(current.state, current.session, event, actor, target, roll)
-                : executeTakedown(current.state, current.session, event, actor, target, roll);
+                ? executeRedirectAttack(current.state, current.session, event, actor, target, roll, interpose)
+                : executeTakedown(current.state, current.session, event, actor, target, roll, interpose);
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
         }

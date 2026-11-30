@@ -67,15 +67,18 @@ export function consumeEncounterFeint(
   encounter: EncounterState,
   actorId: string,
   setUpTargets: string | readonly string[] = [],
+  onlyMatchingOrdinary = false,
 ): EncounterState {
   const actor = encounter.participants[actorId];
+  const targets = typeof setUpTargets === "string" ? [setUpTargets] : setUpTargets;
   let state = encounter;
-  if (actor?.feintManeuver) {
+  if (actor?.feintManeuver &&
+    (!onlyMatchingOrdinary || (targets.includes(actor.feintManeuver.targetId) &&
+      actor.feintManeuver.expiresAfterRound >= encounter.round))) {
     const next = { ...actor };
     delete next.feintManeuver;
     state = { ...state, participants: { ...state.participants, [actorId]: next } };
   }
-  const targets = typeof setUpTargets === "string" ? [setUpTargets] : setUpTargets;
   const grants = state.setUpFeints;
   if (targets.length === 0 || !grants) return state;
   const remaining = grants.filter((row) => row.beneficiaryId !== actorId || !targets.includes(row.targetId));

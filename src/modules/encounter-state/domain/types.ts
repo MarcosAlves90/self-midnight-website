@@ -449,7 +449,7 @@ export interface EncounterState {
   minionParticipantIds?: readonly string[];
   roundMovement?: import("./takedown").RoundMovementLedger;
   takedownWindow?: import("./takedown").TakedownWindow;
-  lastTakedown?: { actorId: string; targetId: string; round: number; outcome: "hit" | "miss"; incapacitated: boolean };
+  lastTakedown?: { actorId: string; targetId: string; round: number; outcome: "hit" | "miss"; incapacitated: boolean; waitingForInterpose?: true };
   redirectAttackWindow?: import("./redirect-trick").RedirectAttackWindow;
   lastRedirect?: {
     tricksterId: string; attackerId: string; targetId: string;

@@ -35,7 +35,8 @@ export function EncounterTakedownAction({ encounter, currentUserId, isAdministra
     <section aria-label="Vantagem Derrubada" className="grid min-w-0 gap-2 rounded-lg border p-3">
       <p className="text-sm font-medium">Derrubada</p>
       {last && <p role="status" className="break-words text-sm">
-        {last.outcome === "miss" ? "Errou. A sequência terminou." :
+        {last.waitingForInterpose ? "O ataque acertou. Aguardando Interposição." :
+          last.outcome === "miss" ? "Errou. A sequência terminou." :
           last.incapacitated ? "O capanga ficou Incapacitado." : "O capanga resistiu. A sequência terminou."}
       </p>}
       {window && targets.length > 0 && (
