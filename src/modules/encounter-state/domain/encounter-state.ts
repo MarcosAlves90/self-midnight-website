@@ -2912,6 +2912,27 @@ function withoutAimParticipant(
   };
 }
 
+function reconcileSlamMovementProof(state: EncounterState, event: EncounterEvent): EncounterState {
+  const proof = state.verifiedMovementByParticipant;
+  if (!proof) return state;
+
+  // A checked move belongs to the current turn and to the position it reached.
+  // Remove a stale proof before a later map edit can put the token back there.
+  const participantId = state.activeParticipantId;
+  const active = participantId && Object.hasOwn(proof, participantId) ? proof[participantId] : undefined;
+  const position = participantId && state.participants[participantId]?.position;
+  const valid = event.type !== "advance-turn" && event.type !== "delay-turn" &&
+    active?.round === state.round && active?.destination !== undefined &&
+    position && active.destination.x === position.x && active.destination.y === position.y;
+  if (valid && participantId && active) {
+    if (Object.keys(proof).length === 1) return state;
+    return { ...state, verifiedMovementByParticipant: { [participantId]: active } };
+  }
+  const next = { ...state };
+  delete next.verifiedMovementByParticipant;
+  return next;
+}
+
 export function applyEncounterEvent(
   state: EncounterState,
   event: EncounterEvent,
@@ -2919,7 +2940,10 @@ export function applyEncounterEvent(
 ): { state: EncounterState; changed: boolean } {
   const reduced = reduceEncounterEvent(state, event, session);
   const reconciled = reduced.changed
-    ? trackRoundMovement(state, pruneRedirectTricks(pruneEncounterSetUpFeints(reconcileMoveBySequence(reduced.state, event))))
+    ? reconcileSlamMovementProof(
+        trackRoundMovement(state, pruneRedirectTricks(pruneEncounterSetUpFeints(reconcileMoveBySequence(reduced.state, event)))),
+        event,
+      )
     : reduced.state;
   const result = reconciled === reduced.state ? reduced : { ...reduced, state: reconciled };
   if (!result.changed || !result.state.directAttackVisibility?.length) return result;
