@@ -1,3 +1,5 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
+import { collectSessionSharedAttackModifiers, collectSessionTargetProneModifiers } from "@/modules/session-state/domain/session-attack-modifiers";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
@@ -27,7 +29,6 @@ import {
 } from "@/modules/power-uses";
 import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
 import {
-  collectSessionAttackModifiers,
   collectSessionConditionModifiers,
   collectTemporaryModifiers,
   consumeTemporaryModifiersForCheck,
@@ -408,9 +409,8 @@ export function executeCharacterDamageSplit(
   if (firstTargetId === undefined) {
     throw new Error("Split Damage requires at least two targets");
   }
-  const sessionModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
+  const sessionModifiers = collectSessionSharedAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
-    targetId: firstTargetId,
     range: isClose ? "close" : "ranged",
     ...(isClose ? { checkTrait: "fighting" as const } : {}),
   });
@@ -498,6 +498,14 @@ export function executeCharacterDamageSplit(
     return {
       targetId,
       rank: request.targetRanks[index],
+      attackModifiers: collectSessionTargetProneModifiers(session, {
+        targetId,
+        range: isClose ? "close" : "ranged",
+        adjacent: arePositionsAdjacent(
+          actorParticipant.position,
+          encounter.participants[targetId]?.position,
+        ),
+      }),
       targetDefense: createCharacterDefenseTarget({
         character: targetCharacter,
         defense: isClose ? "aparar" : "esquiva",

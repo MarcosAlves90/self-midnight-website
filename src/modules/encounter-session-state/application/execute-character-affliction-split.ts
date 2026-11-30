@@ -1,3 +1,5 @@
+import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
+import { collectSessionSharedAttackModifiers, collectSessionTargetProneModifiers } from "@/modules/session-state/domain/session-attack-modifiers";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { withGrabCheckConditions } from "./grab-check-conditions";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
@@ -34,7 +36,6 @@ import {
 } from "@/modules/power-uses";
 import {
   assertSessionAttackAllowed,
-  collectSessionAttackModifiers,
   collectSessionConditionModifiers,
   collectTemporaryModifiers,
   consumeTemporaryModifiersForCheck,
@@ -453,9 +454,8 @@ export function executeCharacterAfflictionSplit(
     throw new Error("Split Affliction requires at least two targets");
   }
   const checkTrait = isClose ? "fighting" : undefined;
-  const sessionModifiers = collectSessionAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
+  const sessionModifiers = collectSessionSharedAttackModifiers(withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined), {
     attackerId: actorId,
-    targetId: firstTargetId,
     range: isClose ? "close" : "ranged",
     ...(checkTrait === undefined ? {} : { checkTrait }),
   });
@@ -528,6 +528,14 @@ export function executeCharacterAfflictionSplit(
   const targets = targetEntries.map(({ targetId, targetCharacter }, index) => ({
     targetId,
     rank: request.targetRanks[index],
+    attackModifiers: collectSessionTargetProneModifiers(session, {
+      targetId,
+      range: isClose ? "close" : "ranged",
+      adjacent: arePositionsAdjacent(
+        actorParticipant.position,
+        encounter.participants[targetId]?.position,
+      ),
+    }),
     targetDefense: createCharacterDefenseTarget({
       character: targetCharacter,
       defense: isClose ? "aparar" : "esquiva",
