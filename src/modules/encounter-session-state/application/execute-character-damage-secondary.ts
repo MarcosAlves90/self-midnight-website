@@ -1,3 +1,4 @@
+import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
@@ -211,6 +212,7 @@ export function executeCharacterDamageSecondary(
     request.actorId,
     "Secondary Damage actor is required",
   );
+  assertNoAttackTradeoffForProfile(session, actorId);
   const targetId = normalizeRequiredString(
     request.targetId,
     "Secondary Damage target is required",

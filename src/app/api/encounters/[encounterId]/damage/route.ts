@@ -1925,7 +1925,6 @@ export async function POST(
         }
       } catch (cause) {
         if (cause instanceof EncounterDamageHttpError) throw cause;
-        if (cause instanceof EncounterDamageHttpError) throw cause;
         throw new EncounterDamageHttpError(
           400,
           cause instanceof Error ? cause.message : "Ataque de Dano inválido",

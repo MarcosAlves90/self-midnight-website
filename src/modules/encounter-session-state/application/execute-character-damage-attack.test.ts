@@ -6,6 +6,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
   createEncounterState,
+  declarePowerAttackManeuver,
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
@@ -1204,4 +1205,15 @@ describe("opening combat attack tradeoffs for direct Damage", () => {
     }, rolls)).toThrow("Não combine");
     expect(rolls).not.toHaveBeenCalled();
   });
+  it("rejects declaring a new direct tradeoff after Power Attack was persisted", () => {
+    const state = session();
+    const encounter = declarePowerAttackManeuver(startedEncounter(), "actor", 1, state);
+    const roll = vi.fn(() => 12);
+    expect(() => executeCharacterDamageAttack(encounter, state, {
+      ...makeRequest(), attackTradeoff: { maneuver: "defensive", amount: 2 },
+    }, roll)).toThrow("Não combine");
+    expect(roll).not.toHaveBeenCalled();
+    expect(encounter.participants.actor.powerAttackManeuver).toEqual({ penalty: 1 });
+  });
+
 });

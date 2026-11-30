@@ -1,7 +1,7 @@
 "use client";
 
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
-import { getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
+import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-controls";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useState } from "react";
@@ -299,7 +299,9 @@ export function EncounterAfflictionAction({
     selectedSplitRanks.every((rank) => Number.isInteger(rank) && rank >= 1) &&
     selectedSplitRanks.reduce((total, rank) => total + rank, 0) ===
       effectiveAfflictionRank;
+  const blockedTradeoffProfile = Boolean(activeTradeoff) && Boolean(selectedMultiattack || selectedSplit || selectedSecondary || selectedAttack?.mountedVehicleAssetId);
   const canSubmit =
+    !blockedTradeoffProfile &&
     canAfflict &&
     loadState === "ready" &&
     ((selectedAttack !== undefined && selectedTargetId !== "") ||
@@ -775,6 +777,11 @@ export function EncounterAfflictionAction({
                     </select>
                   </div>
                 )}
+                {blockedTradeoffProfile && (
+                  <p role="status" className="text-xs text-muted-foreground sm:col-span-2">
+                    {ATTACK_TRADEOFF_UNSUPPORTED_PROFILE}
+                  </p>
+                )}
                 {(selectedAttack || selectedMultiattack || selectedSplit) && (
                   <div className="space-y-2 sm:col-span-2">
                     {selectedAttack && selectedAttack.mountedVehicleAssetId === undefined && (
@@ -795,7 +802,7 @@ export function EncounterAfflictionAction({
                       value={
                         activePowerAttackPenalty ?? selectedPowerAttackPenalty
                       }
-                      disabled={(Boolean(selectedAttack) && Boolean(attackTradeoff || activeTradeoff)) || isExecuting || hasActivePowerAttack}
+                      disabled={(Boolean(selectedAttack) && Boolean(attackTradeoff || activeTradeoff)) || blockedTradeoffProfile || isExecuting || hasActivePowerAttack}
                       onChange={(event) => {
                         const nextPenalty = Number(event.target.value);
                         setSelectedPowerAttackPenalty(nextPenalty);

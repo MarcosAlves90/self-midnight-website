@@ -355,7 +355,7 @@ export function executeCharacterWeakenAttack(
     throw new Error("Ataque Poderoso não é suportado neste Enfraquecer por Concentração.");
   const attackEncounter =
     activePowerAttackPenalty === undefined && tradeoff.attackPenalty > 0
-      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty)
+      ? declarePowerAttackManeuver(encounter, actorId, tradeoff.attackPenalty, session)
       : encounter;
   const effectRank = stance.effectRank - profile.rank + tradeoff.effectRank;
   const effectivePower: Power =

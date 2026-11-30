@@ -482,6 +482,7 @@ export function executeCharacterDamageAttack(
           positionedEncounter,
           actorId,
           tradeoff.attackPenalty,
+          session,
         )
       : positionedEncounter;
   const effectRank = stance.effectRank - profile.rank + tradeoff.effectRank;

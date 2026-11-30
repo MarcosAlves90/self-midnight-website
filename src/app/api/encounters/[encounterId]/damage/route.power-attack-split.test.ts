@@ -909,3 +909,53 @@ describe("authenticated Area Damage Evasion POST runtime", () => {
     );
   });
 });
+
+it("blocks Split Power Attack after a direct Defensive Attack, before any second roll or write", async () => {
+  const { data, transaction, actor } = fixture();
+  Object.assign(data, { createdAt: new Date(0), updatedAt: new Date(0) });
+  const direct = { ...actor.powers[0], id: "direct-blast", modifiers: [] };
+  actor.powers.push(direct);
+  data.state.participants["actor-participant"].position = { x: 0, y: 0 };
+  data.state.participants["first-participant"].position = { x: 10, y: 0 };
+  transaction.update.mockImplementation((_, patch) => Object.assign(data, structuredClone(patch)));
+  const submitEvent = (event: object) => eventsPOST(new Request(
+    "http://localhost/api/encounters/split-api/events", {
+      method: "POST",
+      headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+      body: JSON.stringify({ event }),
+    }), { params: Promise.resolve({ encounterId: "split-api" }) });
+  const roll = vi.spyOn(Math, "random").mockReturnValue(0.75);
+
+  const directResult = await execute({
+    powerId: direct.id, effectId: "dano", targetId: "first-participant",
+    attackTradeoff: { maneuver: "defensive", amount: 2 },
+    attackTradeoffVersion: data.version,
+  });
+  expect(directResult.status, await directResult.text()).toBe(200);
+  expect(data.session.participants["actor-participant"].attackTradeoffStance).toEqual({
+    maneuver: "defensive", amount: 2,
+  });
+  expect((await submitEvent({
+    type: "use-extra-effort-action", participantId: "actor-participant", round: 1,
+  })).status).toBe(200);
+  expect(data.state.actionsByParticipant["actor-participant"].standard).toBe(1);
+  const before = structuredClone(data);
+  const rollsBefore = roll.mock.calls.length;
+  const writesBefore = transaction.update.mock.calls.length;
+
+  const rejected = await execute();
+  expect(rejected.status).toBe(400);
+  expect(await rejected.json()).toMatchObject({ message: expect.stringContaining("manobra continua ativa") });
+  expect(roll.mock.calls.length).toBe(rollsBefore);
+  expect(transaction.update).toHaveBeenCalledTimes(writesBefore);
+  expect(data).toEqual(before);
+
+  mocks.verifyIdToken.mockResolvedValue({ uid: "admin", admin: true });
+  for (let i = 0; i < 3; i++)
+    expect((await submitEvent({ type: "advance-turn" })).status).toBe(200);
+  expect(data.session.participants["actor-participant"].attackTradeoffStance).toBeUndefined();
+  mocks.verifyIdToken.mockResolvedValue({ uid: "actor-owner" });
+  const nextTurn = await execute();
+  expect(nextTurn.status, await nextTurn.text()).toBe(200);
+  expect(data.state.participants["actor-participant"].powerAttackManeuver).toEqual({ penalty: 2 });
+});
