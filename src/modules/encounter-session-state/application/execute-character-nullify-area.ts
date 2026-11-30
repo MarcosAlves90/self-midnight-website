@@ -2,7 +2,9 @@ import { assessPerceptionShapeTarget } from "./spatial-target-eligibility";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import {
   isElevatableAreaShape,
+  isElevatedDirectedShape,
   isWithinElevatedArea,
+  isWithinElevatedDirectedArea,
   isWithinElevatedNullifyRange,
   parseNullifyAreaElevation,
   type NullifyAreaElevation,
@@ -139,11 +141,13 @@ export type EncounterNullifyAreaGeometryInput =
       shape: "line";
       origin: EncounterPosition;
       direction: EncounterPosition;
+      elevation?: NullifyAreaElevation;
     }
   | {
       shape: "cone";
       origin: EncounterPosition;
       direction: EncounterPosition;
+      elevation?: NullifyAreaElevation;
     }
   | {
       shape: "cylinder";
@@ -230,6 +234,8 @@ export type EncounterNullifyAreaGeometrySummary =
       shape: "line";
       origin: EncounterPosition;
       direction: EncounterPosition;
+      projection?: "elevated-v1";
+      elevation?: NullifyAreaElevation;
       widthRank: number;
       lengthRank: number;
       widthFeet: number;
@@ -240,7 +246,8 @@ export type EncounterNullifyAreaGeometrySummary =
     }
   | {
       shape: "cone";
-      projection: "planar";
+      projection: "planar" | "elevated-v1";
+      elevation?: NullifyAreaElevation;
       origin: EncounterPosition;
       direction: EncounterPosition;
       widthFeet: number;
@@ -438,8 +445,10 @@ function normalizeGeometry(
   }
   const geometry = value as Record<string, unknown>;
   const allowedFields =
-    geometry.shape === "line" || geometry.shape === "cone"
-      ? new Set(["shape", "origin", "direction"])
+    isElevatedDirectedShape(geometry.shape)
+      ? new Set(Object.prototype.hasOwnProperty.call(geometry, "elevation")
+          ? ["shape", "origin", "direction", "elevation"]
+          : ["shape", "origin", "direction"])
       : geometry.shape === "shapeable"
         ? new Set(["shape", "origin", "cells"])
         : geometry.shape === "perception"
@@ -509,6 +518,9 @@ function normalizeGeometry(
     shape: geometry.shape,
     origin: { x: geometry.origin.x, y: geometry.origin.y },
     direction: { x: geometry.direction.x, y: geometry.direction.y },
+    ...(Object.prototype.hasOwnProperty.call(geometry, "elevation") ? {
+      elevation: parseNullifyAreaElevation(geometry.shape, geometry.elevation),
+    } : {}),
   };
 }
 
@@ -1494,7 +1506,12 @@ export function executeCharacterNullifyArea(
                 geometry.shape, geometry.origin, elevation.originZ, position,
                 targetElevations.get(target.participantId)!.z, areaRadiusFeet!, elevation.groundSurface,
               )
-            : geometry.shape === "line"
+            : elevation && "direction" in geometry
+              ? isWithinElevatedDirectedArea(geometry.shape, geometry.origin,
+                  geometry.direction, elevation, position,
+                  targetElevations.get(target.participantId)!.z,
+                  areaLengthFeet!, areaWidthFeet!)
+              : geometry.shape === "line"
             ? isWithinLineArea(
                 geometry.origin,
                 geometry.direction,
@@ -1607,13 +1624,16 @@ export function executeCharacterNullifyArea(
     session,
   );
   let nextEncounter = engine.encounter;
-  if (geometry && elevation && isElevatableAreaShape(geometry.shape)) {
+  if (geometry && elevation && (geometry.shape === "burst" || geometry.shape === "cylinder" || geometry.shape === "cloud" || "direction" in geometry)) {
     nextEncounter = applyEncounterEvent(nextEncounter, {
       type: "record-elevated-area",
       receipt: {
-        actorId, round: encounter.round, shape: geometry.shape,
-        origin: geometry.origin, radiusFeet: areaRadiusFeet!, elevation,
+        actorId, round: encounter.round, origin: geometry.origin, elevation,
         selectedTargetIds: selectedTargetIds ?? [],
+        ...("direction" in geometry ? {
+          shape: geometry.shape, direction: geometry.direction,
+          lengthFeet: areaLengthFeet!, widthFeet: areaWidthFeet!,
+        } : { shape: geometry.shape, radiusFeet: areaRadiusFeet! }),
       },
     }).state;
   }
@@ -1651,6 +1671,7 @@ export function executeCharacterNullifyArea(
                   shape: "line" as const,
                   origin: geometry.origin,
                   direction: geometry.direction,
+                  ...(elevation ? { projection: "elevated-v1" as const, elevation } : {}),
                   widthRank: lineAreaDistance!.widthRank,
                   lengthRank: lineAreaDistance!.lengthRank,
                   widthFeet: lineAreaDistance!.widthFeet,
@@ -1662,7 +1683,8 @@ export function executeCharacterNullifyArea(
               : geometry.shape === "cone"
                 ? {
                     shape: "cone" as const,
-                    projection: "planar" as const,
+                    projection: elevation ? "elevated-v1" as const : "planar" as const,
+                    ...(elevation ? { elevation } : {}),
                     origin: geometry.origin,
                     direction: geometry.direction,
                     widthFeet: coneAreaDistance!.widthFeet,

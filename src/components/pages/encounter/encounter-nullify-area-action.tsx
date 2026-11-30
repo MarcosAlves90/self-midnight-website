@@ -20,6 +20,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import {
   isElevatableAreaShape,
+  isElevatedDirectedShape,
+  isWithinElevatedDirectedArea,
   isWithinElevatedArea,
   isWithinElevatedNullifyRange,
 } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
@@ -402,7 +404,7 @@ export function EncounterNullifyAreaAction({
     );
   });
   const elevatedArea =
-    isElevatableAreaShape(areaMode) &&
+    (isElevatableAreaShape(areaMode) || isElevatedDirectedShape(areaMode)) &&
     useElevation &&
     currentUserId === encounter.adminId &&
     !isRangePerception;
@@ -480,6 +482,20 @@ export function EncounterNullifyAreaAction({
               })),
             }
           : undefined;
+      const elevation = elevatedArea
+        ? {
+            mode: "elevated-v1" as const,
+            expectedVersion: elevationVersion!,
+            actorZ: safeInteger(actorZ)!,
+            originZ: safeInteger(originZ)!,
+            ...(areaMode === "cylinder" || areaMode === "line" ? {} : { groundSurface }),
+            targets: selectedTargets.map(({ participantId }) => ({
+              participantId,
+              z: safeInteger(targetHeights[participantId] ?? "")!,
+              solidBarrier: solidBarriers[participantId] === true,
+            })),
+          }
+        : undefined;
       const summary = await onExecute({
         powerId: selectedAttack.powerId,
         effectId: selectedAttack.effectId,
@@ -495,25 +511,7 @@ export function EncounterNullifyAreaAction({
                   x: burstOrigin.x!,
                   y: burstOrigin.y!,
                 },
-                ...(elevatedArea
-                  ? {
-                      elevation: {
-                        mode: "elevated-v1" as const,
-                        expectedVersion: elevationVersion!,
-                        actorZ: safeInteger(actorZ)!,
-                        originZ: safeInteger(originZ)!,
-                        ...(areaMode === "cylinder" ? {} : { groundSurface }),
-                        targets: selectedTargets.map((target) => ({
-                          participantId: target.participantId,
-                          z: safeInteger(
-                            targetHeights[target.participantId] ?? "",
-                          )!,
-                          solidBarrier:
-                            solidBarriers[target.participantId] === true,
-                        })),
-                      },
-                    }
-                  : {}),
+                ...(elevation ? { elevation } : {}),
               },
             }
           : areaMode === "line" || areaMode === "cone"
@@ -528,6 +526,7 @@ export function EncounterNullifyAreaAction({
                     x: lineDirection.x!,
                     y: lineDirection.y!,
                   },
+                  ...(elevation ? { elevation } : {}),
                 },
               }
             : areaMode === "perception"
@@ -857,7 +856,7 @@ export function EncounterNullifyAreaAction({
                   areaMode === "perception" ||
                   areaMode === "shapeable") && (
                   <div className="space-y-3">
-                    {isElevatableAreaShape(areaMode) &&
+                    {(isElevatableAreaShape(areaMode) || isElevatedDirectedShape(areaMode)) &&
                       currentUserId === encounter.adminId &&
                       !isRangePerception && (
                         <fieldset
@@ -899,7 +898,11 @@ export function EncounterNullifyAreaAction({
                                 Use pés inteiros, inclusive negativos.{" "}
                                 {areaMode === "cylinder"
                                   ? "O cilindro sobe a partir da base."
-                                  : "Fora do chão, o alcance forma uma esfera. No chão nivelado, só vale a metade de cima."}{" "}
+                                  : areaMode === "cone"
+                                    ? "O cone segue o rumo no mapa. No chão nivelado, só vale a metade de cima."
+                                    : areaMode === "line"
+                                      ? "A linha segue o rumo no mapa e usa sua largura como diâmetro."
+                                      : "Fora do chão, a área forma uma esfera. No chão nivelado, só vale a metade de cima."}{" "}
                                 Marque só barreiras sólidas que bloqueiam
                                 totalmente o efeito; fumaça e cobertura parcial
                                 não contam.
@@ -915,7 +918,7 @@ export function EncounterNullifyAreaAction({
                                   }
                                 />
                               </label>
-                              {areaMode !== "cylinder" && (
+                              {areaMode !== "cylinder" && areaMode !== "line" && (
                                 <label className="flex items-center gap-2">
                                   <input
                                     type="checkbox"
@@ -954,8 +957,17 @@ export function EncounterNullifyAreaAction({
                                   base !== null &&
                                   burstOrigin.x !== null &&
                                   burstOrigin.y !== null &&
-                                  isElevatableAreaShape(areaMode) &&
-                                  isWithinElevatedArea(
+                                  (isElevatedDirectedShape(areaMode)
+                                    ? lineDirection.x !== null && lineDirection.y !== null &&
+                                      (lineDirection.x !== 0 || lineDirection.y !== 0) &&
+                                      isWithinElevatedDirectedArea(
+                                        areaMode, { x: burstOrigin.x, y: burstOrigin.y },
+                                        { x: lineDirection.x, y: lineDirection.y },
+                                        { originZ: base, groundSurface }, pos, height,
+                                        selectedAttack?.areaLengthFeet ?? (areaMode === "cone" ? 60 : 30),
+                                        selectedAttack?.areaWidthFeet ?? (areaMode === "cone" ? 60 : 6),
+                                      )
+                                    : isElevatableAreaShape(areaMode) && isWithinElevatedArea(
                                     areaMode,
                                     { x: burstOrigin.x, y: burstOrigin.y },
                                     base,
@@ -964,7 +976,7 @@ export function EncounterNullifyAreaAction({
                                     selectedAttack?.areaRadiusFeet ??
                                       (areaMode === "cloud" ? 15 : 30),
                                     groundSurface,
-                                  );
+                                  ));
                                 return (
                                   <div
                                     className="space-y-2 rounded-md border border-border/60 p-2"
@@ -1025,7 +1037,7 @@ export function EncounterNullifyAreaAction({
                               (selectedAttack?.areaLengthFeet ?? 30) +
                               " pés de comprimento, orientado pelo vetor informado."
                             : areaMode === "cone"
-                              ? "Cone planar usa um triângulo de " +
+                              ? (elevatedArea ? "Cone elevado: " : "Cone planar usa um triângulo de ") +
                                 (selectedAttack?.areaWidthFeet ?? 60) +
                                 " pés de largura na extremidade por " +
                                 (selectedAttack?.areaLengthFeet ?? 60) +
@@ -1400,7 +1412,7 @@ export function EncounterNullifyAreaAction({
               <p className="text-muted-foreground">
                 {lastSummary.geometry.shape === "line" ? (
                   <>
-                    Line: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.elevation ? "Linha elevada" : "Linha"}: origem ({lastSummary.geometry.origin.x},{" "}
                     {lastSummary.geometry.origin.y}) · direção (
                     {lastSummary.geometry.direction.x},{" "}
                     {lastSummary.geometry.direction.y}) · largura{" "}
@@ -1409,7 +1421,7 @@ export function EncounterNullifyAreaAction({
                   </>
                 ) : lastSummary.geometry.shape === "cone" ? (
                   <>
-                    Cone planar: origem ({lastSummary.geometry.origin.x},{" "}
+                    {lastSummary.geometry.elevation ? "Cone elevado" : "Cone planar"}: origem ({lastSummary.geometry.origin.x},{" "}
                     {lastSummary.geometry.origin.y}) · direção (
                     {lastSummary.geometry.direction.x},{" "}
                     {lastSummary.geometry.direction.y}) · largura{" "}

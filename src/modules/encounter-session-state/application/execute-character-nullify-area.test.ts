@@ -1266,6 +1266,46 @@ describe("character Nullify Area", () => {
     expect(roller).not.toHaveBeenCalled();
   });
 
+  it("projects confirmed Line and Cone at derived dimensions and preserves the replay receipt", () => {
+    const { encounter: original, session } = positionedSetup();
+    const origin = { x: 0, y: 0 };
+    const direction = { x: 1, y: 0 };
+    const encounter = ["target-a", "target-b"].reduce((state, participantId) =>
+      applyEncounterEvent(state, { type: "set-position", participantId, position: { x: 30, y: 0 } }).state,
+      original,
+    );
+    for (const shape of ["line", "cone"] as const) {
+      const height = shape === "line" ? 3 : 15;
+      const elevation = {
+        mode: "elevated-v1" as const, expectedVersion: 1, actorZ: 0, originZ: 0,
+        ...(shape === "cone" ? { groundSurface: true } : {}),
+        targets: [
+          { participantId: "target-a", z: height, solidBarrier: false },
+          { participantId: "target-b", z: height + 1, solidBarrier: false },
+        ],
+      };
+      const powerId = shape + "-elevated-nullify";
+      const result = executeCharacterNullifyArea(encounter, session, {
+        actorId: "actor", effectId: "nulificar", powerId, targets: targetInputs(),
+        actorCharacter: character("actor", [areaPower(powerId, ["energia"], [{
+          id: shape, modifierId: "area", modifier: areaModifier, options: { rank: 1, areaShape: shape },
+        }])]),
+        targetCharacters: targetCharacters(), geometry: { shape, origin, direction, elevation },
+      }, vi.fn(() => 20));
+      expect(result.summary.geometry).toMatchObject({ shape, projection: "elevated-v1", elevation });
+      expect(result.summary.targets.map(({ outcome }) => outcome)).toEqual(["nullified", "not-selected"]);
+      const receipt = result.encounter.lastElevatedArea!;
+      expect(receipt).toMatchObject({
+        shape, origin, direction, elevation, selectedTargetIds: ["target-a"],
+      });
+      const journal = { version: 1 as const, records: [{
+        eventId: "directed-elevation", recordedAt: 1, revision: 1, source: "server" as const,
+        event: { type: "record-elevated-area" as const, receipt },
+      }] };
+      expect(replayEncounterEventJournal(journal, encounter).lastElevatedArea).toEqual(receipt);
+    }
+  });
+
   it("uses the same 3D Cloud volume for the cast and a later review at current heights", () => {
     const setup = positionedSetup();
     const encounter = ["target-a", "target-b"].reduce((state, participantId) =>

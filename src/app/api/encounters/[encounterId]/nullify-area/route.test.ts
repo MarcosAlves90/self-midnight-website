@@ -19,10 +19,11 @@ describe("character Area Nullify route", () => {
   });
 
   it("parses strict Line geometry without accepting client dimensions", () => {
-    expect(source).toContain('geometry.shape === "line"');
+    expect(source).toContain("isElevatedDirectedShape(geometry.shape)");
     expect(source).toContain("direction");
     expect(source).toContain("isValidEncounterDirection");
-    expect(source).toContain('new Set(["shape", "origin", "direction"])');
+    expect(source).toContain('["shape", "origin", "direction", "elevation"]');
+    expect(source).toContain('["shape", "origin", "direction"]');
     expect(source).toContain('geometry.shape !== "line"');
     expect(source).toContain("Line");
     expect(source).toContain("executeCharacterNullifyArea(");
@@ -30,16 +31,16 @@ describe("character Area Nullify route", () => {
     expect(source).not.toContain("selectedTargetIds:");
   });
 
-  it("parses strict planar Cone geometry without accepting dimensions or height", () => {
-    expect(source).toContain('geometry.shape === "cone"');
+  it("parses strict Cone geometry without accepting dimensions", () => {
+    expect(source).toContain("isElevatedDirectedShape(geometry.shape)");
     expect(source).toContain("direction");
     expect(source).toContain("isValidEncounterDirection");
-    expect(source).toContain('new Set(["shape", "origin", "direction"])');
+    expect(source).toContain('["shape", "origin", "direction", "elevation"]');
+    expect(source).toContain('["shape", "origin", "direction"]');
     expect(source).toContain("Cone");
     expect(source).not.toContain("widthFeet:");
     expect(source).not.toContain("lengthFeet:");
     expect(source).not.toContain("heightFeet:");
-    expect(source).not.toContain("elevation:");
   });
 
   it("keeps the legacy cylinder and allows only the explicit elevation schema, no client dimensions", () => {
@@ -61,7 +62,6 @@ describe("character Area Nullify route", () => {
     expect(source).toContain('new Set(["shape", "origin"])');
     expect(source).not.toContain("radiusFeet:");
     expect(source).not.toContain("heightFeet:");
-    expect(source).not.toContain("elevation:");
   });
 
   it("parses strict Shape Perception evidence without accepting geometric authority", () => {
@@ -72,7 +72,6 @@ describe("character Area Nullify route", () => {
     expect(source).toContain("Perception");
     expect(source).not.toContain("radiusFeet:");
     expect(source).not.toContain("heightFeet:");
-    expect(source).not.toContain("elevation:");
     expect(source).not.toContain("selectedTargetIds:");
   });
 

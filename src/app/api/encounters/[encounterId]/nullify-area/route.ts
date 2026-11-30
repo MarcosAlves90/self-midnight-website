@@ -5,7 +5,7 @@ import {
   InterposePendingError,
 } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { projectDynamicPowers } from "@/modules/power-uses/domain/dynamic-alternate-effects";
-import { isElevatableAreaShape, parseNullifyAreaElevation } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
+import { isElevatableAreaShape, isElevatedDirectedShape, parseNullifyAreaElevation } from "@/modules/encounter-session-state/application/elevated-nullify-cylinder";
 import { prepareEncounterArchiveCapture } from "@/lib/encounter-archive/storage";
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
@@ -221,8 +221,10 @@ function parseGeometry(
   }
   const geometry = value as Record<string, unknown>;
   const allowedFields =
-    geometry.shape === "line" || geometry.shape === "cone"
-      ? new Set(["shape", "origin", "direction"])
+    isElevatedDirectedShape(geometry.shape)
+      ? new Set(Object.prototype.hasOwnProperty.call(geometry, "elevation")
+          ? ["shape", "origin", "direction", "elevation"]
+          : ["shape", "origin", "direction"])
       : geometry.shape === "shapeable"
         ? new Set(["shape", "origin", "cells"])
         : geometry.shape === "perception"
@@ -304,6 +306,9 @@ function parseGeometry(
     shape: geometry.shape,
     origin: { x: geometry.origin.x, y: geometry.origin.y },
     direction: { x: geometry.direction.x, y: geometry.direction.y },
+    ...(Object.prototype.hasOwnProperty.call(geometry, "elevation") ? {
+      elevation: parseNullifyAreaElevation(geometry.shape, geometry.elevation),
+    } : {}),
   };
 }
 

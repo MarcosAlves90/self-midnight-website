@@ -5,8 +5,8 @@
 O #133 aprovou preservar a projeção 2D de mapas e registros antigos.
 Em Nulificar em Área, o mestre pode confirmar alturas sem salvar uma
 coordenada vertical no personagem. Nenhum Z histórico é inferido. Esse
-modo é opcional e não muda Cone, Linha, Shapeable, Área de Percepção
-ou segmentos de barreira sem altura. A decisão de produto define como
+modo é opcional e não altera o comportamento planar dos formatos já existentes
+nem segmentos de barreira sem altura. A decisão de produto define como
 representar os volumes; o Handbook define seus tamanhos.
 
 ## Handbook Deluxe (p. 191)
@@ -16,6 +16,9 @@ representar os volumes; o Handbook define seus tamanhos.
 | Explosão (Burst) | Raio 30 pés | Esfera; hemisfério superior se lançada no chão nivelado |
 | Nuvem (Cloud) | Raio 15 pés; um pulso na rodada seguinte | Esfera ou hemisfério; guarda origem e reavalia altura e barreira atuais |
 | Cilindro (Cylinder) | Raio e altura de 30 pés | Inclui base e topo, mais as bordas do raio |
+| Cone | Comprimento, largura e altura de 60 pés; altura reduzida pela metade no chão | Cone circular no rumo horizontal indicado; metade superior no chão nivelado |
+| Linha (Line) | Comprimento 30 pés, largura 6 pés; crescem separadamente | O livro não determina a seção vertical. No perfil elevado, o MidNight usa a largura como diâmetro perpendicular ao rumo horizontal |
+| Área de Percepção | Alvos capazes de perceber o ponto pelo sentido escolhido | Sem volume. Esquiva bem-sucedida evita todo o efeito. Não é alcance de Percepção (pp. 191–192), que usa a percepção do conjurador para posicionar a área |
 
 Os ranks extras que o motor já aplica continuam determinando as
 dimensões. A origem usa o alcance curto no espaço, inclusive Z. O servidor
