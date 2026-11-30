@@ -37,7 +37,8 @@ export function EncounterTakedownAction({ encounter, currentUserId, isAdministra
       {last && <p role="status" className="break-words text-sm">
         {last.waitingForInterpose ? "O ataque acertou. Aguardando Interposição." :
           last.outcome === "miss" ? "Errou. A sequência terminou." :
-          last.incapacitated ? "O capanga ficou Incapacitado." : "O capanga resistiu. A sequência terminou."}
+          last.nonMinionTarget ? "A sequência terminou porque o alvo atingido não era um capanga." :
+          last.incapacitated ? "O capanga ficou Incapacitado." : "O capanga não ficou Incapacitado. A sequência terminou."}
       </p>}
       {window && targets.length > 0 && (
         <form className="grid min-w-0 gap-2" onSubmit={(event) => {

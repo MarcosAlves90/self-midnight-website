@@ -30,9 +30,11 @@ export function stageTakedownAfterDamage(
     ({ conditionId }) => isIncapacitatingCondition(conditionId)) ?? false;
   const nowIncapacitated = after.participants[targetId]?.conditions.some(
     ({ conditionId }) => isIncapacitatingCondition(conditionId)) ?? false;
-  const qualifies = !wasIncapacitated && nowIncapacitated && isEncounterMinion(encounter, targetId);
+  const isMinion = isEncounterMinion(encounter, targetId);
+  const qualifies = !wasIncapacitated && nowIncapacitated && isMinion;
   const report = source.reportFollowUp && actorId ? {
-    lastTakedown: { actorId, targetId, round: encounter.round, outcome: "hit" as const, incapacitated: qualifies },
+    lastTakedown: { actorId, targetId, round: encounter.round, outcome: "hit" as const, incapacitated: qualifies,
+      ...(!isMinion ? { nonMinionTarget: true as const } : {}) },
   } : undefined;
   if (!actorId || !qualifies || !Number.isSafeInteger(allowedVersion) ||
     !isValidEncounterPosition(position)) return report ? { ...encounter, ...report } : encounter;

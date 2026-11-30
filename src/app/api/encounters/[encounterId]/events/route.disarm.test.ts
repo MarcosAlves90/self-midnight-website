@@ -547,7 +547,7 @@ describe("Versioned maneuver events", () => {
       if (kind === "scene") expect(settled.state.participants.object.position).toEqual(settled.state.participants.guard.position);
       if (kind === "takedown") {
         expect(settled.state.takedownWindow).toBeUndefined();
-        expect(settled.state.lastTakedown).toMatchObject({ targetId: "guard", incapacitated: false });
+        expect(settled.state.lastTakedown).toMatchObject({ targetId: "guard", incapacitated: false, nonMinionTarget: true });
       }
       expect(await replyInterpose(claim)).toHaveProperty("status", 409);
       expect(h.write).toHaveBeenCalledTimes(2);
