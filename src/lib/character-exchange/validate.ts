@@ -1,3 +1,4 @@
+import { isImprovedCriticalAttack, isPreciseAttackFocusSelection } from "@/modules/advantages/domain/combat-advantage-profile";
 import { isLanguageSelectionList } from "@/modules/advantages";
 import { serializeOpaqueExtensions } from "./opaque-extensions";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
@@ -58,6 +59,7 @@ function validateAdvantages(
   value: unknown,
   path: string,
   skillIds: ReadonlySet<string>,
+  attackKeys: ReadonlySet<string>,
   errors: CharacterPackError[],
 ): void {
   if (!Array.isArray(value)) {
@@ -66,6 +68,7 @@ function validateAdvantages(
   }
   const ids = new Set<string>();
   const advantageIds = new Set<string>();
+  const criticalRanks = new Map<string, number>();
   value.forEach((item, index) => {
     const itemPath = `${path}[${index}]`;
     if (!isObject(item)) {
@@ -83,7 +86,7 @@ function validateAdvantages(
       add(errors, `${itemPath}.advantageId`, "é obrigatório");
       return;
     }
-    if (advantageIds.has(item.advantageId))
+    if (advantageIds.has(item.advantageId) && item.advantageId !== "critico_aprimorado")
       add(errors, `${itemPath}.advantageId`, "deve ser único");
     else advantageIds.add(item.advantageId);
     const extension =
@@ -133,6 +136,26 @@ function validateAdvantages(
         `${itemPath}.additionalLanguages`,
         "deve ser uma lista de nomes de idiomas não vazios da vantagem Idiomas",
       );
+    }
+    if (item.improvedCriticalAttack !== undefined) {
+      const attack = item.improvedCriticalAttack;
+      const fieldPath = `${itemPath}.improvedCriticalAttack`;
+      if (item.advantageId !== "critico_aprimorado" || !isImprovedCriticalAttack(attack)) {
+        add(errors, fieldPath, "deve identificar o ataque de Crítico Aprimorado");
+      } else {
+        const key = JSON.stringify([attack.powerId, attack.effectId]);
+        if (!attackKeys.has(key)) add(errors, fieldPath, "deve referenciar um ataque da ficha");
+        if (typeof item.ranks === "number" && Number.isInteger(item.ranks)) {
+          const total = (criticalRanks.get(key) ?? 0) + item.ranks;
+          criticalRanks.set(key, total);
+          if (total > 4) add(errors, fieldPath, "um ataque admite até quatro graus no total");
+        }
+      }
+    }
+    if (item.preciseAttackFocuses !== undefined &&
+        (item.advantageId !== "ataque_preciso" || typeof item.ranks !== "number" ||
+         !isPreciseAttackFocusSelection(item.preciseAttackFocuses, item.ranks))) {
+      add(errors, `${itemPath}.preciseAttackFocuses`, "use combinações únicas até o número de graus");
     }
     if (item.masteredSkillIds !== undefined) {
       const masteredSkillIds = item.masteredSkillIds;
@@ -756,10 +779,20 @@ export function validateCharacterPack(
           })
         : []),
     ]);
+    const attackKeys = new Set(
+      Array.isArray(character.powers) ? character.powers.flatMap((power) => {
+        if (!isObject(power) || typeof power.id !== "string" || !Array.isArray(power.effects)) return [];
+        return power.effects.flatMap((effect) =>
+          isObject(effect) && typeof effect.id === "string" && effect.category === "ataque"
+            ? [JSON.stringify([power.id, effect.id])] : [],
+        );
+      }) : [],
+    );
     validateAdvantages(
       character.advantages,
       `${path}.advantages`,
       characterSkillIds,
+      attackKeys,
       errors,
     );
     if (!isObject(character.status))

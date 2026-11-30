@@ -1,3 +1,4 @@
+import { isImprovedCriticalAttack, isPreciseAttackFocusSelection } from "@/modules/advantages/domain/combat-advantage-profile";
 import {
   getAdvantageDefinition,
   getAdditionalLanguageCapacity,
@@ -243,13 +244,14 @@ const validateSkillMasteryChoices = (
 const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
   const violations: RuleViolation[] = [];
   const firstByAdvantageId = new Map<string, number>();
+  const criticalRanks = new Map<string, number>();
 
   input.advantages.forEach((advantage, index) => {
     const definition = getAdvantageDefinition(advantage.advantageId);
     const firstIndex = firstByAdvantageId.get(advantage.advantageId);
     if (firstIndex === undefined) {
       firstByAdvantageId.set(advantage.advantageId, index);
-    } else {
+    } else if (advantage.advantageId !== "critico_aprimorado") {
       violations.push(
         makeViolation(
           "advantage.duplicate",
@@ -284,6 +286,38 @@ const validateAdvantages = (input: CharacterBudgetInput): RuleViolation[] => {
       return;
     }
 
+    if (advantage.advantageId === "critico_aprimorado") {
+      const attack = advantage.improvedCriticalAttack;
+      const path = `advantages[${index}].improvedCriticalAttack`;
+      if (
+        !isImprovedCriticalAttack(attack) ||
+        !input.powers.some(({ id, effects }) => id === attack.powerId &&
+          effects.some((effect) => effect.id === attack.effectId && effect.category === "ataque"))
+      ) {
+        violations.push(makeViolation("advantage.critical-missing-attack", path, "not-evaluable",
+          "Selecione o ataque específico para ampliar a faixa de crítico."));
+      } else {
+        const key = JSON.stringify([attack.powerId, attack.effectId]);
+        const total = (criticalRanks.get(key) ?? 0) + advantage.ranks;
+        criticalRanks.set(key, total);
+        if (total > 4)
+          violations.push(makeViolation("advantage.critical-attack-limit", path, "error",
+            "Um mesmo ataque não pode ter mais de quatro graus de Crítico Aprimorado.",
+            { actual: total, limit: 4 }));
+      }
+    }
+    if (advantage.advantageId === "ataque_preciso") {
+      const path = `advantages[${index}].preciseAttackFocuses`;
+      if (!Array.isArray(advantage.preciseAttackFocuses) || advantage.preciseAttackFocuses.length < advantage.ranks) {
+        violations.push(makeViolation("advantage.precise-missing-selection", path, "not-evaluable",
+          "Selecione uma combinação distinta de alcance e penalidade por grau."));
+      }
+      if (advantage.preciseAttackFocuses !== undefined &&
+          !isPreciseAttackFocusSelection(advantage.preciseAttackFocuses, advantage.ranks)) {
+        violations.push(makeViolation("advantage.precise-invalid-selection", path, "error",
+          "As combinações devem ser únicas e não exceder os graus adquiridos."));
+      }
+    }
     if (!definition) return;
 
     const definitionValidation = validateAdvantageDefinition(definition);

@@ -25,6 +25,24 @@ const PRECISE_FOCUSES: ReadonlySet<string> = new Set([
   "ranged-concealment",
 ]);
 
+export function isImprovedCriticalAttack(value: unknown): value is ImprovedCriticalAttack {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const object = value as Record<string, unknown>;
+  return Object.keys(object).length === 2 &&
+    Object.hasOwn(object, "powerId") && Object.hasOwn(object, "effectId") &&
+    typeof object.powerId === "string" && object.powerId.trim() !== "" &&
+    typeof object.effectId === "string" && object.effectId.trim() !== "";
+}
+
+export function isPreciseAttackFocusSelection(
+  value: unknown,
+  ranks: number,
+): value is PreciseAttackFocus[] {
+  return Array.isArray(value) && value.length <= Math.min(ranks, 4) &&
+    new Set(value).size === value.length &&
+    value.every((focus) => typeof focus === "string" && PRECISE_FOCUSES.has(focus));
+}
+
 function validRanks(value: number): number {
   return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }

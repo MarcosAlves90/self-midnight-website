@@ -10,6 +10,9 @@ import type {
 import type { Skill } from "@/lib/types/character";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CombatAdvantageFocus } from "./combat-advantage-focus";
+import type { Power } from "@/modules/powers";
+import type { ImprovedCriticalAttack, PreciseAttackFocus } from "@/modules/advantages/domain/combat-advantage-profile";
 
 const categoryLabels: Record<AdvantageDefinition["category"], string> = {
   combate: "Combate",
@@ -27,6 +30,9 @@ export function getAdvantageCategoryLabel(
 interface AdvantageCardProps {
   advantage: AdvantageInstance;
   skills: readonly Skill[];
+  powers?: readonly Power[];
+  onCriticalAttack?: (attack: ImprovedCriticalAttack | undefined) => void;
+  onPreciseFocuses?: (focuses: PreciseAttackFocus[]) => void;
   definition: AdvantageDefinition | undefined;
   violations: RuleViolation[];
   isEditMode: boolean;
@@ -41,6 +47,9 @@ interface AdvantageCardProps {
 export default function AdvantageCard({
   advantage,
   skills,
+  powers = [],
+  onCriticalAttack,
+  onPreciseFocuses,
   definition,
   violations,
   isEditMode,
@@ -131,6 +140,13 @@ export default function AdvantageCard({
         </p>
       )}
 
+      <CombatAdvantageFocus
+        advantage={advantage}
+        powers={powers}
+        isEditMode={isEditMode}
+        onCriticalAttack={onCriticalAttack}
+        onPreciseFocuses={onPreciseFocuses}
+      />
       {advantage.advantageId === "linguista" && (
         <fieldset className="space-y-2 text-xs text-muted-foreground">
           <legend className="font-semibold text-foreground">Idiomas adicionais</legend>
