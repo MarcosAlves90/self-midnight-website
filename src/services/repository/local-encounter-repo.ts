@@ -1,4 +1,4 @@
-import { executeSensoryContact } from "@/modules/encounter-session-state/application/execute-sensory-contact";
+import { executeSensoryContact, selectEncounterSensoryOptions, type EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import { parseSensoryEncounterCommand, type SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import { getSensoryReceiptView, type PrivateSensoryReceipt, type SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 import { executeLuckBestow } from "@/modules/encounter-session-state/application/execute-luck-bestow";
@@ -920,6 +920,17 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(updated);
+  }
+
+  async listSensoryActionOptions(encounterId: string, actorId: string): Promise<EncounterSensoryOptions> {
+    const current = encountersById.get(encounterId);
+    if (!current || current.adminId !== this.userId)
+      throw new Error("Somente o administrador do encontro pode consultar as opções sensoriais.");
+    if (!current.session || current.status !== "active")
+      throw new Error("O encontro não está ativo.");
+    const actor = await this.loadEncounterCharacter(current, actorId);
+    if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+    return selectEncounterSensoryOptions({ ...current, session: current.session }, actorId, actor);
   }
 
   async listSensoryReceipts(encounterId: string, versions: readonly number[]): Promise<readonly SensoryReceiptView[]> {

@@ -5,7 +5,7 @@ import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { InterposePendingError } from "@/modules/encounter-state/domain/interpose-mutation-policy";
-import { executeSensoryContact } from "@/modules/encounter-session-state/application/execute-sensory-contact";
+import { executeSensoryContact, selectEncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import { parseSensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import { getSensoryReceiptView, type PrivateSensoryReceipt } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 import { assertAdministrator, EncounterRouteHttpError, mapStoredEncounter, verifyRequest } from "../encounter-route-support";
@@ -25,10 +25,40 @@ function handleFailure(error: unknown) {
   return json({ message: "A ação sensorial está indisponível." }, 500);
 }
 
+function sheetLink(current: ReturnType<typeof mapStoredEncounter>, id: string) {
+  const row = Object.hasOwn(current.state.participants, id) ? current.state.participants[id] : undefined;
+  const ownerId = row && getEncounterParticipantUserId(row);
+  if (!ownerId || !row?.characterId || row.kind === "object" ||
+      (ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
+    throw new EncounterRouteHttpError(409, "Selecione uma ficha vinculada.");
+  return { ownerId, sheetId: row.characterId };
+}
+
 export async function GET(request: Request, { params }: Route) {
   const user = await verifyRequest(request);
   if (!user) return json({ message: "Autenticação necessária." }, 401);
-  const query = new URL(request.url).searchParams.get("versoes");
+  const paramsFromURL = new URL(request.url).searchParams;
+  const actorId = paramsFromURL.get("ator");
+  if (actorId !== null) {
+    if (!actorId || actorId.length > 320 || /[\/\p{C}]/u.test(actorId))
+      return json({ message: "Selecione uma ficha vinculada." }, 400);
+    try {
+      const { encounterId } = await params;
+      const db = getAdminDb();
+      const options = await db.runTransaction(async (tx) => {
+        const encounter = await tx.get(db.collection("encounters").doc(encounterId));
+        if (!encounter.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
+        const current = mapStoredEncounter(encounter.id, encounter.data() ?? {});
+        assertAdministrator(current, user.uid, "consultar as opções sensoriais");
+        const link = sheetLink(current, actorId);
+        const sheet = await tx.get(db.collection("users").doc(link.ownerId).collection("characters").doc(link.sheetId));
+        if (!sheet.exists) throw new EncounterRouteHttpError(409, "A ficha vinculada não está disponível.");
+        return selectEncounterSensoryOptions(current, actorId, mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}));
+      }, { readOnly: true });
+      return json(options);
+    } catch (error) { return handleFailure(error); }
+  }
+  const query = paramsFromURL.get("versoes");
   const versions = query?.split(",").map((entry) => /^[1-9]\d{0,15}$/.test(entry) ? Number(entry) : NaN);
   if (!versions?.length || versions.length > 20 || versions.some((version) => !Number.isSafeInteger(version)))
     return json({ message: "Informe até 20 versões do encontro." }, 400);
@@ -76,16 +106,8 @@ export async function POST(request: Request, { params }: Route) {
       if (current.version !== command.expectedVersion)
         throw new EncounterRouteHttpError(409, "O encontro mudou. Confira a ação sensorial novamente.");
 
-      const link = (id: string) => {
-        const row = Object.hasOwn(current.state.participants, id) ? current.state.participants[id] : undefined;
-        const ownerId = row && getEncounterParticipantUserId(row);
-        if (!ownerId || !row?.characterId || row.kind === "object" ||
-            (ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
-          throw new EncounterRouteHttpError(409, "Selecione uma ficha vinculada.");
-        return { ownerId, sheetId: row.characterId };
-      };
-      const actor = link(command.actorId);
-      const recipient = command.kind === "communicate" ? link(command.targetId) : undefined;
+      const actor = sheetLink(current, command.actorId);
+      const recipient = command.kind === "communicate" ? sheetLink(current, command.targetId) : undefined;
       const owners = new Set([user.uid, actor.ownerId, ...(recipient ? [recipient.ownerId] : [])]);
       await assertAccountsNotUnderErasure(db, [...owners], tx);
       const load = async ({ ownerId, sheetId }: typeof actor) => {

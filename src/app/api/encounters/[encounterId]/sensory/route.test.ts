@@ -37,9 +37,9 @@ function rig() {
   };
   mocks.getAdminDb.mockReturnValue({ collection, runTransaction: async (callback: (context: typeof tx) => unknown) => callback(tx) });
   const context = { params: Promise.resolve({ encounterId: record.id }) };
-  const request = (viewer: string, input?: object) => {
+  const request = (viewer: string, input?: object, query = "versoes=4,5,5") => {
     mocks.verifyIdToken.mockResolvedValueOnce({ uid: viewer, admin: viewer === "global-admin" });
-    return new Request("http://test.invalid/sensory?versoes=4,5,5", {
+    return new Request("http://test.invalid/sensory?" + query, {
       headers: { authorization: "Bearer test", "content-type": "application/json" },
       ...(input === undefined ? {} : { method: "POST", body: JSON.stringify(input) }),
     });
@@ -87,4 +87,16 @@ it("gives versioned views only to currently bound people without distinguishing 
 
   rows.set("encounters/" + record.id, { ...record, version: 5, participantUserIds: ["actor", "observer"] });
   expect(await (await GET(request("holder"), context)).json()).toEqual({ views: [] });
+});
+
+
+it("exposes only bought source options, and only to the actual GM", async () => {
+  const { context, tx, request } = rig();
+  expect((await GET(request("global-admin", undefined, "ator=actor"), context)).status).toBe(403);
+  expect((await GET(request("actor", undefined, "ator=actor"), context)).status).toBe(403);
+  expect(tx.get.mock.calls.some(([ref]) => ref.path.includes("/characters/"))).toBe(false);
+  const ok = await GET(request("gm", undefined, "ator=actor"), context);
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toEqual({ actorId: "actor", encounterVersion: 4,
+    powers: [{ powerId: "psy", name: "Psi", effect: "comunicacao", rank: 1 }] });
 });

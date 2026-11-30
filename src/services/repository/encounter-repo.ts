@@ -1,3 +1,4 @@
+import type { EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import type { SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import type { SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
@@ -1039,6 +1040,7 @@ export interface EncounterWeakenAttackExecution {
 export type EncounterUnsubscribe = () => void;
 
 export interface EncounterRepository {
+  listSensoryActionOptions(encounterId: string, actorId: string): Promise<EncounterSensoryOptions>;
   listSensoryReceipts(encounterId: string, versions: readonly number[]): Promise<readonly SensoryReceiptView[]>;
   executeSensoryAction(encounterId: string, command: SensoryEncounterCommand): Promise<SensoryReceiptView>;
   listFortuneOptions(encounterId: string, actorId: string): Promise<FortuneOptions>;

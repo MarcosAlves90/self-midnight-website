@@ -4,7 +4,7 @@ import { consumeEncounterAction } from "@/modules/combat-actions/domain/consume-
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { checkCommunicationLink, comprehendsLanguage } from "@/modules/encounter-state/domain/sensory-communication";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
-import { readEncounterSensoryProfile } from "@/modules/power-uses/domain/encounter-sensory-profile";
+import { readEncounterSensoryProfile, type SensoryEffectId } from "@/modules/power-uses/domain/encounter-sensory-profile";
 import { hasSuppressedActivePower } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { INCAPACITATING_CONDITION_IDS } from "@/modules/session-state/domain/condition-implications";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -33,6 +33,23 @@ export function availableSensoryProfiles(current: SensoryEncounter, participantI
     const reviewed = readEncounterSensoryProfile(power);
     return reviewed ? [reviewed] : [];
   });
+}
+
+export interface EncounterSensoryOptions {
+  actorId: string;
+  encounterVersion: number;
+  powers: readonly { powerId: string; name: string; effect: SensoryEffectId; rank: number }[];
+}
+
+export function selectEncounterSensoryOptions(
+  current: SensoryEncounter, actorId: string, character: CharacterDocument,
+): EncounterSensoryOptions {
+  return {
+    actorId, encounterVersion: current.version,
+    powers: availableSensoryProfiles(current, actorId, character)
+      .map(({ powerId, effect, rank }) => ({ powerId, effect, rank,
+        name: character.powers.find((power) => power.id === powerId)?.name ?? effect })),
+  };
 }
 
 const unaware = new Set<string>([...INCAPACITATING_CONDITION_IDS, "unaware", "inconsciente", "unconscious", "adormecido", "asleep"]);

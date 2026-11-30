@@ -1,3 +1,4 @@
+import type { EncounterSensoryOptions } from "@/modules/encounter-session-state/application/execute-sensory-contact";
 import type { SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
 import type { SensoryReceiptView } from "@/modules/encounter-session-state/application/sensory-private-receipt";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
@@ -222,6 +223,10 @@ export class LazyEncounterRepository implements EncounterRepository {
       encounterId,
       input,
     );
+  }
+
+  async listSensoryActionOptions(encounterId: string, actorId: string): Promise<EncounterSensoryOptions> {
+    return (await this.getRepository()).listSensoryActionOptions(encounterId, actorId);
   }
 
   async listSensoryReceipts(encounterId: string, versions: readonly number[]): Promise<readonly SensoryReceiptView[]> {
