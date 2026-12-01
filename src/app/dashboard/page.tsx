@@ -42,7 +42,6 @@ export default function DashboardPage() {
     <div className="space-y-6 pb-8">
       <PageHeading
         id="dashboard-heading"
-        status="MidNight"
         title="Visão geral"
         description="Abra uma ficha, prepare um encontro ou organize sua campanha."
         actions={
