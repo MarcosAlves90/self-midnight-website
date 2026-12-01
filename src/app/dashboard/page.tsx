@@ -20,7 +20,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { PageHeading } from "@/components/ui/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CharacterCard } from "@/components/pages/gallery/character-card";
 import { QuickActionLink } from "@/components/pages/dashboard/dashboard-cards";
@@ -40,28 +39,21 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6 pb-8">
-      <PageHeading
-        id="dashboard-heading"
-        status="MidNight"
-        title="Visão geral"
-        description="Abra uma ficha, prepare um encontro ou organize sua campanha."
-        actions={
-          <>
-            <Button
-              type="button"
-              onClick={openNewCharacterDialog}
-              className="min-h-11"
-            >
-              <Plus aria-hidden="true" /> Nova ficha
-            </Button>
-            <Button asChild variant="outline" className="min-h-11">
-              <Link href="/dashboard/galeria">
-                <FolderOpen aria-hidden="true" /> Galeria
-              </Link>
-            </Button>
-          </>
-        }
-      />
+      <h1 className="sr-only">Visão geral</h1>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          type="button"
+          onClick={openNewCharacterDialog}
+          className="min-h-11"
+        >
+          <Plus aria-hidden="true" /> Nova ficha
+        </Button>
+        <Button asChild variant="outline" className="min-h-11">
+          <Link href="/dashboard/galeria">
+            <FolderOpen aria-hidden="true" /> Galeria
+          </Link>
+        </Button>
+      </div>
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>

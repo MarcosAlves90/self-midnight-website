@@ -17,7 +17,6 @@ import {
   ComplicationsLazy,
 } from "@/components/pages/individual/lazy-sections";
 import { NoCharacterSelected } from "@/components/config/character";
-import { PageHeading } from "@/components/ui/page-heading";
 import { IndividualSkeleton } from "./individual-skeleton";
 
 export default function Individual() {
@@ -101,11 +100,7 @@ export default function Individual() {
 
   return (
     <div className="min-w-0 space-y-6 pb-8">
-      <PageHeading
-        id="identity-heading"
-        title="Identidade"
-        description="Edite o retrato, os dados e a história do personagem."
-      />
+      <h1 className="sr-only">Identidade</h1>
       <div className="@container">
         <div className="grid min-w-0 items-start gap-4 @min-[39rem]:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-4">

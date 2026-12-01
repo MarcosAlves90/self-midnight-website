@@ -88,7 +88,6 @@ import type {
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
 import { Layers } from "lucide-react";
-import { PageHeading } from "@/components/ui/page-heading";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -1061,311 +1060,306 @@ export function EncounterLiveConsole({
       className="min-w-0 space-y-4"
       aria-labelledby="encounter-title-heading"
     >
-      <PageHeading
-        id="encounter-title-heading"
-        title={encounter.title}
-        description={
-          encounter.state.started
-            ? actor
-              ? "Vez de " + actor.label
-              : "Encontro em andamento"
-            : "Organize a iniciativa antes de começar."
-        }
-        status={
-          encounter.state.started
-            ? encounter.state.surpriseRound ? "Rodada de surpresa" : "Rodada " + encounter.state.round
-            : "Em preparação"
-        }
-        busy={isApplying}
-        actions={
-          <>
-            <Sheet open={sessionOpen} onOpenChange={setSessionOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  ref={mapsButtonRef}
-                  type="button"
-                  variant="outline"
-                  className="min-h-11"
-                >
-                  <Layers aria-hidden="true" />
-                  Mapas e sessão
-                </Button>
-              </SheetTrigger>
-              <SheetContent
-                side="right"
-                closeLabel="Fechar mapas e sessão"
-                onCloseAutoFocus={(event) => {
-                  if (configuringFromSession.current) {
-                    configuringFromSession.current = false;
-                    event.preventDefault();
-                  }
-                }}
-                className="w-full max-w-full overflow-y-auto sm:max-w-lg"
-              >
-                <SheetHeader className="pr-14">
-                  <SheetTitle>Mapas e sessão</SheetTitle>
-                  <SheetDescription>
-                    Troque de mapa ou ajuste as opções deste encontro.
-                  </SheetDescription>
-                </SheetHeader>
-                {error && (
-                  <div className="sticky top-0 z-10 shrink-0 bg-background px-4 py-2">
-                    <EncounterActionError message={error} />
-                  </div>
-                )}
-                <div className="space-y-4 px-4 pb-6">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="text-base font-semibold">Mapas salvos</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Escolha qual encontro mostrar no mapa.
-                      </p>
-                    </div>
-                    {onConfigureAnother && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-11"
-                        disabled={isDuplicating}
-                        onClick={() => {
-                          configuringFromSession.current = true;
-                          setSessionOpen(false);
-                          onConfigureAnother();
-                        }}
-                      >
-                        Novo mapa
-                      </Button>
-                    )}
-                  </div>
-                  {onDuplicateMap && (
-                    <form
-                      className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
-                      onSubmit={submitDuplicate}
-                    >
-                      <label htmlFor="duplicate-map-title" className="sr-only">
-                        Nome do mapa duplicado
-                      </label>
-                      <Input
-                        id="duplicate-map-title"
-                        value={duplicateTitle}
-                        onChange={(event) => {
-                          setDuplicateTitle(event.target.value);
-                          setDuplicateError("");
-                        }}
-                        aria-invalid={duplicateError ? true : undefined}
-                        aria-describedby={
-                          duplicateError ? "duplicate-map-error" : undefined
-                        }
-                        placeholder={`${encounter.title} — cópia`}
-                        disabled={isDuplicating}
-                        className="min-h-11 min-w-0 flex-1"
-                      />
-                      <Button
-                        type="submit"
-                        variant="outline"
-                        className="min-h-11"
-                        disabled={isDuplicating}
-                      >
-                        {isDuplicating ? "Duplicando…" : "Duplicar mapa"}
-                      </Button>
-                    </form>
-                  )}
-                  {duplicateError && (
-                    <p
-                      id="duplicate-map-error"
-                      role="alert"
-                      className="break-words rounded-lg border border-destructive/40 p-3 text-sm text-destructive"
-                    >
-                      {duplicateError}
-                    </p>
-                  )}
-                  <div
-                    className="grid gap-2 sm:grid-cols-2"
-                    role="group"
-                    aria-label="Selecionar mapa salvo"
+      <h1 id="encounter-title-heading" className="sr-only">{encounter.title}</h1>
+      <span role="status" className="sr-only">
+        {isApplying ? "Salvando alterações…" : ""}
+      </span>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          {!encounter.state.started
+            ? "Em preparação"
+            : [
+                encounter.state.surpriseRound
+                  ? "Rodada de surpresa"
+                  : "Rodada " + encounter.state.round,
+                actor ? "Vez de " + actor.label : null,
+              ].filter(Boolean).join(" · ")}
+        </p>
+        <Sheet open={sessionOpen} onOpenChange={setSessionOpen}>
+          <SheetTrigger asChild>
+            <Button
+              ref={mapsButtonRef}
+              type="button"
+              variant="outline"
+              className="min-h-11"
+            >
+              <Layers aria-hidden="true" />
+              Mapas e sessão
+            </Button>
+          </SheetTrigger>
+          <SheetContent
+            side="right"
+            closeLabel="Fechar mapas e sessão"
+            onCloseAutoFocus={(event) => {
+              if (configuringFromSession.current) {
+                configuringFromSession.current = false;
+                event.preventDefault();
+              }
+            }}
+            className="w-full max-w-full overflow-y-auto sm:max-w-lg"
+          >
+            <SheetHeader className="pr-14">
+              <SheetTitle>Mapas e sessão</SheetTitle>
+              <SheetDescription>
+                Troque de mapa ou ajuste as opções deste encontro.
+              </SheetDescription>
+            </SheetHeader>
+            {error && (
+              <div className="sticky top-0 z-10 shrink-0 bg-background px-4 py-2">
+                <EncounterActionError message={error} />
+              </div>
+            )}
+            <div className="space-y-4 px-4 pb-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-base font-semibold">Mapas salvos</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Escolha qual encontro mostrar no mapa.
+                  </p>
+                </div>
+                {onConfigureAnother && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={isDuplicating}
+                    onClick={() => {
+                      configuringFromSession.current = true;
+                      setSessionOpen(false);
+                      onConfigureAnother();
+                    }}
                   >
-                    {maps.map((map) => {
-                      const isCurrent = map.id === encounter.id;
-                      return (
-                        <button
-                          key={map.id}
-                          type="button"
-                          aria-pressed={isCurrent}
-                          disabled={isDuplicating}
-                          className={
-                            "min-h-11 min-w-0 rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 " +
-                            (isCurrent
-                              ? "border-primary bg-primary/10"
-                              : "border-border hover:border-primary/50")
-                          }
-                          onClick={() => {
-                            if (!isCurrent) onSelectMap?.(map.id);
-                            setSessionOpen(false);
-                          }}
-                        >
-                          <span className="block break-words text-sm font-medium">
-                            {map.title}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {map.state.initiativeOrder.length}{" "}
-                            {map.state.initiativeOrder.length === 1
-                              ? "participante"
-                              : "participantes"}{" "}
-                            ·{" "}
-                            {map.state.started
-                              ? "Rodada " + map.state.round
-                              : "Em preparação"}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <details className="rounded-lg border">
-                    <summary className="cursor-pointer px-3 py-3 text-sm font-medium">
-                      Regras e ajustes da sessão
-                    </summary>
-                    <div className="space-y-3 border-t p-3">
-                      {gmPrepPanel}
-                      {luckPanel}
-                      {fortunePanel}
-                      {counteringPanel}
-                      <EncounterConcentrationControls
+                    Novo mapa
+                  </Button>
+                )}
+              </div>
+              {onDuplicateMap && (
+                <form
+                  className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
+                  onSubmit={submitDuplicate}
+                >
+                  <label htmlFor="duplicate-map-title" className="sr-only">
+                    Nome do mapa duplicado
+                  </label>
+                  <Input
+                    id="duplicate-map-title"
+                    value={duplicateTitle}
+                    onChange={(event) => {
+                      setDuplicateTitle(event.target.value);
+                      setDuplicateError("");
+                    }}
+                    aria-invalid={duplicateError ? true : undefined}
+                    aria-describedby={
+                      duplicateError ? "duplicate-map-error" : undefined
+                    }
+                    placeholder={`${encounter.title} — cópia`}
+                    disabled={isDuplicating}
+                    className="min-h-11 min-w-0 flex-1"
+                  />
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={isDuplicating}
+                  >
+                    {isDuplicating ? "Duplicando…" : "Duplicar mapa"}
+                  </Button>
+                </form>
+              )}
+              {duplicateError && (
+                <p
+                  id="duplicate-map-error"
+                  role="alert"
+                  className="break-words rounded-lg border border-destructive/40 p-3 text-sm text-destructive"
+                >
+                  {duplicateError}
+                </p>
+              )}
+              <div
+                className="grid gap-2 sm:grid-cols-2"
+                role="group"
+                aria-label="Selecionar mapa salvo"
+              >
+                {maps.map((map) => {
+                  const isCurrent = map.id === encounter.id;
+                  return (
+                    <button
+                      key={map.id}
+                      type="button"
+                      aria-pressed={isCurrent}
+                      disabled={isDuplicating}
+                      className={
+                        "min-h-11 min-w-0 rounded-lg border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 " +
+                        (isCurrent
+                          ? "border-primary bg-primary/10"
+                          : "border-border hover:border-primary/50")
+                      }
+                      onClick={() => {
+                        if (!isCurrent) onSelectMap?.(map.id);
+                        setSessionOpen(false);
+                      }}
+                    >
+                      <span className="block break-words text-sm font-medium">
+                        {map.title}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {map.state.initiativeOrder.length}{" "}
+                        {map.state.initiativeOrder.length === 1
+                          ? "participante"
+                          : "participantes"}{" "}
+                        ·{" "}
+                        {map.state.started
+                          ? "Rodada " + map.state.round
+                          : "Em preparação"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <details className="rounded-lg border">
+                <summary className="cursor-pointer px-3 py-3 text-sm font-medium">
+                  Regras e ajustes da sessão
+                </summary>
+                <div className="space-y-3 border-t p-3">
+                  {gmPrepPanel}
+                  {luckPanel}
+                  {fortunePanel}
+                  {counteringPanel}
+                  <EncounterConcentrationControls
+                    encounter={encounter}
+                    userId={currentUserId}
+                    isAdministrator={isAdministrator}
+                    isApplying={isApplying}
+                    onApply={onApplyEvent}
+                  />
+                  {onInterpose && !encounter.state.interposeWindow && (
+                    <EncounterInterposePanel
+                      encounter={encounter}
+                      uid={currentUserId}
+                      isAdministrator={isAdministrator}
+                      apply={onInterpose}
+                    />
+                  )}
+                  <EncounterConstructLifecycle
+                    encounter={encounter}
+                    currentUserId={currentUserId}
+                    isAdministrator={isAdministrator}
+                    isApplying={isApplying}
+                    onApplyEvent={onApplyEvent}
+                  />
+                  {isAdministrator &&
+                    encounter.adminId === currentUserId &&
+                    onExecuteDemoralize && (
+                      <EncounterDemoralizeAction
+                        key={encounter.id}
                         encounter={encounter}
-                        userId={currentUserId}
-                        isAdministrator={isAdministrator}
                         isApplying={isApplying}
-                        onApply={onApplyEvent}
+                        onExecute={onExecuteDemoralize}
                       />
-                      {onInterpose && !encounter.state.interposeWindow && (
-                        <EncounterInterposePanel
-                          encounter={encounter}
-                          uid={currentUserId}
-                          isAdministrator={isAdministrator}
-                          apply={onInterpose}
-                        />
-                      )}
-                      <EncounterConstructLifecycle
+                    )}
+                  {isAdministrator && (
+                    <>
+                      <EncounterEquipmentLifecycle
                         encounter={encounter}
-                        currentUserId={currentUserId}
-                        isAdministrator={isAdministrator}
                         isApplying={isApplying}
                         onApplyEvent={onApplyEvent}
                       />
-                      {isAdministrator &&
-                        encounter.adminId === currentUserId &&
-                        onExecuteDemoralize && (
-                          <EncounterDemoralizeAction
-                            key={encounter.id}
+                      {currentUserId === encounter.adminId && (
+                        <>
+                          <EncounterMinionClassification
+                            encounter={encounter} disabled={isApplying} onApply={onApplyEvent}
+                          />
+                          <EncounterDefendedWeaponAction
+                            key={`${encounter.id}:${encounter.state.defendedWeaponWindow?.allowedVersion ?? "-"}:defended-weapon`}
                             encounter={encounter}
                             isApplying={isApplying}
-                            onExecute={onExecuteDemoralize}
+                            onApply={onApplyEvent}
                           />
-                        )}
-                      {isAdministrator && (
-                        <>
-                          <EncounterEquipmentLifecycle
+                          <EncounterSceneObjectAction
+                            key={`${encounter.id}:${activeParticipantId}:scene-object`}
+                            encounter={encounter}
+                            isApplying={isApplying}
+                            onApply={onApplyEvent}
+                          />
+                          <EncounterTripAction
+                            key={`${encounter.id}:${activeParticipantId}:trip`}
+                            encounter={encounter}
+                            isApplying={isApplying}
+                            onApply={onApplyEvent}
+                          />
+                          <EncounterDisarmAction
                             encounter={encounter}
                             isApplying={isApplying}
                             onApplyEvent={onApplyEvent}
                           />
-                          {currentUserId === encounter.adminId && (
-                            <>
-                              <EncounterMinionClassification
-                                encounter={encounter} disabled={isApplying} onApply={onApplyEvent}
-                              />
-                              <EncounterDefendedWeaponAction
-                                key={`${encounter.id}:${encounter.state.defendedWeaponWindow?.allowedVersion ?? "-"}:defended-weapon`}
-                                encounter={encounter}
-                                isApplying={isApplying}
-                                onApply={onApplyEvent}
-                              />
-                              <EncounterSceneObjectAction
-                                key={`${encounter.id}:${activeParticipantId}:scene-object`}
-                                encounter={encounter}
-                                isApplying={isApplying}
-                                onApply={onApplyEvent}
-                              />
-                              <EncounterTripAction
-                                key={`${encounter.id}:${activeParticipantId}:trip`}
-                                encounter={encounter}
-                                isApplying={isApplying}
-                                onApply={onApplyEvent}
-                              />
-                              <EncounterDisarmAction
-                                encounter={encounter}
-                                isApplying={isApplying}
-                                onApplyEvent={onApplyEvent}
-                              />
-                              <EncounterFavoredEnvironment
-                                key={`${encounter.id}:${activeParticipantId}:${encounter.state.round}:environment`}
-                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
-                              />
-                              <EncounterConnectedFavor
-                                key={`${encounter.id}:connected-favor`}
-                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
-                              />
-                              <EncounterFascinate
-                                key={`${encounter.id}:${activeParticipantId}:${encounter.state.round}:fascinate`}
-                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
-                              />
-                              <EncounterHideInPlainSight
-                                key={`${encounter.id}:hide-in-plain-sight`}
-                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
-                              />
-                              <EncounterSocialInteraction
-                                key={`${encounter.id}:social-interaction`}
-                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
-                              />
-                              <EncounterAdjudicateBenefit
-                                key={`${encounter.id}:adjudicate-benefit`}
-                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
-                              />
-                              <EncounterMeditativeTrance
-                                key={`${encounter.id}:meditative-trance`}
-                                encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
-                              />
-                              <EncounterDazeAction
-                                key={`${encounter.id}:${activeParticipantId}:daze`}
-                                encounter={encounter} isApplying={isApplying} onApplyEvent={onApplyEvent}
-                              />
-                              <EncounterTreatmentRevive
-                                key={`${encounter.id}:${encounter.state.activeParticipantId ?? "-"}:revive`}
-                                encounter={encounter}
-                                isApplying={isApplying}
-                                onApplyEvent={onApplyEvent}
-                              />
-                            </>
-                          )}
-                          <EncounterInanimateObjectLifecycle
+                          <EncounterFavoredEnvironment
+                            key={`${encounter.id}:${activeParticipantId}:${encounter.state.round}:environment`}
+                            encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                          />
+                          <EncounterConnectedFavor
+                            key={`${encounter.id}:connected-favor`}
+                            encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                          />
+                          <EncounterFascinate
+                            key={`${encounter.id}:${activeParticipantId}:${encounter.state.round}:fascinate`}
+                            encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                          />
+                          <EncounterHideInPlainSight
+                            key={`${encounter.id}:hide-in-plain-sight`}
+                            encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                          />
+                          <EncounterSocialInteraction
+                            key={`${encounter.id}:social-interaction`}
+                            encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                          />
+                          <EncounterAdjudicateBenefit
+                            key={`${encounter.id}:adjudicate-benefit`}
+                            encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                          />
+                          <EncounterMeditativeTrance
+                            key={`${encounter.id}:meditative-trance`}
+                            encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                          />
+                          <EncounterDazeAction
+                            key={`${encounter.id}:${activeParticipantId}:daze`}
+                            encounter={encounter} isApplying={isApplying} onApplyEvent={onApplyEvent}
+                          />
+                          <EncounterTreatmentRevive
+                            key={`${encounter.id}:${encounter.state.activeParticipantId ?? "-"}:revive`}
                             encounter={encounter}
                             isApplying={isApplying}
                             onApplyEvent={onApplyEvent}
                           />
                         </>
                       )}
-                    </div>
-                  </details>
+                      <EncounterInanimateObjectLifecycle
+                        encounter={encounter}
+                        isApplying={isApplying}
+                        onApplyEvent={onApplyEvent}
+                      />
+                    </>
+                  )}
                 </div>
-              </SheetContent>
-            </Sheet>
-            {(hasAlternateVehicleDeployments ||
-              hasEncounterVehicleParticipants) && (
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11"
-                disabled={isApplying}
-                onClick={(event) => {
-                  actionReturnRef.current = event.currentTarget;
-                  setOpenAction("vehicle-move");
-                }}
-              >
-                Veículos
-              </Button>
-            )}
-          </>
-        }
-      />
+              </details>
+            </div>
+          </SheetContent>
+        </Sheet>
+        {(hasAlternateVehicleDeployments ||
+          hasEncounterVehicleParticipants) && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={isApplying}
+            onClick={(event) => {
+              actionReturnRef.current = event.currentTarget;
+              setOpenAction("vehicle-move");
+            }}
+          >
+            Veículos
+          </Button>
+        )}
+      </div>
       {encounter.state.initiativeOrder.flatMap((participantId) => {
         const stance = getAttackTradeoffStance(encounter.session, participantId);
         return stance ? [

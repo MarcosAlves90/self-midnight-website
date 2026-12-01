@@ -207,7 +207,6 @@ function CharacterNotes({
   return (
     <GalleryLayout
       title="Anotações"
-      description={`Notas de ${character.identity.name}`}
       searchPlaceholder="Pesquisar em notas..."
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}

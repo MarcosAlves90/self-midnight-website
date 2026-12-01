@@ -1,6 +1,5 @@
 import React from "react";
 import { Search, Home, ChevronRight } from "lucide-react";
-import { PageHeading } from "@/components/ui/page-heading";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -12,7 +11,6 @@ interface Folder {
 
 interface GalleryLayoutProps {
   title: string;
-  description: React.ReactNode;
   searchPlaceholder?: string;
   searchQuery: string;
   onSearchChange: (value: string) => void;
@@ -27,7 +25,6 @@ interface GalleryLayoutProps {
 
 export const GalleryLayout = React.memo(function GalleryLayout({
   title,
-  description,
   searchPlaceholder = "Pesquisar...",
   searchQuery,
   onSearchChange,
@@ -41,16 +38,11 @@ export const GalleryLayout = React.memo(function GalleryLayout({
 }: GalleryLayoutProps) {
   return (
     <div className="space-y-6">
-      <PageHeading
-        id="gallery-heading"
-        title={title}
-        description={description}
-        actions={actions}
-      />
+      <h1 className="sr-only">{title}</h1>
 
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="relative flex-1">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
             <Search
               aria-hidden="true"
               className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
@@ -63,6 +55,7 @@ export const GalleryLayout = React.memo(function GalleryLayout({
               onChange={(e) => onSearchChange(e.target.value)}
             />
           </div>
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
         {extraContent}
       </div>
