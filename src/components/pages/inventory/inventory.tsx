@@ -324,25 +324,19 @@ export default function Inventory() {
         id="inventory-heading"
         title="Inventário"
         description="Equipamentos comuns e dispositivos vinculados aos poderes desta ficha."
+        busy={isSyncing}
         actions={
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Button
-              asChild
-              variant="outline"
-              size="toolbar"
-              className="h-auto min-h-11 max-w-full whitespace-normal text-start"
-            >
-              <Link href="/campaigns">
-                <Users aria-hidden="true" />
-                Campanhas e veículos compartilhados
-              </Link>
-            </Button>
-            <div className="text-sm text-muted-foreground" aria-live="polite">
-              {isSyncing
-                ? "Salvando alterações…"
-                : "Alterações salvas automaticamente"}
-            </div>
-          </div>
+          <Button
+            asChild
+            variant="outline"
+            size="toolbar"
+            className="h-auto min-h-11 max-w-full whitespace-normal text-start"
+          >
+            <Link href="/campaigns">
+              <Users aria-hidden="true" />
+              Campanhas e veículos compartilhados
+            </Link>
+          </Button>
         }
       />
 
