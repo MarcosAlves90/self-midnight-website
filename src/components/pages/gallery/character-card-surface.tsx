@@ -32,7 +32,7 @@ export function CharacterCardSurface({
     <div
       data-character-card-surface
       style={accentStyle}
-      className={cn(styles.surface, "relative isolate flex min-w-0 flex-1 flex-col")}
+      className={cn(styles.surface, "relative isolate")}
     >
       <div className={styles.frame} aria-hidden="true" />
       <div className={styles.face}>

@@ -4,8 +4,8 @@ import styles from "./character-card.module.css";
 
 export function CharacterCardSkeleton() {
   return (
-    <div aria-hidden="true" className={cn(styles.card, "@container/card relative isolate min-w-0")}>
-      <div className={cn(styles.surface, "relative isolate flex min-w-0 flex-col")}>
+    <div aria-hidden="true" data-character-card-skeleton className={cn(styles.card, "@container/card relative isolate")}>
+      <div className={cn(styles.surface, "relative isolate")}>
         <div className={styles.frame} />
         <div className={styles.face}>
           <div className={styles.rail} />

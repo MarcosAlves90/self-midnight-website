@@ -146,7 +146,7 @@ export function CharacterCard({
           data-character-card
           className={cn(
             styles.card,
-            "mobile-deferred-card group/card @container/card relative flex h-full min-w-0 flex-col rounded-none focus-within:ring-2 focus-within:ring-ring",
+            "group/card @container/card relative rounded-none focus-within:ring-2 focus-within:ring-ring",
           )}
         >
           <CharacterCardSurface

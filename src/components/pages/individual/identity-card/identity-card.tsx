@@ -17,7 +17,7 @@ export const IdentityCard = React.memo(function IdentityCard() {
     <article
       aria-label="Cartão do personagem"
       data-character-card
-      className={cn(styles.card, "@container/card relative flex min-w-0 flex-col")}
+      className={cn(styles.card, "@container/card relative")}
     >
       <CharacterCardSurface
         heroName={heroName}

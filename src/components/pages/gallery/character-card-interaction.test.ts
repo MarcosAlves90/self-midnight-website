@@ -45,3 +45,20 @@ describe("character card hover motion", () => {
     expect(surfaceSource).toContain("data-character-card-surface");
   });
 });
+
+
+describe("character card sizing", () => {
+  it("sizes cards from the available width without depending on row height or deferred layout", () => {
+    const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
+    expect(styles).toMatch(/\.card\s*\{[^}]*inline-size:\s*100%[^}]*aspect-ratio:\s*5\s*\/\s*7/);
+    expect(styles).not.toMatch(/min-block-size:[^;]*cqi/);
+    expect(characterCardSource).not.toContain("relative flex h-full");
+    expect(characterCardSource).not.toContain("mobile-deferred-card");
+  });
+
+  it("does not animate the overview card surface as routes change", () => {
+    const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
+    expect(styles).toContain(".card:not(.recentGrid .card) .surface");
+    expect(styles).toContain(".card:not(.recentGrid .card):hover");
+  });
+});
