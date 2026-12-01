@@ -1,93 +1,201 @@
-"use client";
-
+import { Package, Search, Wrench } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+} from "@/components/ui/card";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useEffect, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
-import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
-import { shopRequest } from "@/lib/campaign-shop/client";
 import { shopUnit, type ShopListing } from "@/lib/campaign-shop/contract";
-
 import { filterShopListings } from "@/lib/campaign-shop/filter";
-import type { User } from "firebase/auth";
 
-type CampaignOption = { id: string; name: string };
+const number = new Intl.NumberFormat("pt-BR");
 
-export function CampaignShopCatalog() {
-  const { user, loading } = useAuth();
-  if (!user) return <p role="status">{loading ? "Carregando…" : "Entre para ver as lojas das suas campanhas."}</p>;
-  return <MemberCatalog key={user.uid} user={user} />;
+export function shopPrice(credits: number) {
+  return `${number.format(credits)} ${shopUnit}`;
 }
 
-function MemberCatalog({ user }: { user: User }) {
-  const [campaigns, setCampaigns] = useState<CampaignOption[]>();
-  const [campaignId, setCampaignId] = useState("");
-  const [catalog, setCatalog] = useState<{ id: string; listings: ShopListing[] }>();
-  const [failure, setFailure] = useState<{ scope: string; message: string }>();
-  const [reload, setReload] = useState(0);
+export function shopKind(kind: ShopListing["kind"]) {
+  return kind === "equipment" ? "Equipamento" : "Serviço";
+}
+
+export function CampaignShopCatalog({
+  listings,
+  offers,
+  disabled,
+  onBuy,
+}: {
+  listings: ShopListing[];
+  offers: ShopListing[];
+  disabled: boolean;
+  onBuy: (offer: ShopListing, trigger: HTMLElement) => void;
+}) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("all");
   const [stock, setStock] = useState("all");
+  const filtered = filterShopListings(listings, query, kind, stock);
+  const offersById = new Map(offers.map((offer) => [offer.id, offer]));
+  const hasFilters = !!query || kind !== "all" || stock !== "all";
 
-  useEffect(() => {
-    let active = true;
-    if (user) void new LazyCampaignRepository(user.uid).listCampaigns().then(
-      (items) => {
-        if (active) {
-          setCampaigns(items.map(({ id, name }) => ({ id, name })));
-          setCampaignId((current) => items.some(({ id }) => id === current) ? current : (items[0]?.id ?? ""));
-        }
-      },
-      () => { if (active) setFailure({ scope: "", message: "Não foi possível consultar suas campanhas." }); },
-    );
-    return () => { active = false; };
-  }, [user, reload]);
-
-  useEffect(() => {
-    let active = true;
-    if (user && campaignId) void shopRequest<{ listings: ShopListing[] }>(
-      user, `/api/campaigns/${encodeURIComponent(campaignId)}/shop-catalog`,
-    ).then(
-      (data) => { if (active) setCatalog({ id: campaignId, listings: data.listings }); },
-      (error) => { if (active) setFailure({ scope: campaignId, message: String(error?.message ?? "Falha na loja.") }); },
-    );
-    return () => { active = false; };
-  }, [user, campaignId, reload]);
-
-  const error = failure?.scope === "" || failure?.scope === campaignId ? failure : undefined;
-  const items = catalog?.id === campaignId ? filterShopListings(catalog.listings, query, kind, stock) : undefined;
   return (
-    <section className="grid gap-4" aria-label="Catálogo de campanhas">
-      {error && <div><p role="alert">{error.message}</p><button type="button" onClick={() => {
-        setFailure(undefined); setCatalog(undefined); setReload(Number(reload) + 1);
-      }}>Tentar novamente</button></div>}
-      {!campaigns && !error && <p role="status">Carregando campanhas…</p>}
-      {campaigns?.length === 0 && <p>Você ainda não participa de uma campanha.</p>}
-      {!!campaigns?.length && <>
-        <label>Campanha <NativeSelect value={campaignId} onChange={(event) => setCampaignId(event.target.value)}>
-          {campaigns.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-        </NativeSelect></label>
-        <div className="flex flex-wrap gap-4">
-          <label>Pesquisar <Input className="rounded border p-1" type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-          <label>Tipo <NativeSelect value={kind} onChange={(event) => setKind(event.target.value)}>
-            <option value="all">Todos</option><option value="equipment">Equipamento</option><option value="service">Serviço</option>
-          </NativeSelect></label>
-          <label>Disponibilidade <NativeSelect value={stock} onChange={(event) => setStock(event.target.value)}>
-            <option value="all">Todos</option><option value="available">Disponíveis</option><option value="unavailable">Esgotados</option>
-          </NativeSelect></label>
+    <section
+      className="@container/shop min-w-0 space-y-4"
+      aria-labelledby="shop-catalog-title"
+    >
+      <div className="space-y-1">
+        <h2 id="shop-catalog-title" className="text-lg font-semibold">
+          Catálogo
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Consulte os itens publicados nesta campanha.
+        </p>
+      </div>
+      {listings.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 rounded-xl border bg-card p-4 @min-[32rem]/shop:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <Field className="col-span-2 gap-1.5 @min-[32rem]/shop:col-span-1">
+            <FieldLabel htmlFor="shop-search">Pesquisar</FieldLabel>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                id="shop-search"
+                className="h-11 ps-9"
+                type="search"
+                placeholder="Nome ou descrição"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </div>
+          </Field>
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="shop-kind">Tipo</FieldLabel>
+            <NativeSelect
+              id="shop-kind"
+              className="h-11 w-full"
+              value={kind}
+              onChange={(event) => setKind(event.target.value)}
+            >
+              <option value="all">Todos</option>
+              <option value="equipment">Equipamentos</option>
+              <option value="service">Serviços</option>
+            </NativeSelect>
+          </Field>
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="shop-stock">Disponibilidade</FieldLabel>
+            <NativeSelect
+              id="shop-stock"
+              className="h-11 w-full"
+              value={stock}
+              onChange={(event) => setStock(event.target.value)}
+            >
+              <option value="all">Todos</option>
+              <option value="available">Disponíveis</option>
+              <option value="unavailable">Esgotados</option>
+            </NativeSelect>
+          </Field>
         </div>
-        {!items && !error && <p role="status">Carregando itens da campanha…</p>}
-        {items?.length === 0 && <p role="status">Nenhum anúncio encontrado para estes filtros.</p>}
-        {!!items?.length && <ul className="grid gap-3 sm:grid-cols-2">
-          {items.map((item) => <li key={item.id} className="space-y-1 rounded border p-3">
-            <h2 className="font-semibold">{item.name}</h2>
-            <p className="text-sm">{item.description}</p>
-            <p>{item.price} {shopUnit} · {item.kind === "equipment" ? "Equipamento" : "Serviço"}</p>
-            <p>{item.stock === 0 ? "Esgotado" : (item.stock === null ? "Disponível" : `${item.stock} disponível(is)`)}</p>
-            {item.limitPerMember !== null && <p>Limite por integrante: {item.limitPerMember}</p>}
-          </li>)}
-        </ul>}
-      </>}
+      )}
+      {filtered.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              {listings.length ? (
+                <Search aria-hidden="true" />
+              ) : (
+                <Package aria-hidden="true" />
+              )}
+            </EmptyMedia>
+            <EmptyTitle>
+              {listings.length ? "Nenhum resultado" : "Catálogo vazio"}
+            </EmptyTitle>
+            <EmptyDescription>
+              {listings.length
+                ? "Tente outra busca ou limpe os filtros."
+                : "Esta campanha ainda não publicou nenhum item."}
+            </EmptyDescription>
+          </EmptyHeader>
+          {hasFilters && (
+            <EmptyContent>
+              <Button
+                variant="outline"
+                className="min-h-11"
+                onClick={() => {
+                  setQuery("");
+                  setKind("all");
+                  setStock("all");
+                }}
+              >
+                Limpar filtros
+              </Button>
+            </EmptyContent>
+          )}
+        </Empty>
+      ) : (
+        <ul className="grid gap-3 @min-[30rem]/shop:grid-cols-2">
+          {filtered.map((listed) => {
+            const offer = offersById.get(listed.id);
+            const item = offer ?? listed;
+            const Icon = item.kind === "equipment" ? Package : Wrench;
+            const available = item.stock !== 0;
+            return (
+              <li key={item.id} className="min-w-0">
+                <Card className="h-full gap-4 py-4">
+                  <CardHeader className="px-4">
+                    <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                      <Icon className="size-4" aria-hidden="true" />{" "}
+                      {shopKind(item.kind)}
+                    </div>
+                    <h3 className="wrap-anywhere font-semibold">{item.name}</h3>
+                  </CardHeader>
+                  <CardContent className="flex-1 space-y-3 px-4 text-sm">
+                    <p className="wrap-anywhere whitespace-pre-line text-muted-foreground">
+                      {item.description}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {item.stock === null
+                        ? "Disponível"
+                        : available
+                          ? `Em estoque: ${number.format(item.stock)}`
+                          : "Esgotado"}
+                      {item.limitPerMember !== null &&
+                        ` · Limite por integrante: ${number.format(item.limitPerMember)}`}
+                    </p>
+                  </CardContent>
+                  <CardFooter className="flex-wrap justify-between gap-x-3 gap-y-2 border-t px-4 pt-3">
+                    <p className="wrap-anywhere text-sm font-semibold tabular-nums">
+                      {shopPrice(item.price)}
+                    </p>
+                    {offer && (
+                      <Button
+                        className="min-h-11"
+                        disabled={disabled}
+                        onClick={(event) => onBuy(offer, event.currentTarget)}
+                        aria-label={`Adquirir ${item.name}`}
+                      >
+                        Adquirir
+                      </Button>
+                    )}
+                  </CardFooter>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

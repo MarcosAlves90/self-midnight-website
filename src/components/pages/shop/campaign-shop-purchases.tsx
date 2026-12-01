@@ -1,133 +1,310 @@
-"use client";
+import { History, RefreshCw, Wallet } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { User } from "firebase/auth";
-import { useAuth } from "@/contexts/AuthContext";
-import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
-import { shopRequest } from "@/lib/campaign-shop/client";
-import { shopUnit, type ShopListing } from "@/lib/campaign-shop/contract";
+import type { ShopListing } from "@/lib/campaign-shop/contract";
+import { shopKind, shopPrice } from "./campaign-shop-catalog";
 
-type Summary = {
+export type ShopSummary = {
   credits: number;
   offers: ShopListing[];
-  purchases: { id: string; name: string; kind: string; quantity: number; total: number }[];
+  purchases: {
+    id: string;
+    name: string;
+    kind: ShopListing["kind"];
+    quantity: number;
+    total: number;
+  }[];
   creditRecipients: string[];
 };
 
-function Checkout({ user, campaignId }: { user: User; campaignId: string }) {
-  const path = `/api/campaigns/${encodeURIComponent(campaignId)}/shop-purchases`;
-  const [data, setData] = useState<Summary>();
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [listingId, setListingId] = useState("");
-  const [count, setCount] = useState(1);
-  const inflight = useRef(false);
-  const request = useRef<{ signature: string; key: string } | undefined>(undefined);
-  const offer = data?.offers.find((item) => item.id === listingId);
-
-  useEffect(() => {
-    let active = true;
-    void shopRequest<Summary>(user, path).then(
-      (value) => { if (active) setData(value); },
-      (reason) => { if (active) setError(String(reason?.message ?? "Não foi possível abrir a loja.")); },
-    );
-    return () => { active = false; };
-  }, [user, path]);
-
-  async function submit(body: object, success: string) {
-    if (inflight.current) return;
-    const signature = JSON.stringify(body);
-    if (request.current?.signature !== signature) {
-      request.current = { signature, key: crypto.randomUUID() };
+export type ShopOperation =
+  | {
+      action: "buy";
+      listingId: string;
+      price: number;
+      version: number;
+      quantity: number;
     }
-    inflight.current = true;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await shopRequest(user, path, { ...body, key: request.current.key });
-      request.current = undefined;
-      setNotice(success);
-      try { setData(await shopRequest<Summary>(user, path)); }
-      catch { setError("Operação confirmada. Atualize para ver o saldo e o histórico."); }
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "A operação não foi confirmada."); }
-    finally { inflight.current = false; setBusy(false); }
-  }
+  | { action: "credit"; recipient: string; amount: number };
 
-  function buy(event: FormEvent<HTMLFormElement>) {
+export function CampaignShopPurchases({
+  data,
+  busy,
+  refreshing,
+  onRefresh,
+  onCredit,
+}: {
+  data: ShopSummary;
+  busy: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
+  onCredit: (operation: Extract<ShopOperation, { action: "credit" }>) => void;
+}) {
+  function credit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!offer || busy || !Number.isSafeInteger(count) || count < 1 || count > 99) return;
-    if (!window.confirm(`Confirmar ${count} × ${offer.name} por ${offer.price * count} ${shopUnit} fictícios?`)) return;
-    void submit({ action: "buy", listingId: offer.id, price: offer.price, version: offer.version, quantity: count }, "Compra confirmada.");
+    const fields = new FormData(event.currentTarget);
+    const recipient = String(fields.get("recipient") ?? "");
+    const amount = Number(fields.get("amount"));
+    if (
+      !data.creditRecipients.includes(recipient) ||
+      !Number.isSafeInteger(amount) ||
+      amount < 1
+    )
+      return;
+    onCredit({ action: "credit", recipient, amount });
   }
 
   return (
-    <section aria-label="Compras e inventário da loja" className="grid gap-3 rounded border p-3">
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {!data && !error && <p role="status">Carregando compras…</p>}
-      {data && <>
-        <p>Seu saldo: {data.credits} {shopUnit}</p>
-        <button type="button" className="justify-self-start underline" disabled={busy} onClick={() => {
-          setError("");
-          void shopRequest<Summary>(user, path).then(setData, (e) => setError(String(e?.message ?? "Falha ao atualizar.")));
-        }}>Atualizar compras e saldo</button>
-        <form onSubmit={buy} className="grid gap-2">
-          <label>Anúncio <NativeSelect value={listingId} disabled={busy} onChange={(e) => setListingId(e.target.value)}>
-            <option value="">Selecione um item disponível</option>
-            {data.offers.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.price} {shopUnit}</option>)}
-          </NativeSelect></label>
-          <label>Quantidade <Input type="number" min={1} max={99} step={1} value={count} disabled={busy} onChange={(e) => setCount(Number(e.target.value))} /></label>
-          <button type="submit" className="justify-self-start rounded border px-3 py-1" disabled={busy || !offer}>Confirmar aquisição</button>
-        </form>
-        <h3 className="font-semibold">Inventário da Loja</h3>
-        {data.purchases.length === 0 ? <p>Nenhuma aquisição.</p> : <ul className="list-disc pl-5">
-          {data.purchases.map((item) => <li key={item.id}>{item.quantity} × {item.name} · {item.kind === "service" ? "Serviço" : "Equipamento"} · {item.total} {shopUnit}</li>)}
-        </ul>}
-        {data.creditRecipients.length > 0 && <form className="grid gap-2 border-t pt-2" onSubmit={(event) => {
-          event.preventDefault();
-          const fields = new FormData(event.currentTarget);
-          void submit({ action: "credit", recipient: fields.get("recipient"), amount: Number(fields.get("amount")) }, "Créditos lançados.");
-        }}>
-          <strong>Créditos da campanha (mestre)</strong>
-          <label>Integrante <NativeSelect name="recipient" required disabled={busy}>
-            <option value="">Selecione</option>
-            {data.creditRecipients.map((id) => <option key={id} value={id}>{id}</option>)}
-          </NativeSelect></label>
-          <label>Créditos <Input name="amount" required type="number" min={1} step={1} disabled={busy} /></label>
-          <button type="submit" className="justify-self-start rounded border px-3 py-1" disabled={busy}>Conceder créditos</button>
-        </form>}
-      </>}
+    <section
+      aria-labelledby="shop-purchases-title"
+      className="min-w-0 space-y-4"
+    >
+      <Card className="gap-4 py-4">
+        <CardHeader className="px-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Wallet
+                className="size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <h2
+                id="shop-purchases-title"
+                tabIndex={-1}
+                className="scroll-mt-20 font-semibold"
+              >
+                Seu saldo
+              </h2>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              disabled={busy || refreshing}
+              onClick={onRefresh}
+              aria-label="Atualizar loja e saldo"
+              title="Atualizar loja e saldo"
+            >
+              <RefreshCw aria-hidden="true" />
+            </Button>
+          </div>
+          <p className="wrap-anywhere text-xl font-semibold tabular-nums">
+            {shopPrice(data.credits)}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Créditos da campanha. Não é dinheiro real.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-3 border-t px-4 pt-4">
+          <h3 className="flex items-center gap-2 font-medium">
+            <History
+              className="size-4 text-muted-foreground"
+              aria-hidden="true"
+            />{" "}
+            Aquisições
+          </h3>
+          {data.purchases.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Você ainda não adquiriu nenhum item.
+            </p>
+          ) : (
+            <ul className="divide-y rounded-md border">
+              {data.purchases.map((item) => (
+                <li key={item.id} className="space-y-0.5 px-3 py-2 text-sm">
+                  <p className="wrap-anywhere font-medium">
+                    {item.quantity} × {item.name}
+                  </p>
+                  <p className="wrap-anywhere text-xs text-muted-foreground">
+                    {shopKind(item.kind)} · {shopPrice(item.total)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+      {data.creditRecipients.length > 0 && (
+        <Card className="gap-0 py-0">
+          <details className="group">
+            <summary className="cursor-pointer rounded-xl px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+              Conceder créditos
+            </summary>
+            <form className="grid gap-3 border-t p-4" onSubmit={credit}>
+              <Field className="gap-1.5">
+                <FieldLabel htmlFor="credit-member">Integrante</FieldLabel>
+                <NativeSelect
+                  id="credit-member"
+                  className="h-11 w-full"
+                  name="recipient"
+                  required
+                  disabled={busy || refreshing}
+                >
+                  <option value="">Selecione</option>
+                  {data.creditRecipients.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field className="gap-1.5">
+                <FieldLabel htmlFor="credit-amount">Créditos</FieldLabel>
+                <Input
+                  id="credit-amount"
+                  className="h-11"
+                  name="amount"
+                  required
+                  type="number"
+                  min={1}
+                  step={1}
+                  disabled={busy || refreshing}
+                />
+              </Field>
+              <Button
+                className="min-h-11 justify-self-start"
+                type="submit"
+                variant="outline"
+                disabled={busy || refreshing}
+              >
+                Conceder
+              </Button>
+            </form>
+          </details>
+        </Card>
+      )}
     </section>
   );
 }
 
-function PurchasesForMember({ user }: { user: User }) {
-  const [items, setItems] = useState<{ id: string; name: string }[]>();
-  const [campaign, setCampaign] = useState("");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    void new LazyCampaignRepository(user.uid).listCampaigns().then(
-      (result) => { if (active) setItems(result.map(({ id, name }) => ({ id, name }))); },
-      () => { if (active) setError("Não foi possível consultar suas campanhas."); },
-    );
-    return () => { active = false; };
-  }, [user.uid]);
-  return <section className="space-y-3" aria-label="Aquisições">
-    <h2 className="font-semibold">Aquisições da Loja</h2>
-    {error && <p role="alert">{error}</p>}
-    {items && <label>Campanha de aquisição <NativeSelect value={campaign} onChange={(event) => setCampaign(event.target.value)}>
-      <option value="">Selecione uma campanha</option>
-      {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </NativeSelect></label>}
-    {campaign && <Checkout key={campaign} user={user} campaignId={campaign} />}
-  </section>;
-}
+export function CampaignShopCheckout({
+  offer,
+  credits,
+  busy,
+  refreshing,
+  error,
+  onClose,
+  onBuy,
+}: {
+  offer: ShopListing;
+  credits: number;
+  busy: boolean;
+  refreshing: boolean;
+  error: string;
+  onClose: () => void;
+  onBuy: (operation: Extract<ShopOperation, { action: "buy" }>) => void;
+}) {
+  const [quantity, setQuantity] = useState("1");
+  const count = Number(quantity);
+  const max = Math.min(99, offer.stock ?? 99, offer.limitPerMember ?? 99);
+  const total = offer.price * count;
+  const valid =
+    Number.isSafeInteger(count) &&
+    count > 0 &&
+    count <= max &&
+    Number.isSafeInteger(total);
+  const affordable = valid && total <= credits;
 
-export function CampaignShopPurchases() {
-  const { user } = useAuth();
-  return user ? <PurchasesForMember key={user.uid} user={user} /> : null;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <DialogContent
+        showCloseButton={!busy}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle className="wrap-anywhere">
+            Adquirir {offer.name}
+          </DialogTitle>
+          <DialogDescription>
+            Use os créditos fictícios desta campanha.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy && !refreshing && affordable)
+              onBuy({
+                action: "buy",
+                listingId: offer.id,
+                price: offer.price,
+                version: offer.version,
+                quantity: count,
+              });
+          }}
+        >
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="shop-purchase-quantity">Quantidade</FieldLabel>
+            <Input
+              id="shop-purchase-quantity"
+              className="h-11"
+              type="number"
+              min={1}
+              max={max}
+              step={1}
+              required
+              value={quantity}
+              disabled={busy || refreshing}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+          </Field>
+          <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-sm">
+            <dt className="text-muted-foreground">Preço unitário</dt>
+            <dd>{shopPrice(offer.price)}</dd>
+            <dt className="text-muted-foreground">Seu saldo</dt>
+            <dd>{shopPrice(credits)}</dd>
+            <dt className="font-medium">Total</dt>
+            <dd className="font-semibold tabular-nums">
+              {valid ? shopPrice(total) : "—"}
+            </dd>
+          </dl>
+          {valid && !affordable && (
+            <p role="status" className="text-sm text-destructive">
+              Saldo insuficiente para esta quantidade.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              disabled={busy}
+              onClick={onClose}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              className="min-h-11"
+              disabled={busy || refreshing || !affordable}
+            >
+              {busy ? "Confirmando…" : "Confirmar aquisição"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
