@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   ChevronRight,
@@ -167,31 +167,32 @@ export function CharacterCard({
                 </div>
               </div>
               <div className={styles.artPanel}>
-                <div className="flex min-w-0 items-start justify-between gap-1.5 px-2 py-2.5 @max-[11rem]/card:min-h-[4.625rem] sm:gap-2 sm:px-2.5">
-                  <div className="min-w-0">
-                    <h3 className="wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground sm:text-base">
-                      {heroName}
-                    </h3>
-                    {civilName && civilName !== heroName && (
-                      <p className="mt-0.5 wrap-anywhere text-xs text-muted-foreground">
-                        {civilName}
-                      </p>
-                    )}
+                <MugshotArea character={character} heroName={heroName}>
+                  <div data-character-portrait-heading
+                    className={cn(styles.portraitHeading, "flex min-w-0 items-start justify-between gap-1.5 px-2 py-2 sm:gap-2 sm:px-2.5")}>
+                    <div className="min-w-0">
+                      <h3 className="line-clamp-2 wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground sm:text-base">
+                        {heroName}
+                      </h3>
+                      {civilName && civilName !== heroName && (
+                        <p className="mt-0.5 truncate text-xs text-foreground/85">
+                          {civilName}
+                        </p>
+                      )}
+                    </div>
+                    <div
+                      className="flex min-w-8 shrink-0 flex-col items-center rounded-md border border-primary/35 bg-background/70 px-1.5 py-0.5 text-foreground"
+                    >
+                      <span className="sr-only">Nível de poder {powerLevel}</span>
+                      <span aria-hidden="true" className="text-[9px] font-semibold text-muted-foreground">
+                        NP
+                      </span>
+                      <strong aria-hidden="true" className="text-xs leading-tight tabular-nums sm:text-sm">
+                        {powerLevel}
+                      </strong>
+                    </div>
                   </div>
-                  <div
-                    className="flex min-w-8 shrink-0 flex-col items-center rounded-md border border-primary/35 bg-background/70 px-1.5 py-0.5 text-foreground"
-                  >
-                    <span className="sr-only">Nível de poder {powerLevel}</span>
-                    <span aria-hidden="true" className="text-[9px] font-semibold text-muted-foreground">
-                      NP
-                    </span>
-                    <strong aria-hidden="true" className="text-xs leading-tight tabular-nums sm:text-sm">
-                      {powerLevel}
-                    </strong>
-                  </div>
-                </div>
-
-                <MugshotArea character={character} heroName={heroName} />
+                </MugshotArea>
               </div>
             </div>
 
@@ -252,9 +253,11 @@ export function CharacterCard({
 function MugshotArea({
   character,
   heroName,
+  children,
 }: {
   character: CharacterDocument;
   heroName: string;
+  children: ReactNode;
 }) {
   return (
     <div
@@ -276,6 +279,7 @@ function MugshotArea({
           </div>
         }
       />
+      {children}
     </div>
   );
 }

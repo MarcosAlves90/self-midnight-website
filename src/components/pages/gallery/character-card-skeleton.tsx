@@ -9,14 +9,16 @@ export function CharacterCardSkeleton() {
       <div className={styles.face}>
         <div className={styles.rail} />
         <div className={styles.artPanel}>
-          <div className="flex items-start justify-between gap-2 p-2.5">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
+          <div className="relative aspect-square w-full shrink-0 border-b border-primary/15">
+            <Skeleton className="absolute inset-0 rounded-none" />
+            <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2.5">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+              <Skeleton className="size-8" />
             </div>
-            <Skeleton className="h-8 w-8" />
           </div>
-          <Skeleton className="aspect-square w-full shrink-0 rounded-none border-b border-primary/15" />
         </div>
       </div>
       <div className="mx-1 mb-1 flex h-11 items-center justify-between border-t border-primary/20 px-2.5">

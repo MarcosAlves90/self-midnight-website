@@ -24,6 +24,7 @@ import {
 import { PageHeading } from "@/components/ui/page-heading";
 import { CharacterCardSkeleton } from "@/components/pages/gallery/character-card-skeleton";
 import { CharacterCard } from "@/components/pages/gallery/character-card";
+import cardStyles from "@/components/pages/gallery/character-card.module.css";
 import { QuickActionLink } from "@/components/pages/dashboard/dashboard-cards";
 import { useDashboardRecentCharacters } from "@/components/pages/dashboard/use-dashboard-recent-characters";
 
@@ -96,7 +97,7 @@ export default function DashboardPage() {
 
       {(!error || isLoading || characters.length > 0) && (
         <Card className="@container min-w-0" aria-labelledby="dashboard-recent">
-          <CardHeader>
+          <CardHeader className="px-3 sm:px-6">
             <CardTitle>
               <h2 id="dashboard-recent">Fichas recentes</h2>
             </CardTitle>
@@ -104,7 +105,7 @@ export default function DashboardPage() {
               Continue de onde parou ou abra a galeria.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-3 sm:px-6">
             <RecentCharactersList
               isLoading={isLoading}
               characters={characters}
@@ -144,7 +145,7 @@ const RecentCharactersList = memo(function RecentCharactersList({
       <div
         aria-label="Carregando fichas"
         role="status"
-        className="grid grid-cols-1 justify-start gap-4 @min-[22rem]:grid-cols-2 @min-[36rem]:grid-cols-3 @min-[48rem]:grid-cols-[repeat(3,minmax(0,17rem))]"
+        className={cardStyles.recentGrid}
       >
         {[1, 2, 3].map((i) => <CharacterCardSkeleton key={i} />)}
       </div>
@@ -168,7 +169,7 @@ const RecentCharactersList = memo(function RecentCharactersList({
   }
 
   return (
-    <div className="grid grid-cols-1 justify-start gap-4 @min-[22rem]:grid-cols-2 @min-[36rem]:grid-cols-3 @min-[48rem]:grid-cols-[repeat(3,minmax(0,17rem))]">
+    <div className={cardStyles.recentGrid}>
       {characters.map((char) => {
         const folderHidden = folderVisibility.isHidden(char.folderId ?? null);
         const isHiddenEffective = Boolean(char.adminHidden || folderHidden);

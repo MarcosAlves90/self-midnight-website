@@ -1,3 +1,4 @@
+import cardStyles from "./character-card.module.css";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronRight } from "lucide-react";
 import { CharacterCardSkeleton } from "./character-card-skeleton";
@@ -7,7 +8,7 @@ export function GridSkeleton() {
     <div
       role="status"
       aria-label="Carregando fichas"
-      className="grid grid-cols-1 gap-4 min-[23.75rem]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+      className={cardStyles.galleryGrid}
     >
       {Array.from({ length: 10 }, (_, i) => <CharacterCardSkeleton key={i} />)}
     </div>
