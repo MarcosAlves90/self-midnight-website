@@ -259,21 +259,27 @@ function MugshotArea({
   heroName: string;
   children: ReactNode;
 }) {
+  const hasPortrait = Boolean(character.identity.profileImage);
   return (
     <div
       data-character-portrait
-      className="relative aspect-square w-full shrink-0 overflow-hidden border-b border-primary/15 bg-background"
+      data-portrait-kind={hasPortrait ? "photo" : "fallback"}
+      className={cn(
+        "relative w-full min-h-0 overflow-hidden",
+        hasPortrait ? "aspect-square shrink-0" : "flex-1",
+      )}
     >
       <CharacterImage
         src={character.identity.profileImage}
         alt={heroName}
         imagePosition={character.identity.imagePosition}
+        className={styles.portraitPhoto}
         fill
         sizes="(max-width: 360px) 90vw, (max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 16vw"
         fallback={
           <div
             aria-hidden="true"
-            className={cn(styles.placeholder, "grid h-full place-items-center")}
+            className="absolute inset-0 grid place-items-center"
           >
             <VenetianMask className={styles.placeholderMask} strokeWidth={1} />
           </div>

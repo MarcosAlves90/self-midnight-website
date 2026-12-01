@@ -10,7 +10,7 @@
 
 .recentGrid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-  max-width: 62rem;
+  max-width: 56rem;
 }
 
 .galleryGrid > *,
@@ -24,9 +24,19 @@
   justify-self: center;
 }
 
+.recentGrid > * {
+  max-width: 18rem;
+}
+
 .card {
   --card-cut: clamp(0.9rem, 13cqi, 2.125rem);
   --card-rail: clamp(1.125rem, 22cqi, 3.65rem);
+  aspect-ratio: 5 / 7;
+}
+
+.surface {
+  /* Stretch the card frame, not the square artwork. */
+  min-block-size: 140cqi;
 }
 
 .frame {
@@ -106,7 +116,10 @@
   display: flex;
   flex-direction: column;
   margin: 3px clamp(3px, 2.2cqi, 8px) 0 0;
-  background: linear-gradient(160deg, var(--card), var(--background));
+  background:
+    repeating-linear-gradient(135deg, transparent 0 17px, color-mix(in oklab, var(--sidebar-primary) 11%, transparent) 18px, transparent 20px),
+    repeating-linear-gradient(45deg, transparent 0 23px, color-mix(in oklab, var(--foreground) 5%, transparent) 24px, transparent 25px),
+    radial-gradient(ellipse at 52% 48%, color-mix(in oklab, var(--sidebar-primary) 32%, var(--card) 68%), var(--background) 74%);
   box-shadow: inset 1px 1px color-mix(in oklab, var(--foreground) 8%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 17%, var(--card) 83%);
 }
@@ -156,18 +169,16 @@
   .portraitHeading { background-color: Canvas; }
 }
 
-.placeholder {
-  background:
-    repeating-linear-gradient(135deg, transparent 0 17px, color-mix(in oklab, var(--sidebar-primary) 11%, transparent) 18px, transparent 20px),
-    repeating-linear-gradient(45deg, transparent 0 23px, color-mix(in oklab, var(--foreground) 5%, transparent) 24px, transparent 25px),
-    radial-gradient(ellipse at 52% 48%, color-mix(in oklab, var(--sidebar-primary) 32%, var(--card) 68%), var(--background) 74%);
+.portraitPhoto {
+  /* Keep square image geometry while blending its lower edge into the frame. */
+  mask-image: linear-gradient(to bottom, black 77%, transparent 100%);
 }
 
 .placeholderMask {
-  width: 66%;
-  height: 66%;
+  width: min(66%, 11rem);
+  height: auto;
+  aspect-ratio: 1;
   color: color-mix(in oklab, var(--foreground) 42%, var(--sidebar-primary) 58%);
-  transform: translateY(8%);
   filter: drop-shadow(0 0 0.6rem color-mix(in oklab, var(--sidebar-primary) 65%, transparent));
 }
 
