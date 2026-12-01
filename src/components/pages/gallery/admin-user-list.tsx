@@ -1,19 +1,28 @@
 "use client";
 
-import React from "react";
+import { useId, useRef, useState } from "react";
 import {
-  User as UserIcon,
-  Check,
   ChevronRight,
-  ShieldAlert,
+  Ellipsis,
+  Shield,
   ShieldCheck,
   Snowflake,
   Trash2,
-  MoreVertical,
+  UserRound,
+  UsersRound,
 } from "lucide-react";
-import type { UserProfile } from "@/services/user-service";
-import { cn } from "@/lib/utils";
-import { useAdmin } from "@/contexts/AdminContext";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,432 +31,256 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { useAdmin } from "@/contexts/AdminContext";
 import { toast } from "@/lib/toast";
+import type { UserProfile } from "@/services/user-service";
 
 interface AdminUserListProps {
   users: UserProfile[];
   onUserClick: (userId: string) => void;
-  selectedUserId?: string | null;
-  compact?: boolean;
 }
 
-export const AdminUserList = React.memo(function AdminUserList({
-  users,
+function AdminAccountCard({
+  user,
   onUserClick,
-  selectedUserId,
-  compact = false,
-}: AdminUserListProps) {
+}: {
+  user: UserProfile;
+  onUserClick: AdminUserListProps["onUserClick"];
+}) {
   const { updateUserSettings, deleteUser } = useAdmin();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const actionsRef = useRef<HTMLButtonElement>(null);
+  const openingDelete = useRef(false);
+  const detailsId = useId();
+  const name = user.displayName || user.email || "Sem nome";
 
-  const handleToggleAdmin = async (
-    e: React.SyntheticEvent,
-    user: UserProfile,
+  const updateSettings = async (
+    data: { isAdmin: boolean } | { disabled: boolean },
+    success: string,
+    error: string,
   ) => {
-    e.stopPropagation();
+    setPending(true);
     try {
-      await updateUserSettings(user.id, { isAdmin: !user.isAdmin });
-      toast.success(
-        user.isAdmin
-          ? "Privilégios de admin removidos"
-          : "Usuário agora é admin",
-      );
+      await updateUserSettings(user.id, data);
+      toast.success(success);
     } catch {
-      toast.error("Erro ao atualizar privilégios");
+      toast.error(error);
+    } finally {
+      setPending(false);
     }
   };
 
-  const handleToggleFreeze = async (
-    e: React.SyntheticEvent,
-    user: UserProfile,
-  ) => {
-    e.stopPropagation();
-    try {
-      await updateUserSettings(user.id, { disabled: !user.disabled });
-      toast.success(user.disabled ? "Conta descongelada" : "Conta congelada");
-    } catch {
-      toast.error("Erro ao alterar status da conta");
-    }
-  };
-
-  const handleDelete = async (e: React.SyntheticEvent, user: UserProfile) => {
-    e.stopPropagation();
-    if (
-      !confirm(
-        `Tem certeza que deseja excluir permanentemente a conta de ${user.displayName || user.email}? Esta ação não pode ser desfeita.`,
-      )
-    ) {
-      return;
-    }
+  const confirmDelete = async () => {
+    setPending(true);
     try {
       await deleteUser(user.id);
+      setDeleteOpen(false);
       toast.success("Usuário excluído com sucesso");
     } catch {
       toast.error("Erro ao excluir usuário");
+    } finally {
+      setPending(false);
     }
   };
 
+  return (
+    <Card className="relative h-full min-w-0 flex-row items-start gap-2 p-2 pl-3 sm:pl-4">
+      <Button
+        type="button"
+        variant="ghost"
+        className="grid h-auto min-h-11 min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-start justify-start gap-3 whitespace-normal px-2 py-3 text-left sm:px-3"
+        onClick={() => onUserClick(user.id)}
+        aria-label={`Abrir fichas de ${name}`}
+        aria-describedby={detailsId}
+      >
+        <Avatar className="mt-0.5 size-9">
+          {user.photoURL && (
+            <AvatarImage
+              src={user.photoURL}
+              alt=""
+              referrerPolicy="no-referrer"
+            />
+          )}
+          <AvatarFallback>
+            <UserRound
+              aria-hidden="true"
+              className="size-4 text-muted-foreground"
+            />
+          </AvatarFallback>
+        </Avatar>
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="wrap-anywhere font-semibold leading-snug">
+            {name}
+          </span>
+          <span id={detailsId} className="flex min-w-0 flex-col gap-1">
+            {user.displayName && user.email && (
+              <span className="wrap-anywhere font-normal text-muted-foreground">
+                {user.email}
+              </span>
+            )}
+            <span className="text-xs font-normal text-muted-foreground">
+              ID: {user.id.slice(0, 8)}
+            </span>
+            {(user.isAdmin || user.disabled) && (
+              <span className="mt-1 flex flex-wrap gap-1.5">
+                {user.isAdmin && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
+                    <ShieldCheck aria-hidden="true" className="size-3" />
+                    Admin
+                  </span>
+                )}
+                {user.disabled && (
+                  <span className="inline-flex items-center gap-1 rounded-md border bg-muted px-1.5 py-0.5 text-xs text-foreground">
+                    <Snowflake aria-hidden="true" className="size-3" />
+                    Suspensa
+                  </span>
+                )}
+              </span>
+            )}
+          </span>
+        </span>
+        <ChevronRight
+          className="mt-0.5 size-4 text-muted-foreground"
+          aria-hidden="true"
+        />
+      </Button>
+
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={actionsRef}
+            type="button"
+            variant="ghost"
+            size="toolbar-icon"
+            aria-label={`Ações de ${name}`}
+          >
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="min-w-48"
+          onCloseAutoFocus={(event) => {
+            if (openingDelete.current) {
+              event.preventDefault();
+              openingDelete.current = false;
+            }
+          }}
+        >
+          <DropdownMenuLabel>Ações da conta</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={pending}
+            onSelect={() =>
+              void updateSettings(
+                { isAdmin: !user.isAdmin },
+                user.isAdmin
+                  ? "Privilégios de admin removidos"
+                  : "Usuário agora é admin",
+                "Erro ao atualizar privilégios",
+              )
+            }
+          >
+            {user.isAdmin ? <Shield /> : <ShieldCheck />}
+            {user.isAdmin ? "Remover admin" : "Tornar admin"}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={pending}
+            onSelect={() =>
+              void updateSettings(
+                { disabled: !user.disabled },
+                user.disabled ? "Conta descongelada" : "Conta congelada",
+                "Erro ao alterar status da conta",
+              )
+            }
+          >
+            <Snowflake />
+            {user.disabled ? "Descongelar conta" : "Congelar conta"}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={pending}
+            onSelect={() => {
+              openingDelete.current = true;
+              setDeleteOpen(true);
+            }}
+          >
+            <Trash2 />
+            Excluir conta
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!pending) setDeleteOpen(open);
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            const trigger = actionsRef.current;
+            if (trigger?.isConnected) {
+              event.preventDefault();
+              trigger.focus();
+            }
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir conta?</AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              A conta de {name} será excluída permanentemente. Esta ação não
+              pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancelar</AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={pending}
+              onClick={() => void confirmDelete()}
+            >
+              {pending ? "Excluindo…" : "Excluir conta"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Card>
+  );
+}
+
+export function AdminUserList({ users, onUserClick }: AdminUserListProps) {
   if (users.length === 0) {
     return (
-      <div className="text-center py-12 border-2 border-dashed rounded-lg">
-        <p className="text-muted-foreground">Nenhum usuário encontrado.</p>
-      </div>
-    );
-  }
-
-  if (compact) {
-    return (
-      <div className="w-full overflow-x-auto pb-2 scrollbar-hide -mx-1 px-1">
-        <div className="flex w-max space-x-3 p-1">
-          {users.map((u) => {
-            const isSelected = selectedUserId === u.id;
-            return (
-              <button
-                key={`user-compact-${u.id}`}
-                onClick={() => onUserClick(u.id)}
-                className={cn(
-                  "flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all border shrink-0",
-                  isSelected
-                    ? "bg-primary text-primary-foreground border-primary shadow-md scale-[1.02] ring-2 ring-primary/20"
-                    : "bg-card hover:bg-accent/80 border-border text-card-foreground hover:shadow-sm",
-                )}
-              >
-                <div
-                  className={cn(
-                    "flex items-center justify-center w-8 h-8 rounded-full shrink-0 overflow-hidden",
-                    isSelected
-                      ? "bg-primary-foreground/20"
-                      : "bg-muted shadow-inner",
-                  )}
-                >
-                  {u.photoURL ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={u.photoURL}
-                      alt=""
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <UserIcon
-                      className={cn(
-                        "w-4 h-4",
-                        isSelected
-                          ? "text-primary-foreground"
-                          : "text-muted-foreground",
-                      )}
-                    />
-                  )}
-                </div>
-                <div className="flex flex-col items-start min-w-[100px]">
-                  <span className="text-xs font-bold truncate max-w-[150px] tracking-tight">
-                    {(u.displayName || u.email || "Sem Nome").toUpperCase()}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {u.isAdmin && (
-                      <ShieldCheck className="w-2.5 h-2.5 text-yellow-500" />
-                    )}
-                    {u.disabled && (
-                      <Snowflake className="w-2.5 h-2.5 text-blue-400" />
-                    )}
-                    <span
-                      className={cn(
-                        "text-[9px] truncate max-w-[150px] opacity-70 font-medium",
-                        isSelected
-                          ? "text-primary-foreground"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {u.email}
-                    </span>
-                  </div>
-                </div>
-                {isSelected && (
-                  <Check className="w-4 h-4 ml-1 animate-in zoom-in duration-300" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <UsersRound aria-hidden="true" />
+          </EmptyMedia>
+          <EmptyTitle>Nenhuma conta encontrada</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
     );
   }
 
   return (
-    <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-      {users.map((u) => {
-        const isSelected = selectedUserId === u.id;
-        return (
-          <div
-            key={`user-${u.id}`}
-            onClick={() => onUserClick(u.id)}
-            className={cn(
-              "mobile-deferred-card group relative border bg-card p-4 transition-all duration-300 flex flex-col gap-3 shadow-md cursor-pointer overflow-hidden",
-              isSelected
-                ? "border-primary bg-primary/5 ring-1 ring-primary"
-                : "border-border hover:border-primary/50 hover:shadow-primary/5",
-              u.isAdmin &&
-                "border-yellow-600/40 shadow-[0_0_15px_rgba(234,179,8,0.1)]",
-              u.disabled && "border-blue-400/30 bg-blue-900/5 grayscale-[0.3]",
-            )}
-          >
-            {/* Admin Glow Effect */}
-            {u.isAdmin && (
-              <div className="mobile-static-decoration absolute inset-0 bg-yellow-500/5 pointer-events-none mix-blend-overlay animate-pulse duration-[3000ms]" />
-            )}
-
-            {/* Frozen Frost Effect */}
-            {u.disabled && (
-              <div className="absolute inset-0 bg-gradient-to-br from-blue-500/10 to-transparent pointer-events-none" />
-            )}
-
-            {/* Glitch & Military Accents */}
-            <div className="absolute top-0 right-0 w-8 h-8 opacity-20 pointer-events-none overflow-hidden">
-              <div
-                className={cn(
-                  "mobile-static-decoration absolute top-0 right-0 w-full h-[1px] animate-pulse",
-                  u.isAdmin
-                    ? "bg-yellow-500"
-                    : u.disabled
-                      ? "bg-blue-400"
-                      : "bg-primary",
-                )}
-              />
-              <div
-                className={cn(
-                  "mobile-static-decoration absolute top-0 right-0 w-[1px] h-full animate-pulse",
-                  u.isAdmin
-                    ? "bg-yellow-500"
-                    : u.disabled
-                      ? "bg-blue-400"
-                      : "bg-primary",
-                )}
-              />
-            </div>
-
-            <div className="absolute bottom-0 left-0 w-4 h-4 opacity-10 pointer-events-none">
-              <div
-                className={cn(
-                  "absolute bottom-0 left-0 w-full h-[2px]",
-                  u.isAdmin
-                    ? "bg-yellow-500"
-                    : u.disabled
-                      ? "bg-blue-400"
-                      : "bg-primary",
-                )}
-              />
-              <div
-                className={cn(
-                  "absolute bottom-0 left-0 w-[2px] h-full",
-                  u.isAdmin
-                    ? "bg-yellow-500"
-                    : u.disabled
-                      ? "bg-blue-400"
-                      : "bg-primary",
-                )}
-              />
-            </div>
-
-            {/* Decorative background icon */}
-            {u.photoURL ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={u.photoURL}
-                alt=""
-                referrerPolicy="no-referrer"
-                className={cn(
-                  "absolute -right-2 -bottom-2 w-24 h-24 opacity-[0.03] grayscale transition-all duration-500 object-cover rounded-full blur-[1px] group-hover:scale-110 group-hover:opacity-[0.1] group-hover:grayscale-0",
-                  isSelected && "opacity-[0.1] grayscale-0 scale-110",
-                )}
-              />
-            ) : (
-              <UserIcon
-                className={cn(
-                  "absolute -right-2 -bottom-2 w-20 h-20 text-primary/5 -rotate-12 group-hover:text-primary/10 transition-colors",
-                  isSelected && "text-primary/10",
-                )}
-              />
-            )}
-
-            <div className="flex justify-between items-start relative z-10">
-              <div
-                className={cn(
-                  "w-10 h-10 rounded-none border transition-all overflow-hidden flex items-center justify-center p-0.5",
-                  isSelected
-                    ? "border-primary bg-primary/20 shadow-[0_0_15px_rgba(var(--primary),0.3)]"
-                    : u.isAdmin
-                      ? "border-yellow-500/50 bg-yellow-500/10"
-                      : u.disabled
-                        ? "border-blue-500/50 bg-blue-500/10"
-                        : "bg-primary/5 border-primary/20 group-hover:border-primary/50",
-                )}
-              >
-                <div className="w-full h-full relative overflow-hidden flex items-center justify-center">
-                  {u.photoURL ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={u.photoURL}
-                      alt=""
-                      className={cn(
-                        "w-full h-full object-cover transition-all",
-                        u.disabled
-                          ? "grayscale brightness-50"
-                          : "grayscale-[0.5] group-hover:grayscale-0",
-                      )}
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <UserIcon
-                      className={cn(
-                        "w-7 h-7 opacity-60",
-                        u.isAdmin
-                          ? "text-yellow-500"
-                          : u.disabled
-                            ? "text-blue-500"
-                            : "",
-                      )}
-                    />
-                  )}
-                  {/* Scanline overlay internally */}
-                  <div className="absolute inset-0 bg-[linear-gradient(transparent_50%,rgba(0,0,0,0.5)_50%)] bg-[size:100%_2px] opacity-20 pointer-events-none" />
-                </div>
-              </div>
-
-              <div className="flex flex-col items-end gap-1">
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    asChild
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      className={cn(
-                        "h-6 w-6 flex items-center justify-center rounded-none border transition-colors",
-                        u.isAdmin
-                          ? "border-yellow-500/30 hover:border-yellow-500"
-                          : u.disabled
-                            ? "border-blue-500/30 hover:border-blue-500"
-                            : "border-border hover:border-primary",
-                      )}
-                    >
-                      <MoreVertical className="w-3 h-3" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48">
-                    <DropdownMenuLabel>Ações Administrativas</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={(e) => handleToggleAdmin(e, u)}>
-                      {u.isAdmin ? (
-                        <ShieldAlert className="w-4 h-4 mr-2" />
-                      ) : (
-                        <ShieldCheck className="w-4 h-4 mr-2" />
-                      )}
-                      {u.isAdmin ? "Remover Admin" : "Tornar Admin"}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={(e) => handleToggleFreeze(e, u)}>
-                      <Snowflake className="w-4 h-4 mr-2" />
-                      {u.disabled ? "Descongelar Conta" : "Congelar Conta"}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={(e) => handleDelete(e, u)}
-                      className="text-red-500 focus:text-red-500"
-                    >
-                      <Trash2 className="w-4 h-4 mr-2" />
-                      Excluir Conta
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                {isSelected ? (
-                  <div className="px-1.5 py-0.5 bg-primary text-[8px] font-black text-primary-foreground uppercase animate-in slide-in-from-right-2">
-                    Active
-                  </div>
-                ) : (
-                  <div className="text-[8px] font-mono text-muted-foreground opacity-40 uppercase tracking-widest group-hover:opacity-80 transition-opacity">
-                    ID: {u.id.substring(0, 8)}
-                  </div>
-                )}
-                {u.isAdmin && (
-                  <div className="mobile-static-decoration px-1.5 py-0.5 bg-yellow-600 text-[8px] font-black text-slate-900 uppercase shadow-[0_0_10px_rgba(234,179,8,0.3)] animate-pulse">
-                    Admin
-                  </div>
-                )}
-                {u.disabled && (
-                  <div className="px-1.5 py-0.5 bg-blue-600 text-[8px] font-black text-white uppercase shadow-[0_0_10px_rgba(37,99,235,0.3)]">
-                    Frozen
-                  </div>
-                )}
-                {isSelected && (
-                  <div className="h-6 w-6 flex items-center justify-center rounded-none border border-primary text-primary animate-in zoom-in">
-                    <Check className="w-3 h-3" />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-1 relative z-10">
-              <div className="flex items-center gap-1.5 opacity-60">
-                <div
-                  className={cn(
-                    "mobile-static-decoration w-1.5 h-1.5 rounded-full animate-pulse",
-                    u.isAdmin
-                      ? "bg-yellow-500"
-                      : u.disabled
-                        ? "bg-blue-500"
-                        : "bg-primary",
-                  )}
-                />
-                <p
-                  className={cn(
-                    "text-[8px] font-bold uppercase tracking-widest leading-none",
-                    u.isAdmin
-                      ? "text-yellow-500"
-                      : u.disabled
-                        ? "text-blue-500"
-                        : "text-primary",
-                  )}
-                >
-                  {u.isAdmin
-                    ? "Privileged Access"
-                    : u.disabled
-                      ? "Account Suspended"
-                      : "Accessing Dossier"}
-                </p>
-              </div>
-              <h3
-                className={cn(
-                  "font-black text-base leading-tight truncate transition-colors uppercase italic tracking-tighter",
-                  isSelected
-                    ? "text-primary"
-                    : u.isAdmin
-                      ? "text-yellow-500"
-                      : u.disabled
-                        ? "text-blue-400"
-                        : "group-hover:text-primary",
-                )}
-              >
-                {u.displayName || "Sem Nome"}
-              </h3>
-              <p className="text-[9px] font-mono text-muted-foreground truncate opacity-70 group-hover:opacity-100 transition-opacity">
-                {u.email}
-              </p>
-            </div>
-
-            <div className="flex items-center justify-between mt-auto pt-2 border-t border-primary/10 relative z-10">
-              <span className="text-[8px] font-mono text-muted-foreground uppercase tracking-widest group-hover:text-primary transition-colors">
-                [ Protocol: Open_File ]
-              </span>
-              <ChevronRight
-                className={cn(
-                  "w-3 h-3 text-muted-foreground transition-all",
-                  isSelected
-                    ? "text-primary translate-x-1"
-                    : "group-hover:text-primary group-hover:translate-x-1",
-                )}
-              />
-            </div>
-          </div>
-        );
-      })}
-    </div>
+    <ul
+      aria-label="Contas de usuários"
+      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3"
+    >
+      {users.map((user) => (
+        <li key={user.id} className="min-w-0">
+          <AdminAccountCard user={user} onUserClick={onUserClick} />
+        </li>
+      ))}
+    </ul>
   );
-});
+}

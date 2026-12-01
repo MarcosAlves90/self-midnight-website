@@ -7,6 +7,12 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--character-track-min)), 1fr));
 }
 
+.folderGrid {
+  display: grid;
+  gap: 0.625rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+}
+
 .recentGrid {
   max-width: 56rem;
 }
@@ -119,6 +125,13 @@
   );
 }
 
+.railIcon {
+  /* Keep the glyph proportional rather than switching size at a container breakpoint. */
+  flex: none;
+  inline-size: clamp(0.875rem, 8cqi, 1.25rem);
+  block-size: clamp(0.875rem, 8cqi, 1.25rem);
+}
+
 .railLabel {
   display: flex;
   writing-mode: vertical-rl;
@@ -229,6 +242,12 @@
 @media (width < 48rem) {
   .railLabel { display: none; }
 
+  .railIcon {
+    /* A single size for phone cards, even when reflow changes the column count. */
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+  }
+
   .galleryGrid,
   .recentGrid {
     gap: 0.625rem;
@@ -237,11 +256,6 @@
   .galleryGrid > *,
   .recentGrid > * {
     justify-self: center;
-  }
-
-  .galleryGrid > .folderTile {
-    grid-column: 1 / -1;
-    max-width: none;
   }
 
 }
