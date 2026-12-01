@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageHeading } from "@/components/ui/page-heading";
 import { Textarea } from "@/components/ui/textarea";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import type {
@@ -319,29 +320,31 @@ export default function Inventory() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Inventário</h1>
-          <p className="mt-1 text-muted-foreground">
-            Equipamentos comuns e dispositivos vinculados aos poderes desta
-            ficha.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/campaigns"
-            className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-          >
-            <Users className="size-4" aria-hidden="true" />
-            Campanhas e veículos compartilhados
-          </Link>
-          <div className="text-sm text-muted-foreground" aria-live="polite">
-            {isSyncing
-              ? "Salvando alterações…"
-              : "Alterações salvas automaticamente"}
+      <PageHeading
+        id="inventory-heading"
+        title="Inventário"
+        description="Equipamentos comuns e dispositivos vinculados aos poderes desta ficha."
+        actions={
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Button
+              asChild
+              variant="outline"
+              size="toolbar"
+              className="h-auto min-h-11 max-w-full whitespace-normal text-start"
+            >
+              <Link href="/campaigns">
+                <Users aria-hidden="true" />
+                Campanhas e veículos compartilhados
+              </Link>
+            </Button>
+            <div className="text-sm text-muted-foreground" aria-live="polite">
+              {isSyncing
+                ? "Salvando alterações…"
+                : "Alterações salvas automaticamente"}
+            </div>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card>
