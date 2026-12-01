@@ -54,5 +54,5 @@ next-env.d.ts
 
 # POLIS delivery packages belong in an external archive
 *.polis
-# Keep the documentation directory eligible for tracking
+# Track POLIS policy, contracts, and machine-readable review evidence
 !/.polis/

@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -292,16 +290,15 @@ describe("intrinsic ability Weaken power-point units", () => {
     expect(reloaded).toEqual(state);
   });
 
-  it("documents the aggregate floor convention as a Midnight decision, not confirmed RAW", () => {
-    const path = resolve(
-      process.cwd(),
-      ".polis/contracts/weaken-ability-point-projection/decision.md",
-    );
-    expect(existsSync(path)).toBe(true);
-    const text = readFileSync(path, "utf8");
-    expect(text).toContain("Decisão do Midnight");
-    expect(text).toContain("floor(baseRank-totalPP/2)");
-    expect(text).toContain("Não é RAW confirmado");
-    expect(text).toContain("Decisão anterior supersedida");
+  it.each([4, 0, -5])("floors the effective rank after aggregated PP loss from base %i", (baseRank) => {
+    for (const points of [0, 1, 2, 3, 4]) {
+      const state = weak(registered(baseRank), "LUT", points);
+      const effectiveRank = Math.floor(baseRank - points / 2);
+      expect(getSessionAbilityRankProjection(state, "hero", "LUT")).toMatchObject({
+        weakenedPoints: points,
+        effectiveRank,
+        debilitated: effectiveRank < -5,
+      });
+    }
   });
 });
