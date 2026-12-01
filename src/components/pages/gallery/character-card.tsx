@@ -146,6 +146,7 @@ export function CharacterCard({
       <CardActionsMenu title="Ações da ficha" actions={actions}>
         <article
           data-character-card
+          data-interactive-card
           className={cn(
             styles.card,
             "group/card @container/card relative rounded-none focus-within:ring-2 focus-within:ring-ring",

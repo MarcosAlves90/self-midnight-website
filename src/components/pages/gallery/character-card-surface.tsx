@@ -55,9 +55,9 @@ export function CharacterCardSurface({
         <div className={styles.artPanel}>
           <MugshotArea profileImage={profileImage} imagePosition={imagePosition} heroName={heroName} exportPortrait={exportPortrait}>
             <div data-character-portrait-heading
-              className={cn(styles.portraitHeading, "flex min-w-0 items-start justify-between gap-1.5 px-2 py-2 sm:gap-2 sm:px-2.5")}>
+              className={cn(styles.portraitHeading, "flex min-w-0 items-start justify-between gap-1.5 @min-[12rem]/card:gap-2")}>
               <div className="min-w-0">
-                <Heading className="line-clamp-2 wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground sm:text-base">
+                <Heading className="line-clamp-2 wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground @min-[12rem]/card:text-base">
                   {heroName}
                 </Heading>
                 {civilName && civilName !== heroName && (
@@ -73,7 +73,7 @@ export function CharacterCardSurface({
                 <span aria-hidden="true" className="text-[9px] font-semibold text-muted-foreground">
                   NP
                 </span>
-                <strong aria-hidden="true" className="text-xs leading-tight tabular-nums sm:text-sm">
+                <strong aria-hidden="true" className="text-xs leading-tight tabular-nums @min-[12rem]/card:text-sm">
                   {powerLevel}
                 </strong>
               </div>
@@ -82,8 +82,8 @@ export function CharacterCardSurface({
         </div>
       </div>
 
-      <div className={cn(styles.footer, "mx-1 mb-1 flex min-h-11 min-w-0 flex-col border-t px-2 sm:px-3")}>
-        <div className={styles.foilCorner} aria-hidden="true" />
+      <div className={styles.foilCorner} aria-hidden="true" />
+      <div data-character-card-footer className={cn(styles.footer, "flex min-w-0 flex-col border-t")}>
         {children}
       </div>
     </div>

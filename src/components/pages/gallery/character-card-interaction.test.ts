@@ -56,9 +56,25 @@ describe("character card sizing", () => {
     expect(characterCardSource).not.toContain("mobile-deferred-card");
   });
 
-  it("does not animate the overview card surface as routes change", () => {
+  it("shares hover motion across interactive cards without tilting the identity export", () => {
     const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
-    expect(styles).toContain(".card:not(.recentGrid .card) .surface");
-    expect(styles).toContain(".card:not(.recentGrid .card):hover");
+    const identityPreview = readFileSync(
+      new URL("../individual/identity-card/identity-card-preview.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(characterCardSource).toContain("data-interactive-card");
+    expect(identityPreview).not.toContain("data-interactive-card");
+    expect(styles).toContain(".card[data-interactive-card]:hover");
+    expect(styles).toContain("transition: transform");
+    expect(styles).not.toContain(":not(.recentGrid .card)");
+  });
+
+  it("uses the same footer row and container-based styling on every surface", () => {
+    const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
+    expect(styles).toMatch(/\.frame::before \{[^}]*right: 0;[^}]*height: 62%;[^}]*clip-path:/);
+    expect(styles).toMatch(/\.footer \{\s*grid-area: 2 \/ 1;/);
+    expect(styles).toMatch(/\.foilCorner \{\s*grid-area: 2 \/ 1;/);
+    expect(styles).not.toMatch(/\.(?:galleryGrid|recentGrid) (?:\.card|\.railLabel)/);
+    expect(surfaceSource).not.toContain("sm:");
   });
 });

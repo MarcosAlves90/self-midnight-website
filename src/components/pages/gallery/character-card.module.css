@@ -34,12 +34,15 @@
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 0;
-  --card-cut: clamp(0.9rem, 13cqi, 2.125rem);
-  --card-rail: clamp(1.125rem, 22cqi, 3.65rem);
   aspect-ratio: 5 / 7;
 }
 
 .surface {
+  /* Scale from the card, not the viewport or the page that contains it. */
+  --card-cut: clamp(0.75rem, 10cqi, 2.125rem);
+  --card-rail: clamp(1.125rem, calc(26cqi - 1.625rem), 3.65rem);
+  --card-inset: clamp(0.25rem, 1.6cqi, 0.5rem);
+  --card-content-padding: clamp(0.4rem, 3.1cqi, 0.75rem);
   --card-base-accent: var(--character-card-accent, var(--sidebar-primary));
   --card-accent: var(--card-base-accent);
   --card-metal-shadow: color-mix(in oklab, var(--card-accent) 18%, var(--card));
@@ -68,6 +71,7 @@
     linear-gradient(128deg, color-mix(in oklab, var(--foreground) 43%, var(--card) 57%), var(--card) 34%, var(--card-metal-shadow) 78%, var(--border));
 }
 
+/* Keep the original bevel on the right edge, separate from the footer foil. */
 .frame::before {
   position: absolute;
   z-index: 1;
@@ -141,7 +145,7 @@
   min-block-size: 0;
   display: flex;
   flex-direction: column;
-  margin: 3px clamp(3px, 2.2cqi, 8px) 0 0;
+  margin: var(--card-inset) var(--card-inset) 0 0;
   background:
     repeating-linear-gradient(135deg, transparent 0 17px, color-mix(in oklab, var(--card-accent) 19%, transparent) 18px, transparent 20px),
     repeating-linear-gradient(45deg, transparent 0 23px, color-mix(in oklab, var(--foreground) 5%, transparent) 24px, transparent 25px),
@@ -151,6 +155,11 @@
 }
 
 .footer {
+  grid-area: 2 / 1;
+  min-block-size: 3rem;
+  margin-inline: var(--card-inset);
+  margin-block-end: var(--card-inset);
+  padding-inline: var(--card-content-padding);
   border-color: color-mix(in oklab, var(--card-accent) 35%, var(--border));
   background: linear-gradient(to right, var(--card), var(--card-metal-shadow) 55%, transparent);
 }
@@ -160,13 +169,13 @@
 }
 
 .foilCorner {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: min(41%, 6.8rem);
-  height: calc(var(--card-cut) + 0.85rem);
+  grid-area: 2 / 1;
+  justify-self: end;
+  align-self: stretch;
+  z-index: -1;
+  width: 41%;
   pointer-events: none;
-  clip-path: polygon(54% 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%);
+  clip-path: polygon(48% 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%);
   background: linear-gradient(128deg, var(--card), color-mix(in oklab, var(--foreground) 35%, var(--card-accent) 32%, var(--card) 33%));
 }
 
@@ -175,6 +184,7 @@
   inset: 0 0 auto;
   z-index: 1;
   isolation: isolate;
+  padding: var(--card-content-padding);
 }
 
 .portraitHeading::before,
@@ -212,7 +222,7 @@
   filter: drop-shadow(0 0 0.6rem color-mix(in oklab, var(--card-accent) 65%, transparent));
 }
 
-@container card (max-width: 11rem) {
+@container card (width < 12rem) {
   .railLabel { display: none; }
 }
 
@@ -232,24 +242,14 @@
     max-width: none;
   }
 
-  .galleryGrid .card,
-  .recentGrid .card {
-    --card-cut: clamp(0.75rem, 9cqi, 1.25rem);
-    --card-rail: clamp(1.125rem, 12cqi, 1.5rem);
-  }
-
-  .galleryGrid .railLabel,
-  .recentGrid .railLabel {
-    display: none;
-  }
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .card:not(.recentGrid .card) .surface {
+  .card[data-interactive-card] .surface {
     transition: transform 170ms ease-out;
   }
 
-  .card:not(.recentGrid .card):hover:not(:focus-within):not(:has([data-card-actions-trigger][data-state="open"])) .surface {
+  .card[data-interactive-card]:hover:not(:focus-within):not(:has([data-card-actions-trigger][data-state="open"])) .surface {
     transform: perspective(950px) translateY(-2px) rotateX(2deg) rotateY(-2deg);
   }
 }
