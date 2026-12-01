@@ -2,14 +2,12 @@
 .recentGrid {
   display: grid;
   gap: 1rem;
-}
-
-.galleryGrid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  /* Ramp up from the phone track size to the desktop size across tablet widths. */
+  --character-track-min: clamp(9rem, calc(37.5vw - 9rem), 15rem);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--character-track-min)), 1fr));
 }
 
 .recentGrid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   max-width: 56rem;
 }
 
@@ -17,7 +15,7 @@
 .recentGrid > * {
   width: 100%;
   min-width: 0;
-  max-width: 21rem;
+  max-width: clamp(13rem, calc(50vw - 11rem), 21rem);
 }
 
 .galleryGrid > * {
@@ -25,7 +23,7 @@
 }
 
 .recentGrid > * {
-  max-width: 18rem;
+  max-width: clamp(13rem, calc(31.25vw - 2rem), 18rem);
 }
 
 .card {
@@ -200,6 +198,34 @@
 
 @container card (max-width: 11rem) {
   .railLabel { display: none; }
+}
+
+@media (width < 48rem) {
+  .galleryGrid,
+  .recentGrid {
+    gap: 0.625rem;
+  }
+
+  .galleryGrid > *,
+  .recentGrid > * {
+    justify-self: center;
+  }
+
+  .galleryGrid > .folderTile {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+
+  .galleryGrid .card,
+  .recentGrid .card {
+    --card-cut: clamp(0.75rem, 9cqi, 1.25rem);
+    --card-rail: clamp(1.125rem, 12cqi, 1.5rem);
+  }
+
+  .galleryGrid .railLabel,
+  .recentGrid .railLabel {
+    display: none;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

@@ -21,7 +21,7 @@ export function IdentityLayout({
   return (
     <div className="@container space-y-4">
       <div className="grid min-w-0 gap-4 @min-[46rem]:grid-cols-[minmax(14rem,19rem)_minmax(0,1fr)]">
-        <div className="mx-auto w-full min-w-0 max-w-[19rem] self-start">
+        <div className="mx-auto w-full min-w-0 max-w-[14rem] self-start md:max-w-[19rem]">
           {portrait}
         </div>
         {personal}
