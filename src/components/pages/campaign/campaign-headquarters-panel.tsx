@@ -21,7 +21,6 @@ type HeadquartersRequest = (
 ) => Promise<HeadquartersResponse>;
 const fieldClass =
   "w-full rounded-md border border-input bg-background px-3 py-2";
-const actionClass = "text-primary underline disabled:opacity-50";
 
 export function CampaignHeadquartersPanel({
   campaign,
@@ -126,7 +125,7 @@ export function CampaignHeadquartersPanel({
         sistema; as demais Features são descrições.
       </p>
       <Button
-        className={actionClass}
+        variant="outline"
         type="button"
         disabled={busy}
         onClick={() => void reload()}
@@ -182,7 +181,7 @@ export function CampaignHeadquartersPanel({
           )}
           <Button
             type="button"
-            className={actionClass}
+            variant="outline"
             disabled={!selectedAsset || busy}
             onClick={() => {
               if (selectedAsset)
@@ -346,7 +345,7 @@ function HeadquartersDetail({
           {player && <p>{hasAccess ? "Acesso concedido" : "Sem acesso"}</p>}
           <div className="flex flex-wrap gap-3">
             <Button
-              className={actionClass}
+              variant="outline"
               type="button"
               disabled={!player || hasAccess || busyParent}
               onClick={() =>
@@ -360,7 +359,7 @@ function HeadquartersDetail({
               Conceder acesso
             </Button>
             <Button
-              className={actionClass}
+              variant="outline"
               type="button"
               disabled={!hasAccess || busyParent}
               onClick={() =>
@@ -374,7 +373,7 @@ function HeadquartersDetail({
               Retirar acesso
             </Button>
             <Button
-              className={actionClass}
+              variant="outline"
               type="button"
               disabled={busyParent}
               onClick={() => setConfirmUnlink(!confirmUnlink)}
@@ -386,7 +385,7 @@ function HeadquartersDetail({
             <p>
               Desvincular retira todos os acessos e arquiva o histórico.{" "}
               <Button
-                className={actionClass}
+                variant="destructive"
                 type="button"
                 disabled={busyParent}
                 onClick={() => void manage({ type: "unlink", baseId: base.id })}
@@ -416,7 +415,7 @@ function HeadquartersDetail({
           </label>
           <div className="flex gap-3">
             <Button
-              className={actionClass}
+              variant="outline"
               type="button"
               disabled={busy || !text.trim()}
               onClick={() => void communicate(true)}
@@ -424,7 +423,7 @@ function HeadquartersDetail({
               Transmitir
             </Button>
             <Button
-              className={actionClass}
+              variant="outline"
               type="button"
               disabled={busy}
               onClick={() => void communicate(false)}
