@@ -163,7 +163,7 @@ export function CharacterCard({
               </div>
             </div>
             <div className={styles.artPanel}>
-              <div className="flex min-w-0 items-start justify-between gap-1.5 bg-primary/7 px-2 py-2.5 @max-[11rem]/card:min-h-[4.625rem] sm:gap-2 sm:px-2.5">
+              <div className="flex min-w-0 items-start justify-between gap-1.5 px-2 py-2.5 @max-[11rem]/card:min-h-[4.625rem] sm:gap-2 sm:px-2.5">
                 <div className="min-w-0">
                   <h3 className="wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground sm:text-base">
                     {heroName}
@@ -254,7 +254,7 @@ function MugshotArea({
   return (
     <div
       data-character-portrait
-      className="relative aspect-square w-full shrink-0 overflow-hidden border-y border-primary/25 bg-muted/35"
+      className="relative aspect-square w-full shrink-0 overflow-hidden border-b border-primary/15 bg-background"
     >
       <CharacterImage
         src={character.identity.profileImage}
@@ -267,9 +267,7 @@ function MugshotArea({
             aria-hidden="true"
             className={cn(styles.placeholder, "grid h-full place-items-center")}
           >
-            <div className="grid size-1/2 rotate-45 place-items-center border border-primary/25 bg-primary/6 shadow-[0_0_0_0.375rem_var(--color-card)]">
-              <VenetianMask className="size-1/2 -rotate-45 text-primary/65" />
-            </div>
+            <VenetianMask className={styles.placeholderMask} strokeWidth={1} />
           </div>
         }
       />

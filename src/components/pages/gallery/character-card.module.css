@@ -1,6 +1,6 @@
 .card {
-  --card-cut: clamp(0.8rem, 11cqi, 1.875rem);
-  --card-rail: clamp(1.25rem, 20cqi, 3.3rem);
+  --card-cut: clamp(0.9rem, 13cqi, 2.125rem);
+  --card-rail: clamp(1.125rem, 22cqi, 3.65rem);
 }
 
 .frame {
@@ -20,6 +20,18 @@
   background:
     radial-gradient(ellipse at 100% 100%, color-mix(in oklab, var(--sidebar-primary) 35%, var(--muted) 65%), transparent 58%),
     linear-gradient(128deg, color-mix(in oklab, var(--foreground) 43%, var(--card) 57%), var(--card) 34%, var(--card) 78%, var(--border));
+}
+
+.frame::before {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  width: min(35%, 7rem);
+  height: 62%;
+  content: "";
+  clip-path: polygon(96% 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%, 83% 68%);
+  background: linear-gradient(158deg, transparent 10%, color-mix(in oklab, var(--foreground) 44%, var(--card) 56%) 73%, var(--border));
 }
 
 .face {
@@ -66,8 +78,9 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  margin: 3px 3px 0 0;
-  background: var(--card);
+  margin: 3px clamp(3px, 2.2cqi, 8px) 0 0;
+  background: linear-gradient(160deg, var(--card), var(--background));
+  box-shadow: inset 1px 1px color-mix(in oklab, var(--foreground) 8%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 17%, var(--card) 83%);
 }
 
@@ -75,8 +88,8 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: min(36%, 6rem);
-  height: calc(var(--card-cut) + 0.7rem);
+  width: min(41%, 6.8rem);
+  height: calc(var(--card-cut) + 0.85rem);
   pointer-events: none;
   clip-path: polygon(54% 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%);
   background: linear-gradient(128deg, var(--card), color-mix(in oklab, var(--foreground) 40%, var(--sidebar-primary) 10%, var(--card) 50%));
@@ -84,8 +97,16 @@
 
 .placeholder {
   background:
-    repeating-linear-gradient(135deg, transparent 0 15px, color-mix(in oklab, var(--sidebar-primary) 11%, transparent) 16px, transparent 17px),
-    radial-gradient(ellipse at 55% 54%, color-mix(in oklab, var(--sidebar-primary) 23%, var(--card) 77%), var(--card) 72%);
+    repeating-linear-gradient(135deg, transparent 0 17px, color-mix(in oklab, var(--sidebar-primary) 11%, transparent) 18px, transparent 20px),
+    repeating-linear-gradient(45deg, transparent 0 23px, color-mix(in oklab, var(--foreground) 5%, transparent) 24px, transparent 25px),
+    radial-gradient(ellipse at 52% 48%, color-mix(in oklab, var(--sidebar-primary) 32%, var(--card) 68%), var(--background) 74%);
+}
+
+.placeholderMask {
+  width: 66%;
+  height: 66%;
+  color: color-mix(in oklab, var(--foreground) 42%, var(--sidebar-primary) 58%);
+  filter: drop-shadow(0 0 0.6rem color-mix(in oklab, var(--sidebar-primary) 65%, transparent));
 }
 
 @container card (max-width: 11rem) {
