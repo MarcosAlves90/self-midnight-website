@@ -1,3 +1,4 @@
+import { campaignInvitationPath } from "@/lib/campaign-route";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   getEncounterCharacterLabel,
@@ -1031,7 +1032,7 @@ export class LocalCampaignRepository implements CampaignRepository {
       detail: await this.getCampaign(campaignId),
       ...(invitationToken
         ? {
-            invitationUrl: `${window.location.origin}/campaigns?campaignId=${encodeURIComponent(campaignId)}&invite=${encodeURIComponent(invitationToken)}`,
+            invitationUrl: `${window.location.origin}${campaignInvitationPath(campaignId, invitationToken)}`,
           }
         : {}),
     };

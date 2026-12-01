@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Changed
 
+- Integrate Campaigns into the dashboard shell and standardize its page heading, panels, and controls.
 - Remove the divider below dashboard page headings while keeping titles, descriptions, and actions.
 - Remove the standalone character sheet overview and move its child pages directly under the dashboard.
 - Rebuild the dashboard shell and shortcut cards from shadcn/ui's dashboard block while retaining the MidNight Blue palette and square character portraits.

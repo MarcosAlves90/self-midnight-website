@@ -2,6 +2,12 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeading } from "@/components/ui/page-heading";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CAMPAIGNS_PATH, clearCampaignInvitation } from "@/lib/campaign-route";
 import { NativeSelect } from "@/components/ui/native-select";
 import { CampaignShopAdmin } from "./campaign-shop-admin";
 
@@ -369,7 +375,7 @@ function CampaignVehiclePanel({
                     </label>
                   </div>
                 )}
-                <button
+                <Button
                   type="submit"
                   disabled={
                     pending ||
@@ -384,10 +390,10 @@ function CampaignVehiclePanel({
                   {record.remoteControl
                     ? "Atualizar controle remoto"
                     : "Ativar controle remoto"}
-                </button>
+                </Button>
               </form>
               {record.remoteControl && (
-                <button
+                <Button
                   type="button"
                   disabled={pending}
                   onClick={() =>
@@ -400,7 +406,7 @@ function CampaignVehiclePanel({
                   }
                 >
                   Revogar controle remoto
-                </button>
+                </Button>
               )}
             </>
           )}
@@ -449,7 +455,7 @@ function CampaignVehiclePanel({
                           characterId: event.target.value,
                         })
                       }
-                      className="h-10 w-full rounded-md border border-input bg-background px-3"
+                      className="h-10 w-full"
                     >
                       {member.characterIds.map((characterId) => (
                         <option key={characterId} value={characterId}>
@@ -471,7 +477,7 @@ function CampaignVehiclePanel({
                           equipmentPoints: event.target.value,
                         })
                       }
-                      className="h-10 w-full rounded-md border border-input bg-background px-3"
+                      className="h-10 w-full"
                     />
                   </label>
                 </div>
@@ -481,13 +487,13 @@ function CampaignVehiclePanel({
               As contribuições precisam totalizar {record.equipmentCost} pontos.
               O servidor rejeita totais divergentes.
             </p>
-            <button
+            <Button
               type="submit"
               disabled={pending}
-              className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+              variant="outline"
             >
               Salvar divisão
-            </button>
+            </Button>
           </form>
         )}
       </section>
@@ -516,7 +522,7 @@ function CampaignVehiclePanel({
                   required
                   value={custodian}
                   onChange={(event) => setCustodian(event.target.value)}
-                  className="h-10 w-full rounded-md border border-input bg-background px-3"
+                  className="h-10 w-full"
                 >
                   <option value="">Escolher personagem</option>
                   {members
@@ -528,26 +534,26 @@ function CampaignVehiclePanel({
                     ))}
                 </NativeSelect>
               </label>
-              <button
+              <Button
                 type="submit"
                 disabled={pending || !custodian}
-                className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+                variant="outline"
               >
                 Emprestar
-              </button>
+              </Button>
             </form>
           )}
 
         {record.custody.kind === "member" &&
           (isCurrentCustodian || isAdministrator) && (
-            <button
+            <Button
               type="button"
               disabled={pending}
               onClick={() => void returnVehicle()}
-              className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+              variant="outline"
             >
               Devolver ao armazenamento da campanha
-            </button>
+            </Button>
           )}
 
         {canManageOwnerActions &&
@@ -573,7 +579,7 @@ function CampaignVehiclePanel({
                   required
                   value={recipient}
                   onChange={(event) => setRecipient(event.target.value)}
-                  className="h-10 w-full rounded-md border border-input bg-background px-3"
+                  className="h-10 w-full"
                 >
                   <option value="">Escolher personagem</option>
                   {members
@@ -585,13 +591,13 @@ function CampaignVehiclePanel({
                     ))}
                 </NativeSelect>
               </label>
-              <button
+              <Button
                 type="submit"
                 disabled={pending || !recipient}
-                className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+                variant="outline"
               >
                 Enviar oferta
-              </button>
+              </Button>
             </form>
           )}
 
@@ -608,7 +614,7 @@ function CampaignVehiclePanel({
               {formatDate(record.transferOffer.expiresAt)}.
             </p>
             {record.transferOffer.recipientUserId === currentUserId && (
-              <button
+              <Button
                 type="button"
                 disabled={pending}
                 onClick={() =>
@@ -618,17 +624,17 @@ function CampaignVehiclePanel({
                     expectedVersion: record.version,
                   })
                 }
-                className="rounded-md border px-3 py-2 disabled:opacity-50"
+                variant="outline"
               >
                 Aceitar transferência
-              </button>
+              </Button>
             )}
           </div>
         )}
 
         {canManageOwnerActions &&
           record.custody.kind === "campaign-storage" && (
-            <button
+            <Button
               type="button"
               disabled={pending}
               onClick={() =>
@@ -638,10 +644,10 @@ function CampaignVehiclePanel({
                   expectedVersion: record.version,
                 })
               }
-              className="rounded-md border px-3 py-2 text-sm text-destructive disabled:opacity-50"
+              variant="destructive"
             >
               Retirar o veículo do registro da campanha
-            </button>
+            </Button>
           )}
       </section>
     </article>
@@ -716,6 +722,11 @@ export function CampaignManagementPage() {
         if (!active) return;
         setCampaigns(nextCampaigns);
         setCharacters(nextCharacters);
+        try {
+          clearCampaignInvitation(window.sessionStorage);
+        } catch {
+          // Direct and authenticated invitation links do not require storage.
+        }
         const params = new URLSearchParams(window.location.search);
         const campaignId = params.get("campaignId") ?? "";
         const token = params.get("invite") ?? "";
@@ -767,7 +778,7 @@ export function CampaignManagementPage() {
         command.type === "decline-invitation"
       ) {
         setInvitationPreview(null);
-        window.history.replaceState({}, "", "/campaigns");
+        window.history.replaceState(window.history.state, "", CAMPAIGNS_PATH);
       }
       if (result.detail) setNotice("Alteração salva.");
       await reload(selectedCampaignId);
@@ -906,48 +917,45 @@ export function CampaignManagementPage() {
     ? selectableMemberCharacters(detail.campaign)
     : [];
 
-  if (authLoading)
+  const heading = (
+    <PageHeading
+      id="campaigns-heading"
+      title="Campanhas"
+      description="Organize sua mesa, gerencie membros e acompanhe os veículos da campanha."
+    />
+  );
+
+  if (authLoading || !userId) {
     return (
-      <main className="mx-auto max-w-5xl p-6" role="status">
-        Carregando usuário…
-      </main>
+      <div className="space-y-6">
+        {heading}
+        {authLoading ? (
+          <div role="status" aria-label="Carregando campanhas" className="grid gap-4 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-44 w-full" />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Entre na sua conta para acessar campanhas.
+          </p>
+        )}
+      </div>
     );
-  if (!userId)
-    return (
-      <main className="mx-auto max-w-5xl p-6">
-        Entre na sua conta para acessar campanhas.
-      </main>
-    );
+  }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-          Midnight · coordenação
-        </p>
-        <h1 className="mt-2 text-3xl font-bold">Campanhas e veículos</h1>
-        <p className="mt-2 max-w-3xl text-muted-foreground">
-          Propriedade, armazenamento/ empréstimo e operador de encontro são
-          estados separados. A custódia permanece até a devolução; o operador
-          pode variar por encontro.
-        </p>
-      </header>
+    <div className="min-w-0 space-y-6 pb-8">
+      {heading}
 
       {error && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
       {notice && (
-        <p
-          role="status"
-          className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm"
-        >
-          {notice}
-        </p>
+        <Alert role="status">
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
       )}
 
       {invitationPreview && (
@@ -964,7 +972,7 @@ export function CampaignManagementPage() {
             habilitar uso e contribuições.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
               type="button"
               disabled={busy}
               onClick={() =>
@@ -973,11 +981,10 @@ export function CampaignManagementPage() {
                   token: invitationPreview.token,
                 })
               }
-              className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
             >
               Aceitar convite
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               disabled={busy}
               onClick={() =>
@@ -986,468 +993,480 @@ export function CampaignManagementPage() {
                   token: invitationPreview.token,
                 })
               }
-              className="rounded-md border px-4 py-2 disabled:opacity-50"
+              variant="outline"
             >
               Recusar
-            </button>
+            </Button>
           </div>
         </section>
       )}
 
-      <section className="grid gap-4 md:grid-cols-[minmax(15rem,0.8fr)_minmax(0,1.5fr)]">
-        <div className="space-y-4 rounded-xl border border-border bg-card p-4">
-          <h2 className="text-lg font-semibold">Minhas campanhas</h2>
-          {campaigns.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Você ainda não participa de uma campanha.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {campaigns.map((campaign) => (
-                <button
-                  key={campaign.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedCampaignId(campaign.id);
-                    setError(null);
-                    void campaignRepository
-                      ?.getCampaign(campaign.id)
-                      .then(setDetail)
-                      .catch((cause) => setError(errorMessage(cause)));
-                  }}
-                  aria-pressed={selectedCampaignId === campaign.id}
-                  className="block w-full rounded-md border px-3 py-2 text-left aria-pressed:border-primary aria-pressed:bg-primary/5"
-                >
-                  <span className="block font-medium">{campaign.name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {campaign.members.length} membros
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          <form
-            onSubmit={(event) => void createCampaign(event)}
-            className="space-y-2 border-t border-border pt-4"
-          >
-            <label className="block space-y-1 text-sm">
-              <span>Criar campanha</span>
-              <Input
-                value={campaignName}
-                onChange={(event) => setCampaignName(event.target.value)}
-                maxLength={80}
-                required
-                placeholder="Nome da campanha"
-                className="h-10 w-full rounded-md border border-input bg-background px-3"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50"
+      <div className="grid min-w-0 items-start gap-4 @min-[53rem]/main:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+        <Card className="min-w-0" aria-labelledby="campaign-list-title">
+          <CardHeader>
+            <CardTitle><h2 id="campaign-list-title">Minhas campanhas</h2></CardTitle>
+          </CardHeader>
+          <CardContent className="min-w-0 space-y-4">
+            {campaigns.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Você ainda não participa de uma campanha.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {campaigns.map((campaign) => (
+                  <Button
+                    key={campaign.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCampaignId(campaign.id);
+                      setError(null);
+                      void campaignRepository
+                        ?.getCampaign(campaign.id)
+                        .then(setDetail)
+                        .catch((cause) => setError(errorMessage(cause)));
+                    }}
+                    aria-pressed={selectedCampaignId === campaign.id}
+                    variant="outline" className="flex h-auto w-full min-w-0 flex-col items-start gap-0 whitespace-normal py-2 text-left aria-pressed:border-primary aria-pressed:bg-primary/5 [&>span:first-child]:wrap-anywhere"
+                  >
+                    <span className="block font-medium">{campaign.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {campaign.members.length}{" "}
+                      {campaign.members.length === 1 ? "membro" : "membros"}
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            )}
+            <form
+              onSubmit={(event) => void createCampaign(event)}
+              className="space-y-2 border-t border-border pt-4"
             >
-              Criar campanha
-            </button>
-          </form>
-        </div>
+              <label className="block space-y-1 text-sm">
+                <span>Criar campanha</span>
+                <Input
+                  value={campaignName}
+                  onChange={(event) => setCampaignName(event.target.value)}
+                  maxLength={80}
+                  required
+                  placeholder="Nome da campanha"
+                  className="h-10 w-full"
+                />
+              </label>
+              <Button
+                type="submit"
+                disabled={busy}
+              >
+                Criar campanha
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
 
         {detail ? (
-          <section className="space-y-5 rounded-xl border border-border bg-card p-4 sm:p-5">
-            <header className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-2xl font-semibold">
+          <Card className="min-w-0" aria-labelledby="campaign-detail-title">
+            <CardHeader className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-2">
+                <h2 id="campaign-detail-title" className="wrap-anywhere text-xl font-semibold">
                   {detail.campaign.name}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  Administrada por{" "}
-                  {memberName(detail.campaign, detail.campaign.ownerUserId)} ·
-                  campanha v{detail.campaign.version}
+                  {detail.campaign.ownerUserId === userId
+                    ? "Você administra esta campanha."
+                    : "Você participa desta campanha."}
                 </p>
               </div>
               {isAdministrator && (
-                <button
+                <Button
                   type="button"
                   disabled={busy}
                   onClick={createInvitation}
-                  className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+                  variant="outline"
                 >
                   Criar convite de 7 dias
-                </button>
+                </Button>
               )}
-            </header>
-
-            {inviteUrl && isAdministrator && (
-              <label className="block space-y-1 text-sm">
-                <span>
-                  Convite de uso único · copie e envie ao participante
-                </span>
-                <Input
-                  readOnly
-                  value={inviteUrl}
-                  onFocus={(event) => event.currentTarget.select()}
-                  className="h-10 w-full rounded-md border border-input bg-background px-3"
-                />
-              </label>
-            )}
-
-            {isAdministrator && user && (
-              <CampaignShopAdmin
-                key={detail.campaign.id}
-                actor={user}
-                campaignId={detail.campaign.id}
-              />
-            )}
-
-            <section className="space-y-2" aria-label="Membros da campanha">
-              <h3 className="font-semibold">Membros</h3>
-              {detail.campaign.members.map((member) => (
-                <div
-                  key={member.userId}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-sm"
-                >
-                  <span>
-                    {memberName(detail.campaign, member.userId)} · fichas
-                    vinculadas:{" "}
-                    {member.characterIds.length
-                      ? member.characterIds.join(", ")
-                      : "nenhuma"}
-                  </span>
-                  {isAdministrator &&
-                    member.userId !== detail.campaign.ownerUserId && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void performCampaignCommand({
-                            type: "remove-member",
-                            userId: member.userId,
-                            expectedVersion: detail.campaign.version,
-                          })
-                        }
-                        className="text-destructive underline disabled:opacity-50"
-                      >
-                        Remover membro
-                      </button>
-                    )}
-                </div>
-              ))}
-              {isAdministrator &&
-                detail.campaign.invitations
-                  .filter(
-                    (invitation: CampaignInvitation) =>
-                      !invitation.revokedAt &&
-                      !invitation.acceptedAt &&
-                      !invitation.declinedAt,
-                  )
-                  .map((invitation) => (
-                    <div
-                      key={invitation.id}
-                      className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
-                    >
-                      <span>
-                        Convite pendente · expira{" "}
-                        {formatDate(invitation.expiresAt)}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void performCampaignCommand({
-                            type: "revoke-invitation",
-                            invitationId: invitation.id,
-                            expectedVersion: detail.campaign.version,
-                          })
-                        }
-                        className="underline disabled:opacity-50"
-                      >
-                        Revogar
-                      </button>
-                    </div>
-                  ))}
-            </section>
-
-            <NarrativeReviewPanel
-              key={`${userId}/${detail.campaign.id}`}
-              campaignId={detail.campaign.id}
-              actorId={userId}
-              isAdministrator={isAdministrator}
-              targets={selectableMemberCharacters(detail.campaign)
-                .filter((target) => isAdministrator || target.userId === userId)
-                .map((target) => {
-                  const ownSheet =
-                    target.userId === userId
-                      ? characters.find(
-                          (character) => character.id === target.characterId,
-                        )
-                      : undefined;
-                  return ownSheet
-                    ? { ...target, label: characterLabel(ownSheet) }
-                    : target;
-                })}
-            />
-
-            <CampaignHeadquartersPanel
-              key={`headquarters:${userId}/${detail.campaign.id}`}
-              campaign={detail.campaign}
-              actorId={userId}
-              isAdministrator={isAdministrator}
-              characters={characters}
-              memberLabel={(id) => memberName(detail.campaign, id)}
-            />
-
-            {detail.campaign.members.some(
-              (member) => member.userId === userId,
-            ) && (
-              <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_auto]">
-                <label className="space-y-1 text-sm">
-                  <span>Vincular uma ficha sua à campanha</span>
-                  <NativeSelect
-                    value={linkCharacterId}
-                    onChange={(event) => setLinkCharacterId(event.target.value)}
-                    className="h-10 w-full rounded-md border border-input bg-background px-3"
-                  >
-                    <option value="">Escolher ficha</option>
-                    {characters
-                      .filter(
-                        (character) => !linkedCharacterIds.has(character.id),
-                      )
-                      .map((character) => (
-                        <option key={character.id} value={character.id}>
-                          {characterLabel(character)}
-                        </option>
-                      ))}
-                  </NativeSelect>
-                </label>
-                <button
-                  type="button"
-                  disabled={busy || !linkCharacterId}
-                  onClick={() =>
-                    void performCampaignCommand({
-                      type: "link-character",
-                      characterId: linkCharacterId,
-                      expectedVersion: detail.campaign.version,
-                    }).then(() => setLinkCharacterId(""))
-                  }
-                  className="self-end rounded-md border px-3 py-2 text-sm disabled:opacity-50"
-                >
-                  Vincular ficha
-                </button>
-              </div>
-            )}
-
-            {isAdministrator && (
-              <form
-                onSubmit={(event) => void grantPowerPoints(event)}
-                className="space-y-3 border-t border-border pt-4"
-              >
-                <h3 className="font-semibold">Conceder Power Points</h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="space-y-1 text-sm">
-                    <span>Quantidade por personagem</span>
-                    <Input
-                      type="number"
-                      min="1"
-                      step="1"
-                      required
-                      value={grantAmount}
-                      onChange={(event) => {
-                        grantIdempotencyKey.current = null;
-                        setGrantAmount(event.target.value);
-                      }}
-                      className="h-10 w-full rounded-md border border-input bg-background px-3"
-                    />
-                  </label>
-                  <label className="space-y-1 text-sm">
-                    <span>Origem / sessão</span>
-                    <Input
-                      type="text"
-                      maxLength={200}
-                      required
-                      value={grantSource}
-                      onChange={(event) => {
-                        grantIdempotencyKey.current = null;
-                        setGrantSource(event.target.value);
-                      }}
-                      className="h-10 w-full rounded-md border border-input bg-background px-3"
-                    />
-                  </label>
-                </div>
+            </CardHeader>
+            <CardContent className="min-w-0 space-y-5">
+              {inviteUrl && isAdministrator && (
                 <label className="block space-y-1 text-sm">
-                  <span>Motivo</span>
-                  <Textarea
-                    maxLength={1000}
-                    required
-                    value={grantReason}
-                    onChange={(event) => {
-                      grantIdempotencyKey.current = null;
-                      setGrantReason(event.target.value);
-                    }}
-                    className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2"
+                  <span>
+                    Convite de uso único · copie e envie ao participante
+                  </span>
+                  <Input
+                    readOnly
+                    value={inviteUrl}
+                    onFocus={(event) => event.currentTarget.select()}
+                    className="h-10 w-full"
                   />
                 </label>
-                <label className="block space-y-1 text-sm">
-                  <span>Personagens contemplados</span>
-                  <select
-                    multiple
-                    required
-                    value={grantRecipientReferences}
-                    onChange={(event) => {
-                      grantIdempotencyKey.current = null;
-                      setGrantRecipientReferences(
-                        Array.from(
-                          event.currentTarget.selectedOptions,
-                          (option) => option.value,
-                        ),
-                      );
-                    }}
-                    className="min-h-32 w-full rounded-md border border-input bg-background px-3 py-2"
+              )}
+
+              {isAdministrator && user && (
+                <CampaignShopAdmin
+                  key={detail.campaign.id}
+                  actor={user}
+                  campaignId={detail.campaign.id}
+                />
+              )}
+
+              <section className="space-y-2" aria-label="Membros da campanha">
+                <h3 className="font-semibold">Membros</h3>
+                {detail.campaign.members.map((member) => (
+                  <div
+                    key={member.userId}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-sm"
                   >
-                    {grantRecipientChoices.map((choice) => (
+                    <span>
+                      {memberName(detail.campaign, member.userId)} · fichas
+                      vinculadas:{" "}
+                      {member.characterIds.length
+                        ? member.characterIds.join(", ")
+                        : "nenhuma"}
+                    </span>
+                    {isAdministrator &&
+                      member.userId !== detail.campaign.ownerUserId && (
+                        <Button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void performCampaignCommand({
+                              type: "remove-member",
+                              userId: member.userId,
+                              expectedVersion: detail.campaign.version,
+                            })
+                          }
+                          variant="ghost" className="text-destructive"
+                        >
+                          Remover membro
+                        </Button>
+                      )}
+                  </div>
+                ))}
+                {isAdministrator &&
+                  detail.campaign.invitations
+                    .filter(
+                      (invitation: CampaignInvitation) =>
+                        !invitation.revokedAt &&
+                        !invitation.acceptedAt &&
+                        !invitation.declinedAt,
+                    )
+                    .map((invitation) => (
+                      <div
+                        key={invitation.id}
+                        className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
+                      >
+                        <span>
+                          Convite pendente · expira{" "}
+                          {formatDate(invitation.expiresAt)}
+                        </span>
+                        <Button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void performCampaignCommand({
+                              type: "revoke-invitation",
+                              invitationId: invitation.id,
+                              expectedVersion: detail.campaign.version,
+                            })
+                          }
+                          variant="ghost"
+                        >
+                          Revogar
+                        </Button>
+                      </div>
+                    ))}
+              </section>
+
+              <NarrativeReviewPanel
+                key={`${userId}/${detail.campaign.id}`}
+                campaignId={detail.campaign.id}
+                actorId={userId}
+                isAdministrator={isAdministrator}
+                targets={selectableMemberCharacters(detail.campaign)
+                  .filter((target) => isAdministrator || target.userId === userId)
+                  .map((target) => {
+                    const ownSheet =
+                      target.userId === userId
+                        ? characters.find(
+                            (character) => character.id === target.characterId,
+                          )
+                        : undefined;
+                    return ownSheet
+                      ? { ...target, label: characterLabel(ownSheet) }
+                      : target;
+                  })}
+              />
+
+              <CampaignHeadquartersPanel
+                key={`headquarters:${userId}/${detail.campaign.id}`}
+                campaign={detail.campaign}
+                actorId={userId}
+                isAdministrator={isAdministrator}
+                characters={characters}
+                memberLabel={(id) => memberName(detail.campaign, id)}
+              />
+
+              {detail.campaign.members.some(
+                (member) => member.userId === userId,
+              ) && (
+                <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_auto]">
+                  <label className="space-y-1 text-sm">
+                    <span>Vincular uma ficha sua à campanha</span>
+                    <NativeSelect
+                      value={linkCharacterId}
+                      onChange={(event) => setLinkCharacterId(event.target.value)}
+                      className="h-10 w-full"
+                    >
+                      <option value="">Escolher ficha</option>
+                      {characters
+                        .filter(
+                          (character) => !linkedCharacterIds.has(character.id),
+                        )
+                        .map((character) => (
+                          <option key={character.id} value={character.id}>
+                            {characterLabel(character)}
+                          </option>
+                        ))}
+                    </NativeSelect>
+                  </label>
+                  <Button
+                    type="button"
+                    disabled={busy || !linkCharacterId}
+                    onClick={() =>
+                      void performCampaignCommand({
+                        type: "link-character",
+                        characterId: linkCharacterId,
+                        expectedVersion: detail.campaign.version,
+                      }).then(() => setLinkCharacterId(""))
+                    }
+                    variant="outline" className="self-end"
+                  >
+                    Vincular ficha
+                  </Button>
+                </div>
+              )}
+
+              {isAdministrator && (
+                <form
+                  onSubmit={(event) => void grantPowerPoints(event)}
+                  className="space-y-3 border-t border-border pt-4"
+                >
+                  <h3 className="font-semibold">Conceder Power Points</h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-sm">
+                      <span>Quantidade por personagem</span>
+                      <Input
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        value={grantAmount}
+                        onChange={(event) => {
+                          grantIdempotencyKey.current = null;
+                          setGrantAmount(event.target.value);
+                        }}
+                        className="h-10 w-full"
+                      />
+                    </label>
+                    <label className="space-y-1 text-sm">
+                      <span>Origem / sessão</span>
+                      <Input
+                        type="text"
+                        maxLength={200}
+                        required
+                        value={grantSource}
+                        onChange={(event) => {
+                          grantIdempotencyKey.current = null;
+                          setGrantSource(event.target.value);
+                        }}
+                        className="h-10 w-full"
+                      />
+                    </label>
+                  </div>
+                  <label className="block space-y-1 text-sm">
+                    <span>Motivo</span>
+                    <Textarea
+                      maxLength={1000}
+                      required
+                      value={grantReason}
+                      onChange={(event) => {
+                        grantIdempotencyKey.current = null;
+                        setGrantReason(event.target.value);
+                      }}
+                      className="min-h-20 w-full"
+                    />
+                  </label>
+                  <label className="block space-y-1 text-sm">
+                    <span>Personagens contemplados</span>
+                    <select
+                      multiple
+                      required
+                      value={grantRecipientReferences}
+                      onChange={(event) => {
+                        grantIdempotencyKey.current = null;
+                        setGrantRecipientReferences(
+                          Array.from(
+                            event.currentTarget.selectedOptions,
+                            (option) => option.value,
+                          ),
+                        );
+                      }}
+                      className="min-h-32 w-full rounded-md border border-input bg-background px-3 py-2"
+                    >
+                      {grantRecipientChoices.map((choice) => (
+                        <option key={choice.value} value={choice.value}>
+                          {choice.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Button
+                    type="submit"
+                    disabled={busy || grantRecipientReferences.length === 0}
+                    variant="outline"
+                  >
+                    Conceder Power Points
+                  </Button>
+                </form>
+              )}
+
+              <section
+                className="space-y-3 border-t border-border pt-4"
+                aria-label="Histórico de concessões de Power Points"
+              >
+                <h3 className="font-semibold">Histórico de concessões</h3>
+                {!detail.powerPointGrants?.length ? (
+                  <p className="text-sm text-muted-foreground">
+                    Nenhuma concessão registrada.
+                  </p>
+                ) : (
+                  detail.powerPointGrants.map((grant) => (
+                    <article
+                      key={grant.id}
+                      className="space-y-1 rounded-md bg-muted/40 px-3 py-2 text-sm"
+                    >
+                      <p className="font-medium">
+                        +{grant.amount} PP por personagem · {grant.source} ·{" "}
+                        {formatDate(grant.createdAt)}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {grant.reason} · concedido por{" "}
+                        {memberName(detail.campaign, grant.createdBy)}
+                      </p>
+                      {grant.recipients.map((recipient) => (
+                        <p
+                          key={`${grant.id}:${recipient.userId}:${recipient.characterId}`}
+                          className="text-muted-foreground"
+                        >
+                          {memberName(detail.campaign, recipient.userId)} · ficha{" "}
+                          {recipient.characterId} · +{grant.amount} PP ·{" "}
+                          <span className="font-medium">
+                            Saldo após concessão: {recipient.balanceAfter} PP
+                          </span>
+                        </p>
+                      ))}
+                    </article>
+                  ))
+                )}
+              </section>
+
+              <form
+                onSubmit={(event) => void registerVehicle(event)}
+                className="grid gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_auto]"
+              >
+                <label className="space-y-1 text-sm">
+                  <span>Registrar um veículo seu na campanha</span>
+                  <NativeSelect
+                    value={vehicleChoice}
+                    onChange={(event) => setVehicleChoice(event.target.value)}
+                    className="h-10 w-full"
+                  >
+                    <option value="">Escolher veículo</option>
+                    {vehicleChoices.map((choice) => (
                       <option key={choice.value} value={choice.value}>
                         {choice.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
-                <button
+                <Button
                   type="submit"
-                  disabled={busy || grantRecipientReferences.length === 0}
-                  className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+                  disabled={busy || !vehicleChoice}
+                  variant="outline" className="self-end"
                 >
-                  Conceder Power Points
-                </button>
+                  Registrar veículo
+                </Button>
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Registrar mantém a ficha canônica no proprietário. Um veículo
+                  emprestado continua custando integralmente ao proprietário, a
+                  menos que seja configurado como veículo de equipe com rateio.
+                </p>
               </form>
-            )}
 
-            <section
-              className="space-y-3 border-t border-border pt-4"
-              aria-label="Histórico de concessões de Power Points"
-            >
-              <h3 className="font-semibold">Histórico de concessões</h3>
-              {!detail.powerPointGrants?.length ? (
-                <p className="text-sm text-muted-foreground">
-                  Nenhuma concessão registrada.
-                </p>
-              ) : (
-                detail.powerPointGrants.map((grant) => (
-                  <article
-                    key={grant.id}
-                    className="space-y-1 rounded-md bg-muted/40 px-3 py-2 text-sm"
-                  >
-                    <p className="font-medium">
-                      +{grant.amount} PP por personagem · {grant.source} ·{" "}
-                      {formatDate(grant.createdAt)}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {grant.reason} · concedido por{" "}
-                      {memberName(detail.campaign, grant.createdBy)}
-                    </p>
-                    {grant.recipients.map((recipient) => (
-                      <p
-                        key={`${grant.id}:${recipient.userId}:${recipient.characterId}`}
-                        className="text-muted-foreground"
-                      >
-                        {memberName(detail.campaign, recipient.userId)} · ficha{" "}
-                        {recipient.characterId} · +{grant.amount} PP ·{" "}
-                        <span className="font-medium">
-                          Saldo após concessão: {recipient.balanceAfter} PP
-                        </span>
-                      </p>
-                    ))}
-                  </article>
-                ))
-              )}
-            </section>
-
-            <form
-              onSubmit={(event) => void registerVehicle(event)}
-              className="grid gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_auto]"
-            >
-              <label className="space-y-1 text-sm">
-                <span>Registrar um veículo seu na campanha</span>
-                <NativeSelect
-                  value={vehicleChoice}
-                  onChange={(event) => setVehicleChoice(event.target.value)}
-                  className="h-10 w-full rounded-md border border-input bg-background px-3"
-                >
-                  <option value="">Escolher veículo</option>
-                  {vehicleChoices.map((choice) => (
-                    <option key={choice.value} value={choice.value}>
-                      {choice.label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
-              <button
-                type="submit"
-                disabled={busy || !vehicleChoice}
-                className="self-end rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+              <section
+                className="space-y-3 border-t border-border pt-4"
+                aria-label="Registro de veículos da campanha"
               >
-                Registrar veículo
-              </button>
-              <p className="text-xs text-muted-foreground sm:col-span-2">
-                Registrar mantém a ficha canônica no proprietário. Um veículo
-                emprestado continua custando integralmente ao proprietário, a
-                menos que seja configurado como veículo de equipe com rateio.
-              </p>
-            </form>
-
-            <section
-              className="space-y-3 border-t border-border pt-4"
-              aria-label="Registro de veículos da campanha"
-            >
-              <h3 className="font-semibold">Veículos disponíveis</h3>
-              {detail.vehicles.length === 0 ? (
+                <h3 className="font-semibold">Veículos disponíveis</h3>
                 <p className="text-sm text-muted-foreground">
-                  Nenhum veículo foi registrado.
+                  Propriedade, custódia e operador de encontro são informações
+                  separadas. A custódia permanece até a devolução, e o operador
+                  pode mudar a cada encontro.
                 </p>
-              ) : (
-                detail.vehicles.map((vehicle) => (
-                  <CampaignVehiclePanel
-                    key={`${detail.campaign.id}:${detail.campaign.version}:${vehicle.record.assetId}:${vehicle.record.version}`}
-                    campaign={detail.campaign}
-                    record={vehicle.record}
-                    assets={vehicle.assets}
-                    currentUserId={userId}
-                    isAdministrator={isAdministrator}
-                    canDeployRemote={isAdmin && !isLocalMode}
-                    pending={busy}
-                    onCommand={performVehicleCommand}
-                  />
-                ))
-              )}
-            </section>
+                {detail.vehicles.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Nenhum veículo foi registrado.
+                  </p>
+                ) : (
+                  detail.vehicles.map((vehicle) => (
+                    <CampaignVehiclePanel
+                      key={`${detail.campaign.id}:${detail.campaign.version}:${vehicle.record.assetId}:${vehicle.record.version}`}
+                      campaign={detail.campaign}
+                      record={vehicle.record}
+                      assets={vehicle.assets}
+                      currentUserId={userId}
+                      isAdministrator={isAdministrator}
+                      canDeployRemote={isAdmin && !isLocalMode}
+                      pending={busy}
+                      onCommand={performVehicleCommand}
+                    />
+                  ))
+                )}
+              </section>
 
-            {!isAdministrator && detail.campaign.ownerUserId !== userId && (
-              <div className="border-t border-border pt-4">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void performCampaignCommand({
-                      type: "leave",
-                      expectedVersion: detail.campaign.version,
-                    })
-                  }
-                  className="rounded-md border px-3 py-2 text-sm text-destructive disabled:opacity-50"
-                >
-                  Sair da campanha
-                </button>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Antes de sair, devolva veículos emprestados e resolva ofertas
-                  ou contribuições pendentes.
-                </p>
-              </div>
-            )}
-          </section>
+              {!isAdministrator && detail.campaign.ownerUserId !== userId && (
+                <div className="border-t border-border pt-4">
+                  <Button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void performCampaignCommand({
+                        type: "leave",
+                        expectedVersion: detail.campaign.version,
+                      })
+                    }
+                    variant="destructive"
+                  >
+                    Sair da campanha
+                  </Button>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Antes de sair, devolva veículos emprestados e resolva ofertas
+                    ou contribuições pendentes.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         ) : (
-          <section className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
-            {invitationPreview
-              ? "Aceite o convite para abrir a campanha."
-              : "Crie uma campanha ou aceite um convite para começar."}
-          </section>
+          <Card className="min-w-0 border-dashed">
+            <CardContent className="text-sm text-muted-foreground">
+              {invitationPreview
+                ? "Aceite o convite para abrir a campanha."
+                : "Crie uma campanha ou aceite um convite para começar."}
+            </CardContent>
+          </Card>
         )}
-      </section>
-    </main>
+      </div>
+    </div>
   );
 }

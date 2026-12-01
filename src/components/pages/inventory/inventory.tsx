@@ -14,6 +14,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
+import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
@@ -332,7 +333,7 @@ export default function Inventory() {
             size="toolbar"
             className="h-auto min-h-11 max-w-full whitespace-normal text-start"
           >
-            <Link href="/campaigns">
+            <Link href={CAMPAIGNS_PATH}>
               <Users aria-hidden="true" />
               Campanhas e veículos compartilhados
             </Link>

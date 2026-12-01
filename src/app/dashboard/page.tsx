@@ -3,6 +3,7 @@
 import { memo } from "react";
 import Link from "next/link";
 import { FolderOpen, Plus, Store, Swords, UsersRound } from "lucide-react";
+import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
 import type { CharacterDocument } from "@/lib/types/character";
 import { Button } from "@/components/ui/button";
 import {
@@ -79,7 +80,7 @@ export default function DashboardPage() {
             description="Organize a iniciativa e jogue no mapa."
           />
           <QuickActionLink
-            href="/campaigns"
+            href={CAMPAIGNS_PATH}
             icon={<UsersRound aria-hidden="true" />}
             title="Campanhas"
             description="Gerencie o grupo e seus veículos."

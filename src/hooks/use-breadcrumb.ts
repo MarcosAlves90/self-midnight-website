@@ -31,6 +31,7 @@ const defaultRouteLabels: Record<string, string> = {
   loja: "Loja",
   encontro: "Encontros",
   galeria: "Galeria",
+  campanhas: "Campanhas",
   conta: "Conta",
   "deep-web": "Deep Web",
   "taverna-animada": "Taverna Animada",

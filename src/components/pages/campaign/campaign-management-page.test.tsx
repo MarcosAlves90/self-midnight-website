@@ -7,6 +7,11 @@ const source = readFileSync(
 );
 
 describe("campaign management interface", () => {
+  it("uses the dashboard heading and avoids a nested main landmark", () => {
+    expect(source).toContain('id="campaigns-heading"');
+    expect(source).toContain('window.history.replaceState(window.history.state, "", CAMPAIGNS_PATH)');
+    expect(source).not.toContain("<main");
+  });
   it("scopes remote control and selection of the GM's unstarted encounters per vehicle", () => {
     const vehiclePanel = source.slice(
       source.indexOf("function CampaignVehiclePanel("),
@@ -46,7 +51,7 @@ describe("campaign management interface", () => {
     expect(source).toContain("setDetail(updated)");
     expect(source).toContain("catch (cause)");
     expect(source).toContain("setError(errorMessage(cause))");
-    expect(source).toContain('role="alert"');
+    expect(source).toContain('<Alert variant="destructive">');
     expect(source).toContain('role="status"');
   });
 

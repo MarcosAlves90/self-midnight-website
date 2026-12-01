@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/custom/password-input";
@@ -29,7 +28,6 @@ export default function SignupForm({
   className,
   ...props
 }: React.ComponentProps<"div">) {
-  const router = useRouter();
 
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -68,7 +66,6 @@ export default function SignupForm({
       }
 
       authSuccess("Conta criada com sucesso!");
-      router.push("/dashboard");
     } catch (err: unknown) {
       console.error(err);
       authError(getFirebaseErrorMessage(err));

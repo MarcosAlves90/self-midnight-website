@@ -1,4 +1,5 @@
 "use client";
+import { campaignInvitationPath } from "@/lib/campaign-route";
 
 import { getClientAuth } from "@/lib/firebase-auth";
 import type { Campaign, CampaignPowerPointGrant } from "@/modules/campaigns";
@@ -246,7 +247,7 @@ export class FirebaseCampaignRepository implements CampaignRepository {
       ...(detail ? { detail } : {}),
       ...(result.invitationToken
         ? {
-            invitationUrl: `${window.location.origin}/campaigns?campaignId=${encodeURIComponent(campaignId)}&invite=${encodeURIComponent(result.invitationToken)}`,
+            invitationUrl: `${window.location.origin}${campaignInvitationPath(campaignId, result.invitationToken)}`,
           }
         : {}),
     };

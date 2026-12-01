@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -39,7 +40,7 @@ function Form({ listing, disabled, save }: {
       <label>Estoque (vazio = ilimitado) <Input name="stock" min={0} step={1} type="number" defaultValue={listing?.stock ?? ""} /></label>
       <label>Limite por integrante (vazio = nenhum) <Input name="limitPerMember" min={1} step={1} type="number" defaultValue={listing?.limitPerMember ?? ""} /></label>
       <label><Checkbox name="published" defaultChecked={listing?.published ?? false} /> Publicar para integrantes</label>
-      <button type="submit" disabled={disabled} className="justify-self-start rounded border px-3 py-1">Salvar anúncio</button>
+      <Button type="submit" disabled={disabled} className="justify-self-start">Salvar anúncio</Button>
     </form>
   );
 }
@@ -91,8 +92,8 @@ export function CampaignShopAdmin(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <section aria-label="Catálogo da campanha" className="space-y-2">
-      <button type="button" aria-expanded={open} className="rounded border px-3 py-1 text-sm"
-        onClick={() => setOpen(!open)}>Gerenciar catálogo da Loja</button>
+      <Button type="button" aria-expanded={open} variant="outline"
+        onClick={() => setOpen(!open)}>Gerenciar catálogo da Loja</Button>
       {open && <Manager {...props} />}
     </section>
   );

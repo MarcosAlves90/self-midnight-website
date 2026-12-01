@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
@@ -124,14 +125,14 @@ export function CampaignHeadquartersPanel({
         O GM controla o acesso. Apenas Comunicações confirmadas funcionam no
         sistema; as demais Features são descrições.
       </p>
-      <button
+      <Button
         className={actionClass}
         type="button"
         disabled={busy}
         onClick={() => void reload()}
       >
         {bases ? "Atualizar bases" : "Carregar bases"}
-      </button>
+      </Button>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -179,7 +180,7 @@ export function CampaignHeadquartersPanel({
               </NativeSelect>
             </label>
           )}
-          <button
+          <Button
             type="button"
             className={actionClass}
             disabled={!selectedAsset || busy}
@@ -194,7 +195,7 @@ export function CampaignHeadquartersPanel({
             }}
           >
             Salvar vínculo da base
-          </button>
+          </Button>
         </fieldset>
       )}
       {bases &&
@@ -344,7 +345,7 @@ function HeadquartersDetail({
           </label>
           {player && <p>{hasAccess ? "Acesso concedido" : "Sem acesso"}</p>}
           <div className="flex flex-wrap gap-3">
-            <button
+            <Button
               className={actionClass}
               type="button"
               disabled={!player || hasAccess || busyParent}
@@ -357,8 +358,8 @@ function HeadquartersDetail({
               }
             >
               Conceder acesso
-            </button>
-            <button
+            </Button>
+            <Button
               className={actionClass}
               type="button"
               disabled={!hasAccess || busyParent}
@@ -371,27 +372,27 @@ function HeadquartersDetail({
               }
             >
               Retirar acesso
-            </button>
-            <button
+            </Button>
+            <Button
               className={actionClass}
               type="button"
               disabled={busyParent}
               onClick={() => setConfirmUnlink(!confirmUnlink)}
             >
               Desvincular base
-            </button>
+            </Button>
           </div>
           {confirmUnlink && (
             <p>
               Desvincular retira todos os acessos e arquiva o histórico.{" "}
-              <button
+              <Button
                 className={actionClass}
                 type="button"
                 disabled={busyParent}
                 onClick={() => void manage({ type: "unlink", baseId: base.id })}
               >
                 Confirmar desvínculo
-              </button>
+              </Button>
             </p>
           )}
         </div>
@@ -414,22 +415,22 @@ function HeadquartersDetail({
             />
           </label>
           <div className="flex gap-3">
-            <button
+            <Button
               className={actionClass}
               type="button"
               disabled={busy || !text.trim()}
               onClick={() => void communicate(true)}
             >
               Transmitir
-            </button>
-            <button
+            </Button>
+            <Button
               className={actionClass}
               type="button"
               disabled={busy}
               onClick={() => void communicate(false)}
             >
               Carregar transmissões
-            </button>
+            </Button>
           </div>
           {error && (
             <p role="alert" className="text-destructive">

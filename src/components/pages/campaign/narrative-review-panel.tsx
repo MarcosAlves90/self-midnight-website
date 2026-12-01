@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
@@ -149,14 +150,14 @@ function NarrativeReviewDetail({
 
   return (
     <div className="space-y-3 rounded-md bg-muted/40 p-3 text-sm">
-      <button
+      <Button
         type="button"
-        className="underline disabled:opacity-50"
+        variant="outline"
         disabled={busy}
         onClick={() => void requestReview()}
       >
         {review ? "Atualizar revisão" : "Carregar revisão"}
-      </button>
+      </Button>
       {busy && <p role="status">Processando revisão…</p>}
       {error && (
         <p role="alert" className="text-destructive">
@@ -199,31 +200,31 @@ function NarrativeReviewDetail({
                 />
               </label>
               <div className="flex flex-wrap gap-3">
-                <button
+                <Button
                   type="button"
-                  className="underline disabled:opacity-50"
+                  variant="outline"
                   disabled={busy || !comment.trim()}
                   onClick={() => void requestReview("approved")}
                 >
                   Aprovar ficha
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className="underline disabled:opacity-50"
+                  variant="outline"
                   disabled={busy || !comment.trim()}
                   onClick={() => void requestReview("changes-requested")}
                 >
                   Devolver para ajustes
-                </button>
+                </Button>
                 {review.history[0]?.kind === "approved" && (
-                  <button
+                  <Button
                     type="button"
-                    className="underline disabled:opacity-50"
+                    variant="outline"
                     disabled={busy || !comment.trim()}
                     onClick={() => void requestReview("revoked")}
                   >
                     Retirar aprovação
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
