@@ -20,6 +20,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+const subscribeHydration = () => () => {};
+const getClientHydration = () => true;
+const getServerHydration = () => false;
+
 interface GalleryActionsProps {
   isAdminMode: boolean;
   targetUserId: string | null;
@@ -39,50 +43,63 @@ export const GalleryActions = React.memo(function GalleryActions({
   isAdminMode,
   targetUserId,
 }: GalleryActionsProps) {
+  // Defer the Radix trigger IDs until the gallery has hydrated; the placeholder
+  // keeps the toolbar layout and prevents actions before it is interactive.
+  const hydrated = React.useSyncExternalStore(
+    subscribeHydration,
+    getClientHydration,
+    getServerHydration,
+  );
   const isDisabled = isAdminMode && !targetUserId;
   const disabledClassName = cn(
     "min-h-11 transition-colors",
     isDisabled && "opacity-40 grayscale-[0.5] pointer-events-none",
   );
 
+  const toolsButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      className={cn(disabledClassName, "touch-manipulation")}
+      disabled={isDisabled || !hydrated}
+      aria-label="Abrir ferramentas da galeria"
+    >
+      <MoreHorizontal className="size-4" aria-hidden="true" />
+      <span>Ferramentas</span>
+    </Button>
+  );
+
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            className={cn(disabledClassName, "touch-manipulation")}
-            disabled={isDisabled}
-            aria-label="Abrir ferramentas da galeria"
+      {hydrated ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>{toolsButton}</DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="w-64"
+            data-gallery-tools-menu="true"
           >
-            <MoreHorizontal className="size-4" />
-            <span>Ferramentas</span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="w-64"
-          data-gallery-tools-menu="true"
-        >
-          <DropdownMenuLabel className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Intercâmbio de fichas
-          </DropdownMenuLabel>
-          <DropdownMenuItem onSelect={onImport}>
-            <Upload className="text-primary" />
-            Importar fichas
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onExport}>
-            <FileJson className="text-primary" />
-            Exportar galeria
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onDownloadTemplate}>
-            <Download className="text-primary" />
-            Baixar modelo para IA
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            <DropdownMenuLabel className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Intercâmbio de fichas
+            </DropdownMenuLabel>
+            <DropdownMenuItem onSelect={onImport}>
+              <Upload className="text-primary" />
+              Importar fichas
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onExport}>
+              <FileJson className="text-primary" />
+              Exportar galeria
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onDownloadTemplate}>
+              <Download className="text-primary" />
+              Baixar modelo para IA
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        toolsButton
+      )}
       <Button
         variant="outline"
         size="sm"
