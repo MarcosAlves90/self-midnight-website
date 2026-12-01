@@ -52,7 +52,7 @@ test("repository, API, and UI expose identifier-only Simultaneous Nullify mode",
   assert.doesNotMatch(route, /targetEffects\s*:/);
   assert.match(live, /EncounterNullifySimultaneousAction/);
   assert.match(action, /Nulificar Simultâneo/);
-  assert.match(action, /type="checkbox"/);
+  assert.match(action, /<Checkbox\s+[^>]*checked=/s);
   assert.match(action, /targetEffectIds/);
   assert.match(action, /lastSummary\.targets/);
 });

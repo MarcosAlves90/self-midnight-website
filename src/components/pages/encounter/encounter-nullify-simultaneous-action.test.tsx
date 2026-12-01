@@ -19,7 +19,7 @@ describe("EncounterNullifySimultaneousAction", () => {
     expect(source).toContain("targetId");
     expect(source).toContain("targetEffectIds");
     expect(source).toContain("selectedTargetEffectIds");
-    expect(source).toContain('type="checkbox"');
+    expect(source).toMatch(/<Checkbox\s+[^>]*checked=/s);
     expect(source).toContain("precise");
     expect(source).toContain("lastSummary.targets");
     expect(source).toContain("target.effects.length");
