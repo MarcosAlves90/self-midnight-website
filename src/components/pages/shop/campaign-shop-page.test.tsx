@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ShopRequestError } from "@/lib/campaign-shop/client";
 import type { ShopListing } from "@/lib/campaign-shop/contract";
 import { CampaignShopPage } from "./campaign-shop-page";
 import type { ShopSummary } from "./campaign-shop-purchases";
@@ -37,7 +38,10 @@ vi.mock("@/services/repository/lazy-campaign-repo", () => ({
     listCampaigns = loadCampaigns;
   },
 }));
-vi.mock("@/lib/campaign-shop/client", () => ({ shopRequest: request }));
+vi.mock("@/lib/campaign-shop/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/campaign-shop/client")>()),
+  shopRequest: request,
+}));
 
 const service: ShopListing = {
   id: "lifting",
@@ -175,6 +179,51 @@ describe("campaign shop workspace", () => {
       },
     );
     expect(screen.queryByText("Conceder créditos")).toBeNull();
+  });
+
+  it("refreshes after a confirmed conflict and requires a fresh checkout at the new price", async () => {
+    let current = service;
+    request.mockImplementation(async (_actor, path: string, body?: { action: string }) => {
+      if (body?.action === "buy") {
+        current = { ...service, version: 2, price: 8 };
+        throw new ShopRequestError(409, "O anúncio mudou. Atualize a loja.");
+      }
+      return path.endsWith("shop-catalog")
+        ? { listings: [current] }
+        : { credits: 12, offers: [current], purchases: [], creditRecipients: [] };
+    });
+    render(<CampaignShopPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Adquirir Resgate aéreo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar aquisição" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("alert").textContent).toContain("O anúncio mudou");
+    await screen.findByText("8 créditos");
+    fireEvent.click(await screen.findByRole("button", { name: "Adquirir Resgate aéreo" }));
+    const checkout = await screen.findByRole("dialog");
+    expect(within(checkout).getAllByText("8 créditos")).toHaveLength(2);
+    expect(request.mock.calls.filter(([, , operation]) => operation?.action === "buy")).toHaveLength(1);
+  });
+
+  it("reuses the exact purchase payload and idempotency key after an uncertain response", async () => {
+    const upstream = request.getMockImplementation()!;
+    let lostResponse = true;
+    request.mockImplementation(async (...args) => {
+      const result = await upstream(...args);
+      if (args[2]?.action === "buy" && lostResponse) {
+        lostResponse = false;
+        throw new Error("Conexão interrompida.");
+      }
+      return result;
+    });
+    render(<CampaignShopPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Adquirir Resgate aéreo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar aquisição" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Conexão interrompida");
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar aquisição" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const operations = request.mock.calls.filter(([, , operation]) => operation?.action === "buy");
+    expect(operations).toHaveLength(2);
+    expect(operations[0][2]).toEqual(operations[1][2]);
   });
 
   it("keeps a readable catalogue when acquisitions cannot load", async () => {

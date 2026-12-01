@@ -17,7 +17,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeading } from "@/components/ui/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
-import { shopRequest } from "@/lib/campaign-shop/client";
+import { ShopRequestError, shopRequest } from "@/lib/campaign-shop/client";
 import type { ShopListing } from "@/lib/campaign-shop/contract";
 import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
 import { CampaignShopCatalog, shopPrice } from "./campaign-shop-catalog";
@@ -311,8 +311,25 @@ function CampaignStore({
       if (body.action === "buy") closeCheckout();
     } catch (error) {
       const failure = message(error, "A operação não foi confirmada.");
-      if (body.action === "buy") setCheckoutError(failure);
-      else setActionError(failure);
+      if (
+        body.action === "buy" &&
+        error instanceof ShopRequestError &&
+        error.status === 409
+      ) {
+        // The transaction rejected the exact request. Reopen from the new
+        // catalogue instead of silently using a different price or version.
+        retry.current = undefined;
+        setRefreshing(true);
+        await loadSnapshots(nextGeneration());
+        setActionError(failure);
+        closeCheckout();
+      } else if (body.action === "buy") {
+        // A network/server error may have occurred after the purchase committed.
+        // Leave the draft and its original key in place for an exact replay.
+        setCheckoutError(failure);
+      } else {
+        setActionError(failure);
+      }
     } finally {
       inflight.current = false;
       setBusy(false);
