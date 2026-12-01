@@ -13,7 +13,7 @@ export function CharacterCardSurface({
   favoriteColor,
   headingLevel: Heading = "h3",
   exportPortrait = false,
-  hiddenByFolder = false,
+  hidden = false,
   children,
 }: {
   heroName: string;
@@ -24,7 +24,7 @@ export function CharacterCardSurface({
   favoriteColor?: string;
   headingLevel?: "h2" | "h3";
   exportPortrait?: boolean;
-  hiddenByFolder?: boolean;
+  hidden?: boolean;
   children?: ReactNode;
 }) {
   const color = favoriteColor?.trim();
@@ -32,12 +32,12 @@ export function CharacterCardSurface({
     ? ({ "--character-card-accent": color } as CSSProperties)
     : undefined;
 
-  const RailIcon = hiddenByFolder ? EyeOff : VenetianMask;
+  const RailIcon = hidden ? EyeOff : VenetianMask;
 
   return (
     <div
       data-character-card-surface
-      data-hidden-by-folder={hiddenByFolder || undefined}
+      data-character-card-hidden={hidden || undefined}
       style={accentStyle}
       className={cn(styles.surface, "relative isolate")}
     >
@@ -45,7 +45,7 @@ export function CharacterCardSurface({
       <div className={styles.face}>
         <div className={styles.rail} aria-hidden="true">
           <RailIcon className="size-3.5 shrink-0 @min-[12rem]/card:size-5" />
-          <div className={styles.railLabel}>
+          <div data-character-rail-label className={styles.railLabel}>
             <strong className="text-xs font-semibold">{heroName}</strong>
             {civilName && civilName !== heroName && (
               <span className="text-[10px]">{civilName}</span>

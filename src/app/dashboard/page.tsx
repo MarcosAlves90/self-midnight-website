@@ -172,12 +172,6 @@ const RecentCharactersList = memo(function RecentCharactersList({
     <div className={cardStyles.recentGrid}>
       {characters.map((char) => {
         const folderHidden = folderVisibility.isHidden(char.folderId ?? null);
-        const isHiddenEffective = Boolean(char.adminHidden || folderHidden);
-        const hiddenLabel = char.adminHidden
-          ? "Oculta p/ admins"
-          : folderHidden
-            ? "Oculta pela pasta"
-            : null;
 
         return (
           <CharacterCard
@@ -187,8 +181,7 @@ const RecentCharactersList = memo(function RecentCharactersList({
             onDelete={() => onDelete(char.id)}
             isDeleting={deletingId === char.id}
             canToggleAdminHidden={false}
-            hiddenLabel={hiddenLabel}
-            isHiddenEffective={isHiddenEffective}
+            hiddenByFolder={folderHidden}
           />
         );
       })}
