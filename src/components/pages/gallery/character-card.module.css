@@ -60,7 +60,8 @@
   flex-direction: column;
   gap: 0.15rem;
   transform: rotate(180deg);
-  align-items: flex-start;
+  /* The rotation turns inline-end into the visible top of the rail. */
+  align-items: flex-end;
   justify-content: flex-end;
   overflow: hidden;
   min-height: 0;
