@@ -4,8 +4,6 @@ import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
-  BadgeCheck,
-  Clock3,
   ChevronRight,
   Download,
   Eye,
@@ -27,10 +25,7 @@ import {
 } from "@/components/ui/custom/card-actions-menu";
 
 import { cn } from "@/lib/utils";
-import {
-  evaluateCharacterApproval,
-  type CharacterApprovalReport,
-} from "@/modules/character-approval";
+
 
 const DeleteCharacterDialog = dynamic(
   () =>
@@ -77,7 +72,6 @@ export function CharacterCard({
   const civilName = character.identity?.name?.trim();
   const powerLevel =
     (character.status as { powerLevel?: number }).powerLevel ?? 0;
-  const approval = evaluateCharacterApproval(character.identity.complications);
 
   const actions = useMemo<CardAction[]>(() => {
     const nextActions: CardAction[] = [];
@@ -152,11 +146,11 @@ export function CharacterCard({
         <article
           data-character-card
           className={cn(
-            "mobile-deferred-card group/card @container/card relative isolate flex h-full min-w-0 flex-col rounded-2xl border bg-linear-to-br from-primary/14 via-card to-card p-2 shadow-sm transition-colors hover:border-primary/50 focus-within:ring-2 focus-within:ring-ring",
+            "mobile-deferred-card group/card @container/card relative isolate flex h-full min-w-0 flex-col rounded-none border bg-linear-to-br from-primary/14 via-card to-card p-2 shadow-sm transition-colors hover:border-primary/50 focus-within:ring-2 focus-within:ring-ring",
             isHiddenEffective ? "border-destructive/45" : "border-primary/25",
           )}
         >
-          <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-primary/20 bg-card/80">
+          <div className="flex flex-1 flex-col overflow-hidden rounded-none border border-primary/20 bg-card/80">
             <div className="flex min-w-0 items-start justify-between gap-2 bg-primary/7 px-2.5 py-2.5 @max-[11rem]/card:min-h-[4.625rem] sm:px-3">
               <div className="min-w-0">
                 <h3 className="wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground sm:text-base">
@@ -183,17 +177,16 @@ export function CharacterCard({
 
             <MugshotArea character={character} heroName={heroName} />
 
-            <div className="flex flex-1 flex-col gap-2.5 px-2.5 pt-2.5 sm:px-3">
+            <div className="flex flex-1 flex-col px-2.5 sm:px-3">
               {isHiddenEffective && (
-                <p className="flex min-w-0 items-start gap-1.5 text-xs text-destructive">
+                <p className="flex min-w-0 items-start gap-1.5 pt-2.5 text-xs text-destructive">
                   <EyeOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                   <span className="wrap-anywhere">
                     {hiddenLabel || "Oculta de outros admins"}
                   </span>
                 </p>
               )}
-              <ApprovalStatus approval={approval} />
-              <div className="mt-auto flex min-w-0 items-center justify-between gap-1 border-t border-primary/15">
+              <div className="mt-auto flex min-w-0 items-center justify-between gap-1">
                 <a
                   href={`/dashboard/individual/${character.id}`}
                   onClick={(event) => {
@@ -203,7 +196,7 @@ export function CharacterCard({
                     event.preventDefault();
                     onSelect();
                   }}
-                  className="inline-flex min-h-11 min-w-0 items-center gap-1 text-xs font-medium whitespace-nowrap text-foreground outline-none after:absolute after:inset-0 after:z-10 after:rounded-2xl group-hover/card:text-primary motion-safe:transition-colors"
+                  className="inline-flex min-h-11 min-w-0 items-center gap-1 text-xs font-medium whitespace-nowrap text-foreground outline-none after:absolute after:inset-0 after:z-10 after:rounded-none group-hover/card:text-primary motion-safe:transition-colors"
                   aria-label={`Acessar ficha de ${heroName}`}
                 >
                   Abrir ficha
@@ -267,33 +260,5 @@ function MugshotArea({
         }
       />
     </div>
-  );
-}
-
-function ApprovalStatus({ approval }: { approval: CharacterApprovalReport }) {
-  const label = approval.isApproved
-    ? "Complicações: requisitos atendidos"
-    : "Complicações: requisitos pendentes";
-  return (
-    <p
-      className={cn(
-        "flex min-w-0 items-start gap-1.5 text-xs",
-        approval.isApproved ? "text-emerald-400" : "text-amber-400",
-      )}
-      data-approval-status={approval.status}
-    >
-      {approval.isApproved ? (
-        <BadgeCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-      ) : (
-        <Clock3 className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-      )}
-      <span className="sr-only">{label}</span>
-      <span aria-hidden="true" className="wrap-anywhere">
-        <span className="@max-[11rem]/card:hidden">Complicações: </span>
-        <span className="@max-[11rem]/card:capitalize">
-          {approval.isApproved ? "requisitos atendidos" : "requisitos pendentes"}
-        </span>
-      </span>
-    </p>
   );
 }

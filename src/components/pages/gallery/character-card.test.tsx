@@ -116,7 +116,7 @@ describe("CharacterCard", () => {
     expect(markup).toContain('href="/dashboard/individual/character-1"');
   });
 
-  it("shows the automatic approval status from the character complications", () => {
+  it("does not expose complication approval on character cards", () => {
     const approvedCharacter: CharacterDocument = {
       ...character,
       identity: {
@@ -146,7 +146,7 @@ describe("CharacterCard", () => {
       />,
     );
 
-    expect(markup).toContain('data-approval-status="approved"');
-    expect(markup).toContain("Complicações: requisitos atendidos");
+    expect(markup).not.toContain("data-approval-status");
+    expect(markup).not.toContain("Complicações");
   });
 });

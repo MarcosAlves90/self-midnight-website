@@ -10,6 +10,7 @@ const characterCardSource = readFileSync(
 describe("character card primary interaction", () => {
   it("has a square portrait and stretches the visible sheet link over the card", () => {
     expect(characterCardSource).toContain("aspect-square");
+    expect(characterCardSource).toContain("after:rounded-none");
     expect(characterCardSource).toContain("Abrir ficha");
     expect(characterCardSource).toContain("after:absolute after:inset-0 after:z-10");
     expect(characterCardSource).toContain('aria-label={`Acessar ficha de ${heroName}`}');
