@@ -1,0 +1,93 @@
+.card {
+  --card-cut: clamp(0.8rem, 11cqi, 1.875rem);
+  --card-rail: clamp(1.25rem, 20cqi, 3.3rem);
+}
+
+.frame {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  clip-path: polygon(var(--card-cut) 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%, 0 var(--card-cut));
+  background: linear-gradient(128deg, color-mix(in oklab, var(--foreground) 70%, var(--card) 30%) 0%, color-mix(in oklab, var(--foreground) 22%, var(--card) 78%) 30%, var(--card) 62%, color-mix(in oklab, var(--sidebar-primary) 27%, var(--border) 73%) 100%);
+}
+
+.frame::after {
+  position: absolute;
+  inset: 1px;
+  content: "";
+  clip-path: inherit;
+  background:
+    radial-gradient(ellipse at 100% 100%, color-mix(in oklab, var(--sidebar-primary) 35%, var(--muted) 65%), transparent 58%),
+    linear-gradient(128deg, color-mix(in oklab, var(--foreground) 43%, var(--card) 57%), var(--card) 34%, var(--card) 78%, var(--border));
+}
+
+.face {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: var(--card-rail) minmax(0, 1fr);
+  min-width: 0;
+}
+
+.rail {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding-top: calc(var(--card-cut) + 0.35rem);
+  color: var(--background);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--foreground) 85%, var(--muted) 15%), color-mix(in oklab, var(--foreground) 66%, var(--card) 34%) 55%, var(--card) 100%);
+  clip-path: polygon(var(--card-cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--card-cut));
+}
+
+.railLabel {
+  display: flex;
+  writing-mode: vertical-rl;
+  flex-direction: column;
+  gap: 0.15rem;
+  transform: rotate(180deg);
+  align-items: flex-start;
+  justify-content: flex-end;
+  overflow: hidden;
+  min-height: 0;
+  max-height: 9.5rem;
+  white-space: nowrap;
+}
+
+.railLabel > * {
+  overflow: hidden;
+  max-height: 100%;
+  text-overflow: ellipsis;
+}
+
+.artPanel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 3px 3px 0 0;
+  background: var(--card);
+  border: 1px solid color-mix(in oklab, var(--foreground) 17%, var(--card) 83%);
+}
+
+.foilCorner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(36%, 6rem);
+  height: calc(var(--card-cut) + 0.7rem);
+  pointer-events: none;
+  clip-path: polygon(54% 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%);
+  background: linear-gradient(128deg, var(--card), color-mix(in oklab, var(--foreground) 40%, var(--sidebar-primary) 10%, var(--card) 50%));
+}
+
+.placeholder {
+  background:
+    repeating-linear-gradient(135deg, transparent 0 15px, color-mix(in oklab, var(--sidebar-primary) 11%, transparent) 16px, transparent 17px),
+    radial-gradient(ellipse at 55% 54%, color-mix(in oklab, var(--sidebar-primary) 23%, var(--card) 77%), var(--card) 72%);
+}
+
+@container card (max-width: 11rem) {
+  .railLabel { display: none; }
+}
