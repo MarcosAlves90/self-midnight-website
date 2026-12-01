@@ -178,10 +178,17 @@
     }
   }
 
-  /* Keep dashboard geometry stable when a route gains or loses a classic scrollbar.
-     Overlay scrollbars take no space. A short page still has no scrollbar thumb.
-     Radix compensates for the removed scrollbar itself while the body is locked. */
-  html:has([data-dashboard-scroll-layout]):not(:has(body[data-scroll-locked])) {
-    scrollbar-gutter: stable;
+  @supports (scrollbar-gutter: stable) {
+    /* Keep native classic-scrollbar space through route changes and modal locks.
+       Overlay scrollbars take no space, and short pages still have no thumb. */
+    html:has([data-dashboard-scroll-layout]) {
+      scrollbar-gutter: stable;
+    }
+
+    /* Radix adds a margin for a removed scrollbar. The gutter already keeps
+       that space, even in browsers that omit it from clientWidth on short pages. */
+    html:has([data-dashboard-scroll-layout]) body[data-scroll-locked] {
+      margin-right: 0 !important;
+    }
   }
 }
