@@ -87,7 +87,7 @@ import type {
   ExecuteEncounterTeamWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
-import { Layers } from "lucide-react";
+import { Layers, SlidersHorizontal } from "lucide-react";
 import { PageHeading } from "@/components/ui/page-heading";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -171,6 +171,9 @@ export interface EncounterLiveConsoleProps {
   encounter: EncounterDocument;
   availableMaps?: readonly EncounterDocument[];
   gmPrepPanel?: import("react").ReactNode;
+  sessionManagement?: React.ReactNode;
+  movementAndProtection?: React.ReactNode;
+  heroPointHistory?: React.ReactNode;
   luckPanel?: import("react").ReactNode;
   fortunePanel?: import("react").ReactNode;
   sensoryPanel?: import("react").ReactNode;
@@ -692,6 +695,20 @@ function getRegenerationStatuses(encounter: EncounterDocument) {
   );
 }
 
+function EncounterToolGroup({ title, children }: Readonly<{ title: string; children: React.ReactNode }>) {
+  return (
+    <details className="min-w-0 rounded-lg border bg-card">
+      <summary className="min-h-11 cursor-pointer rounded-lg px-3 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {title}
+      </summary>
+      <div className="peer space-y-3 border-t p-3 empty:hidden">{children}</div>
+      <p className="hidden border-t px-3 py-2 text-sm text-muted-foreground peer-empty:block">
+        Nada disponível neste momento.
+      </p>
+    </details>
+  );
+}
+
 function EncounterActionError({ message }: Readonly<{ message: string }>) {
   return (
     <p
@@ -708,6 +725,9 @@ export function EncounterLiveConsole({
   encounter,
   availableMaps,
   gmPrepPanel,
+  sessionManagement,
+  movementAndProtection,
+  heroPointHistory,
   luckPanel,
   fortunePanel,
   sensoryPanel,
@@ -1058,7 +1078,7 @@ export function EncounterLiveConsole({
 
   return (
     <section
-      className="min-w-0 space-y-4"
+      className="grid min-w-0 gap-3 sm:gap-4"
       aria-labelledby="encounter-title-heading"
     >
       <PageHeading
@@ -1220,11 +1240,12 @@ export function EncounterLiveConsole({
                       );
                     })}
                   </div>
-                  <details className="rounded-lg border">
-                    <summary className="cursor-pointer px-3 py-3 text-sm font-medium">
-                      Regras e ajustes da sessão
-                    </summary>
-                    <div className="space-y-3 border-t p-3">
+                  {sessionManagement && (
+                    <EncounterToolGroup title="Histórico e dispositivos">
+                      {sessionManagement}
+                    </EncounterToolGroup>
+                  )}
+                  <EncounterToolGroup title="Regras e ajustes da sessão">
                       {gmPrepPanel}
                       {luckPanel}
                       {fortunePanel}
@@ -1343,8 +1364,165 @@ export function EncounterLiveConsole({
                           />
                         </>
                       )}
-                    </div>
-                  </details>
+                  </EncounterToolGroup>
+                </div>
+              </SheetContent>
+            </Sheet>
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button type="button" variant="outline" className="min-h-11">
+                  <SlidersHorizontal aria-hidden="true" />
+                  Ferramentas
+                </Button>
+              </SheetTrigger>
+              <SheetContent
+                side="right"
+                closeLabel="Fechar ferramentas"
+                className="w-full max-w-full overflow-y-auto sm:max-w-lg"
+              >
+                <SheetHeader className="pr-14">
+                  <SheetTitle>Ferramentas do encontro</SheetTitle>
+                  <SheetDescription>
+                    Consulte regras, recursos e registros sem sair do mapa.
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="space-y-3 px-4 pb-6">
+                  <EncounterToolGroup title="Condições e recursos">
+                    {movementAndProtection}
+                    {encounter.state.initiativeOrder.flatMap((participantId) => {
+                      const stance = getAttackTradeoffStance(encounter.session, participantId);
+                      return stance ? [
+                        <div key={participantId} className="min-w-0 break-words rounded-lg border px-3 py-2">
+                          <p className="text-xs text-muted-foreground">{encounter.state.participants[participantId]?.label}</p>
+                          <AttackTradeoffStatus stance={stance} />
+                        </div>,
+                      ] : [];
+                    })}
+                    {regenerationStatuses.length > 0 && (
+                      <section
+                        aria-label="Regeneração automática"
+                        className="rounded-lg border bg-card p-4 text-foreground"
+                      >
+                        <p className="text-sm font-semibold">Regeneração automática</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          Aplica-se no fim de cada rodada de ação; 10 rodadas de ação
+                          representam 1 minuto.
+                        </p>
+                        <ul className="mt-3 space-y-2">
+                          {regenerationStatuses.map((status) => (
+                            <li
+                              key={status.participantId}
+                              className="rounded-lg border px-2.5 py-2"
+                            >
+                              <span className="block truncate text-sm font-medium">
+                                {status.label}
+                              </span>
+                              <span className="mt-1 block text-xs text-muted-foreground">
+                                Graduação {status.rank} · progresso de penalidade{" "}
+                                {status.penaltyProgress}/10 · progresso de condição{" "}
+                                {status.conditionProgress}/10
+                                {status.persistent ? " · Persistente: inclui Incurável" : ""}
+                              </span>
+                              {status.source !== undefined && (
+                                <span className="mt-1 block text-xs text-muted-foreground">
+                                  Fonte: {status.source} ·{" "}
+                                  {status.sourceAvailable
+                                    ? "acesso disponível"
+                                    : "acesso indisponível"}
+                                </span>
+                              )}
+                              {status.source !== undefined && isAdministrator && (
+                                <button
+                                  type="button"
+                                  className="mt-2 min-h-10 rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                                  disabled={isApplying}
+                                  aria-pressed={status.sourceAvailable}
+                                  onClick={() =>
+                                    apply({
+                                      type: "set-regeneration-source",
+                                      participantId: status.participantId,
+                                      available: !status.sourceAvailable,
+                                    })
+                                  }
+                                >
+                                  {status.sourceAvailable
+                                    ? "Bloquear fonte"
+                                    : "Liberar fonte"}
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+
+                    {encounter.state.started && (
+                      <>
+                        <EncounterExtraEffortRecovery
+                          key={encounter.id}
+                          encounter={encounter}
+                          currentUserId={currentUserId}
+                          isApplying={isApplying}
+                          onApplyEvent={onApplyEventWithResult}
+                        />
+                        {isAdministrator && currentUserId === encounter.adminId && (
+                          <EncounterDirectAttackVisibility key={`visibility:${encounter.id}`}
+                            encounter={encounter} disabled={isApplying} apply={onApplyEvent} />
+                        )}
+                        {isAdministrator && currentUserId === encounter.adminId && (
+                          <EncounterWakeSleeper
+                            key={`wake:${encounter.id}`}
+                            encounter={encounter}
+                            disabled={isApplying}
+                            onConfirm={apply}
+                          />
+                        )}
+                        {isAdministrator &&
+                          currentUserId === encounter.adminId &&
+                          trances.length > 0 && (
+                            <section
+                              aria-label="Personagens em transe"
+                              className="space-y-2 rounded-md border p-3"
+                            >
+                              <p className="text-sm">
+                                Uma ameaça óbvia encerra o transe, sem rolagem.
+                              </p>
+                              {trances.map(({ id, participantId, label }) => (
+                                <button
+                                  key={`${participantId}:${id}`}
+                                  type="button"
+                                  className="block rounded-md border px-3 py-1 text-sm"
+                                  disabled={isApplying}
+                                  onClick={() =>
+                                    apply({
+                                      type: "break-entrancement-threat",
+                                      participantId,
+                                      conditionInstanceId: id,
+                                    })
+                                  }
+                                >
+                                  Confirmar ameaça óbvia a {label}
+                                </button>
+                              ))}
+                            </section>
+                          )}
+                      </>
+                    )}
+                  </EncounterToolGroup>
+                  {(assessmentPanel || informationPanel || linkedOffensePanel || inventionPanel || complicationProposals) && (
+                    <EncounterToolGroup title="Planos e complicações">
+                      {assessmentPanel}
+                      {inventionPanel}
+                      {informationPanel}
+                      {linkedOffensePanel}
+                      {complicationProposals}
+                    </EncounterToolGroup>
+                  )}
+                  {heroPointHistory && (
+                    <EncounterToolGroup title="Pontos Heroicos">
+                      {heroPointHistory}
+                    </EncounterToolGroup>
+                  )}
                 </div>
               </SheetContent>
             </Sheet>
@@ -1366,15 +1544,6 @@ export function EncounterLiveConsole({
           </>
         }
       />
-      {encounter.state.initiativeOrder.flatMap((participantId) => {
-        const stance = getAttackTradeoffStance(encounter.session, participantId);
-        return stance ? [
-          <div key={participantId} className="min-w-0 break-words rounded-lg border px-3 py-2">
-            <p className="text-xs text-muted-foreground">{encounter.state.participants[participantId]?.label}</p>
-            <AttackTradeoffStatus stance={stance} />
-          </div>,
-        ] : [];
-      })}
       {encounter.state.started && actor && (
         <p role="status" className="sr-only">
           {encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${encounter.state.round}`}. Vez de {actor.label}.
@@ -1392,47 +1561,11 @@ export function EncounterLiveConsole({
         </p>
       )}
       {error && !sessionOpen && <EncounterActionError message={error} />}
-      {sensoryPanel}
-      {onInterpose && encounter.state.interposeWindow && (
-        <EncounterInterposePanel
-          encounter={encounter}
-          uid={currentUserId}
-          isAdministrator={isAdministrator}
-          apply={onInterpose}
-        />
-      )}
-      {cloudReview && (
-        <EncounterCloudAdvanceReview
-          encounter={encounter} version={cloudReview.version} schedules={cloudReview.schedules}
-          isGm={encounter.adminId === currentUserId}
-          onClose={() => setCloudReview(null)}
-          onConfirm={(review) => {
-            setCloudReview(null);
-            apply({ type: "advance-turn", cloudReview: review, expectedVersion: review.expectedVersion });
-          }}
-        />
-      )}
-      <EncounterTakedownAction
-        key={`${encounter.id}:${encounter.state.takedownWindow?.allowedVersion ?? "-"}:takedown`}
-        encounter={encounter} currentUserId={currentUserId}
-        isAdministrator={isAdministrator} isApplying={isApplying} onApply={onApplyEvent}
-      />
-      <EncounterRedirectAction
-        key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
-        encounter={encounter}
-        currentUserId={currentUserId}
-        isAdministrator={isAdministrator}
-        isApplying={isApplying}
-        onApply={onApplyEvent}
-      />
-      <EncounterAgencyPanel key={encounter.id} encounter={encounter} userId={currentUserId}
-        isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
       {encounter.state.started && (
         <EncounterTurnSidebar
           encounter={encounter.state}
           currentUserId={currentUserId}
           isAdministrator={isAdministrator}
-          encounterVersion={encounter.version}
           actionsRequireReferee={!!(activeParticipantId && encounter.session &&
             getImposedActionConditions(encounter.session, activeParticipantId).length)}
           canRefereeDirectedTurns={isAdministrator && currentUserId === encounter.adminId}
@@ -1567,21 +1700,10 @@ export function EncounterLiveConsole({
             : "grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_auto]"
         }
       >
-        {!encounter.state.started && (
-          <div className="min-w-0 xl:order-last xl:w-72">
-            <EncounterInitiativeSetup
-              encounter={encounter}
-              currentUserId={currentUserId}
-              isAdministrator={isAdministrator}
-              isApplying={isApplying}
-              onApplyEvent={onApplyEvent}
-            />
-          </div>
-        )}
         <section
           ref={mapSectionRef}
           aria-label="Mapa do encontro"
-          className="relative isolate h-[clamp(24rem,68svh,56rem)] min-w-0 overflow-hidden rounded-xl border bg-slate-950 text-slate-100"
+          className="relative isolate h-[clamp(18rem,56svh,56rem)] min-w-0 sm:h-[clamp(24rem,68svh,56rem)] overflow-hidden rounded-xl border bg-slate-950 text-slate-100"
           data-encounter-canvas="true"
         >
           <EncounterSpatialPosition
@@ -1598,74 +1720,24 @@ export function EncounterLiveConsole({
             }}
           />
         </section>
+        {!encounter.state.started && (
+          <div className="min-w-0 xl:w-72">
+            <EncounterInitiativeSetup
+              encounter={encounter}
+              currentUserId={currentUserId}
+              isAdministrator={isAdministrator}
+              isApplying={isApplying}
+              onApplyEvent={onApplyEvent}
+            />
+          </div>
+        )}
       </div>
 
-      {regenerationStatuses.length > 0 && (
-        <section
-          aria-label="Regeneração automática"
-          className="rounded-lg border bg-card p-4 text-foreground"
-        >
-          <p className="text-sm font-semibold">Regeneração automática</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Aplica-se no fim de cada rodada de ação; 10 rodadas de ação
-            representam 1 minuto.
-          </p>
-          <ul className="mt-3 space-y-2">
-            {regenerationStatuses.map((status) => (
-              <li
-                key={status.participantId}
-                className="rounded-lg border px-2.5 py-2"
-              >
-                <span className="block truncate text-sm font-medium">
-                  {status.label}
-                </span>
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  Graduação {status.rank} · progresso de penalidade{" "}
-                  {status.penaltyProgress}/10 · progresso de condição{" "}
-                  {status.conditionProgress}/10
-                  {status.persistent ? " · Persistente: inclui Incurável" : ""}
-                </span>
-                {status.source !== undefined && (
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    Fonte: {status.source} ·{" "}
-                    {status.sourceAvailable
-                      ? "acesso disponível"
-                      : "acesso indisponível"}
-                  </span>
-                )}
-                {status.source !== undefined && isAdministrator && (
-                  <button
-                    type="button"
-                    className="mt-2 min-h-10 rounded-md border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                    disabled={isApplying}
-                    aria-pressed={status.sourceAvailable}
-                    onClick={() =>
-                      apply({
-                        type: "set-regeneration-source",
-                        participantId: status.participantId,
-                        available: !status.sourceAvailable,
-                      })
-                    }
-                  >
-                    {status.sourceAvailable
-                      ? "Bloquear fonte"
-                      : "Liberar fonte"}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {assessmentPanel}
-      {inventionPanel}
-      {informationPanel}
-      {linkedOffensePanel}
-      {complicationProposals}
-
-      {encounter.state.started && (
-        <>
+      <section
+        className="grid min-w-0 gap-3 empty:hidden lg:grid-cols-2"
+        aria-label="Atualizações da mesa"
+      >
+        {encounter.state.started && (
           <EncounterExtraEffortResistance
             key={`resistance:${encounter.id}:${encounter.state.round}:${activeParticipantId}`}
             encounter={encounter}
@@ -1673,57 +1745,44 @@ export function EncounterLiveConsole({
             isApplying={isApplying}
             onApplyEvent={onApplyEventWithResult}
           />
-          <EncounterExtraEffortRecovery
-            key={encounter.id}
+        )}
+        {sensoryPanel}
+        {onInterpose && encounter.state.interposeWindow && (
+          <EncounterInterposePanel
             encounter={encounter}
-            currentUserId={currentUserId}
-            isApplying={isApplying}
-            onApplyEvent={onApplyEventWithResult}
+            uid={currentUserId}
+            isAdministrator={isAdministrator}
+            apply={onInterpose}
           />
-          {isAdministrator && currentUserId === encounter.adminId && (
-            <EncounterDirectAttackVisibility key={`visibility:${encounter.id}`}
-              encounter={encounter} disabled={isApplying} apply={onApplyEvent} />
-          )}
-          {isAdministrator && currentUserId === encounter.adminId && (
-            <EncounterWakeSleeper
-              key={`wake:${encounter.id}`}
-              encounter={encounter}
-              disabled={isApplying}
-              onConfirm={apply}
-            />
-          )}
-          {isAdministrator &&
-            currentUserId === encounter.adminId &&
-            trances.length > 0 && (
-              <section
-                aria-label="Personagens em transe"
-                className="space-y-2 rounded-md border p-3"
-              >
-                <p className="text-sm">
-                  Uma ameaça óbvia encerra o transe, sem rolagem.
-                </p>
-                {trances.map(({ id, participantId, label }) => (
-                  <button
-                    key={`${participantId}:${id}`}
-                    type="button"
-                    className="block rounded-md border px-3 py-1 text-sm"
-                    disabled={isApplying}
-                    onClick={() =>
-                      apply({
-                        type: "break-entrancement-threat",
-                        participantId,
-                        conditionInstanceId: id,
-                      })
-                    }
-                  >
-                    Confirmar ameaça óbvia a {label}
-                  </button>
-                ))}
-              </section>
-            )}
-        </>
-      )}
+        )}
+        <EncounterTakedownAction
+          key={`${encounter.id}:${encounter.state.takedownWindow?.allowedVersion ?? "-"}:takedown`}
+          encounter={encounter} currentUserId={currentUserId}
+          isAdministrator={isAdministrator} isApplying={isApplying} onApply={onApplyEvent}
+        />
+        <EncounterRedirectAction
+          key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
+          encounter={encounter}
+          currentUserId={currentUserId}
+          isAdministrator={isAdministrator}
+          isApplying={isApplying}
+          onApply={onApplyEvent}
+        />
+        <EncounterAgencyPanel key={encounter.id} encounter={encounter} userId={currentUserId}
+          isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
+      </section>
 
+      {cloudReview && (
+        <EncounterCloudAdvanceReview
+          encounter={encounter} version={cloudReview.version} schedules={cloudReview.schedules}
+          isGm={encounter.adminId === currentUserId}
+          onClose={() => setCloudReview(null)}
+          onConfirm={(review) => {
+            setCloudReview(null);
+            apply({ type: "advance-turn", cloudReview: review, expectedVersion: review.expectedVersion });
+          }}
+        />
+      )}
       <Sheet
         open={openAction !== null}
         onOpenChange={(open) => {

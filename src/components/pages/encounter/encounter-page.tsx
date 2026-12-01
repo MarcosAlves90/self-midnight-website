@@ -966,46 +966,57 @@ export function EncounterPage() {
 
   return (
     <>
-      {isAdmin && !isLocalMode && (
-        <EncounterArchivePanel
-          key={user.uid}
-          user={user}
-          encounterId={
-            activeEncounter.adminId === user.uid
-              ? activeEncounter.id
-              : undefined
-          }
-        />
-      )}
-      {isAdmin &&
-        !isLocalMode &&
-        activeEncounter.status === "active" &&
-        activeEncounter.adminId === user.uid && (
-          <EncounterDevicePanel
-            key={"devices-" + activeEncounter.id}
-            encounter={activeEncounter}
-            user={user}
-          />
-        )}
-      <EncounterProtectionControls
-        encounter={activeEncounter}
-        userId={user.uid}
-        isAdmin={isAdmin}
-        isApplying={isApplying}
-        onApply={applyEvent}
-      />
-      <EncounterMovementEffectControls
-        encounter={activeEncounter}
-        userId={user.uid}
-        isAdmin={isAdmin}
-        isApplying={isApplying}
-        onApply={applyEvent}
-      />
       <EncounterLiveConsole
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
         availableMaps={encounters}
+        sessionManagement={isAdmin && !isLocalMode ? (
+          <>
+            <EncounterArchivePanel
+              key={user.uid}
+              user={user}
+              encounterId={
+                activeEncounter.adminId === user.uid
+                  ? activeEncounter.id
+                  : undefined
+              }
+            />
+            {activeEncounter.status === "active" &&
+              activeEncounter.adminId === user.uid && (
+                <EncounterDevicePanel
+                  key={"devices-" + activeEncounter.id}
+                  encounter={activeEncounter}
+                  user={user}
+                />
+              )}
+          </>
+        ) : undefined}
+        movementAndProtection={(
+          <>
+            <EncounterProtectionControls
+              encounter={activeEncounter}
+              userId={user.uid}
+              isAdmin={isAdmin}
+              isApplying={isApplying}
+              onApply={applyEvent}
+            />
+            <EncounterMovementEffectControls
+              encounter={activeEncounter}
+              userId={user.uid}
+              isAdmin={isAdmin}
+              isApplying={isApplying}
+              onApply={applyEvent}
+            />
+          </>
+        )}
+        heroPointHistory={!isLocalMode && activeEncounter.session ? (
+          <EncounterHeroPointAdjudications
+            key={`hero-points:${activeEncounter.id}`}
+            encounter={activeEncounter}
+            userId={user.uid}
+          />
+        ) : undefined}
         gmPrepPanel={
           !isLocalMode && activeEncounter.adminId === user.uid ? (
             <EncounterGmPrep
@@ -1188,12 +1199,6 @@ export function EncounterPage() {
             : undefined
         }
         onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
-      />
-
-      <EncounterHeroPointAdjudications
-        key={`hero-points:${activeEncounter.id}`}
-        encounter={activeEncounter}
-        userId={user.uid}
       />
 
       {isAdmin && (
