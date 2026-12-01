@@ -23,12 +23,16 @@ import {
 } from "@/components/ui/sidebar";
 import { useCharacter } from "@/contexts/CharacterContext";
 
-interface NavigationEntry {
+interface NavigationChild {
   title: string;
   url: string;
-  icon?: LucideIcon;
-  items?: { title: string; url: string; characterScoped?: boolean }[];
+  characterScoped?: boolean;
 }
+
+type NavigationEntry = { title: string; icon?: LucideIcon } & (
+  | { url: string; items?: never }
+  | { items: NavigationChild[]; url?: never }
+);
 
 export function NavMain({
   items,
@@ -57,7 +61,7 @@ export function NavMain({
               ))
             : items.map((item) => {
                 const Icon = item.icon;
-                if (!item.items?.length) {
+                if (!item.items) {
                   const active = pathname === item.url;
                   return (
                     <SidebarMenuItem key={item.url}>
@@ -81,7 +85,7 @@ export function NavMain({
                 }
                 return (
                   <NavSection
-                    key={item.url}
+                    key={item.title}
                     item={item}
                     childrenItems={item.items}
                     pathname={pathname}
@@ -97,8 +101,6 @@ export function NavMain({
     </SidebarGroup>
   );
 }
-
-type NavigationChild = NonNullable<NavigationEntry["items"]>[number];
 
 function isCurrentChild(pathname: string, child: NavigationChild) {
   return (

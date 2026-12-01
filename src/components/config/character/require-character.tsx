@@ -11,7 +11,7 @@ import { InventorySkeleton } from "@/components/pages/inventory/inventory-skelet
 export function RequireCharacter({
   children,
   redirectToSelected = false,
-  redirectBase = "/dashboard/personagem/individual",
+  redirectBase = "/dashboard/individual",
 }: {
   children?: React.ReactNode;
   redirectToSelected?: boolean;

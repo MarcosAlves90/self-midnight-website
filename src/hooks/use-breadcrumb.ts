@@ -23,7 +23,6 @@ export interface BreadcrumbConfig {
 // Mapeamento padrão de rotas para títulos legíveis
 const defaultRouteLabels: Record<string, string> = {
   dashboard: "Visão geral",
-  personagem: "Personagem",
   individual: "Identidade",
   caracteristicas: "Características",
   status: "Status",
@@ -103,11 +102,10 @@ export function buildBreadcrumb(
 ): BreadcrumbItem[] {
   const segments = pathname.split("/").filter(Boolean);
   const isCharacterDetail =
-    segments.length === 4 &&
+    segments.length === 3 &&
     segments[0] === "dashboard" &&
-    segments[1] === "personagem" &&
-    CHARACTER_DETAIL_PAGES.has(segments[2]);
-  const visibleSegments = isCharacterDetail ? segments.slice(0, 3) : segments;
+    CHARACTER_DETAIL_PAGES.has(segments[1]);
+  const visibleSegments = isCharacterDetail ? segments.slice(0, 2) : segments;
 
   const items: BreadcrumbItem[] = config?.showHome
     ? [{ label: "Início", href: "/", isCurrentPage: false }]
@@ -119,7 +117,7 @@ export function buildBreadcrumb(
     if (config?.excludeSegments?.includes(segment)) continue;
     items.push({
       label: getRouteLabel(segment, index, visibleSegments, config),
-      href: isCharacterDetail && index === 2 ? pathname : currentPath,
+      href: isCharacterDetail && index === 1 ? pathname : currentPath,
       isCurrentPage: false,
     });
   }

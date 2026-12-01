@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/dashboard/personagem/status/character-1",
+  usePathname: () => "/dashboard/status/character-1",
 }));
 
 vi.mock("./CharacterSheetRuntimeProvider", () => ({

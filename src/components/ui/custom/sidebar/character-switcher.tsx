@@ -175,7 +175,7 @@ const CharacterSwitcherComponent = () => {
     setSelectedCharacter(character);
     try {
       await selectCharacter(character.id);
-      router.push(`/dashboard/personagem/individual/${character.id}`);
+      router.push(`/dashboard/individual/${character.id}`);
     } catch (err) {
       console.error("Erro ao selecionar personagem:", err);
       setError("Erro ao selecionar personagem");

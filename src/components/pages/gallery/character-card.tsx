@@ -190,7 +190,7 @@ export function CharacterCard({
 
           {/* Invisible link for accessibility and SEO */}
           <a
-            href={`/dashboard/personagem/individual/${character.id}`}
+            href={`/dashboard/individual/${character.id}`}
             onClick={(e) => {
               e.stopPropagation();
               e.preventDefault();

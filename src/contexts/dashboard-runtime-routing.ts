@@ -6,21 +6,18 @@ export type DashboardPageKind =
   | "encounter";
 
 export function getDashboardPageKind(pathname: string): DashboardPageKind {
-  if (/\/personagem\/individual(?:\/|$)/.test(pathname)) {
-    return "individual";
-  }
+  const [, dashboard, section] = pathname.split("/");
+  if (dashboard !== "dashboard") return "base";
 
-  if (/\/personagem\/status(?:\/|$)/.test(pathname)) {
-    return "status";
+  switch (section) {
+    case "individual":
+    case "status":
+      return section;
+    case "inventario":
+      return "inventory";
+    case "encontro":
+      return "encounter";
+    default:
+      return "base";
   }
-
-  if (/\/personagem\/inventario(?:\/|$)/.test(pathname)) {
-    return "inventory";
-  }
-
-  if (/\/personagem\/encontro(?:\/|$)/.test(pathname)) {
-    return "encounter";
-  }
-
-  return "base";
 }

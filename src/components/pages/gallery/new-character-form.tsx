@@ -162,7 +162,7 @@ export function NewCharacterForm({
 
       // Se não houver callback, redireciona para a visão individual
       if (!onSuccess) {
-        router.push(`/dashboard/personagem/individual/${characterId}`);
+        router.push(`/dashboard/individual/${characterId}`);
       }
     } catch (err) {
       console.error("[NewCharacterForm] Erro ao criar:", err);
