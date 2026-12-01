@@ -24,7 +24,7 @@ Describe what should happen after these changes.
 
 ## Screenshots / Evidence
 
-Add screenshots, videos, logs, or other evidence when relevant.
+For visual changes, link desktop and mobile evidence from a commit on the `visual-evidence` branch. Do not commit media to this PR. See the [evidence workflow](https://github.com/MarcosAlves90/self-midnight-website/blob/main/CONTRIBUTING.md#visual-evidence-for-pull-requests).
 
 ## Risks / Impact
 
