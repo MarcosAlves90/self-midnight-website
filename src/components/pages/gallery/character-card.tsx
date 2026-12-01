@@ -45,8 +45,7 @@ interface CharacterCardProps {
   allFolders?: FolderType[];
   canMoveToFolder?: boolean;
   onMoveToFolder?: (folderId: string | null) => void;
-  hiddenLabel?: string | null;
-  isHiddenEffective?: boolean;
+  hiddenByFolder?: boolean;
 }
 
 export function CharacterCard({
@@ -60,12 +59,13 @@ export function CharacterCard({
   allFolders = [],
   canMoveToFolder = false,
   onMoveToFolder,
-  hiddenLabel,
-  isHiddenEffective = false,
+  hiddenByFolder = false,
 }: CharacterCardProps) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const folderVisibilityId = useId();
-  const hiddenByFolder = isHiddenEffective && !character.adminHidden;
+  const visibilityDescriptionId = useId();
+  const visibilityDescription = character.adminHidden
+    ? "Oculta p/ admins"
+    : hiddenByFolder ? "Oculta pela pasta" : null;
   const heroName =
     character.identity?.heroName?.trim() ||
     character.identity?.name?.trim() ||
@@ -159,18 +159,10 @@ export function CharacterCard({
             favoriteColor={character.identity.favoriteColor}
             profileImage={character.identity.profileImage}
             imagePosition={character.identity.imagePosition}
-            hiddenByFolder={hiddenByFolder}
+            hidden={Boolean(visibilityDescription)}
           >
-            {hiddenByFolder && (
-              <span id={folderVisibilityId} className="sr-only">Oculta pela pasta</span>
-            )}
-            {isHiddenEffective && !hiddenByFolder && (
-              <p className="flex min-w-0 items-start gap-1.5 pt-2.5 text-xs text-destructive">
-                <EyeOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                <span className="wrap-anywhere">
-                  {hiddenLabel || "Oculta de outros admins"}
-                </span>
-              </p>
+            {visibilityDescription && (
+              <span id={visibilityDescriptionId} className="sr-only">{visibilityDescription}</span>
             )}
             <div className="mt-auto flex min-w-0 items-center justify-between gap-1">
               <a
@@ -184,7 +176,7 @@ export function CharacterCard({
                 }}
                 className="inline-flex min-h-11 min-w-0 items-center gap-1 text-xs font-medium whitespace-nowrap text-foreground outline-none after:absolute after:inset-0 after:z-10 after:rounded-none group-hover/card:text-primary motion-safe:transition-colors"
                 aria-label={`Acessar ficha de ${heroName}`}
-                aria-describedby={hiddenByFolder ? folderVisibilityId : undefined}
+                aria-describedby={visibilityDescription ? visibilityDescriptionId : undefined}
               >
                 Abrir ficha
                 <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />

@@ -150,19 +150,18 @@ describe("CharacterCard", () => {
         onDelete={vi.fn()}
         isDeleting={false}
         canToggleAdminHidden={false}
-        isHiddenEffective
-        hiddenLabel="Oculta pela pasta"
+        hiddenByFolder
       />,
     );
     const descriptionId = markup.match(/id="([^"]+)" class="sr-only">Oculta pela pasta/);
-    expect(markup).toContain('data-hidden-by-folder="true"');
+    expect(markup).toContain('data-character-card-hidden="true"');
     expect(markup).toContain("lucide-eye-off");
     expect(descriptionId?.[1]).toBeTruthy();
     expect(markup).toContain(`aria-describedby="${descriptionId?.[1]}"`);
     expect(markup.match(/Oculta pela pasta/g)).toHaveLength(1);
   });
 
-  it("keeps the explicit status for a character directly hidden from admins", () => {
+  it("uses the same hidden visual cue for a directly hidden character, with its own accessible description", () => {
     const markup = renderToStaticMarkup(
       <CharacterCard
         character={{ ...character, adminHidden: true }}
@@ -170,12 +169,15 @@ describe("CharacterCard", () => {
         onDelete={vi.fn()}
         isDeleting={false}
         canToggleAdminHidden={false}
-        isHiddenEffective
-        hiddenLabel="Oculta p/ admins"
+
       />,
     );
-    expect(markup).not.toContain("data-hidden-by-folder");
-    expect(markup).toContain("Oculta p/ admins");
+    const descriptionId = markup.match(/id="([^"]+)" class="sr-only">Oculta p\/ admins/);
+    expect(markup).toContain('data-character-card-hidden="true"');
+    expect(markup).toContain("lucide-eye-off");
+    expect(descriptionId?.[1]).toBeTruthy();
+    expect(markup).toContain(`aria-describedby="${descriptionId?.[1]}"`);
+    expect(markup.match(/Oculta p\/ admins/g)).toHaveLength(1);
   });
 
   it("does not expose complication approval on character cards", () => {

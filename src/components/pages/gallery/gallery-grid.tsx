@@ -102,14 +102,6 @@ export const GalleryGrid = React.memo(function GalleryGrid({
         const folderHidden = folderVisibility.isHidden(
           character.folderId ?? null,
         );
-        const isHiddenEffective = Boolean(
-          character.adminHidden || folderHidden,
-        );
-        const hiddenLabel = character.adminHidden
-          ? "Oculta p/ admins"
-          : folderHidden
-            ? "Oculta pela pasta"
-            : null;
 
         return (
           <div key={`char-${character.id}`} className="relative group">
@@ -130,8 +122,7 @@ export const GalleryGrid = React.memo(function GalleryGrid({
               onMoveToFolder={(folderId) =>
                 onMoveToFolder(character.id, folderId)
               }
-              hiddenLabel={hiddenLabel}
-              isHiddenEffective={isHiddenEffective}
+              hiddenByFolder={folderHidden}
             />
           </div>
         );

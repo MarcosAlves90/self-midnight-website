@@ -104,17 +104,17 @@
   clip-path: polygon(var(--card-cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--card-cut));
 }
 
-.surface[data-hidden-by-folder] {
-  --folder-visibility-accent: oklch(0.65 0.12 13);
-  --card-accent: color-mix(in oklab, var(--folder-visibility-accent) 68%, var(--card-base-accent));
+.surface[data-character-card-hidden] {
+  --card-hidden-accent: oklch(0.65 0.12 13);
+  --card-accent: color-mix(in oklab, var(--card-hidden-accent) 68%, var(--card-base-accent));
 }
 
-.surface[data-hidden-by-folder] .rail {
+.surface[data-character-card-hidden] .rail {
   color: var(--foreground);
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, var(--folder-visibility-accent) 42%, var(--card)),
-    color-mix(in oklab, var(--folder-visibility-accent) 20%, var(--card)) 58%,
+    color-mix(in oklab, var(--card-hidden-accent) 42%, var(--card)),
+    color-mix(in oklab, var(--card-hidden-accent) 20%, var(--card)) 58%,
     var(--card)
   );
 }
@@ -227,6 +227,8 @@
 }
 
 @media (width < 48rem) {
+  .railLabel { display: none; }
+
   .galleryGrid,
   .recentGrid {
     gap: 0.625rem;
