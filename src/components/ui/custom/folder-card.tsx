@@ -31,6 +31,7 @@ interface FolderCardProps {
   onDelete: () => void;
   onEdit?: () => void;
   label?: string;
+  className?: string;
   adminHidden?: boolean;
   adminHiddenByAncestor?: boolean;
   canToggleAdminHidden?: boolean;
@@ -43,6 +44,7 @@ export function FolderCard({
   onDelete,
   onEdit,
   label = "Acessar Arquivos",
+  className,
   adminHidden = false,
   adminHiddenByAncestor = false,
   canToggleAdminHidden = false,
@@ -98,6 +100,7 @@ export function FolderCard({
           isHiddenEffective
             ? "border-destructive/30 hover:border-destructive/50"
             : "border-border/50 hover:border-primary/40",
+          className,
         )}
       >
         {/* Decorative background gradient */}

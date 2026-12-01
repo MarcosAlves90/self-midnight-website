@@ -83,6 +83,7 @@ export const GalleryGrid = React.memo(function GalleryGrid({
       {folders.map((folder) => (
         <FolderCard
           key={`folder-${folder.id}`}
+          className={cardStyles.folderTile}
           folder={folder}
           onClick={() => onFolderClick(folder.id)}
           onDelete={() => onFolderDelete(folder)}
