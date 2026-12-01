@@ -28,3 +28,12 @@ describe("character card primary interaction", () => {
     expect(characterCardSource).toContain("isBusy={isDeleting}");
   });
 });
+
+describe("character card hover motion", () => {
+  it("only tilts the inner surface on fine-pointer hover and respects reduced motion", () => {
+    const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
+    expect(styles).toContain("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    expect(styles).toContain(':not(:focus-within):not(:has([data-card-actions-trigger][data-state="open"])) .surface');
+    expect(characterCardSource).toContain("data-character-card-surface");
+  });
+});
