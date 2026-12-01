@@ -22,7 +22,8 @@ export function CharacterCardSkeleton() {
             </div>
           </div>
         </div>
-        <div className="mx-1 mb-1 flex h-11 items-center justify-between border-t border-primary/20 px-2.5">
+        <div className={styles.foilCorner} />
+        <div className={cn(styles.footer, "flex items-center justify-between border-t")}>
           <Skeleton className="h-3.5 w-16" />
           <Skeleton className="size-6 rounded-full" />
         </div>
