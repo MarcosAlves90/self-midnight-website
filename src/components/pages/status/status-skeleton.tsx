@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { STATUS_ATTRIBUTE_GRID, STATUS_COLUMNS, STATUS_PANEL } from "./status-layout";
 import { PageHeading } from "@/components/ui/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -9,17 +11,17 @@ function PanelSkeleton({
   cards?: boolean;
 }) {
   return (
-    <div className="min-w-0 space-y-3 rounded-xl border bg-card p-3 sm:p-5">
+    <div className={cn(STATUS_PANEL, "space-y-2")}>
       <Skeleton className="h-6 w-28" />
       <div
         className={
           cards
-            ? "grid gap-2 @min-[18rem]:grid-cols-2 @min-[54rem]:grid-cols-4"
+            ? STATUS_ATTRIBUTE_GRID
             : "grid gap-2"
         }
       >
         {Array.from({ length: rows }, (_, index) => (
-          <Skeleton className={cards ? "h-[66px]" : "h-9"} key={index} />
+          <Skeleton className={cards ? "h-[54px]" : "h-10"} key={index} />
         ))}
       </div>
     </div>
@@ -28,24 +30,30 @@ function PanelSkeleton({
 
 export function StatusSkeleton() {
   return (
-    <div className="@container min-w-0 space-y-4">
+    <div className="@container min-w-0 space-y-3">
       <PageHeading
         id="status-heading"
         title="Status"
         description="Acompanhe os atributos, as defesas e as capacidades do personagem."
         actions={
           <Skeleton
-            className="h-11 w-36 @min-[55rem]:hidden"
+            className="h-11 w-36 @min-[54rem]:hidden"
             aria-hidden="true"
           />
         }
       />
       <div role="status" aria-label="Carregando status">
-        <div className="space-y-4" aria-hidden="true">
-          <PanelSkeleton rows={8} cards />
-          <div className="grid items-start gap-4 @min-[55rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-            <PanelSkeleton rows={6} />
-            <PanelSkeleton rows={5} />
+        <div className="space-y-3" aria-hidden="true">
+          <div className={STATUS_COLUMNS}>
+            <div className="min-w-0 space-y-3">
+              <PanelSkeleton rows={8} cards />
+              <PanelSkeleton rows={6} />
+            </div>
+            <div className="min-w-0 space-y-3">
+              <PanelSkeleton rows={7} />
+              <PanelSkeleton rows={1} />
+              <PanelSkeleton rows={1} />
+            </div>
           </div>
         </div>
       </div>

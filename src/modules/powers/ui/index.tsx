@@ -150,7 +150,7 @@ export default function PowersSection() {
           "grid gap-3",
           viewMode === "blocos" &&
             powers.length > 0 &&
-            "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3",
+            "grid-cols-1 @min-[30rem]:grid-cols-2 @min-[46rem]:grid-cols-3",
           viewMode === "estendido" && "grid-cols-1",
           viewMode === "lista" && "grid-cols-1 gap-1",
         )}

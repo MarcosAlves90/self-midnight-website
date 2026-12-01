@@ -1,6 +1,8 @@
 "use client";
+
+import { STATUS_PANEL } from "../status-layout";
 import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useId } from "react";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
 import { useAttributesContext } from "@/contexts/AttributesContext";
@@ -69,6 +71,7 @@ function DefenseCard({
   limitWarnings = [],
   disparityWarnings = [],
 }: DefenseCardProps) {
+  const pointsId = useId();
   const handleRollDefense = () => {
     const points = Number(inputValue) || 0;
     const projectedBonus = total - attributeValue - points;
@@ -85,12 +88,13 @@ function DefenseCard({
   };
 
   return (
-    <div className="bg-background/30 p-2 border border-muted/20 flex items-center justify-between">
-      <div className="flex items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <button
+          type="button"
           onClick={handleRollDefense}
           aria-label={`Rolar defesa ${title}`}
-          className="p-1 hover:bg-muted/80 rounded transition-colors cursor-pointer"
+          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
         >
           <DiceIcon className="w-3.5 h-3.5 text-muted-foreground hover:text-foreground" />
         </button>
@@ -142,7 +146,7 @@ function DefenseCard({
           <span className="text-xs font-medium text-foreground">{title}</span>
         )}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 tabular-nums">
         <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
           <span>{attributeAbbrev}</span>
           <span className="font-mono text-foreground text-xs">
@@ -151,7 +155,7 @@ function DefenseCard({
         </div>
         <div className="h-3 w-px bg-border/50" />
         <FormInput
-          id={attributeAbbrev}
+          id={pointsId}
           name={attributeAbbrev}
           type="number"
           value={inputValue}
@@ -159,11 +163,12 @@ function DefenseCard({
           onBlur={onBlur}
           onKeyDown={onKeyDown}
           disabled={!isEditMode}
+          aria-label={`Pontos de defesa: ${title}`}
           className="w-10 h-5 text-center text-xs font-mono bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none p-0"
           placeholder="0"
         />
         <div className="h-3 w-px bg-border/50" />
-        <span className="text-sm font-bold bg-gradient-to-r from-blue-400 to-blue-500 bg-clip-text text-transparent min-w-[1.5rem] text-right">
+        <span className="min-w-6 break-all text-right text-sm font-semibold text-foreground">
           {total}
         </span>
       </div>
@@ -388,7 +393,7 @@ export default function AdvancedStatus() {
     defenseLimitWarnings.filter((warning) => warning.path.includes(defense));
 
   return (
-    <div className="@container min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+    <div className={cn(STATUS_PANEL, "space-y-2.5")}>
       <StatusHeader
         title="Progressão"
         actions={
@@ -631,12 +636,12 @@ export default function AdvancedStatus() {
         </div>
       )}
 
-      <div className="space-y-3">
+      <div className="space-y-1.5">
         <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
           <Shield className="h-4 w-4 text-blue-400" />
           Defesas
         </h3>
-        <div className="grid grid-cols-1 gap-2">
+        <div className="divide-y rounded-md border bg-background/35 px-1.5">
           <DefenseCard
             title="Aparar"
             description="Baseada em Luta. Mede a habilidade de bloquear ou evadir golpes em combate corpo-a-corpo. É a defesa visada por ataques corpo-a-corpo."

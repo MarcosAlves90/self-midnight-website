@@ -1,5 +1,6 @@
 "use client";
 
+import { STATUS_ATTRIBUTE_GRID, STATUS_PANEL } from "../status-layout";
 import { StatusHeader } from "@/components/ui/status-controls";
 import { memo, useCallback, useState } from "react";
 import { EditToggle } from "@/components/ui/edit-toggle";
@@ -38,7 +39,7 @@ const AttributesGrid = memo(function AttributesGrid({
   );
 
   const renderCards = (forceDisabled = false) => (
-    <div className="grid grid-cols-1 gap-2 @min-[16rem]:grid-cols-2 @min-[52rem]:grid-cols-4">
+    <div className={STATUS_ATTRIBUTE_GRID}>
       {attributes.map((attr) => {
         const initialAttr = INITIAL_ATTRIBUTES.find((a) => a.id === attr.id);
         return (
@@ -47,7 +48,7 @@ const AttributesGrid = memo(function AttributesGrid({
             id={attr.id}
             name={attr.name}
             abbreviation={attr.abbreviation}
-            color={attr.color}
+            color={attr.color || initialAttr?.color || "gray"}
             value={attr.value}
             bonus={attr.bonus}
             type="attribute"
@@ -71,9 +72,9 @@ const AttributesGrid = memo(function AttributesGrid({
   );
 
   return (
-    <div className="@container min-w-0 rounded-xl border bg-card p-3 sm:p-5">
+    <div className={STATUS_PANEL}>
       <StatusHeader
-        className="mb-4"
+        className="mb-2"
         title={
           <Tip
             content={

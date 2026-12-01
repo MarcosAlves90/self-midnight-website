@@ -8,6 +8,7 @@ import SkillsList from "@/components/pages/status/skills";
 import AdvantagesSection from "@/components/pages/status/advantages";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { STATUS_COLUMNS, STATUS_PANEL } from "./status-layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeading } from "@/components/ui/page-heading";
 import { CharacterAdvancement } from "./character-advancement";
@@ -61,7 +62,7 @@ function DeferredPowersSection() {
 
 export default function StatusPageContent() {
   return (
-    <div className="@container min-w-0 space-y-4 pb-8">
+    <div className="@container min-w-0 space-y-3 pb-8">
       <PageHeading
         id="status-heading"
         title="Status"
@@ -71,32 +72,38 @@ export default function StatusPageContent() {
             asChild
             variant="outline"
             size="toolbar"
-            className="@min-[55rem]:hidden"
+            className="@min-[54rem]:hidden"
           >
-            <a href="#pericias">Ir para Perícias</a>
+            <a href="#status-progression">Ir para Defesas e PP</a>
           </Button>
         }
       />
-      <AttributesGrid />
-      <div className="grid min-w-0 items-start gap-4 @min-[55rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-        <div className="min-w-0 space-y-4">
-          <AdvancedStatus />
-          <CharacterAdvancement />
+      <div className={STATUS_COLUMNS}>
+        <div className="min-w-0 space-y-3">
+          <AttributesGrid />
+          <Card id="pericias" className={STATUS_PANEL}>
+            <SkillsList />
+          </Card>
         </div>
-        <Card
-          id="pericias"
-          tabIndex={-1}
-          className="min-w-0 scroll-mt-4 p-3 focus-visible:outline-2 focus-visible:outline-ring sm:p-5"
-        >
-          <SkillsList />
-        </Card>
+        <div className="min-w-0 space-y-3">
+          <div className="min-w-0 space-y-2">
+            <div
+              id="status-progression"
+              tabIndex={-1}
+              className="scroll-mt-4 rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <AdvancedStatus />
+            </div>
+            <CharacterAdvancement />
+          </div>
+          <Card className={STATUS_PANEL}>
+            <DeferredPowersSection />
+          </Card>
+          <Card className={STATUS_PANEL}>
+            <AdvantagesSection />
+          </Card>
+        </div>
       </div>
-      <Card className="min-w-0 p-3 sm:p-5">
-        <DeferredPowersSection />
-      </Card>
-      <Card className="min-w-0 p-3 sm:p-5">
-        <AdvantagesSection />
-      </Card>
     </div>
   );
 }

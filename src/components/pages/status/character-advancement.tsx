@@ -1,7 +1,9 @@
 "use client";
+import { ChevronsUp, ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCharacter } from "@/contexts/CharacterContext";
@@ -132,10 +134,27 @@ function CampaignOptions({ user, characterId }: { user: User; characterId: strin
 
 function AdvancementPanel({ user, characterId }: { user: User; characterId: string }) {
   const [open, setOpen] = useState(false);
-  return <section className="grid gap-2 rounded border p-3" aria-label="Avanço da ficha">
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Avançar com Power Points</button>
-    {open && <CampaignOptions user={user} characterId={characterId} />}
-  </section>;
+  const panelId = useId();
+  return (
+    <section className="min-w-0 rounded-lg border bg-card" aria-label="Avanço da ficha">
+      <Button
+        type="button"
+        variant="ghost"
+        size="toolbar"
+        className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <ChevronsUp aria-hidden="true" className="text-muted-foreground" />
+        Avançar com Power Points
+        <ChevronDown aria-hidden="true" className={open ? "ml-auto rotate-180" : "ml-auto"} />
+      </Button>
+      <div id={panelId} hidden={!open} className="space-y-2 border-t p-3">
+        {open && <CampaignOptions user={user} characterId={characterId} />}
+      </div>
+    </section>
+  );
 }
 export function CharacterAdvancement() {
   const { user } = useAuth();

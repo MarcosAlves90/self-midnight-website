@@ -1,7 +1,7 @@
 "use client";
 
 import { Input } from "@/components/ui/input";
-import { memo, useMemo, useState, useRef, useId, useEffect } from "react";
+import { memo, useMemo, useState, useRef, useId, useEffect, type CSSProperties } from "react";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import { DiceIcon } from "../../../ui/icons/dice-icon";
 import { rollDice } from "../../../../lib/dice-system";
@@ -34,6 +34,19 @@ export interface AttributeCardProps {
   fields?: AttributeFieldConfig[];
   inputLimits?: { MIN_VALUE?: number; MAX_VALUE?: number };
 }
+
+// Match the sheet's canonical named attribute colors. Keep the names and totals
+// high-contrast; the accent is a secondary cue, not the only identifier.
+const ATTRIBUTE_ACCENTS = new Map([
+  ["red", "#ef6476"],
+  ["green", "#45bb83"],
+  ["amber", "#e9954d"],
+  ["yellow", "#e4c759"],
+  ["maroon", "#af526c"],
+  ["blue", "#5caafb"],
+  ["indigo", "#8792ff"],
+  ["purple", "#be83ef"],
+]);
 
 export const AttributeCard = memo(function AttributeCard({
   name,
@@ -214,7 +227,8 @@ export const AttributeCard = memo(function AttributeCard({
   return (
     <div
       data-attribute-card={abbreviation}
-      className={`min-w-0 space-y-2 rounded-lg border border-border bg-background/40 p-2 sm:p-2.5 ${disabled ? "opacity-60" : ""}`}
+      style={{ "--attribute-accent": ATTRIBUTE_ACCENTS.get(color) ?? "var(--muted-foreground)" } as CSSProperties}
+      className={`min-w-0 space-y-2 rounded-md border border-s-[3px] border-border border-s-(--attribute-accent) bg-[color-mix(in_oklab,var(--attribute-accent)_8%,var(--background))] px-2 py-1 ${disabled ? "opacity-60" : ""}`}
     >
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2">
         <div className="min-w-0">
@@ -249,7 +263,7 @@ export const AttributeCard = memo(function AttributeCard({
             type="button"
             onClick={handleRollDice}
             aria-describedby={showRollDetails ? rollDetailsId : undefined}
-            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-[color-mix(in_oklab,var(--attribute-accent)_62%,var(--foreground))] hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             aria-label={`Rolar dado para ${name}`}
           >
             <DiceIcon className="size-4" aria-hidden="true" />

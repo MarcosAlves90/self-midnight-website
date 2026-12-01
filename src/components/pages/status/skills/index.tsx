@@ -476,7 +476,7 @@ function SkillsList({
         advantages={state?.advantages}
       />
       {sortedSkills.length === 0 && (
-        <div className="text-center py-8 text-muted-foreground">
+        <div className="py-3 text-center text-sm text-muted-foreground">
           Nenhuma perícia encontrada
         </div>
       )}
