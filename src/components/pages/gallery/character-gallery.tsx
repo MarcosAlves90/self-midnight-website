@@ -365,9 +365,17 @@ const CharacterGallery = React.memo(function CharacterGallery() {
 
   return (
     <GalleryLayout
-      title="Galeria de fichas"
-      description="Abra uma ficha ou organize seus personagens em pastas."
-      searchPlaceholder="Pesquisar por nome ou codinome..."
+      title={isShowingUserList ? "Infinity Corp" : "Galeria de fichas"}
+      description={
+        isShowingUserList
+          ? "Gerencie contas ou abra a galeria de um usuário."
+          : "Abra uma ficha ou organize seus personagens em pastas."
+      }
+      searchPlaceholder={
+        isShowingUserList
+          ? "Pesquisar por nome ou e-mail..."
+          : "Pesquisar por nome ou codinome..."
+      }
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
       currentFolderId={currentFolderId}
@@ -375,15 +383,17 @@ const CharacterGallery = React.memo(function CharacterGallery() {
       onFolderClick={handleFolderClick}
       rootLabel={isAdminMode ? "Contas" : "Todas as fichas"}
       actions={
-        <GalleryActions
-          isAdminMode={isAdminMode}
-          targetUserId={targetUserId}
-          onNewFolder={onNewFolder}
-          onNewCharacter={onNewCharacter}
-          onImport={() => setExchangeDialogOpen(true)}
-          onExport={() => runGalleryExport(handleExportGallery)}
-          onDownloadTemplate={downloadTemplate}
-        />
+        !isShowingUserList && (
+          <GalleryActions
+            isAdminMode={isAdminMode}
+            targetUserId={targetUserId}
+            onNewFolder={onNewFolder}
+            onNewCharacter={onNewCharacter}
+            onImport={() => setExchangeDialogOpen(true)}
+            onExport={() => runGalleryExport(handleExportGallery)}
+            onDownloadTemplate={downloadTemplate}
+          />
+        )
       }
     >
       {visiblePendingExport && (
@@ -430,11 +440,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
       ) : error ? (
         <ErrorState error={error} />
       ) : isShowingUserList ? (
-        <AdminUserList
-          users={filteredUsers}
-          onUserClick={handleUserClick}
-          selectedUserId={targetUserId}
-        />
+        <AdminUserList users={filteredUsers} onUserClick={handleUserClick} />
       ) : isGalleryEmpty ? (
         <div
           className={

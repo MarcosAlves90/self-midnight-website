@@ -78,55 +78,59 @@ export const GalleryGrid = React.memo(function GalleryGrid({
   }
 
   return (
-    <div className={cardStyles.galleryGrid}>
-      {/* Folders */}
-      {folders.map((folder) => (
-        <FolderCard
-          key={`folder-${folder.id}`}
-          className={cardStyles.folderTile}
-          folder={folder}
-          onClick={() => onFolderClick(folder.id)}
-          onDelete={() => onFolderDelete(folder)}
-          onEdit={() => onFolderEdit(folder)}
-          adminHidden={Boolean(folder.adminHidden)}
-          adminHiddenByAncestor={folderVisibility.isHiddenByAncestor(folder.id)}
-          canToggleAdminHidden={canToggleFolderVisibility}
-          onToggleAdminHidden={() =>
-            onSetFolderAdminHidden(folder.id, !folder.adminHidden)
-          }
-        />
-      ))}
-
-      {/* Characters */}
-      {characters.map((character) => {
-        const folderHidden = folderVisibility.isHidden(
-          character.folderId ?? null,
-        );
-
-        return (
-          <div key={`char-${character.id}`} className="relative group">
-            <CharacterCard
-              character={character}
-              onSelect={() => onCharacterSelect(character)}
-              onDelete={() => onCharacterDelete(character.id)}
-              onExport={() => onCharacterExport(character)}
-              isDeleting={deletingId === character.id}
-              canToggleAdminHidden={Boolean(
-                isAdmin && ownUserId && character.userId === ownUserId,
-              )}
+    <div className="space-y-4">
+      {folders.length > 0 && (
+        <div className={cardStyles.folderGrid}>
+          {folders.map((folder) => (
+            <FolderCard
+              key={`folder-${folder.id}`}
+              folder={folder}
+              onClick={() => onFolderClick(folder.id)}
+              onDelete={() => onFolderDelete(folder)}
+              onEdit={() => onFolderEdit(folder)}
+              adminHidden={Boolean(folder.adminHidden)}
+              adminHiddenByAncestor={folderVisibility.isHiddenByAncestor(folder.id)}
+              canToggleAdminHidden={canToggleFolderVisibility}
               onToggleAdminHidden={() =>
-                onSetAdminHidden(character.id, !character.adminHidden)
+                onSetFolderAdminHidden(folder.id, !folder.adminHidden)
               }
-              allFolders={allFolders}
-              canMoveToFolder={!isAdminMode || targetUserId === ownUserId}
-              onMoveToFolder={(folderId) =>
-                onMoveToFolder(character.id, folderId)
-              }
-              hiddenByFolder={folderHidden}
             />
-          </div>
-        );
-      })}
+          ))}
+        </div>
+      )}
+      {characters.length > 0 && (
+        <div className={cardStyles.galleryGrid}>
+          {characters.map((character) => {
+            const folderHidden = folderVisibility.isHidden(
+              character.folderId ?? null,
+            );
+
+            return (
+              <div key={`char-${character.id}`} className="relative group">
+                <CharacterCard
+                  character={character}
+                  onSelect={() => onCharacterSelect(character)}
+                  onDelete={() => onCharacterDelete(character.id)}
+                  onExport={() => onCharacterExport(character)}
+                  isDeleting={deletingId === character.id}
+                  canToggleAdminHidden={Boolean(
+                    isAdmin && ownUserId && character.userId === ownUserId,
+                  )}
+                  onToggleAdminHidden={() =>
+                    onSetAdminHidden(character.id, !character.adminHidden)
+                  }
+                  allFolders={allFolders}
+                  canMoveToFolder={!isAdminMode || targetUserId === ownUserId}
+                  onMoveToFolder={(folderId) =>
+                    onMoveToFolder(character.id, folderId)
+                  }
+                  hiddenByFolder={folderHidden}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 });
