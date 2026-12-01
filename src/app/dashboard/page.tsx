@@ -72,7 +72,7 @@ export default function DashboardPage() {
         <h2 id="dashboard-shortcuts" className="sr-only">
           Atalhos
         </h2>
-        <div className="grid grid-cols-3 gap-2 @lg/main:gap-4">
+        <div className="grid grid-cols-2 gap-2 [&>*:last-child]:col-span-2 @min-[20rem]/main:grid-cols-3 @min-[20rem]/main:[&>*:last-child]:col-span-1 @lg/main:gap-4">
           <QuickActionLink
             href="/dashboard/personagem/encontro"
             icon={<Swords aria-hidden="true" />}

@@ -178,10 +178,10 @@ describe("SkillCheckDialog", () => {
       </>,
     );
     const checkboxIds = Array.from(
-      markup.matchAll(/<input\b([^>]*)>/g),
+      markup.matchAll(/<button\b([^>]*)>/g),
       ([, attributes]) => attributes,
     )
-      .filter((attributes) => attributes.includes('type="checkbox"'))
+      .filter((attributes) => attributes.includes('role="checkbox"'))
       .map((attributes) => attributes.match(/\bid="([^"]+)"/)?.[1])
       .filter((id): id is string => id !== undefined);
 
