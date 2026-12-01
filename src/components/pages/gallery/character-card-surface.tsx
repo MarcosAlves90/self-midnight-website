@@ -55,9 +55,9 @@ export function CharacterCardSurface({
         <div className={styles.artPanel}>
           <MugshotArea profileImage={profileImage} imagePosition={imagePosition} heroName={heroName} exportPortrait={exportPortrait}>
             <div data-character-portrait-heading
-              className={cn(styles.portraitHeading, "flex min-w-0 items-start justify-between gap-1.5 md:@min-[12rem]/card:gap-2")}>
+              className={cn(styles.portraitHeading, "flex min-w-0 items-start justify-between gap-1.5 @min-[12rem]/card:gap-2")}>
               <div className="min-w-0">
-                <Heading className="line-clamp-2 wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground md:@min-[12rem]/card:text-base">
+                <Heading className={cn(styles.heroName, "line-clamp-2 wrap-anywhere text-sm leading-tight font-semibold tracking-tight text-foreground @min-[12rem]/card:text-base")}>
                   {heroName}
                 </Heading>
                 {civilName && civilName !== heroName && (
@@ -73,7 +73,7 @@ export function CharacterCardSurface({
                 <span aria-hidden="true" className="text-[9px] font-semibold text-muted-foreground">
                   NP
                 </span>
-                <strong aria-hidden="true" className="text-xs leading-tight tabular-nums md:@min-[12rem]/card:text-sm">
+                <strong aria-hidden="true" className={cn(styles.powerValue, "text-xs leading-tight tabular-nums @min-[12rem]/card:text-sm")}>
                   {powerLevel}
                 </strong>
               </div>

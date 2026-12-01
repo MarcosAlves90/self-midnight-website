@@ -69,6 +69,15 @@ describe("character card sizing", () => {
     expect(styles).not.toContain(":not(.recentGrid .card)");
   });
 
+  it("limits phone typography to interactive cards, not the fixed-width PNG surface", () => {
+    const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
+    const compactRules = styles.split("@media (width < 48rem) {")[1];
+    expect(compactRules).toContain(".card[data-interactive-card] .heroName");
+    expect(compactRules).toContain(".card[data-interactive-card] .powerValue");
+    expect(compactRules).toContain(".card[data-interactive-card] .railIcon");
+    expect(styles).toMatch(/@container card \(min-width: 12rem\) \{\s*\.railIcon/);
+  });
+
   it("uses the same footer row and container-based styling on every surface", () => {
     const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
     expect(styles).toMatch(/\.frame::before \{[^}]*right: 0;[^}]*height: 62%;[^}]*clip-path:/);

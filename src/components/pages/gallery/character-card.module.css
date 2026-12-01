@@ -126,8 +126,20 @@
 }
 
 .railIcon {
-  /* Keep the glyph proportional rather than switching size at a container breakpoint. */
   flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+@container card (min-width: 12rem) {
+  .railIcon {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+}
+
+.card[data-interactive-card] .railIcon {
+  /* Keep the interactive glyph proportional instead of snapping at 12rem. */
   inline-size: clamp(0.875rem, 8cqi, 1.25rem);
   block-size: clamp(0.875rem, 8cqi, 1.25rem);
 }
@@ -242,11 +254,15 @@
 @media (width < 48rem) {
   .railLabel { display: none; }
 
-  .railIcon {
-    /* A single size for phone cards, even when reflow changes the column count. */
+  /* Only interactive cards compact on phones, never fixed-width PNG rendering. */
+  .card[data-interactive-card] .railIcon {
     inline-size: 0.875rem;
     block-size: 0.875rem;
   }
+
+  .card[data-interactive-card] .portraitHeading { gap: 0.375rem; }
+  .card[data-interactive-card] .heroName { font-size: 0.875rem; }
+  .card[data-interactive-card] .powerValue { font-size: 0.75rem; }
 
   .galleryGrid,
   .recentGrid {
