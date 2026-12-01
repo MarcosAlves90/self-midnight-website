@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -98,11 +99,10 @@ export function EncounterCloudAdvanceReview({
                   />
                 </label>
                 <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={barriers[schedule.id] === true}
-                    onChange={(event) => {
-                      const checked = event.currentTarget.checked;
+                    onCheckedChange={(state) => {
+                      const checked = (state === true);
                       setBarriers((old) => ({
                         ...old,
                         [schedule.id]: checked,

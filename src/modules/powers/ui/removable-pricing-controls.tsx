@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   calculatePowerTotalCostDomain,
@@ -73,13 +74,11 @@ export function RemovablePricingControls({
         {entry && valid && supported && (
           <>
             <label>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={indestructible}
-                onChange={(event) =>
-                  onChange(
+                onCheckedChange={(state) => onChange(
                     mode === "easy" ? "easy" : "normal",
-                    event.target.checked,
+                    (state === true),
                   )
                 }
               />{" "}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -104,11 +105,10 @@ function DecisionForm({
       )}
       {!ended && (
         <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
+          <Checkbox
             className="mt-1"
             checked={confirmed}
-            onChange={(event) => setConfirmed(event.target.checked)}
+            onCheckedChange={(state) => setConfirmed((state === true))}
           />
           {instructions[entry.use]}
         </label>

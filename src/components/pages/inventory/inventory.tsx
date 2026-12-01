@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useMemo, useState } from "react";
 import {
@@ -454,13 +455,11 @@ export default function Inventory() {
                     </option>
                   </NativeSelect>
                   <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={draft.deviceIndestructible === true}
-                      onChange={(event) =>
-                        setDraft((previous) => ({
+                      onCheckedChange={(state) => setDraft((previous) => ({
                           ...previous,
-                          deviceIndestructible: event.target.checked,
+                          deviceIndestructible: (state === true),
                         }))
                       }
                     />
@@ -726,10 +725,9 @@ export default function Inventory() {
                           key={power.id}
                           className="flex items-start gap-2 text-sm"
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={draft.linkedPowerIds.includes(power.id)}
-                            onChange={() => togglePower(power.id)}
+                            onCheckedChange={() => togglePower(power.id)}
                             className="mt-0.5 size-4 accent-primary"
                           />
                           <span>{power.name || power.id}</span>

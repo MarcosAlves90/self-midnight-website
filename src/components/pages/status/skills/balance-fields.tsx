@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId } from "react";
 import { Label } from "@/components/ui/label";
@@ -88,11 +89,9 @@ export function BalanceFields({
         </div>
       </div>
       <label className="flex items-center gap-2 text-xs">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={value.avoidVulnerability}
-          onChange={(event) =>
-            onChange({ ...value, avoidVulnerability: event.target.checked })
+          onCheckedChange={(state) => onChange({ ...value, avoidVulnerability: (state === true) })
           }
         />
         Evitar ficar Vulnerável (+5 na CD)

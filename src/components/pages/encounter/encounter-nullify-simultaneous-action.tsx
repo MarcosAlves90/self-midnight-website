@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useMemo, useState } from "react";
@@ -343,16 +344,15 @@ export function EncounterNullifySimultaneousAction({
                           {targetEffects.map((effect) => (
                             <li key={effect.targetEffectId}>
                               <label className="flex items-start gap-2">
-                                <input
-                                  type="checkbox"
+                                <Checkbox
                                   className="mt-1"
                                   checked={selectedTargetEffectIds.includes(
                                     effect.targetEffectId,
                                   )}
                                   disabled={isExecuting}
-                                  onChange={(event) => {
+                                  onCheckedChange={(state) => {
                                     setSelectedTargetEffectIds((current) =>
-                                      event.target.checked
+                                      (state === true)
                                         ? current.includes(
                                             effect.targetEffectId,
                                           )

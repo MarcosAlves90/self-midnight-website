@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -104,12 +105,10 @@ export function EncounterExtraEffortResistance({
             </NativeSelect>
           </label>
           <label className="block">
-            <input
-              type="checkbox"
+            <Checkbox
               className="mr-2"
               checked={confirm}
-              onChange={(event) =>
-                setConfirmed(event.target.checked ? (fingerprint ?? "") : "")
+              onCheckedChange={(state) => setConfirmed((state === true) ? (fingerprint ?? "") : "")
               }
               disabled={submitted || isApplying}
             />

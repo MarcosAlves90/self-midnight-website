@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
@@ -61,16 +62,16 @@ export function EncounterFascinate({ encounter, onApply, isApplying }: {
             {candidates.map((entry) => {
               const checked = chosen.includes(entry.id);
               return <label className="flex min-h-9 max-w-full items-center gap-2 break-words" key={entry.id}>
-                <input type="checkbox" checked={checked} disabled={!checked && chosen.length >= 12}
-                  onChange={(event) => setTargets(event.target.checked ? [...chosen, entry.id] : chosen.filter((id) => id !== entry.id))} />
+                <Checkbox checked={checked} disabled={!checked && chosen.length >= 12}
+                  onCheckedChange={(state) => setTargets((state === true) ? [...chosen, entry.id] : chosen.filter((id) => id !== entry.id))} />
                 {entry.label}
               </label>;
             })}
           </fieldset>
         </>}
         {(!active || canMaintain) && <label className="flex items-start gap-2 text-xs">
-          <input type="checkbox" className="mt-0.5" checked={safe} disabled={busy}
-            onChange={(event) => setSafe(event.target.checked)} />
+          <Checkbox className="mt-0.5" checked={safe} disabled={busy}
+            onCheckedChange={(state) => setSafe((state === true))} />
           Confirmo que todos percebem a apresentação e não há perigo imediato.
         </label>}
         <div className="flex flex-wrap gap-2">

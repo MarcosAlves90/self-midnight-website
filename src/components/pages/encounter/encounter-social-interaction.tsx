@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
@@ -94,16 +95,16 @@ export function EncounterSocialInteraction({ encounter, isApplying, onApply }: {
         </label>}
         {target && <fieldset className="space-y-1.5 text-xs" disabled={disabled}>
           <legend className="font-medium">Condições confirmadas pelo mestre</legend>
-          <label className="flex items-start gap-2"><input type="checkbox"
-            checked={nature === "animal"} onChange={(event) => setNature(event.target.checked ? "animal" : "other")} />
+          <label className="flex items-start gap-2"><Checkbox
+            checked={nature === "animal"} onCheckedChange={(state) => setNature((state === true) ? "animal" : "other")} />
             O alvo é um animal
           </label>
-          {!observational && nature === "other" && <label className="flex items-start gap-2"><input type="checkbox"
-            checked={!interprets} onChange={(event) => setInterprets(!event.target.checked)} />
+          {!observational && nature === "other" && <label className="flex items-start gap-2"><Checkbox
+            checked={!interprets} onCheckedChange={(state) => setInterprets(!(state === true))} />
             O alvo percebe a tentativa, mas não entende a comunicação
           </label>}
-          {!observational && purpose !== "coerce" && <label className="flex items-start gap-2"><input type="checkbox"
-            checked={appealing} onChange={(event) => setAppealing(event.target.checked)} />
+          {!observational && purpose !== "coerce" && <label className="flex items-start gap-2"><Checkbox
+            checked={appealing} onCheckedChange={(state) => setAppealing((state === true))} />
             A aparência influencia este alvo e esta tentativa
           </label>}
         </fieldset>}

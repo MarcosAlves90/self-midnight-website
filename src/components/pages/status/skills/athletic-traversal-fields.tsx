@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -56,10 +57,9 @@ function Flag({
 }) {
   return (
     <label className="flex items-start gap-2 text-xs">
-      <input
-        type="checkbox"
+      <Checkbox
         checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
+        onCheckedChange={(state) => onChange((state === true))}
       />
       {label}
     </label>

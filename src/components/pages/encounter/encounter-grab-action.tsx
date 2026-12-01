@@ -1,3 +1,4 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -294,14 +295,12 @@ export function EncounterGrabAction({
               Agarrar
             </Button>
             <label className="flex items-start gap-2 text-xs sm:col-span-2">
-              <input
-                type="checkbox"
+              <Checkbox
                 className="mt-0.5"
                 disabled={disabled}
                 checked={dexterityForActor === actorId}
-                onChange={(event) =>
-                  setDexterityForActor(
-                    event.target.checked ? actorId : undefined,
+                onCheckedChange={(state) => setDexterityForActor(
+                    (state === true) ? actorId : undefined,
                   )
                 }
               />

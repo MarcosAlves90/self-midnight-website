@@ -1,3 +1,4 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   buildTechnologyDifficulty,
@@ -36,8 +37,8 @@ export function TechnologyFields({ mode, value, onChange }: Props) {
       </label>
       {!operating && (
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={value.hurry}
-            onChange={(event) => onChange({ ...value, hurry: event.currentTarget.checked })} />
+          <Checkbox checked={value.hurry}
+            onCheckedChange={(state) => onChange({ ...value, hurry: (state === true) })} />
           Trabalhar mais rápido (−5)
         </label>
       )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -75,8 +76,8 @@ export function EncounterMeditativeTrance({
             Exige a vantagem Transe. O teste de Prontidão tem CD 15.
           </p>
           <label className="flex items-start gap-2 text-xs">
-            <input type="checkbox" className="mt-0.5" checked={uninterrupted} disabled={disabled}
-              onChange={(event) => setUninterrupted(event.target.checked)} />
+            <Checkbox className="mt-0.5" checked={uninterrupted} disabled={disabled}
+              onCheckedChange={(state) => setUninterrupted((state === true))} />
             Confirmo que o personagem meditou por um minuto sem interrupção.
           </label>
           <Button type="button" variant="outline" className="min-h-11 justify-self-start"

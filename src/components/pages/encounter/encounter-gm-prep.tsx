@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -223,11 +224,9 @@ export function EncounterGmPrep({
                   </label>
                   {role === "animal" && (
                     <label className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={animalMinion}
-                        onChange={(event) =>
-                          setAnimalMinion(event.target.checked)
+                        onCheckedChange={(state) => setAnimalMinion((state === true))
                         }
                       />{" "}
                       Animal tratado como lacaio

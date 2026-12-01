@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   useCallback,
@@ -184,10 +185,9 @@ function ProjectCreation({
         ))}
         {props.started && (
           <Label className="flex gap-2">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={rush}
-              onChange={(event) => setRush(event.target.checked)}
+              onCheckedChange={(state) => setRush((state === true))}
             />
             Improvisar nesta cena (o jogador decide se gasta 1 Hero Point)
           </Label>

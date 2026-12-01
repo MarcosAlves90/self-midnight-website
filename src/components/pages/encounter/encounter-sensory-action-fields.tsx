@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState } from "react";
@@ -106,7 +107,7 @@ export function EncounterSensoryActionFields({ effect, powerId, actorId, version
         </NativeSelect>
       </label>
     </div>}
-    {kind === "read-mind" && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={effort} onChange={({ target }) => setEffort(target.checked)} /> Usar Esforço Extra se for exigido para repetir.</label>}
+    {kind === "read-mind" && <label className="flex items-start gap-2 text-sm"><Checkbox checked={effort} onCheckedChange={(state) => setEffort((state === true))} /> Usar Esforço Extra se for exigido para repetir.</label>}
     {kind === "set-illusion" && <>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1 text-sm">Graduação do volume
@@ -118,11 +119,11 @@ export function EncounterSensoryActionFields({ effect, powerId, actorId, version
           </NativeSelect>
         </label>
       </div>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={region} onChange={({ target }) => setRegion(target.checked)} /> O personagem percebe a área da ilusão.</label>
+      <label className="flex items-start gap-2 text-sm"><Checkbox checked={region} onCheckedChange={(state) => setRegion((state === true))} /> O personagem percebe a área da ilusão.</label>
     </>}
     {kind === "observe-illusion" && <>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={interacting} onChange={({ target }) => setInteracting(target.checked)} /> O observador interagiu com a ilusão.</label>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={proof} onChange={({ target }) => setProof(target.checked)} /> O observador tem uma prova de que a ilusão é falsa.</label>
+      <label className="flex items-start gap-2 text-sm"><Checkbox checked={interacting} onCheckedChange={(state) => setInteracting((state === true))} /> O observador interagiu com a ilusão.</label>
+      <label className="flex items-start gap-2 text-sm"><Checkbox checked={proof} onCheckedChange={(state) => setProof((state === true))} /> O observador tem uma prova de que a ilusão é falsa.</label>
       <label className="grid min-w-0 gap-1 text-sm">Quem avisou o observador
         <NativeSelect className={control} value={witness} onChange={({ target }) => setWitness(target.value)}>
           <option value="">Ninguém</option>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
@@ -22,8 +23,8 @@ export function EncounterRicochetPlanner({ walls, maximum, rows, disabled, onCha
     <legend className="px-1 text-sm font-medium">Ricochete</legend>
     {!walls.length ? <p className="text-xs text-muted-foreground">O mestre ainda não marcou superfícies sólidas neste mapa.</p> : <>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={rows.length > 0} disabled={disabled}
-          onChange={(event) => onChange(event.target.checked ? [emptyRicochetDraft()] : [])} />
+        <Checkbox checked={rows.length > 0} disabled={disabled}
+          onCheckedChange={(state) => onChange((state === true) ? [emptyRicochetDraft()] : [])} />
         Traçar uma rota por superfícies sólidas
       </label>
       {rows.length > 0 && <>

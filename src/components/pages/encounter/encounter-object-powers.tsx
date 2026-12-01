@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -214,7 +215,7 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
                     )}
                     {isTransform && power.transformCost === 2 && original && material && (
                       <label className="flex items-start gap-2 text-sm">
-                        <input type="checkbox" className="mt-1" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+                        <Checkbox className="mt-1" checked={confirmed} onCheckedChange={(state) => setConfirmed((state === true))} />
                         Este par de materiais corresponde ao poder escolhido.
                       </label>
                     )}

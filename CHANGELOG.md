@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 ### Changed
 
 - Rebuild the dashboard shell and shortcut cards from shadcn/ui's dashboard block while retaining the MidNight Blue palette and square character portraits.
-- Standardize text fields, single-choice selects, the skills table, password controls, and dashboard feedback on shadcn/ui primitives without changing game rules.
+- Standardize text fields, checkboxes, single-choice selects, the skills table, password controls, and dashboard feedback on shadcn/ui primitives without changing game rules.
 
 - Blocks routine tests, Skill Mastery, and passive opposition for this exception.
 - Prevents Expertise dialog content from being cut off on short screens.

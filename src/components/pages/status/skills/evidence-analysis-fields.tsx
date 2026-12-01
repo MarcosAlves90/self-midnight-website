@@ -1,3 +1,4 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId } from "react";
 
@@ -67,11 +68,9 @@ export function EvidenceAnalysisFields({
         </div>
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={value.outdoors}
-          onChange={(event) =>
-            onChange({ ...value, outdoors: event.target.checked })
+          onCheckedChange={(state) => onChange({ ...value, outdoors: (state === true) })
           }
         />
         Cena ao ar livre (+5 CD)

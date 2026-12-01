@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -129,15 +130,13 @@ function Review({
               </span>
               {exactLimit > 0 && (
                 <Label className="flex gap-2">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={exact.includes(bonus.id)}
                     disabled={
                       !exact.includes(bonus.id) && exact.length >= exactLimit
                     }
-                    onChange={(event) =>
-                      setExact((previous) =>
-                        event.target.checked
+                    onCheckedChange={(state) => setExact((previous) =>
+                        (state === true)
                           ? [...previous, bonus.id]
                           : previous.filter((id) => id !== bonus.id),
                       )
@@ -284,10 +283,9 @@ function RollForm({
           </NativeSelect>
         </div>
         <Label className="flex items-center gap-2">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={perceived}
-            onChange={(event) => setPerceived(event.target.checked)}
+            onCheckedChange={(state) => setPerceived((state === true))}
             required
           />
           O personagem percebe o oponente com precisão.

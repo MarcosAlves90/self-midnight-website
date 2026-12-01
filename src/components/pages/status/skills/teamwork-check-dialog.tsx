@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -209,11 +210,9 @@ function TeamworkForm({ skills, attributes, leaderName }: Props) {
             onChange={(e) => changeHelper(helper.id, { label: e.target.value })}
           />
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={helper.eligible}
-              onChange={(e) =>
-                changeHelper(helper.id, { eligible: e.target.checked })
+              onCheckedChange={(state) => changeHelper(helper.id, { eligible: (state === true) })
               }
             />
             Ajudante {helper.id} está apto para o mesmo teste

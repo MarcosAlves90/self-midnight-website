@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -181,9 +182,9 @@ export default function AdvantageCard({
               const checked = dazeSkills.includes(skillId);
               return (
                 <label key={skillId} className="flex min-h-9 items-center gap-2">
-                  <input type="checkbox" checked={checked}
+                  <Checkbox checked={checked}
                     disabled={!checked && dazeSkills.length >= advantage.ranks}
-                    onChange={(event) => onDazeSkills?.(event.target.checked
+                    onCheckedChange={(state) => onDazeSkills?.((state === true)
                       ? [...dazeSkills, skillId] : dazeSkills.filter((id) => id !== skillId))} />
                   {DAZE_SKILL_LABELS[skillId]}
                 </label>

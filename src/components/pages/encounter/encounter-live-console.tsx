@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
 import { EncounterAgencyPanel } from "./encounter-agency-panel";
@@ -628,9 +629,8 @@ export function EncounterGmAdjudicationAction({
           Aprovado pelo GM
         </Label>
         <div className="flex items-center space-x-2">
-          <input
+          <Checkbox
             id="gm-adjudication-gm-approved"
-            type="checkbox"
             className="h-4 w-4"
           />
           <span className="text-xs text-slate-300">Sim</span>

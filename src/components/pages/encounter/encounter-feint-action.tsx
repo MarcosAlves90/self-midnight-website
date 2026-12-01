@@ -1,3 +1,4 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -204,17 +205,15 @@ export function EncounterFeintAction({
                     key={id}
                     className="flex min-w-0 items-start gap-2 text-sm"
                   >
-                    <input
+                    <Checkbox
                       className="mt-1 shrink-0"
-                      type="checkbox"
                       checked={selectedAllies.includes(id)}
                       disabled={
                         selectedAllies.length >= 16 &&
                         !selectedAllies.includes(id)
                       }
-                      onChange={(event) =>
-                        setAllies(
-                          event.target.checked
+                      onCheckedChange={(state) => setAllies(
+                          (state === true)
                             ? [...selectedAllies, id]
                             : selectedAllies.filter((ally) => ally !== id),
                         )

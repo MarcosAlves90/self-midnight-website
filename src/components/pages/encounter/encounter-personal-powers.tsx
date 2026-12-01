@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { EncounterSceneConditions } from "./encounter-scene-conditions";
 import { EncounterScenePowerOption } from "./encounter-scene-power-options";
@@ -94,7 +95,7 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
                       </NativeSelect>
                     </label>
                     <label className="flex items-start gap-2 text-xs">
-                      <input type="checkbox" checked={perception} onChange={(event) => setPerception(event.target.checked)} />
+                      <Checkbox checked={perception} onCheckedChange={(state) => setPerception((state === true))} />
                       O doador confirmou e percebe o destinatário com precisão.
                     </label>
                     <Button type="button" size="sm" disabled={isApplying || !perception || participant.heroPoints < 1 || !candidates.some((entry) => entry.id === recipient)}

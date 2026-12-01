@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
@@ -185,7 +186,7 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
             </>}
         </div>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={showImmunity} onChange={(event) => setShowImmunity(event.target.checked)} />
+          <Checkbox checked={showImmunity} onCheckedChange={(state) => setShowImmunity((state === true))} />
           O mestre confirmou imunidade para este perigo
         </label>
         {showImmunity && <label className="block">Motivo da imunidade
@@ -207,8 +208,8 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
             </label>}
             {exposure.profile.kind !== "poison-damage" && (
               <label className="flex items-start gap-2">
-                <input type="checkbox" className="mt-0.5" checked={secondChanceId === exposure.id}
-                  disabled={busy || !!pending} onChange={(event) => setSecondChanceId(event.target.checked ? exposure.id : undefined)} />
+                <Checkbox className="mt-0.5" checked={secondChanceId === exposure.id}
+                  disabled={busy || !!pending} onCheckedChange={(state) => setSecondChanceId((state === true) ? exposure.id : undefined)} />
                 Usar Segunda Chance se falhar (o foco deve estar na ficha)
               </label>
             )}

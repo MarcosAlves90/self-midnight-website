@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeading } from "@/components/ui/page-heading";
 import { useState, type ReactNode } from "react";
@@ -488,10 +489,9 @@ export function EncounterConsole({
                     }`}
                   >
                     <label className="flex cursor-pointer items-start gap-3">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={selected}
-                        onChange={() => toggleUser(user.id)}
+                        onCheckedChange={() => toggleUser(user.id)}
                         className="mt-1 size-4 shrink-0 accent-primary"
                       />
                       <span className="min-w-0 flex-1">
@@ -553,15 +553,14 @@ export function EncounterConsole({
                                   key={option.id}
                                   className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-muted"
                                 >
-                                  <input
-                                    type="checkbox"
+                                  <Checkbox
                                     className="size-4 shrink-0 accent-primary"
                                     checked={(
                                       selectedCharacterIds[user.id] ?? []
                                     ).includes(option.id)}
-                                    onChange={(event) => {
+                                    onCheckedChange={(state) => {
                                       const checked =
-                                        event.currentTarget.checked;
+                                        (state === true);
                                       setSelectedCharacterIds((current) => {
                                         const selected = current[user.id] ?? [];
                                         return {
@@ -733,11 +732,10 @@ export function EncounterConsole({
             </div>
             <div className="rounded-lg border p-4">
               <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={objectEnabled}
-                  onChange={(event) => {
-                    setObjectEnabled(event.target.checked);
+                  onCheckedChange={(state) => {
+                    setObjectEnabled((state === true));
                     setFormError(null);
                   }}
                   className="mt-1 size-4 accent-primary"

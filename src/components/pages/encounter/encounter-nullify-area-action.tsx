@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getEncounterActorParticipantId } from "./encounter-ui";
@@ -927,13 +928,12 @@ export function EncounterNullifyAreaAction({
                           Alturas da área (mestre)
                         </legend>
                         <label className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={useElevation}
-                            onChange={(event) => {
-                              setUseElevation(event.target.checked);
+                            onCheckedChange={(state) => {
+                              setUseElevation((state === true));
                               setElevationVersion(
-                                event.target.checked
+                                (state === true)
                                   ? encounter.version
                                   : undefined,
                               );
@@ -999,11 +999,9 @@ export function EncounterNullifyAreaAction({
                               areaMode === "cloud" ||
                               areaMode === "cone") && (
                               <label className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
+                                <Checkbox
                                   checked={groundSurface}
-                                  onChange={(event) =>
-                                    setGroundSurface(event.target.checked)
+                                  onCheckedChange={(state) => setGroundSurface((state === true))
                                   }
                                 />
                                 A origem está no chão nivelado
@@ -1084,11 +1082,10 @@ export function EncounterNullifyAreaAction({
                                       />
                                     </label>
                                     <label className="flex items-center gap-2">
-                                      <input
-                                        type="checkbox"
+                                      <Checkbox
                                         checked={solidBarriers[id] === true}
-                                        onChange={(event) => {
-                                          const value = event.target.checked;
+                                        onCheckedChange={(state) => {
+                                          const value = (state === true);
                                           setSolidBarriers((previous) => ({
                                             ...previous,
                                             [id]: value,
@@ -1485,14 +1482,13 @@ export function EncounterNullifyAreaAction({
                           key={target.participantId}
                           className="flex items-start gap-2 text-sm"
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             className="mt-1"
                             checked={checked}
                             disabled={isExecuting}
-                            onChange={(event) => {
+                            onCheckedChange={(state) => {
                               setSelectedTargetIds((current) =>
-                                event.target.checked
+                                (state === true)
                                   ? current.includes(target.participantId)
                                     ? current
                                     : [...current, target.participantId]

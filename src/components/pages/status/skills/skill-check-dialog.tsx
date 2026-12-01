@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { hasSecondChanceFocus } from "@/modules/advantages/domain/second-chance";
@@ -538,8 +539,8 @@ export function SkillCheckDialog({
         <div className="grid gap-4">
           {hasSecondChance && (
             <label className="flex items-start gap-2 text-xs">
-              <input type="checkbox" className="mt-0.5" checked={useSecondChance}
-                onChange={(event) => { setSecondChanceSkillId(event.target.checked ? skill.id : undefined); clearResult(); }} />
+              <Checkbox className="mt-0.5" checked={useSecondChance}
+                onCheckedChange={(state) => { setSecondChanceSkillId((state === true) ? skill.id : undefined); clearResult(); }} />
               Usar Segunda Chance se esta rolagem falhar e houver consequência (confirme com o mestre)
             </label>
           )}
@@ -613,13 +614,12 @@ export function SkillCheckDialog({
                 htmlFor={expertiseGmApprovalId}
                 className="flex cursor-pointer items-center gap-2"
               >
-                <input
+                <Checkbox
                   id={expertiseGmApprovalId}
                   name="skill-check-expertise-gm-approved"
-                  type="checkbox"
                   checked={expertiseGmApproved}
-                  onChange={(event) => {
-                    setExpertiseGmApproved(event.target.checked);
+                  onCheckedChange={(state) => {
+                    setExpertiseGmApproved((state === true));
                     setError(null);
                     setOutcome(undefined);
                   }}
@@ -738,8 +738,8 @@ export function SkillCheckDialog({
               {(selectedContext?.id === "diagnose" || selectedContext?.id === "long-term-care") && (
                 <div className="grid gap-2 text-xs">
                   <label className="flex gap-2">
-                    <input type="checkbox" checked={selfTreatment} onChange={(event) => {
-                      setSelfTreatment(event.target.checked); clearResult();
+                    <Checkbox checked={selfTreatment} onCheckedChange={(state) => {
+                      setSelfTreatment((state === true)); clearResult();
                     }} />
                     Tratar a si mesmo (-5)
                   </label>
@@ -878,13 +878,12 @@ export function SkillCheckDialog({
               htmlFor={underPressureId}
               className="flex cursor-pointer items-center gap-2 text-sm"
             >
-              <input
+              <Checkbox
                 id={underPressureId}
-                type="checkbox"
                 checked={underPressure}
-                onChange={(event) => {
-                  setUnderPressure(event.target.checked);
-                  if (!event.target.checked)
+                onCheckedChange={(state) => {
+                  setUnderPressure((state === true));
+                  if (!(state === true))
                     setTaskNormallyAllowsRoutine(false);
                   setError(null);
                   setOutcome(undefined);
@@ -898,13 +897,12 @@ export function SkillCheckDialog({
                   htmlFor={taskRoutineId}
                   className="flex cursor-pointer items-center gap-2 text-sm"
                 >
-                  <input
+                  <Checkbox
                     id={taskRoutineId}
-                    type="checkbox"
                     checked={taskNormallyAllowsRoutine}
                     aria-describedby={taskRoutineHelpId}
-                    onChange={(event) => {
-                      setTaskNormallyAllowsRoutine(event.target.checked);
+                    onCheckedChange={(state) => {
+                      setTaskNormallyAllowsRoutine((state === true));
                       setError(null);
                       setOutcome(undefined);
                     }}

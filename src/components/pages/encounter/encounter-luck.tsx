@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
@@ -182,11 +183,9 @@ export function EncounterLuck({
                       />
                     </label>
                     <label className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={acknowledged}
-                        onChange={(event) =>
-                          setAcknowledged(event.target.checked)
+                        onCheckedChange={(state) => setAcknowledged((state === true))
                         }
                       />{" "}
                       É uma nova aventura, não só outro encontro ou sessão.

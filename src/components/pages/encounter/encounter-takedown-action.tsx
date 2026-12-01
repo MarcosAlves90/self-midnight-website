@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -61,7 +62,7 @@ export function EncounterTakedownAction({ encounter, currentUserId, isAdministra
           </label>
           {window.ranks === 2 && targetId && (
             <label className="flex items-start gap-2 text-sm">
-              <input className="mt-1" type="checkbox" checked={moves} onChange={(event) => setMoves(event.target.checked)} />
+              <Checkbox className="mt-1" checked={moves} onCheckedChange={(state) => setMoves((state === true))} />
               Mover para alcançar este capanga
             </label>
           )}

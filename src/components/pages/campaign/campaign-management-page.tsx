@@ -1,4 +1,5 @@
 "use client";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -334,11 +335,9 @@ function CampaignVehiclePanel({
                 )}
                 {canDeployRemote && (
                   <label className="block text-sm">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={deployRemote}
-                      onChange={(event) =>
-                        setDeployRemote(event.target.checked)
+                      onCheckedChange={(state) => setDeployRemote((state === true))
                       }
                     />{" "}
                     Posicionar veículo no encontro, sem implantar o operador

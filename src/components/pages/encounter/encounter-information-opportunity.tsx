@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useRef, useState } from "react";
@@ -124,12 +125,12 @@ export function EncounterInformationOpportunity({
           </label>}
         </div>
         <label className="flex items-start gap-2 text-xs">
-          <input className="mt-0.5" type="checkbox" disabled={pending} checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+          <Checkbox className="mt-0.5" disabled={pending} checked={confirmed} onCheckedChange={(state) => setConfirmed((state === true))} />
           {method === "well-informed" ? "Confirmo o encontro atual com este assunto e a consulta imediata."
             : "Confirmo que o assunto é real na cena, que há um meio de consulta e que o tempo indicado passou."}
         </label>
         {method === "well-informed" && <label className="flex items-start gap-2 text-xs">
-          <input className="mt-0.5" type="checkbox" disabled={pending} checked={later} onChange={(e) => setLater(e.target.checked)} />
+          <Checkbox className="mt-0.5" disabled={pending} checked={later} onCheckedChange={(state) => setLater((state === true))} />
           É um reencontro; passou tempo suficiente para permitir nova consulta.
         </label>}
         <Button type="submit" variant="outline" className="min-h-11 justify-self-start" disabled={!ready}>{pending ? "Resolvendo…" : "Resolver consulta"}</Button>

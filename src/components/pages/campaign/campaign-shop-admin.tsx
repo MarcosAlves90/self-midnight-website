@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -37,7 +38,7 @@ function Form({ listing, disabled, save }: {
       <label>Preço em créditos <Input name="price" required min={0} step={1} type="number" defaultValue={listing?.price ?? 0} /></label>
       <label>Estoque (vazio = ilimitado) <Input name="stock" min={0} step={1} type="number" defaultValue={listing?.stock ?? ""} /></label>
       <label>Limite por integrante (vazio = nenhum) <Input name="limitPerMember" min={1} step={1} type="number" defaultValue={listing?.limitPerMember ?? ""} /></label>
-      <label><input name="published" type="checkbox" defaultChecked={listing?.published ?? false} /> Publicar para integrantes</label>
+      <label><Checkbox name="published" defaultChecked={listing?.published ?? false} /> Publicar para integrantes</label>
       <button type="submit" disabled={disabled} className="justify-self-start rounded border px-3 py-1">Salvar anúncio</button>
     </form>
   );

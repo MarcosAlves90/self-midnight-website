@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import React, { useEffect, useState } from "react";
@@ -163,9 +164,9 @@ export function EncounterSensoryPanel({ encounter, userId, repository }: Props) 
               <option value="same-plane">No mesmo plano</option>
             </NativeSelect>
           </label>}
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepts} onChange={({ target }) => setAccepts(target.checked)} />
+          <label className="flex items-start gap-2 text-sm"><Checkbox checked={accepts} onCheckedChange={(state) => setAccepts((state === true))} />
             O destinatário aceita o contato.</label>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={language} onChange={({ target }) => setLanguage(target.checked)} />
+          <label className="flex items-start gap-2 text-sm"><Checkbox checked={language} onCheckedChange={(state) => setLanguage((state === true))} />
             Eles falam um idioma em comum.</label>
           <label className="grid min-w-0 gap-1 text-sm">Mensagem privada
             <Textarea className={field + " min-h-20 py-2"} maxLength={1000} value={message} onChange={({ target }) => setMessage(target.value)} />
@@ -179,7 +180,7 @@ export function EncounterSensoryPanel({ encounter, userId, repository }: Props) 
               <option value="understanding">Compreender</option><option value="speaking">Falar</option><option value="reading">Ler</option>
             </NativeSelect>
           </label>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={hasLanguage} onChange={({ target }) => setHasLanguage(target.checked)} />
+          <label className="flex items-start gap-2 text-sm"><Checkbox checked={hasLanguage} onCheckedChange={(state) => setHasLanguage((state === true))} />
             O interlocutor usa um idioma.</label>
           <Button type="submit" disabled={busy}>Verificar compreensão</Button>
         </>}

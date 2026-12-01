@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { EncounterRicochetPlanner, type RicochetDraft } from "./encounter-ricochet-planner";
@@ -1599,16 +1600,14 @@ export function EncounterDamageAction({
                           key={target.participantId}
                           className="flex items-center gap-2 text-sm"
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={selectedPerceptionLineAreaTargetIds.includes(
                               target.participantId,
                             )}
                             disabled={isExecuting}
-                            onChange={(event) =>
-                              setSelectedPerceptionLineAreaTargetIds(
+                            onCheckedChange={(state) => setSelectedPerceptionLineAreaTargetIds(
                                 (current) =>
-                                  event.target.checked
+                                  (state === true)
                                     ? current.includes(target.participantId)
                                       ? current
                                       : [...current, target.participantId]
@@ -2098,15 +2097,13 @@ export function EncounterDamageAction({
                           key={target.participantId}
                           className="flex items-center gap-2 text-sm"
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={selectedPerceptionAreaTargetIds.includes(
                               target.participantId,
                             )}
                             disabled={isExecuting}
-                            onChange={(event) =>
-                              setSelectedPerceptionAreaTargetIds((current) =>
-                                event.target.checked
+                            onCheckedChange={(state) => setSelectedPerceptionAreaTargetIds((current) =>
+                                (state === true)
                                   ? current.includes(target.participantId)
                                     ? current
                                     : [...current, target.participantId]
@@ -2486,12 +2483,10 @@ export function EncounterDamageAction({
               {selectedAttack?.range === "close" && (
                 <div className="space-y-2 rounded-md border p-3">
                   <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={chargeEnabled}
                       disabled={isExecuting}
-                      onChange={(event) =>
-                        setChargeSelected(event.target.checked)
+                      onCheckedChange={(state) => setChargeSelected((state === true))
                       }
                     />
                     Investida
@@ -2959,13 +2954,12 @@ export function EncounterDamageAction({
                     key={target.participantId}
                     className="flex items-center gap-2 text-sm"
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={selectedMultiattackTargetIds.includes(
                         target.participantId,
                       )}
                       disabled={isExecuting}
-                      onChange={() => {
+                      onCheckedChange={() => {
                         setSelectedMultiattackTargetIds((current) =>
                           current.includes(target.participantId)
                             ? current.filter(

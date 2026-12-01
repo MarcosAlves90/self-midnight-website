@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState, type FormEvent } from "react";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
@@ -156,10 +157,9 @@ export function EncounterDisarmAction({
             </NativeSelect>
           </label>
           <label className="flex gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={heldConfirmed}
-              onChange={(event) => setHeldConfirmed(event.target.checked)}
+              onCheckedChange={(state) => setHeldConfirmed((state === true))}
             />
             Confirmo que está na mão do defensor, não vestido
           </label>
@@ -206,10 +206,9 @@ export function EncounterDisarmAction({
             )}
           {!weapon && (
             <label className="flex gap-2 text-sm">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={catchOnSuccess}
-                onChange={(event) => setCatchOnSuccess(event.target.checked)}
+                onCheckedChange={(state) => setCatchOnSuccess((state === true))}
               />
               Pegar se o desarme for bem-sucedido (ação livre)
             </label>

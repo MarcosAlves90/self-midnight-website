@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -108,8 +109,8 @@ export function EncounterSceneObjectAction({
                   type="number" min="0" max="60" step="1" />
               </label>
               <label className="flex items-start gap-2 text-sm">
-                <input className="mt-1" type="checkbox" checked={strengthBased}
-                  onChange={(event) => setStrengthBased(event.target.checked)} />
+                <Checkbox className="mt-1" checked={strengthBased}
+                  onCheckedChange={(state) => setStrengthBased((state === true))} />
                 Somar a Força ao Dano
               </label>
             </>

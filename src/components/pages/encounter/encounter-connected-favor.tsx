@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
@@ -61,8 +62,8 @@ export function EncounterConnectedFavor({ encounter, onApply, isApplying }: {
         </div>
         {contact && <>
           <label className="flex items-start gap-2 text-xs">
-            <input type="checkbox" className="mt-0.5" checked={confirmed} disabled={disabled}
-              onChange={(event) => setConfirmed(event.target.checked)} />
+            <Checkbox className="mt-0.5" checked={confirmed} disabled={disabled}
+              onCheckedChange={(state) => setConfirmed((state === true))} />
             Confirmo que é um contato apropriado e que há um meio de falar com ele e alguns minutos de cena.
           </label>
           <label className="grid gap-1 text-xs">Forma de pedir
@@ -72,7 +73,7 @@ export function EncounterConnectedFavor({ encounter, onApply, isApplying }: {
             </NativeSelect>
           </label>
           {automatic ? <label className="flex items-start gap-2 text-xs">
-            <input type="checkbox" className="mt-0.5" checked={consent} disabled={disabled} onChange={(event) => setConsent(event.target.checked)} />
+            <Checkbox className="mt-0.5" checked={consent} disabled={disabled} onCheckedChange={(state) => setConsent((state === true))} />
             O jogador autorizou o gasto e, como mestre, permito obter este favor.
           </label> : <label className="grid gap-1 text-xs">CD de Persuasão (simples: 10, difícil: 25 ou mais)
             <Input className={input} type="number" inputMode="numeric" min={10} max={100} step={1} value={difficulty}

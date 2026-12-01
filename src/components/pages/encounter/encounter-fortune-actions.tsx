@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useId, useState, type FormEvent } from "react";
@@ -182,9 +183,9 @@ export function EncounterFortuneActions({
                 <div className="grid max-h-40 gap-2 overflow-auto md:grid-cols-2">
                   {targets.map((entry) => (
                     <label key={entry.id} className="flex min-w-0 items-start gap-2 text-sm">
-                      <input type="checkbox" className="mt-1" checked={allies.includes(entry.id)}
-                        onChange={(event) => {
-                          const checked = event.target.checked;
+                      <Checkbox className="mt-1" checked={allies.includes(entry.id)}
+                        onCheckedChange={(state) => {
+                          const checked = (state === true);
                           setAllies((current) => checked ? [...current, entry.id] : current.filter((value) => value !== entry.id));
                           setConfirmed(false);
                         }} />
@@ -247,7 +248,7 @@ export function EncounterFortuneActions({
             )}
             {currentAction !== "beginners-luck" && currentAction !== "extraordinary-effort" && (
               <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-1" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+                <Checkbox className="mt-1" checked={confirmed} onCheckedChange={(state) => setConfirmed((state === true))} />
                 {currentAction === "ultimate-effort" ? "Confirmo este teste antes da rolagem." : "Confirmo que os selecionados são aliados e conseguem interagir."}
               </label>
             )}
@@ -257,7 +258,7 @@ export function EncounterFortuneActions({
         {isGm && hasScene && (
           <div className="space-y-2 border-t pt-3">
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={closeConfirmed} onChange={(event) => setCloseConfirmed(event.target.checked)} />
+              <Checkbox className="mt-1" checked={closeConfirmed} onCheckedChange={(state) => setCloseConfirmed((state === true))} />
               A cena terminou. Encerrar seus efeitos de Fortuna.
             </label>
             <Button type="button" size="sm" variant="outline" disabled={!closeConfirmed || isApplying || !!encounter.state.interposeWindow}

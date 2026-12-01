@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -146,11 +147,9 @@ export function PerceptionFields({
             </NativeSelect>
           </div>
           <label className="flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={value.awakening}
-              onChange={(event) =>
-                onChange({ ...value, awakening: event.target.checked })
+              onCheckedChange={(state) => onChange({ ...value, awakening: (state === true) })
               }
             />
             Ouvir enquanto dorme, para acordar (+10 CD)

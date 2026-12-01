@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import type { EncounterAwarenessChoice } from "@/modules/encounter-state/domain/types";
@@ -136,10 +137,9 @@ export function EncounterInitiativeSetup({
             <fieldset className="space-y-3">
               <legend className="sr-only">Surpresa</legend>
               <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={useSurprise}
-                  onChange={(event) => setUseSurprise(event.target.checked)}
+                  onCheckedChange={(state) => setUseSurprise((state === true))}
                   disabled={isApplying}
                   className="size-4 shrink-0"
                 />

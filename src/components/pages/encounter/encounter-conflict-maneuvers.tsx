@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState } from "react";
@@ -109,7 +110,7 @@ export function EncounterConflictManeuvers({ encounter, userId, isAdministrator,
           </NativeSelect>
         </label>
         {isGM && finishMode === "lethal" && <label className="flex items-start gap-2">
-          <input type="checkbox" checked={confirmLethal} onChange={({ target }) => setConfirmLethal(target.checked)} />
+          <Checkbox checked={confirmLethal} onCheckedChange={(state) => setConfirmLethal((state === true))} />
           Confirmo o desfecho letal se a resistência falhar por três graus.
         </label>}
         <Button type="button" size="sm" className="justify-self-start" disabled={!canFinish || disabled}
