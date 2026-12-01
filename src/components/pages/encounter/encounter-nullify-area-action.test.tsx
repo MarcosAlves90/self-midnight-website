@@ -20,7 +20,7 @@ describe("EncounterNullifyAreaAction", () => {
     expect(source).toContain("targetId");
     expect(source).toContain("targetPowerId");
     expect(source).toContain("targetEffectId");
-    expect(source).toMatch(/<Checkbox\s+[^>]*checked=/s);
+    expect(source).toMatch(/<Checkbox\s+[^>]*checked=/);
     expect(source).toContain("selectedTargets");
     expect(source).toContain("lastSummary.targets");
     expect(source).toContain("Burst");
