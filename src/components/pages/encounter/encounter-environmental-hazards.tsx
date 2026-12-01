@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { HazardReceipt } from "@/modules/encounter-session-state/application/execute-environment-hazard";
@@ -156,29 +158,29 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
         });
       }}>
         <div className="grid gap-2 sm:grid-cols-2">
-          <label>Perigo <select className={inputClass} value={sourceId} onChange={(event) => { setSource(event.target.value); resetImmunity(); }}>
+          <label>Perigo <NativeSelect className={inputClass} value={sourceId} onChange={(event) => { setSource(event.target.value); resetImmunity(); }}>
             <option value="">Selecione</option>{view.sources.map((source) => <option key={source.id} value={source.id}>{source.label}</option>)}
-          </select></label>
-          <label>Participante <select className={inputClass} value={participantId} onChange={(event) => { setTarget(event.target.value); resetImmunity(); }}>
+          </NativeSelect></label>
+          <label>Participante <NativeSelect className={inputClass} value={participantId} onChange={(event) => { setTarget(event.target.value); resetImmunity(); }}>
             <option value="">Selecione</option>{view.targets.map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}
-          </select></label>
+          </NativeSelect></label>
           {fixedProfile
             ? <p className="self-center text-muted-foreground">A intensidade vem do poder ativo; confirme se o alvo permaneceu na área antes de resolver.</p>
             : <>
-              <label>Tipo <select className={inputClass} value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); resetImmunity(); }}>
+              <label>Tipo <NativeSelect className={inputClass} value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); resetImmunity(); }}>
                 {Object.entries(labels).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select></label>
-              {kind === "fall" && <label>Graduação da distância <input className={inputClass}
+              </NativeSelect></label>
+              {kind === "fall" && <label>Graduação da distância <Input className={inputClass}
                 min="-100" max="100" type="number" value={distance} onChange={(event) => setDistance(event.target.value)} /></label>}
-              {kind === "poison-damage" && <label>Graduação do Dano <input className={inputClass}
+              {kind === "poison-damage" && <label>Graduação do Dano <Input className={inputClass}
                 min="1" max="100" type="number" value={poisonRankText} onChange={(event) => setPoisonRank(event.target.value)} /></label>}
               {kind === "temperature" && <>
-                <label>Temperatura <select className={inputClass} value={direction} onChange={(event) => setDirection(event.target.value as typeof direction)}>
+                <label>Temperatura <NativeSelect className={inputClass} value={direction} onChange={(event) => setDirection(event.target.value as typeof direction)}>
                   <option value="heat">Calor</option><option value="cold">Frio</option>
-                </select></label>
-                <label>Intensidade <select className={inputClass} value={intensity} onChange={(event) => setIntensity(event.target.value as typeof intensity)}>
+                </NativeSelect></label>
+                <label>Intensidade <NativeSelect className={inputClass} value={intensity} onChange={(event) => setIntensity(event.target.value as typeof intensity)}>
                   <option value="uncomfortable">Desconfortável (1 h)</option><option value="intense">Intensa (10 min)</option><option value="extreme">Extrema (1 min)</option>
-                </select></label>
+                </NativeSelect></label>
               </>}
             </>}
         </div>
@@ -187,7 +189,7 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
           O mestre confirmou imunidade para este perigo
         </label>
         {showImmunity && <label className="block">Motivo da imunidade
-          <input className={inputClass} maxLength={280} value={immunity} onChange={(event) => setImmunity(event.target.value)} />
+          <Input className={inputClass} maxLength={280} value={immunity} onChange={(event) => setImmunity(event.target.value)} />
         </label>}
         <Button size="sm" disabled={!formReady || busy || !!pending}>Registrar exposição</Button>
       </form>}
@@ -200,7 +202,7 @@ export function EncounterEnvironmentalHazards({ encounterId, getToken }: {
             <p className="break-words font-medium">{labels[exposure.profile.kind]} · {view?.targets.find((row) => row.id === exposure.participantId)?.label ?? "Participante"}</p>
             {exposure.sourceLabel && <p className="break-words text-muted-foreground">Origem: {exposure.sourceLabel}</p>}
             {timed && <label className="block">Minutos de cena desde o início
-              <input className={inputClass} min="0" max={525600} type="number" value={time}
+              <Input className={inputClass} min="0" max={525600} type="number" value={time}
                 onChange={(event) => setMinutes((old) => ({ ...old, [exposure.id]: event.target.value }))} />
             </label>}
             {exposure.profile.kind !== "poison-damage" && (

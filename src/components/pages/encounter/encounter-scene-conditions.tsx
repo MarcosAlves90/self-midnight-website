@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState } from "react";
 import { projectEnvironmentAt } from "@/modules/encounter-session-state/application/execute-scene-environment";
 import { reduceNaturalDarknessWithEnvironment } from "@/modules/encounter-state/domain/scene-environment-field";
@@ -32,12 +33,12 @@ export function EncounterSceneConditions({ encounter, actorId, isGM }: Props) {
     </ul>
     {isGM && light && <div className="grid gap-1 border-t pt-2 text-xs">
       <label className="grid min-w-0 max-w-xs gap-1">Escuridão natural antes da Luz
-        <select value={darkness} className="min-h-9 min-w-0 rounded-md border bg-background px-2"
+        <NativeSelect value={darkness} className="min-h-9 min-w-0 rounded-md border bg-background px-2"
           onChange={({ target }) => setDarkness(target.value === "partial" || target.value === "total" ? target.value : "none")}>
           <option value="none">Nenhuma</option>
           <option value="partial">Ocultação parcial</option>
           <option value="total">Ocultação total</option>
-        </select>
+        </NativeSelect>
       </label>
       <p role="status">Resultado da prévia: {darknessLabels[reduceNaturalDarknessWithEnvironment(
         darkness, "natural", light.naturalDarkness === "remove" ? 2 : 1,

@@ -1,7 +1,13 @@
+"use client";
+
 import * as React from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { FormInput } from "@/components/ui/form-input";
-import { Button } from "@/components/ui/button";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 
 const PasswordInput = React.forwardRef<
   HTMLInputElement,
@@ -10,27 +16,27 @@ const PasswordInput = React.forwardRef<
   const [showPassword, setShowPassword] = React.useState(false);
 
   return (
-    <div className="relative">
-      <FormInput
+    <InputGroup>
+      <InputGroupInput
+        {...props}
         ref={ref}
         type={showPassword ? "text" : "password"}
-        {...props}
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent rounded-l-none"
-        onClick={() => setShowPassword(!showPassword)}
-        aria-label={showPassword ? "Esconder senha" : "Mostrar senha"}
-      >
-        {showPassword ? (
-          <EyeOff className="h-4 w-4 text-muted-foreground" />
-        ) : (
-          <Eye className="h-4 w-4 text-muted-foreground" />
-        )}
-      </Button>
-    </div>
+      <InputGroupAddon align="inline-end">
+        <InputGroupButton
+          type="button"
+          size="icon-sm"
+          onClick={() => setShowPassword((shown) => !shown)}
+          aria-label={showPassword ? "Esconder senha" : "Mostrar senha"}
+        >
+          {showPassword ? (
+            <EyeOff aria-hidden="true" />
+          ) : (
+            <Eye aria-hidden="true" />
+          )}
+        </InputGroupButton>
+      </InputGroupAddon>
+    </InputGroup>
   );
 });
 

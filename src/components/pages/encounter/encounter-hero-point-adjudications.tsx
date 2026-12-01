@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { FormInput } from "@/components/ui/form-input";
@@ -260,7 +261,7 @@ export function EncounterHeroPointAdjudications({
         {active && selected && (
           <form className="space-y-2" onSubmit={(event) => void submit(event)}>
             <Label htmlFor={identifier + "-hero"}>Personagem</Label>
-            <select
+            <NativeSelect
               id={identifier + "-hero"}
               className={selectStyles}
               value={selected.id}
@@ -274,10 +275,10 @@ export function EncounterHeroPointAdjudications({
                   {hero.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <p className="text-sm">Saldo: {pointBalance} Hero Point(s)</p>
             <Label htmlFor={identifier + "-use"}>Uso proposto</Label>
-            <select
+            <NativeSelect
               id={identifier + "-use"}
               className={selectStyles}
               value={use}
@@ -295,13 +296,13 @@ export function EncounterHeroPointAdjudications({
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             {use === "heroic-feat" && (
               <>
                 <Label htmlFor={identifier + "-feat"}>
                   Vantagem de 1 graduação, não possuída
                 </Label>
-                <select
+                <NativeSelect
                   id={identifier + "-feat"}
                   className={selectStyles}
                   value={advantageId}
@@ -320,7 +321,7 @@ export function EncounterHeroPointAdjudications({
                         {advantage.name}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </>
             )}
             <p className="text-sm text-muted-foreground">{instructions[use]}</p>

@@ -1,5 +1,8 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EncounterEnvironmentalHazards } from "./encounter-environmental-hazards";
@@ -155,7 +158,7 @@ export function EncounterGmPrep({
         {view && (
           <label className="block">
             Campanha
-            <select
+            <NativeSelect
               className={field}
               value={activeCampaign}
               disabled={busy}
@@ -174,7 +177,7 @@ export function EncounterGmPrep({
                   {name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         )}
         {view && activeCampaign && (
@@ -186,7 +189,7 @@ export function EncounterGmPrep({
               <h3 className="font-medium">Modelo de NPC de campanha</h3>
               <label className="block">
                 Ficha própria vinculada
-                <select
+                <NativeSelect
                   className={field}
                   value={sheetId}
                   onChange={(event) => selectSheet(event.target.value)}
@@ -197,13 +200,13 @@ export function EncounterGmPrep({
                       {item.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               {sheetId && (
                 <>
                   <label className="block">
                     Papel
-                    <select
+                    <NativeSelect
                       className={field}
                       value={role}
                       onChange={(event) => {
@@ -216,7 +219,7 @@ export function EncounterGmPrep({
                           {name}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                   {role === "animal" && (
                     <label className="flex items-center gap-1">
@@ -233,7 +236,7 @@ export function EncounterGmPrep({
                   <label className="block">
                     NP estimado pelo GM (opcional; não é orçamento de
                     personagem)
-                    <input
+                    <Input
                       className={field}
                       type="number"
                       min="0"
@@ -246,7 +249,7 @@ export function EncounterGmPrep({
                   </label>
                   <label className="block">
                     Contexto, objetivo e atuação na cena
-                    <textarea
+                    <Textarea
                       className={field}
                       value={context}
                       maxLength={2000}
@@ -316,7 +319,7 @@ export function EncounterGmPrep({
                   )}
                   <label className="block">
                     NPC desta ficha já incluído no Encontro
-                    <select
+                    <NativeSelect
                       className={field}
                       value={participantId}
                       onChange={(event) => setParticipantId(event.target.value)}
@@ -327,7 +330,7 @@ export function EncounterGmPrep({
                           {item.label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                   <Button
                     type="button"
@@ -361,7 +364,7 @@ export function EncounterGmPrep({
                 <>
                   <label className="block">
                     Tipo
-                    <select
+                    <NativeSelect
                       className={field}
                       value={obstacle.kind}
                       onChange={(event) =>
@@ -376,11 +379,11 @@ export function EncounterGmPrep({
                           {name}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label className="block">
                     Nome{" "}
-                    <input
+                    <Input
                       className={field}
                       value={obstacle.label}
                       maxLength={100}
@@ -391,7 +394,7 @@ export function EncounterGmPrep({
                   </label>
                   <label className="block">
                     Teste ou resistência{" "}
-                    <input
+                    <Input
                       className={field}
                       value={obstacle.check}
                       maxLength={120}
@@ -402,7 +405,7 @@ export function EncounterGmPrep({
                   </label>
                   <label className="block">
                     CD{" "}
-                    <input
+                    <Input
                       className={field}
                       value={obstacle.difficulty}
                       min="0"
@@ -415,7 +418,7 @@ export function EncounterGmPrep({
                   </label>
                   <label className="block">
                     Quando acontece{" "}
-                    <textarea
+                    <Textarea
                       className={field}
                       value={obstacle.trigger}
                       maxLength={1200}
@@ -426,7 +429,7 @@ export function EncounterGmPrep({
                   </label>
                   <label className="block">
                     Efeito a arbitrar{" "}
-                    <textarea
+                    <Textarea
                       className={field}
                       value={obstacle.effect}
                       maxLength={2000}

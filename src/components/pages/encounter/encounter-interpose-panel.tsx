@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state/domain/participant-identity";
@@ -110,7 +112,7 @@ export function EncounterInterposePanel({
               </p>
               <label className="block">
                 Quem pode se interpor
-                <select
+                <NativeSelect
                   value={interposerId}
                   onChange={(event) => setInterposerId(event.target.value)}
                 >
@@ -120,11 +122,11 @@ export function EncounterInterposePanel({
                       {participant.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="block">
                 Aliado protegido
-                <select
+                <NativeSelect
                   value={allyId}
                   onChange={(event) => setAllyId(event.target.value)}
                 >
@@ -134,11 +136,11 @@ export function EncounterInterposePanel({
                       {participant.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="block">
                 Deslocamento normal (pés)
-                <input
+                <Input
                   aria-label="Deslocamento normal em pés"
                   type="number"
                   min={1}

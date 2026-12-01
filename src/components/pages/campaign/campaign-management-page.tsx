@@ -1,4 +1,7 @@
 "use client";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { CampaignShopAdmin } from "./campaign-shop-admin";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -282,7 +285,7 @@ function CampaignVehiclePanel({
                 </p>
                 <label className="block text-sm">
                   Veículo com Remote Control
-                  <select
+                  <NativeSelect
                     className="block rounded border border-border bg-background p-2"
                     value={remoteVehicleId}
                     onChange={(event) => setRemoteVehicleId(event.target.value)}
@@ -292,12 +295,12 @@ function CampaignVehiclePanel({
                         {vehicle.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 {deployRemote ? (
                   <label className="block text-sm">
                     Encontro ainda não iniciado
-                    <select
+                    <NativeSelect
                       className="block rounded border border-border bg-background p-2"
                       value={remoteEncounterId}
                       onChange={(event) =>
@@ -313,12 +316,12 @@ function CampaignVehiclePanel({
                           {encounter.title}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                 ) : (
                   <label className="block text-sm">
                     Identificador da sessão de jogo
-                    <input
+                    <Input
                       className="block rounded border border-border bg-background p-2"
                       value={remoteSessionId}
                       onChange={(event) =>
@@ -345,7 +348,7 @@ function CampaignVehiclePanel({
                   <div className="flex gap-2">
                     <label className="text-sm">
                       X inicial (pés)
-                      <input
+                      <Input
                         type="number"
                         step={1}
                         required
@@ -356,7 +359,7 @@ function CampaignVehiclePanel({
                     </label>
                     <label className="text-sm">
                       Y inicial (pés)
-                      <input
+                      <Input
                         type="number"
                         step={1}
                         required
@@ -440,7 +443,7 @@ function CampaignVehiclePanel({
                     <span>
                       {memberName(campaign, member.userId)} · ficha contribuinte
                     </span>
-                    <select
+                    <NativeSelect
                       value={share.characterId}
                       onChange={(event) =>
                         updateShare(member.userId, {
@@ -454,11 +457,11 @@ function CampaignVehiclePanel({
                           {characterId}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                   <label className="space-y-1 text-sm">
                     <span>Pontos de Equipment</span>
-                    <input
+                    <Input
                       type="number"
                       min="0"
                       step="1"
@@ -510,7 +513,7 @@ function CampaignVehiclePanel({
             >
               <label className="min-w-48 flex-1 space-y-1 text-sm">
                 <span>Emprestar a um membro</span>
-                <select
+                <NativeSelect
                   required
                   value={custodian}
                   onChange={(event) => setCustodian(event.target.value)}
@@ -524,7 +527,7 @@ function CampaignVehiclePanel({
                         {member.label}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </label>
               <button
                 type="submit"
@@ -567,7 +570,7 @@ function CampaignVehiclePanel({
             >
               <label className="min-w-48 flex-1 space-y-1 text-sm">
                 <span>Oferecer transferência de propriedade</span>
-                <select
+                <NativeSelect
                   required
                   value={recipient}
                   onChange={(event) => setRecipient(event.target.value)}
@@ -581,7 +584,7 @@ function CampaignVehiclePanel({
                         {member.label}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </label>
               <button
                 type="submit"
@@ -1030,7 +1033,7 @@ export function CampaignManagementPage() {
           >
             <label className="block space-y-1 text-sm">
               <span>Criar campanha</span>
-              <input
+              <Input
                 value={campaignName}
                 onChange={(event) => setCampaignName(event.target.value)}
                 maxLength={80}
@@ -1079,7 +1082,7 @@ export function CampaignManagementPage() {
                 <span>
                   Convite de uso único · copie e envie ao participante
                 </span>
-                <input
+                <Input
                   readOnly
                   value={inviteUrl}
                   onFocus={(event) => event.currentTarget.select()}
@@ -1199,7 +1202,7 @@ export function CampaignManagementPage() {
               <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_auto]">
                 <label className="space-y-1 text-sm">
                   <span>Vincular uma ficha sua à campanha</span>
-                  <select
+                  <NativeSelect
                     value={linkCharacterId}
                     onChange={(event) => setLinkCharacterId(event.target.value)}
                     className="h-10 w-full rounded-md border border-input bg-background px-3"
@@ -1214,7 +1217,7 @@ export function CampaignManagementPage() {
                           {characterLabel(character)}
                         </option>
                       ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <button
                   type="button"
@@ -1242,7 +1245,7 @@ export function CampaignManagementPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1 text-sm">
                     <span>Quantidade por personagem</span>
-                    <input
+                    <Input
                       type="number"
                       min="1"
                       step="1"
@@ -1257,7 +1260,7 @@ export function CampaignManagementPage() {
                   </label>
                   <label className="space-y-1 text-sm">
                     <span>Origem / sessão</span>
-                    <input
+                    <Input
                       type="text"
                       maxLength={200}
                       required
@@ -1272,7 +1275,7 @@ export function CampaignManagementPage() {
                 </div>
                 <label className="block space-y-1 text-sm">
                   <span>Motivo</span>
-                  <textarea
+                  <Textarea
                     maxLength={1000}
                     required
                     value={grantReason}
@@ -1363,7 +1366,7 @@ export function CampaignManagementPage() {
             >
               <label className="space-y-1 text-sm">
                 <span>Registrar um veículo seu na campanha</span>
-                <select
+                <NativeSelect
                   value={vehicleChoice}
                   onChange={(event) => setVehicleChoice(event.target.value)}
                   className="h-10 w-full rounded-md border border-input bg-background px-3"
@@ -1374,7 +1377,7 @@ export function CampaignManagementPage() {
                       {choice.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <button
                 type="submit"

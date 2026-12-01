@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -167,7 +168,7 @@ export function EncounterReadyAction({
           >
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor={kindId}>Tipo de ação</Label>
-              <select
+              <NativeSelect
                 className="border-input bg-transparent min-h-11 w-full min-w-0 rounded-md border px-2 text-sm"
                 id={kindId}
                 value={kind}
@@ -181,7 +182,7 @@ export function EncounterReadyAction({
                     {label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             {kind === "move" && (
               <div className="grid min-w-0 gap-2">

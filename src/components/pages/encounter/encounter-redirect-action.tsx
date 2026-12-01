@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
@@ -37,11 +38,11 @@ export function EncounterRedirectAction({ encounter, currentUserId, isAdministra
         <p className="text-xs text-muted-foreground">O ataque errou. Escolha um alvo adjacente que esteja no alcance do ataque original.</p>
         <label className="grid min-w-0 gap-1 text-sm">
           Novo alvo
-          <select value={allowed ? selection : ""} disabled={isApplying} onChange={(event) => setSelection(event.target.value)}
+          <NativeSelect value={allowed ? selection : ""} disabled={isApplying} onChange={(event) => setSelection(event.target.value)}
             className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2">
             <option value="">Selecione</option>
             {targets.map((targetId) => <option key={targetId} value={targetId}>{state.participants[targetId].label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <Button type="submit" variant="outline" size="sm" disabled={isApplying || !allowed}>Usar reação</Button>
       </form>}

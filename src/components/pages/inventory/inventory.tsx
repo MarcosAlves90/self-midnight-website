@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useMemo, useState } from "react";
 import {
   Building2,
@@ -432,7 +433,7 @@ export default function Inventory() {
                   <Label htmlFor="asset-device-removability">
                     Removibilidade da sessão
                   </Label>
-                  <select
+                  <NativeSelect
                     id="asset-device-removability"
                     value={draft.deviceRemovability ?? "removable"}
                     className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
@@ -451,7 +452,7 @@ export default function Inventory() {
                     <option value="easily-removable">
                       Facilmente removível
                     </option>
-                  </select>
+                  </NativeSelect>
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
@@ -475,7 +476,7 @@ export default function Inventory() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="asset-kind">Tipo</Label>
-                  <select
+                  <NativeSelect
                     id="asset-kind"
                     value={draft.kind}
                     onChange={(event) => {
@@ -511,7 +512,7 @@ export default function Inventory() {
                   >
                     <option value="equipment">Equipment</option>
                     <option value="device">Device</option>
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="asset-cost">
@@ -567,7 +568,7 @@ export default function Inventory() {
                   </legend>
                   <div className="space-y-2">
                     <Label htmlFor="asset-profile-kind">Perfil</Label>
-                    <select
+                    <NativeSelect
                       id="asset-profile-kind"
                       value={profileChoice}
                       onChange={(event) =>
@@ -589,7 +590,7 @@ export default function Inventory() {
                           {SESSION_EQUIPMENT_PRESETS[id].label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
 
                   {draft.preservedProfile?.sessionPreset && (
@@ -623,7 +624,7 @@ export default function Inventory() {
                       <Label htmlFor="alternate-vehicle-base">
                         Veículo-base
                       </Label>
-                      <select
+                      <NativeSelect
                         id="alternate-vehicle-base"
                         value={draft.alternateVehicleBaseAssetId ?? ""}
                         onChange={(event) => {
@@ -664,7 +665,7 @@ export default function Inventory() {
                               {asset.name} · {asset.pointCost} EP
                             </option>
                           ))}
-                      </select>
+                      </NativeSelect>
                       {draft.alternateVehicleBaseAssetId && (
                         <>
                           <Label htmlFor="alternate-vehicle-full-cost">
@@ -964,7 +965,7 @@ function HeadquartersProfileFields({
     <div className="space-y-3">
       <div className="space-y-2">
         <Label htmlFor="headquarters-size">Size da estrutura</Label>
-        <select
+        <NativeSelect
           id="headquarters-size"
           value={profile.size}
           onChange={(event) =>
@@ -977,7 +978,7 @@ function HeadquartersProfileFields({
               {option.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <p className="text-xs text-muted-foreground">
           Referência canônica: {sizeCost > 0 ? "+" + sizeCost : sizeCost} ponto
           {Math.abs(sizeCost) === 1 ? "" : "s"} relativo a Small. O custo do
@@ -1030,7 +1031,7 @@ function VehicleProfileFields({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="vehicle-size">Size</Label>
-          <select
+          <NativeSelect
             id="vehicle-size"
             value={profile.size}
             onChange={(event) =>
@@ -1043,7 +1044,7 @@ function VehicleProfileFields({
                 {option.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <VehicleNumberField
           id="vehicle-strength"
@@ -1126,7 +1127,7 @@ function VehicleProfileFields({
             key={`${movement.mode}-${index}`}
             className="grid gap-2 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_7rem_auto]"
           >
-            <select
+            <NativeSelect
               aria-label={`Modo de movimento ${index + 1}`}
               value={movement.mode}
               onChange={(event) =>
@@ -1150,7 +1151,7 @@ function VehicleProfileFields({
                   {option.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Input
               aria-label={`Efeito de movimento ${index + 1}`}
               value={movement.effectId}

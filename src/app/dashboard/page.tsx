@@ -5,7 +5,21 @@ import Link from "next/link";
 import { FolderOpen, Plus, Store, Swords, UsersRound } from "lucide-react";
 import type { CharacterDocument } from "@/lib/types/character";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { PageHeading } from "@/components/ui/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CharacterCard } from "@/components/pages/gallery/character-card";
@@ -49,23 +63,48 @@ export default function DashboardPage() {
         }
       />
       {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
-      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
-        <section
-          className="@container min-w-0 space-y-4"
-          aria-labelledby="dashboard-recent"
-        >
-          <h2 id="dashboard-recent" className="text-lg font-semibold">
-            Fichas recentes
-          </h2>
-          {error && !isLoading && characters.length === 0 ? null : (
+      <section aria-labelledby="dashboard-shortcuts">
+        <h2 id="dashboard-shortcuts" className="sr-only">
+          Atalhos
+        </h2>
+        <div className="grid grid-cols-3 gap-2 @lg/main:gap-4">
+          <QuickActionLink
+            href="/dashboard/personagem/encontro"
+            icon={<Swords aria-hidden="true" />}
+            title="Encontros"
+            description="Organize a iniciativa e jogue no mapa."
+          />
+          <QuickActionLink
+            href="/campaigns"
+            icon={<UsersRound aria-hidden="true" />}
+            title="Campanhas"
+            description="Gerencie o grupo e seus veículos."
+          />
+          <QuickActionLink
+            href="/dashboard/loja"
+            icon={<Store aria-hidden="true" />}
+            title="Loja"
+            description="Consulte equipamentos e serviços."
+          />
+        </div>
+      </section>
+
+      {(!error || isLoading || characters.length > 0) && (
+        <Card className="@container min-w-0" aria-labelledby="dashboard-recent">
+          <CardHeader>
+            <CardTitle>
+              <h2 id="dashboard-recent">Fichas recentes</h2>
+            </CardTitle>
+            <CardDescription>
+              Continue de onde parou ou abra a galeria.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
             <RecentCharactersList
               isLoading={isLoading}
               characters={characters}
@@ -74,38 +113,9 @@ export default function DashboardPage() {
               onDelete={handleDeleteCharacter}
               deletingId={deletingId}
             />
-          )}
-        </section>
-
-        <section
-          className="min-w-0 space-y-4"
-          aria-labelledby="dashboard-shortcuts"
-        >
-          <h2 id="dashboard-shortcuts" className="text-lg font-semibold">
-            Atalhos
-          </h2>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-            <QuickActionLink
-              href="/dashboard/personagem/encontro"
-              icon={<Swords aria-hidden="true" />}
-              title="Encontros"
-              description="Organize a iniciativa e jogue no mapa."
-            />
-            <QuickActionLink
-              href="/campaigns"
-              icon={<UsersRound aria-hidden="true" />}
-              title="Campanhas"
-              description="Gerencie o grupo e seus veículos."
-            />
-            <QuickActionLink
-              href="/dashboard/loja"
-              icon={<Store aria-hidden="true" />}
-              title="Loja"
-              description="Consulte equipamentos e serviços."
-            />
-          </div>
-        </section>
-      </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
@@ -134,7 +144,7 @@ const RecentCharactersList = memo(function RecentCharactersList({
       <div
         aria-label="Carregando fichas"
         role="status"
-        className="grid grid-cols-2 gap-4 @min-[32rem]:grid-cols-3"
+        className="grid grid-cols-1 justify-start gap-4 @min-[22rem]:grid-cols-2 @min-[36rem]:grid-cols-3 @min-[48rem]:grid-cols-[repeat(3,minmax(0,17rem))]"
       >
         {[1, 2, 3].map((i) => (
           <div key={i} className="overflow-hidden rounded-xl border">
@@ -151,17 +161,22 @@ const RecentCharactersList = memo(function RecentCharactersList({
 
   if (characters.length === 0) {
     return (
-      <Card className="items-start gap-1 border-dashed p-5">
-        <h3 className="text-base font-semibold">Você ainda não tem fichas</h3>
-        <p className="text-sm text-muted-foreground">
-          Crie uma ficha para começar. Ela aparecerá aqui quando for salva.
-        </p>
-      </Card>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <FolderOpen aria-hidden="true" />
+          </EmptyMedia>
+          <EmptyTitle>Você ainda não tem fichas</EmptyTitle>
+          <EmptyDescription>
+            Crie uma ficha para começar. Ela aparecerá aqui quando for salva.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 
   return (
-    <div className="grid grid-cols-2 gap-4 @min-[32rem]:grid-cols-3">
+    <div className="grid grid-cols-1 justify-start gap-4 @min-[22rem]:grid-cols-2 @min-[36rem]:grid-cols-3 @min-[48rem]:grid-cols-[repeat(3,minmax(0,17rem))]">
       {characters.map((char) => {
         const folderHidden = folderVisibility.isHidden(char.folderId ?? null);
         const isHiddenEffective = Boolean(char.adminHidden || folderHidden);

@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -269,7 +270,7 @@ export function EncounterGrabAction({
           >
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor={targetLabelId}>Alvo próximo</Label>
-              <select
+              <NativeSelect
                 id={targetLabelId}
                 className={selectClass}
                 disabled={disabled}
@@ -282,7 +283,7 @@ export function EncounterGrabAction({
                     {label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <Button
               type="submit"
@@ -346,7 +347,7 @@ export function EncounterGrabAction({
                 {holders.length > 1 && (
                   <div className="grid min-w-0 gap-1.5">
                     <Label htmlFor={holderLabelId}>Escapar de</Label>
-                    <select
+                    <NativeSelect
                       id={holderLabelId}
                       className={selectClass}
                       disabled={disabled}
@@ -360,12 +361,12 @@ export function EncounterGrabAction({
                           {label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                 )}
                 <div className="grid min-w-0 gap-1.5">
                   <Label htmlFor={skillLabelId}>Perícia para escapar</Label>
-                  <select
+                  <NativeSelect
                     id={skillLabelId}
                     className={selectClass}
                     disabled={disabled}
@@ -380,7 +381,7 @@ export function EncounterGrabAction({
                   >
                     <option value="athletics">Atletismo</option>
                     <option value="acrobatics">Acrobacia</option>
-                  </select>
+                  </NativeSelect>
                 </div>
                 {actor.position && holders.length === 1 && (
                   <Button

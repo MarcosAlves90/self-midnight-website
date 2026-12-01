@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
 import * as React from "react";
 import { Mail, Shield, Download, Copy, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -461,7 +462,7 @@ export default function AccountSettingsForm() {
               aria-label="Formulário de atualização de senha"
             >
               {/* Hidden/visually-hidden username field to aid password managers and accessibility */}
-              <input
+              <Input
                 id="account-username"
                 name="username"
                 type="text"

@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -86,7 +87,7 @@ export function EncounterExtraEffortResistance({
         <form onSubmit={submit} className="space-y-2">
           <label className="block">
             Aflição para Resistência por Esforço Extra
-            <select
+            <NativeSelect
               className="mt-1 block w-full rounded-md border border-input bg-background px-2 py-1.5"
               value={candidate.id}
               onChange={(event) => {
@@ -100,7 +101,7 @@ export function EncounterExtraEffortResistance({
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="block">
             <input

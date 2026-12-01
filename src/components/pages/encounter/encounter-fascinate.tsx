@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FASCINATE_SKILLS, isFascinateSkill, type FascinateSkill } from "@/modules/advantages/domain/fascinate-focus";
@@ -41,17 +43,17 @@ export function EncounterFascinate({ encounter, onApply, isApplying }: {
         </p>
         {!active && <>
           <label className="grid gap-1 text-xs">Perícia escolhida na ficha
-            <select className={control} value={skill} disabled={busy} onChange={(event) => {
+            <NativeSelect className={control} value={skill} disabled={busy} onChange={(event) => {
               const value = event.target.value;
               setSkill(value === "expertise" || isFascinateSkill(value) ? value : "");
             }}>
               <option value="">Selecione</option>
               {Object.entries(FASCINATE_SKILLS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               <option value="expertise">Especialidade aprovada</option>
-            </select>
+            </NativeSelect>
           </label>
           {skill === "expertise" && <label className="grid gap-1 text-xs">Nome da especialização
-            <input className={control} value={specialization} maxLength={100} disabled={busy}
+            <Input className={control} value={specialization} maxLength={100} disabled={busy}
               onChange={(event) => setSpecialization(event.target.value)} />
           </label>}
           <fieldset className="flex flex-wrap gap-x-3 gap-y-1 text-xs" disabled={busy}>

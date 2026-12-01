@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
 import { EncounterAgencyPanel } from "./encounter-agency-panel";
 import { EncounterConflictManeuvers } from "./encounter-conflict-maneuvers";
@@ -451,7 +452,7 @@ function GmAdjudicationSkillFields() {
         >
           Perícia
         </Label>
-        <select
+        <NativeSelect
           id="gm-adjudication-skill"
           required
           className="w-full"
@@ -467,13 +468,13 @@ function GmAdjudicationSkillFields() {
               {skill.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
 
       {contexts.length > 0 && (
         <div className="space-y-2">
           <Label htmlFor="gm-adjudication-use">Uso contextual (opcional)</Label>
-          <select
+          <NativeSelect
             id="gm-adjudication-use"
             className="w-full"
             value={selectedContextId}
@@ -485,7 +486,7 @@ function GmAdjudicationSkillFields() {
                 {context.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {selectedContext && (
             <p className="text-xs text-slate-300">{selectedContext.guidance}</p>
           )}
@@ -582,7 +583,7 @@ export function EncounterGmAdjudicationAction({
         >
           Participante
         </Label>
-        <select
+        <NativeSelect
           id="gm-adjudication-participant"
           required
           className="w-full"
@@ -594,7 +595,7 @@ export function EncounterGmAdjudicationAction({
               {p.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
 
       <GmAdjudicationSkillFields />

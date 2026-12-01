@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
@@ -53,13 +54,13 @@ export function EncounterScenePowerOption({ option, actorId, version, disabled, 
           onApply({ ...common, type: "manage-scene-summon", operation: "end" })}>Dispensar capanga</Button>
       </div>
       <label className="grid min-w-0 gap-1 text-sm">Ordem para o capanga
-        <select value={order} className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2" onChange={({ target }) => {
+        <NativeSelect value={order} className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2" onChange={({ target }) => {
           if (target.value === "attack" || target.value === "stay" || target.value === "move") setOrder(target.value);
           else setOrder("defend");
         }}>
           <option value="defend">Defender</option><option value="stay">Aguardar</option>
           <option value="move">Mover</option><option value="attack">Atacar</option>
-        </select>
+        </NativeSelect>
       </label>
       <Button type="button" size="sm" disabled={disabled} onClick={() =>
         onApply({ ...common, type: "manage-scene-summon", operation: "order", task: order })}>Dar ordem · ação de movimento</Button>

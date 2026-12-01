@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { getSessionPersonalForm } from "@/modules/power-uses/domain/personal-form-session";
 import { EncounterMovementTerrain } from "./encounter-movement-terrain";
 
@@ -2058,7 +2059,7 @@ export function EncounterSpatialPosition({
                         <Label htmlFor="perception-blocker-participant">
                           Participante
                         </Label>
-                        <select
+                        <NativeSelect
                           id="perception-blocker-participant"
                           className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                           value={perceptionBlockerDraft.participantId}
@@ -2077,7 +2078,7 @@ export function EncounterSpatialPosition({
                                 ?.label ?? participantId}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </div>
                       <div className="space-y-1">
                         <Label htmlFor="perception-blocker-sense">

@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId } from "react";
 
 import { Label } from "@/components/ui/label";
@@ -25,7 +26,7 @@ export function EvidenceAnalysisFields({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid min-w-0 gap-1.5">
           <Label htmlFor={ageId}>Tempo desde o evento</Label>
-          <select
+          <NativeSelect
             id={ageId}
             className={fieldClass}
             value={value.daysSinceEvent}
@@ -41,11 +42,11 @@ export function EvidenceAnalysisFields({
               </option>
             ))}
             <option value={5}>5 dias ou mais (+10 CD)</option>
-          </select>
+          </NativeSelect>
         </div>
         <div className="grid min-w-0 gap-1.5">
           <Label htmlFor={sceneId}>Estado da cena</Label>
-          <select
+          <NativeSelect
             id={sceneId}
             className={fieldClass}
             value={value.disturbance}
@@ -62,7 +63,7 @@ export function EvidenceAnalysisFields({
             <option value="undisturbed">Intacta</option>
             <option value="disturbed">Perturbada (+2 CD)</option>
             <option value="highly-disturbed">Muito perturbada (+5 CD)</option>
-          </select>
+          </NativeSelect>
         </div>
       </div>
       <label className="flex items-center gap-2 text-sm">
@@ -77,7 +78,7 @@ export function EvidenceAnalysisFields({
       </label>
       <div className="grid min-w-0 gap-1.5">
         <Label htmlFor={collectionId}>Resultado da coleta</Label>
-        <select
+        <NativeSelect
           id={collectionId}
           className={fieldClass}
           value={value.collection}
@@ -94,7 +95,7 @@ export function EvidenceAnalysisFields({
           <option value="normal">Sem modificador da coleta</option>
           <option value="well-collected">Bem coletada (+2 no teste)</option>
           <option value="contaminated">Contaminada (−5 no teste)</option>
-        </select>
+        </NativeSelect>
         <p className="text-xs text-muted-foreground">
           Evidências arruinadas não podem ser analisadas.
         </p>

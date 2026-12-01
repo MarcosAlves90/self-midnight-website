@@ -1,5 +1,7 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { memo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -182,7 +184,7 @@ export const QuickEffectOptions = memo(
                           <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest flex items-center gap-1.5">
                             <Zap className="h-3 w-3" /> Ação
                           </label>
-                          <select
+                          <NativeSelect
                             value={options.action || effect.action}
                             onChange={(e) =>
                               onUpdate({
@@ -199,14 +201,14 @@ export const QuickEffectOptions = memo(
                                 </option>
                               ),
                             )}
-                          </select>
+                          </NativeSelect>
                         </div>
 
                         <div className="space-y-1.5">
                           <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest flex items-center gap-1.5">
                             <ArrowRight className="h-3 w-3" /> Alcance
                           </label>
-                          <select
+                          <NativeSelect
                             value={options.range || effect.range}
                             onChange={(e) =>
                               onUpdate({
@@ -223,14 +225,14 @@ export const QuickEffectOptions = memo(
                                 </option>
                               ),
                             )}
-                          </select>
+                          </NativeSelect>
                         </div>
 
                         <div className="space-y-1.5">
                           <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest flex items-center gap-1.5">
                             <Settings2 className="h-3 w-3" /> Duração
                           </label>
-                          <select
+                          <NativeSelect
                             value={options.duration || effect.duration}
                             onChange={(e) =>
                               onUpdate({
@@ -247,7 +249,7 @@ export const QuickEffectOptions = memo(
                                 </option>
                               ),
                             )}
-                          </select>
+                          </NativeSelect>
                         </div>
                       </div>
 
@@ -265,7 +267,7 @@ export const QuickEffectOptions = memo(
                         <label className="text-[9px] font-black text-indigo-200/70 uppercase tracking-widest">
                           Descrição Narrativa
                         </label>
-                        <textarea
+                        <Textarea
                           placeholder="Descreva como o efeito se manifesta visualmente..."
                           value={(options.description as string) || ""}
                           onChange={(e) =>
@@ -416,7 +418,7 @@ export const ReactionTriggerFields = memo(
             <label className="text-[9px] font-black uppercase tracking-widest text-amber-200/70">
               Tipo de ocorrência
             </label>
-            <select
+            <NativeSelect
               value={selectValue}
               onChange={(event) => {
                 if (event.target.value === "custom") {
@@ -447,7 +449,7 @@ export const ReactionTriggerFields = memo(
                 ) : null;
               })}
               <option value="custom">Outro evento...</option>
-            </select>
+            </NativeSelect>
           </div>
 
           {isCustom && (
@@ -474,7 +476,7 @@ export const ReactionTriggerFields = memo(
           <label className="text-[9px] font-black uppercase tracking-widest text-amber-200/70">
             Circunstância específica
           </label>
-          <textarea
+          <Textarea
             value={trigger?.description ?? ""}
             onChange={(event) =>
               onChange({

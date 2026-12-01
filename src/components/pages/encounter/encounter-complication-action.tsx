@@ -1,5 +1,7 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type {
   EncounterComplicationExecution,
@@ -171,7 +173,7 @@ export function EncounterComplicationAction({
           <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="encounter-complication-target">Personagem</Label>
-              <select
+              <NativeSelect
                 id="encounter-complication-target"
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={selectedParticipantId}
@@ -198,14 +200,14 @@ export function EncounterComplicationAction({
                     {target.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="encounter-complication-definition">
                 Complicação permanente
               </Label>
-              <select
+              <NativeSelect
                 id="encounter-complication-definition"
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={selectedComplicationId}
@@ -222,7 +224,7 @@ export function EncounterComplicationAction({
                     {complication.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             {selectedComplication && (
@@ -238,7 +240,7 @@ export function EncounterComplicationAction({
               <Label htmlFor="encounter-complication-description">
                 O que entrou em jogo?
               </Label>
-              <textarea
+              <Textarea
                 id="encounter-complication-description"
                 className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={description}
@@ -424,7 +426,7 @@ export function EncounterHeroPointGrantAction({
               <Label htmlFor="encounter-hero-point-grant-target">
                 Personagem
               </Label>
-              <select
+              <NativeSelect
                 id="encounter-hero-point-grant-target"
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={selectedParticipantId}
@@ -442,12 +444,12 @@ export function EncounterHeroPointGrantAction({
                     {target.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="encounter-hero-point-grant-source">Fonte</Label>
-              <select
+              <NativeSelect
                 id="encounter-hero-point-grant-source"
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={source}
@@ -461,14 +463,14 @@ export function EncounterHeroPointGrantAction({
               >
                 <option value="act-of-heroism">Ato de heroísmo</option>
                 <option value="roleplaying">Interpretação</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="encounter-hero-point-grant-reason">
                 Motivo da concessão
               </Label>
-              <textarea
+              <Textarea
                 id="encounter-hero-point-grant-reason"
                 className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={reason}

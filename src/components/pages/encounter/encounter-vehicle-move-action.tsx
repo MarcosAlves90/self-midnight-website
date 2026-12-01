@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useMemo, useState, type FormEvent } from "react";
 import type {
   EncounterEventCommand,
@@ -181,7 +182,7 @@ export function EncounterVehicleMoveAction({
 
       <div className="space-y-2">
         <Label htmlFor="vehicle-control-mode">Controle do veículo</Label>
-        <select
+        <NativeSelect
           id="vehicle-control-mode"
           value={controlMode}
           onChange={(event) =>
@@ -196,7 +197,7 @@ export function EncounterVehicleMoveAction({
           {canUseRemoteControl && (
             <option value="remote">Remoto · Remote Control</option>
           )}
-        </select>
+        </NativeSelect>
         {canUseRemoteControl && (
           <p className="text-xs text-muted-foreground">
             A regra usa transmissor e dispositivo de controle, consome a mesma
@@ -213,7 +214,7 @@ export function EncounterVehicleMoveAction({
 
       <div className="space-y-2">
         <Label htmlFor="vehicle-move-mode">Modo de movimento</Label>
-        <select
+        <NativeSelect
           id="vehicle-move-mode"
           value={mode}
           onChange={(event) =>
@@ -227,7 +228,7 @@ export function EncounterVehicleMoveAction({
               {MODE_LABELS[movement.mode]} · rank {movement.rank}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <p className="text-xs text-muted-foreground">
           Velocidade disponível: {selectedDistance ?? "—"} pés por ação de
           movimento.
@@ -236,7 +237,7 @@ export function EncounterVehicleMoveAction({
 
       <div className="space-y-2">
         <Label htmlFor="vehicle-maneuver-id">Operação</Label>
-        <select
+        <NativeSelect
           id="vehicle-maneuver-id"
           value={maneuverId}
           onChange={(event) =>
@@ -255,7 +256,7 @@ export function EncounterVehicleMoveAction({
               {definition.label} · CD {definition.difficultyClass}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         {selectedManeuver && (
           <p className="text-xs text-muted-foreground">
             Teste canônico de Veículos contra CD{" "}

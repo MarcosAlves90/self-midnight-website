@@ -1,4 +1,6 @@
 "use client";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import { useAuth } from "@/contexts/AuthContext";
@@ -80,13 +82,13 @@ function AdvancementForm({ user, characterId, campaignId }: { user: User; charac
       <p>Power Points concedidos ainda não registrados como gastos: {summary.awardedRemaining}.</p>
       {!summary.approved ? <p>O mestre precisa aprovar a revisão atual.</p> : <form onSubmit={submit} className="grid gap-2">
         <p>Adicione todas as melhorias juntas. Uma edição inicia nova revisão narrativa.</p>
-        <label>Tipo <select value={kind} disabled={busy} onChange={(e) => { setKind(e.target.value as AdvancementLine["kind"]); setTrait(""); }}>
+        <label>Tipo <NativeSelect value={kind} disabled={busy} onChange={(e) => { setKind(e.target.value as AdvancementLine["kind"]); setTrait(""); }}>
           <option value="ability">Atributo</option><option value="skill">Perícia</option><option value="defense">Defesa</option>
-        </select></label>
-        <label>Característica <select value={trait} disabled={busy} onChange={(e) => setTrait(e.target.value)}>
+        </NativeSelect></label>
+        <label>Característica <NativeSelect value={trait} disabled={busy} onChange={(e) => setTrait(e.target.value)}>
           <option value="">Selecione</option>{traitOptions?.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
-        </select></label>
-        <label>Graduações <input type="number" min={1} max={20} step={1} value={ranks} disabled={busy} onChange={(e) => setRanks(Number(e.target.value))} /></label>
+        </NativeSelect></label>
+        <label>Graduações <Input type="number" min={1} max={20} step={1} value={ranks} disabled={busy} onChange={(e) => setRanks(Number(e.target.value))} /></label>
         <button type="button" disabled={busy || !trait || !Number.isSafeInteger(ranks) || ranks < 1 || ranks > 20 ||
           lines.length >= 24 || lines.some((item) => item.kind === kind && item.id === trait)}
           onClick={() => setLines((rows) => [...rows, { kind, id: trait, ranks }])}>Adicionar melhoria</button>
@@ -121,9 +123,9 @@ function CampaignOptions({ user, characterId }: { user: User; characterId: strin
   return <>
     {error && <p role="alert">{error}</p>}
     {campaigns?.length === 0 && <p>Vincule esta ficha a uma campanha antes de avançar.</p>}
-    {!!campaigns?.length && <label>Campanha do avanço <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
+    {!!campaigns?.length && <label>Campanha do avanço <NativeSelect value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
       <option value="">Selecione</option>{campaigns.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-    </select></label>}
+    </NativeSelect></label>}
     {campaignId && <AdvancementForm key={campaignId} user={user} characterId={characterId} campaignId={campaignId} />}
   </>;
 }

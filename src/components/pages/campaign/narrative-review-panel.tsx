@@ -1,5 +1,7 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { getClientAuth } from "@/lib/firebase-auth";
 import type {
@@ -51,7 +53,7 @@ export function NarrativeReviewPanel({
       </p>
       <label className="block space-y-1 text-sm">
         <span>Ficha para revisão narrativa</span>
-        <select
+        <NativeSelect
           className="h-10 w-full rounded-md border border-input bg-background px-3"
           value={target?.value ?? ""}
           onChange={(event) => setReference(event.target.value)}
@@ -62,7 +64,7 @@ export function NarrativeReviewPanel({
               {entry.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       {target && (
         <NarrativeReviewDetail
@@ -188,7 +190,7 @@ function NarrativeReviewDetail({
             <div className="space-y-2">
               <label className="block space-y-1">
                 <span>Motivo do parecer</span>
-                <textarea
+                <Textarea
                   className="w-full rounded-md border border-input bg-background p-2"
                   rows={3}
                   maxLength={1000}

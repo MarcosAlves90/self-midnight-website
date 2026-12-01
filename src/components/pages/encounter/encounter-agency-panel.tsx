@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getActiveSceneTransformation, type SceneAgencyCommand, type SceneImposedAction } from "@/modules/encounter-session-state/application/execute-scene-agency";
@@ -54,11 +56,11 @@ export function EncounterAgencyPanel({ encounter, userId, isAdministrator, disab
       <h2 id={heading} className="font-medium">Controle e transformação</h2>
       {gm && candidates.length > 1 ?
         <label className="grid gap-1">Personagem
-          <select className={field} value={participantId} onChange={({ target }) => {
+          <NativeSelect className={field} value={participantId} onChange={({ target }) => {
             selectParticipant(target.value); setSource(""); setController(""); setFormSource(""); setAppearance("");
           }}>
             {candidates.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </select>
+          </NativeSelect>
         </label> : <p className="break-words text-muted-foreground">{subject.label}</p>}
     </div>
     {!!controlOptions.length && <div className="grid min-w-0 gap-2">
@@ -67,26 +69,26 @@ export function EncounterAgencyPanel({ encounter, userId, isAdministrator, disab
         : "Compulsão: uma ação padrão ou de movimento, além das ações livres escolhidas pelo controlador."}</p>
       {gm && <>
         {controlOptions.length > 1 && <label className="grid gap-1">Origem da ação
-          <select className={field} value={control?.id ?? ""} onChange={({ target }) => { setSource(target.value); setController(""); }}>
+          <NativeSelect className={field} value={control?.id ?? ""} onChange={({ target }) => { setSource(target.value); setController(""); }}>
             <option value="">Escolha a condição</option>
             {controlOptions.map(({ id, label }, index) => <option key={id} value={id}>{label} · origem {index + 1}</option>)}
-          </select>
+          </NativeSelect>
         </label>}
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <label className="grid min-w-0 gap-1">Controlador
-            <select className={field} value={controllerAvailable ? controllerId : ""} disabled={!!recordedController}
+            <NativeSelect className={field} value={controllerAvailable ? controllerId : ""} disabled={!!recordedController}
               onChange={({ target }) => setController(target.value)}>
               <option value="">Selecione um personagem</option>
               {availableControllers.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label className="grid min-w-0 gap-1">Ação deste turno
-            <select className={field} value={action} onChange={({ target }) => {
+            <NativeSelect className={field} value={action} onChange={({ target }) => {
               const next = Object.keys(actionLabels).find((key) => key === target.value) as SceneImposedAction | undefined;
               if (next) setAction(next);
             }}>
               {Object.entries(actionLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
         </div>
         {action !== "defend" && <p className="text-xs text-muted-foreground">Confirme após resolver na mesa. Isto consome a ação, sem mover o token ou rolar um ataque.</p>}
@@ -103,13 +105,13 @@ export function EncounterAgencyPanel({ encounter, userId, isAdministrator, disab
       <p className="break-words">{visibleAppearance ? "Aparência temporária: " + visibleAppearance.appearance : "Transformado, sem aparência temporária registrada."}</p>
       {gm && <>
         {!visibleAppearance && transformed.length > 1 && <label className="grid gap-1">Origem da transformação
-          <select className={field} value={formCondition?.id ?? ""} onChange={({ target }) => setFormSource(target.value)}>
+          <NativeSelect className={field} value={formCondition?.id ?? ""} onChange={({ target }) => setFormSource(target.value)}>
             <option value="">Escolha a condição</option>
             {transformed.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </select>
+          </NativeSelect>
         </label>}
         <label className="grid min-w-0 gap-1">Aparência temporária
-          <input className={field} value={appearance} maxLength={80} onChange={({ target }) => setAppearance(target.value)}
+          <Input className={field} value={appearance} maxLength={80} onChange={({ target }) => setAppearance(target.value)}
             placeholder="Ex.: estátua de pedra" />
         </label>
         <p className="text-xs text-muted-foreground">Só muda a aparência nesta cena. A ficha e os pontos continuam iguais.</p>

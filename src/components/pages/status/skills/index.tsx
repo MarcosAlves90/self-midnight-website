@@ -1,5 +1,7 @@
 "use client";
 
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { NativeSelect } from "@/components/ui/native-select";
 import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
 import React, { useRef, useState, useCallback, useMemo, useId } from "react";
 import { ChevronDown, Search, X, Pencil, Settings2 } from "lucide-react";
@@ -245,7 +247,7 @@ function SkillsList({
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
                 <Label htmlFor="template">Tipo de Perícia</Label>
-                <select
+                <NativeSelect
                   id="template"
                   value={selectedTemplate}
                   onChange={(e) => setSelectedTemplate(e.target.value)}
@@ -259,7 +261,7 @@ function SkillsList({
                       {t.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="spec-name">Nome da Especialização</Label>
@@ -296,7 +298,7 @@ function SkillsList({
 
   const renderSortDropdown = () => (
     <div className="relative min-w-0 flex-1 basis-36">
-      <select
+      <NativeSelect
         id="skill-sort"
         name="skill-sort"
         value={sortOption}
@@ -325,7 +327,7 @@ function SkillsList({
         <option value="others-desc" className="bg-zinc-950 text-zinc-400">
           Bônus (↓)
         </option>
-      </select>
+      </NativeSelect>
       <ChevronDown className="absolute right-2 top-1/2 transform -translate-y-1/2 w-3 h-3 text-zinc-600 group-hover:text-zinc-400 pointer-events-none transition-colors" />
     </div>
   );
@@ -333,7 +335,7 @@ function SkillsList({
   const renderSearchInput = () => (
     <div className="relative min-w-0 flex-1 basis-40">
       <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none z-10" />
-      <input
+      <Input
         ref={searchInputRef}
         id="skill-search"
         name="skill-search"
@@ -418,25 +420,25 @@ function SkillsList({
         </div>
       )}
 
-      <table className="w-full table-fixed">
-        <thead>
-          <tr className="text-left text-xs text-muted-foreground border-b border-muted/20">
-            <th className="w-[50%] sm:w-[40%] px-2 py-1 font-medium">
+      <Table className="w-full table-fixed">
+        <TableHeader>
+          <TableRow className="text-left text-xs text-muted-foreground border-b border-muted/20">
+            <TableHead className="w-[50%] sm:w-[40%] px-2 py-1 font-medium">
               Perícia
-            </th>
-            <th className="hidden sm:table-cell sm:w-[20%] px-2 py-1 font-medium">
+            </TableHead>
+            <TableHead className="hidden sm:table-cell sm:w-[20%] px-2 py-1 font-medium">
               Atributo
-            </th>
-            <th className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
+            </TableHead>
+            <TableHead className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
               Graus
-            </th>
-            <th className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
+            </TableHead>
+            <TableHead className="w-[25%] sm:w-[20%] px-1 py-1 text-center font-medium">
               Outros
-            </th>
-          </tr>
-        </thead>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
 
-        <tbody className="divide-y divide-muted/10">
+        <TableBody className="divide-y divide-muted/10">
           {sortedSkills.map((skill) => (
             <SkillCard
               key={skill.id}
@@ -452,8 +454,8 @@ function SkillsList({
               disabled={!isEditMode}
             />
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       <SkillCheckDialog
         open={skillToCheck !== null}
         onOpenChange={(open) => {

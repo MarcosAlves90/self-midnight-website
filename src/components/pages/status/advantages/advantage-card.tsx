@@ -1,5 +1,8 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { DAZE_SKILLS, DAZE_SKILL_LABELS, isDazeFocusSelection, type DazeSkillId } from "@/modules/advantages/domain/daze-focus";
 import { FascinateFocusEditor } from "./fascinate-focus-editor";
 import { FavoredEnvironmentField } from "@/components/shared/favored-environment-field";
@@ -250,7 +253,7 @@ export default function AdvantageCard({
           )}
           {isEditMode && (
             <div className="flex flex-wrap items-center gap-2">
-              <input
+              <Input
                 aria-label="Novo idioma adicional"
                 className="h-9 min-w-0 rounded border bg-background px-2 text-foreground"
                 value={languageDraft}
@@ -281,7 +284,7 @@ export default function AdvantageCard({
             >
               Graus
             </label>
-            <input
+            <Input
               id={`${advantage.id}-ranks`}
               type="number"
               min={1}
@@ -308,7 +311,7 @@ export default function AdvantageCard({
                   ),
                 );
                 return (
-                  <select
+                  <NativeSelect
                     key={index}
                     value={selectedSkillId}
                     onChange={(event) => {
@@ -336,7 +339,7 @@ export default function AdvantageCard({
                           {skill.name}
                         </option>
                       ))}
-                  </select>
+                  </NativeSelect>
                 );
               })}
               <p className="text-xs text-muted-foreground">
@@ -352,7 +355,7 @@ export default function AdvantageCard({
             >
               Notas
             </label>
-            <textarea
+            <Textarea
               id={`${advantage.id}-notes`}
               value={advantage.notes ?? ""}
               onChange={(event) => onNotesChange(event.target.value)}

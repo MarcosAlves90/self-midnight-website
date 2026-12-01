@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,7 +73,7 @@ export function EncounterWakeSleeper({
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           <div className="min-w-0 space-y-1.5">
             <Label htmlFor="encounter-wake-target">Personagem</Label>
-            <select
+            <NativeSelect
               id="encounter-wake-target"
               className={selectClass}
               value={participantId}
@@ -83,11 +84,11 @@ export function EncounterWakeSleeper({
               {sleepers.map(({ id, label }) => (
                 <option key={id} value={id}>{label}</option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="min-w-0 space-y-1.5">
             <Label htmlFor="encounter-wake-reason">O que despertou?</Label>
-            <select
+            <NativeSelect
               id="encounter-wake-reason"
               className={selectClass}
               value={reason}
@@ -105,7 +106,7 @@ export function EncounterWakeSleeper({
               <option value="sudden-movement">Movimento brusco</option>
               <option value="hearing-perception">Percepção auditiva</option>
               <option value="resistance-check">Teste de resistência</option>
-            </select>
+            </NativeSelect>
           </div>
           {reason === "hearing-perception" && (
             <div className="min-w-0 space-y-1.5">

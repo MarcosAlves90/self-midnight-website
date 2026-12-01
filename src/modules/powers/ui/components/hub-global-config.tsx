@@ -1,5 +1,6 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
 import { memo, useMemo, useState } from "react";
 import { BookOpen, Tag, Sliders } from "lucide-react";
 import { PowerImageUpload } from "./power-image-upload";
@@ -103,7 +104,7 @@ export const HubGlobalConfig = memo(
               <label className="text-[11px] font-black text-zinc-500 uppercase tracking-widest flex items-center gap-2">
                 <BookOpen className="h-3 w-3" /> Notas de Execução
               </label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => onNotesChange(e.target.value)}
                 placeholder="Instruções adicionais ou flavor text..."

@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -100,7 +101,7 @@ export function EncounterFeintAction({
         >
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor={selectId}>Alvo da finta</Label>
-            <select
+            <NativeSelect
               id={selectId}
               value={targetId}
               disabled={disabled}
@@ -116,7 +117,7 @@ export function EncounterFeintAction({
                   {target.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <Button
             type="submit"
@@ -133,7 +134,7 @@ export function EncounterFeintAction({
               </summary>
               <div className="mt-2 grid gap-1.5">
                 <Label htmlFor={selectId + "-method"}>Método da finta</Label>
-                <select
+                <NativeSelect
                   id={selectId + "-method"}
                   value={method}
                   disabled={disabled}
@@ -154,7 +155,7 @@ export function EncounterFeintAction({
                   </option>
                   <option value="agile-flight">Voo ativo (Finta Ágil)</option>
                   <option value="startle">Intimidação (Sobressaltar)</option>
-                </select>
+                </NativeSelect>
               </div>
             </details>
           )}

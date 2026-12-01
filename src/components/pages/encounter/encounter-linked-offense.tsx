@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getClientAuth } from "@/lib/firebase-auth";
@@ -114,16 +115,16 @@ export function EncounterLinkedOffense({
         }}>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           <label className="grid min-w-0 gap-1 text-xs">Poder
-            <select className={inputClass} value={powerId} disabled={pending} onChange={(event) => setPowerId(event.target.value)}>
+            <NativeSelect className={inputClass} value={powerId} disabled={pending} onChange={(event) => setPowerId(event.target.value)}>
               <option value="">Selecione</option>
               {options.options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label className="grid min-w-0 gap-1 text-xs">Alvo
-            <select className={inputClass} value={targetId} disabled={pending} onChange={(event) => setTargetId(event.target.value)}>
+            <NativeSelect className={inputClass} value={targetId} disabled={pending} onChange={(event) => setTargetId(event.target.value)}>
               <option value="">Selecione</option>
               {options.targets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
         </div>
         {selected?.profile.status === "verified" && <p className="break-words text-sm">

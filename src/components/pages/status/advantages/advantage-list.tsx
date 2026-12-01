@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import type { Power } from "@/modules/powers";
 
 import { STATUS_FIELD } from "@/components/ui/status-controls";
@@ -339,7 +341,7 @@ export default function AdvantageList({
         <div className="grid min-w-0 gap-2 md:grid-cols-[minmax(0,1fr)_10rem]">
           <div className="relative min-w-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-600" />
-            <input
+            <Input
               id="advantage-search"
               value={searchTerm}
               onChange={(event) => handleSearchChange(event.target.value)}
@@ -358,7 +360,7 @@ export default function AdvantageList({
               </button>
             )}
           </div>
-          <select
+          <NativeSelect
             id="advantage-category"
             value={category}
             onChange={(event) =>
@@ -376,7 +378,7 @@ export default function AdvantageList({
                 {option.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
       )}
 
@@ -385,7 +387,7 @@ export default function AdvantageList({
           <label className="sr-only" htmlFor="advantage-definition">
             Selecionar vantagem
           </label>
-          <select
+          <NativeSelect
             id="advantage-definition"
             value={visibleSelectedDefinitionId}
             onChange={(event) => setSelectedDefinitionId(event.target.value)}
@@ -402,7 +404,7 @@ export default function AdvantageList({
                 {getAdvantageCategoryLabel(definition.category)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <Button
             type="button"
             onClick={handleAddAdvantage}

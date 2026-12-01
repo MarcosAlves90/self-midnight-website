@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import {
   FC,
   memo,
@@ -393,7 +395,7 @@ const ModifierPickerPanel = memo(
         </div>
         <div className="relative">
           <Search className="absolute left-2.5 top-2 h-4 w-4 text-muted-foreground" />
-          <input
+          <Input
             type="text"
             placeholder="Buscar modificador..."
             value={search}
@@ -579,7 +581,7 @@ const SelectedModifierRow = memo(
             {inst.modifierId === "fonte" && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
                 Fonte
-                <input
+                <Input
                   aria-label="Fonte da Regeneração"
                   required
                   aria-invalid={source.trim() === ""}
@@ -598,7 +600,7 @@ const SelectedModifierRow = memo(
             {inst.modifierId === "area" && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
                 Forma
-                <select
+                <NativeSelect
                   aria-label="Forma da Área"
                   className="h-6 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
                   value={areaShape}
@@ -624,7 +626,7 @@ const SelectedModifierRow = memo(
                   <option value="cloud">Cloud</option>
                   <option value="perception">Perception</option>
                   <option value="shapeable">Shapeable</option>
-                </select>
+                </NativeSelect>
               </label>
             )}
             {inst.modifierId === "area" && areaShape === "shapeable" && (
@@ -636,7 +638,7 @@ const SelectedModifierRow = memo(
               (areaShape === "perception" || rangePerception) && (
                 <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
                   Sentido
-                  <input
+                  <Input
                     aria-label={
                       rangePerception
                         ? "Sentido da Range Perception"
@@ -656,7 +658,7 @@ const SelectedModifierRow = memo(
             {inst.modifierId === "area" && rangePerception && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
                 Bloqueio da Range Perception
-                <select
+                <NativeSelect
                   aria-label="Bloqueio da Range Perception"
                   className="h-6 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
                   value={perceptionBlockMode}
@@ -672,13 +674,13 @@ const SelectedModifierRow = memo(
                 >
                   <option value="concealment">Ocultação</option>
                   <option value="cover">Cobertura total</option>
-                </select>
+                </NativeSelect>
               </label>
             )}
             {inst.modifierId === "area" && areaShape === "line" && (
               <label className="mt-1 flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-widest text-zinc-500">
                 Largura
-                <select
+                <NativeSelect
                   aria-label="Graduações de largura da Line"
                   className="h-6 border border-emerald-500/20 bg-black/30 px-1.5 text-[8px] font-bold uppercase tracking-widest text-emerald-200"
                   value={lineWidthRank}
@@ -698,7 +700,7 @@ const SelectedModifierRow = memo(
                       </option>
                     ),
                   )}
-                </select>
+                </NativeSelect>
               </label>
             )}
           </div>

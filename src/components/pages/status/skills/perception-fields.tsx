@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,7 +38,7 @@ export function PerceptionFields({
     <div className="grid min-w-0 gap-2">
       <div className="grid min-w-0 gap-1">
         <Label htmlFor={stimulusId}>Estímulo</Label>
-        <select
+        <NativeSelect
           id={stimulusId}
           value={value.subtle ? "subtle" : "obvious"}
           className={select}
@@ -58,7 +59,7 @@ export function PerceptionFields({
               ? "Ruído baixo · CD 10"
               : "Detalhe sutil · CD 5 ou mais"}
           </option>
-        </select>
+        </NativeSelect>
       </div>
       {context === "sight" && value.subtle && (
         <div className="grid min-w-0 gap-1">
@@ -128,7 +129,7 @@ export function PerceptionFields({
         <>
           <div className="grid min-w-0 gap-1">
             <Label htmlFor={barrierId}>Entre você e o som</Label>
-            <select
+            <NativeSelect
               id={barrierId}
               value={value.barrier}
               className={select}
@@ -142,7 +143,7 @@ export function PerceptionFields({
               <option value="none">Nada</option>
               <option value="door">Porta (+5 CD)</option>
               <option value="wall">Parede sólida (+15 CD)</option>
-            </select>
+            </NativeSelect>
           </div>
           <label className="flex items-center gap-2 text-xs">
             <input

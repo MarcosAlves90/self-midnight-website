@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import {
   useCallback,
   useEffect,
@@ -123,7 +124,7 @@ function ProjectCreation({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor={id + "-method"}>Vantagem</Label>
-            <select
+            <NativeSelect
               id={id + "-method"}
               className={controlStyle}
               value={method}
@@ -136,11 +137,11 @@ function ProjectCreation({
                   {methodLabels[method]}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor={id + "-recipe"}>Configuração de poder</Label>
-            <select
+            <NativeSelect
               id={id + "-recipe"}
               className={controlStyle}
               value={key}
@@ -157,7 +158,7 @@ function ProjectCreation({
                   {item.source === "sheet" ? "ficha" : "biblioteca do mestre"})
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </div>
         {recipe?.attackBonuses.map(({ effectId, label }, index) => (
@@ -376,7 +377,7 @@ function ProjectControls({
             {canComplete && !rounds && (
               <div className="grid gap-1.5">
                 <Label htmlFor={id + "-mode"}>Tipo de teste</Label>
-                <select
+                <NativeSelect
                   id={id + "-mode"}
                   className={controlStyle}
                   value={mode}
@@ -388,7 +389,7 @@ function ProjectControls({
                 >
                   <option value="rolled">Teste rolado</option>
                   <option value="routine">Rotina (situação sem pressão)</option>
-                </select>
+                </NativeSelect>
               </div>
             )}
             <Button
@@ -584,7 +585,7 @@ export function EncounterInvention(props: Props) {
           <>
             <div className="grid gap-1.5">
               <Label htmlFor={id + "-actor"}>Personagem do projeto</Label>
-              <select
+              <NativeSelect
                 id={id + "-actor"}
                 className={controlStyle}
                 value={actorId}
@@ -595,7 +596,7 @@ export function EncounterInvention(props: Props) {
                     {label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <ForActor key={actorId} props={props} actorId={actorId} />
           </>

@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState, type FormEvent } from "react";
 import { ToolAvailabilityField } from "@/components/shared/tool-availability-field";
 import type { ToolAvailability } from "@/modules/skill-resolution/domain/tool-circumstance";
@@ -94,7 +95,7 @@ export function EncounterTreatmentRevive({
             </p>
             <div className="grid min-w-0 gap-1">
               <Label htmlFor={targetInput}>Paciente</Label>
-              <select
+              <NativeSelect
                 id={targetInput}
                 value={choice ? targetId : ""}
                 disabled={isApplying}
@@ -111,12 +112,12 @@ export function EncounterTreatmentRevive({
                     {target.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             {choice && (
               <div className="grid min-w-0 gap-1">
                 <Label htmlFor={conditionInput}>Condição a tratar</Label>
-                <select
+                <NativeSelect
                   id={conditionInput}
                   value={selected?.id ?? ""}
                   disabled={isApplying}
@@ -129,7 +130,7 @@ export function EncounterTreatmentRevive({
                       {label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             )}
             <ToolAvailabilityField value={tools} medical disabled={isApplying || !choice}

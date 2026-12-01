@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -149,7 +150,7 @@ function LinkRow({
         <>
           <label className="block text-sm">
             Escolher ficha de {name}
-            <select
+            <NativeSelect
               value={selectedId}
               disabled={loading || loadError || checking}
               onChange={(event) => {
@@ -169,7 +170,7 @@ function LinkRow({
                   {sheetName(sheet)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {result && selectedId !== savedId && (
             <p className="text-sm" role="status">

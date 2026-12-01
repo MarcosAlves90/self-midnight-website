@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState } from "react";
 import {
   AlertTriangle,
@@ -241,7 +242,7 @@ const ComplicationsSectionInner: React.FC = () => {
             >
               Tipo
             </label>
-            <select
+            <NativeSelect
               id="complication-type"
               name="complication-type"
               className="min-h-10 w-full rounded-md border-transparent focus:bg-background bg-background/50 px-2 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -257,7 +258,7 @@ const ComplicationsSectionInner: React.FC = () => {
                   {type}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="min-w-0">
             <label

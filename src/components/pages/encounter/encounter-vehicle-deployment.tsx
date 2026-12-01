@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useMemo, useState, type FormEvent } from "react";
 import {
   getAlternateVehicleGroup,
@@ -164,7 +165,7 @@ export function EncounterVehicleDeployment({
       {candidates.length > 1 && (
         <label className="block space-y-2 text-sm">
           <span>Personagem</span>
-          <select
+          <NativeSelect
             aria-label="Personagem do veículo"
             value={candidate.participantId}
             onChange={(event) => {
@@ -180,13 +181,13 @@ export function EncounterVehicleDeployment({
                 {entry.participantLabel}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       )}
 
       <label className="block space-y-2 text-sm">
         <span>Veículo</span>
-        <select
+        <NativeSelect
           aria-label="Veículo alternativo"
           value={selectedVehicle.id}
           onChange={(event) => {
@@ -201,7 +202,7 @@ export function EncounterVehicleDeployment({
               {vehicle.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
 
       <p className="text-xs text-slate-300">

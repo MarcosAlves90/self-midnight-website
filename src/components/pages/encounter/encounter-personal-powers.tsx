@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { EncounterSceneConditions } from "./encounter-scene-conditions";
 import { EncounterScenePowerOption } from "./encounter-scene-power-options";
 import { useState } from "react";
@@ -53,11 +54,11 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {isGm && <label className="grid gap-1 text-xs">
           Titular do poder
-          <select className="h-9 max-w-full rounded-md border bg-background px-2" value={actorId} onChange={(event) => {
+          <NativeSelect className="h-9 max-w-full rounded-md border bg-background px-2" value={actorId} onChange={(event) => {
             setDonor(event.target.value); setOptions(undefined); setRecipient(""); setPerception(false);
           }}>
             {validActors.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-          </select>
+          </NativeSelect>
         </label>}
         <Button type="button" size="sm" variant="outline" disabled={loading || isApplying} onClick={() => void load()}>
           {loading ? "Consultando…" : optionsCurrent ? "Atualizar poderes" : "Consultar poderes"}
@@ -85,12 +86,12 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
                     <p className="text-xs text-muted-foreground">{hint} · saldo: {participant.heroPoints}</p>
                     <label className="grid gap-1 text-xs">
                       Destinatário
-                      <select className="h-9 max-w-full rounded-md border bg-background px-2" value={recipient} onChange={(event) => {
+                      <NativeSelect className="h-9 max-w-full rounded-md border bg-background px-2" value={recipient} onChange={(event) => {
                         setRecipient(event.target.value); setPerception(false);
                       }}>
                         <option value="">Selecione</option>
                         {candidates.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-                      </select>
+                      </NativeSelect>
                     </label>
                     <label className="flex items-start gap-2 text-xs">
                       <input type="checkbox" checked={perception} onChange={(event) => setPerception(event.target.checked)} />
@@ -113,10 +114,10 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
                     {!participant.activeDeflect && <div className="flex flex-wrap items-end gap-2">
                       <label className="grid gap-1 text-xs">
                         Proteger personagem
-                        <select className="h-9 max-w-full rounded-md border bg-background px-2" value={ward} onChange={(event) => setWard(event.target.value)}>
+                        <NativeSelect className="h-9 max-w-full rounded-md border bg-background px-2" value={ward} onChange={(event) => setWard(event.target.value)}>
                           <option value="">Selecione</option>
                           {targets.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-                        </select>
+                        </NativeSelect>
                       </label>
                       <Button type="button" size="sm" disabled={isApplying || !targets.some((entry) => ward === entry.id)}
                         onClick={() => void onApply({ type: "prepare-deflect", participantId: actorId, powerId, targetId: ward, expectedVersion: encounter.version })}>

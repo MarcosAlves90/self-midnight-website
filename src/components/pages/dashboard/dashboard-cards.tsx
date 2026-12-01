@@ -1,42 +1,49 @@
-"use client";
-
-import React from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
-interface QuickActionLinkProps {
-  href: string;
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}
-
-export const QuickActionLink = React.memo(function QuickActionLink({
+export function QuickActionLink({
   href,
   icon,
   title,
   description,
-}: QuickActionLinkProps) {
+}: {
+  href: string;
+  icon: ReactNode;
+  title: string;
+  description: string;
+}) {
   return (
     <Link
       href={href}
-      className="group flex min-h-16 min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+      className="group min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-foreground [&>svg]:size-4">
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block break-words text-sm font-medium text-foreground">
-          {title}
-        </span>
-        <span className="block break-words text-xs leading-relaxed text-muted-foreground">
-          {description}
-        </span>
-      </span>
-      <ChevronRight
-        className="size-4 shrink-0 text-muted-foreground"
-        aria-hidden="true"
-      />
+      <Card className="@container/card h-full py-3 shadow-xs transition-colors @lg/main:py-6 group-hover:bg-muted/50">
+        <CardHeader className="gap-1 px-2.5 @lg/main:gap-2 @lg/main:px-6">
+          <CardDescription className="col-span-full flex justify-center @lg/main:col-span-1 @lg/main:justify-start [&_svg]:size-4">
+            {icon}
+          </CardDescription>
+          <CardTitle className="col-span-full min-w-0 break-words text-center text-xs font-semibold @lg/main:col-span-1 @lg/main:text-left @lg/main:text-xl">
+            {title}
+          </CardTitle>
+          <CardAction className="hidden @lg/main:block">
+            <ArrowUpRight
+              className="size-4 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </CardAction>
+          <CardDescription className="hidden @lg/main:block">
+            {description}
+          </CardDescription>
+        </CardHeader>
+      </Card>
     </Link>
   );
-});
+}

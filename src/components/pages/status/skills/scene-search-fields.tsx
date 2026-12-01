@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -88,7 +89,7 @@ export function SceneSearchFields({
     <div className="grid min-w-0 gap-3">
       <div className="grid min-w-0 gap-1">
         <Label htmlFor={difficultyId}>Dificuldade da busca</Label>
-        <select
+        <NativeSelect
           id={difficultyId}
           className={classes}
           value={value.difficulty}
@@ -101,7 +102,7 @@ export function SceneSearchFields({
           <option value="well-hidden">
             Muito bem escondida · CD 25 ou mais
           </option>
-        </select>
+        </NativeSelect>
       </div>
       {value.difficulty === "well-hidden" && (
         <div className="grid min-w-0 gap-1">
@@ -139,7 +140,7 @@ export function SceneSearchFields({
         </div>
         <div className="grid min-w-0 gap-1">
           <Label htmlFor={unitId}>Unidade</Label>
-          <select
+          <NativeSelect
             id={unitId}
             className={classes}
             value={unit}
@@ -150,7 +151,7 @@ export function SceneSearchFields({
             <option value="square-feet">Pés quadrados</option>
             <option value="square-yards">Jardas quadradas</option>
             <option value="square-miles">Milhas quadradas</option>
-          </select>
+          </NativeSelect>
         </div>
       </div>
       {areaError && (

@@ -1,5 +1,7 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useMemo, useState } from "react";
 import type {
@@ -770,7 +772,7 @@ export function EncounterNullifyAreaAction({
                 <Label htmlFor="encounter-nullify-area-attack">
                   Nulificar em Área
                 </Label>
-                <select
+                <NativeSelect
                   id="encounter-nullify-area-attack"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedAttackKey}
@@ -796,7 +798,7 @@ export function EncounterNullifyAreaAction({
                         : "Vontade"}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 {selectedAttack && (
                   <p className="text-xs text-muted-foreground">
                     {selectedAttack.areaShape === "line"
@@ -1099,7 +1101,7 @@ export function EncounterNullifyAreaAction({
                                       <div className="grid min-w-0 gap-2">
                                         <label className="grid min-w-0 gap-1 text-sm">
                                           Células ocupadas por {target.label}
-                                          <textarea
+                                          <Textarea
                                             className="min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
                                             placeholder={
                                               pos && height !== null
@@ -1223,7 +1225,7 @@ export function EncounterNullifyAreaAction({
                         <Label htmlFor="encounter-nullify-area-origin-x">
                           Origem X (pés)
                         </Label>
-                        <input
+                        <Input
                           id="encounter-nullify-area-origin-x"
                           className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                           inputMode="numeric"
@@ -1241,7 +1243,7 @@ export function EncounterNullifyAreaAction({
                         <Label htmlFor="encounter-nullify-area-origin-y">
                           Origem Y (pés)
                         </Label>
-                        <input
+                        <Input
                           id="encounter-nullify-area-origin-y"
                           className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                           inputMode="numeric"
@@ -1261,7 +1263,7 @@ export function EncounterNullifyAreaAction({
                         <Label htmlFor="encounter-nullify-area-shapeable-cells">
                           Células da área moldável (x,y,z)
                         </Label>
-                        <textarea
+                        <Textarea
                           id="encounter-nullify-area-shapeable-cells"
                           aria-label="Células da área moldável"
                           className="flex min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
@@ -1290,7 +1292,7 @@ export function EncounterNullifyAreaAction({
                           <Label htmlFor="encounter-nullify-area-direction-x">
                             Direção X
                           </Label>
-                          <input
+                          <Input
                             id="encounter-nullify-area-direction-x"
                             className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                             inputMode="numeric"
@@ -1307,7 +1309,7 @@ export function EncounterNullifyAreaAction({
                           <Label htmlFor="encounter-nullify-area-direction-y">
                             Direção Y
                           </Label>
-                          <input
+                          <Input
                             id="encounter-nullify-area-direction-y"
                             className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                             inputMode="numeric"
@@ -1394,7 +1396,7 @@ export function EncounterNullifyAreaAction({
                                 <li key={participantId} className="min-w-0">
                                   <label className="grid min-w-0 gap-1 text-sm">
                                     <span className="break-words">{label}</span>
-                                    <select
+                                    <NativeSelect
                                       className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm"
                                       aria-label={`Percepção de ${label}`}
                                       value={
@@ -1446,7 +1448,7 @@ export function EncounterNullifyAreaAction({
                                           </option>
                                         </>
                                       )}
-                                    </select>
+                                    </NativeSelect>
                                   </label>
                                 </li>
                               );
@@ -1529,7 +1531,7 @@ export function EncounterNullifyAreaAction({
                         >
                           {target.label}
                         </Label>
-                        <select
+                        <NativeSelect
                           id={`encounter-nullify-area-effect-${target.participantId}`}
                           className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                           value={selectedKey}
@@ -1566,7 +1568,7 @@ export function EncounterNullifyAreaAction({
                               {effect.label} · graduação {effect.rank}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </div>
                     );
                   })}

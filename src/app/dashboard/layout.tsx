@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Sidebar } from "@/components/ui/custom/sidebar";
 import { DashboardHeader } from "@/components/dashboard-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -30,11 +31,19 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <AuthProviders>
       <CharacterProviders>
-        <SidebarProvider defaultOpen>
-          <Sidebar />
-          <SidebarInset>
+        <SidebarProvider
+          defaultOpen
+          style={
+            {
+              "--sidebar-width": "calc(var(--spacing) * 72)",
+              "--header-height": "calc(var(--spacing) * 12)",
+            } as CSSProperties
+          }
+        >
+          <Sidebar variant="inset" />
+          <SidebarInset className="min-w-0">
             <DashboardHeader />
-            <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
+            <div className="@container/main flex min-w-0 flex-1 flex-col px-4 py-4 md:py-6 lg:px-6">
               <RequireAuth>
                 <DashboardRuntimeProviders>
                   {children}

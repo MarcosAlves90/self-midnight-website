@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -118,7 +119,7 @@ export function EncounterVehiclePursuitAction({
         <form className="space-y-3" onSubmit={submit}>
           <div className="space-y-2">
             <Label htmlFor="vehicle-pursuit-target">Motorista em fuga</Label>
-            <select
+            <NativeSelect
               id="vehicle-pursuit-target"
               value={pursuedId}
               onChange={(event) => setPursuedId(event.target.value)}
@@ -131,7 +132,7 @@ export function EncounterVehiclePursuitAction({
                   {target.label} · {target.vehicleLabel ?? target.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
 
           {targets.length === 0 && (

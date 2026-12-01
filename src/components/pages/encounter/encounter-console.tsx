@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeading } from "@/components/ui/page-heading";
 import { useState, type ReactNode } from "react";
 import {
@@ -624,7 +625,7 @@ export function EncounterConsole({
                                   >
                                     Papel de {option.label}
                                   </Label>
-                                  <select
+                                  <NativeSelect
                                     id={`encounter-role-${selectionKey}`}
                                     value={
                                       selectedNpcCampaignIds[selectionKey] ?? ""
@@ -651,7 +652,7 @@ export function EncounterConsole({
                                         NPC (GM) · {campaign.name}
                                       </option>
                                     ))}
-                                  </select>
+                                  </NativeSelect>
                                 </div>
                               )}
                               {option.vehicles.length > 0 && (
@@ -659,7 +660,7 @@ export function EncounterConsole({
                                   <Label htmlFor={vehicleSelectId}>
                                     Veículo operado por {option.label}
                                   </Label>
-                                  <select
+                                  <NativeSelect
                                     id={vehicleSelectId}
                                     value={
                                       selectedVehicleAssetIds[selectionKey] ??
@@ -692,7 +693,7 @@ export function EncounterConsole({
                                         {vehicle.label} · {vehicle.profile.size}
                                       </option>
                                     ))}
-                                  </select>
+                                  </NativeSelect>
                                   <p className="text-xs text-muted-foreground">
                                     Este personagem será o operador. O perfil
                                     ficará congelado no encontro e as manobras
@@ -792,7 +793,7 @@ export function EncounterConsole({
                       <Label htmlFor="encounter-object-holder">
                         Personagem que segura ou veste o objeto
                       </Label>
-                      <select
+                      <NativeSelect
                         id="encounter-object-holder"
                         value={objectHeldByParticipantId}
                         onChange={(event) =>
@@ -809,13 +810,13 @@ export function EncounterConsole({
                             {option.label}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                       {objectHeldByParticipantId !== "" && (
                         <div className="space-y-2">
                           <Label htmlFor="encounter-object-attachment">
                             Como o objeto é usado
                           </Label>
-                          <select
+                          <NativeSelect
                             id="encounter-object-attachment"
                             value={objectAttachment}
                             onChange={(event) =>
@@ -827,7 +828,7 @@ export function EncounterConsole({
                           >
                             <option value="held">Segurado</option>
                             <option value="worn">Vestido</option>
-                          </select>
+                          </NativeSelect>
                         </div>
                       )}
                       <p className="text-xs text-muted-foreground">
@@ -839,7 +840,7 @@ export function EncounterConsole({
                   )}
                   <div className="space-y-2">
                     <Label htmlFor="encounter-object-material">Material</Label>
-                    <select
+                    <NativeSelect
                       id="encounter-object-material"
                       value={objectMaterial}
                       onChange={(event) => {
@@ -863,7 +864,7 @@ export function EncounterConsole({
                           {material}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="encounter-object-toughness">

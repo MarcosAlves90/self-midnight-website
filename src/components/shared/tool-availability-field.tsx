@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import {
   toolAvailabilityChoices,
   type ToolAvailability,
@@ -17,7 +18,7 @@ export function ToolAvailabilityField({
   return (
     <label className="grid gap-1 text-xs">
       {medical ? "Suprimentos médicos" : "Ferramentas da tarefa"}
-      <select
+      <NativeSelect
         className="border-input bg-background min-h-11 w-full min-w-0 rounded-md border px-2 text-sm"
         value={value}
         disabled={disabled}
@@ -33,7 +34,7 @@ export function ToolAvailabilityField({
             none: "Nenhum suprimento",
           }[value] : label}</option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }

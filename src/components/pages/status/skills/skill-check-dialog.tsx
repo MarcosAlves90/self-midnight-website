@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { hasSecondChanceFocus } from "@/modules/advantages/domain/second-chance";
 import { hasPositiveAdvantage, type AdvantageInstance } from "@/modules/advantages";
@@ -567,7 +568,7 @@ export function SkillCheckDialog({
           {offersEidetic && (
             <div className="grid gap-2">
               <Label htmlFor={eideticInputId}>Memória Eidética</Label>
-              <select id={eideticInputId}
+              <NativeSelect id={eideticInputId}
                 className="border-input bg-background min-h-11 w-full rounded-md border px-2 text-sm"
                 value={eideticUse ?? ""}
                 onChange={(event) => {
@@ -578,7 +579,7 @@ export function SkillCheckDialog({
                 <option value="">Não se aplica</option>
                 <option value="recall">Recordar algo vivido (+5)</option>
                 <option value="answer-from-knowledge">Responder sobre a especialização</option>
-              </select>
+              </NativeSelect>
               {eideticUse && <p className="text-xs text-muted-foreground">
                 Use apenas quando o mestre confirmar que a memória ou o conhecimento se aplica.
               </p>}
@@ -654,7 +655,7 @@ export function SkillCheckDialog({
           {contexts.length > 0 && (
             <div className="grid gap-2 rounded-md border border-border/60 p-3">
               <Label htmlFor={contextualUseId}>Uso contextual</Label>
-              <select
+              <NativeSelect
                 id={contextualUseId}
                 className="border-input bg-transparent h-9 w-full rounded-md border px-3 text-sm"
                 value={selectedContext?.id ?? ""}
@@ -678,7 +679,7 @@ export function SkillCheckDialog({
                     {context.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               {selectedContext && (
                 <p className="text-xs text-muted-foreground">
                   CD {contextTarget ? contextTarget.target.value : "—"} · Handbook, p.{" "}
@@ -752,7 +753,7 @@ export function SkillCheckDialog({
             hidden={isUntrainedExpertise || usesDifficultyOnly || selectedContext !== undefined}
           >
             <Label htmlFor={targetModeId}>Tipo de alvo</Label>
-            <select
+            <NativeSelect
               id={targetModeId}
               name="skill-check-target-mode"
               value={targetMode}
@@ -769,7 +770,7 @@ export function SkillCheckDialog({
             >
               <option value="difficulty">Classe de Dificuldade</option>
               <option value="passive-opposition">Oposição passiva</option>
-            </select>
+            </NativeSelect>
           </div>
 
           <div

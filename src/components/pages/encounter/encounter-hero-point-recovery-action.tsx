@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -131,7 +132,7 @@ export function EncounterHeroPointRecoveryAction({
                   <Label htmlFor="encounter-hero-point-recovery-condition">
                     Condição
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-hero-point-recovery-condition"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedCondition?.id ?? ""}
@@ -147,7 +148,7 @@ export function EncounterHeroPointRecoveryAction({
                         {condition.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <Button
                   type="button"

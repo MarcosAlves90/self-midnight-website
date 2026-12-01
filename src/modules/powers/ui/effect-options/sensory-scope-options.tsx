@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useId } from "react";
 import type { EffectOptions } from "../types";
 
@@ -59,7 +60,7 @@ export function SensoryScopeOptions({ options, rank, onChange, kind }: Props & {
 
   return <div className="grid gap-2">
     <label htmlFor={id} className="text-sm font-medium text-zinc-100">{label}</label>
-    <select id={id} aria-describedby={id + "-help"}
+    <NativeSelect id={id} aria-describedby={id + "-help"}
       className="min-h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-100"
       value={selectable ? saved : ""}
       onChange={({ target }) => {
@@ -73,7 +74,7 @@ export function SensoryScopeOptions({ options, rank, onChange, kind }: Props & {
       {items.map(([value, label]) => <option key={value} value={value} disabled={!fitsRankAndPrice(value)}>
         {label}{variablePrice ? (value === "visual" ? " (2 PP/graduação)" : " (1 PP/graduação)") : ""}
       </option>)}
-    </select>
+    </NativeSelect>
     <p id={id + "-help"} className="text-xs leading-relaxed text-zinc-400">
       {kind === "compreender"
         ? "A opção precisa corresponder aos pontos distribuídos em Idiomas."

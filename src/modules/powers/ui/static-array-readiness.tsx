@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import {
   reviewStaticDamageArray,
@@ -36,7 +37,7 @@ export function StaticArrayReadiness({ power }: { power: Power }) {
       <label htmlFor={id}>
         Prévia de um membro (não ativa nem troca poderes)
       </label>
-      <select
+      <NativeSelect
         id={id}
         className="rounded border bg-background p-1"
         value={member.id}
@@ -47,7 +48,7 @@ export function StaticArrayReadiness({ power }: { power: Power }) {
             {item.name}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       <p>
         Graduação {member.rank} · {member.cost} PP · ação padrão · {member.range === "perto" ? "de perto" : "à distância"} ·
         instantâneo · um alvo · {member.resistance} CD {member.resistanceDC}.

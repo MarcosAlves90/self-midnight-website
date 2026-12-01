@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
 import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { Effect, EffectCategory } from "./types";
 import { EFFECTS } from "@/lib/powers";
@@ -307,7 +308,7 @@ export const EffectSelector = memo(
               </div>
               <div className="relative">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
-                <input
+                <Input
                   autoFocus
                   type="text"
                   placeholder="Buscar efeitos..."

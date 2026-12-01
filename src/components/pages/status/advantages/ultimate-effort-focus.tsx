@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import type { Skill } from "@/lib/types/character";
 import type { AdvantageInstance } from "@/modules/advantages";
@@ -52,7 +53,7 @@ export function UltimateEffortFocusEditor({
       {editing && selected.length < advantage.ranks && (
         <label className="block min-w-0 space-y-1">
           Acrescentar teste
-          <select className="block w-full min-w-0 rounded-md border bg-background px-2 py-2" value=""
+          <NativeSelect className="block w-full min-w-0 rounded-md border bg-background px-2 py-2" value=""
             onChange={(event) => {
               const option = items.find((item) => ultimateEffortFocusKey(item.focus) === event.target.value);
               if (option && !keys.has(event.target.value)) update?.([...selected, option.focus]);
@@ -61,7 +62,7 @@ export function UltimateEffortFocusEditor({
             {items.filter((item) => !keys.has(ultimateEffortFocusKey(item.focus))).map((item) => (
               <option value={ultimateEffortFocusKey(item.focus)} key={ultimateEffortFocusKey(item.focus)}>{item.label}</option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       )}
     </fieldset>

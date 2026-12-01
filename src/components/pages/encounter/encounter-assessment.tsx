@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -147,7 +148,7 @@ function Review({
                 </Label>
               )}
               {canMisdirect && (
-                <select
+                <NativeSelect
                   id={`${id}-misdirect-${index}`}
                   aria-label={`Impressão sobre ${bonus.label}`}
                   className={selectStyle}
@@ -164,7 +165,7 @@ function Review({
                   <option value="lower">Menor</option>
                   <option value="equal">Igual</option>
                   <option value="higher">Maior</option>
-                </select>
+                </NativeSelect>
               )}
             </li>
           ))}
@@ -261,7 +262,7 @@ function RollForm({
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-target`}>Oponente</Label>
-          <select
+          <NativeSelect
             id={`${id}-target`}
             required
             className={selectStyle}
@@ -280,7 +281,7 @@ function RollForm({
                 {label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <Label className="flex items-center gap-2">
           <input
@@ -541,7 +542,7 @@ export function EncounterAssessment(props: Props) {
           <>
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-actor`}>Personagem que avalia</Label>
-              <select
+              <NativeSelect
                 className={selectStyle}
                 id={`${id}-actor`}
                 value={actorId}
@@ -552,7 +553,7 @@ export function EncounterAssessment(props: Props) {
                     {label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <AssessmentContent key={actorId} actorId={actorId} props={props} />
           </>

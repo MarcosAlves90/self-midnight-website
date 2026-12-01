@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,21 +71,21 @@ export function EncounterSceneObjectAction({
         <form className="mt-2 grid min-w-0 gap-2" onSubmit={submit}>
           <label className="grid min-w-0 gap-1 text-sm">
             Objeto empunhado
-            <select className={choiceClass} value={objectId} onChange={(event) => setObject(event.target.value)}>
+            <NativeSelect className={choiceClass} value={objectId} onChange={(event) => setObject(event.target.value)}>
               <option value="">Selecione</option>
               {held.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label className="grid min-w-0 gap-1 text-sm">
             Alvo
-            <select className={choiceClass} value={targetId} onChange={(event) => setTarget(event.target.value)}>
+            <NativeSelect className={choiceClass} value={targetId} onChange={(event) => setTarget(event.target.value)}>
               <option value="">Selecione</option>
               {targets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label className="grid min-w-0 gap-1 text-sm">
             Como usar
-            <select className={choiceClass} value={mode} onChange={(event) => {
+            <NativeSelect className={choiceClass} value={mode} onChange={(event) => {
               if (isMode(event.target.value)) {
                 setMode(event.target.value);
                 setDamage("");
@@ -93,7 +94,7 @@ export function EncounterSceneObjectAction({
               }
             }}>
               {Object.entries(profiles).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           {mode === "harmless-thrown" ? (
             <p className="text-xs text-muted-foreground">

@@ -1,5 +1,7 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { getClientAuth } from "@/lib/firebase-auth";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -142,7 +144,7 @@ export function CampaignHeadquartersPanel({
           </legend>
           <label className="block space-y-1">
             <span>Headquarters da sua ficha vinculada</span>
-            <select
+            <NativeSelect
               className={fieldClass}
               value={assetReference}
               onChange={(event) => {
@@ -156,12 +158,12 @@ export function CampaignHeadquartersPanel({
                   {entry.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {selectedAsset && (
             <label className="block space-y-1">
               <span>Confirmar uma Feature comprada como Comunicações</span>
-              <select
+              <NativeSelect
                 className={fieldClass}
                 value={communicationsFeature}
                 onChange={(event) =>
@@ -174,7 +176,7 @@ export function CampaignHeadquartersPanel({
                     {feature}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
           <button
@@ -199,7 +201,7 @@ export function CampaignHeadquartersPanel({
         (bases.length ? (
           <label className="block space-y-1 text-sm">
             <span>Abrir base disponível</span>
-            <select
+            <NativeSelect
               className={fieldClass}
               value={selectedBase?.id ?? ""}
               onChange={(event) => setSelectedId(event.target.value)}
@@ -210,7 +212,7 @@ export function CampaignHeadquartersPanel({
                   {base.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         ) : (
           <p className="text-sm">Nenhuma base disponível para você.</p>
@@ -325,7 +327,7 @@ function HeadquartersDetail({
         <div className="space-y-2">
           <label className="block space-y-1">
             <span>Gerenciar acesso de jogador</span>
-            <select
+            <NativeSelect
               className={fieldClass}
               value={memberId}
               onChange={(event) => setMemberId(event.target.value)}
@@ -338,7 +340,7 @@ function HeadquartersDetail({
                     {memberLabel(member.userId)}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </label>
           {player && <p>{hasAccess ? "Acesso concedido" : "Sem acesso"}</p>}
           <div className="flex flex-wrap gap-3">
@@ -403,7 +405,7 @@ function HeadquartersDetail({
           </p>
           <label className="block space-y-1">
             <span>Mensagem da equipe</span>
-            <textarea
+            <Textarea
               className={fieldClass}
               rows={3}
               maxLength={HQ_MESSAGE_LIMIT}

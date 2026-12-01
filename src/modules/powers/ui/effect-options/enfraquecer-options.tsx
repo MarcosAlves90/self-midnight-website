@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { FC } from "react";
 import { CHARACTER_DEFENSE_IDS } from "@/modules/character-defense";
 import { EffectOptions } from "../types";
@@ -38,7 +40,7 @@ export const EnfraquecerOptions: FC<EnfraquecerOptionsProps> = ({
             <span className="text-[9px] text-muted-foreground font-bold uppercase tracking-[0.1em]">
               Resistência
             </span>
-            <select
+            <NativeSelect
               value={resistance}
               onChange={(event) =>
                 onChange({
@@ -53,14 +55,14 @@ export const EnfraquecerOptions: FC<EnfraquecerOptionsProps> = ({
                   {item.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
 
           <label className="space-y-1">
             <span className="text-[9px] text-muted-foreground font-bold uppercase tracking-[0.1em]">
               ID da característica afetada
             </span>
-            <input
+            <Input
               value={trait}
               list="enfraquecer-target-options"
               onChange={(event) =>

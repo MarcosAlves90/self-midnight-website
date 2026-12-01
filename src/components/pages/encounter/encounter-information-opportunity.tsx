@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { InformationCommand, InformationResponse, InformationSubject } from "@/modules/encounter-session-state/application/information-opportunity-command";
@@ -74,50 +76,50 @@ export function EncounterInformationOpportunity({
         <p className="text-xs text-muted-foreground">Só o mestre vê esta rolagem. O resultado indica o nível de informação; você decide o que existe e o que revelar.</p>
         <div className="grid gap-2 sm:grid-cols-2">
           <label htmlFor={`${id}-actor`} className="grid gap-1 text-xs">Quem consulta
-            <select id={`${id}-actor`} className={control} disabled={pending} value={actor} onChange={(e) => {
+            <NativeSelect id={`${id}-actor`} className={control} disabled={pending} value={actor} onChange={(e) => {
               setActor(e.target.value); setSubject(""); reset();
             }}><option value="">Selecione</option>
               {participants.map((person) => <option key={person.id} value={person.id}>{person.label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label htmlFor={`${id}-method`} className="grid gap-1 text-xs">Forma de consulta
-            <select id={`${id}-method`} className={control} disabled={pending} value={method} onChange={(e) => {
+            <NativeSelect id={`${id}-method`} className={control} disabled={pending} value={method} onChange={(e) => {
               const next = e.target.value;
               if (next === "contacts" || next === "well-informed" || next === "investigate") {
                 setMethod(next); setTime(""); reset();
               }
-            }}>{Object.entries(methods).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select>
+            }}>{Object.entries(methods).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</NativeSelect>
           </label>
           <label htmlFor={`${id}-kind`} className="grid gap-1 text-xs">Tipo de assunto
-            <select id={`${id}-kind`} className={control} disabled={pending} value={kind} onChange={(e) => {
+            <NativeSelect id={`${id}-kind`} className={control} disabled={pending} value={kind} onChange={(e) => {
               const next = e.target.value;
               if (next === "participant" || next === "group" || next === "organization") {
                 setKind(next); setSubject(""); reset();
               }
             }}>
               <option value="participant">Pessoa</option><option value="group">Grupo</option><option value="organization">Organização</option>
-            </select>
+            </NativeSelect>
           </label>
           <label htmlFor={`${id}-subject`} className="grid gap-1 text-xs">
             {kind === "participant" ? "Pessoa vinculada" : "Nome canônico usado na campanha"}
-            {kind === "participant" ? <select id={`${id}-subject`} className={control} disabled={pending} value={subject}
+            {kind === "participant" ? <NativeSelect id={`${id}-subject`} className={control} disabled={pending} value={subject}
               onChange={(e) => { setSubject(e.target.value); reset(); }}>
               <option value="">Selecione</option>
               {participants.filter((person) => person.id !== actor).map((person) => <option key={person.id} value={person.id}>{person.label}</option>)}
-            </select> : <input id={`${id}-subject`} className={control} maxLength={96} disabled={pending} value={subject}
+            </NativeSelect> : <Input id={`${id}-subject`} className={control} maxLength={96} disabled={pending} value={subject}
               onChange={(e) => { setSubject(e.target.value); reset(); }} />}
           </label>
           <label htmlFor={`${id}-dc`} className="grid gap-1 text-xs">CD escolhida pelo mestre
-            <input id={`${id}-dc`} className={control} type="number" min={10} max={100} step={1} inputMode="numeric" disabled={pending} value={difficulty}
+            <Input id={`${id}-dc`} className={control} type="number" min={10} max={100} step={1} inputMode="numeric" disabled={pending} value={difficulty}
               onChange={(e) => setDifficulty(e.target.value)} />
           </label>
           {method === "well-informed" ? <label htmlFor={`${id}-skill`} className="grid gap-1 text-xs">Perícia
-            <select id={`${id}-skill`} className={control} disabled={pending} value={skill}
+            <NativeSelect id={`${id}-skill`} className={control} disabled={pending} value={skill}
               onChange={(e) => setSkill(e.target.value === "PERSUASAO" ? "PERSUASAO" : "INVESTIGACAO")}>
               <option value="INVESTIGACAO">Investigação</option><option value="PERSUASAO">Persuasão</option>
-            </select>
+            </NativeSelect>
           </label> : <label htmlFor={`${id}-time`} className="grid gap-1 text-xs">Minutos decorridos na cena
-            <input id={`${id}-time`} className={control} type="number" inputMode="decimal" min={0} step="any" disabled={pending} value={time}
+            <Input id={`${id}-time`} className={control} type="number" inputMode="decimal" min={0} step="any" disabled={pending} value={time}
               onChange={(e) => setTime(e.target.value)} />
           </label>}
         </div>

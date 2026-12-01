@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { FAVORED_FOE_CATEGORIES, parseFavoredFoeFocus, type FavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
 
@@ -16,7 +18,7 @@ export function FavoredFoeFocusField({ value, onChange, disabled, legend }: {
   return (
     <fieldset className="grid gap-1 text-xs" disabled={disabled}>
       <legend className="font-medium">{legend}</legend>
-      <select aria-label={legend} className={input} value={category} onChange={(event) => {
+      <NativeSelect aria-label={legend} className={input} value={category} onChange={(event) => {
         const next = event.target.value as FavoredFoeFocus["category"] | "";
         setCategory(next); setDraft("");
         onChange(parseFavoredFoeFocus({ category: next }));
@@ -24,9 +26,9 @@ export function FavoredFoeFocusField({ value, onChange, disabled, legend }: {
         <option value="">Nenhuma</option>
         {Object.entries(FAVORED_FOE_CATEGORIES).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
         <option value="custom">Outra categoria específica</option>
-      </select>
+      </NativeSelect>
       {category === "custom" && <label htmlFor={id} className="grid gap-1">Categoria aprovada pelo mestre
-        <input id={id} maxLength={72} className={input} value={draft} placeholder="Ex.: cultistas do Eclipse"
+        <Input id={id} maxLength={72} className={input} value={draft} placeholder="Ex.: cultistas do Eclipse"
           aria-invalid={draft !== "" && value === undefined} onChange={(event) => {
             const label = event.target.value;
             setDraft(label);

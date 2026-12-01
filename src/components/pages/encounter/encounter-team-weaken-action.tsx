@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useMemo, useState } from "react";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
@@ -275,7 +276,7 @@ export function EncounterTeamWeakenAction({
           <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="encounter-team-weaken-target">Alvo</Label>
-              <select
+              <NativeSelect
                 id="encounter-team-weaken-target"
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={selectedTargetId}
@@ -294,7 +295,7 @@ export function EncounterTeamWeakenAction({
                     {target.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-3">
@@ -314,7 +315,7 @@ export function EncounterTeamWeakenAction({
                       >
                         {participant.label}
                       </Label>
-                      <select
+                      <NativeSelect
                         id={`team-weaken-attack-${participant.participantId}`}
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                         value={selection.attackKey}
@@ -339,7 +340,7 @@ export function EncounterTeamWeakenAction({
                             {attackRangeLabel(attack.range)}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </div>
                     <div className="space-y-2">
                       <Label
@@ -347,7 +348,7 @@ export function EncounterTeamWeakenAction({
                       >
                         Papel
                       </Label>
-                      <select
+                      <NativeSelect
                         id={`team-weaken-role-${participant.participantId}`}
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                         value={selection.role}
@@ -363,7 +364,7 @@ export function EncounterTeamWeakenAction({
                       >
                         <option value="main">Principal</option>
                         <option value="support">Apoio</option>
-                      </select>
+                      </NativeSelect>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {participant.isActive

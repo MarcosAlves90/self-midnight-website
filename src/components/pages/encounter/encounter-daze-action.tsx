@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DAZE_SKILLS, DAZE_SKILL_LABELS, isDazeSkillId, type DazeSkillId } from "@/modules/advantages/domain/daze-focus";
@@ -60,33 +61,33 @@ export function EncounterDazeAction({
         </p>}
         <label htmlFor={`${id}-target`} className="grid gap-1 text-xs">
           Alvo
-          <select id={`${id}-target`} className={selectClass} value={targetId} disabled={disabled} onChange={(event) => {
+          <NativeSelect id={`${id}-target`} className={selectClass} value={targetId} disabled={disabled} onChange={(event) => {
             setTarget(event.target.value); setInteraction("");
           }}>
             <option value="">Selecione</option>
             {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <label htmlFor={`${id}-skill`} className="grid gap-1 text-xs">
           Perícia escolhida na ficha
-          <select id={`${id}-skill`} className={selectClass} value={skill} disabled={disabled} onChange={(event) => {
+          <NativeSelect id={`${id}-skill`} className={selectClass} value={skill} disabled={disabled} onChange={(event) => {
             const value = event.target.value;
             setSkill(isDazeSkillId(value) ? value : "");
           }}>
             <option value="">Selecione</option>
             {DAZE_SKILLS.map((value) => <option key={value} value={value}>{DAZE_SKILL_LABELS[value]}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <label htmlFor={`${id}-interaction`} className="grid gap-1 text-xs">
           Interação com o alvo
-          <select id={`${id}-interaction`} className={selectClass} value={interaction} disabled={disabled || !targetId}
+          <NativeSelect id={`${id}-interaction`} className={selectClass} value={interaction} disabled={disabled || !targetId}
             onChange={(event) => {
               const value = event.target.value;
               setInteraction(Object.hasOwn(interactions, value) ? value as DazeCommand["interaction"] : "");
             }}>
             <option value="">Confirme como mestre</option>
             {Object.entries(interactions).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <Button variant="outline" type="submit" className="min-h-11" disabled={disabled || !targetId || !skill || !interaction}>
           Usar Atordoar

@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import {
   buildTechnologyDifficulty,
   type TechnologyOptions,
@@ -18,7 +19,7 @@ export function TechnologyFields({ mode, value, onChange }: Props) {
     <div className="grid gap-2 text-xs">
       <label className="grid gap-1">
         {operating ? "Quão desconhecido é o dispositivo?" : "Complexidade do item"}
-        <select
+        <NativeSelect
           className="border-input bg-background min-h-9 rounded-md border px-2 text-sm"
           value={value.complexity}
           onChange={(event) => {
@@ -31,7 +32,7 @@ export function TechnologyFields({ mode, value, onChange }: Props) {
           <option value={1}>Moderado</option>
           <option value={2}>Complexo</option>
           <option value={3}>Avançado</option>
-        </select>
+        </NativeSelect>
       </label>
       {!operating && (
         <label className="flex items-center gap-2">
