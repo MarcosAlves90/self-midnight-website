@@ -121,6 +121,17 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
     }
   });
 
+  it("restores the canonical accent for legacy attributes with no stored color", () => {
+    attrsRef.current[0] = { ...attrsRef.current[0], color: "" };
+    const { container, getByRole } = render(<AttributesGrid />);
+    const forca = container.querySelector<HTMLElement>('[data-attribute-card="FOR"]');
+    const vigor = container.querySelector<HTMLElement>('[data-attribute-card="VIG"]');
+
+    expect(forca?.style.getPropertyValue("--attribute-accent")).toBe("#ef6476");
+    expect(vigor?.style.getPropertyValue("--attribute-accent")).toBe("#45bb83");
+    expect(getByRole("button", { name: "Rolar dado para Força" })).toBeTruthy();
+  });
+
   it("shows the actual roll modifier separately when a bonus changes the visible total", () => {
     attrsRef.current[0] = { ...attrsRef.current[0], value: 3, bonus: 2 };
     const { container, getByRole } = render(<AttributesGrid />);
