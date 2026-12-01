@@ -91,16 +91,12 @@ function MugshotArea({
     <div
       data-character-portrait
       data-portrait-kind={hasPortrait ? "photo" : "fallback"}
-      className={cn(
-        "relative w-full min-h-0 overflow-hidden",
-        hasPortrait ? "aspect-square shrink-0" : "flex-1",
-      )}
+      className="relative min-h-0 w-full flex-1 overflow-hidden"
     >
       <CharacterImage
         src={profileImage}
         alt={heroName}
         imagePosition={imagePosition}
-        className={styles.portraitPhoto}
         fill
         sizes="(max-width: 360px) 90vw, (max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 16vw"
         fallback={

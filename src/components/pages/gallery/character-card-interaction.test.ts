@@ -10,12 +10,18 @@ const characterCardSource = readFileSync(
 const surfaceSource = readFileSync(new URL("./character-card-surface.tsx", import.meta.url), "utf8");
 
 describe("character card primary interaction", () => {
-  it("has a square portrait and stretches the visible sheet link over the card", () => {
-    expect(surfaceSource).toContain("aspect-square");
+  it("stretches the visible sheet link over the card", () => {
     expect(characterCardSource).toContain("after:rounded-none");
     expect(characterCardSource).toContain("Abrir ficha");
     expect(characterCardSource).toContain("after:absolute after:inset-0 after:z-10");
     expect(characterCardSource).toContain('aria-label={`Acessar ficha de ${heroName}`}');
+  });
+
+  it("lets the portrait fill the art panel, even with a square source image", () => {
+    const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
+    expect(surfaceSource).toContain('className="relative min-h-0 w-full flex-1 overflow-hidden"');
+    expect(surfaceSource).not.toContain("aspect-square");
+    expect(styles).not.toContain(".portraitPhoto");
   });
 
   it("does not intercept modified clicks or navigate twice", () => {
