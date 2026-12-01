@@ -3,7 +3,7 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeading } from "@/components/ui/page-heading";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Clock3,
@@ -34,6 +34,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   getEncounterActorParticipantId,
   getUserDisplayName,
@@ -71,7 +78,6 @@ export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
   actionsRequireReferee?: boolean;
   canRefereeDirectedTurns?: boolean;
   extraActions?: ReactNode;
-  encounterVersion?: number;
 }
 
 function displayError(error: unknown): string {
@@ -1202,7 +1208,6 @@ export function EncounterTurnSidebar({
   onDelay,
   onReset,
   onSpendAction,
-  encounterVersion,
   onConvertSurpriseMove,
   surpriseMovementBlocked = false,
   actionsRequireReferee = false,
@@ -1232,8 +1237,10 @@ export function EncounterTurnSidebar({
     activeBudget.standard === 1 &&
     activeBudget.move === 1 &&
     encounter.initiativeOrder.length > 1;
-  const togglePanel = (panel: "initiative" | "actions") => {
-    setOpenPanel((current) => (current === panel ? null : panel));
+  const panelTrigger = useRef<HTMLButtonElement>(null);
+  const showPanel = (panel: "initiative" | "actions", trigger: HTMLButtonElement) => {
+    panelTrigger.current = trigger;
+    setOpenPanel(panel);
   };
 
   return (
@@ -1255,9 +1262,9 @@ export function EncounterTurnSidebar({
           data-turn-control="true"
           title="Ordem de iniciativa"
           aria-label="Mostrar ordem de iniciativa"
+          aria-haspopup="dialog"
           aria-expanded={openPanel === "initiative"}
-          aria-controls="encounter-turn-initiative"
-          onClick={() => togglePanel("initiative")}
+          onClick={(event) => showPanel("initiative", event.currentTarget)}
         >
           <ListOrdered className="size-4" aria-hidden="true" />
           Iniciativa
@@ -1269,9 +1276,9 @@ export function EncounterTurnSidebar({
           data-turn-control="true"
           title="Ações do turno"
           aria-label="Mostrar ações do turno"
+          aria-haspopup="dialog"
           aria-expanded={openPanel === "actions"}
-          aria-controls="encounter-turn-actions-sidebar"
-          onClick={() => togglePanel("actions")}
+          onClick={(event) => showPanel("actions", event.currentTarget)}
         >
           <Swords className="size-4" aria-hidden="true" />
           Ações
@@ -1330,109 +1337,106 @@ export function EncounterTurnSidebar({
         )}
       </div>
 
-      {openPanel === "initiative" && (
-        <section
-          id="encounter-turn-initiative"
-          className="max-h-72 overflow-y-auto rounded-xl border bg-card p-3 text-card-foreground sm:p-4"
-          aria-label="Ordem de iniciativa"
+      <Sheet open={openPanel !== null} onOpenChange={(open) => !open && setOpenPanel(null)}>
+        <SheetContent
+          side="right"
+          closeLabel="Fechar painel do turno"
+          className="w-full overflow-y-auto sm:max-w-md"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            panelTrigger.current?.focus();
+          }}
         >
-          <div className="border-b border-border pb-3">
-            <p className="text-sm font-semibold">Ordem de iniciativa</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Rodada {encounter.round} · Turno de{" "}
-              {activeParticipant?.label ?? "participante"}
-            </p>
-          </div>
-          <ol className="mt-3 space-y-2">
-            {encounter.initiativeOrder.map((participantId, index) => {
-              const participant = encounter.participants[participantId];
-              const delayed =
-                encounter.delayedTurnsByParticipant?.[participantId] !==
-                undefined;
-              const isActive = participantId === activeParticipantId;
-              return (
-                <li
-                  key={participantId}
-                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-sm ${
-                    isActive
-                      ? "border-primary/50 bg-primary/10"
-                      : "border-border"
-                  }`}
-                >
-                  <span className="w-5 text-center font-mono text-xs text-muted-foreground">
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">
-                      {participant?.label ?? participantId}
-                      {participant?.npcCampaignId ? " · NPC (GM)" : ""}
-                    </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      Iniciativa {participant?.initiative ?? "—"}
-                      {delayed ? " · aguardando ação" : ""}
-                    </span>
-                    {participant?.vehicleProfile &&
-                      participant.vehicleLabel && (
-                        <span className="block truncate text-[11px] text-muted-foreground">
-                          Veículo: {participant.vehicleLabel} ·{" "}
-                          {vehicleSummary(participant.vehicleProfile)}
+          <SheetHeader className="pr-14">
+            <SheetTitle>
+              {openPanel === "initiative" ? "Ordem de iniciativa" : "Ações do turno"}
+            </SheetTitle>
+            <SheetDescription>
+              {openPanel === "initiative"
+                ? `Rodada ${encounter.round} · Turno de ${activeParticipant?.label ?? "participante"}`
+                : actionsRequireReferee
+                  ? "Ações impostas são confirmadas pelo mestre no painel Controle e transformação."
+                  : canControlTurn
+                    ? "Veja as ações disponíveis neste turno."
+                    : "Aguarde a vez do seu personagem."}
+            </SheetDescription>
+          </SheetHeader>
+          {openPanel === "initiative" && (
+            <div className="px-4 pb-6">
+              <ol className="mt-3 space-y-2">
+                {encounter.initiativeOrder.map((participantId, index) => {
+                  const participant = encounter.participants[participantId];
+                  const delayed =
+                    encounter.delayedTurnsByParticipant?.[participantId] !==
+                    undefined;
+                  const isActive = participantId === activeParticipantId;
+                  return (
+                    <li
+                      key={participantId}
+                      className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-sm ${
+                        isActive
+                          ? "border-primary/50 bg-primary/10"
+                          : "border-border"
+                      }`}
+                    >
+                      <span className="w-5 text-center font-mono text-xs text-muted-foreground">
+                        {index + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">
+                          {participant?.label ?? participantId}
+                          {participant?.npcCampaignId ? " · NPC (GM)" : ""}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          Iniciativa {participant?.initiative ?? "—"}
+                          {delayed ? " · aguardando ação" : ""}
+                        </span>
+                        {participant?.vehicleProfile &&
+                          participant.vehicleLabel && (
+                            <span className="block truncate text-[11px] text-muted-foreground">
+                              Veículo: {participant.vehicleLabel} ·{" "}
+                              {vehicleSummary(participant.vehicleProfile)}
+                            </span>
+                          )}
+                        {participant?.vehicleProfile && (
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            {vehicleContextSummary(participant)}
+                          </span>
+                        )}
+                      </span>
+                      {isActive && (
+                        <span className="rounded-full bg-primary/15 px-2 py-1 text-[10px] font-semibold uppercase text-primary">
+                          ativo
                         </span>
                       )}
-                    {participant?.vehicleProfile && (
-                      <span className="block truncate text-[11px] text-muted-foreground">
-                        {vehicleContextSummary(participant)}
-                      </span>
-                    )}
-                  </span>
-                  {isActive && (
-                    <span className="rounded-full bg-primary/15 px-2 py-1 text-[10px] font-mono uppercase text-primary">
-                      ativo
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-            <span>Participantes</span>
-            <span className="text-right font-mono text-slate-100">
-              {encounter.initiativeOrder.length}
-            </span>
-            <span>Versão</span>
-            <span className="text-right font-mono text-slate-100">
-              {encounterVersion ?? "—"}
-            </span>
-          </div>
-        </section>
-      )}
-
-      {openPanel === "actions" && (
-        <section
-          id="encounter-turn-actions-sidebar"
-          className="max-h-[min(28rem,56dvh)] overflow-y-auto rounded-xl border bg-card p-3 text-card-foreground sm:p-4"
-          aria-label="Ações do turno"
-        >
-          <div className="mb-3 border-b border-border pb-3">
-            <p className="text-sm font-semibold">Ações do turno</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {actionsRequireReferee ? "Ações impostas são confirmadas pelo mestre no painel Controle e transformação."
-                : canControlTurn ? "Veja as ações disponíveis neste turno." : "Aguarde a vez do seu personagem."}
-            </p>
-          </div>
-          <TurnActionControls
-            showTurnNavigation={false}
-            activeBudget={activeBudget}
-            canControlTurn={canChooseAction}
-            canDelay={canDelay}
-            onAdvance={onAdvance}
-            onDelay={onDelay}
-            onSpendAction={onSpendAction}
-          />
-          {extraActions && !actionsRequireReferee && (
-            <div className="mt-3 grid gap-2">{extraActions}</div>
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="mt-3 flex justify-between gap-2 border-t pt-3 text-sm text-muted-foreground">
+                <span>Participantes</span>
+                <span className="tabular-nums">{encounter.initiativeOrder.length}</span>
+              </p>
+            </div>
           )}
-        </section>
-      )}
+          {openPanel === "actions" && (
+            <div className="px-4 pb-6">
+              <TurnActionControls
+                showTurnNavigation={false}
+                activeBudget={activeBudget}
+                canControlTurn={canChooseAction}
+                canDelay={canDelay}
+                onAdvance={onAdvance}
+                onDelay={onDelay}
+                onSpendAction={onSpendAction}
+              />
+              {extraActions && !actionsRequireReferee && (
+                <div className="mt-3 grid gap-2">{extraActions}</div>
+              )}
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </aside>
   );
 }

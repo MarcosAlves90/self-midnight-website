@@ -184,3 +184,29 @@ describe("EncounterSpatialPosition", () => {
     expect(labels["gm-adjudication"]).toBe("Adjudicação GM");
   });
 });
+
+describe("fitParticipantCamera", () => {
+  it("keeps clustered off-origin tokens on a phone-sized viewport", async () => {
+    const { fitParticipantCamera, getVisibleSquareMap } = await import("./encounter-spatial-position");
+    const viewport = { width: 280, height: 360 };
+    const camera = fitParticipantCamera(viewport, [
+      { position: { x: 25, y: 20 }, occupiedCells: 1 },
+      { position: { x: 45, y: 30 }, occupiedCells: 1 },
+    ]);
+    const grid = getVisibleSquareMap(viewport, camera);
+    expect(grid.originX + 5 * grid.cellSize).toBeGreaterThan(0);
+    expect(grid.originX + 10 * grid.cellSize).toBeLessThan(viewport.width);
+    expect(grid.originY + 4 * grid.cellSize).toBeGreaterThan(0);
+    expect(grid.originY + 7 * grid.cellSize).toBeLessThan(viewport.height);
+  });
+
+  it("centers a real token rather than empty space for a very scattered scene", async () => {
+    const { fitParticipantCamera } = await import("./encounter-spatial-position");
+    const viewport = { width: 280, height: 360 };
+    const first = { position: { x: 50, y: 20 }, occupiedCells: 1 };
+    expect(fitParticipantCamera(viewport, [
+      first,
+      { position: { x: -500, y: 700 }, occupiedCells: 1 },
+    ])).toEqual(fitParticipantCamera(viewport, [first]));
+  });
+});

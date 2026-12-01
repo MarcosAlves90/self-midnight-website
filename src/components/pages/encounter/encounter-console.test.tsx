@@ -192,7 +192,6 @@ describe("EncounterConsole", () => {
         encounter={startedState()}
         currentUserId="one"
         isAdministrator={false}
-        encounterVersion={7}
         onAdvance={vi.fn()}
         onDelay={vi.fn()}
         onReset={vi.fn()}
@@ -207,7 +206,10 @@ describe("EncounterConsole", () => {
     expect(markup).toContain('aria-label="Próximo turno"');
     expect(markup).toContain("grid-cols-2");
     expect(markup).toContain("sm:flex-wrap");
-    expect(source).toContain("max-h-72");
+    expect(markup).toContain('aria-haspopup="dialog"');
+    expect(source).toContain('closeLabel="Fechar painel do turno"');
+    expect(source).toContain("panelTrigger.current?.focus()");
+    expect(markup).not.toContain("Versão");
     expect(markup).toMatch(/>\s*Iniciativa<\/button>/);
     expect(markup).toMatch(/>\s*Ações<\/button>/);
     expect(source).not.toContain("absolute left-full top-1/2");

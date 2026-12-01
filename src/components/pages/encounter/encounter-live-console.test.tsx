@@ -35,7 +35,6 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain("<SheetTrigger");
     expect(source).toContain("Mapas e sessão");
     expect(source).toContain("aria-pressed={isCurrent}");
-    expect(source).toContain("encounterVersion");
     expect(source).toContain("key={encounter.id}");
     expect(source).not.toContain("sessão compartilhada · tempo real");
     expect(source).toContain("renderActionPanel");
@@ -50,6 +49,21 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain('setOpenAction("vehicle-move")');
     expect(source).toContain('case "vehicle-move"');
     expect(source).toContain("selectedParticipantId");
+  });
+
+  it("keeps the canvas before live updates and groups secondary tools off the map", () => {
+    const canvas = source.indexOf('data-encounter-canvas="true"');
+    const updates = source.indexOf('aria-label="Atualizações da mesa"');
+    expect(canvas).toBeGreaterThan(source.indexOf("<EncounterTurnSidebar"));
+    expect(updates).toBeGreaterThan(canvas);
+    expect(source.slice(updates)).toContain("<EncounterInterposePanel");
+    expect(source.slice(updates)).toContain("<EncounterExtraEffortResistance");
+    const tools = source.slice(source.indexOf('closeLabel="Fechar ferramentas"'), canvas);
+    expect(tools).toContain('title="Condições e recursos"');
+    expect(tools).toContain('title="Planos e complicações"');
+    expect(tools).toContain('title="Pontos Heroicos"');
+    expect(tools).toContain("regenerationStatuses");
+    expect(tools).not.toContain("<EncounterSpatialPosition");
   });
 
   it("exposes persisted Regeneration progress without moving rule calculation into the client", () => {
