@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   ArrowUpRight,
   ChevronRight,
@@ -64,6 +64,8 @@ export function CharacterCard({
   isHiddenEffective = false,
 }: CharacterCardProps) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const folderVisibilityId = useId();
+  const hiddenByFolder = isHiddenEffective && !character.adminHidden;
   const heroName =
     character.identity?.heroName?.trim() ||
     character.identity?.name?.trim() ||
@@ -156,8 +158,12 @@ export function CharacterCard({
             favoriteColor={character.identity.favoriteColor}
             profileImage={character.identity.profileImage}
             imagePosition={character.identity.imagePosition}
+            hiddenByFolder={hiddenByFolder}
           >
-            {isHiddenEffective && (
+            {hiddenByFolder && (
+              <span id={folderVisibilityId} className="sr-only">Oculta pela pasta</span>
+            )}
+            {isHiddenEffective && !hiddenByFolder && (
               <p className="flex min-w-0 items-start gap-1.5 pt-2.5 text-xs text-destructive">
                 <EyeOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span className="wrap-anywhere">
@@ -177,6 +183,7 @@ export function CharacterCard({
                 }}
                 className="inline-flex min-h-11 min-w-0 items-center gap-1 text-xs font-medium whitespace-nowrap text-foreground outline-none after:absolute after:inset-0 after:z-10 after:rounded-none group-hover/card:text-primary motion-safe:transition-colors"
                 aria-label={`Acessar ficha de ${heroName}`}
+                aria-describedby={hiddenByFolder ? folderVisibilityId : undefined}
               >
                 Abrir ficha
                 <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />

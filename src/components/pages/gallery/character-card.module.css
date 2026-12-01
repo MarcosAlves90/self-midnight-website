@@ -40,7 +40,8 @@
 }
 
 .surface {
-  --card-accent: var(--character-card-accent, var(--sidebar-primary));
+  --card-base-accent: var(--character-card-accent, var(--sidebar-primary));
+  --card-accent: var(--card-base-accent);
   --card-metal-shadow: color-mix(in oklab, var(--card-accent) 18%, var(--card));
   display: grid;
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
@@ -97,6 +98,21 @@
   color: var(--background);
   background: linear-gradient(180deg, color-mix(in oklab, var(--foreground) 85%, var(--muted) 15%), color-mix(in oklab, var(--foreground) 66%, var(--card) 34%) 55%, var(--card) 100%);
   clip-path: polygon(var(--card-cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--card-cut));
+}
+
+.surface[data-hidden-by-folder] {
+  --folder-visibility-accent: oklch(0.65 0.12 13);
+  --card-accent: color-mix(in oklab, var(--folder-visibility-accent) 68%, var(--card-base-accent));
+}
+
+.surface[data-hidden-by-folder] .rail {
+  color: var(--foreground);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--folder-visibility-accent) 42%, var(--card)),
+    color-mix(in oklab, var(--folder-visibility-accent) 20%, var(--card)) 58%,
+    var(--card)
+  );
 }
 
 .railLabel {
