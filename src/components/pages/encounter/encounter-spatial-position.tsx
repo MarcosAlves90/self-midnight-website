@@ -283,7 +283,42 @@ function getPositionCell(position: EncounterPosition): {
   };
 }
 
-export { getVisibleSquareMap, getPositionCell };
+function fitParticipantCamera(
+  viewport: CanvasViewport,
+  tokens: ReadonlyArray<{ position: EncounterPosition; occupiedCells: number }>,
+): MapCamera {
+  if (!tokens.length) return { offsetX: 0, offsetY: 0, zoom: 1 };
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const { position, occupiedCells } of tokens) {
+    const { column, row } = getPositionCell(position);
+    left = Math.min(left, column);
+    right = Math.max(right, column + occupiedCells);
+    top = Math.min(top, row);
+    bottom = Math.max(bottom, row + occupiedCells);
+  }
+  const width = viewport.width || DEFAULT_VIEWPORT.width;
+  const height = viewport.height || DEFAULT_VIEWPORT.height;
+  if (
+    tokens.length > 1 && (
+      (right - left) * BASE_CELL_SIZE * MIN_ZOOM > width ||
+      (bottom - top) * BASE_CELL_SIZE * MIN_ZOOM > height
+    )
+  ) {
+    // Widely separated tokens need a useful starting point, not empty space.
+    return fitParticipantCamera(viewport, [tokens[0]]);
+  }
+  const zoom = clamp(Math.min(
+    width / ((right - left + 2) * BASE_CELL_SIZE),
+    height / ((bottom - top + 2) * BASE_CELL_SIZE),
+  ), MIN_ZOOM, 1);
+  return {
+    offsetX: -(left + right) * BASE_CELL_SIZE * zoom / 2,
+    offsetY: -(top + bottom) * BASE_CELL_SIZE * zoom / 2,
+    zoom,
+  };
+}
+
+export { getVisibleSquareMap, getPositionCell, fitParticipantCamera };
 
 function createTokenActions(
   onOpenAction: (action: EncounterActionPanel) => void,
@@ -607,6 +642,7 @@ export function EncounterSpatialPosition({
     offsetY: 0,
     zoom: 1,
   });
+  const hasFramedScene = useRef(false);
   const [isPanning, setIsPanning] = useState(false);
   const [tokenDragPreview, setTokenDragPreview] =
     useState<TokenDragPreview | null>(null);
@@ -658,6 +694,26 @@ export function EncounterSpatialPosition({
       ? [participant]
       : [];
   });
+  const cameraTargets = useMemo(() => participantIds.flatMap((id) => {
+    const participant = encounter.state.participants[id];
+    if (!participant) return [];
+    const targets = [];
+    if (participant.position) targets.push({
+      position: participant.position,
+      occupiedCells: Math.max(1, Math.ceil(getTokenFootprint(projectedSize(participant)).cellsPerSide)),
+    });
+    if (participant.vehicleControlMode === "remote" && participant.vehiclePosition) {
+      targets.push({ position: participant.vehiclePosition, occupiedCells: 1 });
+    }
+    return targets;
+  }), [encounter.state.participants, participantIds, projectedSize]);
+
+  useEffect(() => {
+    if (hasFramedScene.current || !viewportSize.width || !viewportSize.height || !cameraTargets.length) return;
+    hasFramedScene.current = true;
+    setCamera(fitParticipantCamera(viewportSize, cameraTargets));
+  }, [cameraTargets, viewportSize]);
+
   const visibleMap = useMemo(
     () => getVisibleSquareMap(viewportSize, camera),
     [camera, viewportSize],
@@ -913,12 +969,10 @@ export function EncounterSpatialPosition({
     return () => viewport.removeEventListener("wheel", handleWheel);
   }, [handleWheel]);
 
-  const resetCamera = () =>
-    setCamera({
-      offsetX: 0,
-      offsetY: 0,
-      zoom: 1,
-    });
+  const resetCamera = () => {
+    hasFramedScene.current = true;
+    setCamera(fitParticipantCamera(viewportSize, cameraTargets));
+  };
 
   const zoomBy = (factor: number) => {
     setCamera((current) => ({
