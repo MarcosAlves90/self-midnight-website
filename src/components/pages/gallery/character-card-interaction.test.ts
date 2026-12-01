@@ -7,9 +7,11 @@ const characterCardSource = readFileSync(
   "utf8",
 );
 
+const surfaceSource = readFileSync(new URL("./character-card-surface.tsx", import.meta.url), "utf8");
+
 describe("character card primary interaction", () => {
   it("has a square portrait and stretches the visible sheet link over the card", () => {
-    expect(characterCardSource).toContain("aspect-square");
+    expect(surfaceSource).toContain("aspect-square");
     expect(characterCardSource).toContain("after:rounded-none");
     expect(characterCardSource).toContain("Abrir ficha");
     expect(characterCardSource).toContain("after:absolute after:inset-0 after:z-10");
@@ -34,6 +36,6 @@ describe("character card hover motion", () => {
     const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
     expect(styles).toContain("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
     expect(styles).toContain(':not(:focus-within):not(:has([data-card-actions-trigger][data-state="open"])) .surface');
-    expect(characterCardSource).toContain("data-character-card-surface");
+    expect(surfaceSource).toContain("data-character-card-surface");
   });
 });

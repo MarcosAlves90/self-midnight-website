@@ -46,7 +46,7 @@ const ComplicationsSection = dynamic(
   { ssr: false, loading: SectionFallback },
 );
 
-function DeferredSection({ Component }: { Component: React.ComponentType }) {
+function DeferredSection({ children }: { children: React.ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [shouldRender, setShouldRender] = useState(
     () => typeof window === "undefined" || !("IntersectionObserver" in window),
@@ -71,27 +71,27 @@ function DeferredSection({ Component }: { Component: React.ComponentType }) {
 
   return (
     <div ref={containerRef} aria-busy={!shouldRender}>
-      {shouldRender ? <Component /> : <SectionFallback />}
+      {shouldRender ? children : <SectionFallback />}
     </div>
   );
 }
 
 export function BiometricDataLazy() {
-  return <DeferredSection Component={BiometricData} />;
+  return <DeferredSection><BiometricData /></DeferredSection>;
 }
 
-export function PersonalDataLazy() {
-  return <DeferredSection Component={PersonalData} />;
+export function PersonalDataLazy({ cardControls }: { cardControls?: React.ReactNode }) {
+  return <DeferredSection><PersonalData cardControls={cardControls} /></DeferredSection>;
 }
 
 export function ConfidentialFileLazy() {
-  return <DeferredSection Component={ConfidentialFileSection} />;
+  return <DeferredSection><ConfidentialFileSection /></DeferredSection>;
 }
 
 export function HistoryLazy() {
-  return <DeferredSection Component={HistorySection} />;
+  return <DeferredSection><HistorySection /></DeferredSection>;
 }
 
 export function ComplicationsLazy() {
-  return <DeferredSection Component={ComplicationsSection} />;
+  return <DeferredSection><ComplicationsSection /></DeferredSection>;
 }

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { CSSProperties } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ImageArea } from "./image-area";
+import { IdentityPortraitControls } from "./identity-portrait-controls";
 
 const { fixture, updateIdentity } = vi.hoisted(() => {
   const originalNavigator = globalThis.navigator;
@@ -28,24 +27,6 @@ vi.mock("@/contexts/IdentityContext", () => ({
 vi.mock("@/hooks/use-identity-field", () => ({
   useIdentityField: (name: keyof typeof fixture) => fixture[name],
 }));
-vi.mock("@/components/ui/custom/character-image", () => ({
-  CharacterImage: ({
-    alt,
-    imagePosition,
-  }: {
-    alt: string;
-    imagePosition: number;
-  }) => (
-    <span
-      role="img"
-      aria-label={alt}
-      style={
-        { objectPosition: "center " + imagePosition + "%" } as CSSProperties
-      }
-    />
-  ),
-}));
-
 afterEach(() => {
   cleanup();
   fixture.profileImage = "";
@@ -55,18 +36,26 @@ afterEach(() => {
 
 function renderPortrait(isUploading = false) {
   const onImageUpload = vi.fn();
+  const onSave = vi.fn();
   const view = render(
-    <ImageArea
+    <IdentityPortraitControls
       fileInputRef={{ current: null }}
       onFileSelect={vi.fn()}
       onImageUpload={onImageUpload}
       isUploading={isUploading}
+      onSave={onSave}
     />,
   );
-  return { ...view, onImageUpload };
+  return { ...view, onImageUpload, onSave };
 }
 
 describe("identity portrait actions", () => {
+  it("keeps PNG download independent from the file chooser", () => {
+    const { onSave, onImageUpload } = renderPortrait();
+    fireEvent.click(screen.getByRole("button", { name: "Baixar cartão em PNG" }));
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onImageUpload).not.toHaveBeenCalled();
+  });
   it("offers the file chooser when there is no portrait", () => {
     const { onImageUpload } = renderPortrait();
     fireEvent.click(screen.getByRole("button", { name: "Adicionar retrato" }));

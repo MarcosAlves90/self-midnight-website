@@ -1,42 +1,31 @@
 import React from "react";
-import { IdentityCardFrame, IdentityCardLegend } from "./identity-card-frame";
+import { CharacterCardSurface } from "@/components/pages/gallery/character-card-surface";
+import styles from "@/components/pages/gallery/character-card.module.css";
 import { useIdentityField } from "@/hooks/use-identity-field";
-import { IdentityCardHeader } from "./identity-card-header";
-import { ImageArea } from "./image-area";
-import { IdentityCardContent } from "./identity-card-content";
+import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
+import { cn } from "@/lib/utils";
 
-interface IdentityCardContainerProps {
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
-  onImageUpload: () => void;
-  onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onSave: () => void;
-  isUploading?: boolean;
-}
-
-export const IdentityCard = React.memo(function IdentityCard({
-  fileInputRef,
-  onImageUpload,
-  onFileSelect,
-  onSave,
-  isUploading,
-}: IdentityCardContainerProps) {
-  const favoriteColor = useIdentityField("favoriteColor") || "#1e3a8a";
+export const IdentityCard = React.memo(function IdentityCard() {
+  const name = useIdentityField("name")?.trim();
+  const heroName = useIdentityField("heroName")?.trim() || name || "Ficha sem nome";
+  const profileImage = useIdentityField("profileImage");
+  const imagePosition = useIdentityField("imagePosition");
+  const { state } = useCharacterSheet();
 
   return (
-    <IdentityCardFrame
-      favoriteColor={favoriteColor}
-      role="region"
+    <article
       aria-label="Cartão do personagem"
+      data-character-card
+      className={cn(styles.card, "@container/card relative flex min-w-0 flex-col")}
     >
-      <IdentityCardHeader onSave={onSave} />
-      <ImageArea
-        onImageUpload={onImageUpload}
-        onFileSelect={onFileSelect}
-        fileInputRef={fileInputRef}
-        isUploading={isUploading}
+      <CharacterCardSurface
+        heroName={heroName}
+        civilName={name}
+        profileImage={profileImage}
+        imagePosition={imagePosition}
+        powerLevel={state?.status.powerLevel ?? 0}
+        headingLevel="h2"
       />
-      <IdentityCardLegend />
-      <IdentityCardContent />
-    </IdentityCardFrame>
+    </article>
   );
 });

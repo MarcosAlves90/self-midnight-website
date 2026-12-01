@@ -9,6 +9,8 @@ import { useCharacter } from "@/contexts/CharacterContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useCharacterUpload } from "@/hooks/use-character-upload";
 import { IdentityCard } from "@/components/pages/individual/identity-card";
+import { IdentityNameField } from "./identity-card/identity-card-content";
+import { IdentityPortraitControls } from "./identity-card/identity-portrait-controls";
 import {
   BiometricDataLazy,
   PersonalDataLazy,
@@ -110,15 +112,21 @@ export default function Individual() {
         <div className="grid min-w-0 items-start gap-4 @min-[39rem]:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-4">
             <div className="mx-auto w-full max-w-[320px]">
-              <IdentityCard
-                fileInputRef={fileInputRef}
-                onImageUpload={triggerImageUpload}
-                onFileSelect={handleImageUpload}
-                onSave={handleSaveImage}
-                isUploading={uploading}
-              />
+              <IdentityCard />
             </div>
-            <PersonalDataLazy />
+            <PersonalDataLazy cardControls={
+              <>
+                <IdentityNameField field="heroName" label="Codinome" example="Ex.: Sentinela" />
+                <IdentityNameField field="name" label="Nome civil" example="Ex.: Ana Costa" />
+                <IdentityPortraitControls
+                  fileInputRef={fileInputRef}
+                  onImageUpload={triggerImageUpload}
+                  onFileSelect={handleImageUpload}
+                  onSave={handleSaveImage}
+                  isUploading={uploading}
+                />
+              </>
+            } />
             <HistoryLazy />
           </div>
           <div className="min-w-0 space-y-4">

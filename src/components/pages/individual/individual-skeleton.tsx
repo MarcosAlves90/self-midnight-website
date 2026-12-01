@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { CharacterCardSkeleton } from "@/components/pages/gallery/character-card-skeleton";
 
 export function IndividualSkeleton() {
   return (
@@ -10,36 +11,8 @@ export function IndividualSkeleton() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-3">
           <div className="sticky top-6">
-            {/* Identity Card Skeleton */}
-            <div className="space-y-4 max-w-[380px] mx-auto">
-              <div className="border-2 rounded-2xl overflow-hidden bg-card/30 border-border/50">
-                {/* Card Header */}
-                <div className="p-3 border-b-2 border-border/30 flex justify-between items-center bg-muted/20">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-6 w-6 rounded-full" />
-                </div>
-
-                {/* Image Area */}
-                <div className="aspect-[4/3] w-full bg-muted/10 flex items-center justify-center relative overflow-hidden">
-                  <Skeleton className="absolute inset-0 w-full h-full" />
-                  <div className="z-10 flex flex-col items-center gap-2">
-                    <Skeleton className="h-12 w-12 rounded-full opacity-20" />
-                    <Skeleton className="h-3 w-24 opacity-20" />
-                  </div>
-                </div>
-
-                {/* Card Content */}
-                <div className="p-4 space-y-3 bg-muted/20">
-                  <div className="space-y-1.5 border-l-2 border-border/30 pl-3">
-                    <Skeleton className="h-3 w-16" />
-                    <Skeleton className="h-4 w-full" />
-                  </div>
-                  <div className="space-y-1.5 border-l-2 border-border/30 pl-3">
-                    <Skeleton className="h-3 w-24" />
-                    <Skeleton className="h-4 w-full" />
-                  </div>
-                </div>
-              </div>
+            <div className="mx-auto w-full max-w-[320px]">
+              <CharacterCardSkeleton />
             </div>
           </div>
         </div>
