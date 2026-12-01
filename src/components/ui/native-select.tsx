@@ -8,9 +8,9 @@ function NativeSelect({
   ...props
 }: Omit<React.ComponentProps<"select">, "size"> & { size?: "sm" | "default" }) {
   return (
-    <div
+    <span
       className={cn(
-        "group/native-select relative w-fit min-w-0 max-w-full has-[select:disabled]:opacity-50",
+        "group/native-select relative block w-fit min-w-0 max-w-full has-[select:disabled]:opacity-50",
         // Preserve the consumer's layout when wrapping an existing native control.
         className
           ?.split(/\s+/)
@@ -39,7 +39,7 @@ function NativeSelect({
         aria-hidden="true"
         data-slot="native-select-icon"
       />
-    </div>
+    </span>
   );
 }
 

@@ -44,4 +44,19 @@ describe("NativeSelect", () => {
       new FormData(screen.getByRole<HTMLFormElement>("form")).get("scope"),
     ).toBe("all");
   });
+  it("keeps an implicit label valid without nesting a block element", () => {
+    render(
+      <label>
+        Canal
+        <NativeSelect defaultValue="general">
+          <option value="general">Geral</option>
+        </NativeSelect>
+      </label>,
+    );
+    const select = screen.getByRole<HTMLSelectElement>("combobox", {
+      name: "Canal",
+    });
+    expect(select.labels?.[0]?.textContent).toContain("Canal");
+    expect(select.parentElement?.tagName).toBe("SPAN");
+  });
 });
