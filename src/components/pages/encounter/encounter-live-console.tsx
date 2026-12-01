@@ -497,6 +497,8 @@ function GmAdjudicationSkillFields() {
   );
 }
 
+const GM_APPROVAL_FIELD = "gm-adjudication-gm-approved";
+
 export function EncounterGmAdjudicationAction({
   encounter,
   selectedParticipantId,
@@ -533,12 +535,7 @@ export function EncounterGmAdjudicationAction({
           "gm-adjudication-task-context",
         ) as HTMLInputElement | null
       )?.value ?? "";
-    const gmApproved =
-      (
-        form.elements.namedItem(
-          "gm-adjudication-gm-approved",
-        ) as HTMLInputElement | null
-      )?.checked ?? false;
+    const gmApproved = new FormData(form).has(GM_APPROVAL_FIELD);
     const resultSummary =
       (
         form.elements.namedItem(
@@ -623,14 +620,15 @@ export function EncounterGmAdjudicationAction({
 
       <div className="space-y-2">
         <Label
-          htmlFor="gm-adjudication-gm-approved"
+          htmlFor={GM_APPROVAL_FIELD}
           className="text-sm font-medium text-slate-100"
         >
           Aprovado pelo GM
         </Label>
         <div className="flex items-center space-x-2">
           <Checkbox
-            id="gm-adjudication-gm-approved"
+            id={GM_APPROVAL_FIELD}
+            name={GM_APPROVAL_FIELD}
             className="h-4 w-4"
           />
           <span className="text-xs text-slate-300">Sim</span>
