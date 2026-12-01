@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { VenetianMask } from "lucide-react";
+import { EyeOff, VenetianMask } from "lucide-react";
 import { CharacterImage } from "@/components/ui/custom/character-image";
 import { cn } from "@/lib/utils";
 import styles from "./character-card.module.css";
@@ -13,6 +13,7 @@ export function CharacterCardSurface({
   favoriteColor,
   headingLevel: Heading = "h3",
   exportPortrait = false,
+  hiddenByFolder = false,
   children,
 }: {
   heroName: string;
@@ -23,6 +24,7 @@ export function CharacterCardSurface({
   favoriteColor?: string;
   headingLevel?: "h2" | "h3";
   exportPortrait?: boolean;
+  hiddenByFolder?: boolean;
   children?: ReactNode;
 }) {
   const color = favoriteColor?.trim();
@@ -30,16 +32,19 @@ export function CharacterCardSurface({
     ? ({ "--character-card-accent": color } as CSSProperties)
     : undefined;
 
+  const RailIcon = hiddenByFolder ? EyeOff : VenetianMask;
+
   return (
     <div
       data-character-card-surface
+      data-hidden-by-folder={hiddenByFolder || undefined}
       style={accentStyle}
       className={cn(styles.surface, "relative isolate")}
     >
       <div className={styles.frame} aria-hidden="true" />
       <div className={styles.face}>
         <div className={styles.rail} aria-hidden="true">
-          <VenetianMask className="size-3.5 shrink-0 @min-[12rem]/card:size-5" />
+          <RailIcon className="size-3.5 shrink-0 @min-[12rem]/card:size-5" />
           <div className={styles.railLabel}>
             <strong className="text-xs font-semibold">{heroName}</strong>
             {civilName && civilName !== heroName && (

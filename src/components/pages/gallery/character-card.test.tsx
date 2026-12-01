@@ -142,6 +142,42 @@ describe("CharacterCard", () => {
     }
   });
 
+  it("replaces the inherited visibility message with a visual state and accessible description", () => {
+    const markup = renderToStaticMarkup(
+      <CharacterCard
+        character={character}
+        onSelect={vi.fn()}
+        onDelete={vi.fn()}
+        isDeleting={false}
+        canToggleAdminHidden={false}
+        isHiddenEffective
+        hiddenLabel="Oculta pela pasta"
+      />,
+    );
+    const descriptionId = markup.match(/id="([^"]+)" class="sr-only">Oculta pela pasta/);
+    expect(markup).toContain('data-hidden-by-folder="true"');
+    expect(markup).toContain("lucide-eye-off");
+    expect(descriptionId?.[1]).toBeTruthy();
+    expect(markup).toContain(`aria-describedby="${descriptionId?.[1]}"`);
+    expect(markup.match(/Oculta pela pasta/g)).toHaveLength(1);
+  });
+
+  it("keeps the explicit status for a character directly hidden from admins", () => {
+    const markup = renderToStaticMarkup(
+      <CharacterCard
+        character={{ ...character, adminHidden: true }}
+        onSelect={vi.fn()}
+        onDelete={vi.fn()}
+        isDeleting={false}
+        canToggleAdminHidden={false}
+        isHiddenEffective
+        hiddenLabel="Oculta p/ admins"
+      />,
+    );
+    expect(markup).not.toContain("data-hidden-by-folder");
+    expect(markup).toContain("Oculta p/ admins");
+  });
+
   it("does not expose complication approval on character cards", () => {
     const approvedCharacter: CharacterDocument = {
       ...character,
