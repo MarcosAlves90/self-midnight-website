@@ -1,124 +1,46 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { CharacterCardSkeleton } from "@/components/pages/gallery/character-card-skeleton";
+import { IdentityLayout } from "./identity-layout";
+
+function SectionSkeleton({ fields, tall = false }: { fields: number; tall?: boolean }) {
+  return (
+    <div className="@container min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+      <div className="mb-4 flex items-center gap-2 border-b border-border/40 pb-3">
+        <Skeleton className="size-4" />
+        <Skeleton className="h-5 w-32" />
+      </div>
+      {tall ? (
+        <Skeleton className="h-[200px] w-full" />
+      ) : (
+        <div className="grid gap-4 @min-[20rem]:grid-cols-2">
+          {Array.from({ length: fields }, (_, i) => (
+            <div key={i} className="space-y-2">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-9 w-full" />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function IndividualSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Carregando ficha"
-      className="pb-10 animate-in fade-in duration-500"
-    >
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <div className="xl:col-span-3">
-          <div className="sticky top-6">
-            <div className="mx-auto w-full max-w-[320px]">
-              <CharacterCardSkeleton />
-            </div>
-          </div>
-        </div>
-
-        <div className="xl:col-span-9 space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="space-y-4">
-              {/* Biometric Data */}
-              <div className="p-6 border rounded-none border-white/5 bg-card/20 space-y-6">
-                <div className="flex items-center gap-2 mb-2">
-                  <Skeleton className="h-4 w-4 rounded" />
-                  <Skeleton className="h-4 w-32" />
-                </div>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {[...Array(6)].map((_, i) => (
-                    <div key={i} className="space-y-2">
-                      <Skeleton className="h-3 w-12" />
-                      <Skeleton className="h-9 w-full rounded-md" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Personal Data */}
-              <div className="p-6 border rounded-none border-white/5 bg-card/20 space-y-6">
-                <div className="flex items-center gap-2 mb-2">
-                  <Skeleton className="h-4 w-4 rounded" />
-                  <Skeleton className="h-4 w-32" />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Skeleton className="h-3 w-16" />
-                    <Skeleton className="h-9 w-full rounded-md" />
-                  </div>
-                  <div className="space-y-2">
-                    <Skeleton className="h-3 w-16" />
-                    <Skeleton className="h-9 w-full rounded-md" />
-                  </div>
-                  <div className="md:col-span-2 space-y-2">
-                    <Skeleton className="h-3 w-24" />
-                    <Skeleton className="h-10 w-full rounded-md" />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              {/* Confidential File */}
-              <div className="p-6 border rounded-none border-white/5 bg-card/20 space-y-6 flex flex-col h-fit">
-                <div className="flex items-center gap-2 mb-2">
-                  <Skeleton className="h-4 w-4 rounded" />
-                  <Skeleton className="h-4 w-40" />
-                </div>
-                <div className="space-y-5">
-                  {[...Array(3)].map((_, i) => (
-                    <div key={i} className="space-y-2">
-                      <Skeleton className="h-3 w-24" />
-                      <Skeleton className="h-9 w-full rounded-md" />
-                    </div>
-                  ))}
-                  <div className="space-y-2">
-                    <Skeleton className="h-3 w-20" />
-                    <Skeleton className="h-20 w-full rounded-md" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+    <div role="status" aria-label="Carregando ficha" className="min-w-0 space-y-6 pb-8">
+      <div aria-hidden="true" className="space-y-2">
+        <Skeleton className="h-8 w-32" />
+        <Skeleton className="h-4 w-64 max-w-full" />
       </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
-        {/* Complications */}
-        <div className="p-6 border rounded-none border-white/5 space-y-4 bg-card/20">
-          <div className="flex items-center gap-2 mb-2">
-            <Skeleton className="h-4 w-4 rounded" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-          <div className="space-y-3">
-            {[...Array(2)].map((_, i) => (
-              <div
-                key={i}
-                className="flex gap-3 items-start p-3 border rounded-lg bg-muted/10 border-border/10"
-              >
-                <Skeleton className="h-5 w-5 rounded shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-3 w-full" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        {/* History */}
-        <div className="p-6 border rounded-none border-white/5 space-y-4 bg-card/20 flex flex-col">
-          <div className="flex items-center gap-2 mb-2">
-            <Skeleton className="h-4 w-4 rounded" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-          <div className="flex-1 border rounded-md p-4 bg-muted/20 border-border/20 space-y-3 min-h-[160px]">
-            <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-3 w-[90%]" />
-            <Skeleton className="h-3 w-[95%]" />
-            <Skeleton className="h-3 w-[85%]" />
-          </div>
-        </div>
+      <div aria-hidden="true">
+        <IdentityLayout
+          portrait={<CharacterCardSkeleton />}
+          personal={<SectionSkeleton fields={8} />}
+          biometrics={<SectionSkeleton fields={6} />}
+          origin={<SectionSkeleton fields={4} />}
+          history={<SectionSkeleton fields={0} tall />}
+          complications={<SectionSkeleton fields={0} tall />}
+        />
       </div>
     </div>
   );

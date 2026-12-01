@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 const SectionFallback = () => (
   <div
-    className="min-h-32 animate-pulse rounded-lg border border-border/40 bg-muted/10"
+    className="min-h-32 flex-1 animate-pulse rounded-xl border bg-card/60"
     aria-hidden="true"
   />
 );
@@ -70,7 +70,7 @@ function DeferredSection({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div ref={containerRef} aria-busy={!shouldRender}>
+    <div ref={containerRef} aria-busy={!shouldRender} className="flex min-w-0 flex-col [&>*]:flex-1">
       {shouldRender ? children : <SectionFallback />}
     </div>
   );
@@ -80,8 +80,8 @@ export function BiometricDataLazy() {
   return <DeferredSection><BiometricData /></DeferredSection>;
 }
 
-export function PersonalDataLazy({ cardControls }: { cardControls?: React.ReactNode }) {
-  return <DeferredSection><PersonalData cardControls={cardControls} /></DeferredSection>;
+export function PersonalDataLazy(props: React.ComponentProps<typeof PersonalData>) {
+  return <DeferredSection><PersonalData {...props} /></DeferredSection>;
 }
 
 export function ConfidentialFileLazy() {
