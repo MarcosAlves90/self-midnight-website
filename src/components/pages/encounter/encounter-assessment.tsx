@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -128,15 +130,13 @@ function Review({
               </span>
               {exactLimit > 0 && (
                 <Label className="flex gap-2">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={exact.includes(bonus.id)}
                     disabled={
                       !exact.includes(bonus.id) && exact.length >= exactLimit
                     }
-                    onChange={(event) =>
-                      setExact((previous) =>
-                        event.target.checked
+                    onCheckedChange={(state) => setExact((previous) =>
+                        (state === true)
                           ? [...previous, bonus.id]
                           : previous.filter((id) => id !== bonus.id),
                       )
@@ -147,7 +147,7 @@ function Review({
                 </Label>
               )}
               {canMisdirect && (
-                <select
+                <NativeSelect
                   id={`${id}-misdirect-${index}`}
                   aria-label={`Impressão sobre ${bonus.label}`}
                   className={selectStyle}
@@ -164,7 +164,7 @@ function Review({
                   <option value="lower">Menor</option>
                   <option value="equal">Igual</option>
                   <option value="higher">Maior</option>
-                </select>
+                </NativeSelect>
               )}
             </li>
           ))}
@@ -261,7 +261,7 @@ function RollForm({
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-target`}>Oponente</Label>
-          <select
+          <NativeSelect
             id={`${id}-target`}
             required
             className={selectStyle}
@@ -280,13 +280,12 @@ function RollForm({
                 {label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <Label className="flex items-center gap-2">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={perceived}
-            onChange={(event) => setPerceived(event.target.checked)}
+            onCheckedChange={(state) => setPerceived((state === true))}
             required
           />
           O personagem percebe o oponente com precisão.
@@ -541,7 +540,7 @@ export function EncounterAssessment(props: Props) {
           <>
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-actor`}>Personagem que avalia</Label>
-              <select
+              <NativeSelect
                 className={selectStyle}
                 id={`${id}-actor`}
                 value={actorId}
@@ -552,7 +551,7 @@ export function EncounterAssessment(props: Props) {
                     {label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <AssessmentContent key={actorId} actorId={actorId} props={props} />
           </>

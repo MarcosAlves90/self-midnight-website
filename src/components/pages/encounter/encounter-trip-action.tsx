@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import type { TripSkill } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
@@ -86,7 +87,7 @@ export function EncounterTripAction({
           <p className="text-xs text-muted-foreground">Ação padrão contra um alvo adjacente.</p>
           <label className="grid min-w-0 gap-1 text-sm">
             Alvo
-            <select
+            <NativeSelect
               className={choiceClass}
               value={targetId}
               onChange={(event) => {
@@ -97,13 +98,13 @@ export function EncounterTripAction({
             >
               <option value="">Selecione</option>
               {candidates.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           {target && (
             <>
               <label className="grid min-w-0 gap-1 text-sm">
                 Onde o alvo cai
-                <select className={choiceClass} value={landing ? positionKey(landing) : ""}
+                <NativeSelect className={choiceClass} value={landing ? positionKey(landing) : ""}
                   onChange={(event) => setLandingKey(event.target.value)}>
                   {!landing && <option value="">Selecione novamente</option>}
                   {landings.map((position) =>
@@ -111,11 +112,11 @@ export function EncounterTripAction({
                       {landingLabel(position, target.position)}
                     </option>,
                   )}
-                </select>
+                </NativeSelect>
               </label>
               <label className="grid min-w-0 gap-1 text-sm">
                 Perícia do defensor
-                <select className={choiceClass} value={defenderSkill} onChange={(event) => {
+                <NativeSelect className={choiceClass} value={defenderSkill} onChange={(event) => {
                   const choice = event.target.value;
                   setDefenderSkill(choice === "acrobatics" || choice === "athletics" ? choice : "");
                   setCounterLandingKey("");
@@ -123,12 +124,12 @@ export function EncounterTripAction({
                   <option value="">Maior bônus (Derrubar normal)</option>
                   <option value="acrobatics">Acrobacia (só com Derrubar Aprimorado)</option>
                   <option value="athletics">Atletismo (só com Derrubar Aprimorado)</option>
-                </select>
+                </NativeSelect>
               </label>
               {!defenderSkill && counters.length > 0 && (
                 <label className="grid min-w-0 gap-1 text-sm">
                   Se resistir, o defensor reage?
-                  <select className={choiceClass} value={counterLandingKey}
+                  <NativeSelect className={choiceClass} value={counterLandingKey}
                     onChange={(event) => setCounterLandingKey(event.target.value)}>
                     <option value="">Não registrar resposta</option>
                     {counters.map((position) =>
@@ -136,7 +137,7 @@ export function EncounterTripAction({
                         Reagir: {landingLabel(position, actor.position)}
                       </option>,
                     )}
-                  </select>
+                  </NativeSelect>
                 </label>
               )}
             </>

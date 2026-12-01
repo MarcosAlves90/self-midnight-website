@@ -18,7 +18,7 @@ export function PageHeading({
   actions,
 }: PageHeadingProps) {
   return (
-    <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b pb-4 sm:pb-5">
+    <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0 flex-1 basis-56 space-y-1">
         {status && (
           <p className="text-sm font-medium text-muted-foreground">{status}</p>

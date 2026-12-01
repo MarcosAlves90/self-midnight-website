@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
@@ -39,7 +41,7 @@ export function EncounterScenePowerOption({ option, actorId, version, disabled, 
     {option.current && option.order && Object.hasOwn(orderLabels, option.order) &&
       <p className="text-xs text-muted-foreground">Última ordem: {orderLabels[option.order as SummonOrder]}.</p>}
     {option.canConfirmRecovery ? <>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={recovered} onChange={({ target }) => setRecovered(target.checked)} /> O capanga se recuperou completamente.</label>
+      <label className="flex items-start gap-2 text-sm"><Checkbox checked={recovered} onCheckedChange={(state) => setRecovered((state === true))} /> O capanga se recuperou completamente.</label>
       <Button type="button" size="sm" disabled={disabled || !recovered} onClick={() =>
         onApply({ ...common, type: "manage-scene-summon", operation: "confirm-recovery", confirmed: true })}>Confirmar recuperação</Button>
     </> : !option.current ? (
@@ -53,13 +55,13 @@ export function EncounterScenePowerOption({ option, actorId, version, disabled, 
           onApply({ ...common, type: "manage-scene-summon", operation: "end" })}>Dispensar capanga</Button>
       </div>
       <label className="grid min-w-0 gap-1 text-sm">Ordem para o capanga
-        <select value={order} className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2" onChange={({ target }) => {
+        <NativeSelect value={order} className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2" onChange={({ target }) => {
           if (target.value === "attack" || target.value === "stay" || target.value === "move") setOrder(target.value);
           else setOrder("defend");
         }}>
           <option value="defend">Defender</option><option value="stay">Aguardar</option>
           <option value="move">Mover</option><option value="attack">Atacar</option>
-        </select>
+        </NativeSelect>
       </label>
       <Button type="button" size="sm" disabled={disabled} onClick={() =>
         onApply({ ...common, type: "manage-scene-summon", operation: "order", task: order })}>Dar ordem · ação de movimento</Button>
@@ -74,9 +76,9 @@ export function EncounterScenePowerOption({ option, actorId, version, disabled, 
     <fieldset className="grid min-w-0 gap-2 rounded-md border p-2 sm:grid-cols-2">
       <legend className="px-1 text-xs font-medium">Aumentos permitidos pelo escopo</legend>
       {option.choices.map((item) => <label key={item.id} className="flex min-w-0 items-start gap-2 text-sm">
-        <input type="checkbox" checked={choices.includes(item.id)} onChange={({ target }) => {
+        <Checkbox checked={choices.includes(item.id)} onCheckedChange={(state) => {
           const trait = item.id.split(":")[0];
-          setChoices((current) => target.checked ? [...current.filter((key) => key.split(":")[0] !== trait), item.id]
+          setChoices((current) => (state === true) ? [...current.filter((key) => key.split(":")[0] !== trait), item.id]
             : current.filter((key) => key !== item.id));
         }} />
         {item.name} · {item.cost} PP

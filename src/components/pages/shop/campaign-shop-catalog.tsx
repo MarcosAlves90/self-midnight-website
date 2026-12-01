@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
@@ -62,17 +64,17 @@ function MemberCatalog({ user }: { user: User }) {
       {!campaigns && !error && <p role="status">Carregando campanhas…</p>}
       {campaigns?.length === 0 && <p>Você ainda não participa de uma campanha.</p>}
       {!!campaigns?.length && <>
-        <label>Campanha <select value={campaignId} onChange={(event) => setCampaignId(event.target.value)}>
+        <label>Campanha <NativeSelect value={campaignId} onChange={(event) => setCampaignId(event.target.value)}>
           {campaigns.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-        </select></label>
+        </NativeSelect></label>
         <div className="flex flex-wrap gap-4">
-          <label>Pesquisar <input className="rounded border p-1" type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-          <label>Tipo <select value={kind} onChange={(event) => setKind(event.target.value)}>
+          <label>Pesquisar <Input className="rounded border p-1" type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          <label>Tipo <NativeSelect value={kind} onChange={(event) => setKind(event.target.value)}>
             <option value="all">Todos</option><option value="equipment">Equipamento</option><option value="service">Serviço</option>
-          </select></label>
-          <label>Disponibilidade <select value={stock} onChange={(event) => setStock(event.target.value)}>
+          </NativeSelect></label>
+          <label>Disponibilidade <NativeSelect value={stock} onChange={(event) => setStock(event.target.value)}>
             <option value="all">Todos</option><option value="available">Disponíveis</option><option value="unavailable">Esgotados</option>
-          </select></label>
+          </NativeSelect></label>
         </div>
         {!items && !error && <p role="status">Carregando itens da campanha…</p>}
         {items?.length === 0 && <p role="status">Nenhum anúncio encontrado para estes filtros.</p>}

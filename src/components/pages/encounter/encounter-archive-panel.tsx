@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import type { User } from "firebase/auth";
 import { Button } from "@/components/ui/button";
@@ -146,7 +147,7 @@ export function EncounterArchivePanel({
             {preview.archive.events.length > 0 && (
               <label className="block text-sm">
                 Revisão para consultar{" "}
-                <select
+                <NativeSelect
                   className="rounded border bg-background px-2 py-1"
                   value={previewFrame.revision}
                   onChange={(event) =>
@@ -162,7 +163,7 @@ export function EncounterArchivePanel({
                       {frame.revision} · {action}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             )}
             <p className="text-sm">

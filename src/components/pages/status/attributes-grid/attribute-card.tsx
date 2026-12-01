@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
 import { memo, useMemo, useState, useRef, useId, useEffect } from "react";
 import { useEditableValue } from "@/hooks/use-editable-value";
 import { DiceIcon } from "../../../ui/icons/dice-icon";
@@ -187,7 +188,7 @@ export const AttributeCard = memo(function AttributeCard({
         const valueState =
           field.key === "bonus" ? bonusValueState : baseValueState;
         return (
-          <input
+          <Input
             key={field.key}
             id={field.key}
             name={field.key}
@@ -276,7 +277,7 @@ export const AttributeCard = memo(function AttributeCard({
           <div className="grid min-w-0 grid-cols-2 gap-2">
             <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
               Base
-              <input
+              <Input
                 id={`${abbreviation}-base`}
                 name={`${abbreviation}-base`}
                 value={baseValueState.inputValue}
@@ -290,7 +291,7 @@ export const AttributeCard = memo(function AttributeCard({
             </label>
             <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
               Bônus
-              <input
+              <Input
                 id={`${abbreviation}-bonus`}
                 name={`${abbreviation}-bonus`}
                 value={bonusValueState.inputValue}

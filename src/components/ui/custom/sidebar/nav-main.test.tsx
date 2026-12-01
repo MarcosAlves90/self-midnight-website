@@ -34,11 +34,10 @@ vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 
 afterEach(cleanup);
 
-const root = "/dashboard/personagem";
+const root = "/dashboard";
 const items = [
   {
     title: "Personagem",
-    url: root,
     items: [
       { title: "Identidade", url: root + "/individual", characterScoped: true },
       { title: "Status", url: root + "/status", characterScoped: true },

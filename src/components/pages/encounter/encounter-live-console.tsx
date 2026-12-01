@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
 import { EncounterAgencyPanel } from "./encounter-agency-panel";
 import { EncounterConflictManeuvers } from "./encounter-conflict-maneuvers";
@@ -451,7 +453,7 @@ function GmAdjudicationSkillFields() {
         >
           Perícia
         </Label>
-        <select
+        <NativeSelect
           id="gm-adjudication-skill"
           required
           className="w-full"
@@ -467,13 +469,13 @@ function GmAdjudicationSkillFields() {
               {skill.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
 
       {contexts.length > 0 && (
         <div className="space-y-2">
           <Label htmlFor="gm-adjudication-use">Uso contextual (opcional)</Label>
-          <select
+          <NativeSelect
             id="gm-adjudication-use"
             className="w-full"
             value={selectedContextId}
@@ -485,7 +487,7 @@ function GmAdjudicationSkillFields() {
                 {context.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {selectedContext && (
             <p className="text-xs text-slate-300">{selectedContext.guidance}</p>
           )}
@@ -494,6 +496,8 @@ function GmAdjudicationSkillFields() {
     </>
   );
 }
+
+const GM_APPROVAL_FIELD = "gm-adjudication-gm-approved";
 
 export function EncounterGmAdjudicationAction({
   encounter,
@@ -531,12 +535,7 @@ export function EncounterGmAdjudicationAction({
           "gm-adjudication-task-context",
         ) as HTMLInputElement | null
       )?.value ?? "";
-    const gmApproved =
-      (
-        form.elements.namedItem(
-          "gm-adjudication-gm-approved",
-        ) as HTMLInputElement | null
-      )?.checked ?? false;
+    const gmApproved = new FormData(form).has(GM_APPROVAL_FIELD);
     const resultSummary =
       (
         form.elements.namedItem(
@@ -582,7 +581,7 @@ export function EncounterGmAdjudicationAction({
         >
           Participante
         </Label>
-        <select
+        <NativeSelect
           id="gm-adjudication-participant"
           required
           className="w-full"
@@ -594,7 +593,7 @@ export function EncounterGmAdjudicationAction({
               {p.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
 
       <GmAdjudicationSkillFields />
@@ -621,15 +620,15 @@ export function EncounterGmAdjudicationAction({
 
       <div className="space-y-2">
         <Label
-          htmlFor="gm-adjudication-gm-approved"
+          htmlFor={GM_APPROVAL_FIELD}
           className="text-sm font-medium text-slate-100"
         >
           Aprovado pelo GM
         </Label>
         <div className="flex items-center space-x-2">
-          <input
-            id="gm-adjudication-gm-approved"
-            type="checkbox"
+          <Checkbox
+            id={GM_APPROVAL_FIELD}
+            name={GM_APPROVAL_FIELD}
             className="h-4 w-4"
           />
           <span className="text-xs text-slate-300">Sim</span>

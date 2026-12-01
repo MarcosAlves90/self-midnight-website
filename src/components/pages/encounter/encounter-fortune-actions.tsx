@@ -1,5 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -138,11 +141,11 @@ export function EncounterFortuneActions({
       <div className="mt-3 space-y-3">
         {!isGm && eligibleActors.length > 1 && (
           <label className="block space-y-1 text-sm">Seu combatente
-            <select className={fieldClass} value={actorId ?? ""} onChange={(event) => {
+            <NativeSelect className={fieldClass} value={actorId ?? ""} onChange={(event) => {
               setSelection(event.target.value); setSkill(""); setResult("");
             }}>
               {eligibleActors.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
         )}
         {actorId && !activeOptions && !error && <p className="text-sm text-muted-foreground">Carregando vantagens da ficha…</p>}
@@ -153,11 +156,11 @@ export function EncounterFortuneActions({
           <form className="space-y-3" onSubmit={submit}>
             <div className="space-y-1">
               <Label htmlFor={id + "-action"}>Vantagem</Label>
-              <select id={id + "-action"} value={currentAction} className={fieldClass} onChange={(event) => {
+              <NativeSelect id={id + "-action"} value={currentAction} className={fieldClass} onChange={(event) => {
                 setAction(event.target.value as Action); setConfirmed(false); setError(""); setResult("");
               }}>
                 {actions.map((name) => <option value={name} key={name}>{labels[name]}</option>)}
-              </select>
+              </NativeSelect>
             </div>
             <p className="text-sm text-muted-foreground">
               {currentAction === "beginners-luck" ? "Custa 1 Ponto Heroico para ganhar 5 graduações na perícia até o fim da cena." :
@@ -168,10 +171,10 @@ export function EncounterFortuneActions({
             </p>
             {currentAction === "beginners-luck" && (
               <label className="block space-y-1 text-sm">Perícia
-                <select className={fieldClass} value={skill} onChange={(event) => setSkill(event.target.value)}>
+                <NativeSelect className={fieldClass} value={skill} onChange={(event) => setSkill(event.target.value)}>
                   <option value="">Escolha uma perícia</option>
                   {activeOptions?.beginnersLuckSkills.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-                </select>
+                </NativeSelect>
               </label>
             )}
             {currentAction === "inspire" && (
@@ -180,9 +183,9 @@ export function EncounterFortuneActions({
                 <div className="grid max-h-40 gap-2 overflow-auto md:grid-cols-2">
                   {targets.map((entry) => (
                     <label key={entry.id} className="flex min-w-0 items-start gap-2 text-sm">
-                      <input type="checkbox" className="mt-1" checked={allies.includes(entry.id)}
-                        onChange={(event) => {
-                          const checked = event.target.checked;
+                      <Checkbox className="mt-1" checked={allies.includes(entry.id)}
+                        onCheckedChange={(state) => {
+                          const checked = (state === true);
                           setAllies((current) => checked ? [...current, entry.id] : current.filter((value) => value !== entry.id));
                           setConfirmed(false);
                         }} />
@@ -195,25 +198,25 @@ export function EncounterFortuneActions({
             {currentAction === "leadership" && (
               <div className="grid min-w-0 gap-3 md:grid-cols-2">
                 <label className="block min-w-0 space-y-1 text-sm">Aliado
-                  <select className={fieldClass} value={target} onChange={(event) => {
+                  <NativeSelect className={fieldClass} value={target} onChange={(event) => {
                     setTarget(event.target.value); setCondition(""); setConfirmed(false);
                   }}>
                     <option value="">Escolha um aliado</option>
                     {targets.map((entry) => <option value={entry.id} key={entry.id}>{entry.label}</option>)}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="block min-w-0 space-y-1 text-sm">Condição
-                  <select className={fieldClass} value={condition} onChange={(event) => setCondition(event.target.value)}>
+                  <NativeSelect className={fieldClass} value={condition} onChange={(event) => setCondition(event.target.value)}>
                     <option value="">{conditions.length > 0 ? "Escolha uma condição" : "Sem condição elegível"}</option>
                     {conditions.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-                  </select>
+                  </NativeSelect>
                 </label>
               </div>
             )}
             {currentAction === "ultimate-effort" && (
               <div className="grid min-w-0 gap-3 md:grid-cols-2">
                 <label className="block min-w-0 space-y-1 text-sm">Teste da ficha
-                  <select className={fieldClass} value={ultimate} onChange={(event) => {
+                  <NativeSelect className={fieldClass} value={ultimate} onChange={(event) => {
                     setUltimate(event.target.value); setConfirmed(false);
                   }}>
                     <option value="">Escolha o teste aprovado</option>
@@ -221,11 +224,11 @@ export function EncounterFortuneActions({
                       const key = ultimateEffortFocusKey(focus);
                       return <option value={key} key={key}>{label}</option>;
                     })}
-                  </select>
+                  </NativeSelect>
                 </label>
                 {selectedCheck && selectedCheck.kind !== "aim" && (
                   <label className="block space-y-1 text-sm">Classe de dificuldade
-                    <input className={fieldClass} type="number" min="1" max="100" inputMode="numeric" value={difficulty}
+                    <Input className={fieldClass} type="number" min="1" max="100" inputMode="numeric" value={difficulty}
                       onChange={(event) => { setDifficulty(event.target.value); setConfirmed(false); }} />
                   </label>
                 )}
@@ -233,11 +236,11 @@ export function EncounterFortuneActions({
             )}
             {currentAction === "extraordinary-effort" && (
               <label className="block min-w-0 space-y-1 text-sm">Par de benefícios
-                <select className={fieldClass} value={pair} onChange={(event) => setPair(event.target.value as typeof pair)}>
+                <NativeSelect className={fieldClass} value={pair} onChange={(event) => setPair(event.target.value as typeof pair)}>
                   <option value="action-action">Duas ações padrão</option>
                   <option value="action-bonus">Uma ação e bônus de Dano</option>
                   <option value="bonus-bonus">Dois níveis de bônus de Dano</option>
-                </select>
+                </NativeSelect>
                 {pair !== "action-action" && (
                   <span className="block text-xs text-muted-foreground">O bônus vale para o próximo ataque de Dano direto deste turno.</span>
                 )}
@@ -245,7 +248,7 @@ export function EncounterFortuneActions({
             )}
             {currentAction !== "beginners-luck" && currentAction !== "extraordinary-effort" && (
               <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-1" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+                <Checkbox className="mt-1" checked={confirmed} onCheckedChange={(state) => setConfirmed((state === true))} />
                 {currentAction === "ultimate-effort" ? "Confirmo este teste antes da rolagem." : "Confirmo que os selecionados são aliados e conseguem interagir."}
               </label>
             )}
@@ -255,7 +258,7 @@ export function EncounterFortuneActions({
         {isGm && hasScene && (
           <div className="space-y-2 border-t pt-3">
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={closeConfirmed} onChange={(event) => setCloseConfirmed(event.target.checked)} />
+              <Checkbox className="mt-1" checked={closeConfirmed} onCheckedChange={(state) => setCloseConfirmed((state === true))} />
               A cena terminou. Encerrar seus efeitos de Fortuna.
             </label>
             <Button type="button" size="sm" variant="outline" disabled={!closeConfirmed || isApplying || !!encounter.state.interposeWindow}

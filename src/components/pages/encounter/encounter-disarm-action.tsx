@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState, type FormEvent } from "react";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
@@ -137,7 +139,7 @@ export function EncounterDisarmAction({
         <form onSubmit={submit} className="grid min-w-0 gap-2">
           <label className="grid min-w-0 gap-1 text-sm">
             Objeto para desarmar
-            <select
+            <NativeSelect
               value={objectId}
               onChange={(event) => {
                 setObjectId(event.target.value);
@@ -152,20 +154,19 @@ export function EncounterDisarmAction({
                   {state.participants[object.heldByParticipantId!]?.label})
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="flex gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={heldConfirmed}
-              onChange={(event) => setHeldConfirmed(event.target.checked)}
+              onCheckedChange={(state) => setHeldConfirmed((state === true))}
             />
             Confirmo que está na mão do defensor, não vestido
           </label>
           {weapons.length > 0 && (
             <label className="grid min-w-0 gap-1 text-sm">
               Como desarmar
-              <select
+              <NativeSelect
                 value={weaponId}
                 onChange={(event) => setWeaponId(event.target.value)}
                 className="w-full min-w-0 rounded border bg-background px-2 py-1"
@@ -176,13 +177,13 @@ export function EncounterDisarmAction({
                     {item.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
           {weapon?.profile.category === "melee" && weaponTokens.length > 1 && (
             <label className="grid min-w-0 gap-1 text-sm">
               Arma na mão no mapa
-              <select
+              <NativeSelect
                 value={weaponObjectId}
                 onChange={(event) => setWeaponObjectId(event.target.value)}
                 className="w-full min-w-0 rounded border bg-background px-2 py-1"
@@ -193,7 +194,7 @@ export function EncounterDisarmAction({
                     {item.label} · {item.id}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
           {weapon?.profile.category === "melee" &&
@@ -205,10 +206,9 @@ export function EncounterDisarmAction({
             )}
           {!weapon && (
             <label className="flex gap-2 text-sm">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={catchOnSuccess}
-                onChange={(event) => setCatchOnSuccess(event.target.checked)}
+                onCheckedChange={(state) => setCatchOnSuccess((state === true))}
               />
               Pegar se o desarme for bem-sucedido (ação livre)
             </label>

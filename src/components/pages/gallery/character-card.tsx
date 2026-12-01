@@ -3,22 +3,20 @@
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import {
-  BadgeCheck,
-  Clock3,
+  ArrowUpRight,
   ChevronRight,
   Download,
   Eye,
   EyeOff,
   Folder,
   Move,
-  UserRound,
   Trash2,
 } from "lucide-react";
 import type {
   CharacterDocument,
   Folder as FolderType,
 } from "@/lib/types/character";
-import { CharacterImage } from "@/components/ui/custom/character-image";
+import { CharacterCardSurface } from "./character-card-surface";
 import {
   CardActionsButton,
   CardActionsMenu,
@@ -26,10 +24,7 @@ import {
 } from "@/components/ui/custom/card-actions-menu";
 
 import { cn } from "@/lib/utils";
-import {
-  evaluateCharacterApproval,
-  type CharacterApprovalReport,
-} from "@/modules/character-approval";
+import styles from "./character-card.module.css";
 
 const DeleteCharacterDialog = dynamic(
   () =>
@@ -70,13 +65,12 @@ export function CharacterCard({
 }: CharacterCardProps) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const heroName =
-    character.identity?.heroName ||
-    character.identity?.name ||
+    character.identity?.heroName?.trim() ||
+    character.identity?.name?.trim() ||
     "Ficha sem nome";
-  const civilName = character.identity?.name;
+  const civilName = character.identity?.name?.trim();
   const powerLevel =
     (character.status as { powerLevel?: number }).powerLevel ?? 0;
-  const approval = evaluateCharacterApproval(character.identity.complications);
 
   const actions = useMemo<CardAction[]>(() => {
     const nextActions: CardAction[] = [];
@@ -148,58 +142,57 @@ export function CharacterCard({
   return (
     <>
       <CardActionsMenu title="Ações da ficha" actions={actions}>
-        <div
-          onClick={onSelect}
+        <article
+          data-character-card
           className={cn(
-            "mobile-deferred-card group relative rounded-xl border bg-card overflow-hidden flex flex-col shadow-sm transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-ring",
-            isHiddenEffective
-              ? "border-destructive/30 hover:border-destructive/50"
-              : "border-border/50 hover:border-primary/40",
+            styles.card,
+            "mobile-deferred-card group/card @container/card relative flex h-full min-w-0 flex-col rounded-none focus-within:ring-2 focus-within:ring-ring",
           )}
         >
-          <div className="absolute top-2 left-2 right-2 z-20 flex items-start justify-end gap-2">
+          <CharacterCardSurface
+            heroName={heroName}
+            civilName={civilName}
+            powerLevel={powerLevel}
+            favoriteColor={character.identity.favoriteColor}
+            profileImage={character.identity.profileImage}
+            imagePosition={character.identity.imagePosition}
+          >
             {isHiddenEffective && (
-              <div className="mr-auto inline-flex min-w-0 items-start gap-1.5 rounded-md border border-destructive/30 bg-card px-2 py-1 text-xs text-destructive pointer-events-none">
-                <EyeOff
-                  className="mt-0.5 size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
+              <p className="flex min-w-0 items-start gap-1.5 pt-2.5 text-xs text-destructive">
+                <EyeOff className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span className="wrap-anywhere">
                   {hiddenLabel || "Oculta de outros admins"}
                 </span>
-              </div>
+              </p>
             )}
-            <CardActionsButton
-              menuTitle="Ações da ficha"
-              ariaLabel={`Abrir ações da ficha ${heroName}`}
-              actions={actions}
-              isBusy={isDeleting}
-            />
-          </div>
-
-          <MugshotArea character={character} heroName={heroName} />
-
-          <div className="p-3 sm:p-4 flex flex-col flex-1 gap-3 sm:gap-4 relative z-10 pointer-events-none">
-            <CharacterInfo
-              heroName={heroName}
-              civilName={civilName}
-              powerLevel={powerLevel}
-              approval={approval}
-            />
-          </div>
-
-          {/* Invisible link for accessibility and SEO */}
-          <a
-            href={`/dashboard/personagem/individual/${character.id}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              e.preventDefault();
-              onSelect();
-            }}
-            className="absolute inset-0 z-10"
-            aria-label={`Acessar ficha de ${heroName}`}
-          />
-        </div>
+            <div className="mt-auto flex min-w-0 items-center justify-between gap-1">
+              <a
+                href={`/dashboard/individual/${character.id}`}
+                onClick={(event) => {
+                  if (
+                    event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+                  ) return;
+                  event.preventDefault();
+                  onSelect();
+                }}
+                className="inline-flex min-h-11 min-w-0 items-center gap-1 text-xs font-medium whitespace-nowrap text-foreground outline-none after:absolute after:inset-0 after:z-10 after:rounded-none group-hover/card:text-primary motion-safe:transition-colors"
+                aria-label={`Acessar ficha de ${heroName}`}
+              >
+                Abrir ficha
+                <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
+              </a>
+              <div className="relative z-20">
+                <CardActionsButton
+                  menuTitle="Ações da ficha"
+                  ariaLabel={`Abrir ações da ficha ${heroName}`}
+                  actions={actions}
+                  isBusy={isDeleting}
+                  className="size-11 opacity-100 sm:opacity-100"
+                />
+              </div>
+            </div>
+          </CharacterCardSurface>
+        </article>
       </CardActionsMenu>
 
       {isDeleteDialogOpen && (
@@ -212,81 +205,5 @@ export function CharacterCard({
         />
       )}
     </>
-  );
-}
-
-function MugshotArea({
-  character,
-  heroName,
-}: {
-  character: CharacterDocument;
-  heroName: string;
-}) {
-  return (
-    <div
-      data-character-portrait
-      className="pointer-events-none relative aspect-square w-full overflow-hidden bg-muted/30 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b"
-    >
-      <CharacterImage
-        src={character.identity.profileImage}
-        alt={heroName}
-        imagePosition={character.identity.imagePosition}
-        fill
-        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 16vw"
-        fallback={
-          <div className="grid h-full w-full place-items-center text-muted-foreground">
-            <UserRound aria-hidden="true" className="size-8 opacity-50" />
-          </div>
-        }
-      />
-    </div>
-  );
-}
-
-function CharacterInfo({
-  heroName,
-  civilName,
-  powerLevel,
-  approval,
-}: {
-  heroName: string;
-  civilName?: string;
-  powerLevel: number;
-  approval: CharacterApprovalReport;
-}) {
-  return (
-    <div className="min-w-0 space-y-3">
-      <div className="min-w-0">
-        <h3 className="wrap-anywhere text-sm font-semibold leading-tight group-hover:text-primary sm:text-base">
-          {heroName}
-        </h3>
-        {civilName && civilName !== heroName && (
-          <p className="mt-1 wrap-anywhere text-xs text-muted-foreground sm:text-sm">
-            {civilName}
-          </p>
-        )}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Nível de poder{" "}
-        <strong className="font-semibold text-foreground">{powerLevel}</strong>
-      </p>
-      <div
-        className={cn(
-          "flex min-w-0 items-start gap-1.5 text-xs",
-          approval.isApproved ? "text-emerald-400" : "text-amber-400",
-        )}
-        data-approval-status={approval.status}
-        aria-label={`Requisitos automáticos de complicações: ${approval.isApproved ? "atendidos" : "pendentes"}`}
-      >
-        {approval.isApproved ? (
-          <BadgeCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        ) : (
-          <Clock3 className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        )}
-        {approval.isApproved
-          ? "Complicações: requisitos atendidos"
-          : "Complicações: requisitos pendentes"}
-      </div>
-    </div>
   );
 }

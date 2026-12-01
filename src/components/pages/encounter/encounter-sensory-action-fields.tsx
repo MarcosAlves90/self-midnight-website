@@ -1,5 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
@@ -68,64 +71,64 @@ export function EncounterSensoryActionFields({ effect, powerId, actorId, version
 
   return <div className="grid min-w-0 gap-3">
     <label className="grid min-w-0 gap-1 text-sm">Ação sensorial
-      <select className={control} value={kind} onChange={({ target }) => { setKind(target.value); setWitness(""); }}>
+      <NativeSelect className={control} value={kind} onChange={({ target }) => { setKind(target.value); setWitness(""); }}>
         {choices.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-      </select>
+      </NativeSelect>
     </label>
     {targetRequired && <label className="grid min-w-0 gap-1 text-sm">Personagem observado
-      <select className={control} value={target} onChange={({ target }) => { setTarget(target.value); setWitness(""); }}>
+      <NativeSelect className={control} value={target} onChange={({ target }) => { setTarget(target.value); setWitness(""); }}>
         <option value="">Selecione</option>
         {choicesForTarget.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-      </select>
+      </NativeSelect>
     </label>}
     {kind === "set-remote-origin" && <>
       <p className="text-sm text-muted-foreground">Informe as coordenadas do ponto no mapa, em pés. O ponto não aparece para o grupo.</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1 text-sm">Coordenada X
-          <input type="number" step={1} value={origin.x} className={control} onChange={({ target }) => setOrigin({ ...origin, x: target.value })} />
+          <Input type="number" step={1} value={origin.x} className={control} onChange={({ target }) => setOrigin({ ...origin, x: target.value })} />
         </label>
         <label className="grid min-w-0 gap-1 text-sm">Coordenada Y
-          <input type="number" step={1} value={origin.y} className={control} onChange={({ target }) => setOrigin({ ...origin, y: target.value })} />
+          <Input type="number" step={1} value={origin.y} className={control} onChange={({ target }) => setOrigin({ ...origin, y: target.value })} />
         </label>
       </div>
     </>}
     {senseRequired && <div className="grid gap-2 sm:grid-cols-2">
       <label className="grid min-w-0 gap-1 text-sm">Sentido de observação
-        <select className={control} value={sense} onChange={({ target }) => setSense(target.value)}>
+        <NativeSelect className={control} value={sense} onChange={({ target }) => setSense(target.value)}>
           {(effect !== "sentidos" || senseId === "normal-sight") && <option value="normal-sight">Visão comum</option>}
           {(effect === "sentido-remoto" || effect === "leitura-mental" || senseId === "normal-hearing") && <option value="normal-hearing">Audição comum</option>}
           {(effect === "sentido-remoto" || senseId === "radio-reception") && <option value="radio-reception">Rádio da ficha</option>}
-        </select>
+        </NativeSelect>
       </label>
       <label className="grid min-w-0 gap-1 text-sm">Condições de percepção
-        <select className={control} value={path} onChange={({ target }) =>
+        <NativeSelect className={control} value={path} onChange={({ target }) =>
           setPath(target.value === "clear" ? "clear" : target.value === "obscured" ? "obscured" : "unknown")}>
           <option value="unknown">Não confirmadas</option><option value="clear">Sentido desobstruído</option><option value="obscured">Sentido obstruído</option>
-        </select>
+        </NativeSelect>
       </label>
     </div>}
-    {kind === "read-mind" && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={effort} onChange={({ target }) => setEffort(target.checked)} /> Usar Esforço Extra se for exigido para repetir.</label>}
+    {kind === "read-mind" && <label className="flex items-start gap-2 text-sm"><Checkbox checked={effort} onCheckedChange={(state) => setEffort((state === true))} /> Usar Esforço Extra se for exigido para repetir.</label>}
     {kind === "set-illusion" && <>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1 text-sm">Graduação do volume
-          <input type="number" step={1} max={rank} value={volume} className={control} onChange={({ target }) => setVolume(target.value)} />
+          <Input type="number" step={1} max={rank} value={volume} className={control} onChange={({ target }) => setVolume(target.value)} />
         </label>
         <label className="grid min-w-0 gap-1 text-sm">Tipo de ilusão
-          <select className={control} value={shape} onChange={({ target }) => setShape(target.value === "active" ? "active" : "static")}>
+          <NativeSelect className={control} value={shape} onChange={({ target }) => setShape(target.value === "active" ? "active" : "static")}>
             <option value="static">Estática</option><option value="active">Ativa</option>
-          </select>
+          </NativeSelect>
         </label>
       </div>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={region} onChange={({ target }) => setRegion(target.checked)} /> O personagem percebe a área da ilusão.</label>
+      <label className="flex items-start gap-2 text-sm"><Checkbox checked={region} onCheckedChange={(state) => setRegion((state === true))} /> O personagem percebe a área da ilusão.</label>
     </>}
     {kind === "observe-illusion" && <>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={interacting} onChange={({ target }) => setInteracting(target.checked)} /> O observador interagiu com a ilusão.</label>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={proof} onChange={({ target }) => setProof(target.checked)} /> O observador tem uma prova de que a ilusão é falsa.</label>
+      <label className="flex items-start gap-2 text-sm"><Checkbox checked={interacting} onCheckedChange={(state) => setInteracting((state === true))} /> O observador interagiu com a ilusão.</label>
+      <label className="flex items-start gap-2 text-sm"><Checkbox checked={proof} onCheckedChange={(state) => setProof((state === true))} /> O observador tem uma prova de que a ilusão é falsa.</label>
       <label className="grid min-w-0 gap-1 text-sm">Quem avisou o observador
-        <select className={control} value={witness} onChange={({ target }) => setWitness(target.value)}>
+        <NativeSelect className={control} value={witness} onChange={({ target }) => setWitness(target.value)}>
           <option value="">Ninguém</option>
           {choicesForTarget.filter((item) => item.id !== target).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
+        </NativeSelect>
       </label>
     </>}
     <Button type="button" disabled={disabled} onClick={submit}>{choices.find(([value]) => value === kind)?.[1] ?? "Registrar"}</Button>

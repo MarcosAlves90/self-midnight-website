@@ -141,7 +141,7 @@ export function useGallery() {
       try {
         setSelectedCharacter(character);
         await selectCharacter(character.id);
-        router.push(`/dashboard/personagem/individual/${character.id}`);
+        router.push(`/dashboard/individual/${character.id}`);
       } catch {
         patchState({ error: "Erro ao abrir personagem" });
       }

@@ -1,5 +1,7 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { BENEFIT_KINDS, isBenefitKind, type BenefitKind } from "@/modules/advantages/domain/benefit-profile";
@@ -38,22 +40,22 @@ export function EncounterAdjudicateBenefit({ encounter, onApply, isApplying }: {
           Registre se um benefício escolhido na ficha se aplica. Isto não cria contatos, dinheiro, permissões ou efeitos automaticamente.
         </p>
         <label htmlFor={`${id}-character`} className="grid gap-1 text-xs">Personagem
-          <select id={`${id}-character`} className={controls} disabled={!enabled} value={subject?.id ?? ""}
+          <NativeSelect id={`${id}-character`} className={controls} disabled={!enabled} value={subject?.id ?? ""}
             onChange={(event) => { setSubjectId(event.target.value); setKind(""); setPublicSummary(""); }}>
             <option value="">Selecione</option>
             {participants.map((participant) => <option key={participant.id} value={participant.id}>{participant.label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         {subject && <>
           <label htmlFor={`${id}-kind`} className="grid gap-1 text-xs">Benefício da ficha
-            <select id={`${id}-kind`} className={controls} disabled={!enabled} value={kind}
+            <NativeSelect id={`${id}-kind`} className={controls} disabled={!enabled} value={kind}
               onChange={(event) => { const value = event.target.value; setKind(isBenefitKind(value) ? value : ""); }}>
               <option value="">Selecione</option>
               {Object.entries(BENEFIT_KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label htmlFor={`${id}-summary`} className="grid gap-1 text-xs">Resumo público da decisão
-            <textarea id={`${id}-summary`} className={`${controls} min-h-16 py-2`} rows={2} maxLength={240} disabled={!enabled}
+            <Textarea id={`${id}-summary`} className={`${controls} min-h-16 py-2`} rows={2} maxLength={240} disabled={!enabled}
               value={publicSummary} onChange={(event) => setPublicSummary(event.target.value)} />
             <span className="text-muted-foreground">Visível à mesa. Não inclua informações secretas da ficha ou cena.</span>
           </label>

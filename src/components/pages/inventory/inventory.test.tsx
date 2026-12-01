@@ -102,8 +102,11 @@ describe("Inventory", () => {
     expect(markup).toContain("Quartel-general");
     expect(markup).toContain("Motocicleta");
     expect(markup).toContain("Veículo alternativo de Carro de fuga");
+    expect(markup).toMatch(/<h1 id="inventory-heading"[^>]*>Inventário<\/h1>/);
+    expect(markup).not.toContain("Ficha selecionada");
+    expect(markup).not.toContain("Alterações salvas automaticamente");
     expect(markup).toContain("Campanhas e veículos compartilhados");
-    expect(markup).toContain('href="/campaigns"');
+    expect(markup).toContain('href="/dashboard/campanhas"');
     expect(source).toContain('id="alternate-vehicle-base"');
     expect(source).toContain("Custo normal do veículo (EP)");
     expect(source).toContain('id="vehicle-passenger-capacity"');

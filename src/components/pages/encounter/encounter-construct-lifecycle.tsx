@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { getRegisteredConstructProfile } from "@/modules/encounter-session-state";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
@@ -147,7 +149,7 @@ export function EncounterConstructLifecycle({
                     >
                       <label className="grid gap-1">
                         Autoridade de comando
-                        <select
+                        <NativeSelect
                           value={ownerChoices[id] ?? ownerId}
                           onChange={(event) =>
                             setOwnerChoices({
@@ -175,7 +177,7 @@ export function EncounterConstructLifecycle({
                                 {candidate.label}
                               </option>
                             ))}
-                        </select>
+                        </NativeSelect>
                       </label>
                       <Button
                         type="submit"
@@ -202,7 +204,7 @@ export function EncounterConstructLifecycle({
                     >
                       <label className="grid gap-1">
                         Ordem (ação de movimento)
-                        <input
+                        <Input
                           value={order}
                           onChange={(event) =>
                             setOrders({ ...orders, [id]: event.target.value })

@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
 import { memo } from "react";
 import { Zap, Info } from "lucide-react";
 import { Tip } from "@/components/ui/tip";
@@ -21,7 +22,7 @@ export const PowerSummaryHeader = memo(
               <Zap className="h-4 w-4 sm:h-5 sm:w-5 fill-blue-400/20" />
             </div>
             <div className="flex-1 space-y-1">
-              <input
+              <Input
                 value={name}
                 onChange={(e) => onNameChange(e.target.value)}
                 placeholder="Nome do Poder..."

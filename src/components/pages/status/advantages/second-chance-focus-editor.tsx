@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import type { Skill } from "@/lib/types/character";
@@ -45,14 +46,14 @@ export function SecondChanceFocusEditor({
       {canAdd && (
         <div className="grid gap-1">
           <label htmlFor={id}>Adicionar foco</label>
-          <select id={id} className="border-input bg-background min-h-11 w-full min-w-0 rounded-md border px-2 text-sm" value=""
+          <NativeSelect id={id} className="border-input bg-background min-h-11 w-full min-w-0 rounded-md border px-2 text-sm" value=""
             onChange={(event) => {
               const next = options.find((candidate) => secondChanceFocusKey(candidate) === event.target.value);
               if (next) update?.([...values, next]);
             }}>
             <option value="">Selecione</option>
             {options.map((focus) => <option key={secondChanceFocusKey(focus)} value={secondChanceFocusKey(focus)}>{names(focus)}</option>)}
-          </select>
+          </NativeSelect>
         </div>
       )}
     </fieldset>

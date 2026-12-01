@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState, type FormEvent } from "react";
 import type { EncounterEquipmentLifecycleProps } from "./encounter-equipment-lifecycle";
 import type { EquipmentVehicleMovementMode } from "@/modules/character-assets";
@@ -84,7 +86,7 @@ export function EncounterVehicleCollision({
         <form className="grid gap-2" onSubmit={submit}>
           <label className="grid gap-1">
             Veículo{" "}
-            <select
+            <NativeSelect
               className={selectClass}
               required
               value={vehicleId}
@@ -100,11 +102,11 @@ export function EncounterVehicleCollision({
                   {p.vehicleLabel ?? p.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="grid gap-1">
             Obstáculo ou veículo{" "}
-            <select
+            <NativeSelect
               className={selectClass}
               required
               value={targetId}
@@ -116,11 +118,11 @@ export function EncounterVehicleCollision({
                   {p.vehicleLabel ?? p.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="grid gap-1">
             Modo de deslocamento{" "}
-            <select
+            <NativeSelect
               className={selectClass}
               required
               value={mode}
@@ -134,11 +136,11 @@ export function EncounterVehicleCollision({
                   {s.mode} · graduação {s.rank}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="grid gap-1">
             Graduação de Dano definida pelo GM{" "}
-            <input
+            <Input
               className={selectClass}
               required
               type="number"

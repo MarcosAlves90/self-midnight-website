@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,15 +54,15 @@ export function EncounterTakedownAction({ encounter, currentUserId, isAdministra
           </p>
           <label className="grid min-w-0 gap-1 text-sm">
             Próximo capanga
-            <select className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2" value={targets.includes(targetId) ? targetId : ""}
+            <NativeSelect className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2" value={targets.includes(targetId) ? targetId : ""}
               onChange={(event) => { setTarget(event.target.value); setMoves(false); }}>
               <option value="">Selecione</option>
               {targets.map((id) => <option key={id} value={id}>{state.participants[id].label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           {window.ranks === 2 && targetId && (
             <label className="flex items-start gap-2 text-sm">
-              <input className="mt-1" type="checkbox" checked={moves} onChange={(event) => setMoves(event.target.checked)} />
+              <Checkbox className="mt-1" checked={moves} onCheckedChange={(state) => setMoves((state === true))} />
               Mover para alcançar este capanga
             </label>
           )}
@@ -95,13 +97,13 @@ export function EncounterMinionClassification({ encounter, disabled, onApply }: 
       <div className="mt-2 grid min-w-0 gap-2">
         <p className="text-xs text-muted-foreground">O mestre define quais personagens são capangas. Isso altera o efeito do Dano e a elegibilidade para Derrubada.</p>
         <label className="grid min-w-0 gap-1 text-sm">Personagem
-          <select className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2"
+          <NativeSelect className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2"
             value={current?.id ?? ""} onChange={(event) => setTarget(event.target.value)}>
             <option value="">Selecione</option>
             {characters.map(({ id, label }) => <option key={id} value={id}>
               {label}{encounter.state.minionParticipantIds?.includes(id) ? " · Capanga" : ""}
             </option>)}
-          </select>
+          </NativeSelect>
         </label>
         <Button size="sm" variant="outline" type="button" disabled={!current || disabled} onClick={() => {
           if (current && !disabled) void onApply({ type: "set-minion-category", participantId: current.id,

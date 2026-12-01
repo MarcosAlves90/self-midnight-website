@@ -1,5 +1,6 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { inspectImportedBuilds } from "@/lib/character-exchange/import-build-report";
 import { ImportBuildReview } from "./import-build-review";
@@ -177,7 +178,7 @@ export function CharacterExchangeDialog({
             >
               Colar código
             </label>
-            <textarea
+            <Textarea
               id="character-pack-source"
               value={source}
               onChange={(event) => updateSource(event.target.value)}

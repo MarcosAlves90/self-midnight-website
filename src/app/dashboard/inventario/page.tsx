@@ -15,7 +15,7 @@ export default function InventoryIndexPage() {
   return (
     <RequireCharacter
       redirectToSelected
-      redirectBase="/dashboard/personagem/inventario"
+      redirectBase="/dashboard/inventario"
     />
   );
 }

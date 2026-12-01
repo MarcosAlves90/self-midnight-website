@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useState } from "react";
 import type {
@@ -1381,7 +1383,7 @@ export function EncounterCureAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-area-power">Poder</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-area-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAreaCureKey}
@@ -1400,7 +1402,7 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · Área
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-area-targets">Alvos</Label>
@@ -1468,7 +1470,7 @@ export function EncounterCureAction({
                   <Label htmlFor="encounter-cure-resurrection-power">
                     Poder
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-resurrection-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedResurrectionCureKey}
@@ -1488,13 +1490,13 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · Ressurreição
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-resurrection-target">
                     Morto
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-resurrection-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedResurrectionTargetId}
@@ -1515,13 +1517,13 @@ export function EncounterCureAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-resurrection-minutes">
                     Minutos desde a morte
                   </Label>
-                  <input
+                  <Input
                     id="encounter-cure-resurrection-minutes"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     type="number"
@@ -1577,7 +1579,7 @@ export function EncounterCureAction({
                   <Label htmlFor="encounter-cure-stabilize-area-power">
                     Poder
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-stabilize-area-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedStabilizeAreaCureKey}
@@ -1596,7 +1598,7 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · Área · Estabilizar
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-stabilize-area-targets">
@@ -1668,7 +1670,7 @@ export function EncounterCureAction({
                   <Label htmlFor="encounter-cure-affliction-recovery-power">
                     Poder
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-affliction-recovery-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAfflictionRecoveryCureKey}
@@ -1689,13 +1691,13 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · Recuperação de Aflição
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-affliction-recovery-target">
                     Alvo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-affliction-recovery-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAfflictionRecoveryTargetId}
@@ -1718,13 +1720,13 @@ export function EncounterCureAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-affliction-recovery-source">
                     Fonte da Aflição
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-affliction-recovery-source"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAfflictionRecoverySourceKey}
@@ -1749,7 +1751,7 @@ export function EncounterCureAction({
                         {source.conditions.join(", ")}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button
@@ -1788,7 +1790,7 @@ export function EncounterCureAction({
                   <Label htmlFor="encounter-cure-disease-poison-area-power">
                     Poder
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-disease-poison-area-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedDiseasePoisonAreaCureKey}
@@ -1807,7 +1809,7 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · Área · Doença/veneno
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-disease-poison-area-targets">
@@ -1898,7 +1900,7 @@ export function EncounterCureAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-energizing-power">Poder</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-energizing-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedEnergizingCureKey}
@@ -1917,11 +1919,11 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · Energizante
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-energizing-target">Alvo</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-energizing-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedEnergizingTargetId}
@@ -1943,7 +1945,7 @@ export function EncounterCureAction({
                           : ""}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button
@@ -1983,7 +1985,7 @@ export function EncounterCureAction({
                   <Label htmlFor="encounter-cure-disease-poison-power">
                     Poder
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-disease-poison-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedDiseasePoisonCureKey}
@@ -2002,13 +2004,13 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · Doença/veneno
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-disease-poison-target">
                     Alvo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-disease-poison-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedDiseasePoisonTargetId}
@@ -2030,7 +2032,7 @@ export function EncounterCureAction({
                           : ""}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button
@@ -2066,7 +2068,7 @@ export function EncounterCureAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-empathetic-power">Poder</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-empathetic-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedEmpatheticCureKey}
@@ -2085,11 +2087,11 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · Empática
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-empathetic-target">Alvo</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-empathetic-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedEmpatheticTargetId}
@@ -2111,7 +2113,7 @@ export function EncounterCureAction({
                           : ""}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button
@@ -2149,7 +2151,7 @@ export function EncounterCureAction({
                   <Label htmlFor="encounter-cure-at-distance-power">
                     Poder
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-at-distance-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedDistanceCureKey}
@@ -2168,13 +2170,13 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · à distância
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-at-distance-target">
                     Alvo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-at-distance-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedDistanceTargetId}
@@ -2193,7 +2195,7 @@ export function EncounterCureAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button
@@ -2230,7 +2232,7 @@ export function EncounterCureAction({
                   <Label htmlFor="encounter-cure-at-perception-power">
                     Poder
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-at-perception-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPerceptionCureKey}
@@ -2249,13 +2251,13 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · Percepção
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-at-perception-target">
                     Alvo percebido
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-at-perception-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPerceptionTargetId}
@@ -2274,7 +2276,7 @@ export function EncounterCureAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button
@@ -2312,7 +2314,7 @@ export function EncounterCureAction({
                   <Label htmlFor="encounter-cure-restorative-power">
                     Poder
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-restorative-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedRestorationKey}
@@ -2333,13 +2335,13 @@ export function EncounterCureAction({
                         {restoration.label} · Cura {restoration.rank} · perto
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-restorative-target">
                     Alvo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-restorative-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedRestorationTargetId}
@@ -2359,13 +2361,13 @@ export function EncounterCureAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-restorative-trait">
                     Trait
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-restorative-trait"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedRestorationTraitId}
@@ -2383,7 +2385,7 @@ export function EncounterCureAction({
                         {trait.label} · {trait.points} ponto(s)
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button
@@ -2420,7 +2422,7 @@ export function EncounterCureAction({
                   <Label htmlFor="encounter-cure-restorative-persistent-power">
                     Poder
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-restorative-persistent-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPersistentRestorationKey}
@@ -2441,13 +2443,13 @@ export function EncounterCureAction({
                         {restoration.label} · Cura {restoration.rank} · perto
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-restorative-persistent-target">
                     Alvo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-restorative-persistent-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPersistentRestorationTargetId}
@@ -2471,13 +2473,13 @@ export function EncounterCureAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-restorative-persistent-trait">
                     Trait
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-restorative-persistent-trait"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPersistentRestorationTraitId}
@@ -2500,7 +2502,7 @@ export function EncounterCureAction({
                         </option>
                       ),
                     )}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button
@@ -2550,7 +2552,7 @@ export function EncounterCureAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-power">Poder</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedCureKey}
@@ -2569,11 +2571,11 @@ export function EncounterCureAction({
                         {cure.label} · Cura {cure.rank} · perto
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-target">Alvo</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedTargetId}
@@ -2592,7 +2594,7 @@ export function EncounterCureAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
 
@@ -2621,7 +2623,7 @@ export function EncounterCureAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-stabilize-power">Poder</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-stabilize-power"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedStabilizationKey}
@@ -2641,13 +2643,13 @@ export function EncounterCureAction({
                         perto
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-cure-stabilize-target">
                     Moribundo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-cure-stabilize-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedStabilizationTargetId}
@@ -2666,7 +2668,7 @@ export function EncounterCureAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button

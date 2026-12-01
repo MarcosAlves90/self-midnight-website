@@ -1,5 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { EncounterRicochetPlanner, type RicochetDraft } from "./encounter-ricochet-planner";
 import { assessRicochetSpatialTarget } from "@/modules/encounter-session-state/application/spatial-target-eligibility";
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
@@ -1316,7 +1319,7 @@ export function EncounterDamageAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-object-damage-attack">Ataque</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-object-damage-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAttackKey}
@@ -1336,11 +1339,11 @@ export function EncounterDamageAction({
                         {attackRangeLabel(attack.range)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-object-damage-target">Objeto</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-object-damage-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedObjectTargetId}
@@ -1369,14 +1372,14 @@ export function EncounterDamageAction({
                           : ""}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               {selectedObjectTarget && (
                 <>
                   <div className="space-y-2">
                     <Label htmlFor="encounter-object-damage-mode">Modo</Label>
-                    <select
+                    <NativeSelect
                       id="encounter-object-damage-mode"
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       value={selectedObjectAttackMode}
@@ -1399,7 +1402,7 @@ export function EncounterDamageAction({
                           )}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                     {selectedObjectAttackModes.length === 0 && (
                       <p className="text-xs text-destructive">
                         Este ataque à distância não pode usar Finishing Attack;
@@ -1411,7 +1414,7 @@ export function EncounterDamageAction({
                     <Label htmlFor="encounter-object-damage-intent">
                       Intenção contra o objeto
                     </Label>
-                    <select
+                    <NativeSelect
                       id="encounter-object-damage-intent"
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       value={selectedObjectIntent}
@@ -1426,7 +1429,7 @@ export function EncounterDamageAction({
                       <option value="bend-break-destroy">
                         Dobrar, quebrar ou destruir
                       </option>
-                    </select>
+                    </NativeSelect>
                   </div>
                 </>
               )}
@@ -1461,7 +1464,7 @@ export function EncounterDamageAction({
                 <Label htmlFor="encounter-damage-area-perception-line">
                   Efeito
                 </Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-area-perception-line"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedPerceptionLineAreaKey}
@@ -1495,7 +1498,7 @@ export function EncounterDamageAction({
                       {area.widthFeet} pés · Range Perception
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               {selectedPerceptionLineArea && (
                 <>
@@ -1504,7 +1507,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-perception-line-origin-x">
                         Origem X
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-perception-line-origin-x"
                         type="number"
                         step={1}
@@ -1522,7 +1525,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-perception-line-origin-y">
                         Origem Y
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-perception-line-origin-y"
                         type="number"
                         step={1}
@@ -1540,7 +1543,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-perception-line-direction-x">
                         Direção X
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-perception-line-direction-x"
                         type="number"
                         step={1}
@@ -1558,7 +1561,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-perception-line-direction-y">
                         Direção Y
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-perception-line-direction-y"
                         type="number"
                         step={1}
@@ -1597,16 +1600,14 @@ export function EncounterDamageAction({
                           key={target.participantId}
                           className="flex items-center gap-2 text-sm"
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={selectedPerceptionLineAreaTargetIds.includes(
                               target.participantId,
                             )}
                             disabled={isExecuting}
-                            onChange={(event) =>
-                              setSelectedPerceptionLineAreaTargetIds(
+                            onCheckedChange={(state) => setSelectedPerceptionLineAreaTargetIds(
                                 (current) =>
-                                  event.target.checked
+                                  (state === true)
                                     ? current.includes(target.participantId)
                                       ? current
                                       : [...current, target.participantId]
@@ -1654,7 +1655,7 @@ export function EncounterDamageAction({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="encounter-damage-area-close-line">Efeito</Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-area-close-line"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedCloseLineAreaKey}
@@ -1676,7 +1677,7 @@ export function EncounterDamageAction({
                       {area.includeSelf ? " · Afeta Usuário" : ""}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               {selectedCloseLineArea && (
                 <>
@@ -1685,7 +1686,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="damage-area-close-line-direction-x">
                         Direção X
                       </Label>
-                      <input
+                      <Input
                         id="damage-area-close-line-direction-x"
                         type="number"
                         step={1}
@@ -1701,7 +1702,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="damage-area-close-line-direction-y">
                         Direção Y
                       </Label>
-                      <input
+                      <Input
                         id="damage-area-close-line-direction-y"
                         type="number"
                         step={1}
@@ -1752,7 +1753,7 @@ export function EncounterDamageAction({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="encounter-damage-area-ranged">Efeito</Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-area-ranged"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedRangedAreaKey}
@@ -1774,7 +1775,7 @@ export function EncounterDamageAction({
                       pés · alcance {area.rangeFeet} pés
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               {selectedRangedArea && (
                 <>
@@ -1783,7 +1784,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-ranged-origin-x">
                         Origem X
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-ranged-origin-x"
                         type="number"
                         step={1}
@@ -1799,7 +1800,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-ranged-origin-y">
                         Origem Y
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-ranged-origin-y"
                         type="number"
                         step={1}
@@ -1875,7 +1876,7 @@ export function EncounterDamageAction({
                 <Label htmlFor="encounter-damage-area-ranged-line">
                   Efeito
                 </Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-area-ranged-line"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedRangedLineAreaKey}
@@ -1897,7 +1898,7 @@ export function EncounterDamageAction({
                       {area.widthFeet} pés · alcance {area.rangeFeet} pés
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               {selectedRangedLineArea && (
                 <>
@@ -1906,7 +1907,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-ranged-line-origin-x">
                         Origem X
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-ranged-line-origin-x"
                         type="number"
                         step={1}
@@ -1922,7 +1923,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-ranged-line-origin-y">
                         Origem Y
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-ranged-line-origin-y"
                         type="number"
                         step={1}
@@ -1938,7 +1939,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-ranged-line-direction-x">
                         Direção X
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-ranged-line-direction-x"
                         type="number"
                         step={1}
@@ -1954,7 +1955,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-ranged-line-direction-y">
                         Direção Y
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-ranged-line-direction-y"
                         type="number"
                         step={1}
@@ -2007,7 +2008,7 @@ export function EncounterDamageAction({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="encounter-damage-area-perception">Efeito</Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-area-perception"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedPerceptionAreaKey}
@@ -2041,7 +2042,7 @@ export function EncounterDamageAction({
                       pés · Range Perception
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               {selectedPerceptionArea && (
                 <>
@@ -2050,7 +2051,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-perception-origin-x">
                         Origem X
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-perception-origin-x"
                         type="number"
                         step={1}
@@ -2066,7 +2067,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="encounter-damage-area-perception-origin-y">
                         Origem Y
                       </Label>
-                      <input
+                      <Input
                         id="encounter-damage-area-perception-origin-y"
                         type="number"
                         step={1}
@@ -2096,15 +2097,13 @@ export function EncounterDamageAction({
                           key={target.participantId}
                           className="flex items-center gap-2 text-sm"
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={selectedPerceptionAreaTargetIds.includes(
                               target.participantId,
                             )}
                             disabled={isExecuting}
-                            onChange={(event) =>
-                              setSelectedPerceptionAreaTargetIds((current) =>
-                                event.target.checked
+                            onCheckedChange={(state) => setSelectedPerceptionAreaTargetIds((current) =>
+                                (state === true)
                                   ? current.includes(target.participantId)
                                     ? current
                                     : [...current, target.participantId]
@@ -2150,7 +2149,7 @@ export function EncounterDamageAction({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="encounter-damage-area">Efeito</Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-area"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedAreaKey}
@@ -2170,7 +2169,7 @@ export function EncounterDamageAction({
                       pés{area.includeSelf ? " · Afeta Usuário" : ""}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <Button
                 type="button"
@@ -2200,7 +2199,7 @@ export function EncounterDamageAction({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="encounter-damage-area-close-cone">Efeito</Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-area-close-cone"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedCloseConeAreaKey}
@@ -2221,7 +2220,7 @@ export function EncounterDamageAction({
                       {area.includeSelf ? " · Afeta Usuário" : ""}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               {selectedCloseConeArea && (
                 <>
@@ -2230,7 +2229,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="damage-area-close-cone-direction-x">
                         Direção X
                       </Label>
-                      <input
+                      <Input
                         id="damage-area-close-cone-direction-x"
                         type="number"
                         step={1}
@@ -2246,7 +2245,7 @@ export function EncounterDamageAction({
                       <Label htmlFor="damage-area-close-cone-direction-y">
                         Direção Y
                       </Label>
-                      <input
+                      <Input
                         id="damage-area-close-cone-direction-y"
                         type="number"
                         step={1}
@@ -2296,7 +2295,7 @@ export function EncounterDamageAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-damage-secondary">Ataque</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-damage-secondary"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedSecondaryKey}
@@ -2316,7 +2315,7 @@ export function EncounterDamageAction({
                         {attackRangeLabel(attack.range)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   {activeTradeoff && (
@@ -2327,7 +2326,7 @@ export function EncounterDamageAction({
                 <Label htmlFor="encounter-damage-secondary-target">
                     Alvo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-damage-secondary-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedTargetId}
@@ -2346,7 +2345,7 @@ export function EncounterDamageAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <Button
@@ -2370,7 +2369,7 @@ export function EncounterDamageAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-damage-attack">Ataque</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-damage-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAttackKey}
@@ -2394,11 +2393,11 @@ export function EncounterDamageAction({
                         {attackRangeLabel(attack.range)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-damage-target">Alvo</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-damage-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedTargetId}
@@ -2425,7 +2424,7 @@ export function EncounterDamageAction({
                         </option>
                       );
                     })}
-                  </select>
+                  </NativeSelect>
                   {selectedTargetRange?.eligible === false && (
                     <p className="text-xs text-muted-foreground" role="status">
                       {selectedTargetRange.message}
@@ -2446,7 +2445,7 @@ export function EncounterDamageAction({
                 <Label htmlFor="encounter-damage-power-attack">
                   Ataque Poderoso · penalidade no ataque e bônus no Dano
                 </Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-power-attack"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={activePowerAttackPenalty ?? selectedPowerAttackPenalty}
@@ -2468,7 +2467,7 @@ export function EncounterDamageAction({
                         : `−${penalty} ataque / +${penalty} Dano`}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <p className="text-xs text-muted-foreground">
                   {hasActivePowerAttack
                     ? `Ataque Poderoso −${activePowerAttackPenalty}/+${activePowerAttackPenalty}; a escolha se mantém até seu próximo turno.`
@@ -2484,12 +2483,10 @@ export function EncounterDamageAction({
               {selectedAttack?.range === "close" && (
                 <div className="space-y-2 rounded-md border p-3">
                   <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={chargeEnabled}
                       disabled={isExecuting}
-                      onChange={(event) =>
-                        setChargeSelected(event.target.checked)
+                      onCheckedChange={(state) => setChargeSelected((state === true))
                       }
                     />
                     Investida
@@ -2503,16 +2500,16 @@ export function EncounterDamageAction({
                       {(options?.chargeModes?.length ?? 0) > 1 && (
                         <label className="grid gap-1 text-sm">
                           Como se deslocar
-                          <select value={activeChargeMode} onChange={(event) => setChargeMode(event.target.value === "flight" ? "flight" : "ground")}
+                          <NativeSelect value={activeChargeMode} onChange={(event) => setChargeMode(event.target.value === "flight" ? "flight" : "ground")}
                             className="min-h-11 rounded-md border bg-background px-2" disabled={isExecuting}>
                             {options?.chargeModes?.map(({mode, label}) => <option key={mode} value={mode}>{label}</option>)}
-                          </select>
+                          </NativeSelect>
                         </label>
                       )}
                       <div className="grid min-w-0 grid-cols-2 gap-2">
                         <label className="block text-sm">
                           Destino X (pés)
-                          <input
+                          <Input
                             type="number"
                             step={1}
                             value={chargeX}
@@ -2523,7 +2520,7 @@ export function EncounterDamageAction({
                         </label>
                         <label className="block text-sm">
                           Destino Y (pés)
-                          <input
+                          <Input
                             type="number"
                             step={1}
                             value={chargeY}
@@ -2592,7 +2589,7 @@ export function EncounterDamageAction({
                   <Label htmlFor="encounter-vehicle-damage-attack">
                     Ataque
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-vehicle-damage-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAttackKey}
@@ -2612,13 +2609,13 @@ export function EncounterDamageAction({
                         {attackRangeLabel(attack.range)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-vehicle-damage-target">
                     Veículo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-vehicle-damage-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedVehicleTargetKey}
@@ -2638,7 +2635,7 @@ export function EncounterDamageAction({
                         Toughness {target.toughness}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               {selectedVehicleTarget && (
@@ -2646,7 +2643,7 @@ export function EncounterDamageAction({
                   <Label htmlFor="encounter-vehicle-damage-mode">
                     Dano de Equipment em falha
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-vehicle-damage-mode"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedVehicleDamageMode}
@@ -2663,7 +2660,7 @@ export function EncounterDamageAction({
                     <option value="circumstance-penalty">
                       Penalidade circunstancial −1
                     </option>
-                  </select>
+                  </NativeSelect>
                   <p className="text-xs text-muted-foreground">
                     Estado persistido: {selectedVehicleTarget.condition} ·
                     Feature perdida{" "}
@@ -2701,7 +2698,7 @@ export function EncounterDamageAction({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="encounter-damage-split">Ataque</Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-split"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedSplitKey}
@@ -2749,7 +2746,7 @@ export function EncounterDamageAction({
                       {attack.splitRank} · {attackRangeLabel(attack.range)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <div className="space-y-2">
                 {activeTradeoff && (
@@ -2760,7 +2757,7 @@ export function EncounterDamageAction({
                 <Label htmlFor="encounter-damage-split-power-attack">
                   Ataque Poderoso
                 </Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-split-power-attack"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={splitPowerAttackPenalty}
@@ -2785,7 +2782,7 @@ export function EncounterDamageAction({
                       </option>
                     ),
                   )}
-                </select>
+                </NativeSelect>
                 <p className="text-xs text-muted-foreground">
                   {hasActivePowerAttack
                     ? `A penalidade ${activePowerAttackPenalty} se mantém até seu próximo turno.`
@@ -2861,7 +2858,7 @@ export function EncounterDamageAction({
                               (target) => target.participantId === targetId,
                             )?.label ?? targetId}
                           </Label>
-                          <input
+                          <Input
                             id={`encounter-damage-split-rank-${targetId}`}
                             type="number"
                             min={1}
@@ -2918,7 +2915,7 @@ export function EncounterDamageAction({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="encounter-damage-multiattack">Ataque</Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-multiattack"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={selectedMultiattackKey}
@@ -2948,7 +2945,7 @@ export function EncounterDamageAction({
                       {attackRangeLabel(attack.range)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">Alvos</legend>
@@ -2957,13 +2954,12 @@ export function EncounterDamageAction({
                     key={target.participantId}
                     className="flex items-center gap-2 text-sm"
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={selectedMultiattackTargetIds.includes(
                         target.participantId,
                       )}
                       disabled={isExecuting}
-                      onChange={() => {
+                      onCheckedChange={() => {
                         setSelectedMultiattackTargetIds((current) =>
                           current.includes(target.participantId)
                             ? current.filter(
@@ -2988,7 +2984,7 @@ export function EncounterDamageAction({
                 <Label htmlFor="encounter-damage-multiattack-power-attack">
                   Ataque Poderoso · penalidade no ataque e bônus no Dano
                 </Label>
-                <select
+                <NativeSelect
                   id="encounter-damage-multiattack-power-attack"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={multiattackPowerAttackPenalty}
@@ -3012,7 +3008,7 @@ export function EncounterDamageAction({
                         : `−${penalty} ataque / +${penalty} Dano`}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <p className="text-xs text-muted-foreground">
                   {hasActivePowerAttack
                     ? `Ataque Poderoso −${activePowerAttackPenalty}/+${activePowerAttackPenalty}; a escolha se mantém até seu próximo turno.`

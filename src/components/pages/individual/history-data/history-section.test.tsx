@@ -6,7 +6,6 @@ import {
   fireEvent,
   render,
   screen,
-  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -40,37 +39,35 @@ vi.mock("@/contexts/IdentityContext", () => ({
 
 import { HistorySection } from "./history-section";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
-describe("leitura da história", () => {
-  it("mostra o texto completo, incluindo alterações feitas no cartão", () => {
-    mock.history = "Começo da história.";
+describe("inline story editor", () => {
+  it("shows saved multiline history without a separate reading action", () => {
+    const story = "First paragraph.\n\nFinal paragraph.";
+    mock.history = story;
     render(<HistorySection />);
-    const story = "Uma história longa.\n\nO último parágrafo.";
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "História do personagem" }),
-      { target: { value: story } },
-    );
-    const trigger = screen.getByRole("button", {
-      name: "Ler história completa",
+
+    const editor = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "História do personagem",
     });
-    fireEvent.click(trigger);
-    const dialog = screen.getByRole("dialog", { name: "História completa" });
-    const reading = within(dialog).getByRole("region", {
-      name: "Texto da história",
-    });
-    expect(reading.textContent).toBe(story);
-    expect(document.activeElement).toBe(reading);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
+    expect(editor.value).toBe(story);
+    expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("explica quando não há texto para ler", () => {
+  it("persists edits made directly in the card", () => {
     mock.history = "";
     render(<HistorySection />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Ler história completa" }),
-    );
-    expect(screen.getByText("Nenhuma história escrita.")).toBeTruthy();
+    const editor = screen.getByRole("textbox", {
+      name: "História do personagem",
+    });
+    const story = "A long new story.\n\nIts ending.";
+    fireEvent.change(editor, { target: { value: story } });
+    fireEvent.blur(editor);
+
+    expect(mock.updateIdentity).toHaveBeenCalledWith("history", story);
   });
 });

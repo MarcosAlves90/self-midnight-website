@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
@@ -168,7 +169,7 @@ export function EncounterCounteringReaction({
         <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
           <label className="grid min-w-0 gap-1">
             Minha ficha
-            <select
+            <NativeSelect
               className={selectStyle}
               value={actorId}
               disabled={busy}
@@ -185,7 +186,7 @@ export function EncounterCounteringReaction({
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <Button
             variant="outline"
@@ -217,7 +218,7 @@ export function EncounterCounteringReaction({
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1">
                 Dano direto
-                <select
+                <NativeSelect
                   className={selectStyle}
                   value={attackPower}
                   onChange={(event) => setAttackPower(event.target.value)}
@@ -228,11 +229,11 @@ export function EncounterCounteringReaction({
                       {choice.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="grid min-w-0 gap-1">
                 Alvo anunciado
-                <select
+                <NativeSelect
                   className={selectStyle}
                   value={attackTarget}
                   onChange={(event) => setAttackTarget(event.target.value)}
@@ -245,7 +246,7 @@ export function EncounterCounteringReaction({
                         {label}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </label>
             </div>
             <div>
@@ -320,7 +321,7 @@ export function EncounterCounteringReaction({
             <legend className="px-1 font-medium">Responder a um anúncio</legend>
             <label className="grid min-w-0 gap-1">
               Ataque a contrapor
-              <select
+              <NativeSelect
                 className={selectStyle}
                 value={declaration?.id ?? ""}
                 onChange={(event) => {
@@ -337,12 +338,12 @@ export function EncounterCounteringReaction({
                       {name(row.subjectId)}
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
             </label>
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1">
                 Como reagir
-                <select
+                <NativeSelect
                   className={selectStyle}
                   value={method}
                   onChange={(event) => {
@@ -355,11 +356,11 @@ export function EncounterCounteringReaction({
                       {label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="grid min-w-0 gap-1">
                 Efeito de contrapartida
-                <select
+                <NativeSelect
                   className={selectStyle}
                   value={counterPower}
                   onChange={(event) => setCounterPower(event.target.value)}
@@ -370,7 +371,7 @@ export function EncounterCounteringReaction({
                       {choice.label} ({choice.rank})
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             </div>
             <p className="text-xs text-muted-foreground">

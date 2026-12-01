@@ -1,3 +1,5 @@
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -100,7 +102,7 @@ export function EncounterFeintAction({
         >
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor={selectId}>Alvo da finta</Label>
-            <select
+            <NativeSelect
               id={selectId}
               value={targetId}
               disabled={disabled}
@@ -116,7 +118,7 @@ export function EncounterFeintAction({
                   {target.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <Button
             type="submit"
@@ -133,7 +135,7 @@ export function EncounterFeintAction({
               </summary>
               <div className="mt-2 grid gap-1.5">
                 <Label htmlFor={selectId + "-method"}>Método da finta</Label>
-                <select
+                <NativeSelect
                   id={selectId + "-method"}
                   value={method}
                   disabled={disabled}
@@ -154,7 +156,7 @@ export function EncounterFeintAction({
                   </option>
                   <option value="agile-flight">Voo ativo (Finta Ágil)</option>
                   <option value="startle">Intimidação (Sobressaltar)</option>
-                </select>
+                </NativeSelect>
               </div>
             </details>
           )}
@@ -203,17 +205,15 @@ export function EncounterFeintAction({
                     key={id}
                     className="flex min-w-0 items-start gap-2 text-sm"
                   >
-                    <input
+                    <Checkbox
                       className="mt-1 shrink-0"
-                      type="checkbox"
                       checked={selectedAllies.includes(id)}
                       disabled={
                         selectedAllies.length >= 16 &&
                         !selectedAllies.includes(id)
                       }
-                      onChange={(event) =>
-                        setAllies(
-                          event.target.checked
+                      onCheckedChange={(state) => setAllies(
+                          (state === true)
                             ? [...selectedAllies, id]
                             : selectedAllies.filter((ally) => ally !== id),
                         )

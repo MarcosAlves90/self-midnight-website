@@ -7,33 +7,41 @@ const characterCardSource = readFileSync(
   "utf8",
 );
 
+const surfaceSource = readFileSync(new URL("./character-card-surface.tsx", import.meta.url), "utf8");
+
 describe("character card primary interaction", () => {
-  it("keeps visual layers out of the primary link hit target", () => {
-    const portrait = characterCardSource.slice(
-      characterCardSource.indexOf("function MugshotArea"),
-      characterCardSource.indexOf("function CharacterInfo"),
-    );
-    expect(portrait).toContain("pointer-events-none relative");
-    expect(portrait).toContain("aspect-square");
-    expect(characterCardSource).toContain(
-      'className="p-3 sm:p-4 flex flex-col flex-1 gap-3 sm:gap-4 relative z-10 pointer-events-none"',
-    );
+  it("stretches the visible sheet link over the card", () => {
+    expect(characterCardSource).toContain("after:rounded-none");
+    expect(characterCardSource).toContain("Abrir ficha");
+    expect(characterCardSource).toContain("after:absolute after:inset-0 after:z-10");
+    expect(characterCardSource).toContain('aria-label={`Acessar ficha de ${heroName}`}');
   });
 
-  it("keeps the accessible link above visuals without bubbling a duplicate selection", () => {
-    expect(characterCardSource).toContain('className="absolute inset-0 z-10"');
-    expect(characterCardSource).toContain("e.stopPropagation();");
-    expect(characterCardSource).toContain(
-      "aria-label={`Acessar ficha de ${heroName}`}",
-    );
+  it("lets the portrait fill the art panel, even with a square source image", () => {
+    const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
+    expect(surfaceSource).toContain('className="relative min-h-0 w-full flex-1 overflow-hidden"');
+    expect(surfaceSource).not.toContain("aspect-square");
+    expect(styles).not.toContain(".portraitPhoto");
   });
 
-  it("keeps the card-actions control in its independent layer", () => {
-    expect(characterCardSource).toContain(
-      'className="absolute top-2 left-2 right-2 z-20',
-    );
+  it("does not intercept modified clicks or navigate twice", () => {
+    expect(characterCardSource).toContain("event.metaKey || event.ctrlKey || event.shiftKey || event.altKey");
+    expect(characterCardSource).not.toContain("onClick={onSelect}");
+  });
+
+  it("keeps the always-visible card actions in an independent touch target", () => {
+    expect(characterCardSource).toContain('className="relative z-20"');
     expect(characterCardSource).toContain("<CardActionsButton");
-    expect(characterCardSource).toContain("actions={actions}");
+    expect(characterCardSource).toContain('className="size-11 opacity-100 sm:opacity-100"');
     expect(characterCardSource).toContain("isBusy={isDeleting}");
+  });
+});
+
+describe("character card hover motion", () => {
+  it("only tilts the inner surface on fine-pointer hover and respects reduced motion", () => {
+    const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
+    expect(styles).toContain("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    expect(styles).toContain(':not(:focus-within):not(:has([data-card-actions-trigger][data-state="open"])) .surface');
+    expect(surfaceSource).toContain("data-character-card-surface");
   });
 });

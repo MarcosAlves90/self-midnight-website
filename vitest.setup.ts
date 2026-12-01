@@ -26,3 +26,13 @@ Object.defineProperty(globalThis, "navigator", {
   },
   configurable: true,
 });
+
+// jsdom has no layout observer. Radix uses it only to size the hidden native
+// input behind a checkbox button; form events and checked state remain real.
+if (typeof window !== "undefined" && typeof ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}

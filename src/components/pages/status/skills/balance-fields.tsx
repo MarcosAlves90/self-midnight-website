@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId } from "react";
 import { Label } from "@/components/ui/label";
 import {
@@ -34,7 +36,7 @@ export function BalanceFields({
     <div className="grid min-w-0 gap-2">
       <div className="grid min-w-0 gap-1">
         <Label htmlFor={surfaceId}>Superfície</Label>
-        <select
+        <NativeSelect
           id={surfaceId}
           value={value.surface}
           className={classes}
@@ -50,12 +52,12 @@ export function BalanceFields({
               {label} · CD {dc}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
         <div className="grid min-w-0 gap-1">
           <Label htmlFor={slipperyId}>Escorregadia</Label>
-          <select
+          <NativeSelect
             id={slipperyId}
             value={value.slippery}
             className={classes}
@@ -67,11 +69,11 @@ export function BalanceFields({
             }
           >
             {simpleOptions}
-          </select>
+          </NativeSelect>
         </div>
         <div className="grid min-w-0 gap-1">
           <Label htmlFor={unevenId}>Irregular</Label>
-          <select
+          <NativeSelect
             id={unevenId}
             value={value.uneven}
             className={classes}
@@ -83,15 +85,13 @@ export function BalanceFields({
             }
           >
             {simpleOptions}
-          </select>
+          </NativeSelect>
         </div>
       </div>
       <label className="flex items-center gap-2 text-xs">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={value.avoidVulnerability}
-          onChange={(event) =>
-            onChange({ ...value, avoidVulnerability: event.target.checked })
+          onCheckedChange={(state) => onChange({ ...value, avoidVulnerability: (state === true) })
           }
         />
         Evitar ficar Vulnerável (+5 na CD)

@@ -1,5 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { FavoredFoeFocusField } from "@/components/shared/favored-foe-focus-field";
 import type { FavoredFoeFocus } from "@/modules/advantages/domain/favored-foe";
@@ -61,47 +64,47 @@ export function EncounterSocialInteraction({ encounter, isApplying, onApply }: {
         </p>
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <label htmlFor={`${id}-actor`} className="grid gap-1 text-xs">Quem age
-            <select id={`${id}-actor`} className={controls} disabled={disabled} value={participant?.id ?? ""}
+            <NativeSelect id={`${id}-actor`} className={controls} disabled={disabled} value={participant?.id ?? ""}
               onChange={(event) => {
                 setParticipant(event.target.value); setTarget(""); setAppealing(false); setInterprets(true); setNature("other"); setFoeContext(undefined);
               }}>
               <option value="">Selecione</option>
               {candidates.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label htmlFor={`${id}-target`} className="grid gap-1 text-xs">Alvo
-            <select id={`${id}-target`} className={controls} disabled={disabled || !participant} value={target?.id ?? ""}
+            <NativeSelect id={`${id}-target`} className={controls} disabled={disabled || !participant} value={target?.id ?? ""}
               onChange={(event) => { setTarget(event.target.value); setAppealing(false); setInterprets(true); setNature("other"); setFoeContext(undefined); }}>
               <option value="">Selecione</option>
               {candidates.filter((entry) => entry.id !== participantId).map((entry) =>
                 <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
         </div>
         <label htmlFor={`${id}-purpose`} className="grid gap-1 text-xs">Intenção
-          <select id={`${id}-purpose`} className={controls} disabled={disabled} value={purpose} onChange={(event) => {
+          <NativeSelect id={`${id}-purpose`} className={controls} disabled={disabled} value={purpose} onChange={(event) => {
             const value = event.target.value;
             if (isSocialPurpose(value)) { setPurpose(value); setAppealing(false); }
           }}>
             {Object.entries(SOCIAL_PURPOSES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         {needsDc && <label htmlFor={`${id}-dc`} className="grid gap-1 text-xs">CD escolhida pelo mestre
-          <input id={`${id}-dc`} className={controls} type="number" min={0} max={100} step={1} inputMode="numeric"
+          <Input id={`${id}-dc`} className={controls} type="number" min={0} max={100} step={1} inputMode="numeric"
             disabled={disabled} aria-invalid={invalidDc} value={difficulty} onChange={(event) => setDifficulty(event.target.value)} />
         </label>}
         {target && <fieldset className="space-y-1.5 text-xs" disabled={disabled}>
           <legend className="font-medium">Condições confirmadas pelo mestre</legend>
-          <label className="flex items-start gap-2"><input type="checkbox"
-            checked={nature === "animal"} onChange={(event) => setNature(event.target.checked ? "animal" : "other")} />
+          <label className="flex items-start gap-2"><Checkbox
+            checked={nature === "animal"} onCheckedChange={(state) => setNature((state === true) ? "animal" : "other")} />
             O alvo é um animal
           </label>
-          {!observational && nature === "other" && <label className="flex items-start gap-2"><input type="checkbox"
-            checked={!interprets} onChange={(event) => setInterprets(!event.target.checked)} />
+          {!observational && nature === "other" && <label className="flex items-start gap-2"><Checkbox
+            checked={!interprets} onCheckedChange={(state) => setInterprets(!(state === true))} />
             O alvo percebe a tentativa, mas não entende a comunicação
           </label>}
-          {!observational && purpose !== "coerce" && <label className="flex items-start gap-2"><input type="checkbox"
-            checked={appealing} onChange={(event) => setAppealing(event.target.checked)} />
+          {!observational && purpose !== "coerce" && <label className="flex items-start gap-2"><Checkbox
+            checked={appealing} onCheckedChange={(state) => setAppealing((state === true))} />
             A aparência influencia este alvo e esta tentativa
           </label>}
         </fieldset>}

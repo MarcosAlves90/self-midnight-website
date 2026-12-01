@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,11 +86,11 @@ export function EncounterMovementTerrain({ zones, canConfirm, isApplying, onAppl
             }
           }}>
             <label className="grid gap-1 text-xs">Meio
-              <select name="medium" className="min-w-0 rounded-md border bg-background px-2 py-2 text-sm"
+              <NativeSelect name="medium" className="min-w-0 rounded-md border bg-background px-2 py-2 text-sm"
                 defaultValue="" required>
                 <option value="" disabled>Escolha um meio</option>
                 {CONFIRMED_MOVEMENT_MEDIA.map((medium) => <option key={medium} value={medium}>{mediumLabels[medium]}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {coordinates.map(([name, label]) => (

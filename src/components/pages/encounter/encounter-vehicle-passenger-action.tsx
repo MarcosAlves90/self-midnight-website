@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import {
@@ -145,7 +146,7 @@ export function EncounterVehiclePassengerAction({
           >
             Veículo disponível
           </label>
-          <select
+          <NativeSelect
             id="vehicle-passenger-target"
             value={resolvedVehicleId}
             onChange={(event) => setSelectedVehicleId(event.target.value)}
@@ -165,7 +166,7 @@ export function EncounterVehiclePassengerAction({
                 </option>
               );
             })}
-          </select>
+          </NativeSelect>
           {!canSpendMove && (
             <p role="status" className="text-xs text-amber-300">
               É necessária uma ação de movimento disponível no turno ativo.

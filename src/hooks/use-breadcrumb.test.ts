@@ -9,14 +9,9 @@ describe("buildBreadcrumb", () => {
   ])(
     "omits internal IDs for %s but retains the real current path",
     (route, label, id) => {
-      const path = "/dashboard/personagem/" + route + "/" + id;
+      const path = "/dashboard/" + route + "/" + id;
       expect(buildBreadcrumb(path)).toEqual([
         { href: "/dashboard", label: "Visão geral", isCurrentPage: false },
-        {
-          href: "/dashboard/personagem",
-          label: "Personagem",
-          isCurrentPage: false,
-        },
         { href: path, label, isCurrentPage: true },
       ]);
     },
@@ -25,18 +20,18 @@ describe("buildBreadcrumb", () => {
   it("uses the visible section name on standard and root pages", () => {
     expect(buildBreadcrumb("/dashboard").at(-1)?.label).toBe("Visão geral");
     expect(
-      buildBreadcrumb("/dashboard/personagem/encontro").at(-1)?.label,
+      buildBreadcrumb("/dashboard/encontro").at(-1)?.label,
     ).toBe("Encontros");
     expect(
-      buildBreadcrumb("/dashboard/personagem/anotacoes").at(-1)?.label,
+      buildBreadcrumb("/dashboard/anotacoes").at(-1)?.label,
     ).toBe("Anotações");
   });
 
   it("preserves the full link when an ancestor is excluded", () => {
-    expect(
-      buildBreadcrumb("/dashboard/personagem/encontro", {
-        excludeSegments: ["personagem"],
-      }).at(-1)?.href,
-    ).toBe("/dashboard/personagem/encontro");
+    expect(buildBreadcrumb("/dashboard/status/hero-id", {
+      excludeSegments: ["dashboard"],
+    })).toEqual([
+      { href: "/dashboard/status/hero-id", label: "Status", isCurrentPage: true },
+    ]);
   });
 });

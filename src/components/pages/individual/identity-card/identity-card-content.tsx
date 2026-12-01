@@ -64,15 +64,3 @@ export function IdentityNameField({
     </div>
   );
 }
-
-export const IdentityCardContent = React.memo(function IdentityCardContent() {
-  return (
-    <div className="grid gap-2.5 p-3">
-      <IdentityNameField
-        field="name"
-        label="Nome civil"
-        example="Ex.: Ana Costa"
-      />
-    </div>
-  );
-});

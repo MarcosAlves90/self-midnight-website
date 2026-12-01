@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
@@ -31,13 +32,13 @@ export function FascinateFocusEditor({ advantage, skills, editing, update }: {
       ) : <p className="text-muted-foreground">Nenhuma perícia configurada.</p>}
       {editing && values.length < advantage.ranks && available.length > 0 && (
         <label htmlFor={id} className="grid gap-1">Adicionar uma perícia por grau
-          <select id={id} className="border-input bg-background min-h-11 min-w-0 w-full rounded-md border px-2 text-sm" value=""
+          <NativeSelect id={id} className="border-input bg-background min-h-11 min-w-0 w-full rounded-md border px-2 text-sm" value=""
             onChange={(event) => {
               if (available.some(([key]) => key === event.target.value)) update?.([...values, event.target.value]);
             }}>
             <option value="">Selecione</option>
             {available.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-          </select>
+          </NativeSelect>
           <span className="text-muted-foreground">Use Especialidade apenas para uma apresentação aprovada pelo mestre.</span>
         </label>
       )}

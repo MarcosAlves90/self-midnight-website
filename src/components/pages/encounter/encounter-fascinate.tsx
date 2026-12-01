@@ -1,5 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FASCINATE_SKILLS, isFascinateSkill, type FascinateSkill } from "@/modules/advantages/domain/fascinate-focus";
@@ -41,17 +44,17 @@ export function EncounterFascinate({ encounter, onApply, isApplying }: {
         </p>
         {!active && <>
           <label className="grid gap-1 text-xs">Perícia escolhida na ficha
-            <select className={control} value={skill} disabled={busy} onChange={(event) => {
+            <NativeSelect className={control} value={skill} disabled={busy} onChange={(event) => {
               const value = event.target.value;
               setSkill(value === "expertise" || isFascinateSkill(value) ? value : "");
             }}>
               <option value="">Selecione</option>
               {Object.entries(FASCINATE_SKILLS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               <option value="expertise">Especialidade aprovada</option>
-            </select>
+            </NativeSelect>
           </label>
           {skill === "expertise" && <label className="grid gap-1 text-xs">Nome da especialização
-            <input className={control} value={specialization} maxLength={100} disabled={busy}
+            <Input className={control} value={specialization} maxLength={100} disabled={busy}
               onChange={(event) => setSpecialization(event.target.value)} />
           </label>}
           <fieldset className="flex flex-wrap gap-x-3 gap-y-1 text-xs" disabled={busy}>
@@ -59,16 +62,16 @@ export function EncounterFascinate({ encounter, onApply, isApplying }: {
             {candidates.map((entry) => {
               const checked = chosen.includes(entry.id);
               return <label className="flex min-h-9 max-w-full items-center gap-2 break-words" key={entry.id}>
-                <input type="checkbox" checked={checked} disabled={!checked && chosen.length >= 12}
-                  onChange={(event) => setTargets(event.target.checked ? [...chosen, entry.id] : chosen.filter((id) => id !== entry.id))} />
+                <Checkbox checked={checked} disabled={!checked && chosen.length >= 12}
+                  onCheckedChange={(state) => setTargets((state === true) ? [...chosen, entry.id] : chosen.filter((id) => id !== entry.id))} />
                 {entry.label}
               </label>;
             })}
           </fieldset>
         </>}
         {(!active || canMaintain) && <label className="flex items-start gap-2 text-xs">
-          <input type="checkbox" className="mt-0.5" checked={safe} disabled={busy}
-            onChange={(event) => setSafe(event.target.checked)} />
+          <Checkbox className="mt-0.5" checked={safe} disabled={busy}
+            onCheckedChange={(state) => setSafe((state === true))} />
           Confirmo que todos percebem a apresentação e não há perigo imediato.
         </label>}
         <div className="flex flex-wrap gap-2">

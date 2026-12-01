@@ -111,9 +111,38 @@ describe("CharacterCard", () => {
     expect(markup).toContain("Eliminar ficha");
     expect(markup).not.toContain("data-character-context-trigger");
     expect(markup).toContain("Acessar ficha de Codinome");
+    expect(markup).toContain("Abrir ficha");
+    expect(markup).toContain("Nível de poder 1");
+    expect(markup).toContain('href="/dashboard/individual/character-1"');
   });
 
-  it("shows the automatic approval status from the character complications", () => {
+  it.each([
+    ["#A31F4E", "#A31F4E"],
+    [" #0f0 ", "#0f0"],
+    ["#000000", "#000000"],
+    ["#ffffff", "#ffffff"],
+    ["", null],
+    ["Azul", null],
+    ["var(--background)", null],
+  ])("uses the character's own accent for %j, or falls back to the theme", (favoriteColor, accent) => {
+    const markup = renderToStaticMarkup(
+      <CharacterCard
+        character={{ ...character, identity: { ...character.identity, favoriteColor } }}
+        onSelect={vi.fn()}
+        onDelete={vi.fn()}
+        isDeleting={false}
+        canToggleAdminHidden={false}
+      />,
+    );
+
+    if (accent) {
+      expect(markup).toContain(`data-character-card-surface="true" style="--character-card-accent:${accent}"`);
+    } else {
+      expect(markup).not.toContain("--character-card-accent:");
+    }
+  });
+
+  it("does not expose complication approval on character cards", () => {
     const approvedCharacter: CharacterDocument = {
       ...character,
       identity: {
@@ -143,7 +172,7 @@ describe("CharacterCard", () => {
       />,
     );
 
-    expect(markup).toContain('data-approval-status="approved"');
-    expect(markup).toContain("Complicações: requisitos atendidos");
+    expect(markup).not.toContain("data-approval-status");
+    expect(markup).not.toContain("Complicações");
   });
 });

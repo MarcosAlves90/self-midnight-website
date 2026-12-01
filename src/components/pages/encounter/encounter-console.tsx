@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeading } from "@/components/ui/page-heading";
 import { useState, type ReactNode } from "react";
 import {
@@ -487,10 +489,9 @@ export function EncounterConsole({
                     }`}
                   >
                     <label className="flex cursor-pointer items-start gap-3">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={selected}
-                        onChange={() => toggleUser(user.id)}
+                        onCheckedChange={() => toggleUser(user.id)}
                         className="mt-1 size-4 shrink-0 accent-primary"
                       />
                       <span className="min-w-0 flex-1">
@@ -552,15 +553,14 @@ export function EncounterConsole({
                                   key={option.id}
                                   className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-muted"
                                 >
-                                  <input
-                                    type="checkbox"
+                                  <Checkbox
                                     className="size-4 shrink-0 accent-primary"
                                     checked={(
                                       selectedCharacterIds[user.id] ?? []
                                     ).includes(option.id)}
-                                    onChange={(event) => {
+                                    onCheckedChange={(state) => {
                                       const checked =
-                                        event.currentTarget.checked;
+                                        (state === true);
                                       setSelectedCharacterIds((current) => {
                                         const selected = current[user.id] ?? [];
                                         return {
@@ -624,7 +624,7 @@ export function EncounterConsole({
                                   >
                                     Papel de {option.label}
                                   </Label>
-                                  <select
+                                  <NativeSelect
                                     id={`encounter-role-${selectionKey}`}
                                     value={
                                       selectedNpcCampaignIds[selectionKey] ?? ""
@@ -651,7 +651,7 @@ export function EncounterConsole({
                                         NPC (GM) · {campaign.name}
                                       </option>
                                     ))}
-                                  </select>
+                                  </NativeSelect>
                                 </div>
                               )}
                               {option.vehicles.length > 0 && (
@@ -659,7 +659,7 @@ export function EncounterConsole({
                                   <Label htmlFor={vehicleSelectId}>
                                     Veículo operado por {option.label}
                                   </Label>
-                                  <select
+                                  <NativeSelect
                                     id={vehicleSelectId}
                                     value={
                                       selectedVehicleAssetIds[selectionKey] ??
@@ -692,7 +692,7 @@ export function EncounterConsole({
                                         {vehicle.label} · {vehicle.profile.size}
                                       </option>
                                     ))}
-                                  </select>
+                                  </NativeSelect>
                                   <p className="text-xs text-muted-foreground">
                                     Este personagem será o operador. O perfil
                                     ficará congelado no encontro e as manobras
@@ -732,11 +732,10 @@ export function EncounterConsole({
             </div>
             <div className="rounded-lg border p-4">
               <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={objectEnabled}
-                  onChange={(event) => {
-                    setObjectEnabled(event.target.checked);
+                  onCheckedChange={(state) => {
+                    setObjectEnabled((state === true));
                     setFormError(null);
                   }}
                   className="mt-1 size-4 accent-primary"
@@ -792,7 +791,7 @@ export function EncounterConsole({
                       <Label htmlFor="encounter-object-holder">
                         Personagem que segura ou veste o objeto
                       </Label>
-                      <select
+                      <NativeSelect
                         id="encounter-object-holder"
                         value={objectHeldByParticipantId}
                         onChange={(event) =>
@@ -809,13 +808,13 @@ export function EncounterConsole({
                             {option.label}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                       {objectHeldByParticipantId !== "" && (
                         <div className="space-y-2">
                           <Label htmlFor="encounter-object-attachment">
                             Como o objeto é usado
                           </Label>
-                          <select
+                          <NativeSelect
                             id="encounter-object-attachment"
                             value={objectAttachment}
                             onChange={(event) =>
@@ -827,7 +826,7 @@ export function EncounterConsole({
                           >
                             <option value="held">Segurado</option>
                             <option value="worn">Vestido</option>
-                          </select>
+                          </NativeSelect>
                         </div>
                       )}
                       <p className="text-xs text-muted-foreground">
@@ -839,7 +838,7 @@ export function EncounterConsole({
                   )}
                   <div className="space-y-2">
                     <Label htmlFor="encounter-object-material">Material</Label>
-                    <select
+                    <NativeSelect
                       id="encounter-object-material"
                       value={objectMaterial}
                       onChange={(event) => {
@@ -863,7 +862,7 @@ export function EncounterConsole({
                           {material}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="encounter-object-toughness">

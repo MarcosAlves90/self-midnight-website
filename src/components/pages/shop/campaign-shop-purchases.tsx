@@ -1,4 +1,6 @@
 "use client";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import { useAuth } from "@/contexts/AuthContext";
@@ -73,11 +75,11 @@ function Checkout({ user, campaignId }: { user: User; campaignId: string }) {
           void shopRequest<Summary>(user, path).then(setData, (e) => setError(String(e?.message ?? "Falha ao atualizar.")));
         }}>Atualizar compras e saldo</button>
         <form onSubmit={buy} className="grid gap-2">
-          <label>Anúncio <select value={listingId} disabled={busy} onChange={(e) => setListingId(e.target.value)}>
+          <label>Anúncio <NativeSelect value={listingId} disabled={busy} onChange={(e) => setListingId(e.target.value)}>
             <option value="">Selecione um item disponível</option>
             {data.offers.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.price} {shopUnit}</option>)}
-          </select></label>
-          <label>Quantidade <input type="number" min={1} max={99} step={1} value={count} disabled={busy} onChange={(e) => setCount(Number(e.target.value))} /></label>
+          </NativeSelect></label>
+          <label>Quantidade <Input type="number" min={1} max={99} step={1} value={count} disabled={busy} onChange={(e) => setCount(Number(e.target.value))} /></label>
           <button type="submit" className="justify-self-start rounded border px-3 py-1" disabled={busy || !offer}>Confirmar aquisição</button>
         </form>
         <h3 className="font-semibold">Inventário da Loja</h3>
@@ -90,11 +92,11 @@ function Checkout({ user, campaignId }: { user: User; campaignId: string }) {
           void submit({ action: "credit", recipient: fields.get("recipient"), amount: Number(fields.get("amount")) }, "Créditos lançados.");
         }}>
           <strong>Créditos da campanha (mestre)</strong>
-          <label>Integrante <select name="recipient" required disabled={busy}>
+          <label>Integrante <NativeSelect name="recipient" required disabled={busy}>
             <option value="">Selecione</option>
             {data.creditRecipients.map((id) => <option key={id} value={id}>{id}</option>)}
-          </select></label>
-          <label>Créditos <input name="amount" required type="number" min={1} step={1} disabled={busy} /></label>
+          </NativeSelect></label>
+          <label>Créditos <Input name="amount" required type="number" min={1} step={1} disabled={busy} /></label>
           <button type="submit" className="justify-self-start rounded border px-3 py-1" disabled={busy}>Conceder créditos</button>
         </form>}
       </>}
@@ -117,10 +119,10 @@ function PurchasesForMember({ user }: { user: User }) {
   return <section className="space-y-3" aria-label="Aquisições">
     <h2 className="font-semibold">Aquisições da Loja</h2>
     {error && <p role="alert">{error}</p>}
-    {items && <label>Campanha de aquisição <select value={campaign} onChange={(event) => setCampaign(event.target.value)}>
+    {items && <label>Campanha de aquisição <NativeSelect value={campaign} onChange={(event) => setCampaign(event.target.value)}>
       <option value="">Selecione uma campanha</option>
       {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>}
+    </NativeSelect></label>}
     {campaign && <Checkout key={campaign} user={user} campaignId={campaign} />}
   </section>;
 }

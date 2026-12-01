@@ -74,7 +74,7 @@ export function useDashboardRecentCharacters() {
       try {
         setSelectedCharacter(character);
         await selectCharacter(character.id);
-        router.push(`/dashboard/personagem/individual/${character.id}`);
+        router.push(`/dashboard/individual/${character.id}`);
       } catch {
         setError("Erro ao abrir personagem");
       }

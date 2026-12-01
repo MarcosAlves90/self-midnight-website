@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useMemo, useState } from "react";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
@@ -276,7 +277,7 @@ export function EncounterTeamAfflictionAction({
           <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="encounter-team-affliction-target">Alvo</Label>
-              <select
+              <NativeSelect
                 id="encounter-team-affliction-target"
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={selectedTargetId}
@@ -295,7 +296,7 @@ export function EncounterTeamAfflictionAction({
                     {target.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-3">
@@ -315,7 +316,7 @@ export function EncounterTeamAfflictionAction({
                       >
                         {participant.label}
                       </Label>
-                      <select
+                      <NativeSelect
                         id={`team-affliction-attack-${participant.participantId}`}
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                         value={selection.attackKey}
@@ -340,7 +341,7 @@ export function EncounterTeamAfflictionAction({
                             {attack.resistance}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </div>
                     <div className="space-y-2">
                       <Label
@@ -348,7 +349,7 @@ export function EncounterTeamAfflictionAction({
                       >
                         Papel
                       </Label>
-                      <select
+                      <NativeSelect
                         id={`team-affliction-role-${participant.participantId}`}
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                         value={selection.role}
@@ -364,7 +365,7 @@ export function EncounterTeamAfflictionAction({
                       >
                         <option value="main">Principal</option>
                         <option value="support">Apoio</option>
-                      </select>
+                      </NativeSelect>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {participant.isActive

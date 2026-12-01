@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -155,14 +157,14 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
               <form className="grid min-w-0 gap-3" onSubmit={submit}>
                 <label className="grid min-w-0 gap-1 text-sm">
                   Poder da ficha ativa
-                  <select className={control} value={power?.powerId ?? ""} onChange={(event) => {
+                  <NativeSelect className={control} value={power?.powerId ?? ""} onChange={(event) => {
                     setPower(event.target.value); setTarget(""); setMaterial(""); setConfirmed(false);
                   }}>
                     <option value="">Selecione</option>
                     {options?.powers.map((row) => <option key={row.powerId} value={row.powerId}>
                       {translations[row.effectId]}: {row.label} · {row.rank}
                     </option>)}
-                  </select>
+                  </NativeSelect>
                 </label>
                 {power && (
                   <>
@@ -178,10 +180,10 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
                     ) : (
                       <label className="grid min-w-0 gap-1 text-sm">
                         Objeto desassistido
-                        <select className={control} value={selected?.id ?? ""} onChange={(event) => { setTarget(event.target.value); setConfirmed(false); setMass(""); }}>
+                        <NativeSelect className={control} value={selected?.id ?? ""} onChange={(event) => { setTarget(event.target.value); setConfirmed(false); setMass(""); }}>
                           <option value="">Selecione</option>
                           {candidates.map((object) => <option key={object.id} value={object.id}>{object.label}</option>)}
-                        </select>
+                        </NativeSelect>
                       </label>
                     )}
                     {selected && !isCreate && !isCreatedObjectParticipant(state, selected.id) && (
@@ -200,7 +202,7 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
                     {(isCreate || isTransform) && (
                       <label className="grid min-w-0 gap-1 text-sm">
                         {isTransform ? "Novo material" : "Material confirmado"}
-                        <select className={control} value={material} onChange={(event) => {
+                        <NativeSelect className={control} value={material} onChange={(event) => {
                           const value = event.target.value;
                           setMaterial(Object.hasOwn(materials, value) ? value as Material : "");
                           setConfirmed(false);
@@ -208,12 +210,12 @@ export function EncounterObjectPowers({ encounter, userId, isAdmin, isApplying, 
                           <option value="">Selecione</option>
                           {Object.entries(materials).filter(([value]) => !isTransform || value !== original).map(([value, name]) =>
                             <option key={value} value={value}>{name}</option>)}
-                        </select>
+                        </NativeSelect>
                       </label>
                     )}
                     {isTransform && power.transformCost === 2 && original && material && (
                       <label className="flex items-start gap-2 text-sm">
-                        <input type="checkbox" className="mt-1" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+                        <Checkbox className="mt-1" checked={confirmed} onCheckedChange={(state) => setConfirmed((state === true))} />
                         Este par de materiais corresponde ao poder escolhido.
                       </label>
                     )}

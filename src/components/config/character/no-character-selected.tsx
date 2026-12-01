@@ -34,7 +34,7 @@ export default function NoCharacterSelected({
 
         {showCreate && (
           <Link
-            href="/dashboard/personagem/novo"
+            href="/dashboard/novo"
             className="px-3 py-2 border rounded-lg text-sm hover:bg-muted-foreground/10 transition-colors"
           >
             <PlusCircle className="inline w-4 h-4 mr-2 align-middle" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
@@ -43,36 +44,36 @@ export function EncounterDirectAttackVisibility({ encounter, disabled, apply }: 
       }}>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-medium">Atacante
-            <select className={field} value={attackerId} disabled={disabled}
+            <NativeSelect className={field} value={attackerId} disabled={disabled}
               onChange={(event) => choose(event.target.value, targetId)}>
               <option value="">Selecione o atacante</option>
               {roster.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1 text-xs font-medium">Alvo
-            <select className={field} value={targetId} disabled={disabled}
+            <NativeSelect className={field} value={targetId} disabled={disabled}
               onChange={(event) => choose(attackerId, event.target.value)}>
               <option value="">Selecione o alvo</option>
               {roster.filter(({ id }) => id !== attackerId).map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1 text-xs font-medium">Cobertura
-            <select className={field} value={cover} disabled={disabled}
+            <NativeSelect className={field} value={cover} disabled={disabled}
               onChange={(event) => setCover(event.target.value as DirectAttackCover)}>
               <option value="none">Sem cobertura</option>
               <option value="partial">Parcial (−2)</option>
               <option value="heavy">Forte, ainda com abertura (−5)</option>
               <option value="complete">Completa (bloqueia)</option>
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1 text-xs font-medium">Ocultação
-            <select className={field} value={concealment} disabled={disabled}
+            <NativeSelect className={field} value={concealment} disabled={disabled}
               onChange={(event) => setConcealment(event.target.value as DirectAttackConcealment)}>
               <option value="none">Sem ocultação</option>
               <option value="partial">Parcial (−2)</option>
               <option value="known-location">Total, localização conhecida (−5)</option>
               <option value="unknown-location">Total, localização desconhecida (bloqueia)</option>
-            </select>
+            </NativeSelect>
           </label>
         </div>
         <Button type="submit" variant="outline" disabled={!canApply || disabled}>Registrar circunstância</Button>

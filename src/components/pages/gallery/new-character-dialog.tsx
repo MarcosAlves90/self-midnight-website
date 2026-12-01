@@ -30,7 +30,7 @@ export function NewCharacterDialog({
     created.current = true;
     onOpenChange(false);
     onCharacterCreated?.();
-    router.push(`/dashboard/personagem/individual/${characterId}`);
+    router.push(`/dashboard/individual/${characterId}`);
   };
 
   const handleCancel = () => {

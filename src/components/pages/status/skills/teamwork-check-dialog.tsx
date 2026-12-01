@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -156,7 +158,7 @@ function TeamworkForm({ skills, attributes, leaderName }: Props) {
           onChange={(e) => setLeader(e.target.value)}
         />
         <Label htmlFor={id + "-skill"}>Perícia compartilhada</Label>
-        <select
+        <NativeSelect
           id={id + "-skill"}
           className="border-input bg-background text-foreground h-9 rounded-md border px-3"
           value={skillId}
@@ -177,7 +179,7 @@ function TeamworkForm({ skills, attributes, leaderName }: Props) {
               </option>
             );
           })}
-        </select>
+        </NativeSelect>
         <Label htmlFor={id + "-dc"}>CD do teste do líder</Label>
         <Input
           id={id + "-dc"}
@@ -208,11 +210,9 @@ function TeamworkForm({ skills, attributes, leaderName }: Props) {
             onChange={(e) => changeHelper(helper.id, { label: e.target.value })}
           />
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={helper.eligible}
-              onChange={(e) =>
-                changeHelper(helper.id, { eligible: e.target.checked })
+              onCheckedChange={(state) => changeHelper(helper.id, { eligible: (state === true) })
               }
             />
             Ajudante {helper.id} está apto para o mesmo teste

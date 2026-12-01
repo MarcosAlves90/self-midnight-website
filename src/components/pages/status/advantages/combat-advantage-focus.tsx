@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import {
   type ImprovedCriticalAttack,
@@ -55,7 +56,7 @@ export function CombatAdvantageFocus({
           Ataque com crítico ampliado
         </label>
         {isEditMode ? (
-          <select
+          <NativeSelect
             id={`${advantage.id}-critical-attack`}
             className="min-h-9 w-full rounded border border-input bg-background px-2 text-foreground"
             value={selected ? key(selected) : ""}
@@ -66,7 +67,7 @@ export function CombatAdvantageFocus({
           >
             <option value="">Selecione um ataque</option>
             {choices.map((choice) => <option key={key(choice)} value={key(choice)}>{choice.label}</option>)}
-          </select>
+          </NativeSelect>
         ) : <p className="break-words">{selected?.label ?? "Ataque não configurado ou indisponível."}</p>}
         <p>Um resultado que errou não vira crítico. Somente 20 natural é acerto automático.</p>
       </div>

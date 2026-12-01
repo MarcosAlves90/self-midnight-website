@@ -1,5 +1,10 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState, type FormEvent } from "react";
 import { shopRequest, type ShopActor } from "@/lib/campaign-shop/client";
 import { readShopInput, type ShopListing } from "@/lib/campaign-shop/contract";
@@ -28,14 +33,14 @@ function Form({ listing, disabled, save }: {
       if (success && !listing) form.reset();
     }}>
       <strong>{listing ? listing.name : "Novo anúncio"}</strong>
-      <label>Nome <input name="name" required maxLength={100} defaultValue={listing?.name} className="block w-full rounded border bg-background p-1" /></label>
-      <label>Descrição <textarea name="description" required maxLength={1000} defaultValue={listing?.description} className="block w-full rounded border bg-background p-1" /></label>
-      <label>Tipo <select name="kind" defaultValue={listing?.kind ?? "equipment"}><option value="equipment">Equipamento</option><option value="service">Serviço</option></select></label>
-      <label>Preço em créditos <input name="price" required min={0} step={1} type="number" defaultValue={listing?.price ?? 0} /></label>
-      <label>Estoque (vazio = ilimitado) <input name="stock" min={0} step={1} type="number" defaultValue={listing?.stock ?? ""} /></label>
-      <label>Limite por integrante (vazio = nenhum) <input name="limitPerMember" min={1} step={1} type="number" defaultValue={listing?.limitPerMember ?? ""} /></label>
-      <label><input name="published" type="checkbox" defaultChecked={listing?.published ?? false} /> Publicar para integrantes</label>
-      <button type="submit" disabled={disabled} className="justify-self-start rounded border px-3 py-1">Salvar anúncio</button>
+      <label>Nome <Input name="name" required maxLength={100} defaultValue={listing?.name} className="block w-full rounded border bg-background p-1" /></label>
+      <label>Descrição <Textarea name="description" required maxLength={1000} defaultValue={listing?.description} className="block w-full rounded border bg-background p-1" /></label>
+      <label>Tipo <NativeSelect name="kind" defaultValue={listing?.kind ?? "equipment"}><option value="equipment">Equipamento</option><option value="service">Serviço</option></NativeSelect></label>
+      <label>Preço em créditos <Input name="price" required min={0} step={1} type="number" defaultValue={listing?.price ?? 0} /></label>
+      <label>Estoque (vazio = ilimitado) <Input name="stock" min={0} step={1} type="number" defaultValue={listing?.stock ?? ""} /></label>
+      <label>Limite por integrante (vazio = nenhum) <Input name="limitPerMember" min={1} step={1} type="number" defaultValue={listing?.limitPerMember ?? ""} /></label>
+      <label><Checkbox name="published" defaultChecked={listing?.published ?? false} /> Publicar para integrantes</label>
+      <Button type="submit" disabled={disabled} className="justify-self-start">Salvar anúncio</Button>
     </form>
   );
 }
@@ -87,8 +92,8 @@ export function CampaignShopAdmin(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <section aria-label="Catálogo da campanha" className="space-y-2">
-      <button type="button" aria-expanded={open} className="rounded border px-3 py-1 text-sm"
-        onClick={() => setOpen(!open)}>Gerenciar catálogo da Loja</button>
+      <Button type="button" aria-expanded={open} variant="outline"
+        onClick={() => setOpen(!open)}>Gerenciar catálogo da Loja</Button>
       {open && <Manager {...props} />}
     </section>
   );

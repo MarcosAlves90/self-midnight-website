@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { getClientAuth } from "@/lib/firebase-auth";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -18,7 +21,6 @@ type HeadquartersRequest = (
 ) => Promise<HeadquartersResponse>;
 const fieldClass =
   "w-full rounded-md border border-input bg-background px-3 py-2";
-const actionClass = "text-primary underline disabled:opacity-50";
 
 export function CampaignHeadquartersPanel({
   campaign,
@@ -122,14 +124,14 @@ export function CampaignHeadquartersPanel({
         O GM controla o acesso. Apenas Comunicações confirmadas funcionam no
         sistema; as demais Features são descrições.
       </p>
-      <button
-        className={actionClass}
+      <Button
+        variant="outline"
         type="button"
         disabled={busy}
         onClick={() => void reload()}
       >
         {bases ? "Atualizar bases" : "Carregar bases"}
-      </button>
+      </Button>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -142,7 +144,7 @@ export function CampaignHeadquartersPanel({
           </legend>
           <label className="block space-y-1">
             <span>Headquarters da sua ficha vinculada</span>
-            <select
+            <NativeSelect
               className={fieldClass}
               value={assetReference}
               onChange={(event) => {
@@ -156,12 +158,12 @@ export function CampaignHeadquartersPanel({
                   {entry.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {selectedAsset && (
             <label className="block space-y-1">
               <span>Confirmar uma Feature comprada como Comunicações</span>
-              <select
+              <NativeSelect
                 className={fieldClass}
                 value={communicationsFeature}
                 onChange={(event) =>
@@ -174,12 +176,12 @@ export function CampaignHeadquartersPanel({
                     {feature}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
-          <button
+          <Button
             type="button"
-            className={actionClass}
+            variant="outline"
             disabled={!selectedAsset || busy}
             onClick={() => {
               if (selectedAsset)
@@ -192,14 +194,14 @@ export function CampaignHeadquartersPanel({
             }}
           >
             Salvar vínculo da base
-          </button>
+          </Button>
         </fieldset>
       )}
       {bases &&
         (bases.length ? (
           <label className="block space-y-1 text-sm">
             <span>Abrir base disponível</span>
-            <select
+            <NativeSelect
               className={fieldClass}
               value={selectedBase?.id ?? ""}
               onChange={(event) => setSelectedId(event.target.value)}
@@ -210,7 +212,7 @@ export function CampaignHeadquartersPanel({
                   {base.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         ) : (
           <p className="text-sm">Nenhuma base disponível para você.</p>
@@ -325,7 +327,7 @@ function HeadquartersDetail({
         <div className="space-y-2">
           <label className="block space-y-1">
             <span>Gerenciar acesso de jogador</span>
-            <select
+            <NativeSelect
               className={fieldClass}
               value={memberId}
               onChange={(event) => setMemberId(event.target.value)}
@@ -338,12 +340,12 @@ function HeadquartersDetail({
                     {memberLabel(member.userId)}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </label>
           {player && <p>{hasAccess ? "Acesso concedido" : "Sem acesso"}</p>}
           <div className="flex flex-wrap gap-3">
-            <button
-              className={actionClass}
+            <Button
+              variant="outline"
               type="button"
               disabled={!player || hasAccess || busyParent}
               onClick={() =>
@@ -355,9 +357,9 @@ function HeadquartersDetail({
               }
             >
               Conceder acesso
-            </button>
-            <button
-              className={actionClass}
+            </Button>
+            <Button
+              variant="outline"
               type="button"
               disabled={!hasAccess || busyParent}
               onClick={() =>
@@ -369,27 +371,27 @@ function HeadquartersDetail({
               }
             >
               Retirar acesso
-            </button>
-            <button
-              className={actionClass}
+            </Button>
+            <Button
+              variant="outline"
               type="button"
               disabled={busyParent}
               onClick={() => setConfirmUnlink(!confirmUnlink)}
             >
               Desvincular base
-            </button>
+            </Button>
           </div>
           {confirmUnlink && (
             <p>
               Desvincular retira todos os acessos e arquiva o histórico.{" "}
-              <button
-                className={actionClass}
+              <Button
+                variant="destructive"
                 type="button"
                 disabled={busyParent}
                 onClick={() => void manage({ type: "unlink", baseId: base.id })}
               >
                 Confirmar desvínculo
-              </button>
+              </Button>
             </p>
           )}
         </div>
@@ -403,7 +405,7 @@ function HeadquartersDetail({
           </p>
           <label className="block space-y-1">
             <span>Mensagem da equipe</span>
-            <textarea
+            <Textarea
               className={fieldClass}
               rows={3}
               maxLength={HQ_MESSAGE_LIMIT}
@@ -412,22 +414,22 @@ function HeadquartersDetail({
             />
           </label>
           <div className="flex gap-3">
-            <button
-              className={actionClass}
+            <Button
+              variant="outline"
               type="button"
               disabled={busy || !text.trim()}
               onClick={() => void communicate(true)}
             >
               Transmitir
-            </button>
-            <button
-              className={actionClass}
+            </Button>
+            <Button
+              variant="outline"
               type="button"
               disabled={busy}
               onClick={() => void communicate(false)}
             >
               Carregar transmissões
-            </button>
+            </Button>
           </div>
           {error && (
             <p role="alert" className="text-destructive">

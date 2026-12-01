@@ -3,7 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/custom/password-input";
@@ -43,7 +42,6 @@ export default function LoginForm({
   className,
   ...props
 }: React.ComponentProps<"div">) {
-  const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [loading, setLoading] = React.useState(false);
@@ -56,7 +54,6 @@ export default function LoginForm({
       const auth = getClientAuth();
       await signInWithEmailAndPassword(auth, email, password);
       authSuccess("Login efetuado com sucesso!");
-      router.push("/dashboard");
     } catch (err: unknown) {
       console.error(err);
       authError(getFirebaseErrorMessage(err));
@@ -72,7 +69,6 @@ export default function LoginForm({
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
       authSuccess("Login efetuado com sucesso!");
-      router.push("/dashboard");
     } catch (err: unknown) {
       console.error(err);
       authError(getFirebaseErrorMessage(err));

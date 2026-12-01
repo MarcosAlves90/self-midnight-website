@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId } from "react";
 import type {
   AttackTradeoffCaps,
@@ -63,7 +64,7 @@ export function EncounterAttackTradeoffControls({
       <label htmlFor={id} className="sr-only">
         Manobra
       </label>
-      <select
+      <NativeSelect
         id={id}
         className={selectClass}
         value={value?.maneuver ?? ""}
@@ -78,7 +79,7 @@ export function EncounterAttackTradeoffControls({
             {label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
       {value && (
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem] sm:items-end">
           <p className="text-xs text-muted-foreground">
@@ -87,7 +88,7 @@ export function EncounterAttackTradeoffControls({
           </p>
           <label className="space-y-1 text-xs text-muted-foreground">
             <span>Ajuste</span>
-            <select
+            <NativeSelect
               className={selectClass}
               value={value.amount}
               onChange={(event) =>
@@ -100,7 +101,7 @@ export function EncounterAttackTradeoffControls({
               ).map((amount) => (
                 <option key={amount}>{amount}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         </div>
       )}

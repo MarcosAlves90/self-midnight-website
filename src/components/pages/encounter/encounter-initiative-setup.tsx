@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import type { EncounterAwarenessChoice } from "@/modules/encounter-state/domain/types";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
@@ -135,10 +137,9 @@ export function EncounterInitiativeSetup({
             <fieldset className="space-y-3">
               <legend className="sr-only">Surpresa</legend>
               <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={useSurprise}
-                  onChange={(event) => setUseSurprise(event.target.checked)}
+                  onCheckedChange={(state) => setUseSurprise((state === true))}
                   disabled={isApplying}
                   className="size-4 shrink-0"
                 />
@@ -160,7 +161,7 @@ export function EncounterInitiativeSetup({
                         >
                           <label className="block break-words text-sm font-medium">
                             {participant.label}
-                            <select
+                            <NativeSelect
                               className="mt-2 min-h-11 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
                               value={choice.status}
                               disabled={isApplying}
@@ -178,7 +179,7 @@ export function EncounterInitiativeSetup({
                               </option>
                               <option value="warned">Alertado, sem ação</option>
                               <option value="surprised">Surpreendido</option>
-                            </select>
+                            </NativeSelect>
                           </label>
                           {choice.status !== "surprised" && (
                             <label className="block text-xs text-muted-foreground">
@@ -186,7 +187,7 @@ export function EncounterInitiativeSetup({
                               {choice.status === "warned"
                                 ? "(obrigatório)"
                                 : "(opcional)"}
-                              <select
+                              <NativeSelect
                                 aria-label={`Sentido: ${participant.label}`}
                                 className="mt-1 min-h-11 w-full min-w-0 rounded-md border bg-background px-2 text-sm text-foreground"
                                 value={choice.sense ?? ""}
@@ -208,7 +209,7 @@ export function EncounterInitiativeSetup({
                                 <option value="radio">Rádio</option>
                                 <option value="mental">Mental</option>
                                 <option value="other">Outro</option>
-                              </select>
+                              </NativeSelect>
                             </label>
                           )}
                         </li>

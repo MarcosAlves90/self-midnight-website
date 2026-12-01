@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import type { User } from "firebase/auth";
 import { Button } from "@/components/ui/button";
@@ -174,7 +175,7 @@ export function EncounterDevicePanel({
       </p>
       <label className="flex flex-wrap items-center gap-2">
         Participante
-        <select
+        <NativeSelect
           className={SELECT_CLASS}
           value={participantId}
           disabled={busy}
@@ -186,7 +187,7 @@ export function EncounterDevicePanel({
               {participant.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       {busy && (
         <p role="status" className="mt-2 text-sm">
@@ -216,7 +217,7 @@ export function EncounterDevicePanel({
           <legend className="px-1 text-sm font-medium">
             {device.name} · {CONDITIONS[device.condition]}
           </legend>
-          <select
+          <NativeSelect
             aria-label={"Resultado para " + device.name}
             className={SELECT_CLASS}
             disabled={busy}
@@ -238,7 +239,7 @@ export function EncounterDevicePanel({
                 </option>
               ),
             )}
-          </select>
+          </NativeSelect>
           <Button
             type="button"
             variant="outline"

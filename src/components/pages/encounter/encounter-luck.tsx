@@ -1,5 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
@@ -123,7 +126,7 @@ export function EncounterLuck({
             {view.campaigns.length > 0 ? (
               <label className="block">
                 Campanha
-                <select
+                <NativeSelect
                   className={field}
                   value={campaignId}
                   onChange={(event) => {
@@ -137,7 +140,7 @@ export function EncounterLuck({
                       {entry.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             ) : (
               <p>Nenhuma campanha que você administra disponível.</p>
@@ -170,7 +173,7 @@ export function EncounterLuck({
                   <>
                     <label className="block">
                       NP da série para uma nova aventura
-                      <input
+                      <Input
                         className={field}
                         type="number"
                         min="1"
@@ -180,11 +183,9 @@ export function EncounterLuck({
                       />
                     </label>
                     <label className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={acknowledged}
-                        onChange={(event) =>
-                          setAcknowledged(event.target.checked)
+                        onCheckedChange={(state) => setAcknowledged((state === true))
                         }
                       />{" "}
                       É uma nova aventura, não só outro encontro ou sessão.
@@ -216,7 +217,7 @@ export function EncounterLuck({
               <div className="space-y-2">
                 <label className="block">
                   Nome do teste{" "}
-                  <input
+                  <Input
                     className={field}
                     value={label}
                     maxLength={100}
@@ -225,7 +226,7 @@ export function EncounterLuck({
                 </label>
                 <label className="block">
                   Bônus (com circunstâncias){" "}
-                  <input
+                  <Input
                     className={field}
                     type="number"
                     value={modifier}
@@ -234,7 +235,7 @@ export function EncounterLuck({
                 </label>
                 <label className="block">
                   CD (não revelada no painel do jogador){" "}
-                  <input
+                  <Input
                     className={field}
                     type="number"
                     value={difficulty}

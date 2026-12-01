@@ -242,11 +242,13 @@ export function CardActionsButton({
   ariaLabel,
   actions,
   isBusy = false,
+  className,
 }: {
   menuTitle: string;
   ariaLabel: string;
   actions: CardAction[];
   isBusy?: boolean;
+  className?: string;
 }) {
   return (
     <DropdownMenu modal={false}>
@@ -255,7 +257,7 @@ export function CardActionsButton({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8 rounded-full opacity-100 transition-opacity hover:bg-muted/80 sm:opacity-0 sm:group-hover:opacity-100 data-[state=open]:opacity-100 shrink-0"
+          className={cn("h-8 w-8 rounded-full opacity-100 transition-opacity hover:bg-muted/80 sm:opacity-0 sm:group-hover:opacity-100 data-[state=open]:opacity-100 shrink-0", className)}
           aria-label={ariaLabel}
           data-card-actions-trigger="true"
           onClick={(event) => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useState } from "react";
 import type {
@@ -287,7 +288,7 @@ export function EncounterNullifyAction({
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-nullify-attack">Nulificar</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-nullify-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAttackKey}
@@ -324,11 +325,11 @@ export function EncounterNullifyAction({
                           : "Vontade"}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-nullify-target">Alvo</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-nullify-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedTargetId}
@@ -358,13 +359,13 @@ export function EncounterNullifyAction({
                         {target.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-nullify-target-effect">
                     Efeito alvo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-nullify-target-effect"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedTargetEffectKey}
@@ -383,7 +384,7 @@ export function EncounterNullifyAction({
                           : ""}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
 

@@ -175,7 +175,7 @@ const CharacterSwitcherComponent = () => {
     setSelectedCharacter(character);
     try {
       await selectCharacter(character.id);
-      router.push(`/dashboard/personagem/individual/${character.id}`);
+      router.push(`/dashboard/individual/${character.id}`);
     } catch (err) {
       console.error("Erro ao selecionar personagem:", err);
       setError("Erro ao selecionar personagem");
@@ -226,8 +226,41 @@ const CharacterSwitcherComponent = () => {
       ? "Infinity Corp"
       : "";
 
+  const isAwaitingSelection = isAdminMode && !selectedCharacter;
+
   const selectedProfileImage = selectedCharacter?.identity?.profileImage;
   const selectedImagePosition = selectedCharacter?.identity?.imagePosition;
+
+  const characterAvatar = (
+    <div
+      className={cn(
+        "bg-sidebar-primary flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg overflow-hidden relative",
+        !isAwaitingSelection && "text-sidebar-primary-foreground",
+      )}
+    >
+      {isAwaitingSelection ? (
+        <RefreshCw aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+      ) : (
+        <CharacterImage
+          src={selectedProfileImage}
+          alt={selectedCharacterName}
+          imagePosition={selectedImagePosition}
+          fill
+          sizes="32px"
+          fallback={
+            <span className="text-xs font-bold">
+              {selectedCharacterName.charAt(0).toUpperCase()}
+            </span>
+          }
+        />
+      )}
+      {mounted && isViewingAdminContext && selectedCharacter && (
+        <div className="absolute inset-0 bg-muted/40 flex items-center justify-center">
+          <Eye className="size-4 text-primary animate-pulse" />
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <SidebarMenu>
@@ -243,29 +276,7 @@ const CharacterSwitcherComponent = () => {
                   isViewingAdminContext && "bg-primary/5",
                 )}
               >
-                <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg overflow-hidden relative">
-                  {isAdminMode && !selectedCharacter ? (
-                    <RefreshCw className="size-4 animate-spin text-primary-foreground" />
-                  ) : (
-                    <CharacterImage
-                      src={selectedProfileImage}
-                      alt={selectedCharacterName}
-                      imagePosition={selectedImagePosition}
-                      fill
-                      sizes="32px"
-                      fallback={
-                        <span className="text-xs font-bold">
-                          {selectedCharacterName.charAt(0).toUpperCase()}
-                        </span>
-                      }
-                    />
-                  )}
-                  {isViewingAdminContext && selectedCharacter && (
-                    <div className="absolute inset-0 bg-muted/40 flex items-center justify-center">
-                      <Eye className="size-4 text-primary animate-pulse" />
-                    </div>
-                  )}
-                </div>
+                {characterAvatar}
                 <div className="grid flex-1 text-left text-sm leading-tight min-w-0">
                   <span className="truncate font-medium flex items-center gap-1">
                     {selectedCharacterName}
@@ -318,24 +329,7 @@ const CharacterSwitcherComponent = () => {
           </DropdownMenu>
         ) : (
           <SidebarMenuButton size="lg" tooltip={selectedCharacterName}>
-            <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg overflow-hidden relative">
-              {isAdminMode && !selectedCharacter ? (
-                <RefreshCw className="size-4 animate-spin text-primary-foreground" />
-              ) : (
-                <CharacterImage
-                  src={selectedProfileImage}
-                  alt={selectedCharacterName}
-                  imagePosition={selectedImagePosition}
-                  fill
-                  sizes="32px"
-                  fallback={
-                    <span className="text-xs font-bold">
-                      {selectedCharacterName.charAt(0).toUpperCase()}
-                    </span>
-                  }
-                />
-              )}
-            </div>
+            {characterAvatar}
             <div className="grid flex-1 text-left text-sm leading-tight min-w-0">
               <span className="truncate font-medium">
                 {selectedCharacterName}

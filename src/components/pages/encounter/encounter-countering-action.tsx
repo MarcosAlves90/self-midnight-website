@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { EncounterCounteringReaction } from "./encounter-countering-reaction";
 import { Button } from "@/components/ui/button";
@@ -186,7 +187,7 @@ export function EncounterCounteringAction({
             <div className="space-y-2">
               <label className="block">
                 Meu efeito de contrapartida
-                <select
+                <NativeSelect
                   className={selectStyle}
                   value={counterIndex}
                   onChange={(event) => setCounterIndex(event.target.value)}
@@ -197,11 +198,11 @@ export function EncounterCounteringAction({
                       {option.label} (graduação {option.rank})
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="block">
                 Aflição em andamento
-                <select
+                <NativeSelect
                   className={selectStyle}
                   value={targetIndex}
                   onChange={(event) => setTargetIndex(event.target.value)}
@@ -212,7 +213,7 @@ export function EncounterCounteringAction({
                       {option.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <Button
                 type="button"

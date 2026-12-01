@@ -1,5 +1,6 @@
 "use client";
 
+import cardStyles from "./character-card.module.css";
 import React from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -77,7 +78,7 @@ export const GalleryGrid = React.memo(function GalleryGrid({
   }
 
   return (
-    <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+    <div className={cardStyles.galleryGrid}>
       {/* Folders */}
       {folders.map((folder) => (
         <FolderCard

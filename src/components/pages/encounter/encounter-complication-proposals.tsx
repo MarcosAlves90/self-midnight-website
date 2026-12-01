@@ -1,5 +1,7 @@
 "use client";
 
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +37,7 @@ function ProposalDecision({
   return (
     <div className="grid gap-2">
       <Label htmlFor={reasonId}>Justificativa da decisão</Label>
-      <textarea
+      <Textarea
         id={reasonId}
         maxLength={2000}
         value={reason}
@@ -213,7 +215,7 @@ export function EncounterComplicationProposals({ load, apply }: Props) {
         {inbox && inbox.targets.length > 0 && (
           <form className="grid gap-2" onSubmit={submit}>
             <Label htmlFor={prefix + "-participant"}>Seu personagem</Label>
-            <select
+            <NativeSelect
               id={prefix + "-participant"}
               value={participantId}
               disabled={busy}
@@ -229,11 +231,11 @@ export function EncounterComplicationProposals({ load, apply }: Props) {
                   {item.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Label htmlFor={prefix + "-complication"}>
               Complicação da ficha
             </Label>
-            <select
+            <NativeSelect
               id={prefix + "-complication"}
               value={complicationId}
               disabled={busy || !target}
@@ -246,11 +248,11 @@ export function EncounterComplicationProposals({ load, apply }: Props) {
                   {item.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Label htmlFor={prefix + "-context"}>
               O que aconteceu na cena?
             </Label>
-            <textarea
+            <Textarea
               id={prefix + "-context"}
               value={context}
               maxLength={2000}

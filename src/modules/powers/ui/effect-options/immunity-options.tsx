@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId } from "react";
 import { Label } from "@/components/ui/label";
 import { BASIC_IMMUNITIES } from "@/modules/power-uses/domain/immunity-profile";
@@ -16,12 +17,12 @@ export function ImmunityOptions({ options, rank, onChange }: {
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>Cobertura de Imunidade</Label>
-      <select id={id} className="h-9 rounded-md border bg-background px-2 text-sm"
+      <NativeSelect id={id} className="h-9 rounded-md border bg-background px-2 text-sm"
         value={entries.some(([code]) => code === options.immunityProfile) ? String(options.immunityProfile) : ""}
         onChange={(event) => onChange({ ...options, immunityProfile: event.target.value })}>
         <option value="">Selecione a cobertura</option>
         {entries.map(([code, profile]) => <option key={code} value={code}>{profile.label}</option>)}
-      </select>
+      </NativeSelect>
     </div>
   );
 }

@@ -1,5 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import type { EncounterLineOfEffectBlocker } from "@/modules/encounter-state/domain/types";
 
@@ -20,8 +23,8 @@ export function EncounterRicochetPlanner({ walls, maximum, rows, disabled, onCha
     <legend className="px-1 text-sm font-medium">Ricochete</legend>
     {!walls.length ? <p className="text-xs text-muted-foreground">O mestre ainda não marcou superfícies sólidas neste mapa.</p> : <>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={rows.length > 0} disabled={disabled}
-          onChange={(event) => onChange(event.target.checked ? [emptyRicochetDraft()] : [])} />
+        <Checkbox checked={rows.length > 0} disabled={disabled}
+          onCheckedChange={(state) => onChange((state === true) ? [emptyRicochetDraft()] : [])} />
         Traçar uma rota por superfícies sólidas
       </label>
       {rows.length > 0 && <>
@@ -30,21 +33,21 @@ export function EncounterRicochetPlanner({ walls, maximum, rows, disabled, onCha
         </p>
         {rows.map((row, index) => <div key={index} className="min-w-0 space-y-2 rounded-md border p-2">
           <label className="grid gap-1 text-xs">Superfície {index + 1}
-            <select className={field} value={row.surfaceId} disabled={disabled}
+            <NativeSelect className={field} value={row.surfaceId} disabled={disabled}
               onChange={(event) => replace(index, { surfaceId: event.target.value })}>
               <option value="">Selecione no mapa</option>
               {walls.map((wall, wallIndex) => <option value={wall.id} key={wall.id}>
                 Trecho {wallIndex + 1}: ({wall.start.x}, {wall.start.y}) a ({wall.end.x}, {wall.end.y})
               </option>)}
-            </select>
+            </NativeSelect>
           </label>
           <div className="grid min-w-0 grid-cols-2 gap-2">
             <label className="grid min-w-0 gap-1 text-xs">Ponto {index + 1} X (pés)
-              <input className={field} type="number" step={1} value={row.x} disabled={disabled}
+              <Input className={field} type="number" step={1} value={row.x} disabled={disabled}
                 onChange={(event) => replace(index, { x: event.target.value })} />
             </label>
             <label className="grid min-w-0 gap-1 text-xs">Ponto {index + 1} Y (pés)
-              <input className={field} type="number" step={1} value={row.y} disabled={disabled}
+              <Input className={field} type="number" step={1} value={row.y} disabled={disabled}
                 onChange={(event) => replace(index, { y: event.target.value })} />
             </label>
           </div>

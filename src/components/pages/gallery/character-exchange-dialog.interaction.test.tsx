@@ -3,6 +3,7 @@ import { Children, isValidElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   createCharacterPackTemplate,
   serializeCharacterPack,
@@ -109,7 +110,11 @@ function findFileInput(tree: ReactNode): TestElement | undefined {
 }
 
 function findTextarea(tree: ReactNode): TestElement | undefined {
-  return findElement(tree, (element) => element.type === "textarea");
+  return findElement(
+    tree,
+    (element) =>
+      element.type === Textarea && element.props.id === "character-pack-source",
+  );
 }
 
 function findImportButton(tree: ReactNode): TestElement | undefined {

@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { MeditativeTranceCommand, TranceReceipt } from "@/modules/encounter-session-state/application/execute-meditative-trance";
@@ -59,11 +61,11 @@ export function EncounterMeditativeTrance({
       <summary className="cursor-pointer text-sm font-medium">Transe meditativo</summary>
       <div className="mt-3 grid min-w-0 gap-3">
         <label htmlFor={inputId} className="grid gap-1 text-xs">Personagem
-          <select id={inputId} className={selectClass} disabled={disabled} value={selected?.id ?? ""}
+          <NativeSelect id={inputId} className={selectClass} disabled={disabled} value={selected?.id ?? ""}
             onChange={(event) => choose(event.target.value)}>
             <option value="">Selecione</option>
             {participants.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         {last && <p role="status" className="break-words rounded-md bg-muted/40 p-2 text-xs">
           {outcomes[last.outcome]}{last.total !== undefined && last.difficulty !== undefined
@@ -74,8 +76,8 @@ export function EncounterMeditativeTrance({
             Exige a vantagem Transe. O teste de Prontidão tem CD 15.
           </p>
           <label className="flex items-start gap-2 text-xs">
-            <input type="checkbox" className="mt-0.5" checked={uninterrupted} disabled={disabled}
-              onChange={(event) => setUninterrupted(event.target.checked)} />
+            <Checkbox className="mt-0.5" checked={uninterrupted} disabled={disabled}
+              onCheckedChange={(state) => setUninterrupted((state === true))} />
             Confirmo que o personagem meditou por um minuto sem interrupção.
           </label>
           <Button type="button" variant="outline" className="min-h-11 justify-self-start"
@@ -92,12 +94,12 @@ export function EncounterMeditativeTrance({
           </Button>
           <div className="grid min-w-0 gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
             <label htmlFor={`${inputId}-observer`} className="grid gap-1 text-xs">Observador
-              <select id={`${inputId}-observer`} className={selectClass} disabled={disabled} value={observer?.id ?? ""}
+              <NativeSelect id={`${inputId}-observer`} className={selectClass} disabled={disabled} value={observer?.id ?? ""}
                 onChange={(event) => setObserverId(event.target.value)}>
                 <option value="">Selecione</option>
                 {participants.filter(({ id }) => id !== selected.id).map((entry) =>
                   <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <Button type="button" variant="outline" className="min-h-11"
               disabled={disabled || !observer} onClick={() => dispatch("assess")}>

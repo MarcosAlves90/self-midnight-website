@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 const SectionFallback = () => (
   <div
-    className="min-h-32 animate-pulse rounded-lg border border-border/40 bg-muted/10"
+    className="min-h-32 flex-1 animate-pulse rounded-xl border bg-card/60"
     aria-hidden="true"
   />
 );
@@ -46,7 +46,7 @@ const ComplicationsSection = dynamic(
   { ssr: false, loading: SectionFallback },
 );
 
-function DeferredSection({ Component }: { Component: React.ComponentType }) {
+function DeferredSection({ children }: { children: React.ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [shouldRender, setShouldRender] = useState(
     () => typeof window === "undefined" || !("IntersectionObserver" in window),
@@ -70,28 +70,28 @@ function DeferredSection({ Component }: { Component: React.ComponentType }) {
   }, []);
 
   return (
-    <div ref={containerRef} aria-busy={!shouldRender}>
-      {shouldRender ? <Component /> : <SectionFallback />}
+    <div ref={containerRef} aria-busy={!shouldRender} className="flex min-w-0 flex-col [&>*]:flex-1">
+      {shouldRender ? children : <SectionFallback />}
     </div>
   );
 }
 
 export function BiometricDataLazy() {
-  return <DeferredSection Component={BiometricData} />;
+  return <DeferredSection><BiometricData /></DeferredSection>;
 }
 
-export function PersonalDataLazy() {
-  return <DeferredSection Component={PersonalData} />;
+export function PersonalDataLazy(props: React.ComponentProps<typeof PersonalData>) {
+  return <DeferredSection><PersonalData {...props} /></DeferredSection>;
 }
 
 export function ConfidentialFileLazy() {
-  return <DeferredSection Component={ConfidentialFileSection} />;
+  return <DeferredSection><ConfidentialFileSection /></DeferredSection>;
 }
 
 export function HistoryLazy() {
-  return <DeferredSection Component={HistorySection} />;
+  return <DeferredSection><HistorySection /></DeferredSection>;
 }
 
 export function ComplicationsLazy() {
-  return <DeferredSection Component={ComplicationsSection} />;
+  return <DeferredSection><ComplicationsSection /></DeferredSection>;
 }

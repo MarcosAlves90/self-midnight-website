@@ -17,7 +17,7 @@ export default function StatusIndexPage() {
   return (
     <RequireCharacter
       redirectToSelected
-      redirectBase="/dashboard/personagem/status"
+      redirectBase="/dashboard/status"
     />
   );
 }

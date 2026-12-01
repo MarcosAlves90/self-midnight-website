@@ -9,6 +9,8 @@ import { useCharacter } from "@/contexts/CharacterContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useCharacterUpload } from "@/hooks/use-character-upload";
 import { IdentityCard } from "@/components/pages/individual/identity-card";
+import { IdentityNameField } from "./identity-card/identity-card-content";
+import { IdentityPortraitControls } from "./identity-card/identity-portrait-controls";
 import {
   BiometricDataLazy,
   PersonalDataLazy,
@@ -18,6 +20,7 @@ import {
 } from "@/components/pages/individual/lazy-sections";
 import { NoCharacterSelected } from "@/components/config/character";
 import { PageHeading } from "@/components/ui/page-heading";
+import { IdentityLayout } from "./identity-layout";
 import { IndividualSkeleton } from "./individual-skeleton";
 
 export default function Individual() {
@@ -106,30 +109,32 @@ export default function Individual() {
         title="Identidade"
         description="Edite o retrato, os dados e a história do personagem."
       />
-      <div className="@container">
-        <div className="grid min-w-0 items-start gap-4 @min-[39rem]:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
-          <div className="min-w-0 space-y-4">
-            <div className="mx-auto w-full max-w-[320px]">
-              <IdentityCard
+      <IdentityLayout
+        portrait={<IdentityCard />}
+        personal={
+          <PersonalDataLazy
+            nameFields={
+              <>
+                <IdentityNameField field="heroName" label="Codinome" example="Ex.: Sentinela" />
+                <IdentityNameField field="name" label="Nome civil" example="Ex.: Ana Costa" />
+              </>
+            }
+            portraitControls={
+              <IdentityPortraitControls
                 fileInputRef={fileInputRef}
                 onImageUpload={triggerImageUpload}
                 onFileSelect={handleImageUpload}
                 onSave={handleSaveImage}
                 isUploading={uploading}
               />
-            </div>
-            <PersonalDataLazy />
-            <HistoryLazy />
-          </div>
-          <div className="min-w-0 space-y-4">
-            <div className="grid min-w-0 items-start gap-4 @min-[64rem]:grid-cols-2">
-              <BiometricDataLazy />
-              <ConfidentialFileLazy />
-            </div>
-            <ComplicationsLazy />
-          </div>
-        </div>
-      </div>
+            }
+          />
+        }
+        biometrics={<BiometricDataLazy />}
+        origin={<ConfidentialFileLazy />}
+        history={<HistoryLazy />}
+        complications={<ComplicationsLazy />}
+      />
       {exportIdentity && (
         <IdentityExportCard identity={exportIdentity} cardRef={exportCardRef} />
       )}

@@ -1,0 +1,203 @@
+.galleryGrid,
+.recentGrid {
+  display: grid;
+  gap: 1rem;
+}
+
+.galleryGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+
+.recentGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  max-width: 56rem;
+}
+
+.galleryGrid > *,
+.recentGrid > * {
+  width: 100%;
+  min-width: 0;
+  max-width: 21rem;
+}
+
+.galleryGrid > * {
+  justify-self: center;
+}
+
+.recentGrid > * {
+  max-width: 18rem;
+}
+
+.card {
+  --card-cut: clamp(0.9rem, 13cqi, 2.125rem);
+  --card-rail: clamp(1.125rem, 22cqi, 3.65rem);
+  aspect-ratio: 5 / 7;
+}
+
+.surface {
+  --card-accent: var(--character-card-accent, var(--sidebar-primary));
+  --card-metal-shadow: color-mix(in oklab, var(--card-accent) 18%, var(--card));
+  /* Keep the same card proportions regardless of portrait dimensions. */
+  min-block-size: 140cqi;
+}
+
+.frame {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  clip-path: polygon(var(--card-cut) 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%, 0 var(--card-cut));
+  background: linear-gradient(128deg, color-mix(in oklab, var(--foreground) 70%, var(--card) 30%) 0%, color-mix(in oklab, var(--foreground) 22%, var(--card) 78%) 30%, var(--card-metal-shadow) 62%, color-mix(in oklab, var(--card-accent) 38%, var(--border) 73%) 100%);
+}
+
+.frame::after {
+  position: absolute;
+  inset: 1px;
+  content: "";
+  clip-path: inherit;
+  background:
+    radial-gradient(ellipse at 100% 100%, color-mix(in oklab, var(--card-accent) 42%, var(--muted) 65%), transparent 58%),
+    linear-gradient(128deg, color-mix(in oklab, var(--foreground) 43%, var(--card) 57%), var(--card) 34%, var(--card-metal-shadow) 78%, var(--border));
+}
+
+.frame::before {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  width: min(35%, 7rem);
+  height: 62%;
+  content: "";
+  clip-path: polygon(96% 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%, 83% 68%);
+  background: linear-gradient(158deg, transparent 10%, color-mix(in oklab, var(--foreground) 44%, var(--card) 56%) 73%, var(--border));
+}
+
+.face {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: var(--card-rail) minmax(0, 1fr);
+  min-width: 0;
+}
+
+.rail {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding-top: calc(var(--card-cut) + 0.35rem);
+  color: var(--background);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--foreground) 85%, var(--muted) 15%), color-mix(in oklab, var(--foreground) 66%, var(--card) 34%) 55%, var(--card) 100%);
+  clip-path: polygon(var(--card-cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--card-cut));
+}
+
+.railLabel {
+  display: flex;
+  writing-mode: vertical-rl;
+  flex-direction: column;
+  gap: 0.15rem;
+  transform: rotate(180deg);
+  /* The rotation turns inline-end into the visible top of the rail. */
+  align-items: flex-end;
+  justify-content: flex-end;
+  overflow: hidden;
+  min-height: 0;
+  max-height: 9.5rem;
+  white-space: nowrap;
+}
+
+.railLabel > * {
+  overflow: hidden;
+  max-height: 100%;
+  text-overflow: ellipsis;
+}
+
+.artPanel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 3px clamp(3px, 2.2cqi, 8px) 0 0;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 17px, color-mix(in oklab, var(--card-accent) 19%, transparent) 18px, transparent 20px),
+    repeating-linear-gradient(45deg, transparent 0 23px, color-mix(in oklab, var(--foreground) 5%, transparent) 24px, transparent 25px),
+    radial-gradient(ellipse at 52% 48%, color-mix(in oklab, var(--card-accent) 49%, var(--card) 68%), var(--background) 74%);
+  box-shadow: inset 1px 1px color-mix(in oklab, var(--foreground) 8%, transparent);
+  border: 1px solid color-mix(in oklab, var(--foreground) 17%, var(--card) 83%);
+}
+
+.footer {
+  border-color: color-mix(in oklab, var(--card-accent) 35%, var(--border));
+  background: linear-gradient(to right, var(--card), var(--card-metal-shadow) 55%, transparent);
+}
+
+.powerBadge {
+  border-color: color-mix(in oklab, var(--card-accent) 46%, var(--border));
+}
+
+.foilCorner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(41%, 6.8rem);
+  height: calc(var(--card-cut) + 0.85rem);
+  pointer-events: none;
+  clip-path: polygon(54% 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%);
+  background: linear-gradient(128deg, var(--card), color-mix(in oklab, var(--foreground) 35%, var(--card-accent) 32%, var(--card) 33%));
+}
+
+.portraitHeading {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  isolation: isolate;
+}
+
+.portraitHeading::before,
+.portraitHeading::after {
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(5rem, calc(100% + 0.65rem));
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+}
+
+.portraitHeading::before {
+  backdrop-filter: blur(4px);
+  mask-image: linear-gradient(to bottom, black 32%, transparent);
+}
+
+.portraitHeading::after {
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--background) 88%, transparent), color-mix(in oklab, var(--background) 60%, transparent) 49%, transparent);
+}
+
+@container card (max-width: 11rem) {
+  .portraitHeading::before { backdrop-filter: blur(2px); }
+}
+
+@media (forced-colors: active) {
+  .portraitHeading { background-color: Canvas; }
+}
+
+.placeholderMask {
+  width: min(66%, 11rem);
+  height: auto;
+  aspect-ratio: 1;
+  color: color-mix(in oklab, var(--foreground) 42%, var(--card-accent) 58%);
+  filter: drop-shadow(0 0 0.6rem color-mix(in oklab, var(--card-accent) 65%, transparent));
+}
+
+@container card (max-width: 11rem) {
+  .railLabel { display: none; }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .surface {
+    transition: transform 170ms ease-out;
+  }
+
+  .card:hover:not(:focus-within):not(:has([data-card-actions-trigger][data-state="open"])) .surface {
+    transform: perspective(950px) translateY(-2px) rotateX(2deg) rotateY(-2deg);
+  }
+}

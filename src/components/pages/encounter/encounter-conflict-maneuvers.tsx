@@ -1,5 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useState } from "react";
 import { getActiveDefenseCondition } from "@/modules/character-defense/domain/project-character-defenses";
 import { getEncounterGrabDefense } from "@/modules/encounter-state/domain/grab-maneuver";
@@ -71,10 +74,10 @@ export function EncounterConflictManeuvers({ encounter, userId, isAdministrator,
           </div>
           {!!effects.length && <>
             <label className="grid min-w-0 gap-1">Aflição vigente
-              <select className={field} value={selected?.schedule.id ?? ""} onChange={({ target }) => setAffliction(target.value)}>
+              <NativeSelect className={field} value={selected?.schedule.id ?? ""} onChange={({ target }) => setAffliction(target.value)}>
                 <option value="">Selecione uma Aflição</option>
                 {effects.map(({ schedule, label }) => <option key={schedule.id} value={schedule.id}>{label}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <Button type="button" size="sm" variant="outline" className="justify-self-start" disabled={disabled || !selected}
               onClick={() => { if (selected) void apply({ ...base, type: "recover-in-conflict", choice: "resistance", scheduleId: selected.schedule.id }); }}>
@@ -91,23 +94,23 @@ export function EncounterConflictManeuvers({ encounter, userId, isAdministrator,
         {finishing && <p role="status">{finishing.outcome === "miss" ? "Errou." : finishing.defeated
           ? "Desfecho letal confirmado." : finishing.critical ? "Acerto crítico." : "Acertou."}</p>}
         <label className="grid gap-1">Alvo indefeso
-          <select className={field} value={finishTarget} onChange={({ target }) => { setFinishTarget(target.value); setConfirmLethal(false); }}>
+          <NativeSelect className={field} value={finishTarget} onChange={({ target }) => { setFinishTarget(target.value); setConfirmLethal(false); }}>
             <option value="">Selecione um alvo</option>
             {finishOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <label className="grid gap-1">Modo da finalização
-          <select className={field} value={finishMode} onChange={({ target }) => {
+          <NativeSelect className={field} value={finishMode} onChange={({ target }) => {
             const choice = target.value;
             if (choice === "routine" || choice === "rolled" || (isGM && choice === "lethal")) setFinishMode(choice);
             setConfirmLethal(false);
           }}>
             <option value="routine">Ataque de rotina</option><option value="rolled">Ataque rolado</option>
             {isGM && <option value="lethal">Ataque rolado com intenção letal</option>}
-          </select>
+          </NativeSelect>
         </label>
         {isGM && finishMode === "lethal" && <label className="flex items-start gap-2">
-          <input type="checkbox" checked={confirmLethal} onChange={({ target }) => setConfirmLethal(target.checked)} />
+          <Checkbox checked={confirmLethal} onCheckedChange={(state) => setConfirmLethal((state === true))} />
           Confirmo o desfecho letal se a resistência falhar por três graus.
         </label>}
         <Button type="button" size="sm" className="justify-self-start" disabled={!canFinish || disabled}
@@ -124,22 +127,22 @@ export function EncounterConflictManeuvers({ encounter, userId, isAdministrator,
             last.recoil ? ` Impacto próprio: ${last.recoil.outcome === "resisted" ? "resistiu" : "falhou"} na CD ${last.recoil.difficulty}.` : ""}
         </p>}
         <label className="grid gap-1">Alvo
-          <select className={field} value={target} onChange={({ target: element }) => setTarget(element.value)}>
+          <NativeSelect className={field} value={target} onChange={({ target: element }) => setTarget(element.value)}>
             <option value="">Selecione o alvo</option>
             {targets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <div className="grid min-w-0 grid-cols-2 gap-2">
-          <label className="grid min-w-0 gap-1">Destino X<input className={field} type="number" value={x} onChange={({ target }) => setX(target.value)} /></label>
-          <label className="grid min-w-0 gap-1">Destino Y<input className={field} type="number" value={y} onChange={({ target }) => setY(target.value)} /></label>
+          <label className="grid min-w-0 gap-1">Destino X<Input className={field} type="number" value={x} onChange={({ target }) => setX(target.value)} /></label>
+          <label className="grid min-w-0 gap-1">Destino Y<Input className={field} type="number" value={y} onChange={({ target }) => setY(target.value)} /></label>
         </div>
         <label className="grid gap-1">Deslocamento
-          <select className={field} value={mode} onChange={({ target }) => setMode(target.value === "flight" ? "flight" : "ground")}>
+          <NativeSelect className={field} value={mode} onChange={({ target }) => setMode(target.value === "flight" ? "flight" : "ground")}>
             <option value="ground">Terrestre</option><option value="flight">Voo ativo</option>
-          </select>
+          </NativeSelect>
         </label>
         {isGM && <label className="grid gap-1">Limite de Dano da série (opcional)
-          <input className={field} type="number" min={0} max={100} value={seriesCap} onChange={({ target }) => setSeriesCap(target.value)} />
+          <Input className={field} type="number" min={0} max={100} value={seriesCap} onChange={({ target }) => setSeriesCap(target.value)} />
         </label>}
         <Button type="button" size="sm" className="justify-self-start" disabled={!ready || disabled} onClick={() => void apply({
           ...base, type: "slam-attack", targetId: target, destination: pos, movementMode: mode,

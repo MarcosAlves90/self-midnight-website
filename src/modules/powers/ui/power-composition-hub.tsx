@@ -1,5 +1,6 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
 import { memo, useCallback, useMemo, useState } from "react";
 import { ArrowRight, CheckCircle2, Circle, Plus, Zap } from "lucide-react";
 import { PowerSummaryHeader } from "./components/summary-header";
@@ -291,7 +292,7 @@ export const PowerCompositionHub = memo(
                     <label className="text-[11px] font-bold text-zinc-500 uppercase tracking-widest">
                       Nome do Arranjo
                     </label>
-                    <input
+                    <Input
                       value={primaryArrangementName}
                       onChange={(e) =>
                         onPrimaryArrangementNameChange(e.target.value)
@@ -642,7 +643,7 @@ const AlternativeSlotCard = memo(
             <label className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">
               Nome do arranjo
             </label>
-            <input
+            <Input
               value={alt.name || ""}
               onChange={(e) =>
                 onUpdateAlternative(alt.id, { name: e.target.value })

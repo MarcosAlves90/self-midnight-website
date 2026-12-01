@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { SpatialAssessmentNote, areaTargetStatus } from "./spatial-result-label";
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
 import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
@@ -507,7 +509,7 @@ export function EncounterAfflictionAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-affliction-attack">Aflição</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-affliction-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAttackKey}
@@ -602,7 +604,7 @@ export function EncounterAfflictionAction({
                         Perception · {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 {selectedArea ? (
                   <div className="space-y-3 rounded-md border border-dashed p-3">
@@ -621,7 +623,7 @@ export function EncounterAfflictionAction({
                         <Label htmlFor="encounter-affliction-area-origin-x">
                           Origem X
                         </Label>
-                        <input
+                        <Input
                           id="encounter-affliction-area-origin-x"
                           type="number"
                           step={1}
@@ -637,7 +639,7 @@ export function EncounterAfflictionAction({
                         <Label htmlFor="encounter-affliction-area-origin-y">
                           Origem Y
                         </Label>
-                        <input
+                        <Input
                           id="encounter-affliction-area-origin-y"
                           type="number"
                           step={1}
@@ -727,7 +729,7 @@ export function EncounterAfflictionAction({
                                   (target) => target.participantId === targetId,
                                 )?.label ?? targetId}
                               </Label>
-                              <input
+                              <Input
                                 id={`encounter-affliction-split-rank-${targetId}`}
                                 type="number"
                                 min={1}
@@ -760,7 +762,7 @@ export function EncounterAfflictionAction({
                 ) : (
                   <div className="space-y-2">
                     <Label htmlFor="encounter-affliction-target">Alvo</Label>
-                    <select
+                    <NativeSelect
                       id="encounter-affliction-target"
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       value={selectedTargetId}
@@ -779,7 +781,7 @@ export function EncounterAfflictionAction({
                           {target.label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                 )}
                 {blockedTradeoffProfile && (
@@ -801,7 +803,7 @@ export function EncounterAfflictionAction({
                     <Label htmlFor="encounter-affliction-power-attack">
                       Ataque Poderoso
                     </Label>
-                    <select
+                    <NativeSelect
                       id="encounter-affliction-power-attack"
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       value={
@@ -845,7 +847,7 @@ export function EncounterAfflictionAction({
                           </option>
                         ),
                       )}
-                    </select>
+                    </NativeSelect>
                     <p className="text-xs text-muted-foreground">
                       {hasActivePowerAttack
                         ? `Postura travada: −${activePowerAttackPenalty} no ataque e +${activePowerAttackPenalty} na graduação até o início do seu próximo turno.`

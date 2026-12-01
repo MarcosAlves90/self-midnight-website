@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { isAfflictionContextualNature } from "@/modules/advantages/domain/affliction-advantage-context";
 import { FC, useEffect, useMemo } from "react";
 import { EffectOptions } from "../types";
@@ -102,7 +103,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
     <div className="space-y-2.5">
       <label className="grid gap-1 text-xs">
         Natureza específica da Aflição
-        <select className="border-input bg-background min-h-11 min-w-0 rounded-md border px-2 text-sm"
+        <NativeSelect className="border-input bg-background min-h-11 min-w-0 rounded-md border px-2 text-sm"
           value={isAfflictionContextualNature(options.aflicaoContextualNature) ? options.aflicaoContextualNature : ""}
           onChange={(event) => {
             const value = event.target.value;
@@ -116,7 +117,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
           <option value="">Não se aplica</option>
           <option value="fear">Medo</option>
           <option value="memory-alteration">Alterar ou apagar memória</option>
-        </select>
+        </NativeSelect>
         <span className="text-muted-foreground">Confirme com o mestre. Ataques diretos e áreas perceptivas usam esta classificação para Impassível e Memória Eidética.</span>
       </label>
       <div className="p-2 border border-rose-500/20 bg-rose-500/5">
@@ -129,7 +130,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
             <label className="text-[9px] text-muted-foreground font-bold uppercase tracking-[0.1em]">
               Resistência
             </label>
-            <select
+            <NativeSelect
               value={resistenciaId}
               onChange={(e) => setField("aflicaoResistencia", e.target.value)}
               className="w-full h-8 px-2 bg-background/50 border border-white/10 text-[11px] text-foreground outline-none focus:border-rose-500/40"
@@ -139,7 +140,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
                   {item.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
 
           <div className="px-2.5 py-1 border border-rose-500/20 bg-rose-500/10 text-right">
@@ -171,7 +172,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
                 {degree.title}
               </p>
 
-              <select
+              <NativeSelect
                 value={selectedValue}
                 onChange={(e) => setField(degree.key, e.target.value)}
                 className="w-full h-7 px-2 bg-background/50 border border-white/10 text-[11px] text-foreground outline-none focus:border-rose-500/40"
@@ -181,7 +182,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
                     {item.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
 
               {extraConditionCount > 0 && (
                 <div className="space-y-1.5 border-t border-white/5 pt-2">
@@ -206,7 +207,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
                           <span className="text-[8px] font-bold uppercase tracking-[0.08em] text-zinc-500">
                             Extra {index + 1}
                           </span>
-                          <select
+                          <NativeSelect
                             value={selectedValue}
                             onChange={(e) =>
                               onChange(
@@ -225,7 +226,7 @@ export const AflicaoOptions: FC<AflicaoOptionsProps> = ({
                                 {item.label}
                               </option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         </label>
                       );
                     })}

@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import {
   calculatePowerTotalCostDomain,
   hasSupportedRemovableScope,
@@ -45,7 +47,7 @@ export function RemovablePricingControls({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <label>
           Removibilidade do poder{" "}
-          <select
+          <NativeSelect
             className="bg-background"
             value={!entry ? "none" : !valid ? "review" : mode}
             onChange={(event) => {
@@ -67,18 +69,16 @@ export function RemovablePricingControls({
             <option value="easy" disabled={!supported}>
               Facilmente removível
             </option>
-          </select>
+          </NativeSelect>
         </label>
         {entry && valid && supported && (
           <>
             <label>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={indestructible}
-                onChange={(event) =>
-                  onChange(
+                onCheckedChange={(state) => onChange(
                     mode === "easy" ? "easy" : "normal",
-                    event.target.checked,
+                    (state === true),
                   )
                 }
               />{" "}

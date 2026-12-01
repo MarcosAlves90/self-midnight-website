@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { SpatialAssessmentNote } from "./spatial-result-label";
 import type { AttackTradeoffChoice } from "@/modules/advantages/domain/attack-tradeoff";
 import { ATTACK_TRADEOFF_UNSUPPORTED_PROFILE, getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
@@ -388,7 +390,7 @@ export function EncounterWeakenAction({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="encounter-weaken-attack">Ataque</Label>
-                  <select
+                  <NativeSelect
                     id="encounter-weaken-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAttackKey}
@@ -470,7 +472,7 @@ export function EncounterWeakenAction({
                         {resistanceLabel(attack.resistance)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 {selectedMultiattack || selectedSplit ? (
                   <div className="space-y-2">
@@ -544,7 +546,7 @@ export function EncounterWeakenAction({
                                   (target) => target.participantId === targetId,
                                 )?.label ?? targetId}
                               </Label>
-                              <input
+                              <Input
                                 id={`encounter-weaken-split-rank-${targetId}`}
                                 type="number"
                                 min={1}
@@ -577,7 +579,7 @@ export function EncounterWeakenAction({
                 ) : (
                   <div className="space-y-2">
                     <Label htmlFor="encounter-weaken-target">Alvo</Label>
-                    <select
+                    <NativeSelect
                       id="encounter-weaken-target"
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                       value={selectedTargetId}
@@ -596,7 +598,7 @@ export function EncounterWeakenAction({
                           {target.label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                 )}
               </div>
@@ -619,7 +621,7 @@ export function EncounterWeakenAction({
                   <Label htmlFor="encounter-weaken-power-attack">
                     Ataque Poderoso
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-weaken-power-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedPowerAttackPenalty}
@@ -663,7 +665,7 @@ export function EncounterWeakenAction({
                           {activePowerAttackPenalty}
                         </option>
                       )}
-                  </select>
+                  </NativeSelect>
                   <p className="text-xs text-muted-foreground">
                     {activePowerAttackPenalty !== undefined
                       ? "Postura mantida até o início do próximo turno; a seleção não pode ser alterada."

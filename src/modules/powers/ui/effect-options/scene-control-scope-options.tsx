@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useId } from "react";
 import type { EffectOptions } from "../types";
 
@@ -14,7 +16,7 @@ export function EnvironmentScopeOptions({ options, onChange }: Props) {
   const id = useId();
   return <div className="grid gap-2">
     <label htmlFor={id} className="text-sm font-medium text-zinc-100">Efeito aplicado no encontro</label>
-    <select id={id} className={field} value={typeof options.sceneEnvironmentMode === "string" ? options.sceneEnvironmentMode : ""}
+    <NativeSelect id={id} className={field} value={typeof options.sceneEnvironmentMode === "string" ? options.sceneEnvironmentMode : ""}
       onChange={({ target }) => {
         const next = { ...options };
         if (modes.some(([key]) => key === target.value)) {
@@ -25,14 +27,14 @@ export function EnvironmentScopeOptions({ options, onChange }: Props) {
       }}>
       <option value="">Deixar para o mestre</option>
       {modes.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-    </select>
+    </NativeSelect>
     {typeof options.sceneEnvironmentMode === "string" && <label className="grid gap-1 text-sm font-medium">
       Intensidade
-      <select className={field} value={options.ppCost === 2 ? "2" : "1"}
+      <NativeSelect className={field} value={options.ppCost === 2 ? "2" : "1"}
         onChange={({ target }) => onChange({ ...options, ppCost: target.value === "2" ? 2 : 1 })}>
         <option value="1">Básica · 1 PP por graduação</option>
         <option value="2">Maior · 2 PP por graduação</option>
-      </select>
+      </NativeSelect>
     </label>}
     <p className="text-xs leading-relaxed text-zinc-400">Um efeito por perfil básico. A graduação define o raio a partir do titular.</p>
   </div>;
@@ -40,7 +42,7 @@ export function EnvironmentScopeOptions({ options, onChange }: Props) {
 
 export function SummonScopeOptions({ options, onChange }: Props) {
   return <label className="grid gap-2 text-sm font-medium text-zinc-100">ID da ficha do capanga
-    <input className={field} value={typeof options.summonTemplateId === "string" ? options.summonTemplateId : ""}
+    <Input className={field} value={typeof options.summonTemplateId === "string" ? options.summonTemplateId : ""}
       maxLength={320} spellCheck={false} onChange={({ target }) => {
         const next = { ...options };
         if (target.value.trim()) next.summonTemplateId = target.value.trim();
@@ -53,7 +55,7 @@ export function SummonScopeOptions({ options, onChange }: Props) {
 
 export function VariableScopeOptions({ options, onChange }: Props) {
   return <label className="grid gap-2 text-sm font-medium text-zinc-100">Escopo da adaptação
-    <select className={field} value={typeof options.variableScope === "string" ? options.variableScope : ""}
+    <NativeSelect className={field} value={typeof options.variableScope === "string" ? options.variableScope : ""}
       onChange={({ target }) => {
         const next = { ...options };
         if (target.value) next.variableScope = target.value;
@@ -64,7 +66,7 @@ export function VariableScopeOptions({ options, onChange }: Props) {
       <option value="adaptação-motora">Motora: Força, Agilidade ou Destreza</option>
       <option value="adaptação-vital">Vital: Vigor</option>
       <option value="adaptação-mental">Mental: Intelecto, Prontidão ou Presença</option>
-    </select>
+    </NativeSelect>
     <span className="text-xs font-normal text-zinc-400">O mestre aprova a configuração no encontro. Cada graduação fornece 5 PP ao repertório.</span>
   </label>;
 }

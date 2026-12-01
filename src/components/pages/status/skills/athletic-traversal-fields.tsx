@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,7 +27,7 @@ function Choice<T extends string>({
   return (
     <div className="grid min-w-0 gap-1">
       <Label htmlFor={id}>{label}</Label>
-      <select
+      <NativeSelect
         id={id}
         className="border-input bg-transparent min-h-11 w-full min-w-0 rounded-md border px-2 text-sm"
         value={value}
@@ -39,7 +41,7 @@ function Choice<T extends string>({
             {label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   );
 }
@@ -55,10 +57,9 @@ function Flag({
 }) {
   return (
     <label className="flex items-start gap-2 text-xs">
-      <input
-        type="checkbox"
+      <Checkbox
         checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
+        onCheckedChange={(state) => onChange((state === true))}
       />
       {label}
     </label>

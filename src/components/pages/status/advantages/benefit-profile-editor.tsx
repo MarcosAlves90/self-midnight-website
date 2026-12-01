@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { BENEFIT_KINDS, getBenefitSelections, isBenefitKind, type BenefitSelection } from "@/modules/advantages/domain/benefit-profile";
@@ -40,14 +41,14 @@ export function BenefitProfileEditor({
       </ul>}
       {editing && unallocated > 0 && available.length > 0 && <label htmlFor={id} className="grid gap-1">
         Adicionar benefício
-        <select id={id} value="" className="border-input bg-background min-h-11 w-full min-w-0 rounded-md border px-2 text-sm"
+        <NativeSelect id={id} value="" className="border-input bg-background min-h-11 w-full min-w-0 rounded-md border px-2 text-sm"
           onChange={(event) => {
             const kind = event.target.value;
             if (isBenefitKind(kind) && available.includes(kind)) update?.([...values, { kind, ranks: 1 }]);
           }}>
           <option value="">Selecione</option>
           {available.map((kind) => <option key={kind} value={kind}>{BENEFIT_KINDS[kind]}</option>)}
-        </select>
+        </NativeSelect>
       </label>}
     </fieldset>
   );

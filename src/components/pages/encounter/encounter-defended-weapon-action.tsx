@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
@@ -57,21 +58,21 @@ export function EncounterDefendedWeaponAction({
           {assets.length > 0 && pending.options.includes("bind") && (
             <label className="grid min-w-0 gap-1 text-sm">
               Como travar
-              <select className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2"
+              <NativeSelect className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2"
                 value={selected?.id ?? ""} onChange={(event) => { setAssetId(event.target.value); setTokenId(""); }}>
                 <option value="">Desarmado</option>
                 {assets.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-              </select>
+              </NativeSelect>
             </label>
           )}
           {tokens.length > 1 && (
             <label className="grid min-w-0 gap-1 text-sm">
               Arma realmente empunhada
-              <select className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2"
+              <NativeSelect className="min-h-10 w-full min-w-0 rounded-md border bg-background px-2"
                 value={tokenId} onChange={(event) => setTokenId(event.target.value)}>
                 <option value="">Selecione</option>
                 {tokens.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-              </select>
+              </NativeSelect>
             </label>
           )}
           <div className="flex min-w-0 flex-wrap gap-2">

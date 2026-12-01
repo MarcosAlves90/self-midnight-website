@@ -1,5 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import React, { useEffect, useState } from "react";
 import { EncounterSensoryActionFields } from "./encounter-sensory-action-fields";
 import type { SensoryEncounterCommand } from "@/modules/encounter-session-state/application/sensory-encounter-command";
@@ -113,43 +116,43 @@ export function EncounterSensoryPanel({ encounter, userId, repository }: Props) 
         onSubmit={(event) => { event.preventDefault(); if (!busy) void submit(); }}>
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <label className="grid min-w-0 gap-1 text-sm">Quem usa o poder
-            <select className={field} value={actorId} disabled={busy} onChange={({ target }) => {
+            <NativeSelect className={field} value={actorId} disabled={busy} onChange={({ target }) => {
               setChosenActor(target.value); setOptions(undefined); setPowerId(""); setMessage(""); setError(undefined); resetContact();
             }}>
               <option value="">Selecione</option>
               {links.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <Button type="button" variant="outline" disabled={!actorId || busy} onClick={() => void load()}>Consultar ficha</Button>
         </div>
         {optionsCurrent && (
           sources.length ? <label className="grid min-w-0 gap-1 text-sm">Poder
-            <select className={field} value={powerId} disabled={busy} onChange={({ target }) => {
+            <NativeSelect className={field} value={powerId} disabled={busy} onChange={({ target }) => {
               setPowerId(target.value); setMessage(""); resetContact();
             }}>
               <option value="">Selecione</option>
               {sources.map((row) => <option key={row.powerId} value={row.powerId}>{row.name} · {row.rank}</option>)}
-            </select>
+            </NativeSelect>
           </label> : <p className="text-sm text-muted-foreground">Nenhuma opção sensorial automatizada está disponível nesta ficha.</p>
         )}
         {source?.effect === "comunicacao" && <>
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="grid min-w-0 gap-1 text-sm">Destinatário
-              <select className={field} value={targetId} onChange={({ target }) => { setTargetId(target.value); setAccepts(false); }}>
+              <NativeSelect className={field} value={targetId} onChange={({ target }) => { setTargetId(target.value); setAccepts(false); }}>
                 <option value="">Selecione</option>
                 {links.filter((item) => item.id !== actorId).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             <label className="grid min-w-0 gap-1 text-sm">Canal de comunicação
-              <select className={field} value={channel} onChange={({ target }) =>
+              <NativeSelect className={field} value={channel} onChange={({ target }) =>
                 setChannel(target.value === "clear" ? "clear" : target.value === "blocked" ? "blocked" : "unknown")}>
                 <option value="unknown">Ainda não confirmado</option>
                 <option value="clear">Disponível</option><option value="blocked">Bloqueado</option>
-              </select>
+              </NativeSelect>
             </label>
           </div>
           {source.rank >= 3 && <label className="grid gap-1 text-sm">Alcance confirmado na cena
-            <select className={field} value={scale ?? ""} onChange={({ target }) => {
+            <NativeSelect className={field} value={scale ?? ""} onChange={({ target }) => {
               switch (target.value) {
                 case "regional": case "planetary": case "same-plane": setScale(target.value); break;
                 default: setScale(undefined);
@@ -159,25 +162,25 @@ export function EncounterSensoryPanel({ encounter, userId, repository }: Props) 
               <option value="regional">Dentro da região</option>
               <option value="planetary">No mesmo planeta</option>
               <option value="same-plane">No mesmo plano</option>
-            </select>
+            </NativeSelect>
           </label>}
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepts} onChange={({ target }) => setAccepts(target.checked)} />
+          <label className="flex items-start gap-2 text-sm"><Checkbox checked={accepts} onCheckedChange={(state) => setAccepts((state === true))} />
             O destinatário aceita o contato.</label>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={language} onChange={({ target }) => setLanguage(target.checked)} />
+          <label className="flex items-start gap-2 text-sm"><Checkbox checked={language} onCheckedChange={(state) => setLanguage((state === true))} />
             Eles falam um idioma em comum.</label>
           <label className="grid min-w-0 gap-1 text-sm">Mensagem privada
-            <textarea className={field + " min-h-20 py-2"} maxLength={1000} value={message} onChange={({ target }) => setMessage(target.value)} />
+            <Textarea className={field + " min-h-20 py-2"} maxLength={1000} value={message} onChange={({ target }) => setMessage(target.value)} />
           </label>
           <Button type="submit" disabled={busy || !targetId || !message.trim() || !accepts || channel !== "clear"}>Enviar mensagem</Button>
         </>}
         {source?.effect === "compreender" && <>
           <label className="grid gap-1 text-sm">O que o personagem tenta fazer
-            <select className={field} value={direction} onChange={({ target }) =>
+            <NativeSelect className={field} value={direction} onChange={({ target }) =>
               setDirection(target.value === "reading" ? "reading" : target.value === "speaking" ? "speaking" : "understanding")}>
               <option value="understanding">Compreender</option><option value="speaking">Falar</option><option value="reading">Ler</option>
-            </select>
+            </NativeSelect>
           </label>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={hasLanguage} onChange={({ target }) => setHasLanguage(target.checked)} />
+          <label className="flex items-start gap-2 text-sm"><Checkbox checked={hasLanguage} onCheckedChange={(state) => setHasLanguage((state === true))} />
             O interlocutor usa um idioma.</label>
           <Button type="submit" disabled={busy}>Verificar compreensão</Button>
         </>}

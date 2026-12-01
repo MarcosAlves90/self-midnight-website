@@ -226,7 +226,7 @@ describe("EncounterDamageAction Perception Line seam", () => {
     expect(source).toContain("lengthFeet");
     expect(source).toContain("sem teste de ataque ou Dodge");
     expect(source).toContain("selectedPerceptionLineAreaTargetIds");
-    expect(source).toContain('type="checkbox"');
+    expect(source).toMatch(/<Checkbox\s+checked=\{selectedPerceptionLineAreaTargetIds\.includes\(/);
     expect(source).toContain("selection");
     expect(source).toContain("selective");
     expect(source).not.toContain("Math.random");

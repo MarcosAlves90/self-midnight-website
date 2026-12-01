@@ -12,6 +12,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Changed
 
+- Redesign character cards as framed trading cards in the dashboard and gallery, with a square portrait and visible actions.
+- Integrate Campaigns into the dashboard shell and standardize its page heading, panels, and controls.
+- Remove the divider below dashboard page headings while keeping titles, descriptions, and actions.
+- Remove the standalone character sheet overview and move its child pages directly under the dashboard.
+- Rebuild the dashboard shell and shortcut cards from shadcn/ui's dashboard block while retaining the MidNight Blue palette and square character portraits.
+- Standardize text fields, checkboxes, single-choice selects, the skills table, password controls, and dashboard feedback on shadcn/ui primitives without changing game rules.
+
 - Blocks routine tests, Skill Mastery, and passive opposition for this exception.
 - Prevents Expertise dialog content from being cut off on short screens.
 - Translated the README, CHANGELOG, and issue template into English and added the English-only documentation rule in CONTRIBUTING.md.

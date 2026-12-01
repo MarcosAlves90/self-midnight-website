@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState } from "react";
 import type {
   EncounterDocument,
@@ -181,7 +182,7 @@ export function EncounterNaturalDamageRecoveryAction({
               <Label htmlFor="encounter-natural-damage-recovery-target">
                 Personagem
               </Label>
-              <select
+              <NativeSelect
                 id="encounter-natural-damage-recovery-target"
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={selectedTargetId}
@@ -200,7 +201,7 @@ export function EncounterNaturalDamageRecoveryAction({
                     {target.label} — {stepLabel(target)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             {selectedTarget && (

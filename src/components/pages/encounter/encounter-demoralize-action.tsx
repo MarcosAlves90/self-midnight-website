@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -84,7 +85,7 @@ export function EncounterDemoralizeAction({
           ação mesmo sem efeito e não muda a atitude do alvo.
         </p>
         <Label htmlFor="demoralize-target">Alvo</Label>
-        <select
+        <NativeSelect
           id="demoralize-target"
           className="block rounded border bg-background p-2"
           value={targetId}
@@ -96,9 +97,9 @@ export function EncounterDemoralizeAction({
               {label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <Label htmlFor="demoralize-method">Perícia</Label>
-        <select
+        <NativeSelect
           id="demoralize-method"
           className="block rounded border bg-background p-2"
           value={method}
@@ -108,9 +109,9 @@ export function EncounterDemoralizeAction({
         >
           <option value="intimidation">Intimidação</option>
           <option value="taunt">Enganação (requer Provocar)</option>
-        </select>
+        </NativeSelect>
         <Label htmlFor="demoralize-interaction">Condições da interação</Label>
-        <select
+        <NativeSelect
           id="demoralize-interaction"
           className="block rounded border bg-background p-2"
           value={interaction}
@@ -125,9 +126,9 @@ export function EncounterDemoralizeAction({
           </option>
           <option value="unaware">Não percebe o autor</option>
           <option value="immune">Imune a esta interação</option>
-        </select>
+        </NativeSelect>
         <Label htmlFor="demoralize-leverage">Circunstância adicional</Label>
-        <select
+        <NativeSelect
           id="demoralize-leverage"
           className="block rounded border bg-background p-2"
           value={leverage}
@@ -140,7 +141,7 @@ export function EncounterDemoralizeAction({
           <option value={0}>Nenhuma</option>
           <option value={2}>Vantagem menor (+2)</option>
           <option value={5}>Vantagem maior (+5)</option>
-        </select>
+        </NativeSelect>
         <Button type="submit" disabled={!ready || isApplying}>
           Resolver desmoralização
         </Button>

@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { getEncounterActorParticipantId } from "./encounter-ui";
 import { useEffect, useMemo, useState } from "react";
 import type {
@@ -275,7 +277,7 @@ export function EncounterNullifySimultaneousAction({
                   <Label htmlFor="encounter-nullify-simultaneous-attack">
                     Nulificar Simultâneo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-nullify-simultaneous-attack"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedAttackKey}
@@ -297,13 +299,13 @@ export function EncounterNullifySimultaneousAction({
                           : "Vontade"}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="encounter-nullify-simultaneous-target">
                     Alvo
                   </Label>
-                  <select
+                  <NativeSelect
                     id="encounter-nullify-simultaneous-target"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={selectedTargetId}
@@ -322,7 +324,7 @@ export function EncounterNullifySimultaneousAction({
                         {target.label} · {target.effects.length} efeito(s)
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
 
@@ -342,16 +344,15 @@ export function EncounterNullifySimultaneousAction({
                           {targetEffects.map((effect) => (
                             <li key={effect.targetEffectId}>
                               <label className="flex items-start gap-2">
-                                <input
-                                  type="checkbox"
+                                <Checkbox
                                   className="mt-1"
                                   checked={selectedTargetEffectIds.includes(
                                     effect.targetEffectId,
                                   )}
                                   disabled={isExecuting}
-                                  onChange={(event) => {
+                                  onCheckedChange={(state) => {
                                     setSelectedTargetEffectIds((current) =>
-                                      event.target.checked
+                                      (state === true)
                                         ? current.includes(
                                             effect.targetEffectId,
                                           )

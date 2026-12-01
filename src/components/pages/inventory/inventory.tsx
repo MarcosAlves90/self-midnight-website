@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useMemo, useState } from "react";
 import {
   Building2,
@@ -12,6 +14,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
+import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +26,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageHeading } from "@/components/ui/page-heading";
 import { Textarea } from "@/components/ui/textarea";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import type {
@@ -317,32 +321,25 @@ export default function Inventory() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm uppercase tracking-[0.2em] text-muted-foreground">
-            Ficha selecionada
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight">Inventário</h1>
-          <p className="mt-1 text-muted-foreground">
-            Equipamentos comuns e dispositivos vinculados aos poderes desta
-            ficha.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/campaigns"
-            className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+      <PageHeading
+        id="inventory-heading"
+        title="Inventário"
+        description="Equipamentos comuns e dispositivos vinculados aos poderes desta ficha."
+        busy={isSyncing}
+        actions={
+          <Button
+            asChild
+            variant="outline"
+            size="toolbar"
+            className="h-auto min-h-11 max-w-full whitespace-normal text-start"
           >
-            <Users className="size-4" aria-hidden="true" />
-            Campanhas e veículos compartilhados
-          </Link>
-          <div className="text-sm text-muted-foreground" aria-live="polite">
-            {isSyncing
-              ? "Salvando alterações…"
-              : "Alterações salvas automaticamente"}
-          </div>
-        </div>
-      </header>
+            <Link href={CAMPAIGNS_PATH}>
+              <Users aria-hidden="true" />
+              Campanhas e veículos compartilhados
+            </Link>
+          </Button>
+        }
+      />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card>
@@ -432,7 +429,7 @@ export default function Inventory() {
                   <Label htmlFor="asset-device-removability">
                     Removibilidade da sessão
                   </Label>
-                  <select
+                  <NativeSelect
                     id="asset-device-removability"
                     value={draft.deviceRemovability ?? "removable"}
                     className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
@@ -451,15 +448,13 @@ export default function Inventory() {
                     <option value="easily-removable">
                       Facilmente removível
                     </option>
-                  </select>
+                  </NativeSelect>
                   <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={draft.deviceIndestructible === true}
-                      onChange={(event) =>
-                        setDraft((previous) => ({
+                      onCheckedChange={(state) => setDraft((previous) => ({
                           ...previous,
-                          deviceIndestructible: event.target.checked,
+                          deviceIndestructible: (state === true),
                         }))
                       }
                     />
@@ -475,7 +470,7 @@ export default function Inventory() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="asset-kind">Tipo</Label>
-                  <select
+                  <NativeSelect
                     id="asset-kind"
                     value={draft.kind}
                     onChange={(event) => {
@@ -511,7 +506,7 @@ export default function Inventory() {
                   >
                     <option value="equipment">Equipment</option>
                     <option value="device">Device</option>
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="asset-cost">
@@ -567,7 +562,7 @@ export default function Inventory() {
                   </legend>
                   <div className="space-y-2">
                     <Label htmlFor="asset-profile-kind">Perfil</Label>
-                    <select
+                    <NativeSelect
                       id="asset-profile-kind"
                       value={profileChoice}
                       onChange={(event) =>
@@ -589,7 +584,7 @@ export default function Inventory() {
                           {SESSION_EQUIPMENT_PRESETS[id].label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
 
                   {draft.preservedProfile?.sessionPreset && (
@@ -623,7 +618,7 @@ export default function Inventory() {
                       <Label htmlFor="alternate-vehicle-base">
                         Veículo-base
                       </Label>
-                      <select
+                      <NativeSelect
                         id="alternate-vehicle-base"
                         value={draft.alternateVehicleBaseAssetId ?? ""}
                         onChange={(event) => {
@@ -664,7 +659,7 @@ export default function Inventory() {
                               {asset.name} · {asset.pointCost} EP
                             </option>
                           ))}
-                      </select>
+                      </NativeSelect>
                       {draft.alternateVehicleBaseAssetId && (
                         <>
                           <Label htmlFor="alternate-vehicle-full-cost">
@@ -725,10 +720,9 @@ export default function Inventory() {
                           key={power.id}
                           className="flex items-start gap-2 text-sm"
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={draft.linkedPowerIds.includes(power.id)}
-                            onChange={() => togglePower(power.id)}
+                            onCheckedChange={() => togglePower(power.id)}
                             className="mt-0.5 size-4 accent-primary"
                           />
                           <span>{power.name || power.id}</span>
@@ -964,7 +958,7 @@ function HeadquartersProfileFields({
     <div className="space-y-3">
       <div className="space-y-2">
         <Label htmlFor="headquarters-size">Size da estrutura</Label>
-        <select
+        <NativeSelect
           id="headquarters-size"
           value={profile.size}
           onChange={(event) =>
@@ -977,7 +971,7 @@ function HeadquartersProfileFields({
               {option.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <p className="text-xs text-muted-foreground">
           Referência canônica: {sizeCost > 0 ? "+" + sizeCost : sizeCost} ponto
           {Math.abs(sizeCost) === 1 ? "" : "s"} relativo a Small. O custo do
@@ -1030,7 +1024,7 @@ function VehicleProfileFields({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="vehicle-size">Size</Label>
-          <select
+          <NativeSelect
             id="vehicle-size"
             value={profile.size}
             onChange={(event) =>
@@ -1043,7 +1037,7 @@ function VehicleProfileFields({
                 {option.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <VehicleNumberField
           id="vehicle-strength"
@@ -1126,7 +1120,7 @@ function VehicleProfileFields({
             key={`${movement.mode}-${index}`}
             className="grid gap-2 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_7rem_auto]"
           >
-            <select
+            <NativeSelect
               aria-label={`Modo de movimento ${index + 1}`}
               value={movement.mode}
               onChange={(event) =>
@@ -1150,7 +1144,7 @@ function VehicleProfileFields({
                   {option.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Input
               aria-label={`Efeito de movimento ${index + 1}`}
               value={movement.effectId}

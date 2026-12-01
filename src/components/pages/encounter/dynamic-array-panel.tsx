@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { EncounterArrayInput, EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
@@ -169,7 +171,7 @@ export function DynamicArrayPanel({
           <h3 className="text-sm font-semibold">Arranjos dinâmicos</h3>
           <label className="grid min-w-0 gap-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3">
             Grupo
-            <select
+            <NativeSelect
               value={arrayId}
               className="border-input bg-background min-h-11 w-full min-w-0 rounded-md border px-2 py-1 text-sm"
               onChange={(event) => {
@@ -190,7 +192,7 @@ export function DynamicArrayPanel({
                   {array.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {selected.staticMembers?.length ? (
             <fieldset className="min-w-0 space-y-2 rounded-md border border-border p-3">
@@ -234,7 +236,7 @@ export function DynamicArrayPanel({
                 {member.name}: {member.effectName}
                 <span className="block text-xs text-muted-foreground">Até {member.maxRank} graduações</span>
               </span>
-              <input
+              <Input
                 type="number"
                 min={0}
                 max={member.maxRank}
