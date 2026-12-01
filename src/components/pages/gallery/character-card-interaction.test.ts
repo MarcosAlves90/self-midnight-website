@@ -8,32 +8,22 @@ const characterCardSource = readFileSync(
 );
 
 describe("character card primary interaction", () => {
-  it("keeps visual layers out of the primary link hit target", () => {
-    const portrait = characterCardSource.slice(
-      characterCardSource.indexOf("function MugshotArea"),
-      characterCardSource.indexOf("function CharacterInfo"),
-    );
-    expect(portrait).toContain("pointer-events-none relative");
-    expect(portrait).toContain("aspect-square");
-    expect(characterCardSource).toContain(
-      'className="p-3 sm:p-4 flex flex-col flex-1 gap-3 sm:gap-4 relative z-10 pointer-events-none"',
-    );
+  it("has a square portrait and stretches the visible sheet link over the card", () => {
+    expect(characterCardSource).toContain("aspect-square");
+    expect(characterCardSource).toContain("Abrir ficha");
+    expect(characterCardSource).toContain("after:absolute after:inset-0 after:z-10");
+    expect(characterCardSource).toContain('aria-label={`Acessar ficha de ${heroName}`}');
   });
 
-  it("keeps the accessible link above visuals without bubbling a duplicate selection", () => {
-    expect(characterCardSource).toContain('className="absolute inset-0 z-10"');
-    expect(characterCardSource).toContain("e.stopPropagation();");
-    expect(characterCardSource).toContain(
-      "aria-label={`Acessar ficha de ${heroName}`}",
-    );
+  it("does not intercept modified clicks or navigate twice", () => {
+    expect(characterCardSource).toContain("event.metaKey || event.ctrlKey || event.shiftKey || event.altKey");
+    expect(characterCardSource).not.toContain("onClick={onSelect}");
   });
 
-  it("keeps the card-actions control in its independent layer", () => {
-    expect(characterCardSource).toContain(
-      'className="absolute top-2 left-2 right-2 z-20',
-    );
+  it("keeps the always-visible card actions in an independent touch target", () => {
+    expect(characterCardSource).toContain('className="relative z-20"');
     expect(characterCardSource).toContain("<CardActionsButton");
-    expect(characterCardSource).toContain("actions={actions}");
+    expect(characterCardSource).toContain('className="size-11 opacity-100 sm:opacity-100"');
     expect(characterCardSource).toContain("isBusy={isDeleting}");
   });
 });

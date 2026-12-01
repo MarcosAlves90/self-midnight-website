@@ -1,41 +1,15 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronRight } from "lucide-react";
+import { CharacterCardSkeleton } from "./character-card-skeleton";
 
 export function GridSkeleton() {
   return (
-    <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 animate-in fade-in duration-500">
-      {[...Array(10)].map((_, i) => (
-        <div
-          key={i}
-          className="rounded-lg border border-border bg-card overflow-hidden flex flex-col shadow-md"
-        >
-          {/* Mugshot Area Skeleton */}
-          <div className="h-40 w-full bg-muted/20 relative border-b border-border">
-            <Skeleton className="absolute inset-0" />
-          </div>
-
-          {/* Info Area Skeleton */}
-          <div className="p-3 space-y-3">
-            <div className="flex justify-between items-start">
-              <div className="space-y-1.5">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-3 w-16 opacity-50" />
-              </div>
-              <Skeleton className="h-4 w-8" />
-            </div>
-
-            <div className="flex justify-between items-center pt-1">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-3 w-12" />
-            </div>
-
-            <div className="flex gap-2 pt-1">
-              <Skeleton className="h-8 flex-1 rounded-md" />
-              <Skeleton className="h-8 w-8 rounded-md" />
-            </div>
-          </div>
-        </div>
-      ))}
+    <div
+      role="status"
+      aria-label="Carregando fichas"
+      className="grid grid-cols-1 gap-4 min-[23.75rem]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+    >
+      {Array.from({ length: 10 }, (_, i) => <CharacterCardSkeleton key={i} />)}
     </div>
   );
 }

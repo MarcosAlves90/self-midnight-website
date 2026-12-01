@@ -77,7 +77,7 @@ export const GalleryGrid = React.memo(function GalleryGrid({
   }
 
   return (
-    <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+    <div className="grid grid-cols-1 gap-4 min-[23.75rem]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
       {/* Folders */}
       {folders.map((folder) => (
         <FolderCard

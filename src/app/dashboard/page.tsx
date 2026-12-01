@@ -22,7 +22,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { PageHeading } from "@/components/ui/page-heading";
-import { Skeleton } from "@/components/ui/skeleton";
+import { CharacterCardSkeleton } from "@/components/pages/gallery/character-card-skeleton";
 import { CharacterCard } from "@/components/pages/gallery/character-card";
 import { QuickActionLink } from "@/components/pages/dashboard/dashboard-cards";
 import { useDashboardRecentCharacters } from "@/components/pages/dashboard/use-dashboard-recent-characters";
@@ -146,15 +146,7 @@ const RecentCharactersList = memo(function RecentCharactersList({
         role="status"
         className="grid grid-cols-1 justify-start gap-4 @min-[22rem]:grid-cols-2 @min-[36rem]:grid-cols-3 @min-[48rem]:grid-cols-[repeat(3,minmax(0,17rem))]"
       >
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="overflow-hidden rounded-xl border">
-            <Skeleton className="aspect-square w-full rounded-none" />
-            <div className="space-y-3 p-3">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
-            </div>
-          </div>
-        ))}
+        {[1, 2, 3].map((i) => <CharacterCardSkeleton key={i} />)}
       </div>
     );
   }

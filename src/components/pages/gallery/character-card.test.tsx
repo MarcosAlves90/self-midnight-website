@@ -111,6 +111,9 @@ describe("CharacterCard", () => {
     expect(markup).toContain("Eliminar ficha");
     expect(markup).not.toContain("data-character-context-trigger");
     expect(markup).toContain("Acessar ficha de Codinome");
+    expect(markup).toContain("Abrir ficha");
+    expect(markup).toContain("Nível de poder 1");
+    expect(markup).toContain('href="/dashboard/individual/character-1"');
   });
 
   it("shows the automatic approval status from the character complications", () => {

@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Changed
 
+- Redesign character cards as framed trading cards in the dashboard and gallery, with a square portrait and visible actions.
 - Integrate Campaigns into the dashboard shell and standardize its page heading, panels, and controls.
 - Remove the divider below dashboard page headings while keeping titles, descriptions, and actions.
 - Remove the standalone character sheet overview and move its child pages directly under the dashboard.
