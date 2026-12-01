@@ -71,6 +71,7 @@ describe("character card sizing", () => {
 
   it("uses the same footer row and container-based styling on every surface", () => {
     const styles = readFileSync(new URL("./character-card.module.css", import.meta.url), "utf8");
+    expect(styles).toMatch(/\.frame::before \{[^}]*right: 0;[^}]*height: 62%;[^}]*clip-path:/);
     expect(styles).toMatch(/\.footer \{\s*grid-area: 2 \/ 1;/);
     expect(styles).toMatch(/\.foilCorner \{\s*grid-area: 2 \/ 1;/);
     expect(styles).not.toMatch(/\.(?:galleryGrid|recentGrid) (?:\.card|\.railLabel)/);

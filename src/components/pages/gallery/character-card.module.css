@@ -71,6 +71,19 @@
     linear-gradient(128deg, color-mix(in oklab, var(--foreground) 43%, var(--card) 57%), var(--card) 34%, var(--card-metal-shadow) 78%, var(--border));
 }
 
+/* Keep the original bevel on the right edge, separate from the footer foil. */
+.frame::before {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  width: min(35%, 7rem);
+  height: 62%;
+  content: "";
+  clip-path: polygon(96% 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%, 83% 68%);
+  background: linear-gradient(158deg, transparent 10%, color-mix(in oklab, var(--foreground) 44%, var(--card) 56%) 73%, var(--border));
+}
+
 .face {
   display: grid;
   grid-template: minmax(0, 1fr) / var(--card-rail) minmax(0, 1fr);
