@@ -56,3 +56,6 @@ next-env.d.ts
 *.polis
 # Track POLIS policy, contracts, and machine-readable review evidence
 !/.polis/
+
+# PR screenshots belong on the visual-evidence branch, not on main.
+/visual-evidence/
