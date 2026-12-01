@@ -9,6 +9,7 @@ import AdvantagesSection from "@/components/pages/status/advantages";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeading } from "@/components/ui/page-heading";
 import { CharacterAdvancement } from "./character-advancement";
 
 const PowersSection = dynamic(() => import("@/modules/powers/ui"), {
@@ -61,10 +62,21 @@ function DeferredPowersSection() {
 export default function StatusPageContent() {
   return (
     <div className="@container min-w-0 space-y-4 pb-8">
-      <h1 className="sr-only">Status</h1>
-      <Button asChild variant="outline" size="toolbar" className="@min-[55rem]:hidden">
-        <a href="#pericias">Ir para Perícias</a>
-      </Button>
+      <PageHeading
+        id="status-heading"
+        title="Status"
+        description="Acompanhe os atributos, as defesas e as capacidades do personagem."
+        actions={
+          <Button
+            asChild
+            variant="outline"
+            size="toolbar"
+            className="@min-[55rem]:hidden"
+          >
+            <a href="#pericias">Ir para Perícias</a>
+          </Button>
+        }
+      />
       <AttributesGrid />
       <div className="grid min-w-0 items-start gap-4 @min-[55rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
         <div className="min-w-0 space-y-4">

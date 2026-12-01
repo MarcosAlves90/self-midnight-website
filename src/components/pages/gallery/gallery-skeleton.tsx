@@ -43,11 +43,22 @@ export function GridSkeleton() {
 function GallerySkeleton() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div aria-hidden="true" className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <Skeleton className="h-11 w-full sm:flex-1" />
-        <div className="flex flex-wrap gap-2">
-          <Skeleton className="h-11 w-32" />
-          <Skeleton className="h-11 w-32" />
+      {/* Header Skeleton */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-2">
+          <Skeleton className="h-9 w-48" />
+          <Skeleton className="h-4 w-64" />
+        </div>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-9 w-32" />
+          <Skeleton className="h-9 w-32" />
+        </div>
+      </div>
+
+      {/* Search Bar Skeleton */}
+      <div className="flex flex-col sm:flex-row gap-4">
+        <div className="relative flex-1">
+          <Skeleton className="h-10 w-full rounded-md" />
         </div>
       </div>
 

@@ -366,6 +366,7 @@ const CharacterGallery = React.memo(function CharacterGallery() {
   return (
     <GalleryLayout
       title="Galeria de fichas"
+      description="Abra uma ficha ou organize seus personagens em pastas."
       searchPlaceholder="Pesquisar por nome ou codinome..."
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}

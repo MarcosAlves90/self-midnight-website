@@ -65,6 +65,7 @@ import { EncounterArchivePanel } from "./encounter-archive-panel";
 import { EncounterDevicePanel } from "./encounter-device-panel";
 import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterLuck } from "./encounter-luck";
+import { PageHeading } from "@/components/ui/page-heading";
 import { EncounterConsole } from "./encounter-console";
 import { EncounterSensoryPanel } from "./encounter-sensory-panel";
 import { EncounterLiveConsole } from "./encounter-live-console";
@@ -918,7 +919,11 @@ export function EncounterPage() {
         className="min-w-0 space-y-4"
         aria-labelledby="encounters-empty-title"
       >
-        <h1 id="encounters-empty-title" className="sr-only">Encontros</h1>
+        <PageHeading
+          id="encounters-empty-title"
+          title="Encontros"
+          description="Veja os encontros em que você participa."
+        />
         <Card>
           <CardContent className="space-y-2 p-6">
             <h2 className="text-base font-semibold">

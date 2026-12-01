@@ -2,6 +2,7 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
+import { PageHeading } from "@/components/ui/page-heading";
 import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
@@ -403,14 +404,18 @@ export function EncounterConsole({
 
   return (
     <section className="space-y-6" aria-labelledby="encounter-setup-title">
-      <h1 id="encounter-setup-title" className="sr-only">
-        Configurar e publicar encontro
-      </h1>
-      {onCancel && (
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Voltar ao mapa
-        </Button>
-      )}
+      <PageHeading
+        id="encounter-setup-title"
+        title="Configurar e publicar encontro"
+        description="Dê um nome ao encontro e escolha quem vai participar."
+        actions={
+          onCancel && (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              Voltar ao mapa
+            </Button>
+          )
+        }
+      />
 
       {(error || formError) && (
         <p

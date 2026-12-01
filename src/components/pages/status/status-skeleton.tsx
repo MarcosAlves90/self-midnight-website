@@ -1,3 +1,4 @@
+import { PageHeading } from "@/components/ui/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function PanelSkeleton({
@@ -28,7 +29,17 @@ function PanelSkeleton({
 export function StatusSkeleton() {
   return (
     <div className="@container min-w-0 space-y-4">
-      <Skeleton className="h-11 w-36 @min-[55rem]:hidden" aria-hidden="true" />
+      <PageHeading
+        id="status-heading"
+        title="Status"
+        description="Acompanhe os atributos, as defesas e as capacidades do personagem."
+        actions={
+          <Skeleton
+            className="h-11 w-36 @min-[55rem]:hidden"
+            aria-hidden="true"
+          />
+        }
+      />
       <div role="status" aria-label="Carregando status">
         <div className="space-y-4" aria-hidden="true">
           <PanelSkeleton rows={8} cards />

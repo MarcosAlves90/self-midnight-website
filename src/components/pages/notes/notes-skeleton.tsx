@@ -1,3 +1,4 @@
+import { PageHeading } from "@/components/ui/page-heading";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const NOTES_GRID_CLASS =
@@ -6,15 +7,22 @@ export const NOTES_GRID_CLASS =
 export function NotesSkeleton() {
   return (
     <div className="space-y-6">
+      <PageHeading
+        id="gallery-heading"
+        title="Anotações"
+        description={
+          <Skeleton className="h-5 w-48 max-w-full" aria-hidden="true" />
+        }
+        actions={
+          <>
+            <Skeleton className="h-11 w-[123px]" aria-hidden="true" />
+            <Skeleton className="h-11 w-[116px]" aria-hidden="true" />
+          </>
+        }
+      />
       <div role="status" aria-label="Carregando anotações">
         <div aria-hidden="true" className="space-y-6">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Skeleton className="h-11 w-full sm:flex-1" />
-            <div className="flex flex-wrap gap-2">
-              <Skeleton className="h-11 w-[123px]" />
-              <Skeleton className="h-11 w-[116px]" />
-            </div>
-          </div>
+          <Skeleton className="h-11 w-full" />
           <div className="flex h-10 items-center">
             <Skeleton className="h-5 w-28" />
           </div>
