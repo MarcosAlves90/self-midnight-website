@@ -8,9 +8,9 @@ export function GridSkeleton() {
     <div
       role="status"
       aria-label="Carregando fichas"
-      className={cardStyles.galleryGrid}
+      className={`${cardStyles.galleryGrid} ${cardStyles.galleryLoadingGrid}`}
     >
-      {Array.from({ length: 10 }, (_, i) => <CharacterCardSkeleton key={i} />)}
+      {Array.from({ length: 4 }, (_, i) => <CharacterCardSkeleton key={i} />)}
     </div>
   );
 }

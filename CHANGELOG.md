@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep Gallery loading placeholders to one row and prevent desktop scrollbars from changing dashboard layout widths during navigation.
+
 ### Added
 
 - Allows normal untrained Expertise checks without training, using only task context and explicit GM approval, limited to DC 10–15.

@@ -171,7 +171,17 @@
 }
 
 @layer base {
-  html {
-    scrollbar-gutter: auto;
+  /* Blend any reserved desktop gutter into the inset dashboard frame. */
+  @media (width >= 48rem) {
+    html:has([data-dashboard-scroll-layout]) {
+      background-color: var(--sidebar);
+    }
+  }
+
+  /* Keep dashboard geometry stable when a route gains or loses a classic scrollbar.
+     Overlay scrollbars take no space. A short page still has no scrollbar thumb.
+     Radix compensates for the removed scrollbar itself while the body is locked. */
+  html:has([data-dashboard-scroll-layout]):not(:has(body[data-scroll-locked])) {
+    scrollbar-gutter: stable;
   }
 }

@@ -41,7 +41,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           }
         >
           <Sidebar variant="inset" />
-          <SidebarInset className="min-w-0">
+          <SidebarInset data-dashboard-scroll-layout className="min-w-0">
             <DashboardHeader />
             <div className="@container/main flex min-w-0 flex-1 flex-col px-4 py-4 md:py-6 lg:px-6">
               <RequireAuth>

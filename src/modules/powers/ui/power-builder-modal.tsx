@@ -75,8 +75,9 @@ function PowerBuilderModalContent({
   useEffect(() => {
     const originalOverflow = document.body.style.overflow;
     const originalPaddingRight = document.body.style.paddingRight;
-    const scrollbarWidth =
-      window.innerWidth - document.documentElement.clientWidth;
+    const root = document.documentElement;
+    const hasStableGutter = getComputedStyle(root).scrollbarGutter === "stable";
+    const scrollbarWidth = hasStableGutter ? 0 : window.innerWidth - root.clientWidth;
 
     document.body.style.overflow = "hidden";
     if (scrollbarWidth > 0) {
