@@ -26,16 +26,18 @@ import { IndividualSkeleton } from "./individual-skeleton";
 export default function Individual() {
   const { identity, updateIdentity } = useIdentityContext();
   const { selectedCharacter, isLoading: contextLoading } = useCharacter();
-  const { isReady } = useCharacterSheet();
+  const { isReady, state: sheetState } = useCharacterSheet();
+  const powerLevel = sheetState?.status.powerLevel ?? 0;
   const isLoading = contextLoading || (!!selectedCharacter && !isReady);
   const error =
     !selectedCharacter && !contextLoading ? "Nenhuma ficha selecionada" : null;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const exportCardRef = useRef<HTMLDivElement>(null);
+  const exportCardRef = useRef<HTMLElement>(null);
   const exportInProgress = useRef(false);
-  const [exportIdentity, setExportIdentity] = useState<typeof identity | null>(
-    null,
-  );
+  const [exportCard, setExportCard] = useState<{
+    identity: typeof identity;
+    powerLevel: number;
+  } | null>(null);
 
   const { uploadImage, uploading } = useCharacterUpload();
 
@@ -65,7 +67,7 @@ export default function Individual() {
     if (exportInProgress.current) return;
     exportInProgress.current = true;
     try {
-      flushSync(() => setExportIdentity(identity));
+      flushSync(() => setExportCard({ identity, powerLevel }));
       const card = exportCardRef.current;
       if (!card) throw new Error("Cartão indisponível");
       await card.querySelector("img")?.decode();
@@ -80,10 +82,10 @@ export default function Individual() {
       console.error("Erro ao salvar imagem:", error);
       toast.error("Não foi possível baixar o cartão. Tente novamente.");
     } finally {
-      setExportIdentity(null);
+      setExportCard(null);
       exportInProgress.current = false;
     }
-  }, [identity]);
+  }, [identity, powerLevel]);
 
   if (isLoading) {
     return <IndividualSkeleton />;
@@ -135,8 +137,8 @@ export default function Individual() {
         history={<HistoryLazy />}
         complications={<ComplicationsLazy />}
       />
-      {exportIdentity && (
-        <IdentityExportCard identity={exportIdentity} cardRef={exportCardRef} />
+      {exportCard && (
+        <IdentityExportCard {...exportCard} cardRef={exportCardRef} />
       )}
     </div>
   );

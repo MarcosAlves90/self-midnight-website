@@ -12,6 +12,7 @@ export function CharacterCardSurface({
   imagePosition,
   favoriteColor,
   headingLevel: Heading = "h3",
+  exportPortrait = false,
   children,
 }: {
   heroName: string;
@@ -21,6 +22,7 @@ export function CharacterCardSurface({
   imagePosition?: number;
   favoriteColor?: string;
   headingLevel?: "h2" | "h3";
+  exportPortrait?: boolean;
   children?: ReactNode;
 }) {
   const color = favoriteColor?.trim();
@@ -46,7 +48,7 @@ export function CharacterCardSurface({
           </div>
         </div>
         <div className={styles.artPanel}>
-          <MugshotArea profileImage={profileImage} imagePosition={imagePosition} heroName={heroName}>
+          <MugshotArea profileImage={profileImage} imagePosition={imagePosition} heroName={heroName} exportPortrait={exportPortrait}>
             <div data-character-portrait-heading
               className={cn(styles.portraitHeading, "flex min-w-0 items-start justify-between gap-1.5 px-2 py-2 sm:gap-2 sm:px-2.5")}>
               <div className="min-w-0">
@@ -87,11 +89,13 @@ function MugshotArea({
   profileImage,
   imagePosition,
   heroName,
+  exportPortrait,
   children,
 }: {
   profileImage?: string | null;
   imagePosition?: number;
   heroName: string;
+  exportPortrait: boolean;
   children: ReactNode;
 }) {
   const hasPortrait = Boolean(profileImage);
@@ -106,7 +110,8 @@ function MugshotArea({
         alt={heroName}
         imagePosition={imagePosition}
         fill
-        sizes="(max-width: 359px) 14rem, (max-width: 767px) min(50vw, 14rem), (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 16vw"
+        loading={exportPortrait ? "eager" : undefined}
+        sizes={exportPortrait ? "256px" : "(max-width: 359px) 14rem, (max-width: 767px) min(50vw, 14rem), (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 16vw"}
         fallback={
           <div
             aria-hidden="true"
