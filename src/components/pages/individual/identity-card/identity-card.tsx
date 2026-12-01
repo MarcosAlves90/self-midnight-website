@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 export const IdentityCard = React.memo(function IdentityCard() {
   const name = useIdentityField("name")?.trim();
   const heroName = useIdentityField("heroName")?.trim() || name || "Ficha sem nome";
+  const favoriteColor = useIdentityField("favoriteColor");
   const profileImage = useIdentityField("profileImage");
   const imagePosition = useIdentityField("imagePosition");
   const { state } = useCharacterSheet();
@@ -21,6 +22,7 @@ export const IdentityCard = React.memo(function IdentityCard() {
       <CharacterCardSurface
         heroName={heroName}
         civilName={name}
+        favoriteColor={favoriteColor}
         profileImage={profileImage}
         imagePosition={imagePosition}
         powerLevel={state?.status.powerLevel ?? 0}

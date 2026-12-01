@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { VenetianMask } from "lucide-react";
 import { CharacterImage } from "@/components/ui/custom/character-image";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,7 @@ export function CharacterCardSurface({
   powerLevel,
   profileImage,
   imagePosition,
+  favoriteColor,
   headingLevel: Heading = "h3",
   children,
 }: {
@@ -18,12 +19,19 @@ export function CharacterCardSurface({
   powerLevel: number;
   profileImage?: string | null;
   imagePosition?: number;
+  favoriteColor?: string;
   headingLevel?: "h2" | "h3";
   children?: ReactNode;
 }) {
+  const color = favoriteColor?.trim();
+  const accentStyle = color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)
+    ? ({ "--character-card-accent": color } as CSSProperties)
+    : undefined;
+
   return (
     <div
       data-character-card-surface
+      style={accentStyle}
       className={cn(styles.surface, "relative isolate flex min-w-0 flex-1 flex-col")}
     >
       <div className={styles.frame} aria-hidden="true" />
@@ -52,7 +60,7 @@ export function CharacterCardSurface({
                 )}
               </div>
               <div
-                className="flex min-w-8 shrink-0 flex-col items-center rounded-md border border-primary/35 bg-background/70 px-1.5 py-0.5 text-foreground"
+                className={cn(styles.powerBadge, "flex min-w-8 shrink-0 flex-col items-center rounded-md border bg-background/70 px-1.5 py-0.5 text-foreground")}
               >
                 <span className="sr-only">Nível de poder {powerLevel}</span>
                 <span aria-hidden="true" className="text-[9px] font-semibold text-muted-foreground">
@@ -67,7 +75,7 @@ export function CharacterCardSurface({
         </div>
       </div>
 
-      <div className="mx-1 mb-1 flex min-h-11 min-w-0 flex-col border-t border-primary/20 bg-linear-to-r from-card via-card to-transparent px-2 sm:px-3">
+      <div className={cn(styles.footer, "mx-1 mb-1 flex min-h-11 min-w-0 flex-col border-t px-2 sm:px-3")}>
         <div className={styles.foilCorner} aria-hidden="true" />
         {children}
       </div>

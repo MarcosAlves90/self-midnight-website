@@ -35,6 +35,8 @@
 }
 
 .surface {
+  --card-accent: var(--character-card-accent, var(--sidebar-primary));
+  --card-metal-shadow: color-mix(in oklab, var(--card-accent) 18%, var(--card));
   /* Keep the same card proportions regardless of portrait dimensions. */
   min-block-size: 140cqi;
 }
@@ -45,7 +47,7 @@
   inset: 0;
   pointer-events: none;
   clip-path: polygon(var(--card-cut) 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%, 0 var(--card-cut));
-  background: linear-gradient(128deg, color-mix(in oklab, var(--foreground) 70%, var(--card) 30%) 0%, color-mix(in oklab, var(--foreground) 22%, var(--card) 78%) 30%, var(--card) 62%, color-mix(in oklab, var(--sidebar-primary) 27%, var(--border) 73%) 100%);
+  background: linear-gradient(128deg, color-mix(in oklab, var(--foreground) 70%, var(--card) 30%) 0%, color-mix(in oklab, var(--foreground) 22%, var(--card) 78%) 30%, var(--card-metal-shadow) 62%, color-mix(in oklab, var(--card-accent) 38%, var(--border) 73%) 100%);
 }
 
 .frame::after {
@@ -54,8 +56,8 @@
   content: "";
   clip-path: inherit;
   background:
-    radial-gradient(ellipse at 100% 100%, color-mix(in oklab, var(--sidebar-primary) 35%, var(--muted) 65%), transparent 58%),
-    linear-gradient(128deg, color-mix(in oklab, var(--foreground) 43%, var(--card) 57%), var(--card) 34%, var(--card) 78%, var(--border));
+    radial-gradient(ellipse at 100% 100%, color-mix(in oklab, var(--card-accent) 42%, var(--muted) 65%), transparent 58%),
+    linear-gradient(128deg, color-mix(in oklab, var(--foreground) 43%, var(--card) 57%), var(--card) 34%, var(--card-metal-shadow) 78%, var(--border));
 }
 
 .frame::before {
@@ -117,11 +119,20 @@
   flex-direction: column;
   margin: 3px clamp(3px, 2.2cqi, 8px) 0 0;
   background:
-    repeating-linear-gradient(135deg, transparent 0 17px, color-mix(in oklab, var(--sidebar-primary) 11%, transparent) 18px, transparent 20px),
+    repeating-linear-gradient(135deg, transparent 0 17px, color-mix(in oklab, var(--card-accent) 19%, transparent) 18px, transparent 20px),
     repeating-linear-gradient(45deg, transparent 0 23px, color-mix(in oklab, var(--foreground) 5%, transparent) 24px, transparent 25px),
-    radial-gradient(ellipse at 52% 48%, color-mix(in oklab, var(--sidebar-primary) 32%, var(--card) 68%), var(--background) 74%);
+    radial-gradient(ellipse at 52% 48%, color-mix(in oklab, var(--card-accent) 49%, var(--card) 68%), var(--background) 74%);
   box-shadow: inset 1px 1px color-mix(in oklab, var(--foreground) 8%, transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 17%, var(--card) 83%);
+}
+
+.footer {
+  border-color: color-mix(in oklab, var(--card-accent) 35%, var(--border));
+  background: linear-gradient(to right, var(--card), var(--card-metal-shadow) 55%, transparent);
+}
+
+.powerBadge {
+  border-color: color-mix(in oklab, var(--card-accent) 46%, var(--border));
 }
 
 .foilCorner {
@@ -132,7 +143,7 @@
   height: calc(var(--card-cut) + 0.85rem);
   pointer-events: none;
   clip-path: polygon(54% 0, 100% 0, 100% calc(100% - var(--card-cut)), calc(100% - var(--card-cut)) 100%, 0 100%);
-  background: linear-gradient(128deg, var(--card), color-mix(in oklab, var(--foreground) 40%, var(--sidebar-primary) 10%, var(--card) 50%));
+  background: linear-gradient(128deg, var(--card), color-mix(in oklab, var(--foreground) 35%, var(--card-accent) 32%, var(--card) 33%));
 }
 
 .portraitHeading {
@@ -173,8 +184,8 @@
   width: min(66%, 11rem);
   height: auto;
   aspect-ratio: 1;
-  color: color-mix(in oklab, var(--foreground) 42%, var(--sidebar-primary) 58%);
-  filter: drop-shadow(0 0 0.6rem color-mix(in oklab, var(--sidebar-primary) 65%, transparent));
+  color: color-mix(in oklab, var(--foreground) 42%, var(--card-accent) 58%);
+  filter: drop-shadow(0 0 0.6rem color-mix(in oklab, var(--card-accent) 65%, transparent));
 }
 
 @container card (max-width: 11rem) {

@@ -116,6 +116,32 @@ describe("CharacterCard", () => {
     expect(markup).toContain('href="/dashboard/individual/character-1"');
   });
 
+  it.each([
+    ["#A31F4E", "#A31F4E"],
+    [" #0f0 ", "#0f0"],
+    ["#000000", "#000000"],
+    ["#ffffff", "#ffffff"],
+    ["", null],
+    ["Azul", null],
+    ["var(--background)", null],
+  ])("uses the character's own accent for %j, or falls back to the theme", (favoriteColor, accent) => {
+    const markup = renderToStaticMarkup(
+      <CharacterCard
+        character={{ ...character, identity: { ...character.identity, favoriteColor } }}
+        onSelect={vi.fn()}
+        onDelete={vi.fn()}
+        isDeleting={false}
+        canToggleAdminHidden={false}
+      />,
+    );
+
+    if (accent) {
+      expect(markup).toContain(`data-character-card-surface="true" style="--character-card-accent:${accent}"`);
+    } else {
+      expect(markup).not.toContain("--character-card-accent:");
+    }
+  });
+
   it("does not expose complication approval on character cards", () => {
     const approvedCharacter: CharacterDocument = {
       ...character,

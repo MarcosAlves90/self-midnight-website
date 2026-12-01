@@ -153,6 +153,7 @@ export function CharacterCard({
             heroName={heroName}
             civilName={civilName}
             powerLevel={powerLevel}
+            favoriteColor={character.identity.favoriteColor}
             profileImage={character.identity.profileImage}
             imagePosition={character.identity.imagePosition}
           >
