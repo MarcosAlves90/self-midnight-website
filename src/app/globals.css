@@ -171,7 +171,24 @@
 }
 
 @layer base {
-  html {
-    scrollbar-gutter: auto;
+  /* Blend any reserved desktop gutter into the inset dashboard frame. */
+  @media (width >= 48rem) {
+    html:has([data-dashboard-scroll-layout]) {
+      background-color: var(--sidebar);
+    }
+  }
+
+  @supports (scrollbar-gutter: stable) {
+    /* Keep native classic-scrollbar space through route changes and modal locks.
+       Overlay scrollbars take no space, and short pages still have no thumb. */
+    html:has([data-dashboard-scroll-layout]) {
+      scrollbar-gutter: stable;
+    }
+
+    /* Radix adds a margin for a removed scrollbar. The gutter already keeps
+       that space, even in browsers that omit it from clientWidth on short pages. */
+    html:has([data-dashboard-scroll-layout]) body[data-scroll-locked] {
+      margin-right: 0 !important;
+    }
   }
 }
