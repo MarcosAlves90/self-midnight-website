@@ -53,12 +53,15 @@ import type {
   ExecuteEncounterWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Archive, Grid3X3, Plus } from "lucide-react";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  SheetTrigger,
 } from "@/components/ui/sheet";
 import { EncounterCounteringAction } from "./encounter-countering-action";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
@@ -913,49 +916,88 @@ export function EncounterPage() {
 
   if (!user) return <EncounterSkeleton />;
 
-  if (!isAdmin && !activeEncounter) {
+  if (!activeEncounter) {
     return (
       <section
-        className="min-w-0 space-y-4"
+        data-encounter-workspace="true"
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         aria-labelledby="encounters-empty-title"
       >
-        <PageHeading
-          id="encounters-empty-title"
-          title="Encontros"
-          description="Veja os encontros em que você participa."
-        />
-        <Card>
-          <CardContent className="space-y-2 p-6">
-            <h2 className="text-base font-semibold">
-              Nenhum encontro disponível
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Assim que o mestre adicionar você a um encontro, ele aparecerá
-              aqui.
-            </p>
-          </CardContent>
-        </Card>
+        <div className="shrink-0 border-b bg-background px-3 py-2 sm:px-4">
+          <PageHeading
+            compact
+            id="encounters-empty-title"
+            title="Encontros"
+            description="Mesa de Mutantes & Malfeitores"
+            actions={isAdmin && !isLocalMode && (
+              <Sheet>
+                <SheetTrigger asChild>
+                  <Button type="button" variant="outline" className="min-h-11">
+                    <Archive aria-hidden="true" /> Arquivo
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="right" closeLabel="Fechar arquivo" className="w-full overflow-y-auto sm:max-w-lg">
+                  <SheetHeader>
+                    <SheetTitle>Arquivo de encontros</SheetTitle>
+                    <SheetDescription>Consulte os registros de sessões anteriores.</SheetDescription>
+                  </SheetHeader>
+                  <div className="px-4 pb-6"><EncounterArchivePanel key={user.uid} user={user} /></div>
+                </SheetContent>
+              </Sheet>
+            )}
+          />
+        </div>
+        <div className="flex min-h-0 flex-1 justify-center overflow-auto bg-slate-950 bg-[linear-gradient(to_right,#24314b_1px,transparent_1px),linear-gradient(to_bottom,#24314b_1px,transparent_1px)] bg-[size:3rem_3rem] p-4">
+          <Card className="my-auto w-full max-w-md shadow-xl">
+            <CardContent className="space-y-3 pt-0">
+              <Grid3X3 className="size-6 text-primary" aria-hidden="true" />
+              <h2 className="text-lg font-semibold">Nenhum encontro disponível</h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {isAdmin
+                  ? "Escolha os participantes para abrir o mapa. Lá você pode posicionar as peças e iniciar o combate quando quiser."
+                  : "Assim que o mestre adicionar você a um encontro, a mesa aparecerá aqui."}
+              </p>
+              {isAdmin && (
+                <Sheet open={isConfiguring} onOpenChange={(open) => {
+                  if (open || !isCreating) setIsConfiguring(open);
+                }}>
+                  <SheetTrigger asChild>
+                    <Button type="button" className="min-h-11">
+                      <Plus aria-hidden="true" /> Criar encontro
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent
+                    side="right"
+                    closeLabel="Fechar configuração"
+                    className="w-full overflow-y-auto sm:max-w-3xl"
+                    onCloseAutoFocus={(event) => {
+                      if (focusAfterMapChange.current) event.preventDefault();
+                    }}
+                  >
+                    <SheetHeader>
+                      <SheetTitle>Novo encontro</SheetTitle>
+                      <SheetDescription>Escolha quem vai jogar. Publicar a mesa não inicia o combate.</SheetDescription>
+                    </SheetHeader>
+                    <div className="px-4 pb-6">
+                      <EncounterConsole
+                        users={participantUsers}
+                        currentUserId={user.uid}
+                        error={error}
+                        isCreating={isCreating}
+                        onCreate={createEncounter}
+                        onLoadCharacters={loadEncounterCharacters}
+                        onCancel={() => setIsConfiguring(false)}
+                      />
+                    </div>
+                  </SheetContent>
+                </Sheet>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </section>
     );
   }
-
-  if (isAdmin && !activeEncounter) {
-    return (
-      <>
-        <EncounterConsole
-          users={participantUsers}
-          currentUserId={user.uid}
-          error={error}
-          isCreating={isCreating}
-          onCreate={createEncounter}
-          onLoadCharacters={loadEncounterCharacters}
-        />
-        {!isLocalMode && <EncounterArchivePanel key={user.uid} user={user} />}
-      </>
-    );
-  }
-
-  if (!activeEncounter) return <EncounterSkeleton />;
   const linkedParticipants = Object.values(activeEncounter.state.participants).flatMap((participant) =>
     participant.kind !== "object" && participant.characterId &&
     activeEncounter.session?.participants[participant.id]?.kind === "character"

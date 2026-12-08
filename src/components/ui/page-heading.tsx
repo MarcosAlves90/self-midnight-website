@@ -6,6 +6,7 @@ interface PageHeadingProps {
   description: ReactNode;
   status?: string;
   busy?: boolean;
+  compact?: boolean;
   actions?: ReactNode;
 }
 
@@ -15,17 +16,23 @@ export function PageHeading({
   description,
   status,
   busy,
+  compact = false,
   actions,
 }: PageHeadingProps) {
   return (
-    <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-4">
-      <div className="min-w-0 flex-1 basis-56 space-y-1">
+    <header className={compact
+      ? "flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2"
+      : "flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-4"}>
+      <div className={compact ? "min-w-0 flex-1 basis-44" : "min-w-0 flex-1 basis-56 space-y-1"}>
         {status && (
           <p className="text-sm font-medium text-muted-foreground">{status}</p>
         )}
         <h1
           id={id}
-          className="break-words text-2xl font-semibold leading-tight sm:text-3xl"
+          className={compact
+            ? "truncate text-lg font-semibold leading-tight sm:text-xl"
+            : "break-words text-2xl font-semibold leading-tight sm:text-3xl"}
+          title={compact ? title : undefined}
         >
           {title}
         </h1>

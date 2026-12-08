@@ -153,6 +153,8 @@ interface TokenDragPreview {
 interface ActiveTokenDrag extends TokenDragPreview {
   pointerId: number;
   captureTarget: HTMLButtonElement;
+  startX: number;
+  startY: number;
 }
 
 const EMPTY_BLOCKER_DRAFT: LineOfEffectBlockerDraft = {
@@ -488,6 +490,7 @@ function EncounterToken({
   allowHeroPointRecovery,
   allowGmAdjudication,
   passengerCarrierLabel,
+  tray = false,
 }: {
   participant: EncounterParticipant;
   cellSize: number;
@@ -504,9 +507,10 @@ function EncounterToken({
   allowHeroPointRecovery: boolean;
   allowGmAdjudication: boolean;
   passengerCarrierLabel?: string;
+  tray?: boolean;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
-  const tokenSize = cellSize * footprint.scale;
+  const tokenSize = tray ? 44 : cellSize * footprint.scale;
   const openAction = (action: EncounterActionPanel) => {
     onSelect();
     onOpenAction(action);
@@ -528,7 +532,7 @@ function EncounterToken({
       <div
         className="group relative flex items-center justify-center rounded-lg"
         data-encounter-token="true"
-        style={{ width: tokenSize, height: tokenSize }}
+        style={tray ? undefined : { width: tokenSize, height: tokenSize }}
       >
         <button
           type="button"
@@ -537,7 +541,8 @@ function EncounterToken({
             (isSelected
               ? "border-primary ring-2 ring-primary/40"
               : "border-border/80 hover:border-primary/60") +
-            (isDragging ? " cursor-grabbing" : "")
+            (isDragging ? " cursor-grabbing" : "") +
+            (canDrag ? " touch-none" : "")
           }
           style={{ width: tokenSize, height: tokenSize }}
           aria-label={
@@ -588,9 +593,10 @@ function EncounterToken({
             </span>
           </span>
         </button>
-        <span className="absolute -right-2 -top-2 z-30">
+        <span className={tray ? "shrink-0" : "absolute -right-2 -top-2 z-30"}>
           <CardActionsButton
             menuTitle="Ações contextuais"
+            className={tray ? "size-11 sm:opacity-100" : undefined}
             ariaLabel={"Abrir ações de " + participant.label}
             actions={createTokenActions(
               openAction,
@@ -845,6 +851,8 @@ export function EncounterSpatialPosition({
       column: startCell.column,
       row: startCell.row,
       captureTarget: event.currentTarget,
+      startX: event.clientX,
+      startY: event.clientY,
     };
     setTokenDragPreview({
       participantId,
@@ -900,8 +908,9 @@ export function EncounterSpatialPosition({
     if (panRef.current?.pointerId !== event.pointerId) return;
     panRef.current = null;
     setIsPanning(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+    const viewport = viewportRef.current;
+    if (viewport?.hasPointerCapture(event.pointerId)) {
+      viewport.releasePointerCapture(event.pointerId);
     }
   };
 
@@ -909,15 +918,22 @@ export function EncounterSpatialPosition({
     const tokenDrag = clearTokenDrag(event.pointerId);
     if (tokenDrag) {
       event.preventDefault();
+      const viewport = viewportRef.current;
+      const hit = viewport?.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+      const cell = getPointerCell(event.clientX, event.clientY);
+      // Clicking a piece selects it. Only commit an actual drop on the map,
+      // not a release over the piece tray, another control, or outside the board.
+      if (!viewport?.contains(hit ?? null) || !cell ||
+          Math.hypot(event.clientX - tokenDrag.startX, event.clientY - tokenDrag.startY) < 4) return;
       const participant = encounter.state.participants[tokenDrag.participantId];
       const previousPosition = participant?.position;
-      const nextX = tokenDrag.column * MAP_CELL_FEET;
-      const nextY = tokenDrag.row * MAP_CELL_FEET;
+      const nextX = cell.column * MAP_CELL_FEET;
+      const nextY = cell.row * MAP_CELL_FEET;
       if (
         participant &&
         (!previousPosition ||
-          getPositionCell(previousPosition).column !== tokenDrag.column ||
-          getPositionCell(previousPosition).row !== tokenDrag.row)
+          getPositionCell(previousPosition).column !== cell.column ||
+          getPositionCell(previousPosition).row !== cell.row)
       ) {
         moveParticipant(tokenDrag.participantId, nextX, nextY);
       }
@@ -1323,13 +1339,20 @@ export function EncounterSpatialPosition({
         selectParticipant(participant.id);
         onOpenAction?.(action);
       },
-      onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) =>
-        handleTokenPointerDown(event, participant.id),
+      onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
+        if (!isCreatedObjectParticipant(encounter.state, participant.id))
+          handleTokenPointerDown(event, participant.id);
+      },
     };
   };
 
   return (
-    <div className="relative h-full min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100">
+    <div
+      className="relative h-full min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100"
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+    >
       <p id="encounter-map-keyboard" className="sr-only">
         Arraste o fundo para mover o mapa. No teclado, use as setas e pressione
         Home para centralizar.
@@ -1347,9 +1370,6 @@ export function EncounterSpatialPosition({
         tabIndex={0}
         onKeyDown={handleMapKeyDown}
         onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerCancel}
         onContextMenu={(event) => event.preventDefault()}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_68%)]" />
@@ -1505,6 +1525,33 @@ export function EncounterSpatialPosition({
       </div>
 
       <div className="pointer-events-none absolute inset-0">
+        {unpositionedParticipants.length > 0 && (
+          <section
+            aria-label="Peças fora do mapa"
+            className="pointer-events-auto absolute left-3 top-16 z-30 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border border-border/70 bg-slate-950/95 p-2.5 shadow-xl backdrop-blur sm:top-3 sm:max-w-[calc(100%-14rem)]"
+          >
+            <p className="text-xs font-semibold text-slate-100">
+              Peças fora do mapa <span className="ml-1 text-slate-400">{unpositionedParticipants.length}</span>
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              {isAdministrator ? "Arraste uma peça para a grade." : "O mestre ainda vai posicionar estas peças."}
+            </p>
+            <ul className="mt-2 flex max-h-32 flex-wrap gap-2 overflow-y-auto p-1">
+              {unpositionedParticipants.map((id) => {
+                const participant = encounter.state.participants[id];
+                if (!participant) return null;
+                return (
+                  <li key={id} className="flex w-24 flex-col items-center justify-end gap-1">
+                    <EncounterToken {...tokenProps(participant)} tray />
+                    <span className="w-full truncate text-center text-[11px] text-slate-300" title={participant.label}>
+                      {participant.label}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
         <div
           className="pointer-events-auto absolute bottom-3 left-3 flex items-center gap-1 rounded-lg border border-border/70 bg-slate-950/90 p-1.5 shadow-xl backdrop-blur"
           role="group"
@@ -1552,7 +1599,7 @@ export function EncounterSpatialPosition({
         <details className="pointer-events-auto absolute right-3 top-3 z-40 w-max max-w-[calc(100%-1.5rem)] open:w-[25rem] rounded-lg border border-border/70 bg-slate-950/95 shadow-2xl backdrop-blur">
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-slate-100 focus-visible:outline-2 focus-visible:outline-primary">
             <SlidersHorizontal className="size-4" aria-hidden="true" />
-            Ferramentas do mapa
+            Ajustes do mapa
           </summary>
           <div className="max-h-[min(40svh,28rem)] space-y-4 overflow-y-auto border-t border-border/60 p-3">
             {validationError && (
@@ -1855,7 +1902,7 @@ export function EncounterSpatialPosition({
                   )}
                   <p className="text-xs text-slate-400">
                     {isAdministrator
-                      ? "Arraste um personagem para outra casa. Quem estiver a bordo acompanha o veículo."
+                      ? "Arraste uma peça ou use as coordenadas acima para posicioná-la pelo teclado. Quem estiver a bordo acompanha o veículo."
                       : "Apenas o mestre pode mudar a posição dos personagens."}
                   </p>
                 </div>
@@ -1865,33 +1912,6 @@ export function EncounterSpatialPosition({
                 </p>
               )}
             </div>
-
-            {unpositionedParticipants.length > 0 && (
-              <div className="space-y-2 border-t border-border/60 pt-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-                    Personagens fora do mapa
-                  </p>
-                  <p className="text-xs text-slate-400">
-                    Selecione um personagem para definir a posição ou arraste-o
-                    para o mapa.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {unpositionedParticipants.map((participantId) => {
-                    const participant =
-                      encounter.state.participants[participantId];
-                    if (!participant) return null;
-                    return (
-                      <EncounterToken
-                        key={participant.id}
-                        {...tokenProps(participant)}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            )}
 
             {positionedParticipants.length > visibleParticipantIds.length && (
               <p className="border-t border-border/60 pt-3 text-xs text-slate-400">

@@ -2,13 +2,25 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { EncounterAwarenessChoice } from "@/modules/encounter-state/domain/types";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
 
+export interface EncounterInitiativeDraft {
+  useSurprise: boolean;
+  selections: Record<string, EncounterAwarenessChoice>;
+}
+
+export const EMPTY_INITIATIVE_DRAFT: EncounterInitiativeDraft = {
+  useSurprise: false,
+  selections: {},
+};
+
 export interface EncounterInitiativeSetupProps {
+  draft: EncounterInitiativeDraft;
+  setDraft: Dispatch<SetStateAction<EncounterInitiativeDraft>>;
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
@@ -22,11 +34,14 @@ export function EncounterInitiativeSetup({
   isAdministrator,
   isApplying,
   onApplyEvent,
+  draft: { useSurprise, selections },
+  setDraft,
 }: EncounterInitiativeSetupProps) {
-  const [useSurprise, setUseSurprise] = useState(false);
-  const [selections, setSelections] = useState<
-    Record<string, EncounterAwarenessChoice>
-  >({});
+  const updateAwareness = (choice: EncounterAwarenessChoice) =>
+    setDraft((current) => ({
+      ...current,
+      selections: { ...current.selections, [choice.participantId]: choice },
+    }));
   if (encounter.state.started) return null;
 
   const participants = encounter.state.initiativeOrder.flatMap(
@@ -58,12 +73,13 @@ export function EncounterInitiativeSetup({
       <div className="space-y-1">
         <h2 className="text-base font-semibold">Preparação da iniciativa</h2>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Confira a ordem e quem pode gastar um Ponto Heroico para agir
-          primeiro.
+          Iniciativa é 1d20 mais o bônus da ficha. A ordem abaixo já está
+          registrada, então não é preciso rolar aqui. Quem tem Tomar a
+          Iniciativa pode gastar um Ponto Heroico para agir primeiro.
         </p>
       </div>
 
-      <ul className="max-h-56 space-y-2 overflow-y-auto">
+      <ol aria-label="Ordem de iniciativa" className="max-h-56 space-y-2 overflow-y-auto">
         {participants.map(({ participantId, participant }) => {
           const sessionParticipant =
             encounter.session?.participants[participantId];
@@ -90,6 +106,7 @@ export function EncounterInitiativeSetup({
                     </span>
                   )}
                 </p>
+                <p className="text-xs text-muted-foreground">Iniciativa {participant.initiative}</p>
                 <p className="text-xs text-muted-foreground">
                   {participant.kind === "object" || participant.npcCampaignId
                     ? "Sem Pontos Heroicos"
@@ -129,17 +146,17 @@ export function EncounterInitiativeSetup({
             </li>
           );
         })}
-      </ul>
+      </ol>
 
       {isAdministrator && (
         <div className="space-y-3 border-t border-border pt-3">
-          {combatants.length > 1 && (
+          {encounter.adminId === currentUserId && combatants.length > 1 && (
             <fieldset className="space-y-3">
               <legend className="sr-only">Surpresa</legend>
               <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
                 <Checkbox
                   checked={useSurprise}
-                  onCheckedChange={(state) => setUseSurprise((state === true))}
+                  onCheckedChange={(state) => setDraft((current) => ({ ...current, useSurprise: state === true }))}
                   disabled={isApplying}
                   className="size-4 shrink-0"
                 />
@@ -168,10 +185,7 @@ export function EncounterInitiativeSetup({
                               onChange={(event) => {
                                 const status = event.target
                                   .value as EncounterAwarenessChoice["status"];
-                                setSelections((current) => ({
-                                  ...current,
-                                  [participantId]: { participantId, status },
-                                }));
+                                updateAwareness({ participantId, status });
                               }}
                             >
                               <option value="ready">
@@ -195,10 +209,7 @@ export function EncounterInitiativeSetup({
                                 onChange={(event) => {
                                   const sense = (event.target.value ||
                                     undefined) as EncounterAwarenessChoice["sense"];
-                                  setSelections((current) => ({
-                                    ...current,
-                                    [participantId]: { ...choice, sense },
-                                  }));
+                                  updateAwareness({ ...choice, sense });
                                 }}
                               >
                                 <option value="">Selecionar sentido</option>

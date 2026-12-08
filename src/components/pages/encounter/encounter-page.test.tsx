@@ -15,8 +15,11 @@ describe("EncounterPage map-first composition", () => {
     expect(source).toContain("O mapa atual permanece disponível");
   });
 
-  it("keeps the full setup screen only for the first map", () => {
-    expect(source).toContain("if (isAdmin && !activeEncounter)");
+  it("shows a tabletop empty state and opens setup separately", () => {
+    expect(source).toContain("if (!activeEncounter)");
+    expect(source).toContain('data-encounter-workspace="true"');
+    expect(source).toContain("Criar encontro");
+    expect(source).toContain("Publicar a mesa não inicia o combate.");
     expect(source).not.toContain(
       "if (isAdmin && (isConfiguring || !activeEncounter))",
     );

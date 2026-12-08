@@ -11,6 +11,18 @@ import {
 import { getExtraEffortAfflictionResistanceOptions, hasExtraEffortAfflictionResistanceSource } from "@/modules/encounter-session-state/application/execute-extra-effort-affliction-resistance";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
+export function getVisibleExtraEffortResistanceOptions(
+  encounter: EncounterDocument,
+  currentUserId: string,
+) {
+  const activeId = encounter.state.activeParticipantId;
+  const participant = activeId ? encounter.state.participants[activeId] : undefined;
+  return activeId && participant && encounter.status === "active" &&
+    getEncounterParticipantUserId(participant) === currentUserId
+    ? getExtraEffortAfflictionResistanceOptions(encounter.state, encounter.session, activeId)
+    : [];
+}
+
 export function EncounterExtraEffortResistance({
   encounter,
   currentUserId,
@@ -38,11 +50,7 @@ export function EncounterExtraEffortResistance({
   )
     return null;
 
-  const options = getExtraEffortAfflictionResistanceOptions(
-    encounter.state,
-    encounter.session,
-    active,
-  );
+  const options = getVisibleExtraEffortResistanceOptions(encounter, currentUserId);
   const candidate = options.find(({ id }) => id === selected) ?? options[0];
   if (!candidate && !feedback) return null;
   const fingerprint = candidate

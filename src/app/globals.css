@@ -170,6 +170,29 @@
   }
 }
 
+/* A live tabletop owns the remaining dashboard viewport; other routes scroll normally. */
+[data-dashboard-scroll-layout]:has([data-encounter-workspace]) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+[data-dashboard-content]:has([data-encounter-workspace]) {
+  min-height: 0;
+  padding: 0;
+}
+
+@media (width >= 48rem) {
+  [data-dashboard-scroll-layout]:has([data-encounter-workspace]) {
+    height: calc(100dvh - var(--spacing) * 4);
+  }
+}
+
+/* Avoid reserving a page gutter for a full-viewport workspace. */
+html:has([data-dashboard-scroll-layout] [data-encounter-workspace]) {
+  scrollbar-gutter: auto;
+}
+
 @layer base {
   /* Blend any reserved desktop gutter into the inset dashboard frame. */
   @media (width >= 48rem) {

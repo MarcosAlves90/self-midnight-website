@@ -8,8 +8,9 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createEncounterState } from "@/modules/encounter-state";
+import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { useState, type ComponentProps } from "react";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
@@ -207,5 +208,43 @@ describe("maps and session", () => {
     );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("alert").textContent).toBe(alert.textContent);
+  });
+});
+
+describe("tabletop preparation and response visibility", () => {
+  it("keeps a local surprise draft after the sheet is dismissed and reopened", () => {
+    const props = consoleProps();
+    let state = createEncounterState("surprise-preparation");
+    for (const [id, label] of [["hero", "herói"], ["rival", "rival"]]) {
+      state = applyEncounterEvent(state, { type: "add-participant", participant: { id, label, initiative: 10 } }).state;
+    }
+    render(<EncounterLiveConsole {...props} encounter={{ ...props.encounter, state }} />);
+    const trigger = screen.getByRole("button", { name: "Preparar combate" });
+    fireEvent.click(trigger);
+    let sheet = within(screen.getByRole("dialog", { name: "Antes do primeiro turno" }));
+    fireEvent.click(sheet.getByRole("checkbox", { name: /Verificar surpresa/ }));
+    const select = sheet.getByRole<HTMLSelectElement>("combobox", { name: "Sentido: herói" });
+    fireEvent.change(select, { target: { value: "hearing" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Fechar preparação" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(trigger);
+    sheet = within(screen.getByRole("dialog", { name: "Antes do primeiro turno" }));
+    expect(sheet.getByRole("checkbox", { name: /Verificar surpresa/ }).getAttribute("aria-checked")).toBe("true");
+    expect(sheet.getByRole<HTMLSelectElement>("combobox", { name: "Sentido: herói" }).value).toBe("hearing");
+  });
+
+  it("makes the active owner's resistance immediately discoverable, without notifying other players", () => {
+    const props = { ...consoleProps(), encounter: resistanceFixture(), isAdministrator: false };
+    const { rerender } = render(<EncounterLiveConsole {...props} currentUserId="owner-1" />);
+    const summary = screen.getByText("Resistência disponível", { selector: "summary span" }).closest("summary");
+    expect(summary?.closest("details")?.open).toBe(false);
+    fireEvent.click(summary!);
+    expect(summary?.closest("details")?.open).toBe(true);
+    expect(screen.getByRole("region", { name: "Resistência por Esforço Extra" })).toBeDefined();
+
+    rerender(<EncounterLiveConsole {...props} currentUserId="caster-1" />);
+    expect(screen.queryByText("Resistência disponível", { selector: "summary span" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Resistência por Esforço Extra" })).toBeNull();
   });
 });

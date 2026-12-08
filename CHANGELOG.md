@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Changed
 
+- Give Encontros a full-viewport tabletop and move initiative preparation and table activity into dedicated controls, without changing the combat rules. Add a visible tray for unplaced pieces and make dropping them onto the grid work.
+
 - Redesign character cards as framed trading cards in the dashboard and gallery, with a square portrait and visible actions.
 - Integrate Campaigns into the dashboard shell and standardize its page heading, panels, and controls.
 - Remove the divider below dashboard page headings while keeping titles, descriptions, and actions.
