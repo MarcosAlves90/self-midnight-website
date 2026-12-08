@@ -2813,7 +2813,10 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("O encontro mudou. Confirme a manobra novamente.");
     if (stance.attackTradeoff && input.mountedVehicleAssetId !== undefined)
       throw new Error("Manobra não disponível no ataque montado.");
+    if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
+      throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
     const result = executeCharacterAfflictionAttack(current.state, session, {
+      ...(input.minionRoutineVersion !== undefined ? { minionRoutine: true as const } : {}),
       actorId,
       targetId,
       powerId: input.powerId,
@@ -3206,7 +3209,10 @@ export class LocalEncounterRepository implements EncounterRepository {
     });
     if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
       throw new Error("O encontro mudou. Confirme a manobra novamente.");
+    if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
+      throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
     const result = executeCharacterWeakenAttack(current.state, session, {
+      ...(input.minionRoutineVersion !== undefined ? { minionRoutine: true as const } : {}),
       actorId,
       targetId,
       powerId: input.powerId,

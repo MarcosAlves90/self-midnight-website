@@ -1,3 +1,4 @@
+import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
 import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
@@ -76,6 +77,7 @@ export interface EncounterWeakenAttackOption {
 }
 
 export interface ExecuteCharacterWeakenAttackRequest {
+  minionRoutine?: true;
   actorId: string;
   targetId: string;
   powerId: string;
@@ -256,6 +258,9 @@ export function executeCharacterWeakenAttack(
   if (encounter.activeParticipantId !== actorId) {
     throw new Error("Weaken attack actor must be the active participant");
   }
+  if (request.minionRoutine && (!canUseEncounterMinionRoutine(encounter, actorId, targetId) ||
+      request.attackTradeoff !== undefined || (request.powerAttackPenalty ?? 0) > 0))
+    throw new Error("Ataque de rotina só está disponível para um personagem comum contra um capanga, sem outra manobra.");
   if (actorId === targetId) {
     throw new Error("Weaken attack target must be another participant");
   }
@@ -442,6 +447,7 @@ export function executeCharacterWeakenAttack(
         actorId,
         targetId,
         rule: { effectId, actionType: "standard" },
+        ...(request.minionRoutine ? { attackRollSource: "minion-routine" as const } : {}),
         modifiers: attackModifiers,
         ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
         targetDefense,

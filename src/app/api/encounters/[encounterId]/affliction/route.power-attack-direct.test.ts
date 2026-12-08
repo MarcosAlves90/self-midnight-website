@@ -254,6 +254,24 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+it("offers a versioned routine attack only against a real minion and rolls only resistance", async () => {
+  const { data, transaction } = fixture();
+  const attempt = { ...payload, powerAttackPenalty: 0, minionRoutineVersion: 1 };
+  const die = vi.spyOn(Math, "random").mockReturnValue(0.35);
+  expect((await execute(attempt)).status).toBe(400);
+  expect((await execute({ ...attempt, minionRoutineVersion: 2 })).status).toBe(409);
+  expect((await execute({ ...attempt, powerAttackPenalty: 2 })).status).toBe(400);
+  expect(transaction.update).not.toHaveBeenCalled();
+  expect(die).not.toHaveBeenCalled();
+  data.state.minionParticipantIds = ["target-participant"];
+  const result = await execute(attempt);
+  expect(result.status, await result.clone().text()).toBe(200);
+  expect((await result.json()).summary).toMatchObject({ outcome: "hit", attackTotal: 14 });
+  expect(die).toHaveBeenCalledTimes(1);
+  expect(transaction.update).toHaveBeenCalledTimes(1);
+});
+
+
 describe("authenticated direct Affliction Power Attack POST", () => {
   it("applies Power Attack to the direct Affliction attack and resistance", async () => {
     const { transaction } = fixture();

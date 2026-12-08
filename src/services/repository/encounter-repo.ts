@@ -868,6 +868,7 @@ export interface EncounterAfflictionAttackOptions {
 }
 
 export interface ExecuteEncounterAfflictionAttackInput extends AttackTradeoffSubmission {
+  minionRoutineVersion?: number;
   mode?: "single";
   mountedVehicleAssetId?: string;
   powerId: string;
@@ -1022,6 +1023,7 @@ export interface EncounterWeakenAttackOptions {
 }
 
 export interface ExecuteEncounterWeakenAttackInput extends AttackTradeoffSubmission {
+  minionRoutineVersion?: number;
   mode?: "single";
   powerId: string;
   effectId: string;
