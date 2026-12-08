@@ -1,10 +1,11 @@
+import type { ExtraLimbsGrabChoice } from "./extra-limbs-grab";
 import type {
   EncounterPosition,
   EncounterState,
 } from "@/modules/encounter-state/domain/types";
 import { findEncounterGrabHold } from "@/modules/encounter-state/domain/grab-maneuver";
 export type GrabInput = { actorId: string; expectedVersion: number } & (
-  | { kind: "grab" | "fast-grab"; targetId: string; useDexterity?: true }
+  | { kind: "grab" | "fast-grab"; targetId: string; useDexterity?: true; extraLimbs?: ExtraLimbsGrabChoice }
   | { kind: "drag"; destination: EncounterPosition }
   | { kind: "maintain" | "release" }
   | { kind: "damage" }
@@ -36,6 +37,7 @@ export function parseGrabInput(raw: unknown): GrabInput {
     case "fast-grab":
       fields.push("targetId");
       if (Object.hasOwn(input, "useDexterity")) fields.push("useDexterity");
+      if (Object.hasOwn(input, "extraLimbs")) fields.push("extraLimbs");
       break;
     case "drag":
       fields.push("destination");
@@ -67,10 +69,14 @@ export function parseGrabInput(raw: unknown): GrabInput {
       throw new Error("Selecione outro personagem para agarrar.");
     if (Object.hasOwn(input, "useDexterity") && input.useDexterity !== true)
       throw new Error("A escolha de Destreza para agarrar é inválida.");
+    const extraLimbs = Object.hasOwn(input, "extraLimbs") ? parseExtraLimbsChoice(input.extraLimbs) : undefined;
+    if (kind === "fast-grab" && extraLimbs?.allocation === "all")
+      throw new Error("Use Agarrar para aplicar todos os membros à tentativa.");
     return {
       ...base,
       kind,
       targetId: input.targetId,
+      ...(extraLimbs ? { extraLimbs } : {}),
       ...(input.useDexterity === true ? { useDexterity: true } : {}),
     };
   }
@@ -111,6 +117,17 @@ export function getGrabCommandTargetId(
   if (command.kind === "drag" || command.kind === "damage")
     return findEncounterGrabHold(state, command.actorId)?.targetId;
   return undefined;
+}
+
+function parseExtraLimbsChoice(raw: unknown): ExtraLimbsGrabChoice {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    throw new Error("Escolha de Membros Extras inválida.");
+  const choice = raw as Record<string, unknown>;
+  if (Object.keys(choice).length !== 2 || !Object.hasOwn(choice, "powerId") ||
+      !Object.hasOwn(choice, "allocation") || !isId(choice.powerId) ||
+      (choice.allocation !== "all" && choice.allocation !== "spare"))
+    throw new Error("Escolha de Membros Extras inválida.");
+  return { powerId: choice.powerId, allocation: choice.allocation };
 }
 
 function parseDestination(destination: unknown): EncounterPosition {

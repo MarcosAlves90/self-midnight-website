@@ -1,3 +1,4 @@
+import type { Power } from "@/modules/powers";
 import { projectEncounterGrabConditions } from "@/modules/encounter-state/domain/grab-maneuver";
 import { applySessionEvent } from "@/modules/session-state";
 import { describe, expect, it, vi } from "vitest";
@@ -415,4 +416,50 @@ it("allows optional Dexterity only with Grabbing Finesse and projects no vulnera
     ]).toEqual(["hindered"]);
     expect(roll).toHaveBeenCalledTimes(2);
   }
+});
+
+describe("Extra Limbs during Grab", () => {
+  const power: Power = { id: "arms", name: "Extra arms", rank: 8, descriptors: [], modifiers: [],
+    effects: [{ id: "membros-extras", name: "Extra Limbs", baseCost: 1, description: "",
+      category: "geral", action: "nenhuma", range: "pessoal", duration: "permanente" }],
+  };
+
+  it("adds +5 at most and uses no extra action or permanent rank", () => {
+    const { encounter, session, actor, holder } = disarmFixture();
+    const attack = { ...input, extraLimbs: { powerId: power.id, allocation: "all" as const } };
+    const armed = { ...actor, powers: [power] };
+    const fourBelow = executeGrabFromSheets(encounter, session, attack, armed, holder,
+      vi.fn().mockReturnValueOnce(2).mockReturnValueOnce(11));
+    expect(fourBelow.outcome).toBe("holding");
+    expect(fourBelow.encounter.actionsByParticipant.actor).toMatchObject({ standard: 0, move: 1 });
+    expect(fourBelow.encounter.participants.actor.grabHold).toMatchObject({ rank: 4, improvedGrab: false });
+    const highDefense = { ...holder, defenses: { aparar: 4, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 } };
+    expect(executeGrabFromSheets(encounter, session, attack, armed, highDefense, () => 2).outcome).toBe("missed");
+  });
+
+  it.each([false,true])("projects the Improved Grab benefit and respects Distracting (%s)", (distracting) => {
+    const { encounter, session, actor, holder } = disarmFixture();
+    const selected = distracting ? { ...power, modifiers: [{ id: "d", modifierId: "distracao",
+      modifier: { id: "distracao", name: "Distracting", description: "", type: "falha" as const, costPerRank: -1 },
+    }] } : power;
+    const result = executeGrabFromSheets(encounter, session,
+      { ...input, extraLimbs: { powerId: selected.id, allocation: "spare" } },
+      { ...actor, powers: [selected] }, holder, vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(11));
+    expect(result.encounter.participants.actor.grabHold?.improvedGrab).toBe(true);
+    expect(projectEncounterGrabConditions(result.encounter, "actor").has("vulnerable")).toBe(distracting);
+  });
+
+  it("rejects missing, inactive/incompatible, or forged source and modifier data without rolling", () => {
+    const { encounter, session, actor, holder } = disarmFixture();
+    const attack = { ...input, extraLimbs: { powerId: power.id, allocation: "all" as const } };
+    const dice = vi.fn(() => 20);
+    expect(() => executeGrabFromSheets(encounter, session, attack, actor, holder, dice)).toThrow(/disponíveis/);
+    const switching = { ...power, effectOptions: { "membros-extras": { duration: "sustentado" as const } } };
+    expect(() => executeGrabFromSheets(encounter, session, attack, { ...actor, powers: [switching] }, holder, dice))
+      .toThrow(/disponíveis/);
+    expect(dice).not.toHaveBeenCalled();
+    expect(() => parseGrabInput({ ...attack, extraLimbs: { ...attack.extraLimbs, rank: 999 } })).toThrow();
+    expect(() => parseGrabInput({ ...attack, kind: "fast-grab" })).toThrow();
+    expect(parseGrabInput(attack)).toEqual(attack);
+  });
 });

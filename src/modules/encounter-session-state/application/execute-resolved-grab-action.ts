@@ -32,6 +32,7 @@ export type ResolvedGrabAction =
       strength: number;
       dodge: number;
       improvedGrab: boolean;
+      extraLimbsDistracting?: true;
       improvedHold: boolean;
       grabbingFinesse?: true;
     }
@@ -131,6 +132,7 @@ export function executeResolvedGrabAction(
             startedRound: previous?.startedRound ?? encounter.round,
             maintainedRound: encounter.round,
             improvedGrab: action.improvedGrab,
+            ...(action.extraLimbsDistracting ? { extraLimbsDistracting: true as const } : {}),
             improvedHold: action.improvedHold,
             ...(action.grabbingFinesse
               ? { grabbingFinesse: true as const }

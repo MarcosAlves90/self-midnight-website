@@ -43,6 +43,7 @@ import { manageWeakenConcentration } from "@/modules/encounter-session-state/app
 import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import { executeReadyCommand, getReadyMovementDestination, parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
+import { listExtraLimbsGrabOptions } from "@/modules/encounter-session-state/application/extra-limbs-grab";
 import { getGrabCommandTargetId, parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
@@ -1069,6 +1070,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!sheet) return empty;
     if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
     return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet, actorId),
+      ...(actorId === current.state.activeParticipantId ? {
+        extraLimbs: listExtraLimbsGrabOptions(current.state, current.session, actorId, sheet),
+      } : {}),
       scenePowers: listSceneControlOptions(current.state, current.session, sheet, actorId,
         canManageEncounter(current, this.userId, this.isAdministrator), false) };
   }

@@ -1,3 +1,4 @@
+import type { ExtraLimbsGrabOption } from "./extra-limbs-grab";
 import type { SceneControlOption } from "./scene-control-options";
 import { isBasicBestowLuckControl } from "@/modules/power-uses/domain/luck-control-profile";
 import { readBasicDeflectSource } from "@/modules/power-uses/domain/deflect-profile";
@@ -11,7 +12,7 @@ import type { SessionState } from "@/modules/session-state";
 
 export type PersonalPowerKind = "manage-personal-size" | "manage-enhanced-trait" | "manage-personal-form" | "prepare-deflect" | "bestow-hero-point";
 export interface EncounterPersonalPowerOption { powerId: string; name: string; kind: PersonalPowerKind; hint: string }
-export interface EncounterPersonalPowerOptions { version: number; actorId: string | null; powers: readonly EncounterPersonalPowerOption[]; scenePowers?: readonly SceneControlOption[] }
+export interface EncounterPersonalPowerOptions { version: number; actorId: string | null; powers: readonly EncounterPersonalPowerOption[]; scenePowers?: readonly SceneControlOption[]; extraLimbs?: readonly ExtraLimbsGrabOption[] }
 
 export function canInspectPersonalPowerOptions(
   encounter: { adminId: string; participantUserIds: readonly string[]; state: EncounterState },

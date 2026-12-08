@@ -37,6 +37,7 @@ import {
 } from "./execute-held-strength-damage";
 import { executeResolvedGrabAction } from "./execute-resolved-grab-action";
 import { getGrabCommandTargetId, type GrabInput } from "./parse-grab-input";
+import { listExtraLimbsGrabOptions, resolveExtraLimbsGrab } from "./extra-limbs-grab";
 import { unarmedSkill } from "./execute-unarmed-disarm";
 
 export function executeGrabFromSheets(
@@ -168,6 +169,11 @@ export function executeGrabFromSheets(
       "Agarrar Rápido exige a vantagem e mãos livres para o ataque.",
     );
   const target = assertSheet(command.targetId, targetSheet);
+  if (fast && command.extraLimbs?.allocation === "all")
+    throw new Error("Use Agarrar para aplicar todos os membros à tentativa.");
+  const extra = command.extraLimbs
+    ? resolveExtraLimbsGrab(command.extraLimbs, listExtraLimbsGrabOptions(encounter, session, actorId, actorSheet))
+    : undefined;
   const range = checkDirectDamageRange(actor.position, target.position, {
     range: "close",
     rank: 0,
@@ -261,10 +267,8 @@ export function executeGrabFromSheets(
           purchasedDodge,
           getWeakenedTraitPoints(session, target.id, "esquiva"),
         ),
-      improvedGrab: hasPositiveAdvantage(
-        actorSheet.advantages,
-        "agarrar_aprimorado",
-      ),
+      improvedGrab: extra?.improvedGrab === true || hasPositiveAdvantage(actorSheet.advantages, "agarrar_aprimorado"),
+      ...(extra?.distracting ? { extraLimbsDistracting: true as const } : {}),
       improvedHold: hasPositiveAdvantage(
         actorSheet.advantages,
         "imobilizacao_aprimorada",
@@ -291,6 +295,9 @@ export function executeGrabFromSheets(
             modifiers: [
               ...(aim ? [aim] : []),
               { label: "Luta", value: unmodifiedFighting },
+              ...(extra?.attackCircumstanceBonus ? [{
+                label: "Membros Extras (circunstância)", value: extra.attackCircumstanceBonus,
+              }] : []),
               // Handbook p. 117: this specialization applies to an actual
               // unarmed strike (Fast Grab), not the ordinary Grab maneuver.
               ...(fast
