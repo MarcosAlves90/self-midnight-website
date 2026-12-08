@@ -1,3 +1,4 @@
+import { executeEncounterAid } from "@/modules/encounter-session-state/application/execute-encounter-aid";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { applyPresentOrRetiredSummonCommand, startSceneSummon } from "@/modules/encounter-session-state/application/execute-scene-summon";
 import { readSceneControlProfile } from "@/modules/power-uses/domain/scene-control-profile";
@@ -658,6 +659,7 @@ export async function POST(
           event.type === "move-by-action" ||
           event.type === "terrain-movement" ||
           event.type === "trip-maneuver" ||
+          event.type === "aid-maneuver" ||
           event.type === "scene-object-attack" ||
           event.type === "weapon-defense-reaction" ||
           event.type === "redirect-attack" ||
@@ -703,7 +705,7 @@ export async function POST(
         );
       }
 
-      if (event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction" || event.type === "redirect-attack" || event.type === "takedown-attack") {
+      if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction" || event.type === "redirect-attack" || event.type === "takedown-attack") {
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes da manobra.");
         let resolved: { encounter: EncounterState; session: typeof current.session };
@@ -745,7 +747,9 @@ export async function POST(
             const index = dieIndex++;
             return tripDice[index] ?? (tripDice[index] = Math.floor(Math.random() * 20) + 1);
           };
-          resolved = event.type === "trip-maneuver"
+          resolved = event.type === "aid-maneuver"
+            ? executeEncounterAid(current.state, current.session, event, actor, roll)
+            : event.type === "trip-maneuver"
             ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
             : event.type === "scene-object-attack"
               ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)

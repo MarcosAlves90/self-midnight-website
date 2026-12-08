@@ -28,6 +28,8 @@ export interface CharacterDefenseTargetRequest {
   defense: CharacterDefenseId;
   session?: SessionState;
   participantId?: string;
+  /** Aid applies only against the specific opponent named when it was granted. */
+  opponentId?: string;
   encounterVulnerable?: boolean;
   encounterDefenseless?: boolean;
   encounterDefending?: boolean;
@@ -53,6 +55,13 @@ export function createCharacterDefenseTarget(
     throw new Error("defense target character must be an object");
   }
 
+  const { session, participantId, opponentId } = request;
+  const aidBonus = session && participantId && opponentId && Object.hasOwn(session.participants, participantId)
+    ? (session.participants[participantId].temporaryModifiers ?? [])
+      .filter((modifier) => modifier.source === "aid" && modifier.appliesTo?.includes("defesa") &&
+        modifier.appliesToDescriptors?.includes(opponentId))
+      .reduce((best, modifier) => Math.max(best, modifier.value), 0)
+    : 0;
   const projection = projectCharacterDefenses({
     attributes: request.character.attributes,
     defenses: request.character.defenses,
@@ -60,7 +69,7 @@ export function createCharacterDefenseTarget(
     participantId: request.participantId,
     encounterVulnerable: request.encounterVulnerable,
     encounterDefenseless: request.encounterDefenseless,
-    activeDefenseCircumstance: getFavoredEnvironmentBonus(request.session, request.participantId, "active-defense"),
+    activeDefenseCircumstance: getFavoredEnvironmentBonus(request.session, request.participantId, "active-defense") + aidBonus,
   });
   const isActiveDefense =
     request.defense === "aparar" || request.defense === "esquiva";

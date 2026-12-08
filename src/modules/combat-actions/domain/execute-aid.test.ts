@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { AidRequest } from "../../combat-resolution";
+import { createCharacterDefenseTarget, type AidRequest } from "../../combat-resolution";
 import {
   applyEncounterEvent,
   createEncounterState,
   type EncounterState,
 } from "../../encounter-state";
 import {
+  advanceSessionTurnDurations,
   applySessionEvent,
   consumeTemporaryModifiersForCheck,
   createSessionState,
@@ -83,6 +84,7 @@ describe("Aid action execution", () => {
         appliesTo: ["ataque"],
         appliesToDescriptors: ["villain-1"],
         consumption: "next-applicable-check",
+        duration: { kind: "turns", remaining: 1 },
         source: "aid",
       },
     ]);
@@ -136,6 +138,34 @@ describe("Aid action execution", () => {
     expect(attack.resolution.outcome).toBe("hit");
     expect(attack.resolution.check).toMatchObject({ total: 15, margin: 0 });
     expect(attack.session?.participants["ally-1"].temporaryModifiers).toEqual([]);
+  });
+
+  it("grants Defense against only the matching foe until the ally ends their turn", () => {
+    const result = executeAid(createStartedEncounter(), createSession(),
+      executionRequest({ benefit: "defense" }), () => 18);
+    const target = (current: SessionState, opponentId: string, defense: "esquiva" | "fortitude" = "esquiva") =>
+      createCharacterDefenseTarget({ character: { attributes: [] }, defense,
+        session: current, participantId: "ally-1", opponentId });
+    expect(target(result.session, "villain-1").value).toBe(15);
+    expect(target(result.session, "another").value).toBe(10);
+    expect(target(result.session, "villain-1", "fortitude").value).toBe(10);
+    const supporterEnded = advanceSessionTurnDurations(result.session, "hero-1");
+    expect(target(supporterEnded, "villain-1").value).toBe(15);
+    const allyEnded = advanceSessionTurnDurations(supporterEnded, "ally-1");
+    expect(target(allyEnded, "villain-1").value).toBe(10);
+  });
+
+  it("expires unused attack aid and rejects self-aid before the die is rolled", () => {
+    const encounter = createStartedEncounter();
+    const session = createSession();
+    const die = vi.fn(() => 18);
+    expect(() => executeAid(encounter, session, executionRequest({
+      aid: { ...aid, allyId: aid.supporterId },
+    }), die)).toThrow(/distinct/);
+    expect(die).not.toHaveBeenCalled();
+    const result = executeAid(encounter, session, executionRequest(), die);
+    const after = advanceSessionTurnDurations(result.session, aid.allyId);
+    expect(after.participants[aid.allyId].temporaryModifiers).toEqual([]);
   });
 
   it("applies Teamwork only to the supporter Aid check", () => {

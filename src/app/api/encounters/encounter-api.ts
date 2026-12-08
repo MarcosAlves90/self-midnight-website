@@ -137,6 +137,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "adjudicate-session-equipment",
   "draw-session-weapon",
   "trip-maneuver",
+  "aid-maneuver",
   "scene-object-attack",
   "weapon-defense-reaction",
   "redirect-attack",
@@ -994,6 +995,22 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     const baseRangeRank = safeInteger(event.baseRangeRank, "alcance de base");
     if (baseRangeRank < 1 || baseRangeRank > 60) throw new Error("Alcance de base inválido.");
     return { ...request, mode, baseDamageRank, strengthBased: event.strengthBased, baseRangeRank };
+  }
+
+  if (eventType === "aid-maneuver") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "allyId", "targetId", "benefit", "expectedVersion"],
+      "Comando de Auxílio inválido.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
+    if (event.benefit !== "attack" && event.benefit !== "defense")
+      throw new Error("Escolha se Auxílio concede Ataque ou Defesa.");
+    return {
+      type: eventType, expectedVersion, benefit: event.benefit,
+      participantId: requiredString(event.participantId, "personagem ativo"),
+      allyId: requiredString(event.allyId, "aliado"),
+      targetId: requiredString(event.targetId, "oponente"),
+    };
   }
 
   if (eventType === "trip-maneuver") {

@@ -129,6 +129,10 @@ export type EncounterEventCommand =
       expectedVersion: number;
     } & import("../../encounter-session-state/application/execute-scene-object-attack").SceneObjectAttackRequest)
   | ({
+      type: "aid-maneuver";
+      expectedVersion: number;
+    } & import("../../encounter-session-state/application/execute-encounter-aid").EncounterAidRequest)
+  | ({
       type: "trip-maneuver";
       expectedVersion: number;
     } & import("../../encounter-session-state/application/execute-trip-maneuver").TripManeuverRequest)
@@ -438,6 +442,12 @@ export function assertEncounterEventAuthorized({
   if (event.type === "weapon-defense-reaction") {
     if (!isAdministrator || actorId !== adminId)
       throw new Error("Somente o mestre deste encontro pode registrar a reação contra a arma.");
+    return;
+  }
+
+  if (event.type === "aid-maneuver") {
+    if (!isAdministrator || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode adjudicar Auxílio.");
     return;
   }
 

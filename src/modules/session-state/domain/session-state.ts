@@ -1811,6 +1811,11 @@ export function advanceSessionTurnDurations(
       nextParticipant.conditions,
       endedParticipantId,
     );
+    nextParticipant.temporaryModifiers = nextParticipant.temporaryModifiers.flatMap((modifier) => {
+      const advanced = advanceTurnDuration(modifier.duration, modifier.participantId, endedParticipantId);
+      if (!advanced.keep) return [];
+      return [{ ...modifier, ...(advanced.duration === undefined ? {} : { duration: advanced.duration }) }];
+    });
     const weakenedTraits = getWeakenedTraits(nextParticipant);
     if (weakenedTraits !== undefined) {
       nextParticipant.weakenedTraits = recoverWeakenedTraitList(

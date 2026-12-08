@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Added
 
+- Let tabletop GMs resolve close Aid for an ally’s attack or active defense, with a foe-specific bonus that expires at the end of the ally’s next turn.
+
 - Allows normal untrained Expertise checks without training, using only task context and explicit GM approval, limited to DC 10–15.
 - Records the approved context alongside the skill check result.
 

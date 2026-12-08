@@ -2472,6 +2472,7 @@ function cloneState(state: EncounterState): EncounterState {
     ...(state.defendedWeaponWindow === undefined ? {} : { defendedWeaponWindow: { ...state.defendedWeaponWindow, options: [...state.defendedWeaponWindow.options] } }),
     ...(state.lastWeaponDefenseReaction === undefined ? {} : { lastWeaponDefenseReaction: { ...state.lastWeaponDefenseReaction } }),
     ...(state.lastSceneObjectAttack === undefined ? {} : { lastSceneObjectAttack: { ...state.lastSceneObjectAttack } }),
+    ...(state.lastAid === undefined ? {} : { lastAid: { ...state.lastAid } }),
     ...(state.lastTrip === undefined ? {} : { lastTrip: { ...state.lastTrip } }),
     ...(state.lastDisarm === undefined
       ? {}
