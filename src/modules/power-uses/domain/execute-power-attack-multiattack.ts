@@ -1,3 +1,4 @@
+import { canScoreEncounterCritical } from "../../encounter-state/domain/takedown";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import type { AttackResolution, AttackTarget } from "../../combat-resolution";
 import {
@@ -217,6 +218,7 @@ function createTargetUse(
 }
 
 function resolveAdditionalTarget(
+  encounter: EncounterState,
   use: PowerAttackUseRequest,
   rollD20: D20Roller | undefined,
 ): PowerMultiattackAttackResult {
@@ -227,6 +229,7 @@ function resolveAdditionalTarget(
       effectId: use.rule.effectId,
       modifiers: use.modifiers,
       targetDefense: use.targetDefense,
+      criticalAllowed: canScoreEncounterCritical(encounter, use.actorId, use.targetId),
       ...(use.checkTrait === undefined ? {} : { checkTrait: use.checkTrait }),
       defenselessMode:
         use.rule.defenselessMode ??
@@ -267,7 +270,7 @@ export function executePowerMultiattack(
   ];
   for (const target of additionalTargets) {
     const targetUse = createTargetUse(request, target);
-    const attack = resolveAdditionalTarget(targetUse, rollD20);
+    const attack = resolveAdditionalTarget(encounter, targetUse, rollD20);
     attacks.push(attack);
     if (
       homingApplications > 0 &&

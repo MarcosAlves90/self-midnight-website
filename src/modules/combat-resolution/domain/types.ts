@@ -23,7 +23,7 @@ export interface AttackRequest {
   modifiers: readonly CheckModifier[];
   /** Authoritative per-attack threat range; does not change automatic-hit rules. */
   criticalThreatMinimum?: number;
-  attackRollSource?: "ultimate-effort";
+  attackRollSource?: "ultimate-effort" | "minion-routine";
   targetDefense: AttackTarget;
 }
 

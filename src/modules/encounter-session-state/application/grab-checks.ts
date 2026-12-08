@@ -9,12 +9,14 @@ export function resolveGrabResistance({
   strength,
   dodge,
   priorDegree = 0,
+  targetIsMinion = false,
   roll,
 }: {
   grabRank: number;
   strength: number;
   dodge: number;
   priorDegree?: GrabDegree;
+  targetIsMinion?: boolean;
   roll: number;
 }) {
   const usesStrength = strength >= dodge;
@@ -31,7 +33,7 @@ export function resolveGrabResistance({
   });
   // An unsuccessful attempt to improve an existing hold releases it.
   const degree: GrabDegree =
-    check.outcome === "success" ? 0 : priorDegree - check.degree >= 2 ? 2 : 1;
+    check.outcome === "success" ? 0 : targetIsMinion || priorDegree - check.degree >= 2 ? 2 : 1;
   return {
     check,
     degree,

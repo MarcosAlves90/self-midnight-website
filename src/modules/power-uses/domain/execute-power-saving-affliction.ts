@@ -1,3 +1,4 @@
+import { isEncounterMinion } from "../../encounter-state/domain/takedown";
 import type {
   CheckModifier,
   CheckTarget,
@@ -670,11 +671,9 @@ export function executePowerSavingThrowWithAffliction(
     stages,
     {
       resistanceDescriptors: request.use.power.descriptors,
-      cumulative: hasPowerModifier(
-        request.use.power,
-        request.use.rule.effectId,
-        CUMULATIVE_MODIFIER_ID,
-      ),
+      ...(isEncounterMinion(encounter, request.use.targetId)
+        ? { forcedFailureDegree: 3 }
+        : { cumulative: hasPowerModifier(request.use.power, request.use.rule.effectId, CUMULATIVE_MODIFIER_ID) }),
     },
   );
 
@@ -722,11 +721,9 @@ export function executePowerSavingThrowWithAfflictionOutcome(
     stages,
     {
       resistanceDescriptors: request.use.power.descriptors,
-      cumulative: hasPowerModifier(
-        request.use.power,
-        request.use.rule.effectId,
-        CUMULATIVE_MODIFIER_ID,
-      ),
+      ...(isEncounterMinion(encounter, request.use.targetId)
+        ? { forcedFailureDegree: 3 }
+        : { cumulative: hasPowerModifier(request.use.power, request.use.rule.effectId, CUMULATIVE_MODIFIER_ID) }),
     },
   );
 
@@ -938,6 +935,7 @@ export function executeProgressiveAfflictionSave(
   session: SessionState,
   request: ProgressiveAfflictionSaveRequest,
   rollD20?: D20Roller,
+  encounter?: EncounterState,
 ): ProgressiveAfflictionSaveResult {
   validateProgressiveRequest(request);
   if (!hasSessionParticipant(session, request.targetId)) {
@@ -1015,9 +1013,9 @@ export function executeProgressiveAfflictionSave(
     };
   }
 
-  const nextStage = stages.find(
-    (stage) => stage.failureDegree === currentStage + 1,
-  );
+  const nextStage = encounter && isEncounterMinion(encounter, request.targetId)
+    ? stages.at(-1)
+    : stages.find((stage) => stage.failureDegree === currentStage + 1);
   if (nextStage === undefined) {
     return {
       request,

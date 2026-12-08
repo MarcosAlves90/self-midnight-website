@@ -1,5 +1,7 @@
 "use client";
 
+import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
+
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { SpatialAssessmentNote, areaTargetStatus } from "./spatial-result-label";
@@ -322,9 +324,13 @@ export function EncounterAfflictionAction({
         Number.isSafeInteger(originY))) &&
     !isExecuting;
 
-  const execute = async () => {
+  const routineAvailable = canSubmit && !!actorParticipantId && selectedAttack !== undefined && selectedAttack.mountedVehicleAssetId === undefined &&
+    !attackTradeoff && !activeTradeoff && selectedPowerAttackPenalty === 0 &&
+    canUseEncounterMinionRoutine(encounter.state, actorParticipantId, selectedTargetId);
+
+  const execute = async (minionRoutine = false) => {
     if (
-      !canSubmit ||
+      !canSubmit || (minionRoutine && !routineAvailable) ||
       (!selectedAttack &&
         !selectedSecondary &&
         !selectedMultiattack &&
@@ -387,6 +393,7 @@ export function EncounterAfflictionAction({
                           selectedAttack!.mountedVehicleAssetId,
                       }),
                   targetId: selectedTargetId,
+                  ...(minionRoutine ? { minionRoutineVersion: encounter.version } : {}),
                   powerAttackPenalty: selectedPowerAttackPenalty,
               ...(attackTradeoff && !activeTradeoff && selectedAttack!.mountedVehicleAssetId === undefined ? { attackTradeoff, attackTradeoffVersion: encounter.version } : {}),
                 });
@@ -859,7 +866,7 @@ export function EncounterAfflictionAction({
                 )}
               </div>
 
-              <Button type="button" disabled={!canSubmit} onClick={execute}>
+              <Button type="button" disabled={!canSubmit} onClick={() => void execute()}>
                 {isExecuting
                   ? "Resolvendo Aflição…"
                   : selectedArea
@@ -872,6 +879,9 @@ export function EncounterAfflictionAction({
                           ? "Usar Aflição Dividida"
                           : "Usar Aflição"}
               </Button>
+              {routineAvailable && <Button type="button" variant="outline" className="ml-2" onClick={() => void execute(true)}>
+                Ataque de rotina (10 + bônus)
+              </Button>}
               <p className="text-xs text-muted-foreground">
                 Esta fatia cobre Aflição standard, corpo a corpo ou à distância,
                 incluindo Efeito Secundário e Área Burst por Range Perception

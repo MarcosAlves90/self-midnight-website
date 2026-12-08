@@ -248,6 +248,7 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
     "powerAttackPenalty",
     "attackTradeoff",
     "attackTradeoffVersion",
+    "minionRoutineVersion",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Enfraquecer contém campos não permitidos");
@@ -265,8 +266,14 @@ function parseWeakenInput(value: unknown): ExecuteEncounterWeakenInput {
       "A penalidade de Ataque Poderoso deve ser um inteiro entre 0 e 5",
     );
   }
+  const routineVersion = input.minionRoutineVersion;
+  if (routineVersion !== undefined && (typeof routineVersion !== "number" ||
+      !Number.isSafeInteger(routineVersion) || routineVersion < 1 ||
+      input.attackTradeoff !== undefined || Number(input.powerAttackPenalty ?? 0) > 0))
+    throw new Error("A solicitação de ataque de rotina é inválida.");
   return {
     ...readAttackTradeoffSubmission(input),
+    ...(routineVersion === undefined ? {} : { minionRoutineVersion: routineVersion }),
     powerId: requiredText(input.powerId, "O poder do ataque é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito do ataque é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo do ataque é obrigatório"),
@@ -650,6 +657,8 @@ export async function POST(
           });
           if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
             throw new EncounterWeakenHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
+          if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
+            throw new EncounterWeakenHttpError(409, "O encontro mudou. Confirme o ataque de rotina novamente.");
           result = executeCharacterWeakenAttack(
             current.state,
             current.session,
@@ -660,6 +669,7 @@ export async function POST(
               effectId: input.effectId,
               attackTradeoff: stance.attackTradeoff,
               powerAttackPenalty: input.powerAttackPenalty,
+              ...(input.minionRoutineVersion !== undefined ? { minionRoutine: true as const } : {}),
               actorCharacter,
               targetCharacter: targetCharacters[0],
             },

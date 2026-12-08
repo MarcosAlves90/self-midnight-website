@@ -1,3 +1,4 @@
+import { canScoreEncounterCritical } from "@/modules/encounter-state/domain/takedown";
 import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import { releaseUnlinkedGrabAirRestrictions } from "../domain/grab-suffocation-link";
@@ -275,6 +276,7 @@ export function executeGrabFromSheets(
             targetId: target.id,
             effectId: fast ? "fast-grab-unarmed" : "grab-unarmed",
             checkTrait: "fighting",
+            criticalAllowed: canScoreEncounterCritical(encounter, actorId, target.id),
             targetDefense: createCharacterDefenseTarget({
               character: targetSheet,
               defense: "aparar",

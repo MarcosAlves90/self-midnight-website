@@ -47,6 +47,6 @@ export function resolveDefenselessAttack(
     request,
     attack,
     mode: request.mode,
-    criticalHit: request.mode === "normal" && attack.outcome === "hit" && attack.check.request.rollSource !== "ultimate-effort",
+    criticalHit: request.mode === "normal" && attack.outcome === "hit" && attack.check.request.rollSource !== "ultimate-effort" && request.attack.attackRollSource !== "minion-routine",
   };
 }

@@ -1,3 +1,4 @@
+import { isTeamAttackCritical } from "@/modules/combat-actions/domain/execute-team-attack";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
@@ -493,10 +494,6 @@ export function executeCharacterTeamAfflictionAttack(
   const selectedMain = teamMembers.find(
     (member) => member.attack.attackerId === engine.resolution.mainMemberId,
   );
-  const mainResolution = engine.resolution.members.find(
-    (member) =>
-      member.request.attack.attackerId === engine.resolution.mainMemberId,
-  );
   const recovery = applyRecoverySchedule(
     engine.encounter,
     engine,
@@ -516,8 +513,7 @@ export function executeCharacterTeamAfflictionAttack(
       targetId,
       outcome: engine.resolution.outcome,
       bonus: engine.resolution.bonus,
-      criticalHit:
-        mainResolution?.attack?.check.naturalResult === "attack-threat",
+      criticalHit: isTeamAttackCritical(encounter, engine.resolution),
       members: engine.resolution.members.map((member) => ({
         participantId: member.request.attack.attackerId,
         powerId:

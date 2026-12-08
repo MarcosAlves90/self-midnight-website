@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { applyEncounterEvent, createEncounterState } from "../../encounter-state";
 import { createSessionState } from "../../session-state";
 import type { Effect, ModifierInstance, Power } from "../../powers";
 import { createAfflictionStages } from "./execute-power-saving-affliction";
@@ -74,6 +75,23 @@ function request(): SecondaryAfflictionRequest {
 }
 
 describe("executeSecondaryPowerAttackWithAffliction", () => {
+  it.each([[14, "failed", 3], [15, "resisted", null]] as const)(
+    "only applies the worst delayed condition to a minion on failure (%s)",
+    (die, outcome, degree) => {
+      const encounter = applyEncounterEvent(createEncounterState("encounter"), {
+        type: "add-participant", participant: { id: "villain-1", label: "Minion", initiative: 0 },
+      }).state;
+      const roller = vi.fn(() => die);
+      const result = executeSecondaryPowerAttackWithAffliction(
+        createSessionState(), request(), roller, { ...encounter, minionParticipantIds: ["villain-1"] },
+      );
+      expect(result.resistance.check.total).toBe(die);
+      expect(result.resistance.outcome).toBe(outcome);
+      expect(result.application.stage?.failureDegree ?? null).toBe(degree);
+      expect(roller).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("resolves one delayed Affliction resistance without a new attack", () => {
     const session = createSessionState();
     const roller = vi.fn(() => 9);

@@ -1,3 +1,4 @@
+import { isEncounterMinion } from "../../encounter-state/domain/takedown";
 import { hasVerifiedImmunity } from "./immunity-profile";
 import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
 import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
@@ -117,6 +118,7 @@ export interface PowerAfflictionAttackContext {
 }
 
 export interface PowerAfflictionAfterHitRequest {
+  encounter?: EncounterState;
   attack: PowerAfflictionAttackContext;
   request: PowerAttackWithAfflictionRequest;
   save: AfflictionResistance;
@@ -442,11 +444,9 @@ export function resolvePowerAfflictionAfterHit(
     input.stages,
     {
       resistanceDescriptors: request.use.power.descriptors,
-      cumulative: hasPowerModifier(
-        request.use.power,
-        request.use.rule.effectId,
-        "cumulativo",
-      ),
+      ...(input.encounter && isEncounterMinion(input.encounter, request.use.targetId)
+        ? { forcedFailureDegree: 3 }
+        : { cumulative: hasPowerModifier(request.use.power, request.use.rule.effectId, "cumulativo") }),
     },
   );
 
@@ -573,6 +573,7 @@ export function executePowerAttackWithAffliction(
       : { effectRank: request.effectRank }),
   };
   const resolution = resolvePowerAfflictionAfterHit({
+    encounter,
     attack: attackContext,
     request,
     save,

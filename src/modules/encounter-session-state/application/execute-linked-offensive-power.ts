@@ -159,6 +159,7 @@ export function executeLinkedOffensivePower(
     } else {
       const linkedResistance = snapshot(save);
       const result = resolvePowerAfflictionAfterHitOutcome({
+        encounter: next,
         attack: { powerId, effectId: "aflicao", effect: profile, request: afflictionUse, criticalHit: hit.execution.criticalHit },
         request: { use: afflictionUse, resistanceModifiers: [], conditionInstanceIdPrefix: resolutionId,
           targetCharacter: target, criticalEffect: "increased-effect" },

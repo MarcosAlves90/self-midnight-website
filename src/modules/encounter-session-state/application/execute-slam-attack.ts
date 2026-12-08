@@ -2,6 +2,7 @@ import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import { resolveSavingThrow } from "@/modules/combat-resolution";
 import { createCharacterSavingThrowModifier } from "@/modules/combat-resolution/domain/create-character-saving-throw-modifier";
+import { isEncounterMinion } from "@/modules/encounter-state/domain/takedown";
 import { applyDamageResistanceConsequences } from "@/modules/combat-consequences/domain/apply-damage-resistance-consequences";
 import { getEncounterParticipantUserId, type EncounterPosition, type EncounterState } from "@/modules/encounter-state";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
@@ -107,7 +108,7 @@ export function executeSlamAttack(
         }), ...temporary.modifiers],
       }, roll);
       resulting = applyDamageResistanceConsequences(temporary.state, resistance, participantId,
-        { effectSource: "slam-recoil" }).state;
+        { effectSource: "slam-recoil", targetIsMinion: isEncounterMinion(hit.encounter, participantId) }).state;
       recoil = { outcome: resistance.outcome, difficulty: resistance.request.difficulty.value, total: resistance.check.total };
     }
   }

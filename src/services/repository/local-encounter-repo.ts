@@ -1146,6 +1146,10 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const ricochet = "ricochet" in input && input.ricochet ? parseRicochetSelection(input.ricochet) : undefined;
+    const routineVersion = "minionRoutineVersion" in input ? input.minionRoutineVersion : undefined;
+    if (routineVersion !== undefined && (!Number.isSafeInteger(routineVersion) || routineVersion < 1 ||
+        current.version !== routineVersion))
+      throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
     if (ricochet && current.version !== ricochet.expectedVersion)
       throw new Error("O mapa mudou. Confirme novamente a trajetória de ricochete.");
     const { actorId, session } = this.getCombatActor(current);
@@ -1718,6 +1722,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         targetId,
         powerId: input.powerId,
         effectId: input.effectId,
+        ...(routineVersion === undefined ? {} : { minionRoutine: true as const }),
         redirectSourceVersion: current.version,
         ...(ricochet ? { ricochetWaypoints: ricochet.waypoints } : {}),
         attackTradeoff: stance.attackTradeoff,
@@ -2808,7 +2813,10 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("O encontro mudou. Confirme a manobra novamente.");
     if (stance.attackTradeoff && input.mountedVehicleAssetId !== undefined)
       throw new Error("Manobra não disponível no ataque montado.");
+    if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
+      throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
     const result = executeCharacterAfflictionAttack(current.state, session, {
+      ...(input.minionRoutineVersion !== undefined ? { minionRoutine: true as const } : {}),
       actorId,
       targetId,
       powerId: input.powerId,
@@ -3201,7 +3209,10 @@ export class LocalEncounterRepository implements EncounterRepository {
     });
     if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
       throw new Error("O encontro mudou. Confirme a manobra novamente.");
+    if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
+      throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
     const result = executeCharacterWeakenAttack(current.state, session, {
+      ...(input.minionRoutineVersion !== undefined ? { minionRoutine: true as const } : {}),
       actorId,
       targetId,
       powerId: input.powerId,

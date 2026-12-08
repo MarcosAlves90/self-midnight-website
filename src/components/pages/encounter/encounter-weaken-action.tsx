@@ -1,5 +1,7 @@
 "use client";
 
+import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
+
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { SpatialAssessmentNote } from "./spatial-result-label";
@@ -279,9 +281,13 @@ export function EncounterWeakenAction({
       (selectedSplit !== undefined && selectedSplitRanksValid)) &&
     !isExecuting;
 
-  const execute = async () => {
+  const routineAvailable = canSubmit && !!actorParticipantId && selectedAttack !== undefined &&
+    !attackTradeoff && !activeTradeoff && selectedPowerAttackPenalty === 0 &&
+    canUseEncounterMinionRoutine(encounter.state, actorParticipantId, selectedTargetId);
+
+  const execute = async (minionRoutine = false) => {
     if (
-      !canSubmit ||
+      !canSubmit || (minionRoutine && !routineAvailable) ||
       (!selectedAttack && !selectedMultiattack && !selectedSplit)
     )
       return;
@@ -308,6 +314,7 @@ export function EncounterWeakenAction({
               powerId: selectedAttack!.powerId,
               effectId: selectedAttack!.effectId,
               targetId: selectedTargetId,
+              ...(minionRoutine ? { minionRoutineVersion: encounter.version } : {}),
               powerAttackPenalty: selectedPowerAttackPenalty,
               ...(attackTradeoff && !activeTradeoff ? { attackTradeoff, attackTradeoffVersion: encounter.version } : {}),
             });
@@ -679,7 +686,7 @@ export function EncounterWeakenAction({
                   )}
                 </div>
               )}
-              <Button type="button" onClick={execute} disabled={!canSubmit}>
+              <Button type="button" onClick={() => void execute()} disabled={!canSubmit}>
                 {isExecuting
                   ? "Resolvendo Enfraquecer…"
                   : selectedMultiattack
@@ -688,6 +695,9 @@ export function EncounterWeakenAction({
                       ? "Usar Enfraquecer Dividido"
                       : "Usar Enfraquecer"}
               </Button>
+              {routineAvailable && <Button type="button" variant="outline" className="ml-2" onClick={() => void execute(true)}>
+                Ataque de rotina (10 + bônus)
+              </Button>}
               {selectedMultiattack && (
                 <p className="text-xs text-muted-foreground">
                   Cada alvo recebe uma rolagem independente com a penalidade

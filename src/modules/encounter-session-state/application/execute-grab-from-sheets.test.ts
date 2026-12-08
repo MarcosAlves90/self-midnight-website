@@ -102,6 +102,31 @@ it("uses one standard action for an authoritative Fast Grab: attack, ordinary Da
   );
 });
 
+it("keeps a Fast Grab natural-20 hit but denies critical Damage against a non-minion", () => {
+  const { encounter, session, actor, holder } = disarmFixture();
+  const trained = { ...actor, advantages: [{ id: "fast", advantageId: "agarrar_rapido", ranks: 1 }] };
+  const go = (minionParticipantIds: string[]) => resolveGrabCommandState(
+    { ...encounter, minionParticipantIds }, session, { ...input, kind: "fast-grab" }, trained, holder,
+    vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(19).mockReturnValueOnce(11),
+  );
+  const normal = go([]);
+  const fromMinion = go(["actor"]);
+  expect(normal.state.lastGrab?.outcome).toBe("holding");
+  expect(getDamageResistancePenalty(normal.session.participants.holder)).toBe(-1);
+  expect(fromMinion.state.lastGrab?.outcome).toBe("holding");
+  expect(getDamageResistancePenalty(fromMinion.session.participants.holder)).toBe(0);
+});
+
+it.each([[11, 2], [12, undefined]] as const)(
+  "binds a minion only if it actually fails the Grab resistance (%s)",
+  (save, degree) => {
+    const { encounter, session, actor, holder } = disarmFixture();
+    const result = executeGrabFromSheets({ ...encounter, minionParticipantIds: ["holder"] }, session,
+      input, actor, holder, vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(save));
+    expect(result.encounter.participants.actor.grabHold?.degree).toBe(degree);
+  },
+);
+
 it("retains the unarmed Damage when the target resists a Fast Grab", () => {
   const { encounter, session, actor, holder } = disarmFixture();
   const dice = vi

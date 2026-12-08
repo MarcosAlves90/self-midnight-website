@@ -384,6 +384,7 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     "powerAttackPenalty",
     "attackTradeoff",
     "attackTradeoffVersion",
+    "minionRoutineVersion",
     "mountedVehicleAssetId",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -406,8 +407,14 @@ function parseAfflictionInput(value: unknown): ExecuteEncounterAfflictionInput {
     throw new Error("O valor de Ataque Poderoso é inválido");
   }
   if (input.attackTradeoff !== undefined && input.mountedVehicleAssetId !== undefined) throw new Error("Manobra não disponível no ataque montado.");
+  const routineVersion = input.minionRoutineVersion;
+  if (routineVersion !== undefined && (typeof routineVersion !== "number" ||
+      !Number.isSafeInteger(routineVersion) || routineVersion < 1 ||
+      input.attackTradeoff !== undefined || Number(input.powerAttackPenalty ?? 0) > 0 || input.mountedVehicleAssetId !== undefined))
+    throw new Error("A solicitação de ataque de rotina é inválida.");
   return {
     ...readAttackTradeoffSubmission(input),
+    ...(routineVersion === undefined ? {} : { minionRoutineVersion: routineVersion }),
     powerId: requiredText(input.powerId, "O poder da Aflição é obrigatório"),
     effectId: requiredText(input.effectId, "O efeito da Aflição é obrigatório"),
     targetId: requiredText(input.targetId, "O alvo da Aflição é obrigatório"),
@@ -1009,6 +1016,8 @@ export async function POST(
           });
           if (stance.attackTradeoffVersion !== undefined && stance.attackTradeoffVersion !== current.version)
             throw new EncounterAfflictionHttpError(409, "O encontro mudou. Confirme a manobra novamente.");
+          if (input.minionRoutineVersion !== undefined && input.minionRoutineVersion !== current.version)
+            throw new EncounterAfflictionHttpError(409, "O encontro mudou. Confirme o ataque de rotina novamente.");
           result = executeCharacterAfflictionAttack(
             current.state,
             current.session,
@@ -1019,6 +1028,7 @@ export async function POST(
               effectId: input.effectId,
               attackTradeoff: stance.attackTradeoff,
               powerAttackPenalty: input.powerAttackPenalty,
+              ...(input.minionRoutineVersion !== undefined ? { minionRoutine: true as const } : {}),
               mountedVehicleAssetId: input.mountedVehicleAssetId,
               conditionInstanceIdPrefix: `encounter:${encounterId}:version:${current.version + 1}:affliction:${actorId}:${targetIds[0]}`,
               actorCharacter,

@@ -1,3 +1,5 @@
+import { canScoreEncounterCritical } from "../../encounter-state/domain/takedown";
+import { isConfirmedCritical } from "./execute-attack";
 import type { D20Roller } from "../../check-resolution";
 import {
   assertEncounterTeamAttackAllowed,
@@ -73,6 +75,16 @@ function assertEncounterTarget(
   if (!Object.prototype.hasOwnProperty.call(encounter.participants, targetId)) {
     throw new Error("team attack target was not found");
   }
+}
+
+/** Only the effective lead's confirmed attack can affect the combined resistance. */
+export function isTeamAttackCritical(encounter: EncounterState, resolution: TeamAttackResolution): boolean {
+  const lead = resolution.members.find(
+    (member) => member.request.attack.attackerId === resolution.mainMemberId,
+  );
+  return !!lead?.attack &&
+    canScoreEncounterCritical(encounter, lead.request.attack.attackerId, resolution.request.targetId) &&
+    isConfirmedCritical(lead.attack);
 }
 
 export function executeTeamAttack(

@@ -407,6 +407,7 @@ export function executePowerMultiattackWithAffliction(
 
     const afflictionRequest = toAfflictionRequest(request, target, attack);
     const resolution = resolvePowerAfflictionAfterHit({
+      encounter,
       attack: toAttackContext(afflictionRequest, attack.criticalHit),
       request: afflictionRequest,
       save: stagePlan.save,
@@ -533,6 +534,7 @@ export function executePowerMultiattackWithAfflictionOutcome(
     const afflictionRequest = toAfflictionRequest(request, target, attack);
     const resolution: PowerAfflictionAfterHitOutcome =
       resolvePowerAfflictionAfterHitOutcome({
+      encounter,
         attack: toAttackContext(afflictionRequest, attack.criticalHit),
         request: afflictionRequest,
         save: stagePlan.save,

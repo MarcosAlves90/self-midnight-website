@@ -115,6 +115,21 @@ function createInitialUse() {
 }
 
 describe("executePowerAfflictionConcentrationMaintenance", () => {
+  it.each([[14, "failed", 3], [15, "resisted", null]] as const)(
+    "preserves the maintenance roll and only upgrades a failed minion save (%s)",
+    (die, outcome, degree) => {
+      const initial = createInitialUse();
+      const next = advanceToNextHeroTurn(initial.encounter);
+      const result = executePowerAfflictionConcentrationMaintenance(
+        { ...next, minionParticipantIds: ["villain-1"] },
+        initial.session, initial.concentration as PowerConcentrationAffliction, () => die,
+      );
+      expect(result.resistance.check.total).toBe(die);
+      expect(result.resistance.outcome).toBe(outcome);
+      expect(result.stage?.failureDegree ?? null).toBe(degree);
+    },
+  );
+
   it("maintains an active Affliction with one standard save and advances its turn key", () => {
     const initial = createInitialUse();
     const encounter = advanceToNextHeroTurn(initial.encounter);

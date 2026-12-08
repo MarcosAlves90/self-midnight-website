@@ -1,5 +1,6 @@
 "use client";
 
+import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -837,11 +838,14 @@ export function EncounterDamageAction({
     declaration.incoming.effectId === selectedAttack?.effectId &&
     declaration.subjectId === selectedTargetId,
   );
-  const execute = async (extraEffort = false) => {
+  const canUseMinionRoutine = canSubmit && !chargeEnabled && !ricochetEnabled && !announcedDamage &&
+    !!actorParticipantId && canUseEncounterMinionRoutine(encounter.state, actorParticipantId, selectedTargetId);
+  const execute = async (extraEffort = false, minionRoutine = false) => {
     if (
       !canSubmit ||
       !selectedAttack ||
       (extraEffort && !canDeclareExtraEffort) ||
+      (minionRoutine && !canUseMinionRoutine) ||
       (ricochetEnabled && (announcedDamage || !ricochetWaypoints))
     )
       return;
@@ -857,6 +861,7 @@ export function EncounterDamageAction({
         ...(announcedDamage && !ricochetEnabled && !extraEffort && !chargeEnabled
           ? { counteringDeclarationId: announcedDamage.id } : {}),
         ...(extraEffort ? { extraEffortBonusVersion: encounter.version } : {}),
+        ...(minionRoutine ? { minionRoutineVersion: encounter.version } : {}),
         ...(chargeDestination ? { chargeDestination, ...(activeChargeMode === "flight" ? { chargeMode: activeChargeMode } : {}) } : {}),
       });
       setLastSummary(summary);
@@ -2534,6 +2539,11 @@ export function EncounterDamageAction({
                   )}
                 </div>
               )}
+              {canUseMinionRoutine && (
+                <Button type="button" variant="outline" onClick={() => void execute(false, true)}>
+                  Ataque de rotina (10 + bônus)
+                </Button>
+              )}
               <Button type="button" disabled={!canSubmit || (ricochetEnabled && Boolean(announcedDamage))} onClick={() => void execute()}>
                 {isExecuting
                   ? "Resolvendo ataque…"
@@ -3054,7 +3064,7 @@ export function EncounterDamageAction({
                 {outcomeLabel(lastSummary, encounter.state.interposeWindow?.id)}
               </p>
               <p className="text-muted-foreground">
-                Ataque {lastSummary.attackTotal} contra defesa{" "}
+                {lastSummary.minionRoutine ? "Ataque de rotina" : "Ataque"} {lastSummary.attackTotal} contra defesa{" "}
                 {lastSummary.defenseClass}
                 {lastSummary.criticalHit ? " · crítico" : ""}.
               </p>

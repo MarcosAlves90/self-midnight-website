@@ -546,6 +546,7 @@ export interface EncounterCureExecution {
 }
 
 export interface ExecuteEncounterDamageAttackInput extends AttackTradeoffSubmission {
+  minionRoutineVersion?: number;
   /** Requests Bônus and binds it to the rendered encounter snapshot. */
   extraEffortBonusVersion?: number;
   /** Exact public announcement for a direct attack; allows safe retry. */
@@ -867,6 +868,7 @@ export interface EncounterAfflictionAttackOptions {
 }
 
 export interface ExecuteEncounterAfflictionAttackInput extends AttackTradeoffSubmission {
+  minionRoutineVersion?: number;
   mode?: "single";
   mountedVehicleAssetId?: string;
   powerId: string;
@@ -1021,6 +1023,7 @@ export interface EncounterWeakenAttackOptions {
 }
 
 export interface ExecuteEncounterWeakenAttackInput extends AttackTradeoffSubmission {
+  minionRoutineVersion?: number;
   mode?: "single";
   powerId: string;
   effectId: string;

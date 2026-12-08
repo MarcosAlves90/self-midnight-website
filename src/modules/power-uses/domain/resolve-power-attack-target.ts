@@ -19,6 +19,7 @@ export interface PowerAttackTargetResolutionRequest {
   modifiers: readonly CheckModifier[];
   targetDefense: AttackTarget;
   defenselessMode?: DefenselessAttackMode;
+  criticalAllowed?: boolean;
 }
 
 export interface PowerAttackTargetResolution {
@@ -75,7 +76,7 @@ export function resolvePowerAttackTarget(
   return {
     resolution,
     criticalHit:
-      (defenseless?.criticalHit ?? false) ||
-      isConfirmedNaturalCritical(resolution),
+      request.criticalAllowed !== false &&
+      ((defenseless?.criticalHit ?? false) || isConfirmedNaturalCritical(resolution)),
   };
 }

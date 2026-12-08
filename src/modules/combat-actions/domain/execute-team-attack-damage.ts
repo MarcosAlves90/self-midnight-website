@@ -1,3 +1,4 @@
+import { isTeamAttackCritical } from "./execute-team-attack";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import {
@@ -251,10 +252,6 @@ export function executeTeamAttackWithDamage(
   }
 
   const mainMember = getMainMember(request, teamAttack.resolution);
-  const mainAttack = teamAttack.resolution.members.find(
-    (member) =>
-      member.request.attack.attackerId === mainMember.attack.attackerId,
-  );
   const damageRank = getDamageResistanceRank(
     mainMember.effectRank,
     getTargetImpervious(
@@ -290,7 +287,7 @@ export function executeTeamAttackWithDamage(
       targetCharacter: request.targetCharacter,
     },
     rank: damageRank,
-    criticalHit: mainAttack?.attack?.check.naturalResult === "attack-threat",
+    criticalHit: isTeamAttackCritical(encounter, teamAttack.resolution),
     criticalEffect: "increased-effect",
     resistanceDifficultyBonus: teamAttack.resolution.bonus,
     activeParticipantId: teamAttack.encounter.activeParticipantId,

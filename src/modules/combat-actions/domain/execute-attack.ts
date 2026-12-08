@@ -1,3 +1,4 @@
+import { canScoreEncounterCritical, canUseEncounterMinionRoutine } from "../../encounter-state/domain/takedown";
 import {
   ATTACKED_REACTION_TRIGGER_KIND,
   applyEncounterEvent,
@@ -119,7 +120,7 @@ function validateRequest(request: AttackExecutionRequest): void {
   }
 }
 
-function isConfirmedCritical(resolution: AttackResolution): boolean {
+export function isConfirmedCritical(resolution: AttackResolution): boolean {
   return (
     resolution.outcome === "hit" &&
     resolution.check.request.rollSource !== "ultimate-effort" &&
@@ -135,6 +136,9 @@ export function executeAttack(
   session?: SessionState,
 ): AttackExecutionResult {
   validateRequest(request);
+  if (request.attack.attackRollSource === "minion-routine" &&
+      !canUseEncounterMinionRoutine(encounter, request.attack.attackerId, request.attack.targetId))
+    throw new Error("Só um personagem que não seja capanga pode usar um ataque de rotina contra um capanga.");
   assertEncounterActionAllowed(
     encounter,
     request.attack.attackerId,
@@ -185,9 +189,8 @@ export function executeAttack(
       ? undefined
       : resolveDefenselessAttack({ attack, mode: defenselessMode }, rollD20);
   const resolution = defenseless?.attack ?? resolveAttack(attack, rollD20);
-  const criticalHit =
-    (defenseless?.criticalHit ?? false) ||
-    isConfirmedCritical(resolution);
+  const criticalAllowed = canScoreEncounterCritical(encounter, attack.attackerId, attack.targetId);
+  const criticalHit = criticalAllowed && ((defenseless?.criticalHit ?? false) || isConfirmedCritical(resolution));
   const consumed = consumeEncounterAction(
     encounterWithEmittedReactionTrigger,
     attack.attackerId,
@@ -201,7 +204,7 @@ export function executeAttack(
     request,
     resolution,
     criticalHit,
-    ...(defenseless === undefined ? {} : { defenseless }),
+    ...(defenseless === undefined ? {} : { defenseless: { ...defenseless, criticalHit: criticalAllowed && defenseless.criticalHit } }),
     ...(emittedReactionTrigger === undefined ? {} : { emittedReactionTrigger }),
     encounter: consumed.encounter,
     action: consumed.action,

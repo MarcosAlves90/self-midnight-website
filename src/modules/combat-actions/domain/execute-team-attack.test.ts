@@ -8,6 +8,7 @@ import type { EncounterState } from "../../encounter-state";
 import type { TeamAttackRequest } from "../../combat-resolution";
 import {
   executeTeamAttack,
+  isTeamAttackCritical,
   type TeamAttackExecutionRequest,
 } from "./execute-team-attack";
 
@@ -78,6 +79,24 @@ function request(
 }
 
 describe("executeTeamAttack", () => {
+  it.each([
+    { minions: ["hero-1"], defenseValue: 15, critical: false },
+    { minions: ["hero-1", "villain-1"], defenseValue: 15, critical: true },
+    { minions: [], defenseValue: 25, critical: false },
+  ])("checks the effective lead's critical without taking away a natural-20 hit: $minions vs $defenseValue",
+    ({ minions, defenseValue, critical }) => {
+      const encounter = { ...coordinatedEncounter(), minionParticipantIds: minions };
+      const base = teamAttack();
+      const result = executeTeamAttack(encounter, request({
+        teamAttack: { ...base, members: base.members.map((m) => ({
+          ...m, attack: { ...m.attack, targetDefense: { ...defense, value: defenseValue } },
+        })) },
+      }), vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(1));
+      expect(result.resolution.mainMemberId).toBe("hero-1");
+      expect(result.resolution.outcome).toBe("hit");
+      expect(isTeamAttackCritical(encounter, result.resolution)).toBe(critical);
+    });
+
   it("resolves the coordinated attacks and consumes one standard action from every member", () => {
     const rollD20 = vi.fn().mockReturnValue(15);
 

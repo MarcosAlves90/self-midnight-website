@@ -373,6 +373,38 @@ describe("executePowerAttackWithAffliction", () => {
     expect(result.attack.execution.action.type).toBe("spend-action");
   });
 
+  it.each([
+    [9, "failed", 3],
+    [20, "resisted", undefined],
+  ] as const)("applies the worst configured Affliction only after a minion fails its save (%s)", (savingDie, outcome, degree) => {
+    const encounter = { ...createStartedEncounter(), minionParticipantIds: ["villain-1"] };
+    const result = executePowerAttackWithAffliction(encounter, createSessionState(), request(),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(savingDie));
+    expect(result.resistance?.outcome).toBe(outcome);
+    expect(result.application?.stage?.failureDegree).toBe(degree);
+    if (outcome === "failed") expect(result.resistance?.check.degree).toBe(-2);
+    else expect(result.application?.events).toEqual([]);
+  });
+
+  it.each([[14, "failed", 3], [15, "resisted", undefined]] as const)(
+    "never combines cumulative escalation with the worst minion stage on a direct save (%s)",
+    (die, outcome, degree) => {
+      const cumulativeAffliction = {
+  id: "cumulative-affliction-test",
+  modifierId: "cumulativo",
+  modifier: { id: "cumulativo", name: "Cumulative", type: "extra" as const, costPerRank: 1, description: "" },
+};
+      const direct = request();
+      const encounter = { ...createStartedEncounter(), minionParticipantIds: ["villain-1"] };
+      const result = executePowerAttackWithAffliction(encounter, createSessionState(), {
+        ...direct, use: { ...direct.use, power: { ...direct.use.power, modifiers: [cumulativeAffliction] } },
+      }, vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(die));
+      expect(result.resistance?.check.total).toBe(die);
+      expect(result.resistance?.outcome).toBe(outcome);
+      expect(result.application?.stage?.failureDegree).toBe(degree);
+    },
+  );
+
   it("applies the increased-effect critical option to the Affliction resistance DC", () => {
     const result = executePowerAttackWithAffliction(
       createStartedEncounter(),
