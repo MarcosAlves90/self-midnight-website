@@ -503,7 +503,9 @@ const validatePowerLimits = (
               "not-evaluable",
               evaluation.reason === "attack-profile"
                 ? "Efeito de ataque exige perfil de ataque vinculado para avaliar ataque + efeito."
-                : "Não foi possível avaliar o limite de NP sem identificar o efeito e seu modo de uso.",
+                : evaluation.reason === "defense-profile"
+                  ? "O limite de Deflexão depende da Resistência e do NP do personagem protegido."
+                  : "Não foi possível avaliar o limite de NP sem identificar o efeito e seu modo de uso.",
             ),
           );
         }

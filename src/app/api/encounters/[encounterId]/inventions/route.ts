@@ -7,7 +7,7 @@ import {
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { hasPositiveAdvantage } from "@/modules/advantages";
-import { getPowerLimitEvaluations } from "@/modules/powers/domain/power-validation";
+import { getPowerLimitEvaluations, inventionEffectNeedsReview } from "@/modules/powers/domain/power-validation";
 import type {
   InventionView,
   InventionOptions,
@@ -115,10 +115,9 @@ function recipeOptions(
       return [];
     try {
       const evaluations = getPowerLimitEvaluations(power, level);
-      if (evaluations.some((effect) => effect.status === "exceeded" ||
-          (effect.status === "not-evaluable" && effect.reason !== "attack-profile"))) return [];
+      if (evaluations.some((effect) => inventionEffectNeedsReview(effect, level))) return [];
       const attackBonuses = evaluations.flatMap((effect) => {
-        return effect.status !== "not-evaluable"
+        return effect.status !== "not-evaluable" || effect.reason !== "attack-profile"
           ? []
           : [
               {

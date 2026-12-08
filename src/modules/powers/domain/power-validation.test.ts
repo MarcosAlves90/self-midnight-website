@@ -119,6 +119,13 @@ describe("power limit validation", () => {
     },
   );
 
+  it("never treats a Deflect rank as an unconditional defense", () => {
+    const effect = EFFECTS.find((item) => item.id === "deflexao")!;
+    expect(getPowerLimitEvaluations(makePower(effect, 12), 10)[0]).toMatchObject({
+      status: "not-evaluable", reason: "defense-profile",
+    });
+  });
+
   it("requires an attack profile for ordinary Nullify, regardless of category", () => {
     const effect = EFFECTS.find((item) => item.id === "nulificar")!;
     const power = makePower(effect, 11);

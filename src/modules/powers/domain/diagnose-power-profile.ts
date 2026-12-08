@@ -82,7 +82,9 @@ function diagnoseProfile(
           source: "Power Level: Attack & Effect, p. 25",
           message: cap.reason === "attack-profile"
             ? "Ataque mais graduação do efeito não pode exceder 2× o NP. Confira o perfil vinculado."
-            : "A aplicação do limite de NP depende de como este efeito é usado.",
+            : cap.reason === "defense-profile"
+              ? "A Deflexão é limitada pela Resistência e pelo NP do personagem protegido no encontro."
+              : "A aplicação do limite de NP depende de como este efeito é usado.",
         });
       }
     }

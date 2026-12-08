@@ -292,6 +292,19 @@ describe("character Nullify encounter integration", () => {
     ).summary.outcome).toBe("nullified");
   });
 
+  it("includes purchased ranged attack in both the Nullify roll and the PL boundary", () => {
+    const dice = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(10).mockReturnValueOnce(1);
+    const actor = character("actor", [nullifyPower({ rank: 15 })]);
+    actor.advantages = [{ id: "ranged", advantageId: "ataque_a_distancia", ranks: 2 }];
+    expect(() => executeCharacterNullify(startedEncounter(), session(),
+      { ...request(), actorCharacter: actor }, dice)).toThrow(/excede 2/);
+    expect(dice).not.toHaveBeenCalled();
+
+    actor.advantages[0].ranks = 1;
+    const result = executeCharacterNullify(startedEncounter(), session(), { ...request(), actorCharacter: actor }, dice);
+    expect(result.summary.attackTotal).toBe(17);
+  });
+
   it("derives Dexterity and projected Will, then resolves the canonical Nullify opposition", () => {
     const roll = vi
       .fn()

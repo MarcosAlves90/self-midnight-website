@@ -86,6 +86,22 @@ describe("authoritative invention workflow", () => {
     expect(dice).not.toHaveBeenCalled();
   });
 
+  it.each(["criar", "teleporte", "transformacao", "deflexao"])(
+    "preserves ordinary %s recipes without certifying their later use",
+    (id) => {
+      const ctx = fixture();
+      const level = ctx.sheet.status.powerLevel;
+      const recipe = { ...template, effects: [EFFECTS.find((effect) => effect.id === id)!], rank: level, modifiers: [] };
+      const design = { action: "design", ...base, method: "artifice" } as const;
+      const dice = vi.fn(() => 12);
+      expect(applyInventionCommand({ ...ctx, recipeTemplate: recipe }, null, design, dice).ledger.build.rank).toBe(level);
+      expect(() => applyInventionCommand({
+        ...ctx, recipeTemplate: { ...recipe, rank: level + 1 },
+      }, null, design, dice)).toThrow(/auditar o limite/);
+      expect(dice).not.toHaveBeenCalled();
+    },
+  );
+
   it("freezes the actual GM library power without Removable, uses the appropriate trained skill and confirms work before dice", () => {
     const ctx = fixture();
     const dice = vi.fn(() => 14);

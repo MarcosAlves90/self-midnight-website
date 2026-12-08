@@ -66,7 +66,7 @@ export const getPowerReactionTriggerViolations = (
   });
 };
 
-type UnresolvedLimit = "attack-profile" | "unknown-effect" | "conditional-effect";
+type UnresolvedLimit = "attack-profile" | "unknown-effect" | "conditional-effect" | "defense-profile";
 
 type PowerLimitResult =
   | { status: "within" | "exceeded"; limit: number }
@@ -101,6 +101,12 @@ export function evaluatePowerEffectLimit(
     return { status: "not-evaluable", reason: "unknown-effect" };
   }
 
+  if (effectId === "deflexao" && !applies("ataque")) {
+    // The encounter caps the replacement defense using the protected
+    // character's Toughness and both characters' PL (handbook p. 157).
+    return { status: "not-evaluable", reason: "defense-profile" };
+  }
+
   const isAttack = applies("ataque") || attackAndResistance.has(effectId);
   const isArea = applies("area");
   if (isAttack || resistanceOnly.has(effectId)) {
@@ -120,6 +126,17 @@ export function evaluatePowerEffectLimit(
   // Protection, Growth and Enhanced Trait contribute to projected character
   // traits; their derived defense/attack/skill totals have their own limits.
   return { status: "uncapped" };
+}
+
+/** Construction can't certify an unknown effect. For known effects whose cap
+ * depends on a later use or target, preserve the prior rank <= PL recipe
+ * admission boundary; it does not by itself authorize any encounter use. */
+export function inventionEffectNeedsReview(evaluation: PowerLimitEvaluation, powerLevel: number): boolean {
+  return evaluation.status === "exceeded" ||
+    (evaluation.status === "not-evaluable" &&
+      (evaluation.reason === "unknown-effect" ||
+        ((evaluation.reason === "conditional-effect" || evaluation.reason === "defense-profile") &&
+          evaluation.rank > powerLevel)));
 }
 
 /** Purchased/projection totals only: transient circumstance bonuses do not buy ranks. */

@@ -19,6 +19,7 @@ import { calculatePowerCostDomain } from "@/modules/powers/domain/power-cost";
 import {
   attackEffectFitsPowerLevel,
   getPowerLimitEvaluations,
+  inventionEffectNeedsReview,
   getPowerReactionActionViolations,
   getPowerReactionTriggerViolations,
 } from "@/modules/powers/domain/power-validation";
@@ -159,9 +160,9 @@ function auditRecipe(
       throw new Error("A graduação auditada do efeito não é válida.");
     if (item.status === "exceeded")
       throw new Error("O efeito excede o limite de nível da série.");
-    if (item.status === "not-evaluable") {
-      if (item.reason !== "attack-profile")
-        throw new Error("O limite de NP deste efeito depende de um perfil de uso ainda não auditado.");
+    if (inventionEffectNeedsReview(item, level))
+      throw new Error("Não foi possível auditar o limite de NP deste efeito para a construção.");
+    if (item.status === "not-evaluable" && item.reason === "attack-profile") {
       const bonus = Object.hasOwn(approvedAttackBonuses, item.effectId)
         ? approvedAttackBonuses[item.effectId]
         : undefined;
