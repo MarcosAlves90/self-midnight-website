@@ -89,3 +89,15 @@ it("uses the projected total even when a negative ability offsets purchased defe
   expect(result.sheet.defenses?.esquiva).toBe(21);
   expect(projectCharacterToughness(result.sheet).defenses.esquiva.total).toBe(20);
 });
+
+it("rejects a new direct Toughness purchase in request and domain while retaining legacy ranks", () => {
+  const original = sheet(4);
+  original.defenses = { esquiva: 1, aparar: 0, resistencia: 2, fortitude: 0, vontade: 0 };
+  const purchase = { kind: "defense", id: "resistencia", ranks: 1 } as const;
+  expect(() => validateAdvancementLines([purchase])).toThrow(/defenses\.resistencia/);
+  expect(() => advanceCharacterSheet(original, [purchase], 0)).toThrow(/defenses\.resistencia/);
+  const valid = advanceCharacterSheet(original, [{ kind: "ability", id: "VIG", ranks: 1 }], 0);
+  expect(valid.cost).toBe(2);
+  expect(valid.sheet.defenses?.resistencia).toBe(2);
+  expect(original.defenses.resistencia).toBe(2);
+});

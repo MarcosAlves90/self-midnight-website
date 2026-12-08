@@ -13,3 +13,4 @@ export {
   type CharacterToughnessProjectionInput,
   type ProjectedCharacterDefense,
 } from "./domain/types";
+export { getDefensePairLimitExcesses } from "./domain/project-defense-pair-limits";

@@ -9,12 +9,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCharacter } from "@/contexts/CharacterContext";
 import { LazyCampaignRepository } from "@/services/repository/lazy-campaign-repo";
 import type { AdvancementLine } from "@/lib/character-advancement";
+import { PURCHASABLE_DEFENSE_IDS } from "@/modules/character-defense/domain/types";
 
 type Trait = { id: string; name: string };
 type Summary = { approved: boolean; version: number; awardedRemaining: number;
   history: { id: string; cost: number; availableAfter: number; createdAt: string; lines: AdvancementLine[] }[];
   attributes: Trait[]; skills: Trait[] };
-const defenseOptions = ["aparar", "esquiva", "fortitude", "resistencia", "vontade"].map((id) => ({ id, name: id }));
+const defenseOptions = PURCHASABLE_DEFENSE_IDS.map((id) => ({ id, name: id }));
 
 async function request<T>(user: User, path: string, body?: object): Promise<T> {
   const token = await user.getIdToken();

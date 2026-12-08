@@ -10,6 +10,8 @@ export const CHARACTER_DEFENSE_IDS = [
   "vontade",
 ] as const;
 
+export const PURCHASABLE_DEFENSE_IDS = CHARACTER_DEFENSE_IDS.filter((id) => id !== "resistencia");
+
 export type CharacterDefenseId = (typeof CHARACTER_DEFENSE_IDS)[number];
 
 export interface CharacterDefenseProjectionInput {

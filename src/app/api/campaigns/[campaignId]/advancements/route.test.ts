@@ -122,3 +122,14 @@ it("persists an advancement to precisely the inclusive projected defense ceiling
   expect(database.get(sheetPath + "/advancementState/spent")).toEqual({ spent: 1 });
   expect([...database.keys()].filter((key) => key.includes("/advancementHistory/"))).toHaveLength(1);
 });
+
+it("rejects direct Toughness purchases before any advancement write", async () => {
+  const before = structuredClone([...database]);
+  const response = await submit("owner", {
+    ...payload, lines: [{ kind: "defense", id: "resistencia", ranks: 1 }],
+  });
+  expect(response.status).toBe(400);
+  expect((await response.json()).message).toMatch(/defenses\.resistencia/);
+  expect([...database]).toEqual(before);
+  expect(revision).toBe(1);
+});
