@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
 import styles from "./encounter-tabletop.module.css";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -174,6 +176,7 @@ export interface EncounterLiveConsoleProps {
   availableMaps?: readonly EncounterDocument[];
   gmPrepPanel?: import("react").ReactNode;
   sessionManagement?: React.ReactNode;
+  tabletopRoster?: React.ReactNode;
   movementAndProtection?: React.ReactNode;
   heroPointHistory?: React.ReactNode;
   luckPanel?: import("react").ReactNode;
@@ -728,6 +731,7 @@ export function EncounterLiveConsole({
   availableMaps,
   gmPrepPanel,
   sessionManagement,
+  tabletopRoster,
   movementAndProtection,
   heroPointHistory,
   luckPanel,
@@ -1081,6 +1085,8 @@ export function EncounterLiveConsole({
     : undefined;
 
   const combatStarted = encounter.state.started;
+  const canPrepareCombat = !encounter.tabletop || Object.values(encounter.state.participants)
+    .some((participant) => participant.kind !== "object");
   const isEncounterGm = isAdministrator && encounter.adminId === currentUserId;
   const ownsParticipant = (id: string | undefined) => {
     const participant = id ? encounter.state.participants[id] : undefined;
@@ -1117,7 +1123,9 @@ export function EncounterLiveConsole({
             ? actor
               ? "Vez de " + actor.label
               : "Encontro em andamento"
-            : isAdministrator
+            : !canPrepareCombat
+              ? "Adicione uma ficha para ter a primeira peça no mapa."
+              : isAdministrator
               ? "Posicione as peças e prepare a iniciativa."
               : "O mestre vai iniciar o combate. Você já pode explorar o mapa."
         }
@@ -1129,8 +1137,24 @@ export function EncounterLiveConsole({
         busy={isApplying}
         actions={
           <>
-            <Sheet open={preparationOpen && !combatStarted} onOpenChange={setPreparationOpen}>
-              {!combatStarted && (
+            {tabletopRoster && (
+                <Sheet>
+                  <SheetTrigger asChild>
+                    <Button type="button" variant={canPrepareCombat ? "outline" : "default"} className="min-h-11">
+                      Participantes
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent side="right" closeLabel="Fechar participantes" className="w-full overflow-y-auto sm:max-w-lg">
+                    <SheetHeader>
+                      <SheetTitle>Participantes da mesa</SheetTitle>
+                      <SheetDescription>Compartilhe o mapa e escolha as fichas que vão jogar.</SheetDescription>
+                    </SheetHeader>
+                    <div className="px-4 pb-6">{tabletopRoster}</div>
+                  </SheetContent>
+                </Sheet>
+              )}
+              <Sheet open={preparationOpen && !combatStarted} onOpenChange={setPreparationOpen}>
+              {!combatStarted && canPrepareCombat && (
                 <SheetTrigger asChild>
                   <Button type="button" className="min-h-11" variant={isAdministrator ? "default" : "outline"}>
                     <Flag aria-hidden="true" />
@@ -1194,9 +1218,9 @@ export function EncounterLiveConsole({
                 className="w-full max-w-full overflow-y-auto sm:max-w-lg"
               >
                 <SheetHeader className="pr-14">
-                  <SheetTitle>Mapas e sessão</SheetTitle>
+                  <SheetTitle>{encounter.tabletop ? "Minhas mesas e compartilhadas" : "Mapas e sessão"}</SheetTitle>
                   <SheetDescription>
-                    Troque de mapa ou ajuste as opções deste encontro.
+                    Abra uma mesa que você criou ou que alguém compartilhou com você.
                   </SheetDescription>
                 </SheetHeader>
                 {error && (
@@ -1209,7 +1233,7 @@ export function EncounterLiveConsole({
                     <div>
                       <p className="text-base font-semibold">Mapas salvos</p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Escolha qual encontro mostrar no mapa.
+                        Escolha a mesa que você quer abrir.
                       </p>
                     </div>
                     {onConfigureAnother && (
@@ -1257,7 +1281,7 @@ export function EncounterLiveConsole({
                         className="min-h-11"
                         disabled={isDuplicating}
                       >
-                        {isDuplicating ? "Duplicando…" : "Duplicar mapa"}
+                        {isDuplicating ? "Duplicando…" : encounter.tabletop ? "Duplicar com participantes" : "Duplicar mapa"}
                       </Button>
                     </form>
                   )}
@@ -1298,7 +1322,7 @@ export function EncounterLiveConsole({
                             {map.title}
                           </span>
                           <span className="block text-xs text-muted-foreground">
-                            {map.state.initiativeOrder.length}{" "}
+                            {map.adminId === currentUserId ? "Sua mesa" : "Compartilhada"} · {map.state.initiativeOrder.length}{" "}
                             {map.state.initiativeOrder.length === 1
                               ? "participante"
                               : "participantes"}{" "}
@@ -1311,6 +1335,9 @@ export function EncounterLiveConsole({
                       );
                     })}
                   </div>
+                  <Link className="inline-block py-2 text-sm text-muted-foreground underline underline-offset-4" href={CAMPAIGNS_PATH}>
+                    Recursos de campanhas existentes
+                  </Link>
                   {sessionManagement && (
                     <EncounterToolGroup title="Histórico e dispositivos">
                       {sessionManagement}

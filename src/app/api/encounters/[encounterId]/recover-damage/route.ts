@@ -1,3 +1,4 @@
+import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
@@ -94,13 +95,13 @@ function assertAdministratorContext(
   current: EncounterDocument,
   user: { uid: string; isAdministrator: boolean },
 ): asserts current is EncounterDocument & { session: SessionState } {
-  if (!user.isAdministrator) {
+  if (!user.isAdministrator && !current.tabletop) {
     throw new NaturalDamageRecoveryHttpError(
       403,
       "Somente administradores podem executar recuperação natural de Dano",
     );
   }
-  if (current.adminId !== user.uid) {
+  if (!canManageEncounter(current, user.uid, user.isAdministrator)) {
     throw new NaturalDamageRecoveryHttpError(
       403,
       "Somente o administrador do encontro pode executar recuperação natural de Dano",

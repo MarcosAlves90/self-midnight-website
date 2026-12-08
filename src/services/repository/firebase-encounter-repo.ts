@@ -19,6 +19,7 @@ import type {
 import {
   collection,
   onSnapshot,
+  or,
   query,
   where,
   type Unsubscribe,
@@ -131,6 +132,7 @@ function mapDocument(
           (value): value is string => typeof value === "string",
         )
       : [],
+    ...(data.tabletop === true ? { tabletop: true as const } : {}),
     state: data.state as EncounterDocument["state"],
     ...(data.session === undefined
       ? {}
@@ -329,6 +331,14 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return mapResponse(body.encounter);
   }
 
+  async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
+    const { encounter } = await this.request<{ encounter: unknown }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/tabletop`,
+      { method: "POST", body: JSON.stringify(command) },
+    );
+    return mapResponse(encounter);
+  }
+
   async duplicateEncounter(
     encounterId: string,
     input: DuplicateEncounterInput,
@@ -346,7 +356,7 @@ export class FirebaseEncounterRepository implements EncounterRepository {
   async listAvailableCharacters(
     userId: string,
   ): Promise<EncounterCharacterOption[]> {
-    if (!this.isAdministrator) {
+    if (!this.isAdministrator && userId !== this.userId) {
       throw new Error(
         "Somente administradores podem consultar fichas do encontro",
       );
@@ -418,12 +428,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     onError?: (error: Error) => void,
   ): EncounterUnsubscribe {
     const encounters = collection(db, ENCOUNTERS_COLLECTION);
-    const constraints = this.isAdministrator
-      ? [where("adminId", "==", this.userId)]
-      : [where("participantUserIds", "array-contains", this.userId)];
+    const access = or(
+      where("adminId", "==", this.userId),
+      where("participantUserIds", "array-contains", this.userId),
+    );
 
     const unsubscribe: Unsubscribe = onSnapshot(
-      query(encounters, ...constraints),
+      query(encounters, access),
       (snapshot) => {
         const documents = snapshot.docs
           .map((document) => mapDocument(document.id, document.data()))

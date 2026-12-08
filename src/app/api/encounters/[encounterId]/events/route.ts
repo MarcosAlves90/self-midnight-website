@@ -1,3 +1,4 @@
+import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { applyPresentOrRetiredSummonCommand, startSceneSummon } from "@/modules/encounter-session-state/application/execute-scene-summon";
 import { readSceneControlProfile } from "@/modules/power-uses/domain/scene-control-profile";
 import { campaignFromDocument } from "@/app/api/campaigns/campaign-api";
@@ -241,6 +242,12 @@ export async function POST(
         throw new EncounterHttpError(404, "Encontro não encontrado");
 
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
+      const canReferee = canManageEncounter(current, user.uid, user.isAdministrator);
+      if (current.tabletop && event.type === "add-participant")
+        throw new EncounterHttpError(403, "Adicione a ficha pelo painel da mesa.");
+      if (current.tabletop && event.type === "start-encounter" &&
+          !Object.values(current.state.participants).some((entry) => entry.kind !== "object"))
+        throw new EncounterHttpError(409, "Adicione ao menos uma ficha à mesa antes de iniciar.");
 
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       if (current.status !== "active") {
@@ -257,11 +264,11 @@ export async function POST(
       if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
           current.state.activeParticipantId &&
           getImposedActionConditions(current.session, current.state.activeParticipantId).length > 0 &&
-          !(user.isAdministrator && current.adminId === user.uid))
+          !canReferee)
         throw new EncounterHttpError(403, "Somente o mestre pode encerrar o turno sob controle.");
 
       if (event.type === "confirm-imposed-scene-action" || event.type === "manage-scene-transformation") {
-        if (!user.isAdministrator || current.adminId !== user.uid)
+        if (!canReferee)
           throw new EncounterHttpError(403, "Somente o mestre deste encontro pode adjudicar a condição.");
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "A condição ou a versão do encontro mudou.");
@@ -280,7 +287,7 @@ export async function POST(
 
       if (event.type === "slam-attack" || event.type === "finishing-attack") {
         try {
-          assertEncounterEventAuthorized({ actorId: user.uid, isAdministrator: user.isAdministrator,
+          assertEncounterEventAuthorized({ actorId: user.uid, isAdministrator: canReferee,
             adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event });
         } catch (error) {
           throw new EncounterHttpError(403, error instanceof Error ? error.message : "Colisão não autorizada.");
@@ -320,7 +327,7 @@ export async function POST(
 
       if (event.type === "recover-in-conflict") {
         try {
-          assertEncounterEventAuthorized({ actorId: user.uid, isAdministrator: user.isAdministrator,
+          assertEncounterEventAuthorized({ actorId: user.uid, isAdministrator: canReferee,
             adminId: current.adminId, participantUserIds: current.participantUserIds, state: current.state, event });
         } catch (error) {
           throw new EncounterHttpError(403, error instanceof Error ? error.message : "Recuperar não autorizado.");
@@ -348,7 +355,7 @@ export async function POST(
       }
 
       if (event.type === "wake-sleeper") {
-        if (!user.isAdministrator || current.adminId !== user.uid)
+        if (!canReferee)
           throw new EncounterHttpError(403, "Só o mestre deste encontro pode confirmar o despertar.");
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Recarregue antes de confirmar o despertar.");
@@ -378,7 +385,7 @@ export async function POST(
             session: current.session,
             userId: user.uid,
             adminId: current.adminId,
-            isAdministrator: user.isAdministrator,
+            isAdministrator: canReferee,
             roller: () => {
               const index = draw++;
               return (concentrationDice[index] ??= randomInt(1, 21));
@@ -611,7 +618,7 @@ export async function POST(
             session: current.session,
             gmUserId: current.adminId,
             actorUserId: user.uid,
-            isAdministrator: user.isAdministrator,
+            isAdministrator: canReferee,
             participantUserIds: current.participantUserIds,
             event,
           });
@@ -643,7 +650,7 @@ export async function POST(
 
       try {
         const actorId =
-          user.isAdministrator ||
+          canReferee ||
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
           event.type === "stand-up" ||
@@ -683,7 +690,7 @@ export async function POST(
               ) ?? user.uid);
         assertEncounterEventAuthorized({
           actorId,
-          isAdministrator: user.isAdministrator,
+          isAdministrator: canReferee,
           adminId: current.adminId,
           participantUserIds: current.participantUserIds,
           state: current.state,

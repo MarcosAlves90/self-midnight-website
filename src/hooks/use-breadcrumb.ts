@@ -29,7 +29,7 @@ const defaultRouteLabels: Record<string, string> = {
   inventario: "Inventário",
   anotacoes: "Anotações",
   loja: "Loja",
-  encontro: "Encontros",
+  encontro: "Mesas",
   galeria: "Galeria",
   campanhas: "Campanhas",
   conta: "Conta",

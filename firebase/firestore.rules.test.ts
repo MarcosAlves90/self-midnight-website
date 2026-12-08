@@ -7,7 +7,7 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, or, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const projectId = "demo-midnight";
@@ -80,6 +80,73 @@ firestoreRulesDescribe("Firestore security rules", () => {
     if (!serverDb) throw new Error("Admin SDK Firestore is not ready.");
     return serverDb;
   }
+
+  it("streams only owned or shared tabletops to independent accounts", async () => {
+    const host = testEnvironment!.authenticatedContext("host").firestore();
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    const siteAdmin = adminClient();
+    const access = (client: typeof host, uid: string) => query(
+      collection(client, "encounters"), or(
+        where("adminId", "==", uid),
+        where("participantUserIds", "array-contains", uid),
+      ),
+    );
+    const table = adminServer().doc("encounters/shared-board");
+    await table.set({ adminId: "host", participantUserIds: [], version: 1, x: 0 });
+    await adminServer().doc("encounters/player-private").set({
+      adminId: "player", participantUserIds: [], version: 1,
+    });
+    await adminServer().doc("encounters/player-is-owner-and-participant").set({
+      adminId: "player", participantUserIds: ["player"], version: 1,
+    });
+
+    expect((await assertSucceeds(getDocs(access(host, "host")))).docs.map((entry) => entry.id))
+      .toEqual(["shared-board"]);
+    const privateIds = ["player-is-owner-and-participant", "player-private"];
+    expect((await assertSucceeds(getDocs(access(player, "player")))).docs.map((entry) => entry.id))
+      .toEqual(privateIds);
+    await assertFails(getDoc(doc(player, "encounters/shared-board")));
+    await assertFails(getDoc(doc(siteAdmin, "encounters/shared-board")));
+
+    const versions: number[] = [];
+    let stop: () => void = () => undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("The two-account subscription did not observe all updates")), 10_000);
+        const fail = (error: unknown) => { clearTimeout(timer); reject(error); };
+        stop = onSnapshot(access(player, "player"), { includeMetadataChanges: true }, (snapshot) => {
+          if (snapshot.metadata.fromCache) return;
+          const ids = snapshot.docs.map((entry) => entry.id);
+          const row = snapshot.docs.find((entry) => entry.id === "shared-board");
+          const version = row?.data().version as number | undefined;
+          if (!row && versions.length === 0) {
+            expect(ids).toEqual(privateIds);
+            versions.push(0);
+            void table.update({ participantUserIds: ["player"], version: 2 }).catch(fail);
+          } else if (version === 2 && versions.at(-1) === 0) {
+            expect(ids).toEqual([...privateIds, "shared-board"]);
+            versions.push(version);
+            void table.update({ x: 5, version: 3 }).catch(fail);
+          } else if (version === 3 && versions.at(-1) === 2) {
+            expect(row!.data().x).toBe(5);
+            versions.push(version);
+            void table.update({ participantUserIds: [], version: 4 }).catch(fail);
+          } else if (!row && versions.at(-1) === 3) {
+            versions.push(4);
+            expect(ids).toEqual(privateIds);
+            clearTimeout(timer);
+            resolve();
+          }
+        }, fail);
+      });
+    } finally { stop(); }
+
+    expect(versions).toEqual([0, 2, 3, 4]);
+    expect((await assertSucceeds(getDoc(doc(host, "encounters/shared-board")))).data()?.x).toBe(5);
+    await assertFails(updateDoc(doc(host, "encounters/shared-board"), { participantUserIds: ["other"] }));
+    await assertFails(updateDoc(doc(siteAdmin, "encounters/shared-board"), { adminId: "gm" }));
+    await assertFails(getDoc(doc(player, "encounters/shared-board")));
+  }, 25_000);
 
   it("locks user writes during erasure without allowing an admin fallback to bypass it", async () => {
     const player = testEnvironment!.authenticatedContext("player").firestore();

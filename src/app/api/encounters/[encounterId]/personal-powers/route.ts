@@ -1,3 +1,4 @@
+import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
@@ -18,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     const requestedActor = new URL(request.url).searchParams.get("actor") ?? undefined;
     if (requestedActor !== undefined && (!requestedActor.trim() || requestedActor.length > 250))
       return NextResponse.json({ message: "Titular inválido." }, { status: 400 });
-    if (!canInspectPersonalPowerOptions(encounter, user.uid, user.isAdministrator, requestedActor))
+    if (!canInspectPersonalPowerOptions(encounter, user.uid, canManageEncounter(encounter, user.uid, user.isAdministrator), requestedActor))
       return NextResponse.json({ message: "Somente o titular da ficha ativa ou o mestre do encontro pode consultar essas opções." }, { status: 403 });
 
     const actorId = requestedActor ?? encounter.state.activeParticipantId;
@@ -35,7 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     return NextResponse.json({
       actorId, version: encounter.version, powers: listPersonalPowerOptions(encounter.state, encounter.session, character, actorId ?? undefined),
       scenePowers: listSceneControlOptions(encounter.state, encounter.session, character, actorId ?? undefined,
-        user.isAdministrator && user.uid === encounter.adminId, true),
+        canManageEncounter(encounter, user.uid, user.isAdministrator), true),
     });
   } catch (error) {
     console.error("[EncounterAPI] personal powers unavailable", error);

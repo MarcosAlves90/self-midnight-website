@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 import {
+  canManageEncounter,
   duplicateEncounterDocument,
   type EncounterDocument,
 } from "@/services/repository/encounter-repo";
@@ -37,13 +38,6 @@ export async function POST(
       { status: 401 },
     );
   }
-  if (!user.isAdministrator) {
-    return NextResponse.json(
-      { message: "Somente administradores podem duplicar mapas" },
-      { status: 403 },
-    );
-  }
-
   let input;
   try {
     input = parseDuplicateEncounterInput(await request.json());
@@ -70,7 +64,7 @@ export async function POST(
       sourceSnapshot.id,
       sourceSnapshot.data() as Record<string, unknown>,
     );
-    if (source.adminId !== user.uid) {
+    if (!canManageEncounter(source, user.uid, user.isAdministrator)) {
       return NextResponse.json(
         { message: "Somente o administrador do mapa pode duplicá-lo" },
         { status: 403 },

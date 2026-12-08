@@ -2,8 +2,7 @@
 
 import { memo } from "react";
 import Link from "next/link";
-import { FolderOpen, Plus, Store, Swords, UsersRound } from "lucide-react";
-import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
+import { FolderOpen, Plus, Store, Swords } from "lucide-react";
 import type { CharacterDocument } from "@/lib/types/character";
 import { Button } from "@/components/ui/button";
 import {
@@ -73,18 +72,12 @@ export default function DashboardPage() {
         <h2 id="dashboard-shortcuts" className="sr-only">
           Atalhos
         </h2>
-        <div className="grid grid-cols-2 gap-2 [&>*:last-child]:col-span-2 @min-[20rem]/main:grid-cols-3 @min-[20rem]/main:[&>*:last-child]:col-span-1 @lg/main:gap-4">
+        <div className="grid grid-cols-1 gap-2 @min-[20rem]/main:grid-cols-2 @lg/main:gap-4">
           <QuickActionLink
             href="/dashboard/encontro"
             icon={<Swords aria-hidden="true" />}
-            title="Encontros"
-            description="Organize a iniciativa e jogue no mapa."
-          />
-          <QuickActionLink
-            href={CAMPAIGNS_PATH}
-            icon={<UsersRound aria-hidden="true" />}
-            title="Campanhas"
-            description="Gerencie o grupo e seus veículos."
+            title="Mesas"
+            description="Crie um mapa ou entre em uma mesa compartilhada."
           />
           <QuickActionLink
             href="/dashboard/loja"

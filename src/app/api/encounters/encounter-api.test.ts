@@ -1462,3 +1462,18 @@ it("keeps Summon template, initiative and budget off the caller wire", () => {
   expect(parseEncounterEvent({ event: { ...event, operation: "confirm-recovery", confirmed: true } }))
     .toMatchObject({ operation: "confirm-recovery", confirmed: true });
 });
+
+describe("tabletop setup", () => {
+  it("accepts creating a map with only its title while preserving the legacy participant requirement", () => {
+    expect(parseCreateEncounterInput({ title: "  A mesa  ", tabletop: true, participants: [] }))
+      .toEqual({ title: "A mesa", tabletop: true, participants: [] });
+    expect(() => parseCreateEncounterInput({ title: "Old", participants: [] })).toThrow();
+    expect(() => parseCreateEncounterInput({ title: "x".repeat(121), tabletop: true, participants: [] })).toThrow();
+  });
+
+  it("allows starting a regular round without a surprise payload", () => {
+    expect(parseEncounterEvent({ event: { type: "start-encounter" } }))
+      .toEqual({ type: "start-encounter" });
+    expect(() => parseEncounterEvent({ event: { type: "start-encounter", unrelated: true } })).toThrow();
+  });
+});

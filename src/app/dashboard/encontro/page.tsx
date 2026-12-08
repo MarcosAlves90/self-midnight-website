@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { buildSocialMetadata } from "@/lib/metadata/og";
 import { EncounterPage } from "@/components/pages/encounter/encounter-page";
 
-const title = "Encontro";
-const description = "Conduza iniciativa, turnos e ações de um encontro.";
+const title = "Mesas";
+const description = "Crie mapas, reúna jogadores e conduza encontros de Mutantes & Malfeitores.";
 
 export const metadata: Metadata = {
   title,

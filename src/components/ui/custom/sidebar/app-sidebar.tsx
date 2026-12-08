@@ -6,10 +6,8 @@ import {
   House,
   Store,
   Swords,
-  UsersRound,
   VenetianMask,
 } from "lucide-react";
-import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
 import { NavMain, NavUser, CharacterSwitcher } from ".";
 import {
   Sidebar,
@@ -23,8 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 const navMain = [
   { title: "Visão geral", url: "/dashboard", icon: House },
   { title: "Galeria", url: "/dashboard/galeria", icon: FolderOpen },
-  { title: "Encontros", url: "/dashboard/encontro", icon: Swords },
-  { title: "Campanhas", url: CAMPAIGNS_PATH, icon: UsersRound },
+  { title: "Mesas", url: "/dashboard/encontro", icon: Swords },
   { title: "Loja", url: "/dashboard/loja", icon: Store },
   {
     title: "Personagem",
