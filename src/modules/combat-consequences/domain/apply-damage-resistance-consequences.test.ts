@@ -69,6 +69,19 @@ describe("applyDamageResistanceConsequences", () => {
     });
   });
 
+  it.each([[10, 1], [9, 2], [5, 2], [4, 3]])(
+    "applies the correct damage degree for a resistance die of %i",
+    (d20, degree) => {
+      const result = applyDamageResistanceConsequences(
+        createSessionState(),
+        resolveSavingThrowFor(d20),
+        "hero-1",
+      );
+      expect(result.degree).toBe(degree);
+      expect(result.events.some(({ type }) => type === "apply-condition")).toBe(degree > 1);
+    },
+  );
+
   it("adds one recoverable cumulative penalty for one degree", () => {
     const stateWithOtherModifier = applySessionEvent(createSessionState(), {
       type: "apply-temporary-modifier",
@@ -121,7 +134,7 @@ describe("applyDamageResistanceConsequences", () => {
   it("adds Tonto for two degrees until the target's next turn", () => {
     const result = applyDamageResistanceConsequences(
       createSessionState(),
-      resolveSavingThrowFor(10),
+      resolveSavingThrowFor(9),
       "hero-1",
     );
 
@@ -143,7 +156,7 @@ describe("applyDamageResistanceConsequences", () => {
   it("adds Abatido for three degrees and replaces it with Incapacitado when repeated", () => {
     const first = applyDamageResistanceConsequences(
       createSessionState(),
-      resolveSavingThrowFor(5),
+      resolveSavingThrowFor(4),
       "hero-1",
     );
     expect(first.degree).toBe(3);
@@ -156,7 +169,7 @@ describe("applyDamageResistanceConsequences", () => {
 
     const repeated = applyDamageResistanceConsequences(
       first.state,
-      resolveSavingThrowFor(5),
+      resolveSavingThrowFor(4),
       "hero-1",
     );
 

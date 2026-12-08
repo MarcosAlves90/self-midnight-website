@@ -89,6 +89,30 @@ describe("resolveCheck", () => {
     ).toMatchObject({ margin: -7, degree: -2, outcome: "failure" });
   });
 
+  it.each([
+    [-21, -5], [-20, -4], [-19, -4],
+    [-16, -4], [-15, -3], [-14, -3],
+    [-11, -3], [-10, -2], [-9, -2],
+    [-6, -2], [-5, -1], [-4, -1], [-1, -1],
+    [0, 1], [4, 1], [5, 2], [6, 2],
+  ])("matches the Handbook degree table at a margin of %i", (margin, degree) => {
+    expect(resolveCheck({
+      kind: "salvamento",
+      d20: 10,
+      modifiers: [{ label: "Fortitude", value: 10 + margin }],
+      target: { label: "CD", value: 20, kind: "cd" },
+    })).toMatchObject({ margin, degree, outcome: margin < 0 ? "failure" : "success" });
+  });
+
+  it("keeps a representable negative margin at one degree when division underflows", () => {
+    expect(resolveCheck({
+      kind: "salvamento",
+      d20: 10,
+      modifiers: [{ label: "Fortitude", value: -10 }],
+      target: { label: "CD", value: Number.MIN_VALUE, kind: "cd" },
+    })).toMatchObject({ margin: -Number.MIN_VALUE, degree: -1, outcome: "failure" });
+  });
+
   it("treats matching the target as a first-degree success", () => {
     expect(
       resolveCheck({
@@ -214,7 +238,7 @@ describe("resolveCheck", () => {
 
     expect(result).toMatchObject({
       margin: -20,
-      degree: -4,
+      degree: -3,
       outcome: "failure",
       naturalResult: "critical-success",
     });
@@ -764,7 +788,7 @@ describe("resolveTeamworkCheck", () => {
           {
             label: "A",
             kind: "pericia",
-            modifiers: [{ label: "Penalidade", value: -5 }],
+            modifiers: [{ label: "Penalidade", value: -6 }],
           },
         ],
       },

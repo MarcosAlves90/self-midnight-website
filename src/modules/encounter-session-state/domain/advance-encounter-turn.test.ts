@@ -1031,7 +1031,7 @@ describe("advanceEncounterTurn", () => {
     const encounter = createStartedEncounter();
     const session = createSessionWithParticipants();
     const actionBudgets = structuredClone(encounter.actionsByParticipant);
-    const roller = vi.fn(() => 10);
+    const roller = vi.fn(() => 9);
 
     const result = advanceEncounterTurn(encounter, session, {
       secondaryAfflictionResistances: {

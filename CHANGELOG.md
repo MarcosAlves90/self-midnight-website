@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Fixed
 
+- Use the handbook's inclusive degree-of-failure boundaries so exact five-point shortfalls do not apply excessive consequences.
 - Keep Gallery loading placeholders to one row and prevent desktop scrollbars from changing dashboard layout widths during navigation.
 
 ### Added
