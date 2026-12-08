@@ -69,7 +69,11 @@ import { EncounterDevicePanel } from "./encounter-device-panel";
 import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterLuck } from "./encounter-luck";
 import { PageHeading } from "@/components/ui/page-heading";
+import Link from "next/link";
+import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
 import { EncounterConsole } from "./encounter-console";
+import { CreateTabletopForm, TabletopRoster } from "./tabletop-setup";
+import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { EncounterSensoryPanel } from "./encounter-sensory-panel";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { EncounterMovementEffectControls } from "./encounter-movement-effect-controls";
@@ -155,6 +159,7 @@ export function EncounterPage() {
   useEffect(() => {
     if (
       !isAdmin ||
+      !isConfiguring ||
       isLocalMode ||
       requestedUsers.current ||
       users.length > 0 ||
@@ -164,7 +169,7 @@ export function EncounterPage() {
     }
     requestedUsers.current = true;
     void fetchUsers();
-  }, [fetchUsers, isAdmin, isLoadingUsers, users.length]);
+  }, [fetchUsers, isAdmin, isConfiguring, isLoadingUsers, users.length]);
 
   const participantUsers = useMemo(() => {
     if (!user) return users;
@@ -260,6 +265,17 @@ export function EncounterPage() {
     return repository.listAvailableCharacters(participantUserId);
   };
 
+  const loadOwnTabletopCharacters = useCallback(async () => {
+    if (!repository || !user) throw new Error("Não foi possível carregar suas fichas.");
+    return repository.listAvailableCharacters(user.uid);
+  }, [repository, user]);
+
+  const tabletopId = activeEncounter?.id;
+  const loadTabletopGuests = useCallback(async () => {
+    if (!repository || !tabletopId) throw new Error("Mesa indisponível.");
+    return repository.listTabletopGuests(tabletopId);
+  }, [repository, tabletopId]);
+
   const applyEvent = async (
     event: EncounterEventCommand,
   ): Promise<EncounterDocument | undefined> => {
@@ -269,7 +285,7 @@ export function EncounterPage() {
     try {
       const updated = await repository.applyEvent(activeEncounter.id, event);
       setEncounters((current) =>
-        current.map((item) => (item.id === updated.id ? updated : item)),
+        current.map((item) => (item.id === updated.id && item.version <= updated.version ? updated : item)),
       );
       return updated;
     } catch (cause) {
@@ -916,6 +932,22 @@ export function EncounterPage() {
 
   if (!user) return <EncounterSkeleton />;
 
+  const configureTabletop = (
+    <>
+      <CreateTabletopForm busy={isCreating} onCreate={createEncounter} />
+      {isAdmin && (
+        <details className="mt-4 border-t pt-3 text-sm">
+          <summary className="cursor-pointer py-2 font-medium">Configuração avançada</summary>
+          <div className="pt-2">
+            <EncounterConsole users={participantUsers} currentUserId={user.uid}
+              error={error} isCreating={isCreating}
+              onCreate={(input) => createEncounter({ ...input, tabletop: true })}
+              onLoadCharacters={loadEncounterCharacters} />
+          </div>
+        </details>
+      )}
+    </>
+  );
   if (!activeEncounter) {
     return (
       <section
@@ -927,7 +959,7 @@ export function EncounterPage() {
           <PageHeading
             compact
             id="encounters-empty-title"
-            title="Encontros"
+            title="Mesas"
             description="Mesa de Mutantes & Malfeitores"
             actions={isAdmin && !isLocalMode && (
               <Sheet>
@@ -951,19 +983,17 @@ export function EncounterPage() {
           <Card className="my-auto w-full max-w-md shadow-xl">
             <CardContent className="space-y-3 pt-0">
               <Grid3X3 className="size-6 text-primary" aria-hidden="true" />
-              <h2 className="text-lg font-semibold">Nenhum encontro disponível</h2>
+              <h2 className="text-lg font-semibold">Você ainda não tem mesas</h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                {isAdmin
-                  ? "Escolha os participantes para abrir o mapa. Lá você pode posicionar as peças e iniciar o combate quando quiser."
-                  : "Assim que o mestre adicionar você a um encontro, a mesa aparecerá aqui."}
+                Crie um mapa para jogar ou peça ao mestre para compartilhar uma mesa com seu e-mail.
               </p>
-              {isAdmin && (
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 <Sheet open={isConfiguring} onOpenChange={(open) => {
                   if (open || !isCreating) setIsConfiguring(open);
                 }}>
                   <SheetTrigger asChild>
                     <Button type="button" className="min-h-11">
-                      <Plus aria-hidden="true" /> Criar encontro
+                      <Plus aria-hidden="true" /> Nova mesa
                     </Button>
                   </SheetTrigger>
                   <SheetContent
@@ -975,29 +1005,24 @@ export function EncounterPage() {
                     }}
                   >
                     <SheetHeader>
-                      <SheetTitle>Novo encontro</SheetTitle>
-                      <SheetDescription>Escolha quem vai jogar. Publicar a mesa não inicia o combate.</SheetDescription>
+                      <SheetTitle>Nova mesa</SheetTitle>
+                      <SheetDescription>Comece pelo mapa. Antes do combate, convide o grupo e adicione as fichas.</SheetDescription>
                     </SheetHeader>
                     <div className="px-4 pb-6">
-                      <EncounterConsole
-                        users={participantUsers}
-                        currentUserId={user.uid}
-                        error={error}
-                        isCreating={isCreating}
-                        onCreate={createEncounter}
-                        onLoadCharacters={loadEncounterCharacters}
-                        onCancel={() => setIsConfiguring(false)}
-                      />
+                      {configureTabletop}
                     </div>
                   </SheetContent>
                 </Sheet>
-              )}
+              <Link href={CAMPAIGNS_PATH} className="block py-1 text-sm text-muted-foreground underline underline-offset-4">
+                Recursos de campanhas existentes
+              </Link>
             </CardContent>
           </Card>
         </div>
       </section>
     );
   }
+  const canReferee = canManageEncounter(activeEncounter, user.uid, isAdmin);
   const linkedParticipants = Object.values(activeEncounter.state.participants).flatMap((participant) =>
     participant.kind !== "object" && participant.characterId &&
     activeEncounter.session?.participants[participant.id]?.kind === "character"
@@ -1013,6 +1038,11 @@ export function EncounterPage() {
         currentUserId={user.uid}
         encounter={activeEncounter}
         availableMaps={encounters}
+        tabletopRoster={activeEncounter.tabletop && repository ? (
+          <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
+            canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}
+            update={(command) => repository.updateTabletop(activeEncounter.id, command)} />
+        ) : undefined}
         sessionManagement={isAdmin && !isLocalMode ? (
           <>
             <EncounterArchivePanel
@@ -1039,14 +1069,14 @@ export function EncounterPage() {
             <EncounterProtectionControls
               encounter={activeEncounter}
               userId={user.uid}
-              isAdmin={isAdmin}
+              isAdmin={canReferee}
               isApplying={isApplying}
               onApply={applyEvent}
             />
             <EncounterMovementEffectControls
               encounter={activeEncounter}
               userId={user.uid}
-              isAdmin={isAdmin}
+              isAdmin={canReferee}
               isApplying={isApplying}
               onApply={applyEvent}
             />
@@ -1072,7 +1102,7 @@ export function EncounterPage() {
           <EncounterFortuneActions
             encounter={activeEncounter}
             currentUserId={user.uid}
-            isAdministrator={isAdmin}
+            isAdministrator={canReferee}
             isApplying={isApplying}
             load={loadFortuneOptions}
             execute={applyFortuneCommand}
@@ -1099,7 +1129,7 @@ export function EncounterPage() {
           ) : undefined
         }
         error={error}
-        isAdministrator={isAdmin}
+        isAdministrator={canReferee}
         isApplying={isApplying}
         isDuplicating={isDuplicating}
         onApplyEvent={async (event) => {
@@ -1235,15 +1265,10 @@ export function EncounterPage() {
         onExecuteTeamWeakenAttack={executeTeamWeakenAttack}
         mapsButtonRef={mapsButtonRef}
         onSelectMap={selectMap}
-        onDuplicateMap={
-          isAdmin && activeEncounter.adminId === user.uid
-            ? duplicateEncounter
-            : undefined
-        }
-        onConfigureAnother={isAdmin ? () => setIsConfiguring(true) : undefined}
+        onDuplicateMap={canReferee ? duplicateEncounter : undefined}
+        onConfigureAnother={() => setIsConfiguring(true)}
       />
 
-      {isAdmin && (
         <Sheet
           open={isConfiguring}
           onOpenChange={(open) => {
@@ -1261,26 +1286,16 @@ export function EncounterPage() {
             className="w-full overflow-y-auto sm:max-w-3xl"
           >
             <SheetHeader>
-              <SheetTitle>Configurar novo mapa</SheetTitle>
+              <SheetTitle>Nova mesa</SheetTitle>
               <SheetDescription>
-                O mapa atual permanece disponível enquanto você publica outra
-                sessão.
+                O mapa atual permanece disponível. A nova mesa começa separada.
               </SheetDescription>
             </SheetHeader>
             <div className="px-4 pb-6">
-              <EncounterConsole
-                users={participantUsers}
-                currentUserId={user.uid}
-                error={error}
-                isCreating={isCreating}
-                onCreate={createEncounter}
-                onLoadCharacters={loadEncounterCharacters}
-                onCancel={() => setIsConfiguring(false)}
-              />
+              {configureTabletop}
             </div>
           </SheetContent>
         </Sheet>
-      )}
     </>
   );
 }

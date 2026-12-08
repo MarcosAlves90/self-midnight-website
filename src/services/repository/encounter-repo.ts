@@ -115,6 +115,7 @@ import {
 } from "@/modules/encounter-session-state";
 import type { EncounterNullifyAreaRangePerceptionInput } from "@/modules/encounter-session-state/application/execute-character-nullify-area";
 import type { TeamAttackMemberRole } from "@/modules/combat-resolution";
+import { createSessionState } from "@/modules/session-state";
 import type {
   ComplicationOccurrence,
   NaturalDamageRecoveryStep,
@@ -277,6 +278,7 @@ export interface EncounterDocument {
   adminId: string;
   title: string;
   participantUserIds: readonly string[];
+  tabletop?: true;
   state: EncounterState;
   session?: SessionState;
   vehicleCollisionLedger?: Readonly<
@@ -298,8 +300,27 @@ export interface EncounterDocument {
 
 export interface CreateEncounterInput {
   title: string;
+  tabletop?: true;
   prepareInitiative?: boolean;
   participants: readonly EncounterParticipantDraft[];
+}
+
+export type TabletopCommand =
+  | { type: "invite"; email: string }
+  | { type: "revoke"; userId: string }
+  | { type: "add-character"; characterId: string; vehicleAssetId?: string };
+
+export interface TabletopGuest {
+  userId: string;
+  label: string;
+}
+
+export function canManageEncounter(
+  encounter: Pick<EncounterDocument, "adminId" | "tabletop">,
+  userId: string,
+  isSiteAdministrator: boolean,
+): boolean {
+  return encounter.adminId === userId && (encounter.tabletop === true || isSiteAdministrator);
 }
 
 export interface DuplicateEncounterInput {
@@ -1050,6 +1071,8 @@ export interface EncounterRepository {
     input: DemoralizeInput,
   ): Promise<EncounterDocument>;
   createEncounter(input: CreateEncounterInput): Promise<EncounterDocument>;
+  updateTabletop(encounterId: string, command: TabletopCommand): Promise<EncounterDocument>;
+  listTabletopGuests(encounterId: string): Promise<TabletopGuest[]>;
   duplicateEncounter(
     encounterId: string,
     input: DuplicateEncounterInput,
@@ -1870,6 +1893,7 @@ export function duplicateEncounterDocument(
     id,
     title,
     participantUserIds: [...duplicate.participantUserIds],
+    ...(source.tabletop ? { tabletop: true as const } : {}),
     state: {
       ...duplicate.state,
       id,
@@ -1900,13 +1924,17 @@ export function createEncounterDocument(
     title: string;
     participants: readonly ResolvedEncounterParticipant[];
     prepareInitiative?: boolean;
+    tabletop?: true;
   },
   id: string,
   adminId: string,
   now = new Date(),
 ): EncounterDocument {
   const title = assertEncounterTitle(input.title);
-  const state = createPublishedEncounterState(id, input.participants, input.prepareInitiative);
+  const isEmptyTabletop = input.tabletop === true && input.participants.length === 0;
+  const state = isEmptyTabletop
+    ? createEncounterState(id)
+    : createPublishedEncounterState(id, input.participants, input.tabletop || input.prepareInitiative);
   const participantUserIds = [
     ...new Set(
       input.participants.flatMap((participant) =>
@@ -1914,7 +1942,7 @@ export function createEncounterDocument(
       ),
     ),
   ];
-  let session = createEncounterSession(
+  let session = isEmptyTabletop ? createSessionState() : createEncounterSession(
     input.participants.map((participant) => ({
       participantId: getResolvedEncounterParticipantId(participant),
       ...(participant.sessionRegistration !== undefined
@@ -1963,6 +1991,7 @@ export function createEncounterDocument(
     adminId,
     title,
     participantUserIds,
+    ...(input.tabletop === true ? { tabletop: true as const } : {}),
     state,
     session,
     status: "active",

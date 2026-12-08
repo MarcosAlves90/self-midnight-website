@@ -11,15 +11,15 @@ describe("EncounterPage map-first composition", () => {
     expect(source).toContain("<EncounterLiveConsole");
     expect(source).toContain("<Sheet");
     expect(source).toContain("open={isConfiguring}");
-    expect(source).toContain("Configurar novo mapa");
+    expect(source).toContain("Nova mesa");
     expect(source).toContain("O mapa atual permanece disponível");
   });
 
   it("shows a tabletop empty state and opens setup separately", () => {
     expect(source).toContain("if (!activeEncounter)");
     expect(source).toContain('data-encounter-workspace="true"');
-    expect(source).toContain("Criar encontro");
-    expect(source).toContain("Publicar a mesa não inicia o combate.");
+    expect(source).toContain("<CreateTabletopForm");
+    expect(source).toContain("<TabletopRoster");
     expect(source).not.toContain(
       "if (isAdmin && (isConfiguring || !activeEncounter))",
     );

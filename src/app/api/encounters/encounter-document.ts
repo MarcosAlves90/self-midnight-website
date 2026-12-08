@@ -50,6 +50,7 @@ export function mapStoredEncounter(
           (value): value is string => typeof value === "string",
         )
       : [],
+    ...(data.tabletop === true ? { tabletop: true as const } : {}),
     state: serializePublicEncounterState(data.state as EncounterState),
     ...(data.session === undefined
       ? {}

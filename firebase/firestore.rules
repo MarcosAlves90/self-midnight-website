@@ -107,11 +107,10 @@ service cloud.firestore {
     // Encontros: leitura em tempo real para o admin ou usuários convidados;
     // toda mutação passa pela API autenticada, que aplica o motor em transação.
     match /encounters/{encounterId} {
-      allow read: if isAdmin()
-        || (request.auth != null
-          && (resource.data.adminId == request.auth.uid
-            || request.auth.uid in resource.data.participantUserIds));
-      allow create, update, delete: if isAdmin();
+      allow read: if request.auth != null
+        && (resource.data.adminId == request.auth.uid
+          || request.auth.uid in resource.data.participantUserIds);
+      allow write: if false;
     }
 
     // Private storage is owned by the server; Admin SDK bypasses these client rules.
@@ -196,6 +195,7 @@ service cloud.firestore {
       allow read: if isAdmin()
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
+        && collectionName != "encounters"
         && collectionName != "privateAccountErasureJobs"
         && collectionName != "privateAccountErasureHealth"
         && collectionName != "privateAccountErasureLocks"
@@ -216,6 +216,7 @@ service cloud.firestore {
       allow write: if isAdmin()
         && collectionName != "narrativeReviews"
         && collectionName != "encounterArchives"
+        && collectionName != "encounters"
         && collectionName != "privateAccountErasureJobs"
         && collectionName != "privateAccountErasureHealth"
         && collectionName != "privateAccountErasureLocks"

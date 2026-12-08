@@ -21,7 +21,7 @@ describe("buildBreadcrumb", () => {
     expect(buildBreadcrumb("/dashboard").at(-1)?.label).toBe("Visão geral");
     expect(
       buildBreadcrumb("/dashboard/encontro").at(-1)?.label,
-    ).toBe("Encontros");
+    ).toBe("Mesas");
     expect(
       buildBreadcrumb("/dashboard/anotacoes").at(-1)?.label,
     ).toBe("Anotações");

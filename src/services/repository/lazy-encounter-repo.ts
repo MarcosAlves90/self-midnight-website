@@ -90,6 +90,14 @@ export class LazyEncounterRepository implements EncounterRepository {
     return (await this.getRepository()).createEncounter(input);
   }
 
+  async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
+    return (await this.getRepository()).updateTabletop(encounterId, command);
+  }
+
+  async listTabletopGuests(encounterId: string): Promise<import("./encounter-repo").TabletopGuest[]> {
+    return (await this.getRepository()).listTabletopGuests(encounterId);
+  }
+
   async duplicateEncounter(
     encounterId: string,
     input: DuplicateEncounterInput,

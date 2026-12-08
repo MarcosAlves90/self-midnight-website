@@ -429,13 +429,6 @@ export async function GET(request: Request) {
       { status: 401 },
     );
   }
-  if (!user.isAdministrator) {
-    return NextResponse.json(
-      { message: "Somente administradores podem consultar fichas do encontro" },
-      { status: 403 },
-    );
-  }
-
   const userId = new URL(request.url).searchParams.get("userId")?.trim();
   if (!userId) {
     return NextResponse.json(
@@ -443,6 +436,9 @@ export async function GET(request: Request) {
       { status: 400 },
     );
   }
+
+  if (!user.isAdministrator && userId !== user.uid)
+    return NextResponse.json({ message: "Você só pode consultar suas próprias fichas." }, { status: 403 });
 
   try {
     const db = getAdminDb();
@@ -522,13 +518,6 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
-  if (!user.isAdministrator) {
-    return NextResponse.json(
-      { message: "Somente administradores podem criar encontros" },
-      { status: 403 },
-    );
-  }
-
   let input;
   try {
     input = parseCreateEncounterInput(await request.json());
@@ -537,6 +526,20 @@ export async function POST(request: Request) {
       { message: cause instanceof Error ? cause.message : "Entrada inválida" },
       { status: 400 },
     );
+  }
+
+  if (!user.isAdministrator && !input.tabletop) {
+    return NextResponse.json(
+      { message: "Somente administradores podem criar encontros" },
+      { status: 403 },
+    );
+  }
+  if (!user.isAdministrator && input.participants.some((participant) =>
+      ("userId" in participant && participant.userId !== user.uid) ||
+      "npcCampaignId" in participant ||
+      "vehicleCampaignId" in participant
+  )) {
+    return NextResponse.json({ message: "Use suas próprias fichas e veículos nesta mesa." }, { status: 403 });
   }
 
   try {
@@ -614,7 +617,7 @@ export async function POST(request: Request) {
 
     const reference = db.collection("encounters").doc();
     const document = createEncounterDocument(
-      { title: input.title, participants, prepareInitiative: input.prepareInitiative },
+      { title: input.title, participants, tabletop: input.tabletop, prepareInitiative: input.prepareInitiative },
       reference.id,
       user.uid,
     );

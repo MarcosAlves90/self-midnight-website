@@ -1,3 +1,4 @@
+import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -14,7 +15,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     const snapshot = await db.collection("encounters").doc(encounterId).get();
     if (!snapshot.exists) return NextResponse.json({ message: "Encontro não encontrado." }, { status: 404 });
     const encounter = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
-    if (!user.isAdministrator || encounter.adminId !== user.uid)
+    if (!canManageEncounter(encounter, user.uid, user.isAdministrator))
       return NextResponse.json({ message: "Só o mestre deste encontro pode consultar essas opções." }, { status: 403 });
 
     const actorId = encounter.state.activeParticipantId;

@@ -1,3 +1,4 @@
+import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { NextResponse } from "next/server";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { captureEncounterArchiveOutcome } from "@/lib/encounter-archive/storage";
@@ -37,7 +38,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const stored = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
-      const isGm = user.isAdministrator && stored.adminId === user.uid;
+      const isGm = canManageEncounter(stored, user.uid, user.isAdministrator);
       if (!canLoadFortuneOptions(stored.state, actorId, user.uid, isGm))
         throw new EncounterRouteHttpError(403, "Vantagens da ficha não disponíveis.");
       if (stored.status !== "active" || !stored.session || !stored.state.started)
@@ -72,7 +73,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const stored = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
-      if (!canExecuteFortuneCommand(stored.state, command, user.uid, user.isAdministrator && stored.adminId === user.uid)) {
+      if (!canExecuteFortuneCommand(stored.state, command, user.uid, canManageEncounter(stored, user.uid, user.isAdministrator))) {
         throw new EncounterRouteHttpError(403, "Somente o titular ou o mestre autorizado pode usar esta vantagem.");
       }
       if (stored.status !== "active" || !stored.session || stored.version !== command.expectedVersion)

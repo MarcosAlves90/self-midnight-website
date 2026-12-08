@@ -452,11 +452,16 @@ function parseEquipmentLifecycleEvent(
 export function parseCreateEncounterInput(body: unknown): {
   title: string;
   participants: readonly EncounterParticipantDraft[];
+  tabletop?: true;
   prepareInitiative?: boolean;
 } {
   if (!isRecord(body)) throw new Error("corpo de criação inválido");
   const title = requiredString(body.title, "título");
-  if (!Array.isArray(body.participants) || body.participants.length === 0) {
+  if (body.tabletop !== undefined && body.tabletop !== true)
+    throw new Error("configuração da mesa inválida");
+  if (body.tabletop && title.length > 120)
+    throw new Error("o nome do mapa deve ter até 120 caracteres");
+  if (!Array.isArray(body.participants) || (body.participants.length === 0 && body.tabletop !== true)) {
     throw new Error("participantes são obrigatórios");
   }
   if (body.participants.length > 64) {
@@ -592,7 +597,7 @@ export function parseCreateEncounterInput(body: unknown): {
 
   if (body.prepareInitiative !== undefined && typeof body.prepareInitiative !== "boolean")
     throw new Error("Opção de preparação inválida.");
-  return { title, participants, ...(body.prepareInitiative === undefined ? {} : { prepareInitiative: body.prepareInitiative }) };
+  return { title, participants, ...(body.tabletop === true ? { tabletop: true as const } : {}), ...(body.prepareInitiative === undefined ? {} : { prepareInitiative: body.prepareInitiative }) };
 }
 
 export function parseDuplicateEncounterInput(
@@ -782,7 +787,11 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   }
 
   if (eventType === "start-encounter") {
-    assertExactFields(body.event, ["type", "awareness"], "A preparação da iniciativa contém campos inválidos.");
+    assertExactFields(
+      body.event,
+      body.event.awareness === undefined ? ["type"] : ["type", "awareness"],
+      "A preparação da iniciativa contém campos inválidos.",
+    );
     return {
       type: eventType,
       ...(body.event.awareness === undefined ? {} : { awareness: parseEncounterAwareness(body.event.awareness) }),
