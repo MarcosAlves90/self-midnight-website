@@ -76,7 +76,7 @@ function request(): SecondaryAfflictionRequest {
 describe("executeSecondaryPowerAttackWithAffliction", () => {
   it("resolves one delayed Affliction resistance without a new attack", () => {
     const session = createSessionState();
-    const roller = vi.fn(() => 10);
+    const roller = vi.fn(() => 9);
     const secondary = request();
 
     const result = executeSecondaryPowerAttackWithAffliction(

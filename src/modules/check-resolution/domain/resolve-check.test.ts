@@ -104,6 +104,15 @@ describe("resolveCheck", () => {
     })).toMatchObject({ margin, degree, outcome: margin < 0 ? "failure" : "success" });
   });
 
+  it("keeps a representable negative margin at one degree when division underflows", () => {
+    expect(resolveCheck({
+      kind: "salvamento",
+      d20: 10,
+      modifiers: [{ label: "Fortitude", value: -10 }],
+      target: { label: "CD", value: Number.MIN_VALUE, kind: "cd" },
+    })).toMatchObject({ margin: -Number.MIN_VALUE, degree: -1, outcome: "failure" });
+  });
+
   it("treats matching the target as a first-degree success", () => {
     expect(
       resolveCheck({

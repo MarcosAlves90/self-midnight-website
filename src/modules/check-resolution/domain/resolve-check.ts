@@ -172,7 +172,7 @@ export function resolveCheck(request: CheckRequest): ResolutionResult {
     margin >= 0
       ? Math.floor(margin / 5) + 1
       // Handbook p. 14: DC - 5 is still one degree, DC - 10 is two.
-      : -Math.ceil(Math.abs(margin) / 5);
+      : -Math.max(1, Math.ceil(Math.abs(margin) / 5));
   const naturalResult = getNaturalResult(request);
   const resolvedDegree =
     naturalResult === "attack-failure"

@@ -36,7 +36,7 @@ const rules: readonly SavingThrowConsequenceRule[] = [
 describe("saving throw consequence table", () => {
   it("selects the highest threshold reached", () => {
     const result = selectSavingThrowConsequences(
-      resolveSavingThrowFor(5),
+      resolveSavingThrowFor(4),
       rules,
     );
 
@@ -45,7 +45,7 @@ describe("saving throw consequence table", () => {
   });
 
   it("selects correctly when the table is unsorted", () => {
-    const result = selectSavingThrowConsequences(resolveSavingThrowFor(5), [
+    const result = selectSavingThrowConsequences(resolveSavingThrowFor(4), [
       rules[2],
       rules[0],
       rules[1],
