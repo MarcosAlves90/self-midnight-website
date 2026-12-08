@@ -10,6 +10,7 @@ export function getEncounterManeuverDefenseFlags(
 ) {
   const grabDefense = getEncounterGrabDefense(encounter, targetId);
   return {
+    opponentId: actorId,
     encounterDefenseless: grabDefense === "defenseless",
     encounterVulnerable:
       grabDefense === "vulnerable" ||

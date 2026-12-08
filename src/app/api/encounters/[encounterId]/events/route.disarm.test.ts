@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { disarmFixture, disarmCharacter } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { SESSION_EQUIPMENT_PRESETS } from "@/modules/character-assets/domain/session-equipment";
+import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import { applySessionEvent } from "@/modules/session-state";
 import { POST } from "./route";
 import { POST as postInterpose } from "../interpose/route";
@@ -138,6 +139,46 @@ describe("Versioned maneuver events", () => {
       dice.mockRestore();
     }
   });
+  it("commits scoped GM Aid with a checked version and one die even if the transaction retries", async () => {
+    const { encounter, session } = disarmFixture();
+    let draft = createEncounterState(encounter.id);
+    for (const participant of [encounter.participants.actor, encounter.participants.holder, {
+      id: "ally", label: "Ally", userId: "ally", characterId: "char-ally",
+      position: { x: 5, y: 0 }, initiative: 4,
+    }]) draft = applyEncounterEvent(draft, { type: "add-participant", participant }).state;
+    const state = applyEncounterEvent(draft, { type: "start-encounter" }).state;
+    const withAlly = applySessionEvent(session, { type: "register-participant",
+      participantId: "ally", kind: "character" }).state;
+    h.store.set(doc, { ...h.store.get(doc), state, session: withAlly });
+    const event = { type: "aid-maneuver", participantId: "actor", allyId: "ally",
+      targetId: "holder", benefit: "defense", expectedVersion: 3 };
+    const roll = vi.spyOn(Math, "random").mockReturnValue(0.8);
+    try {
+      h.identity("actor");
+      expect((await request(event)).status).toBe(403);
+      h.identity("gm");
+      expect((await request({ ...event, d20: 20 })).status).toBe(400);
+      expect((await request({ ...event, allyId: "holder" })).status).toBe(409);
+      expect(roll).not.toHaveBeenCalled();
+      expect(h.write).not.toHaveBeenCalled();
+      h.replay(true);
+      const response = await request(event);
+      expect(response.status, JSON.stringify(await response.clone().json())).toBe(200);
+      expect(await response.json()).toMatchObject({
+        encounter: { version: 4, state: { lastAid: { bonus: 5, benefit: "defense", allyId: "ally", targetId: "holder" } },
+          session: { participants: { ally: { temporaryModifiers: [{ value: 5,
+            appliesTo: ["defesa"], appliesToDescriptors: ["holder"], duration: { kind: "turns", remaining: 1 },
+          }] } } } },
+      });
+      expect(h.write).toHaveBeenCalledTimes(1);
+      expect(roll).toHaveBeenCalledTimes(1);
+      expect((await request(event)).status).toBe(409);
+      expect(roll).toHaveBeenCalledTimes(1);
+    } finally {
+      roll.mockRestore();
+    }
+  });
+
   it("commits GM Trip once, retains the landing and condition, and never rerolls a retry", async () => {
     const dice = vi.spyOn(Math, "random")
       .mockReturnValueOnce(0.6)

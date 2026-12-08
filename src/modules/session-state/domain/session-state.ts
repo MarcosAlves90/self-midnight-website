@@ -1811,6 +1811,11 @@ export function advanceSessionTurnDurations(
       nextParticipant.conditions,
       endedParticipantId,
     );
+    nextParticipant.temporaryModifiers = nextParticipant.temporaryModifiers.flatMap((modifier) => {
+      const advanced = advanceTurnDuration(modifier.duration, modifier.participantId, endedParticipantId);
+      if (!advanced.keep) return [];
+      return [{ ...modifier, ...(advanced.duration === undefined ? {} : { duration: advanced.duration }) }];
+    });
     const weakenedTraits = getWeakenedTraits(nextParticipant);
     if (weakenedTraits !== undefined) {
       nextParticipant.weakenedTraits = recoverWeakenedTraitList(
@@ -3011,6 +3016,7 @@ export function collectTemporaryModifiers(
   source?: string,
   descriptors?: readonly string[],
   checkTrait?: CheckTrait,
+  includeContext = true,
 ): readonly CheckModifier[] {
   assertNonEmpty(participantId, "participant id must not be empty");
   validateCheckKind(kind);
@@ -3042,7 +3048,7 @@ export function collectTemporaryModifiers(
     )
     .map(({ label, value }) => ({ label, value }));
 
-  if (source !== undefined) {
+  if (source !== undefined || !includeContext) {
     return temporaryModifiers;
   }
 
@@ -3074,6 +3080,7 @@ export function consumeTemporaryModifiersForCheck(
   kind: CheckKind,
   descriptors: readonly string[],
   source?: string,
+  context: { checkTrait?: CheckTrait; includeContext?: boolean } = {},
 ): SessionCheckModifierConsumption {
   const modifiers = collectTemporaryModifiers(
     state,
@@ -3081,6 +3088,8 @@ export function consumeTemporaryModifiersForCheck(
     kind,
     source,
     descriptors,
+    context.checkTrait,
+    context.includeContext,
   );
   const participant = hasOwnParticipant(state, participantId)
     ? state.participants[participantId]

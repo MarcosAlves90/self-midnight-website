@@ -139,6 +139,7 @@ import { EncounterAimAction } from "./encounter-aim-action";
 import { EncounterReadyAction } from "./encounter-ready-action";
 import { EncounterGrabAction } from "./encounter-grab-action";
 import { EncounterDrawWeaponAction } from "./encounter-draw-weapon-action";
+import { EncounterAidAction, EncounterAidReceipt } from "./encounter-aid-action";
 import { EncounterTripAction } from "./encounter-trip-action";
 import { EncounterSceneObjectAction } from "./encounter-scene-object-action";
 import { EncounterDefendedWeaponAction } from "./encounter-defended-weapon-action";
@@ -1699,6 +1700,14 @@ export function EncounterLiveConsole({
                     apply={onApplyEvent}
                   />
                 )}
+              {isAdministrator && currentUserId === encounter.adminId && (
+                <EncounterAidAction
+                  key={encounter.id + ":" + activeParticipantId + ":aid"}
+                  encounter={encounter}
+                  isApplying={isApplying}
+                  onApply={onApplyEvent}
+                />
+              )}
               <EncounterDefendAction
                 encounter={encounter}
                 currentUserId={currentUserId}
@@ -1835,6 +1844,7 @@ export function EncounterLiveConsole({
             onApplyEvent={onApplyEventWithResult}
           />
         )}
+        <EncounterAidReceipt encounter={encounter} />
         {sensoryPanel}
         {onInterpose && encounter.state.interposeWindow && (
           <EncounterInterposePanel

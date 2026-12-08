@@ -611,6 +611,22 @@ describe("character Damage encounter integration", () => {
     expect(listCharacterDamageAttackOptions({ powers: [split] })).toEqual([]);
   });
 
+  it("applies a defensive Aid grant to actual Damage against only the named foe", () => {
+    const attack = {
+      actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
+      actorCharacter: character("actor", damagePower()), targetCharacter: character("target"),
+    };
+    const grant = (foe: string) => applySessionEvent(session(), {
+      type: "apply-temporary-modifier",
+      modifier: { id: "demo-aid", participantId: "target", label: "Auxílio", value: 5,
+        appliesTo: ["defesa"], appliesToDescriptors: [foe], source: "aid", duration: { kind: "turns", remaining: 1 } },
+    }).state;
+    expect(executeCharacterDamageAttack(startedEncounter(), grant("actor"), attack, () => 12)
+      .summary).toMatchObject({ defenseClass: 18, outcome: "miss" });
+    expect(executeCharacterDamageAttack(startedEncounter(), grant("other"), attack, () => 12)
+      .summary).toMatchObject({ defenseClass: 13, outcome: "hit" });
+  });
+
   it("derives Dexterity, Accurate, Dodge DC and persists engine Damage consequences", () => {
     const power = damagePower({
       modifiers: [

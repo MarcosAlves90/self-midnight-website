@@ -24,9 +24,14 @@ import {
 
 export const AID_SOURCE = "aid";
 
+export type AidBenefit = "attack" | "defense";
+
 export interface AidExecutionRequest {
   aid: AidRequest;
   actionType: "standard";
+  benefit?: AidBenefit;
+  /** The chosen attack profile already applied conditions and Inspire. */
+  contextModifiersIncluded?: true;
   actionNature?: EncounterActionNature;
 }
 
@@ -72,6 +77,9 @@ function validateRequest(request: AidExecutionRequest): void {
   ) {
     throw new Error("aid execution request fields must be own properties");
   }
+  if ("benefit" in request && (!Object.hasOwn(request, "benefit") ||
+      (request.benefit !== undefined && request.benefit !== "attack" && request.benefit !== "defense")))
+    throw new Error("aid benefit is invalid");
   validateEncounterActionType(request.actionType, "aid action type is invalid");
   if (request.actionType !== "standard") {
     throw new Error("aid action type must be standard");
@@ -128,6 +136,7 @@ function createAidModifier(
   session: SessionState,
   aid: AidRequest,
   bonus: Exclude<AidResolution["bonus"], 0>,
+  benefit: AidBenefit,
 ): Extract<SessionEvent, { type: "apply-temporary-modifier" }> {
   return {
     type: "apply-temporary-modifier",
@@ -136,9 +145,10 @@ function createAidModifier(
       participantId: aid.allyId,
       label: "Auxílio",
       value: bonus,
-      appliesTo: ["ataque"],
+      appliesTo: [benefit === "defense" ? "defesa" : "ataque"],
       appliesToDescriptors: [aid.targetId],
-      consumption: "next-applicable-check",
+      ...(benefit === "attack" ? { consumption: "next-applicable-check" as const } : {}),
+      duration: { kind: "turns", remaining: 1 },
       source: AID_SOURCE,
     },
   };
@@ -155,6 +165,8 @@ export function executeAid(
   assertNonEmpty(request.aid.supporterId, "aid supporter id must not be empty");
   assertNonEmpty(request.aid.allyId, "aid ally id must not be empty");
   assertNonEmpty(request.aid.targetId, "aid target id must not be empty");
+  if (new Set([request.aid.supporterId, request.aid.allyId, request.aid.targetId]).size !== 3)
+    throw new Error("aid requires distinct supporter, ally and opponent");
   if (!hasParticipant(session.participants, request.aid.supporterId)) {
     throw new Error("aid supporter must be a session participant");
   }
@@ -163,6 +175,9 @@ export function executeAid(
   }
   if (!hasParticipant(encounter.participants, request.aid.supporterId)) {
     throw new Error("aid supporter must be an encounter participant");
+  }
+  if (!hasParticipant(encounter.participants, request.aid.allyId)) {
+    throw new Error("aid ally must be an encounter participant");
   }
   if (!hasParticipant(encounter.participants, request.aid.targetId)) {
     throw new Error("aid target must be an encounter participant");
@@ -182,6 +197,8 @@ export function executeAid(
     request.aid.supporterId,
     "ataque",
     [request.aid.targetId],
+    undefined,
+    { checkTrait: request.aid.checkTrait, includeContext: request.contextModifiersIncluded !== true },
   );
   const resolution = resolveAid(
     {
@@ -202,7 +219,7 @@ export function executeAid(
   let nextSession = temporary.state;
   const events = [...temporary.events];
   if (resolution.bonus !== 0) {
-    const event = createAidModifier(nextSession, request.aid, resolution.bonus);
+    const event = createAidModifier(nextSession, request.aid, resolution.bonus, request.benefit ?? "attack");
     nextSession = applySessionEvent(nextSession, event).state;
     events.push(event);
   }

@@ -504,6 +504,15 @@ export interface EncounterState {
     attackTotal: number;
     damageRank: number;
   };
+  lastAid?: {
+    actorId: string;
+    allyId: string;
+    targetId: string;
+    round: number;
+    benefit: "attack" | "defense";
+    bonus: 0 | 2 | 5;
+    checkTotal: number;
+  };
   lastTrip?: {
     actorId: string;
     targetId: string;
