@@ -1,3 +1,4 @@
+import { evaluatePowerEffectLimit } from "@/modules/powers/domain/power-validation";
 import { projectEncounterPowerOptions } from "./project-encounter-power-options";
 import { interruptNullifiedArray } from "./interrupt-array-nullified";
 import { normalizeConfirmedShapeableVolume, parseConfirmedShapeableElevation,
@@ -1254,6 +1255,10 @@ export function executeCharacterNullifyArea(
     "Nullify area power was not found on the actor sheet",
   );
   const profile = getSupportedNullifyAreaProfile(power, effectId);
+  const powerLevel = request.actorCharacter.status.powerLevel;
+  if (!Number.isSafeInteger(powerLevel) || powerLevel < 1 ||
+      evaluatePowerEffectLimit(power, effectId, profile.range, profile.rank, powerLevel).status !== "within")
+    throw new Error("A graduação de Nulificar em Área excede o Nível de Poder.");
   const areaShape = getConfiguredAreaShape(power, profile.effectId);
   const rangePerception = normalizeRangePerception(request.perception);
   const isRangePerception = profile.range === "percepcao";

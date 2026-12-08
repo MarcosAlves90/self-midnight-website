@@ -1,3 +1,6 @@
+import { getGeneralAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
+import { attackEffectFitsPowerLevel } from "@/modules/powers/domain/power-validation";
+import { getProjectedAttackAbilityBonus } from "./check-projected-attack-power-level";
 import { projectEncounterPowerOptions } from "./project-encounter-power-options";
 import { interruptNullifiedArray } from "./interrupt-array-nullified";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
@@ -564,6 +567,14 @@ export function executeCharacterNullifySimultaneous(
   if (accurateRanks > 0) {
     attackModifiers.push({ label: "Acurado", value: accurateRanks * 2 });
   }
+
+  const rangedAttack = getGeneralAttackAdvantage(request.actorCharacter.advantages, "ranged");
+  if (rangedAttack) attackModifiers.push(rangedAttack);
+
+  const purchasedAttack = attackModifiers.reduce((total, modifier) => total + modifier.value, 0) +
+    getProjectedAttackAbilityBonus(session, actorId, "ranged");
+  if (!attackEffectFitsPowerLevel(profile.rank, purchasedAttack, request.actorCharacter.status.powerLevel))
+    throw new Error("O ataque mais Nulificar excede 2 × o Nível de Poder.");
 
   const aim = resolveMaintainedAimBonus(encounter, actorId, targetId, "ranged", request.actorCharacter.advantages);
   if (aim) attackModifiers.push(aim);

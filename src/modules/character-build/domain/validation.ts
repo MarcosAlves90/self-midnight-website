@@ -496,10 +496,16 @@ const validatePowerLimits = (
         if (evaluation.status === "not-evaluable") {
           notEvaluable.push(
             makeViolation(
-              "power.attack-profile-missing",
+              evaluation.reason === "attack-profile"
+                ? "power.attack-profile-missing"
+                : "power.effect-limit-not-evaluable",
               evaluation.path,
               "not-evaluable",
-              "Efeito de ataque exige perfil de ataque vinculado para avaliar ataque + efeito.",
+              evaluation.reason === "attack-profile"
+                ? "Efeito de ataque exige perfil de ataque vinculado para avaliar ataque + efeito."
+                : evaluation.reason === "defense-profile"
+                  ? "O limite de Deflexão depende da Resistência e do NP do personagem protegido."
+                  : "Não foi possível avaliar o limite de NP sem identificar o efeito e seu modo de uso.",
             ),
           );
         }

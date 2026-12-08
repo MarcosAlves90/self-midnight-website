@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Fixed
 
+- Validate Power Level by attack and resistance mechanics, including Area, Perception and ordinary Nullify, without capping utility effects like Quickness.
+
 - Use the handbook's inclusive degree-of-failure boundaries so exact five-point shortfalls do not apply excessive consequences.
 - Validate the final defense pairs against the Power Level and prevent direct Toughness purchases without rewriting existing sheets.
 - Apply the handbook's +5 Aid bonus after three or more degrees of success in combat resolution.

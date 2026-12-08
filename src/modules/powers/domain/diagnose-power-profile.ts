@@ -2,6 +2,7 @@ import { getHandbookEffect } from "./handbook-effect-catalog";
 import { auditHandbookRankPrice } from "./handbook-price-breakdown";
 import { getHandbookModifierDefinition, getHandbookModifierRuntime } from "./handbook-modifier-catalog";
 import { getPowerEffectProfile } from "./power-effect-profile";
+import { evaluatePowerEffectLimit } from "./power-validation";
 import { doesModifierApplyToEffectDomain, getPowerModifierPricingDomain } from "./power-cost";
 import { reviewDirectDamageMember, reviewStaticDamageArray } from "./static-array-readiness";
 import type { Power } from "./types";
@@ -64,24 +65,26 @@ function diagnoseProfile(
       emit("not-evaluable", "Graduação precisa ser inteira e positiva.");
       continue;
     }
-    if (["dano", "aflicao", "enfraquecer"].includes(effect.id)) {
-      const isArea = power.modifiers.some((entry) => entry.modifierId === "area" &&
-        ((entry.appliesTo ?? entry.modifier.appliesTo)?.includes(effect.id) ?? true));
-      const perceptionDirect = profile.range === "percepcao" && !isArea;
-      const rolledDirect = (profile.range === "perto" || profile.range === "distancia") && !isArea;
-      if (perceptionDirect || rolledDirect || isArea) {
-        const cap = perceptionDirect && typeof powerLevel === "number" &&
-          Number.isSafeInteger(powerLevel) && powerLevel > 0 ? powerLevel : undefined;
+    if (typeof powerLevel === "number" && Number.isSafeInteger(powerLevel) && powerLevel > 0) {
+      const cap = evaluatePowerEffectLimit(power, effect.id, profile.range, rank, powerLevel);
+      if (cap.status === "within" || cap.status === "exceeded") {
         result.push({
-          state: cap !== undefined && rank > cap ? "not-evaluable" : "partial",
-          component: `NP · ${effect.name}`, source: "Power Level: Attack & Effect, p. 25",
-          message: isArea
-            ? "Uma parcela sem teste de ataque pode ter graduação própria. Confira o limite só após identificar a graduação que atinge a Área."
-            : rolledDirect
-              ? "Ataque mais graduação do efeito não pode exceder 2× o NP. O poder sozinho não informa todos os bônus da ficha."
-              : cap !== undefined
-                ? `Graduação ${rank} ${rank > cap ? "ultrapassa" : "não ultrapassa"} NP ${cap}. Este limite é só do ataque sem teste de ataque; não valida a composição.`
-                : "Com resistência e sem teste de ataque, a graduação não pode exceder o NP da série.",
+          state: cap.status === "exceeded" ? "not-evaluable" : "partial",
+          component: "NP · " + effect.name,
+          source: "Power Level: Attack & Effect, p. 25",
+          message: "Graduação " + rank + (cap.status === "exceeded" ? " ultrapassa" : " não ultrapassa") +
+            " NP " + cap.limit + ". Este limite é só do efeito sem teste de ataque; não valida a composição.",
+        });
+      } else if (cap.status === "not-evaluable") {
+        result.push({
+          state: "partial",
+          component: "NP · " + effect.name,
+          source: "Power Level: Attack & Effect, p. 25",
+          message: cap.reason === "attack-profile"
+            ? "Ataque mais graduação do efeito não pode exceder 2× o NP. Confira o perfil vinculado."
+            : cap.reason === "defense-profile"
+              ? "A Deflexão é limitada pela Resistência e pelo NP do personagem protegido no encontro."
+              : "A aplicação do limite de NP depende de como este efeito é usado.",
         });
       }
     }
