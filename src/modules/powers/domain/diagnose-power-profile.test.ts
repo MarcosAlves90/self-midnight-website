@@ -99,7 +99,7 @@ describe("power profile diagnostics", () => {
     },
   );
 
-  it("states the right power-level rule without treating an Area band as the full attack", () => {
+  it("reports the same Power Level boundary for Perception and Area as the encounter", () => {
     const power = draft("dano");
     expect(diagnosePowerProfile(power, 2)).toContainEqual(expect.objectContaining({
       component: "NP · Dano", message: expect.stringContaining("2× o NP"),
@@ -111,7 +111,7 @@ describe("power profile diagnostics", () => {
     const area = getHandbookModifierDefinition("area")!;
     power.modifiers = [{ id: "m", modifierId: area.id, modifier: area }];
     expect(diagnosePowerProfile(power, 2)).toContainEqual(expect.objectContaining({
-      component: "NP · Dano", state: "partial", message: expect.stringContaining("graduação própria"),
+      component: "NP · Dano", state: "not-evaluable", message: expect.stringContaining("ultrapassa NP 2"),
     }));
   });
 

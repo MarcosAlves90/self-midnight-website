@@ -8,7 +8,7 @@ const perceptionPower: CharacterBudgetInput["powers"][number] = {
   name: "Olhar Paralisante",
   effects: [
     {
-      id: "effect-1",
+      id: "aflicao",
       name: "Aflição",
       baseCost: 2,
       description: "",
@@ -30,7 +30,7 @@ const closeAttackPower: CharacterBudgetInput["powers"][number] = {
   effects: [
     {
       ...perceptionPower.effects[0],
-      id: "effect-2",
+      id: "dano",
       range: "perto",
     },
   ],
@@ -250,7 +250,7 @@ describe("validateCharacterBuild", () => {
         {
           ...closeAttackPower,
           rank: 11,
-          effectOptions: { "effect-2": { range: "percepcao" } },
+          effectOptions: { "dano": { range: "percepcao" } },
         },
         {
           ...perceptionPower,
@@ -326,7 +326,7 @@ describe("validateCharacterBuild", () => {
                 costPerRank: 1,
                 description: "Muda a ação para reação.",
               },
-              appliesTo: ["effect-1"],
+              appliesTo: ["aflicao"],
             },
           ],
         },
@@ -361,7 +361,7 @@ describe("validateCharacterBuild", () => {
                 costPerRank: 1,
                 description: "Muda a ação para reação.",
               },
-              appliesTo: ["effect-1"],
+              appliesTo: ["aflicao"],
             },
           ],
         },
@@ -371,7 +371,7 @@ describe("validateCharacterBuild", () => {
     expect(report.violations).toEqual([
       expect.objectContaining({
         code: "power.reaction-trigger-missing",
-        path: "powers[0].effectOptions.effect-1.reactionTrigger",
+        path: "powers[0].effectOptions.aflicao.reactionTrigger",
         severity: "error",
       }),
     ]);

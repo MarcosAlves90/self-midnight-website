@@ -1,4 +1,6 @@
 import type { ActionType, Power, RangeType } from "./types";
+import { getHandbookEffect } from "./handbook-effect-catalog";
+import { doesModifierApplyToEffectDomain } from "./power-cost";
 import { getPowerEffectProfile } from "./power-effect-profile";
 
 export interface PowerReactionActionViolation {
@@ -64,13 +66,68 @@ export const getPowerReactionTriggerViolations = (
   });
 };
 
-export interface PowerLimitEvaluation {
+type UnresolvedLimit = "attack-profile" | "unknown-effect" | "conditional-effect";
+
+type PowerLimitResult =
+  | { status: "within" | "exceeded"; limit: number }
+  | { status: "uncapped" }
+  | { status: "not-evaluable"; reason: UnresolvedLimit };
+
+export type PowerLimitEvaluation = PowerLimitResult & {
   effectId: string;
   path: string;
   rank: number;
   range: RangeType;
-  limit?: number;
-  status: "within" | "exceeded" | "not-evaluable";
+};
+
+// Deluxe Hero's Handbook pp. 25, 149, 156, 163, 169, 171, 173, 186, 188–191.
+// The category displayed in the editor is not an attack or resistance rule.
+const attackAndResistance = new Set(["aflicao", "dano", "enfraquecer", "mover-objeto", "nulificar"]);
+const resistanceOnly = new Set(["ilusao", "leitura-mental"]);
+const conditionalUse = new Set(["criar", "teleporte", "transformacao"]);
+
+export function evaluatePowerEffectLimit(
+  power: Power,
+  effectId: string,
+  range: RangeType,
+  rank: number,
+  powerLevel: number,
+): PowerLimitResult {
+  const applies = (id: string) => power.modifiers.some(
+    (item) => item.modifierId === id && doesModifierApplyToEffectDomain(item, effectId),
+  );
+
+  if (!getHandbookEffect(effectId)) {
+    return { status: "not-evaluable", reason: "unknown-effect" };
+  }
+
+  const isAttack = applies("ataque") || attackAndResistance.has(effectId);
+  const isArea = applies("area");
+  if (isAttack || resistanceOnly.has(effectId)) {
+    // The Area modifier's geometric rank is not the effect rank rolled by
+    // the encounter engine. Apply the cap to the rank actually being used.
+    if (isArea || range === "percepcao" || (!isAttack && range !== "perto" && range !== "distancia")) {
+      return { status: rank > powerLevel ? "exceeded" : "within", limit: powerLevel };
+    }
+    return { status: "not-evaluable", reason: "attack-profile" };
+  }
+  if (effectId === "cura" && range === "distancia" && !isArea) {
+    return { status: "not-evaluable", reason: "attack-profile" };
+  }
+  if (conditionalUse.has(effectId) || applies("resistencia-alternativa")) {
+    return { status: "not-evaluable", reason: "conditional-effect" };
+  }
+  // Protection, Growth and Enhanced Trait contribute to projected character
+  // traits; their derived defense/attack/skill totals have their own limits.
+  return { status: "uncapped" };
+}
+
+/** Purchased/projection totals only: transient circumstance bonuses do not buy ranks. */
+export function attackEffectFitsPowerLevel(rank: number, attackBonus: number, powerLevel: number): boolean {
+  return Number.isSafeInteger(rank) && rank >= 0 &&
+    Number.isSafeInteger(attackBonus) && Number.isSafeInteger(rank + attackBonus) &&
+    Number.isSafeInteger(2 * powerLevel) && Number.isInteger(powerLevel) && powerLevel >= 1 &&
+    rank + attackBonus <= 2 * powerLevel;
 }
 
 export const getPowerLimitEvaluations = (
@@ -78,33 +135,22 @@ export const getPowerLimitEvaluations = (
   powerLevel: number,
   powerIndex = 0,
 ): PowerLimitEvaluation[] => {
-  return power.effects.map((effect, effectIndex) => {
-    const profile = getPowerEffectProfile(power, effect.id);
-    const rank = profile.rank;
-    const range = profile.range;
-    const path = `powers[${powerIndex}].effects[${effectIndex}]`;
-
-    if (effect.category === "ataque" && range !== "percepcao") {
-      return {
-        effectId: effect.id,
-        path,
-        rank,
-        range,
-        status: "not-evaluable",
-      };
-    }
-
-    const limit = powerLevel;
-
+  const evaluate = (member: Power, memberPath: string) => member.effects.map((effect, effectIndex) => {
+    const { rank, range } = getPowerEffectProfile(member, effect.id);
     return {
       effectId: effect.id,
-      path,
+      path: memberPath + ".effects[" + effectIndex + "]",
       rank,
       range,
-      limit,
-      status: rank > limit ? "exceeded" : "within",
+      ...evaluatePowerEffectLimit(member, effect.id, range, rank, powerLevel),
     };
   });
+  const path = "powers[" + powerIndex + "]";
+  return [
+    ...evaluate(power, path),
+    ...(power.alternatives ?? []).flatMap((member, index) =>
+      evaluate(member, path + ".alternatives[" + index + "]")),
+  ];
 };
 
 export const checkPowerLimitDomain = (

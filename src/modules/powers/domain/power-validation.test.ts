@@ -1,3 +1,5 @@
+import { EFFECTS } from "@/lib/powers/effects";
+import { COMMON_EXTRAS } from "@/lib/powers/modifiers";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,7 +12,7 @@ import type { Effect, Modifier, ModifierInstance, Power } from "./types";
 import { getPowerReactionActionViolations } from "./power-validation";
 
 const attackEffect = {
-  id: "damage",
+  id: "dano",
   name: "Dano",
   baseCost: 2,
   description: "",
@@ -22,7 +24,7 @@ const attackEffect = {
 
 const perceptionEffect = {
   ...attackEffect,
-  id: "mind-blast",
+  id: "dano",
   range: "percepcao",
 } satisfies Effect;
 
@@ -55,13 +57,13 @@ describe("power limit validation", () => {
     const power: Power = {
       ...makePower(attackEffect, 11),
       effectOptions: {
-        damage: { range: "percepcao" },
+        dano: { range: "percepcao" },
       },
     };
 
     expect(getPowerLimitEvaluations(power, 10)).toEqual([
       {
-        effectId: "damage",
+        effectId: "dano",
         path: "powers[0].effects[0]",
         rank: 11,
         range: "percepcao",
@@ -76,7 +78,7 @@ describe("power limit validation", () => {
       getPowerLimitEvaluations(makePower(perceptionEffect, 11), 10),
     ).toEqual([
       {
-        effectId: "mind-blast",
+        effectId: "dano",
         path: "powers[0].effects[0]",
         rank: 11,
         range: "percepcao",
@@ -88,7 +90,7 @@ describe("power limit validation", () => {
       getPowerLimitEvaluations(makePower(perceptionEffect, 10), 10),
     ).toEqual([
       {
-        effectId: "mind-blast",
+        effectId: "dano",
         path: "powers[0].effects[0]",
         rank: 10,
         range: "percepcao",
@@ -105,6 +107,60 @@ describe("power limit validation", () => {
     expect(checkPowerLimitDomain(makePower(perceptionEffect, 10), 10)).toBe(
       false,
     );
+  });
+
+  it.each(["rapidez", "protecao", "crescimento", "velocidade"])(
+    "does not cap an individual %s rank without an attack or resistance",
+    (id) => {
+      const effect = EFFECTS.find((item) => item.id === id)!;
+      expect(getPowerLimitEvaluations(makePower(effect, 12), 10)).toEqual([
+        expect.objectContaining({ effectId: id, status: "uncapped" }),
+      ]);
+    },
+  );
+
+  it("requires an attack profile for ordinary Nullify, regardless of category", () => {
+    const effect = EFFECTS.find((item) => item.id === "nulificar")!;
+    const power = makePower(effect, 11);
+    expect(effect.category).toBe("controle");
+    expect(getPowerLimitEvaluations(power, 10)[0]).toMatchObject({
+      status: "not-evaluable",
+      reason: "attack-profile",
+    });
+    expect(getPowerLimitEvaluations({
+      ...power, effectOptions: { nulificar: { range: "percepcao" } },
+    }, 10)[0]).toMatchObject({ status: "exceeded", limit: 10 });
+  });
+
+  it("uses effective effect rank and applies Area only to eligible targets", () => {
+    const area = COMMON_EXTRAS.find((modifier) => modifier.id === "area")!;
+    const weaken = EFFECTS.find((effect) => effect.id === "enfraquecer")!;
+    const power: Power = {
+      ...makePower(attackEffect, 9),
+      effects: [attackEffect, weaken],
+      effectOptions: { dano: { rank: 11 } },
+      modifiers: [
+        { id: "a", modifierId: area.id, modifier: area, appliesTo: ["dano"], options: { rank: 1 } },
+      ],
+    };
+    expect(getPowerLimitEvaluations(power, 10)).toEqual([
+      expect.objectContaining({ effectId: "dano", status: "exceeded", rank: 11, limit: 10 }),
+      expect.objectContaining({ effectId: "enfraquecer", status: "not-evaluable", reason: "attack-profile" }),
+    ]);
+    power.effectOptions!.dano!.rank = 10;
+    expect(getPowerLimitEvaluations(power, 10)[0]).toMatchObject({ status: "within", limit: 10 });
+  });
+
+  it("checks alternative profiles at their own path and does not guess unknown effects", () => {
+    const unknown = { ...attackEffect, id: "custom" };
+    const power = {
+      ...makePower(unknown, 12),
+      alternatives: [makePower(perceptionEffect, 11)],
+    };
+    expect(getPowerLimitEvaluations(power, 10, 2)).toEqual([
+      expect.objectContaining({ status: "not-evaluable", reason: "unknown-effect", path: "powers[2].effects[0]" }),
+      expect.objectContaining({ status: "exceeded", limit: 10, path: "powers[2].alternatives[0].effects[0]" }),
+    ]);
   });
 
   it.each(["movimento", "nenhuma", "reacao"] as const)(
@@ -167,7 +223,7 @@ describe("power limit validation", () => {
     expect(getPowerReactionTriggerViolations(power)).toEqual([
       {
         effectId: attackEffect.id,
-        path: "powers[0].effectOptions.damage.reactionTrigger",
+        path: "powers[0].effectOptions.dano.reactionTrigger",
       },
     ]);
   });

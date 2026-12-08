@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import { EFFECTS } from "@/lib/powers/effects";
-import { COMMON_FLAWS } from "@/lib/powers/modifiers";
+import { COMMON_EXTRAS, COMMON_FLAWS } from "@/lib/powers/modifiers";
 import type { Power } from "@/modules/powers/domain/types";
 import { applySessionEvent } from "@/modules/session-state";
 import {
@@ -66,6 +66,26 @@ function fixture(): InventionContext {
 }
 
 describe("authoritative invention workflow", () => {
+  it("audits a utility recipe above PL without confusing it with a no-roll Area attack", () => {
+    const ctx = fixture();
+    const pl = ctx.sheet.status.powerLevel;
+    const quickness = EFFECTS.find(({ id }) => id === "rapidez")!;
+    const damage = EFFECTS.find(({ id }) => id === "dano")!;
+    const area = COMMON_EXTRAS.find(({ id }) => id === "area")!;
+    const recipe = { ...template, effects: [quickness], rank: pl + 1, modifiers: [] };
+    const design = { action: "design", ...base, method: "artifice" } as const;
+    const dice = vi.fn(() => 14);
+    expect(applyInventionCommand({ ...ctx, recipeTemplate: recipe }, null, design, dice)
+      .ledger.build.rank).toBe(pl + 1);
+    expect(() => applyInventionCommand({
+      ...ctx,
+      recipeTemplate: { ...recipe, effects: [damage], modifiers: [
+        { id: "area", modifierId: area.id, modifier: area },
+      ] },
+    }, null, design, dice)).toThrow(/limite de nível/);
+    expect(dice).not.toHaveBeenCalled();
+  });
+
   it("freezes the actual GM library power without Removable, uses the appropriate trained skill and confirms work before dice", () => {
     const ctx = fixture();
     const dice = vi.fn(() => 14);

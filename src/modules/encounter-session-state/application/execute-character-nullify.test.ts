@@ -278,6 +278,20 @@ describe("character Nullify encounter integration", () => {
     ]);
   });
 
+  it("caps ordinary Nullify using purchased attack plus effect before any roll", () => {
+    const roll = vi.fn().mockReturnValueOnce(12).mockReturnValueOnce(10).mockReturnValueOnce(1);
+    const actor = character("actor", [nullifyPower({ rank: 17 })]);
+    expect(() => executeCharacterNullify(
+      startedEncounter(), session(), { ...request(), actorCharacter: actor }, roll,
+    )).toThrow(/excede 2/);
+    expect(roll).not.toHaveBeenCalled();
+
+    const atLimit = character("actor", [nullifyPower({ rank: 16 })]);
+    expect(executeCharacterNullify(
+      startedEncounter(), session(), { ...request(), actorCharacter: atLimit }, roll,
+    ).summary.outcome).toBe("nullified");
+  });
+
   it("derives Dexterity and projected Will, then resolves the canonical Nullify opposition", () => {
     const roll = vi
       .fn()

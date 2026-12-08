@@ -115,15 +115,10 @@ function recipeOptions(
       return [];
     try {
       const evaluations = getPowerLimitEvaluations(power, level);
+      if (evaluations.some((effect) => effect.status === "exceeded" ||
+          (effect.status === "not-evaluable" && effect.reason !== "attack-profile"))) return [];
       const attackBonuses = evaluations.flatMap((effect) => {
-        const area = power.modifiers.some((modifier) => {
-          const targets = modifier.appliesTo ?? modifier.modifier.appliesTo;
-          return (
-            modifier.modifierId === "area" &&
-            (!targets?.length || targets.includes(effect.effectId))
-          );
-        });
-        return effect.status !== "not-evaluable" || area
+        return effect.status !== "not-evaluable"
           ? []
           : [
               {

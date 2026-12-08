@@ -17,6 +17,7 @@ import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain
 import type { Power } from "@/modules/powers/domain/types";
 import { calculatePowerCostDomain } from "@/modules/powers/domain/power-cost";
 import {
+  attackEffectFitsPowerLevel,
   getPowerLimitEvaluations,
   getPowerReactionActionViolations,
   getPowerReactionTriggerViolations,
@@ -158,24 +159,15 @@ function auditRecipe(
       throw new Error("A graduação auditada do efeito não é válida.");
     if (item.status === "exceeded")
       throw new Error("O efeito excede o limite de nível da série.");
-    const area = power.modifiers.some((modifier) => {
-      const targets = modifier.appliesTo ?? modifier.modifier.appliesTo;
-      return (
-        modifier.modifierId === "area" &&
-        (!targets?.length || targets.includes(item.effectId))
-      );
-    });
-    if (item.status === "not-evaluable" && area && item.rank > level) {
-      throw new Error("O efeito de Área excede o limite de nível da série.");
-    }
-    if (item.status === "not-evaluable" && !area) {
+    if (item.status === "not-evaluable") {
+      if (item.reason !== "attack-profile")
+        throw new Error("O limite de NP deste efeito depende de um perfil de uso ainda não auditado.");
       const bonus = Object.hasOwn(approvedAttackBonuses, item.effectId)
         ? approvedAttackBonuses[item.effectId]
         : undefined;
       if (
-        !Number.isSafeInteger(bonus) ||
         bonus === undefined ||
-        item.rank + bonus > 2 * level
+        !attackEffectFitsPowerLevel(item.rank, bonus, level)
       )
         throw new Error(
           "O mestre deve validar o bônus de ataque mais a graduação no limite de NP.",
