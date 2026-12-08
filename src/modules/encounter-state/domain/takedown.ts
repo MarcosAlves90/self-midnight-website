@@ -56,6 +56,17 @@ export function isEncounterMinion(encounter: EncounterState, id: string): boolea
     (encounter.minionParticipantIds?.includes(id) ?? false);
 }
 
+/** Handbook p. 245: a minion can hit a non-minion, but never critically. */
+export function canScoreEncounterCritical(encounter: EncounterState, attackerId: string, targetId: string): boolean {
+  return !isEncounterMinion(encounter, attackerId) || isEncounterMinion(encounter, targetId);
+}
+
+/** Handbook p. 245: opting into Routine is restricted to non-minions attacking minions. */
+export function canUseEncounterMinionRoutine(encounter: EncounterState, attackerId: string, targetId: string): boolean {
+  return Object.hasOwn(encounter.participants, attackerId) &&
+    !isEncounterMinion(encounter, attackerId) && isEncounterMinion(encounter, targetId);
+}
+
 export function getTakedownWindow(encounter: EncounterState, actorId: string, version: number) {
   const window = encounter.takedownWindow;
   return window && encounter.started && encounter.round === window.round &&

@@ -1,3 +1,4 @@
+import { canScoreEncounterCritical } from "@/modules/encounter-state/domain/takedown";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import type { TakedownContinuation } from "@/modules/encounter-state/domain/takedown";
 import { getDamageResistancePenalty } from "./execute-character-damage-attack";
@@ -43,7 +44,7 @@ export function resolveFrozenDirectAttack(input: {
     ...(close ? { checkTrait: "fighting" as const } : {}),
   }, roller);
   const { check, outcome } = resolved.resolution;
-  const criticalHit = outcome === "hit" && (resolved.criticalHit ||
+  const criticalHit = canScoreEncounterCritical(encounter, attackerId, targetId) && outcome === "hit" && (resolved.criticalHit ||
     (check.request.d20 >= attack.criticalThreatMinimum && check.total >= check.request.target.value));
   const afterAttempt = consumeEncounterFeint(encounter, attackerId, targetId, true);
   const base = { encounter: afterAttempt, session, outcome, total: check.total, criticalHit };

@@ -101,6 +101,42 @@ describe("attack action execution", () => {
     expect(result.criticalHit).toBe(critical);
   });
 
+  it.each([
+    [["hero-1"], false],
+    [["hero-1", "villain-1"], true],
+    [["villain-1"], true],
+  ] as const)("separates a natural 20 hit from critical eligibility for %j", (minionParticipantIds, criticalHit) => {
+    const encounter = { ...createStartedEncounter(), minionParticipantIds };
+    const die = vi.fn(() => 20);
+    const result = executeAttack(encounter, executionRequest(), die);
+    expect(result.resolution.outcome).toBe("hit");
+    expect(result.criticalHit).toBe(criticalHit);
+    expect(die).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses routine at the exact threshold without a die or natural critical", () => {
+    const die = vi.fn(() => 20);
+    const state = { ...createStartedEncounter(), minionParticipantIds: ["villain-1"] };
+    const request = (value: number) => executionRequest({
+      attack: { ...attack, attackRollSource: "minion-routine", targetDefense: { ...attack.targetDefense, value } },
+    });
+    expect(executeAttack(state, request(12), die)).toMatchObject({
+      criticalHit: false, resolution: { outcome: "hit", check: { total: 12, naturalResult: "none" } },
+    });
+    expect(executeAttack(state, request(13), die).resolution.outcome).toBe("miss");
+    expect(die).not.toHaveBeenCalled();
+  });
+
+  it("refuses a routine request on an ordinary target or by a minion before rolling", () => {
+    const die = vi.fn(() => 20);
+    const request = executionRequest({ attack: { ...attack, attackRollSource: "minion-routine" } });
+    for (const minionParticipantIds of [[], ["hero-1", "villain-1"]]) {
+      expect(() => executeAttack({ ...createStartedEncounter(), minionParticipantIds }, request, die))
+        .toThrow(/rotina/);
+    }
+    expect(die).not.toHaveBeenCalled();
+  });
+
   it("rejects a threat range beyond the Handbook limit before rolling", () => {
     const roll = vi.fn(() => 15);
     expect(() => executeAttack(createStartedEncounter(), executionRequest({

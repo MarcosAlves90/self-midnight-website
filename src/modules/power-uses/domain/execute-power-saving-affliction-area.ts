@@ -1,3 +1,4 @@
+import { isEncounterMinion } from "../../encounter-state/domain/takedown";
 import { getAfflictionAdvantageContext } from "../../advantages/domain/affliction-advantage-context";
 import type { AdvantageInstance } from "../../advantages/domain/types";
 import { countAttackConcentrationApplications } from "./attack-concentration-profile";
@@ -437,6 +438,7 @@ export function executePowerSavingThrowWithAfflictionArea(
     const resistance = resolveSavingThrow(savingThrow, rollD20);
     const application = applyAfflictionStage(nextSession, resistance, stages, {
       resistanceDescriptors: request.power.descriptors,
+      ...(isEncounterMinion(encounter, target.targetId) ? { forcedFailureDegree: 3 } : {}),
       cumulative,
     });
     nextSession = application.state;

@@ -1,3 +1,4 @@
+import { isEncounterMinion } from "../../encounter-state/domain/takedown";
 import type {
   CheckModifier,
   CheckTarget,
@@ -670,6 +671,7 @@ export function executePowerSavingThrowWithAffliction(
     stages,
     {
       resistanceDescriptors: request.use.power.descriptors,
+      ...(isEncounterMinion(encounter, request.use.targetId) ? { forcedFailureDegree: 3 } : {}),
       cumulative: hasPowerModifier(
         request.use.power,
         request.use.rule.effectId,
@@ -722,6 +724,7 @@ export function executePowerSavingThrowWithAfflictionOutcome(
     stages,
     {
       resistanceDescriptors: request.use.power.descriptors,
+      ...(isEncounterMinion(encounter, request.use.targetId) ? { forcedFailureDegree: 3 } : {}),
       cumulative: hasPowerModifier(
         request.use.power,
         request.use.rule.effectId,

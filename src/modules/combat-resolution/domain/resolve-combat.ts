@@ -119,7 +119,7 @@ function validateAttackRequest(request: AttackRequest): void {
     throw new Error("critical threat range must start between 16 and 20");
   }
   if (request.attackRollSource !== undefined &&
-      (!Object.hasOwn(request, "attackRollSource") || request.attackRollSource !== "ultimate-effort"))
+      (!Object.hasOwn(request, "attackRollSource") || (request.attackRollSource !== "ultimate-effort" && request.attackRollSource !== "minion-routine")))
     throw new Error("attack roll source is invalid");
   validateTarget(request.targetDefense);
   const defend = request.targetDefense.defendCheck;
@@ -172,7 +172,9 @@ export function resolveAttack(
   };
   const check = request.attackRollSource === "ultimate-effort"
     ? resolveUltimateEffortCheck(context)
-    : rollCheck(context, rollD20);
+    : request.attackRollSource === "minion-routine"
+      ? rollCheck(context, () => 10)
+      : rollCheck(context, rollD20);
 
   return {
     request,

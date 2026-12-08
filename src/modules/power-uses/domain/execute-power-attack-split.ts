@@ -1,3 +1,4 @@
+import { canScoreEncounterCritical } from "../../encounter-state/domain/takedown";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
 import type { EncounterEvent, EncounterState } from "../../encounter-state";
 import { countModifierApplications, getPowerEffectProfile } from "../../powers";
@@ -236,6 +237,7 @@ export function executePowerSplitAttack(
           : { checkTrait: request.checkTrait }),
         modifiers: targetUse.modifiers,
         targetDefense: target.targetDefense,
+        criticalAllowed: canScoreEncounterCritical(encounter, request.actorId, target.targetId),
         defenselessMode:
           request.rule.defenselessMode ??
           (target.targetDefense.defenseless === true ? "normal" : undefined),
