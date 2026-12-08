@@ -429,10 +429,13 @@ export class LocalEncounterRepository implements EncounterRepository {
   async createEncounter(
     input: CreateEncounterInput,
   ): Promise<EncounterDocument> {
-    if (!this.isAdministrator && (!input.tabletop || input.participants.some((participant) =>
+    if (!this.isAdministrator && !input.tabletop) {
+      throw new Error("somente um administrador pode criar um encontro");
+    }
+    if (!this.isAdministrator && input.participants.some((participant) =>
       ("userId" in participant && participant.userId !== this.userId) ||
       "npcCampaignId" in participant || "vehicleCampaignId" in participant
-    ))) {
+    )) {
       throw new Error("Use suas próprias fichas e veículos nesta mesa.");
     }
 
@@ -513,6 +516,10 @@ export class LocalEncounterRepository implements EncounterRepository {
     persist();
     emit();
     return clone(updated);
+  }
+
+  async listTabletopGuests(): Promise<import("./encounter-repo").TabletopGuest[]> {
+    return [];
   }
 
   async duplicateEncounter(

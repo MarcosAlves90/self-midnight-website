@@ -56,7 +56,10 @@ describe("shared tabletop roster", () => {
 
   it("revokes access without dropping an actor from the map", () => {
     const table = inviteToTabletop(empty(), "player");
-    expect(revokeTabletopAccess(table, "unknown")).toBe(table);
+    expect(parseTabletopCommand({ type: "revoke", userId: "player" }))
+      .toEqual({ type: "revoke", userId: "player" });
+    expect(() => parseTabletopCommand({ type: "revoke", email: "player@example.test" })).toThrow();
+    expect(() => revokeTabletopAccess(table, "unknown")).toThrow("não está na lista");
     expect(revokeTabletopAccess(table, "player")).toMatchObject({ participantUserIds: [], version: 3 });
     expect(() => revokeTabletopAccess(table, "host")).toThrow("criador");
     const withHero = addTabletopCharacter(table, {

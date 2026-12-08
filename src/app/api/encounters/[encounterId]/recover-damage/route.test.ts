@@ -9,7 +9,7 @@ describe("natural damage recovery route", () => {
     expect(source).toContain(
       "Somente administradores podem executar recuperação natural de Dano",
     );
-    expect(source).toContain("current.adminId !== user.uid");
+    expect(source).toContain("canManageEncounter(current, user.uid, user.isAdministrator)");
   });
 
   it("derives the server-side recovery result and persists it transactionally", () => {

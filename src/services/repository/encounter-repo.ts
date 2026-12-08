@@ -306,8 +306,14 @@ export interface CreateEncounterInput {
 }
 
 export type TabletopCommand =
-  | { type: "invite" | "revoke"; email: string }
+  | { type: "invite"; email: string }
+  | { type: "revoke"; userId: string }
   | { type: "add-character"; characterId: string; vehicleAssetId?: string };
+
+export interface TabletopGuest {
+  userId: string;
+  label: string;
+}
 
 export function canManageEncounter(
   encounter: Pick<EncounterDocument, "adminId" | "tabletop">,
@@ -1066,6 +1072,7 @@ export interface EncounterRepository {
   ): Promise<EncounterDocument>;
   createEncounter(input: CreateEncounterInput): Promise<EncounterDocument>;
   updateTabletop(encounterId: string, command: TabletopCommand): Promise<EncounterDocument>;
+  listTabletopGuests(encounterId: string): Promise<TabletopGuest[]>;
   duplicateEncounter(
     encounterId: string,
     input: DuplicateEncounterInput,

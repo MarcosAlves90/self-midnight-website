@@ -69,6 +69,8 @@ import { EncounterDevicePanel } from "./encounter-device-panel";
 import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterLuck } from "./encounter-luck";
 import { PageHeading } from "@/components/ui/page-heading";
+import Link from "next/link";
+import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
 import { EncounterConsole } from "./encounter-console";
 import { CreateTabletopForm, TabletopRoster } from "./tabletop-setup";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
@@ -267,6 +269,12 @@ export function EncounterPage() {
     if (!repository || !user) throw new Error("Não foi possível carregar suas fichas.");
     return repository.listAvailableCharacters(user.uid);
   }, [repository, user]);
+
+  const tabletopId = activeEncounter?.id;
+  const loadTabletopGuests = useCallback(async () => {
+    if (!repository || !tabletopId) throw new Error("Mesa indisponível.");
+    return repository.listTabletopGuests(tabletopId);
+  }, [repository, tabletopId]);
 
   const applyEvent = async (
     event: EncounterEventCommand,
@@ -1005,6 +1013,9 @@ export function EncounterPage() {
                     </div>
                   </SheetContent>
                 </Sheet>
+              <Link href={CAMPAIGNS_PATH} className="block py-1 text-sm text-muted-foreground underline underline-offset-4">
+                Recursos de campanhas existentes
+              </Link>
             </CardContent>
           </Card>
         </div>
@@ -1029,7 +1040,7 @@ export function EncounterPage() {
         availableMaps={encounters}
         tabletopRoster={activeEncounter.tabletop && repository ? (
           <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
-            canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters}
+            canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}
             update={(command) => repository.updateTabletop(activeEncounter.id, command)} />
         ) : undefined}
         sessionManagement={isAdmin && !isLocalMode ? (

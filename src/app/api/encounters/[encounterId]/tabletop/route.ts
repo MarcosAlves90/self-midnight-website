@@ -11,8 +11,48 @@ import { mapStoredEncounter, serializeEncounter } from "../../encounter-document
 import { verifyRequest } from "../encounter-route-support";
 
 export const runtime = "nodejs";
+type Context = { params: Promise<{ encounterId: string }> };
 
-export async function POST(request: Request, { params }: { params: Promise<{ encounterId: string }> }) {
+export async function GET(request: Request, { params }: Context) {
+  const actor = await verifyRequest(request);
+  if (!actor) return NextResponse.json({ message: "Usuário não autenticado." }, { status: 401 });
+  try {
+    const { encounterId } = await params;
+    const db = getAdminDb();
+    const snapshot = await db.collection("encounters").doc(encounterId).get();
+    if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
+    const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
+    if (document.adminId !== actor.uid)
+      throw new TabletopError(403, "Somente o criador pode gerenciar o acesso à mesa.");
+    if (!document.tabletop || document.status !== "active")
+      throw new TabletopError(409, "A mesa não está disponível.");
+    const guestIds = [...new Set(document.participantUserIds)].filter((uid) => uid !== document.adminId);
+    const profiles = guestIds.length ? await db.getAll(
+      ...guestIds.map((uid) => db.collection("users").doc(uid)),
+    ) : [];
+    const names = profiles.map((profile) => {
+      const name = profile.data()?.displayName;
+      const suffix = profile.id.slice(-6);
+      return {
+        userId: profile.id,
+        label: typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : "Conta " + suffix,
+      };
+    });
+    const counts = new Map<string, number>();
+    for (const { label } of names) counts.set(label, (counts.get(label) ?? 0) + 1);
+    const guests = names.map(({ userId, label }) => ({
+      userId, label: counts.get(label)! > 1 ? label + " · " + userId.slice(-6) : label,
+    })).sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
+    return NextResponse.json({ guests }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    if (error instanceof TabletopError)
+      return NextResponse.json({ message: error.message }, { status: error.status });
+    console.error("[Tabletop] guest list failed", error);
+    return NextResponse.json({ message: "Não foi possível consultar o acesso à mesa." }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request, { params }: Context) {
   const actor = await verifyRequest(request);
   if (!actor) return NextResponse.json({ message: "Usuário não autenticado." }, { status: 401 });
 
@@ -26,17 +66,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
     const ref = db.collection("encounters").doc(encounterId);
     let guestId: string | undefined;
 
-    if (command.type !== "add-character") {
+    if (command.type === "invite") {
       const initial = await ref.get();
       if (!initial.exists) throw new TabletopError(404, "Mesa não encontrada.");
       assertTabletopCommand(mapStoredEncounter(initial.id, initial.data()!), actor.uid, command);
       try {
         const guest = await getAdminAuth().getUserByEmail(command.email);
-        if (command.type === "revoke" || (!guest.disabled && guest.emailVerified)) guestId = guest.uid;
+        if (!guest.disabled && guest.emailVerified) guestId = guest.uid;
       } catch (error) {
         if ((error as { code?: string }).code !== "auth/user-not-found") throw error;
       }
-      if (!guestId && command.type === "invite") throw new TabletopError(404, "Não foi possível adicionar essa conta. Confira se a pessoa já entrou no MidNight e verificou o e-mail.");
+      if (!guestId) throw new TabletopError(404, "Não foi possível adicionar essa conta. Confira se a pessoa já entrou no MidNight e verificou o e-mail.");
     }
 
     const next = await db.runTransaction(async (transaction) => {
@@ -57,8 +97,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
           version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "revoke") {
-        updated = guestId ? revokeTabletopAccess(current, guestId) : current;
-        if (updated !== current) transaction.update(ref, {
+        updated = revokeTabletopAccess(current, command.userId);
+        transaction.update(ref, {
           participantUserIds: updated.participantUserIds,
           version: updated.version, updatedAt: updated.updatedAt,
         });

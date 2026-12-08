@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
 import type {
-  CreateEncounterInput, EncounterCharacterOption, EncounterDocument, TabletopCommand,
+  CreateEncounterInput, EncounterCharacterOption, EncounterDocument, TabletopCommand, TabletopGuest,
 } from "@/services/repository/encounter-repo";
 
 export function CreateTabletopForm({
@@ -37,18 +37,22 @@ export function CreateTabletopForm({
 }
 
 export function TabletopRoster({
-  encounter, uid, host, canInvite, loadCharacters, update,
+  encounter, uid, host, canInvite, loadCharacters, loadGuests, update,
 }: {
   encounter: EncounterDocument;
   uid: string;
   host: boolean;
   canInvite: boolean;
   loadCharacters: () => Promise<EncounterCharacterOption[]>;
+  loadGuests: () => Promise<TabletopGuest[]>;
   update: (command: TabletopCommand) => Promise<unknown>;
 }) {
   const [options, setOptions] = useState<EncounterCharacterOption[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [guests, setGuests] = useState<TabletopGuest[] | null>(null);
+  const [guestError, setGuestError] = useState(false);
+  const [guestRetry, setGuestRetry] = useState(0);
   const [email, setEmail] = useState("");
   const [characterId, setCharacterId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
@@ -56,6 +60,20 @@ export function TabletopRoster({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const started = encounter.state.started;
+  const guestKey = JSON.stringify(encounter.participantUserIds);
+  useEffect(() => {
+    if (!host || !canInvite) return;
+    let active = true;
+    void loadGuests().then(
+      (result) => {
+        if (!active) return;
+        setGuests(result);
+        setGuestError(false);
+      },
+      () => { if (active) setGuestError(true); },
+    );
+    return () => { active = false; };
+  }, [host, canInvite, loadGuests, guestKey, guestRetry]);
 
   useEffect(() => {
     if (started) return;
@@ -93,27 +111,46 @@ export function TabletopRoster({
         <form className="space-y-2" onSubmit={async (event) => {
           event.preventDefault();
           if (busy) return;
-          const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-          const revoke = button?.value === "revoke";
-          if (await submit(
-            { type: revoke ? "revoke" : "invite", email },
-            revoke ? "Essa conta não tem mais acesso." : "A mesa está disponível para essa conta.",
-          )) setEmail("");
+          if (await submit({ type: "invite", email }, "A mesa está disponível para essa conta.")) setEmail("");
         }}>
           <Label htmlFor="tabletop-guest">E-mail do participante</Label>
           <div className="flex flex-wrap gap-2">
             <Input id="tabletop-guest" className="min-w-0 flex-1" autoComplete="off" type="email"
               maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} required />
-            <Button type="submit" value="invite" variant="outline" className="min-h-11" disabled={busy || !email.trim()}>
+            <Button type="submit" variant="outline" className="min-h-11" disabled={busy || !email.trim()}>
               Compartilhar
             </Button>
           </div>
-          {encounter.participantUserIds.some((id) => id !== uid) && (
-            <Button type="submit" value="revoke" variant="ghost" className="min-h-11" disabled={busy || !email.trim()}>
-              Remover acesso
-            </Button>
-          )}
         </form>
+      )}
+      {host && canInvite && (
+        <div className="space-y-1">
+          <h4 className="text-sm font-medium">Pessoas com acesso</h4>
+          {guestError ? (
+            <Button type="button" variant="outline" className="min-h-11"
+              onClick={() => { setGuestError(false); setGuestRetry((value) => value + 1); }}>
+              Tentar carregar a lista novamente
+            </Button>
+          ) : guests === null ? (
+            <p className="text-sm text-muted-foreground" role="status">Carregando acessos…</p>
+          ) : (
+            <ul aria-label="Contas convidadas" className="divide-y text-sm">
+              {guests.filter(({ userId }) => encounter.participantUserIds.includes(userId)).map(({ userId, label }) => (
+                <li key={userId} className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 break-words">{label}</span>
+                  <Button type="button" variant="ghost" className="min-h-11" disabled={busy}
+                    aria-label={"Remover acesso de " + label}
+                    onClick={() => void submit({ type: "revoke", userId }, "Essa conta não tem mais acesso.")}>
+                    Remover acesso
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {guests && !guestError && encounter.participantUserIds.every((id) => id === uid) && (
+            <p className="text-sm text-muted-foreground">Só você tem acesso por enquanto.</p>
+          )}
+        </div>
       )}
       {started ? (
         <p className="text-sm text-muted-foreground">O combate já começou. As fichas desta rodada estão definidas.</p>

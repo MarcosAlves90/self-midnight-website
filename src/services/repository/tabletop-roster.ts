@@ -18,15 +18,18 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new TabletopError(400, "Atualização inválida.");
   const input = value as Record<string, unknown>;
-  if ((input.type === "invite" || input.type === "revoke") && Object.keys(input).every((key) => ["type", "email"].includes(key))) {
+  if (input.type === "invite" && Object.keys(input).every((key) => ["type", "email"].includes(key))) {
     const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new TabletopError(400, "Informe o e-mail usado pela pessoa no MidNight.");
-    return { type: input.type, email };
+    return { type: "invite", email };
   }
   const id = (id: unknown): id is string =>
     typeof id === "string" && id.length > 0 && id.length <= 128 &&
     id.trim() === id && id !== "." && id !== ".." && !id.includes("/") && !/[\x00-\x1f]/.test(id);
+  if (input.type === "revoke" && id(input.userId) &&
+      Object.keys(input).every((key) => ["type", "userId"].includes(key)))
+    return { type: "revoke", userId: input.userId };
   if (input.type === "add-character" &&
       Object.keys(input).every((key) => ["type", "characterId", "vehicleAssetId"].includes(key)) &&
       id(input.characterId) && (input.vehicleAssetId === undefined || id(input.vehicleAssetId)))
@@ -67,7 +70,8 @@ export function inviteToTabletop(document: EncounterDocument, uid: string): Enco
 export function revokeTabletopAccess(document: EncounterDocument, uid: string): EncounterDocument {
   if (uid === document.adminId)
     throw new TabletopError(409, "O criador não pode sair da própria mesa.");
-  if (!document.participantUserIds.includes(uid)) return document;
+  if (!document.participantUserIds.includes(uid))
+    throw new TabletopError(404, "Essa conta não está na lista de acesso da mesa.");
   if (Object.values(document.state.participants).some((entry) =>
     entry.kind !== "object" && getEncounterParticipantUserId(entry) === uid))
     throw new TabletopError(409, "Essa pessoa ainda tem uma ficha nesta mesa. Mantenha o acesso ou comece uma mesa sem essa ficha.");
