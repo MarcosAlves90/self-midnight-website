@@ -422,7 +422,7 @@ const validateDefensePairs = (input: CharacterBudgetInput): RuleViolation[] => {
         "defense.pair-limit",
         path,
         "error",
-        "Par de defesa projetado excede o limite de 2x NP.",
+        "Par de defesa excede o limite de 2x NP.",
         { actual, limit },
       ),
     );
