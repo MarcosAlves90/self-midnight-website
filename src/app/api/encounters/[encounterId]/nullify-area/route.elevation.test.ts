@@ -93,6 +93,7 @@ function setup(shape: "cylinder" | "line" | "cone" | "shapeable" | "perception" 
   back.sheets = {
     actor: {
       userId: "gm",
+      status: { powerLevel: 10, extraPoints: 0 },
       powers: [
         {
           id: "n",
@@ -169,6 +170,22 @@ function submit(override: unknown = geometry) {
 }
 
 describe("real elevated-cylinder HTTP transaction with in-memory Firestore", () => {
+  it("rejects over-cap Area Nullify before rolling or saving", async () => {
+    setup();
+    const sheet = back.sheets.actor as Record<string, unknown>;
+    sheet.status = { powerLevel: 4, extraPoints: 0 };
+    const dice = vi.spyOn(Math, "random");
+    try {
+      const response = await submit();
+      expect(response.status).toBe(400);
+      expect((await response.json()).message).toContain("Nível de Poder");
+      expect(dice).not.toHaveBeenCalled();
+      expect(back.update).not.toHaveBeenCalled();
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
   it("persists an elevated boundary hit once and rejects replay before new dice", async () => {
     setup();
     const dice = vi.spyOn(Math, "random").mockReturnValue(0.99);
