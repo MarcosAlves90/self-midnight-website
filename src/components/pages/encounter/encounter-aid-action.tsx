@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { getActiveElongation } from "@/modules/encounter-session-state/application/active-elongation";
 import type { AidBenefit } from "@/modules/combat-actions/domain/execute-aid";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import { canReachForAid } from "@/modules/encounter-state/domain/aid-eligibility";
@@ -22,7 +23,7 @@ export function EncounterAidAction({ encounter, isApplying, onApply }: {
   const participants = Object.values(state.participants)
     .filter(({ id }) => session.participants[id]?.kind === "character");
   const alliesFor = (opponentId: string) => participants.filter(({ id }) => id !== actorId &&
-    canReachForAid(state, id, opponentId));
+    canReachForAid(state, id, opponentId, Math.max(5, getActiveElongation(state, session, id)?.reachFeet ?? 0)));
   const opponents = participants.filter(({ id }) => canReachForAid(state, actorId, id) && alliesFor(id).length);
   const opponent = opponents.find(({ id }) => id === targetId);
   const allies = opponent ? alliesFor(opponent.id) : [];
@@ -44,7 +45,7 @@ export function EncounterAidAction({ encounter, isApplying, onApply }: {
       <EncounterAidReceipt encounter={encounter} />
       {opponents.length > 0 && (
         <form className="mt-2 grid gap-2" onSubmit={submit}>
-          <p className="text-xs text-muted-foreground">Ação padrão. Ajude um aliado que esteja ao alcance corpo a corpo do oponente.</p>
+          <p className="text-xs text-muted-foreground">Ação padrão. O aliado deve estar ao alcance corpo a corpo. O encontro usa o melhor ataque disponível que alcance o oponente.</p>
           <label className="grid gap-1 text-sm">
             Oponente
             <NativeSelect value={targetId} onChange={(event) => { setTargetId(event.target.value); setAllyId(""); }}>
