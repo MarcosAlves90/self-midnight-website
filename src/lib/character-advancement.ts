@@ -1,8 +1,15 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import { validateCharacterBuild } from "@/modules/character-build";
-import { projectCharacterToughness } from "@/modules/character-defense";
+import { PURCHASABLE_DEFENSE_IDS } from "@/modules/character-defense/domain/types";
 
-const defenses = ["aparar", "esquiva", "fortitude", "resistencia", "vontade"] as const;
+function assertPurchasableDefense(id: string): asserts id is (typeof PURCHASABLE_DEFENSE_IDS)[number] {
+  if (id === "resistencia") {
+    throw new Error("defenses.resistencia: Resistência não pode ser comprada diretamente.");
+  }
+  if (!PURCHASABLE_DEFENSE_IDS.some((candidate) => candidate === id)) {
+    throw new Error(`defenses.${id}: defesa inválida.`);
+  }
+}
 export type AdvancementLine = { kind: "ability" | "skill" | "defense"; id: string; ranks: number };
 
 export function validateAdvancementLines(value: unknown): AdvancementLine[] {
@@ -14,6 +21,7 @@ export function validateAdvancementLines(value: unknown): AdvancementLine[] {
     if (Object.keys(rest).length || (kind !== "ability" && kind !== "skill" && kind !== "defense") ||
       typeof id !== "string" || !id.trim() || id.length > 128 || typeof ranks !== "number" ||
       !Number.isSafeInteger(ranks) || ranks < 1 || ranks > 20) throw new Error("Graduação ou característica inválida.");
+    if (kind === "defense") assertPurchasableDefense(id);
     const key = kind + ":" + id;
     if (seen.has(key)) throw new Error("A mesma característica não pode aparecer duas vezes.");
     seen.add(key);
@@ -40,18 +48,17 @@ export function advanceCharacterSheet(character: CharacterDocument, lines: Advan
       if (!trait || trait.isTemplate || !Number.isSafeInteger((trait.value ?? 0) + line.ranks)) throw new Error(`skills.${line.id}: perícia inválida; selecione uma especialização já criada.`);
       trait.value = (trait.value ?? 0) + line.ranks;
     } else {
-      if (!defenses.some((id) => id === line.id)) throw new Error(`defenses.${line.id}: defesa inválida.`);
+      assertPurchasableDefense(line.id);
       next.defenses ??= { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 };
       next.defenses[line.id] = (next.defenses[line.id] ?? 0) + line.ranks;
       if (!Number.isSafeInteger(next.defenses[line.id])) throw new Error(`defenses.${line.id}: valor inválido.`);
     }
   }
   const report = validateCharacterBuild(budgetOf(next));
-  // The generic build guard compares raw purchased ranks; validate this rule on the
-  // effective sheet below instead. All other build errors remain authoritative.
-  const error = report.violations.find(({ code, severity }) =>
-    code !== "defense.pair-limit" && (severity === "error" || severity === "not-evaluable"),
-  );
+  const error = report.violations.find(({ severity }) => severity === "error" || severity === "not-evaluable");
+  if (error?.code === "defense.pair-limit") {
+    throw new Error(`${error.path}: total projetado ${error.actual} excede 2x NP (${error.limit}).`);
+  }
   if (error) throw new Error(`${error.path} (${error.code}): ${error.message}`);
   // The Handbook PL cap covers the complete skill modifier, including ability rank.
   const attrs = new Map(next.attributes.map(({ id, value }) => [id, value]));
@@ -59,25 +66,6 @@ export function advanceCharacterSheet(character: CharacterDocument, lines: Advan
   const skill = next.skills.find((entry) => !entry.isTemplate &&
     (attrs.get(entry.attribute) ?? 0) + (entry.value ?? 0) + (entry.others ?? 0) > skillLimit);
   if (skill) throw new Error(`skills.${skill.id}: modificador total excede NP + 10.`);
-  // Handbook p. 25 caps final defense ranks, not just the purchased ranks in the budget.
-  // With no encounter state, the standard sheet projection includes Protection and Defensive Roll.
-  const { defenses: projected, total: toughness } = projectCharacterToughness({
-    attributes: next.attributes,
-    defenses: next.defenses,
-    powers: next.powers,
-    advantages: next.advantages,
-  });
-  const defenseLimit = next.status.powerLevel * 2;
-  const defensePairs = [
-    ["esquiva+resistencia", projected.esquiva.total + toughness],
-    ["aparar+resistencia", projected.aparar.total + toughness],
-    ["fortitude+vontade", projected.fortitude.total + projected.vontade.total],
-  ] as const;
-  for (const [pair, total] of defensePairs) {
-    if (total > defenseLimit) {
-      throw new Error(`defenses.${pair}: total projetado ${total} excede 2x NP (${defenseLimit}).`);
-    }
-  }
   const cost = report.budget.totalSpent - previous.budget.totalSpent;
   const available = Math.min(previous.budget.remaining, (character.awardedPowerPoints ?? 0) - previouslyPaid);
   if (!Number.isSafeInteger(cost) || cost < 0 || cost > available) throw new Error("budget.remaining: Power Points concedidos insuficientes.");

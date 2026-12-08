@@ -36,6 +36,8 @@ import {
 } from "./CharacterSheetContext";
 import { AttributesProvider } from "./AttributesContext";
 import { StatusProvider } from "./StatusContext";
+import { DefensesProvider } from "./DefensesContext";
+import AdvancedStatus from "@/components/pages/status/advanced-status/advanced-status";
 import { SkillsProvider, useSkillsContext } from "./SkillsContext";
 import SkillCard from "@/components/pages/status/skills/skill-card";
 import AttributesGrid from "@/components/pages/status/attributes-grid/attributes-grid";
@@ -68,7 +70,7 @@ type ProbeSnapshot = {
   buildReport: CharacterSheetContextType["buildReport"];
   isReady: boolean;
   dirtyFields: string[];
-  actions: Pick<CharacterSheetContextType, "updateAttributes" | "updateSkills">;
+  actions: Pick<CharacterSheetContextType, "updateAttributes" | "updateSkills" | "updateDefenses">;
 };
 
 function Probe({ onProbe }: { onProbe: (snapshot: ProbeSnapshot) => void }) {
@@ -83,6 +85,7 @@ function Probe({ onProbe }: { onProbe: (snapshot: ProbeSnapshot) => void }) {
       actions: {
         updateAttributes: context.updateAttributes,
         updateSkills: context.updateSkills,
+        updateDefenses: context.updateDefenses,
       },
     });
   });
@@ -1503,4 +1506,37 @@ describe("CharacterSheetProvider E2E precision overflow via SkillCard (aggregate
       /precis[aã]o|overflow|inteiro inseguro|max safe/i,
     );
   });
+});
+
+it("keeps legacy Toughness visible and non-purchasable in the editable sheet", async () => {
+  const c = baseCharacter();
+  const defenses = { aparar: 0, esquiva: 1, fortitude: 0, resistencia: 2, vontade: 0 };
+  c.defenses = defenses;
+  selectedCharacterRef.current = c;
+  let latest: ProbeSnapshot | undefined;
+  const view = render(
+    <CharacterSheetProvider>
+      <AttributesProvider>
+        <StatusProvider>
+          <DefensesProvider>
+            <AdvancedStatus />
+            <Probe onProbe={(value) => { latest = value; }} />
+          </DefensesProvider>
+        </StatusProvider>
+      </AttributesProvider>
+    </CharacterSheetProvider>,
+  );
+  await waitFor(() => expect(latest?.state?.defenses?.resistencia).toBe(2));
+  fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
+  const toughness = view.getByRole("spinbutton", { name: /Pontos de defesa: Resist/ }) as HTMLInputElement;
+  const dodge = view.getByRole("spinbutton", { name: "Pontos de defesa: Esquiva" }) as HTMLInputElement;
+  expect(toughness.disabled).toBe(true);
+  expect(toughness.value).toBe("2");
+  expect(dodge.disabled).toBe(false);
+
+  await act(async () => {
+    latest!.actions.updateDefenses({ ...defenses, resistencia: 3 });
+  });
+  expect(latest?.state?.defenses).toEqual(defenses);
+  expect(persistenceMock.scheduleAutoSave).not.toHaveBeenCalled();
 });

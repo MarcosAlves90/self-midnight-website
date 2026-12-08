@@ -92,6 +92,7 @@ describe("validateCharacterBuild", () => {
       "defense.pair-limit",
       "defense.pair-limit",
       "defense.pair-limit",
+      "defense.legacy-toughness-purchase",
       "power.rank-limit",
       "power.attack-profile-missing",
       "power.effect-option-unknown",
@@ -209,16 +210,37 @@ describe("validateCharacterBuild", () => {
       },
     });
 
-    expect(report.violations.map((violation) => violation.path)).toEqual([
+    expect(report.violations.filter(({ code }) => code === "defense.pair-limit")
+      .map(({ path }) => path)).toEqual([
       "defenses.esquiva+resistencia",
       "defenses.aparar+resistencia",
       "defenses.fortitude+vontade",
     ]);
-    expect(
-      report.violations.every(
-        (violation) => violation.code === "defense.pair-limit",
-      ),
-    ).toBe(true);
+    expect(report.violations).toContainEqual(expect.objectContaining({
+      code: "defense.legacy-toughness-purchase", severity: "warning", actual: 1,
+    }));
+  });
+
+  it("validates final Dodge and Toughness without charging for derived ranks", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      attributes: [{ id: "AGI", value: 8 }, { id: "VIG", value: 8 }],
+      defenses: { ...baseInput.defenses, esquiva: 5 },
+    });
+    expect(report.budget.spentByCategory.defenses).toBe(5);
+    expect(report.violations).toContainEqual(expect.objectContaining({
+      code: "defense.pair-limit", path: "defenses.esquiva+resistencia", actual: 21, limit: 20,
+    }));
+  });
+
+  it("does not reject a purchased defense offset by a negative governing ability", () => {
+    const report = validateCharacterBuild({
+      ...baseInput,
+      attributes: [{ id: "AGI", value: -1 }],
+      defenses: { ...baseInput.defenses, esquiva: 21 },
+    });
+    expect(report.budget.spentByCategory.defenses).toBe(21);
+    expect(report.violations.some(({ code }) => code === "defense.pair-limit")).toBe(false);
   });
 
   it("usa alcance efetivo para poder acima e dentro do limite calculável", () => {

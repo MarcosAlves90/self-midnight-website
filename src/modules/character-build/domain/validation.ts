@@ -1,3 +1,4 @@
+import { getDefensePairLimitExcesses, projectCharacterToughness } from "@/modules/character-defense";
 import { isUltimateEffortFocusSelection } from "@/modules/advantages/domain/fortune-advantage-profile";
 import { diagnosePowerProfile, type PowerProfileDiagnostic } from "@/modules/powers/domain/diagnose-power-profile";
 import { isImprovedCriticalAttack, isPreciseAttackFocusSelection } from "@/modules/advantages/domain/combat-advantage-profile";
@@ -413,35 +414,38 @@ const validateSkills = (input: CharacterBudgetInput): RuleViolation[] => {
   });
 };
 
-const defensePairs = [
-  ["esquiva", "resistencia"],
-  ["aparar", "resistencia"],
-  ["fortitude", "vontade"],
-] as const satisfies ReadonlyArray<
-  readonly [
-    keyof CharacterBudgetInput["defenses"],
-    keyof CharacterBudgetInput["defenses"],
-  ]
->;
-
 const validateDefensePairs = (input: CharacterBudgetInput): RuleViolation[] => {
-  const limit = input.powerLevel * 2;
-
-  return defensePairs.flatMap(([left, right]) => {
-    const actual = input.defenses[left] + input.defenses[right];
-    if (actual <= limit) return [];
-
-    return [
+  try {
+    const projection = projectCharacterToughness(input);
+    return getDefensePairLimitExcesses(projection, input.powerLevel).map(({ path, actual, limit }) =>
       makeViolation(
         "defense.pair-limit",
-        `defenses.${left}+${right}`,
+        path,
         "error",
         "Par de defesa excede o limite de 2x NP.",
         { actual, limit },
       ),
-    ];
-  });
+    );
+  } catch {
+    return [makeViolation(
+      "defense.projection-not-evaluable",
+      "defenses",
+      "not-evaluable",
+      "Não foi possível projetar todas as defesas a partir das características da ficha.",
+    )];
+  }
 };
+
+const validateLegacyToughness = (input: CharacterBudgetInput): RuleViolation[] =>
+  input.defenses.resistencia > 0
+    ? [makeViolation(
+        "defense.legacy-toughness-purchase",
+        "defenses.resistencia",
+        "warning",
+        "A ficha mantém pontos antigos de Resistência. Novas graduações são derivadas de Vigor, Proteção e Rolamento Defensivo.",
+        { actual: input.defenses.resistencia },
+      )]
+    : [];
 
 const getUnknownEffectOptionViolations = (
   power: Power,
@@ -611,6 +615,7 @@ export function validateCharacterBuild(
       ...validateAdvantages(normalized),
       ...validateSkills(normalized),
       ...validateDefensePairs(normalized),
+      ...validateLegacyToughness(normalized),
       ...powerViolations.limits,
       ...powerViolations.configurations,
       ...validateIncompleteInput(input),

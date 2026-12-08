@@ -17,7 +17,7 @@ import DefenseWarning from "@/components/ui/custom/warning-icon";
 import { rollDice } from "@/lib/dice-system";
 import { DiceIcon } from "@/components/ui/icons/dice-icon";
 import type { RuleViolation } from "@/modules/character-build";
-import { projectCharacterToughness } from "@/modules/character-defense";
+import { getDefensePairLimitExcesses, projectCharacterToughness } from "@/modules/character-defense";
 
 interface SingleLimitWarning {
   pair: string;
@@ -37,7 +37,7 @@ interface DefenseCardProps {
   inputValue: string;
   total: number;
   isEditMode: boolean;
-  onInputChange: (value: string) => void;
+  onInputChange?: (value: string) => void;
   onBlur?: () => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   // Backwards-compatible single flags (kept for convenience)
@@ -159,7 +159,7 @@ function DefenseCard({
           name={attributeAbbrev}
           type="number"
           value={inputValue}
-          onChange={(e) => onInputChange(e.target.value)}
+          onChange={(e) => onInputChange?.(e.target.value)}
           onBlur={onBlur}
           onKeyDown={onKeyDown}
           disabled={!isEditMode}
@@ -250,13 +250,6 @@ export default function AdvancedStatus() {
     undefined,
     () => markFieldDirty("defenses"),
   );
-  const resistenciaState = useEditableValue(
-    defenses.resistencia,
-    (v) => updateDefense("resistencia", v),
-    !isEditMode,
-    undefined,
-    () => markFieldDirty("defenses"),
-  );
   const vontadeState = useEditableValue(
     defenses.vontade,
     (v) => updateDefense("vontade", v),
@@ -337,10 +330,6 @@ export default function AdvancedStatus() {
       violation.severity === "not-evaluable",
   );
 
-  const esquivaResistenciaTotal = esquivaTotal + resistenciaTotal;
-  const apararResistenciaTotal = apararTotal + resistenciaTotal;
-  const fortitudeVontadeTotal = fortitudeTotal + vontadeTotal;
-
   // Check for 50% disparity within pairs
   const getDisparity = (value1: number, value2: number) => {
     const max = Math.max(value1, value2);
@@ -363,31 +352,12 @@ export default function AdvancedStatus() {
   const hasApararResistenciaDisparity = apararResistenciaDisparity > 50;
   const hasFortitudeVontadeDisparity = fortitudeVontadeDisparity > 50;
 
-  const defenseLimit = powerLevel * 2;
-  const defenseLimitWarnings = [
-    {
-      path: "defenses.esquiva+resistencia",
-      total: esquivaResistenciaTotal,
-    },
-    {
-      path: "defenses.aparar+resistencia",
-      total: apararResistenciaTotal,
-    },
-    {
-      path: "defenses.fortitude+vontade",
-      total: fortitudeVontadeTotal,
-    },
-  ].flatMap(({ path, total }) =>
-    total > defenseLimit
-      ? [
-          {
-            path,
-            pair: defensePairLabel(path),
-            exceed: total - defenseLimit,
-          },
-        ]
-      : [],
-  );
+  const defenseLimitWarnings = getDefensePairLimitExcesses(toughnessProjection, powerLevel)
+    .map(({ path, actual, limit }) => ({
+      path,
+      pair: defensePairLabel(path),
+      exceed: actual - limit,
+    }));
 
   const getDefenseLimitWarnings = (defense: string) =>
     defenseLimitWarnings.filter((warning) => warning.path.includes(defense));
@@ -699,12 +669,9 @@ export default function AdvancedStatus() {
             attributeValue={vigor}
             attributeAbbrev="VIG"
             attributeColor={vigorColor}
-            inputValue={resistenciaState.inputValue}
+            inputValue={String(defenses.resistencia)}
             total={resistenciaTotal}
-            isEditMode={isEditMode}
-            onInputChange={resistenciaState.handleChange}
-            onBlur={resistenciaState.handleBlur}
-            onKeyDown={resistenciaState.handleKeyDown}
+            isEditMode={false}
             limitWarnings={getDefenseLimitWarnings("resistencia")}
             disparityWarnings={[
               ...(hasEsquivaResistenciaDisparity
