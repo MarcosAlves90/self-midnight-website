@@ -103,6 +103,7 @@ export function executeEncounterAid(
     actionType: "standard",
     actionNature: "physical",
     benefit,
+    contextModifiersIncluded: true,
     aid: {
       supporterId: participantId, allyId, targetId, checkTrait: check.checkTrait, advantages: supporter.advantages,
       modifiers: check.modifiers,

@@ -42,6 +42,28 @@ describe("verified positioning for Aid", () => {
     expect(die).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["inspire", 0, 7, 9, 0],
+    ["inspire", 0, 16, 18, 2],
+    ["inspire", 0, 18, 20, 5],
+    ["impaired", 0, 11, 9, 0],
+    ["impaired", 0, 12, 10, 2],
+    ["impaired", 4, 18, 20, 5],
+  ] as const)("counts %s once near the Aid success and grade boundaries", (kind, fighting, natural, checkTotal, bonus) => {
+    const { encounter, session, supporter, request } = fixture(4);
+    supporter.powers = [];
+    supporter.advantages = [];
+    supporter.attributes = supporter.attributes.map((a) => a.id === "LUT" ? { ...a, value: fighting } : a);
+    const modified = kind === "inspire"
+      ? { ...session, fortuneScene: { inspirations: [{ actorId: "ally", allyIds: ["hero"], rank: 2, active: true }] } }
+      : applySessionEvent(session, {
+        type: "apply-condition", condition: { id: "test-impairment", participantId: "hero", conditionId: "impaired",
+          label: "Prejudicado", components: ["condition"] },
+      }).state;
+    const result = executeEncounterAid(encounter, modified, request, supporter, () => natural);
+    expect(result.encounter.lastAid).toMatchObject({ checkTotal, bonus });
+  });
+
   it("does not infer ranged eligibility without a verified source", () => {
     const { encounter, session, supporter, request } = fixture(30);
     const die = vi.fn(() => 20);

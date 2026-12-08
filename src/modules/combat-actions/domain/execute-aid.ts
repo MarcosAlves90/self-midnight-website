@@ -30,6 +30,8 @@ export interface AidExecutionRequest {
   aid: AidRequest;
   actionType: "standard";
   benefit?: AidBenefit;
+  /** The chosen attack profile already applied conditions and Inspire. */
+  contextModifiersIncluded?: true;
   actionNature?: EncounterActionNature;
 }
 
@@ -195,6 +197,8 @@ export function executeAid(
     request.aid.supporterId,
     "ataque",
     [request.aid.targetId],
+    undefined,
+    { checkTrait: request.aid.checkTrait, includeContext: request.contextModifiersIncluded !== true },
   );
   const resolution = resolveAid(
     {
