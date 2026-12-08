@@ -87,7 +87,7 @@ import type {
   ExecuteEncounterTeamWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
-import { Layers, SlidersHorizontal } from "lucide-react";
+import { Bell, Flag, Layers, SlidersHorizontal } from "lucide-react";
 import { PageHeading } from "@/components/ui/page-heading";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -779,6 +779,7 @@ export function EncounterLiveConsole({
   onConfigureAnother,
 }: EncounterLiveConsoleProps) {
   const [sessionOpen, setSessionOpen] = useState(false);
+  const [preparationOpen, setPreparationOpen] = useState(false);
   const [cloudReview, setCloudReview] = useState<{ version: number; schedules: readonly CloudAreaSchedule[] } | null>(null);
   const [openAction, setOpenAction] = useState<EncounterActionPanel | null>(
     null,
@@ -1076,12 +1077,23 @@ export function EncounterLiveConsole({
     ? encounter.state.participants[activeParticipantId]
     : undefined;
 
+  const combatStarted = encounter.state.started;
+  const hasReactionWindow = Boolean(
+    encounter.state.interposeWindow ||
+    encounter.state.takedownWindow ||
+    encounter.state.redirectAttackWindow
+  );
+  const viewport = () => mapSectionRef.current?.querySelector<HTMLElement>("[data-map-viewport]");
+
   return (
     <section
-      className="grid min-w-0 gap-3 sm:gap-4"
+      data-encounter-workspace="true"
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-labelledby="encounter-title-heading"
     >
+      <div className="z-10 shrink-0 space-y-2 border-b bg-background px-3 py-2 sm:px-4">
       <PageHeading
+        compact
         id="encounter-title-heading"
         title={encounter.title}
         description={
@@ -1089,7 +1101,9 @@ export function EncounterLiveConsole({
             ? actor
               ? "Vez de " + actor.label
               : "Encontro em andamento"
-            : "Organize a iniciativa antes de começar."
+            : isAdministrator
+              ? "Posicione as peças e prepare a iniciativa."
+              : "O mestre vai iniciar o combate. Você já pode explorar o mapa."
         }
         status={
           encounter.state.started
@@ -1099,6 +1113,45 @@ export function EncounterLiveConsole({
         busy={isApplying}
         actions={
           <>
+            <Sheet open={preparationOpen && !combatStarted} onOpenChange={setPreparationOpen}>
+              {!combatStarted && (
+                <SheetTrigger asChild>
+                  <Button type="button" className="min-h-11" variant={isAdministrator ? "default" : "outline"}>
+                    <Flag aria-hidden="true" />
+                    {isAdministrator ? "Preparar combate" : "Ver iniciativa"}
+                  </Button>
+                </SheetTrigger>
+              )}
+              <SheetContent
+                side="right"
+                closeLabel="Fechar preparação"
+                className="w-full overflow-y-auto sm:max-w-lg"
+                onCloseAutoFocus={(event) => {
+                  if (!combatStarted) return;
+                  event.preventDefault();
+                  setPreparationOpen(false);
+                  viewport()?.focus();
+                }}
+              >
+                <SheetHeader className="pr-14">
+                  <SheetTitle>Antes do primeiro turno</SheetTitle>
+                  <SheetDescription>
+                    A iniciativa define quem age primeiro.
+                    {isAdministrator ? " Confira a ordem e inicie quando o grupo estiver pronto." : " O mestre inicia o combate."}
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="px-4 pb-6">
+                  {error && <EncounterActionError message={error} />}
+                  <EncounterInitiativeSetup
+                    encounter={encounter}
+                    currentUserId={currentUserId}
+                    isAdministrator={isAdministrator}
+                    isApplying={isApplying}
+                    onApplyEvent={onApplyEvent}
+                  />
+                </div>
+              </SheetContent>
+            </Sheet>
             <Sheet open={sessionOpen} onOpenChange={setSessionOpen}>
               <SheetTrigger asChild>
                 <Button
@@ -1560,7 +1613,7 @@ export function EncounterLiveConsole({
           sem rolagem.
         </p>
       )}
-      {error && !sessionOpen && <EncounterActionError message={error} />}
+      {error && !sessionOpen && !preparationOpen && <EncounterActionError message={error} />}
       {encounter.state.started && (
         <EncounterTurnSidebar
           encounter={encounter.state}
@@ -1693,17 +1746,11 @@ export function EncounterLiveConsole({
           }}
         />
       )}
-      <div
-        className={
-          encounter.state.started
-            ? "min-w-0"
-            : "grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_auto]"
-        }
-      >
+      </div>
         <section
           ref={mapSectionRef}
           aria-label="Mapa do encontro"
-          className="relative isolate h-[clamp(18rem,56svh,56rem)] min-w-0 sm:h-[clamp(24rem,68svh,56rem)] overflow-hidden rounded-xl border bg-slate-950 text-slate-100"
+          className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-950 text-slate-100"
           data-encounter-canvas="true"
         >
           <EncounterSpatialPosition
@@ -1720,23 +1767,23 @@ export function EncounterLiveConsole({
             }}
           />
         </section>
-        {!encounter.state.started && (
-          <div className="min-w-0 xl:w-72">
-            <EncounterInitiativeSetup
-              encounter={encounter}
-              currentUserId={currentUserId}
-              isAdministrator={isAdministrator}
-              isApplying={isApplying}
-              onApplyEvent={onApplyEvent}
-            />
-          </div>
-        )}
-      </div>
 
-      <section
-        className="grid min-w-0 gap-3 empty:hidden lg:grid-cols-2"
-        aria-label="Atualizações da mesa"
-      >
+      <span role="status" className="sr-only">
+        {hasReactionWindow ? "Há uma janela de reação. Consulte Atividade." : ""}
+      </span>
+      <details className="absolute bottom-3 right-3 z-20 max-w-[calc(100%-1.5rem)] rounded-lg border border-border bg-background/95 shadow-xl open:w-[min(25rem,calc(100%-1.5rem))]">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <Bell className="size-4" aria-hidden="true" />
+          Atividade
+          {hasReactionWindow && <span className="rounded-full bg-primary/15 px-2 text-xs text-primary">Reação</span>}
+        </summary>
+        <section
+          className="grid max-h-[min(50dvh,32rem)] min-w-0 gap-3 overflow-y-auto border-t p-3"
+          aria-label="Atualizações da mesa"
+        >
+          <p className="text-xs text-muted-foreground">
+            Aqui aparecem reações, resistências e decisões do mestre quando disponíveis.
+          </p>
         {encounter.state.started && (
           <EncounterExtraEffortResistance
             key={`resistance:${encounter.id}:${encounter.state.round}:${activeParticipantId}`}
@@ -1770,7 +1817,8 @@ export function EncounterLiveConsole({
         />
         <EncounterAgencyPanel key={encounter.id} encounter={encounter} userId={currentUserId}
           isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
-      </section>
+        </section>
+      </details>
 
       {cloudReview && (
         <EncounterCloudAdvanceReview

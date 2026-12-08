@@ -58,12 +58,13 @@ export function EncounterInitiativeSetup({
       <div className="space-y-1">
         <h2 className="text-base font-semibold">Preparação da iniciativa</h2>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Confira a ordem e quem pode gastar um Ponto Heroico para agir
-          primeiro.
+          Iniciativa é 1d20 mais o bônus da ficha. A ordem abaixo já está
+          registrada, então não é preciso rolar aqui. Quem tem Tomar a
+          Iniciativa pode gastar um Ponto Heroico para agir primeiro.
         </p>
       </div>
 
-      <ul className="max-h-56 space-y-2 overflow-y-auto">
+      <ol aria-label="Ordem de iniciativa" className="max-h-56 space-y-2 overflow-y-auto">
         {participants.map(({ participantId, participant }) => {
           const sessionParticipant =
             encounter.session?.participants[participantId];
@@ -90,6 +91,7 @@ export function EncounterInitiativeSetup({
                     </span>
                   )}
                 </p>
+                <p className="text-xs text-muted-foreground">Iniciativa {participant.initiative}</p>
                 <p className="text-xs text-muted-foreground">
                   {participant.kind === "object" || participant.npcCampaignId
                     ? "Sem Pontos Heroicos"
@@ -129,11 +131,11 @@ export function EncounterInitiativeSetup({
             </li>
           );
         })}
-      </ul>
+      </ol>
 
       {isAdministrator && (
         <div className="space-y-3 border-t border-border pt-3">
-          {combatants.length > 1 && (
+          {encounter.adminId === currentUserId && combatants.length > 1 && (
             <fieldset className="space-y-3">
               <legend className="sr-only">Surpresa</legend>
               <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">

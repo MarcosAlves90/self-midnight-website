@@ -68,7 +68,7 @@ describe("EncounterSpatialPosition", () => {
     expect(source).not.toContain("dataTransfer");
     expect(source).not.toContain("draggable={canDrag");
     expect(source).not.toContain("onDrop=");
-    expect(source).toContain("Arraste um personagem para outra casa.");
+    expect(source).toContain("Arraste uma peça para a grade.");
     expect(source).not.toContain("moveSelectedParticipant");
   });
 
