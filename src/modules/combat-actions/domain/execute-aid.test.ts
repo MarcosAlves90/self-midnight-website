@@ -8,10 +8,12 @@ import {
 } from "../../encounter-state";
 import {
   applySessionEvent,
+  consumeTemporaryModifiersForCheck,
   createSessionState,
   type SessionState,
 } from "../../session-state";
 import { executeAid, type AidExecutionRequest } from "./execute-aid";
+import { executeAttack } from "./execute-attack";
 
 const aid: AidRequest = {
   supporterId: "hero-1",
@@ -93,6 +95,47 @@ describe("Aid action execution", () => {
         }),
       },
     ]);
+  });
+
+  it("persists the actual +5 Aid and spends it only against the intended opponent", () => {
+    const result = executeAid(
+      createStartedEncounter(),
+      createSession(),
+      executionRequest(),
+      () => 18,
+    );
+
+    expect(result.resolution.bonus).toBe(5);
+    expect(result.events).toEqual([
+      {
+        type: "apply-temporary-modifier",
+        modifier: expect.objectContaining({ value: 5, source: "aid" }),
+      },
+    ]);
+    const wrongTarget = consumeTemporaryModifiersForCheck(
+      result.session, "ally-1", "ataque", ["other-opponent"], "aid",
+    );
+    expect(wrongTarget.modifiers).toEqual([]);
+    expect(wrongTarget.events).toEqual([]);
+    const allyTurn = applyEncounterEvent(result.encounter, { type: "advance-turn" }).state;
+    const attack = executeAttack(
+      allyTurn,
+      {
+        actionType: "standard",
+        attack: {
+          attackerId: "ally-1",
+          targetId: "villain-1",
+          effectId: "strike-1",
+          modifiers: [],
+          targetDefense: { label: "Defense", value: 15, kind: "defesa" },
+        },
+      },
+      () => 10,
+      wrongTarget.state,
+    );
+    expect(attack.resolution.outcome).toBe("hit");
+    expect(attack.resolution.check).toMatchObject({ total: 15, margin: 0 });
+    expect(attack.session?.participants["ally-1"].temporaryModifiers).toEqual([]);
   });
 
   it("applies Teamwork only to the supporter Aid check", () => {
