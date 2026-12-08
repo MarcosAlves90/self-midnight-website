@@ -538,3 +538,17 @@ it("offers the investigation contexts alongside the unchanged generic check", ()
   expect(markup).toContain("Teste genérico");
   expect(markup).not.toContain('value="diagnose"');
 });
+
+it("only offers the Quickness duration estimator for a sheet with the effect", () => {
+  const baseline = { open: true, onOpenChange: () => undefined, skill, attributes };
+  expect(renderToStaticMarkup(<SkillCheckDialog {...baseline} />)).not.toContain("Estimar duração com Rapidez");
+  const result = renderToStaticMarkup(<SkillCheckDialog {...baseline} powers={[{
+    id: "quicker", name: "Ação rápida", rank: 9, descriptors: [], modifiers: [],
+    effects: [{ id: "rapidez", name: "Rapidez", description: "", baseCost: 1, category: "movimento",
+      action: "livre", range: "pessoal", duration: "sustentado" }],
+    effectOptions: { rapidez: { rank: 7 } },
+  }]} />);
+  expect(result).toContain("Estimar duração com Rapidez");
+  expect(result).toContain("graduação 7");
+  expect(result).not.toContain("graduação 9");
+});

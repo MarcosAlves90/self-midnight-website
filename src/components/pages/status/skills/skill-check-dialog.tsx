@@ -1,6 +1,9 @@
 "use client";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import type { Power } from "@/modules/powers";
+import { listSheetQuicknessOptions } from "@/modules/power-uses/domain/quickness-sheet-profile";
+import { QuicknessTaskFields } from "./quickness-task-fields";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { hasSecondChanceFocus } from "@/modules/advantages/domain/second-chance";
@@ -60,6 +63,7 @@ export interface SkillCheckDialogProps {
   attributes: readonly Attribute[];
   advantages?: readonly AdvantageInstance[];
   masteredSkillIds?: readonly string[];
+  powers?: readonly Power[];
   initialUnderPressure?: boolean;
 }
 
@@ -227,6 +231,7 @@ export function SkillCheckDialog({
   attributes,
   advantages = [],
   masteredSkillIds = [],
+  powers = [],
   initialUnderPressure = false,
 }: SkillCheckDialogProps) {
   const targetModeId = useId();
@@ -939,6 +944,12 @@ export function SkillCheckDialog({
               {error}
             </p>
           )}
+
+          {open && <QuicknessTaskFields key={skill.id} options={listSheetQuicknessOptions(powers)}
+            routineEligible={canUseRoutine && validContext}
+            movement={selectedContext !== undefined && [
+              "climb-surface", "swim-water", "ordinary-jump", "balance-surface",
+            ].includes(selectedContext.id)} />}
 
           {result && (
             <div

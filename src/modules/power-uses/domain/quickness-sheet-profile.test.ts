@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import type { Power } from "@/modules/powers";
+import { listSheetQuicknessOptions } from "./quickness-sheet-profile";
+
+const power: Power = {
+  id: "quickness", name: "Quickness", rank: 7, descriptors: [], modifiers: [],
+  effects: [{ id: "rapidez", name: "Rapidez", baseCost: 1, description: "",
+    category: "movimento", action: "livre", range: "pessoal", duration: "sustentado" }],
+};
+
+describe("sheet Quickness profiles", () => {
+  it("does not infer the power from its name, and uses the purchased effect rank", () => {
+    expect(listSheetQuicknessOptions([{ ...power, effects: [] }])).toEqual([]);
+    expect(listSheetQuicknessOptions([{ ...power, effectOptions: { rapidez: { rank: 3 } } }]))
+      .toEqual([{ powerId: "quickness", label: "Quickness", effectiveRank: 3, scope: { kind: "any" } }]);
+    expect(listSheetQuicknessOptions([{ ...power, rank: -1 }])).toEqual([]);
+  });
+
+  it("requires a configured case for the existing Limited flaw", () => {
+    const limited: Power = { ...power, modifiers: [{ id: "limited", modifierId: "limitado",
+      modifier: { id: "limitado", name: "Limited", description: "", type: "falha", costPerRank: -1 } }] };
+    expect(listSheetQuicknessOptions([limited])[0].scope).toBeNull();
+    expect(listSheetQuicknessOptions([{ ...limited, effectOptions: { rapidez: { quicknessScope: "mental" } } }])[0].scope)
+      .toEqual({ kind: "type", type: "mental" });
+    expect(listSheetQuicknessOptions([{ ...limited, effectOptions: { rapidez: { quicknessScope: "task" } } }])[0].scope)
+      .toBeNull();
+    expect(listSheetQuicknessOptions([{ ...limited, effectOptions: { rapidez: {
+      quicknessScope: "task", quicknessTask: "  Ler  histórias   ",
+    } } }])[0].scope).toEqual({ kind: "task", taskId: "ler histórias" });
+  });
+});
