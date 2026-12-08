@@ -1203,12 +1203,12 @@ export function EncounterLiveConsole({
                   className="min-h-11"
                 >
                   <Layers aria-hidden="true" />
-                  Mapas e sessão
+                  {encounter.tabletop ? "Mesas" : "Mapas e sessão"}
                 </Button>
               </SheetTrigger>
               <SheetContent
                 side="right"
-                closeLabel="Fechar mapas e sessão"
+                closeLabel={encounter.tabletop ? "Fechar mesas" : "Fechar mapas e sessão"}
                 onCloseAutoFocus={(event) => {
                   if (configuringFromSession.current) {
                     configuringFromSession.current = false;
