@@ -25,6 +25,15 @@ describe("sheet Quickness profiles", () => {
     expect(listSheetQuicknessOptions(stored).map(({ powerId }) => powerId)).toEqual(["valid"]);
   });
 
+  it("does not offer a saved rank that overflows at a negative published baseline", () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    const oversized = { ...power, effectOptions: { rapidez: { rank: max } } };
+    expect(listSheetQuicknessOptions([oversized, { ...power, id: "valid" }]).map(({ powerId }) => powerId))
+      .toEqual(["valid"]);
+    const validEdge = { ...power, effectOptions: { rapidez: { rank: max - 5 } } };
+    expect(listSheetQuicknessOptions([validEdge])[0].effectiveRank).toBe(max - 5);
+  });
+
   it("requires a configured case for the existing Limited flaw", () => {
     const limited: Power = { ...power, modifiers: [{ id: "limited", modifierId: "limitado",
       modifier: { id: "limitado", name: "Limited", description: "", type: "falha", costPerRank: -1 } }] };
