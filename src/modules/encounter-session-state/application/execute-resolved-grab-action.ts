@@ -12,6 +12,7 @@ import {
 } from "@/modules/encounter-state/domain/grab-maneuver";
 import type { EncounterState } from "@/modules/encounter-state/domain/types";
 import { type SessionState } from "@/modules/session-state";
+import { isEncounterMinion } from "@/modules/encounter-state/domain/takedown";
 import { resolveGrabEscape, resolveGrabResistance } from "./grab-checks";
 import {
   assertGrabMovementPath,
@@ -117,6 +118,7 @@ export function executeResolvedGrabAction(
       strength: action.strength,
       dodge: action.dodge,
       priorDegree: previous?.degree,
+      targetIsMinion: isEncounterMinion(encounter, target.id),
       roll: roll(),
     });
     const hold =

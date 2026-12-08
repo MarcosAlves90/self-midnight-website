@@ -402,9 +402,10 @@ export function executePowerAfflictionConcentrationGroup(
     const wake = wakeAfterEffectResistance(temporary.state, concentration.targetId);
     const application = resistance.outcome === "resisted" ? null : applyAfflictionStage(
       wake.session, resistance, stages, {
-        ...(isEncounterMinion(encounter, concentration.targetId) ? { forcedFailureDegree: 3 } : {}),
         resistanceDescriptors: concentration.power.descriptors,
-        cumulative: hasPowerModifier(concentration.power, concentration.effectId, "cumulativo"),
+        ...(isEncounterMinion(encounter, concentration.targetId)
+          ? { forcedFailureDegree: 3 }
+          : { cumulative: hasPowerModifier(concentration.power, concentration.effectId, "cumulativo") }),
       },
     );
     current = application?.state ?? wake.session;

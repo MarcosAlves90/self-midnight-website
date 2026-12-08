@@ -443,14 +443,10 @@ export function resolvePowerAfflictionAfterHit(
     resistance,
     input.stages,
     {
-      ...(input.encounter && isEncounterMinion(input.encounter, request.use.targetId)
-        ? { forcedFailureDegree: 3 } : {}),
       resistanceDescriptors: request.use.power.descriptors,
-      cumulative: hasPowerModifier(
-        request.use.power,
-        request.use.rule.effectId,
-        "cumulativo",
-      ),
+      ...(input.encounter && isEncounterMinion(input.encounter, request.use.targetId)
+        ? { forcedFailureDegree: 3 }
+        : { cumulative: hasPowerModifier(request.use.power, request.use.rule.effectId, "cumulativo") }),
     },
   );
 

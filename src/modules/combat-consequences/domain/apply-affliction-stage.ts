@@ -279,7 +279,7 @@ export function applyAfflictionStage(
     0,
   );
   const cumulativeFailureDegree =
-    (options.forcedFailureDegree ?? Math.abs(resolution.check.degree)) + highestExistingStage;
+    Math.abs(resolution.check.degree) + highestExistingStage;
   const stage = options.cumulative
     ? (stages.reduce<AfflictionStage | null>((selected, candidate) => {
         return candidate.failureDegree <= cumulativeFailureDegree &&

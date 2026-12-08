@@ -438,8 +438,7 @@ export function executePowerSavingThrowWithAfflictionArea(
     const resistance = resolveSavingThrow(savingThrow, rollD20);
     const application = applyAfflictionStage(nextSession, resistance, stages, {
       resistanceDescriptors: request.power.descriptors,
-      ...(isEncounterMinion(encounter, target.targetId) ? { forcedFailureDegree: 3 } : {}),
-      cumulative,
+      ...(isEncounterMinion(encounter, target.targetId) ? { forcedFailureDegree: 3 } : { cumulative }),
     });
     nextSession = application.state;
     events.push(...application.events);

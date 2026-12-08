@@ -671,12 +671,9 @@ export function executePowerSavingThrowWithAffliction(
     stages,
     {
       resistanceDescriptors: request.use.power.descriptors,
-      ...(isEncounterMinion(encounter, request.use.targetId) ? { forcedFailureDegree: 3 } : {}),
-      cumulative: hasPowerModifier(
-        request.use.power,
-        request.use.rule.effectId,
-        CUMULATIVE_MODIFIER_ID,
-      ),
+      ...(isEncounterMinion(encounter, request.use.targetId)
+        ? { forcedFailureDegree: 3 }
+        : { cumulative: hasPowerModifier(request.use.power, request.use.rule.effectId, CUMULATIVE_MODIFIER_ID) }),
     },
   );
 
@@ -724,12 +721,9 @@ export function executePowerSavingThrowWithAfflictionOutcome(
     stages,
     {
       resistanceDescriptors: request.use.power.descriptors,
-      ...(isEncounterMinion(encounter, request.use.targetId) ? { forcedFailureDegree: 3 } : {}),
-      cumulative: hasPowerModifier(
-        request.use.power,
-        request.use.rule.effectId,
-        CUMULATIVE_MODIFIER_ID,
-      ),
+      ...(isEncounterMinion(encounter, request.use.targetId)
+        ? { forcedFailureDegree: 3 }
+        : { cumulative: hasPowerModifier(request.use.power, request.use.rule.effectId, CUMULATIVE_MODIFIER_ID) }),
     },
   );
 

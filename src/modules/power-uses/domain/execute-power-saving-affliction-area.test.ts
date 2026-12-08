@@ -136,6 +136,23 @@ describe("power Affliction Area Perception engine", () => {
     expect(result.targets[2]?.resistance).toBeNull();
   });
 
+  it("only applies the worst stage to a minion who actually fails cumulative Area Affliction", () => {
+    const cumulativeAffliction = {
+  id: "cumulative-affliction-test",
+  modifierId: "cumulativo",
+  modifier: { id: "cumulativo", name: "Cumulative", type: "extra" as const, costPerRank: 1, description: "" },
+};
+    const base = power();
+    const board = { ...encounter(), minionParticipantIds: ["target-one", "target-two"] };
+    const result = executePowerSavingThrowWithAfflictionArea(board, session(),
+      request({ power: { ...base, modifiers: [...base.modifiers, cumulativeAffliction] } }),
+      vi.fn().mockReturnValueOnce(14).mockReturnValueOnce(15));
+    expect(result.targets[0]?.resistance?.check.total).toBe(14);
+    expect(result.targets[0]?.application?.stage?.failureDegree).toBe(3);
+    expect(result.targets[1]?.resistance?.outcome).toBe("resisted");
+    expect(result.targets[1]?.application?.events).toEqual([]);
+  });
+
   it("rejects malformed target data before rolling or consuming the action", () => {
     const roll = vi.fn(() => 20);
 
