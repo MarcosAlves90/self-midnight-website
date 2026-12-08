@@ -2,13 +2,25 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { EncounterAwarenessChoice } from "@/modules/encounter-state/domain/types";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
 
+export interface EncounterInitiativeDraft {
+  useSurprise: boolean;
+  selections: Record<string, EncounterAwarenessChoice>;
+}
+
+export const EMPTY_INITIATIVE_DRAFT: EncounterInitiativeDraft = {
+  useSurprise: false,
+  selections: {},
+};
+
 export interface EncounterInitiativeSetupProps {
+  draft: EncounterInitiativeDraft;
+  setDraft: Dispatch<SetStateAction<EncounterInitiativeDraft>>;
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
@@ -22,11 +34,14 @@ export function EncounterInitiativeSetup({
   isAdministrator,
   isApplying,
   onApplyEvent,
+  draft: { useSurprise, selections },
+  setDraft,
 }: EncounterInitiativeSetupProps) {
-  const [useSurprise, setUseSurprise] = useState(false);
-  const [selections, setSelections] = useState<
-    Record<string, EncounterAwarenessChoice>
-  >({});
+  const updateAwareness = (choice: EncounterAwarenessChoice) =>
+    setDraft((current) => ({
+      ...current,
+      selections: { ...current.selections, [choice.participantId]: choice },
+    }));
   if (encounter.state.started) return null;
 
   const participants = encounter.state.initiativeOrder.flatMap(
@@ -141,7 +156,7 @@ export function EncounterInitiativeSetup({
               <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
                 <Checkbox
                   checked={useSurprise}
-                  onCheckedChange={(state) => setUseSurprise((state === true))}
+                  onCheckedChange={(state) => setDraft((current) => ({ ...current, useSurprise: state === true }))}
                   disabled={isApplying}
                   className="size-4 shrink-0"
                 />
@@ -170,10 +185,7 @@ export function EncounterInitiativeSetup({
                               onChange={(event) => {
                                 const status = event.target
                                   .value as EncounterAwarenessChoice["status"];
-                                setSelections((current) => ({
-                                  ...current,
-                                  [participantId]: { participantId, status },
-                                }));
+                                updateAwareness({ participantId, status });
                               }}
                             >
                               <option value="ready">
@@ -197,10 +209,7 @@ export function EncounterInitiativeSetup({
                                 onChange={(event) => {
                                   const sense = (event.target.value ||
                                     undefined) as EncounterAwarenessChoice["sense"];
-                                  setSelections((current) => ({
-                                    ...current,
-                                    [participantId]: { ...choice, sense },
-                                  }));
+                                  updateAwareness({ ...choice, sense });
                                 }}
                               >
                                 <option value="">Selecionar sentido</option>

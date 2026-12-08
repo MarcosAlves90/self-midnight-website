@@ -12,7 +12,7 @@ vi.hoisted(() => {
 });
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
-import { EncounterInitiativeSetup } from "./encounter-initiative-setup";
+import { EMPTY_INITIATIVE_DRAFT, EncounterInitiativeSetup } from "./encounter-initiative-setup";
 
 function fixture() {
   let state = createEncounterState("tabletop");
@@ -34,7 +34,7 @@ describe("tabletop combat preparation", () => {
   it("shows the existing initiative order and starts without an extra roll", async () => {
     const user = userEvent.setup();
     const onApplyEvent = vi.fn().mockResolvedValue(undefined);
-    render(<EncounterInitiativeSetup encounter={fixture()} currentUserId="gm"
+    render(<EncounterInitiativeSetup draft={EMPTY_INITIATIVE_DRAFT} setDraft={vi.fn()} encounter={fixture()} currentUserId="gm"
       isAdministrator isApplying={false} onApplyEvent={onApplyEvent} />);
     const order = within(screen.getByRole("list", { name: "Ordem de iniciativa" }));
     expect(order.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
@@ -47,7 +47,7 @@ describe("tabletop combat preparation", () => {
   });
 
   it("lets a player check the order without exposing GM start actions", () => {
-    render(<EncounterInitiativeSetup encounter={fixture()} currentUserId="hero"
+    render(<EncounterInitiativeSetup draft={EMPTY_INITIATIVE_DRAFT} setDraft={vi.fn()} encounter={fixture()} currentUserId="hero"
       isAdministrator={false} isApplying={false} onApplyEvent={vi.fn()} />);
     expect(screen.getByRole("list", { name: "Ordem de iniciativa" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "Iniciar combate" })).toBeNull();

@@ -1,5 +1,7 @@
 "use client";
 
+import styles from "./encounter-tabletop.module.css";
+
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
@@ -101,7 +103,7 @@ import {
 } from "@/components/ui/sheet";
 import { EncounterTurnSidebar } from "./encounter-console";
 import { EncounterExtraEffortRecovery } from "./encounter-extra-effort-recovery";
-import { EncounterExtraEffortResistance } from "./encounter-extra-effort-resistance";
+import { EncounterExtraEffortResistance, getVisibleExtraEffortResistanceOptions } from "./encounter-extra-effort-resistance";
 import { EncounterDemoralizeAction } from "./encounter-demoralize-action";
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 import { AttackTradeoffStatus } from "./encounter-attack-tradeoff-controls";
@@ -155,7 +157,7 @@ import { EncounterVehiclePassengerAction } from "./encounter-vehicle-passenger-a
 import { EncounterVehiclePursuitAction } from "./encounter-vehicle-pursuit-action";
 import { isEntrancedCondition } from "@/modules/session-state/domain/condition-implications";
 import { canUseOpeningMovement } from "@/modules/encounter-state/domain/surprise-round";
-import { EncounterInitiativeSetup } from "./encounter-initiative-setup";
+import { EMPTY_INITIATIVE_DRAFT, EncounterInitiativeSetup } from "./encounter-initiative-setup";
 import {
   EncounterVehicleDeployment,
   getEncounterAlternateVehicleDeploymentCandidates,
@@ -780,6 +782,7 @@ export function EncounterLiveConsole({
 }: EncounterLiveConsoleProps) {
   const [sessionOpen, setSessionOpen] = useState(false);
   const [preparationOpen, setPreparationOpen] = useState(false);
+  const [initiativeDraft, setInitiativeDraft] = useState(EMPTY_INITIATIVE_DRAFT);
   const [cloudReview, setCloudReview] = useState<{ version: number; schedules: readonly CloudAreaSchedule[] } | null>(null);
   const [openAction, setOpenAction] = useState<EncounterActionPanel | null>(
     null,
@@ -1078,17 +1081,30 @@ export function EncounterLiveConsole({
     : undefined;
 
   const combatStarted = encounter.state.started;
-  const hasReactionWindow = Boolean(
-    encounter.state.interposeWindow ||
-    encounter.state.takedownWindow ||
-    encounter.state.redirectAttackWindow
+  const isEncounterGm = isAdministrator && encounter.adminId === currentUserId;
+  const ownsParticipant = (id: string | undefined) => {
+    const participant = id ? encounter.state.participants[id] : undefined;
+    return !!participant && getEncounterParticipantUserId(participant) === currentUserId;
+  };
+  const { interposeWindow, takedownWindow, redirectAttackWindow } = encounter.state;
+  const hasReactionWindow = encounter.status === "active" && Boolean(
+    (interposeWindow && onInterpose && (isEncounterGm || interposeWindow.eligibleIds.some(ownsParticipant))) ||
+    (takedownWindow && (isEncounterGm || ownsParticipant(takedownWindow.actorId))) ||
+    (redirectAttackWindow && (isEncounterGm || ownsParticipant(redirectAttackWindow.tricksterId)))
   );
+  const attentionLabels = [
+    getVisibleExtraEffortResistanceOptions(encounter, currentUserId).length > 0 && "Resistência disponível",
+    hasReactionWindow && "Reação disponível",
+    isEncounterGm && activeParticipantId && encounter.session &&
+      getImposedActionConditions(encounter.session, activeParticipantId).length > 0 && "Decisão do mestre",
+  ].filter(Boolean);
+  const activityLabel = attentionLabels.length > 1 ? "Respostas pendentes" : attentionLabels[0] || "Atividade";
   const viewport = () => mapSectionRef.current?.querySelector<HTMLElement>("[data-map-viewport]");
 
   return (
     <section
       data-encounter-workspace="true"
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      className={styles.workspace + " relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}
       aria-labelledby="encounter-title-heading"
     >
       <div className="z-10 shrink-0 space-y-2 border-b bg-background px-3 py-2 sm:px-4">
@@ -1143,6 +1159,8 @@ export function EncounterLiveConsole({
                 <div className="px-4 pb-6">
                   {error && <EncounterActionError message={error} />}
                   <EncounterInitiativeSetup
+                    draft={initiativeDraft}
+                    setDraft={setInitiativeDraft}
                     encounter={encounter}
                     currentUserId={currentUserId}
                     isAdministrator={isAdministrator}
@@ -1750,7 +1768,7 @@ export function EncounterLiveConsole({
         <section
           ref={mapSectionRef}
           aria-label="Mapa do encontro"
-          className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-950 text-slate-100"
+          className={styles.canvas + " relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-950 text-slate-100"}
           data-encounter-canvas="true"
         >
           <EncounterSpatialPosition
@@ -1766,16 +1784,13 @@ export function EncounterLiveConsole({
               setOpenAction(action);
             }}
           />
-        </section>
-
       <span role="status" className="sr-only">
-        {hasReactionWindow ? "Há uma janela de reação. Consulte Atividade." : ""}
+        {attentionLabels.join(". ")}
       </span>
       <details className="absolute bottom-3 right-3 z-20 max-w-[calc(100%-1.5rem)] rounded-lg border border-border bg-background/95 shadow-xl open:w-[min(25rem,calc(100%-1.5rem))]">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
           <Bell className="size-4" aria-hidden="true" />
-          Atividade
-          {hasReactionWindow && <span className="rounded-full bg-primary/15 px-2 text-xs text-primary">Reação</span>}
+          <span className={attentionLabels.length ? "text-primary" : undefined}>{activityLabel}</span>
         </summary>
         <section
           className="grid max-h-[min(50dvh,32rem)] min-w-0 gap-3 overflow-y-auto border-t p-3"
@@ -1819,6 +1834,7 @@ export function EncounterLiveConsole({
           isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
         </section>
       </details>
+        </section>
 
       {cloudReview && (
         <EncounterCloudAdvanceReview
