@@ -5,6 +5,7 @@ import type {
 } from "../../combat-consequences";
 import type { SavingThrowResolution } from "../../combat-resolution";
 import { getPowerEffectProfile, type Power } from "../../powers";
+import type { EncounterState } from "../../encounter-state";
 import type { SessionEvent, SessionState } from "../../session-state";
 import {
   resolvePowerAfflictionAfterHit,
@@ -154,9 +155,11 @@ export function executeSecondaryPowerAttackWithAffliction(
   session: SessionState,
   request: SecondaryAfflictionRequest,
   rollD20?: D20Roller,
+  encounter?: EncounterState,
 ): SecondaryPowerAttackWithAfflictionResult {
   validateRequest(request);
   const resolution = resolvePowerAfflictionAfterHit({
+    ...(encounter ? { encounter } : {}),
     attack: toAttackContext(request),
     request,
     save: request.save,

@@ -1,3 +1,4 @@
+import { isTeamAttackCritical } from "@/modules/combat-actions/domain/execute-team-attack";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
 import { resolveMaintainedAimBonus } from "./aim-attack-circumstance";
@@ -406,10 +407,6 @@ export function executeCharacterTeamDamageAttack(
     attackTotal: member.attack?.check.total ?? null,
     defenseClass: member.request.attack.targetDefense.value,
   }));
-  const mainMember = engine.resolution.members.find(
-    (member) =>
-      member.request.attack.attackerId === engine.resolution.mainMemberId,
-  );
 
   return {
     encounter: engine.encounter,
@@ -418,7 +415,7 @@ export function executeCharacterTeamDamageAttack(
       targetId,
       outcome: engine.resolution.outcome,
       bonus: engine.resolution.bonus,
-      criticalHit: mainMember?.attack?.check.naturalResult === "attack-threat",
+      criticalHit: isTeamAttackCritical(encounter, engine.resolution),
       members,
       ...(engine.damage?.resistance === undefined
         ? {}

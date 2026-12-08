@@ -1,3 +1,4 @@
+import { isEncounterMinion } from "../../encounter-state/domain/takedown";
 import type { CharacterDocument } from "@/lib/types/character";
 import { getConstructAbilitySemantics } from "@/modules/constructs/domain/construct-ability-semantics";
 import { getCharacterSavingThrowAbsentAbilities } from "../../combat-resolution/domain/create-character-saving-throw-modifier";
@@ -401,6 +402,7 @@ export function executePowerAfflictionConcentrationGroup(
     const wake = wakeAfterEffectResistance(temporary.state, concentration.targetId);
     const application = resistance.outcome === "resisted" ? null : applyAfflictionStage(
       wake.session, resistance, stages, {
+        ...(isEncounterMinion(encounter, concentration.targetId) ? { forcedFailureDegree: 3 } : {}),
         resistanceDescriptors: concentration.power.descriptors,
         cumulative: hasPowerModifier(concentration.power, concentration.effectId, "cumulativo"),
       },

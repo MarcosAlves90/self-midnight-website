@@ -2641,6 +2641,7 @@ export function advanceEncounterTurn(
         rollSecondaryAffliction === undefined
           ? undefined
           : () => rollSecondaryAffliction(request),
+        nextEncounter,
       );
       nextSession = result.session;
       secondaryAfflictionResistances.push(result);
@@ -2690,6 +2691,7 @@ export function advanceEncounterTurn(
           rollSecondaryAffliction === undefined
             ? undefined
             : () => rollSecondaryAffliction(scheduled.request),
+          nextEncounter,
         );
         nextSession = result.session;
         secondaryAfflictionResistances.push(result);
@@ -2722,6 +2724,7 @@ export function advanceEncounterTurn(
       rollProgressiveAffliction === undefined
         ? undefined
         : () => rollProgressiveAffliction(scheduled.request),
+      nextEncounter,
     );
     nextSession = result.session;
     progressiveAfflictionSaves.push(result);
@@ -2747,6 +2750,7 @@ export function advanceEncounterTurn(
       rollProgressiveAffliction === undefined
         ? undefined
         : () => rollProgressiveAffliction(request),
+      nextEncounter,
     );
     nextSession = result.session;
     progressiveAfflictionSaves.push(result);

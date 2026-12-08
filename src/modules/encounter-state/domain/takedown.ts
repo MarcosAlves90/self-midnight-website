@@ -64,6 +64,7 @@ export function canScoreEncounterCritical(encounter: EncounterState, attackerId:
 /** Handbook p. 245: opting into Routine is restricted to non-minions attacking minions. */
 export function canUseEncounterMinionRoutine(encounter: EncounterState, attackerId: string, targetId: string): boolean {
   return Object.hasOwn(encounter.participants, attackerId) &&
+    encounter.participants[attackerId].kind !== "object" &&
     !isEncounterMinion(encounter, attackerId) && isEncounterMinion(encounter, targetId);
 }
 

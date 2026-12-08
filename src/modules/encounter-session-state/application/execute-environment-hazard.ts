@@ -9,6 +9,7 @@ import {
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "@/modules/check-resolution";
 import { executeMoribundFortitudeCheck, getMoribundFortitudeModifiers, hasDiehardAdvantage } from "@/modules/combat-consequences";
+import { isEncounterMinion } from "@/modules/encounter-state/domain/takedown";
 import { applyEnvironmentalPoisonDamageConsequences } from "@/modules/combat-consequences/domain/apply-damage-resistance-consequences";
 import { createCharacterSavingThrowModifier, getCharacterSavingThrowAutomaticFailureDetails, resolveCharacterSavingThrowOutcome } from "@/modules/combat-resolution";
 import { getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
@@ -298,7 +299,9 @@ export function executeEnvironmentHazard(input: {
   session = temporary.state;
   if (step.kind === "poison-damage") {
     if (!result) throw new Error("O alvo não possui a Fortitude necessária para este perfil. Adjudique na mesa.");
-    const applied = applyEnvironmentalPoisonDamageConsequences(session, result, encounter.activeParticipantId, id);
+    const applied = applyEnvironmentalPoisonDamageConsequences(
+      session, result, encounter.activeParticipantId, id, isEncounterMinion(encounter, participantId),
+    );
     session = applied.state;
     if (!hasDiehardAdvantage(target) && applied.events.some((event) =>
       event.type === "apply-condition" && event.condition.conditionId === "moribundo")) {

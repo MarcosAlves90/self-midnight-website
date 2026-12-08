@@ -440,17 +440,12 @@ export function resolvePowerDamageResistance(
           type: "record-reaction-trigger",
           trigger: emittedReactionTrigger,
         }).state;
-  // Deluxe p. 242: a minion who fails Damage resistance is incapacitated,
-  // regardless of the rolled degree. The displayed roll remains unchanged.
-  const consequenceResistance = resistance.outcome === "failed" &&
-    isEncounterMinion(input.encounter, request.use.targetId) && resistance.check.degree > -4
-    ? { ...resistance, check: { ...resistance.check, degree: -4 } }
-    : resistance;
   const consequence = applyDamageResistanceConsequences(
     temporary.state,
-    consequenceResistance,
+    resistance,
     input.activeParticipantId,
     {
+      targetIsMinion: isEncounterMinion(input.encounter, request.use.targetId),
       effectSource: `power:${request.use.power.id}:effect:${request.use.rule.effectId}`,
       incurable: hasPowerModifier(
         request.use.power,

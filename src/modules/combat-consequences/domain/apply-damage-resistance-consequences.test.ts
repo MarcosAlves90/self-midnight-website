@@ -52,6 +52,21 @@ function withCondition(
 }
 
 describe("applyDamageResistanceConsequences", () => {
+  it.each([[14, 4, "incapacitado"], [15, 0, undefined]] as const)(
+    "applies the minion Damage consequence without altering a die of %s",
+    (die, degree, conditionId) => {
+      const rolled = resolveSavingThrowFor(die);
+      const original = structuredClone(rolled);
+      const result = applyDamageResistanceConsequences(createSessionState(), rolled, "hero-1", {
+        targetIsMinion: true,
+      });
+      expect(result.resolution).toBe(rolled);
+      expect(rolled).toEqual(original);
+      expect(result.degree).toBe(degree);
+      expect(result.state.participants["villain-1"]?.conditions[0]?.conditionId).toBe(conditionId);
+    },
+  );
+
   it("does nothing when the target resists", () => {
     const state = createSessionState();
 

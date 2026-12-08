@@ -120,7 +120,7 @@ function validateRequest(request: AttackExecutionRequest): void {
   }
 }
 
-function isConfirmedCritical(resolution: AttackResolution): boolean {
+export function isConfirmedCritical(resolution: AttackResolution): boolean {
   return (
     resolution.outcome === "hit" &&
     resolution.check.request.rollSource !== "ultimate-effort" &&

@@ -1,3 +1,4 @@
+import { isTeamAttackCritical } from "./execute-team-attack";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { D20Roller } from "../../check-resolution";
 import {
@@ -323,10 +324,6 @@ export function executeTeamAttackWithAffliction(
   }
 
   const mainMember = getEffectiveMainMember(request, teamAttack.resolution);
-  const mainResolution = teamAttack.resolution.members.find(
-    (member) =>
-      member.request.attack.attackerId === mainMember.attack.attackerId,
-  );
   const use = createAfflictionUse(mainMember);
   const effect = getSupportedAfflictionProfile(
     mainMember.power,
@@ -347,13 +344,13 @@ export function executeTeamAttackWithAffliction(
     targetCharacter: request.targetCharacter,
   };
   const affliction = resolvePowerAfflictionAfterHitOutcome({
+    encounter,
     attack: {
       powerId: mainMember.power.id,
       effectId: use.rule.effectId,
       effect,
       request: use,
-      criticalHit:
-        mainResolution?.attack?.check.naturalResult === "attack-threat",
+      criticalHit: isTeamAttackCritical(encounter, teamAttack.resolution),
       effectRank: mainMember.effectRank,
     },
     request: afflictionRequest,

@@ -35,6 +35,8 @@ export interface DamageResistanceConsequenceResult {
 export interface DamageResistanceConsequenceOptions {
   incurable?: boolean;
   effectSource?: string;
+  /** Handbook p. 245: only the consequence is upgraded, not the original roll. */
+  targetIsMinion?: boolean;
 }
 
 function assertNonEmpty(value: unknown, message: string): void {
@@ -274,9 +276,10 @@ export function applyEnvironmentalPoisonDamageConsequences(
   resolution: SavingThrowResolution,
   activeParticipantId: string | null,
   sourceId: string,
+  targetIsMinion = false,
 ): DamageResistanceConsequenceResult {
   return applyDamageConsequencesWithSave(state, resolution, activeParticipantId,
-    { effectSource: `environmental-hazard:${sourceId}:poison-damage` }, "fortitude");
+    { effectSource: `environmental-hazard:${sourceId}:poison-damage`, targetIsMinion }, "fortitude");
 }
 
 function applyDamageConsequencesWithSave(
@@ -307,7 +310,7 @@ function applyDamageConsequencesWithSave(
     };
   }
 
-  const degree = Math.min(4, Math.abs(resolution.check.degree));
+  const degree = options.targetIsMinion ? 4 : Math.min(4, Math.abs(resolution.check.degree));
   const current = getCurrentDamageCondition(wake.session, targetId);
   const allConditions = wake.session.participants[targetId]?.conditions ?? [];
   const currentSeverity = allConditions.some(
