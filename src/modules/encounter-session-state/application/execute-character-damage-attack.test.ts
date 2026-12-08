@@ -611,18 +611,6 @@ describe("character Damage encounter integration", () => {
     expect(listCharacterDamageAttackOptions({ powers: [split] })).toEqual([]);
   });
 
-  it("lets a non-minion opt into routine Damage without rolling the attack die", () => {
-    const board = { ...startedEncounter(), minionParticipantIds: ["target"] };
-    const dice = vi.fn(() => 1);
-    const request = { actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
-      actorCharacter: character("actor", damagePower()), targetCharacter: character("target"), minionRoutine: true as const };
-    expect(() => executeCharacterDamageAttack(startedEncounter(), session(), request, dice)).toThrow(/rotina/);
-    expect(dice).not.toHaveBeenCalled();
-    const result = executeCharacterDamageAttack(board, session(), request, dice);
-    expect(result.summary).toMatchObject({ minionRoutine: true, outcome: "hit", criticalHit: false, attackTotal: 14 });
-    expect(dice).toHaveBeenCalledTimes(1); // target resistance only
-  });
-
   it("derives Dexterity, Accurate, Dodge DC and persists engine Damage consequences", () => {
     const power = damagePower({
       modifiers: [
@@ -1419,4 +1407,18 @@ it("uses a purchased Ricochet over a verified two-leg path without bypassing con
   expect(result.summary.attackTotal).toBe(17); // 15 + Destreza 4 − ocultação 2
   expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   expect(roll).toHaveBeenCalledTimes(2);
+});
+
+describe("routine Damage against minions", () => {
+  it("lets a non-minion opt into routine Damage without rolling the attack die", () => {
+    const board = { ...startedEncounter(), minionParticipantIds: ["target"] };
+    const dice = vi.fn(() => 1);
+    const request = { actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
+      actorCharacter: character("actor", damagePower()), targetCharacter: character("target"), minionRoutine: true as const };
+    expect(() => executeCharacterDamageAttack(startedEncounter(), session(), request, dice)).toThrow(/rotina/);
+    expect(dice).not.toHaveBeenCalled();
+    const result = executeCharacterDamageAttack(board, session(), request, dice);
+    expect(result.summary).toMatchObject({ minionRoutine: true, outcome: "hit", criticalHit: false, attackTotal: 14 });
+    expect(dice).toHaveBeenCalledTimes(1); // target resistance only
+  });
 });

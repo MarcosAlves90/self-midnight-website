@@ -7,12 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Fixed
 
-- Prevent minions from landing critical hits on non-minions and apply the worst configured Affliction stage when a minion fails its resistance check.
-
 - Use the handbook's inclusive degree-of-failure boundaries so exact five-point shortfalls do not apply excessive consequences.
 - Validate the final defense pairs against the Power Level and prevent direct Toughness purchases without rewriting existing sheets.
 - Apply the handbook's +5 Aid bonus after three or more degrees of success in combat resolution.
 - Keep Gallery loading placeholders to one row and prevent desktop scrollbars from changing dashboard layout widths during navigation.
+- Follow minion rules for critical hits, routine attacks, and the consequences of failed Damage or Affliction resistance.
 
 ### Added
 
