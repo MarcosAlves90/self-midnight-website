@@ -345,8 +345,8 @@ describe("executePowerMultiattackWithAffliction", () => {
       .fn()
       .mockReturnValueOnce(12)
       .mockReturnValueOnce(12)
-      .mockReturnValueOnce(10)
-      .mockReturnValueOnce(10);
+      .mockReturnValueOnce(9)
+      .mockReturnValueOnce(9);
 
     const result = executePowerMultiattackWithAffliction(
       createStartedEncounter(),
@@ -406,7 +406,7 @@ describe("executePowerMultiattackWithAffliction", () => {
       .fn()
       .mockReturnValueOnce(1)
       .mockReturnValueOnce(12)
-      .mockReturnValueOnce(10);
+      .mockReturnValueOnce(9);
 
     const result = executePowerMultiattackWithAffliction(
       createStartedEncounter(),
@@ -679,7 +679,7 @@ describe("executePowerMultiattackWithAffliction", () => {
       initial.session,
       initial.homing as PowerHomingMultiTargetAfflictionRequest,
       "villain-2",
-      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(10),
+      vi.fn().mockReturnValueOnce(20).mockReturnValueOnce(9),
     );
 
     expect(retry.attack.attack.execution.action).toMatchObject({

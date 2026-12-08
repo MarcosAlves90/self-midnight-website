@@ -150,7 +150,7 @@ describe("executePowerAfflictionConcentrationMaintenance", () => {
       encounter,
       initial.session,
       initial.concentration as PowerConcentrationAffliction,
-      () => 10,
+      () => 9,
     );
 
     expect(result.status).toBe("maintained");

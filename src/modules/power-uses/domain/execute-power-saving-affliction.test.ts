@@ -510,7 +510,7 @@ describe("executePowerSavingThrowWithAffliction", () => {
   });
 
   it("derives the save and applies the selected failure stage", () => {
-    const rollD20 = vi.fn(() => 10);
+    const rollD20 = vi.fn(() => 9);
 
     const result = executePowerSavingThrowWithAffliction(
       createStartedEncounter(),
@@ -547,7 +547,7 @@ describe("executePowerSavingThrowWithAffliction", () => {
         ...request(),
         use: { ...request().use, power: defenselessAfflictionPower },
       },
-      () => 10,
+      () => 9,
     );
 
     expect(result.application?.stage).toMatchObject({
@@ -606,7 +606,7 @@ describe("executePowerSavingThrowWithAffliction", () => {
       createStartedEncounter(),
       createSessionState(),
       { ...request(), use: { ...request().use, power: instantRecoveryPower } },
-      () => 10,
+      () => 9,
     );
 
     expect(
@@ -643,7 +643,7 @@ describe("executePowerSavingThrowWithAffliction", () => {
           power: instantRecoveryExtraConditionPower,
         },
       },
-      () => 10,
+      () => 9,
     );
 
     expect(
@@ -1080,7 +1080,7 @@ describe("executeProgressiveAfflictionSave", () => {
         ...request(),
         use: { ...request().use, power: extraConditionPower },
       },
-      () => 10,
+      () => 9,
     );
 
     expect(result.application.events.map((event) => event.type)).toEqual([
@@ -1160,7 +1160,7 @@ describe("executeProgressiveAfflictionSave", () => {
         ...request(),
         use: { ...request().use, power: doubleExtraConditionPower },
       },
-      () => 10,
+      () => 9,
     );
 
     expect(result.application.events).toHaveLength(3);
@@ -1248,7 +1248,7 @@ describe("executeProgressiveAfflictionSave", () => {
           },
         },
       },
-      () => 5,
+      () => 4,
     );
 
     expect(result.application.stage?.failureDegree).toBe(3);

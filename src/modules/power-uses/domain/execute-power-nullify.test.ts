@@ -1328,7 +1328,7 @@ describe("power nullify retry", () => {
   });
 
   it("rejects a retry after only one degree of opposed failure", () => {
-    const failed = failedNullify(14);
+    const failed = failedNullify(15);
 
     expect(failed.counter?.first.degree).toBe(-1);
     expect(() =>
@@ -1347,7 +1347,7 @@ describe("power nullify retry", () => {
   });
 
   it("spends one Extra Effort and performs a standard Nullify retry", () => {
-    const failed = failedNullify(15);
+    const failed = failedNullify(16);
     const encounter = advanceToNextActor(failed.attack.execution.encounter);
     const session = createSessionWithActor();
     const currentTurnKey = `${encounter.round}:${encounter.activeParticipantId}`;
@@ -1389,7 +1389,7 @@ describe("power nullify retry", () => {
   });
 
   it("allows an Effortless retry without a session Extra Effort record", () => {
-    const failed = failedNullify(15);
+    const failed = failedNullify(16);
     const encounter = advanceToNextActor(failed.attack.execution.encounter);
     const session = createSessionState();
     const roller = vi
@@ -1417,7 +1417,7 @@ describe("power nullify retry", () => {
   });
 
   it("still requires the standard action when Effortless is present", () => {
-    const failed = failedNullify(15);
+    const failed = failedNullify(16);
     const encounter = advanceToNextActor(failed.attack.execution.encounter);
     const exhausted = applyEncounterEvent(encounter, {
       type: "spend-action",
@@ -1445,7 +1445,7 @@ describe("power nullify retry", () => {
   });
 
   it("requires the same subject and scene before rolling", () => {
-    const failed = failedNullify(15);
+    const failed = failedNullify(16);
     const roller = vi.fn(() => 20);
 
     expect(() =>
@@ -1465,7 +1465,7 @@ describe("power nullify retry", () => {
   });
 
   it("does not turn Retry into an additional standard action", () => {
-    const failed = failedNullify(15);
+    const failed = failedNullify(16);
     const session = createSessionWithActor();
     const roller = vi.fn(() => 20);
 
@@ -1490,7 +1490,7 @@ describe("power nullify retry", () => {
   });
 
   it("rejects a different subject in the same scene before rolling", () => {
-    const failed = failedNullify(15);
+    const failed = failedNullify(16);
     const invalidUse = request();
     invalidUse.use.targetId = "villain-2";
     const roller = vi.fn(() => 20);
@@ -1512,7 +1512,7 @@ describe("power nullify retry", () => {
   });
 
   it("rejects a duplicate retry in the same turn before rolling", () => {
-    const failed = failedNullify(15);
+    const failed = failedNullify(16);
     const encounter = advanceToNextActor(failed.attack.execution.encounter);
     const currentTurnKey = `${encounter.round}:${encounter.activeParticipantId}`;
     const first = executePowerNullifyRetry(

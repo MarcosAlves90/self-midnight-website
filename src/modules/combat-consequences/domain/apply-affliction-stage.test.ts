@@ -40,8 +40,10 @@ const stages: readonly AfflictionStage[] = [
 describe("affliction stages", () => {
   it.each([
     [14, "stage-1"],
-    [10, "stage-2"],
-    [5, "stage-3"],
+    [10, "stage-1"],
+    [9, "stage-2"],
+    [5, "stage-2"],
+    [4, "stage-3"],
   ] as const)(
     "selects the condition for failure degree %s",
     (d20, conditionId) => {
@@ -62,7 +64,7 @@ describe("affliction stages", () => {
   it("selects stages by threshold even when the table is unsorted", () => {
     const result = applyAfflictionStage(
       createSessionState(),
-      resolveSavingThrowFor(5),
+      resolveSavingThrowFor(4),
       [stages[2], stages[0], stages[1]],
     );
 
@@ -171,7 +173,7 @@ describe("affliction stages", () => {
 
     const result = applyAfflictionStage(
       state,
-      resolveSavingThrowFor(10),
+      resolveSavingThrowFor(9),
       afflictionStages,
     );
 

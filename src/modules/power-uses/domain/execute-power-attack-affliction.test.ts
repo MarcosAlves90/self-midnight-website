@@ -342,7 +342,7 @@ describe("executePowerAttackWithAffliction", () => {
       session: createSessionState(),
       save: stagePlan.save,
       stages: stagePlan.stages,
-      rollD20: () => 10,
+      rollD20: () => 9,
     });
 
     expect(result.resistance.outcome).toBe("failed");
@@ -350,7 +350,7 @@ describe("executePowerAttackWithAffliction", () => {
   });
 
   it("resolves attack and affliction resistance as one standard action", () => {
-    const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10);
+    const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9);
 
     const result = executePowerAttackWithAffliction(
       createStartedEncounter(),
@@ -390,7 +390,7 @@ describe("executePowerAttackWithAffliction", () => {
       createStartedEncounter(),
       createSessionState(),
       concentrationRequest(),
-      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
     );
 
     expect(result.application?.stage?.failureDegree).toBe(2);
@@ -430,7 +430,7 @@ describe("executePowerAttackWithAffliction", () => {
       createStartedEncounter(),
       createSessionState(),
       progressiveRequest(),
-      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10),
+      vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9),
     );
 
     expect(result.application?.stage?.failureDegree).toBe(2);
@@ -596,7 +596,7 @@ describe("executePowerAttackWithAffliction", () => {
   });
 
   it("retries Homing with a free action and applies Affliction after a hit", () => {
-    const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(10);
+    const rollD20 = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(9);
 
     const result = executeHomingPowerAttackWithAffliction(
       createEncounterAtNextHeroTurn(),

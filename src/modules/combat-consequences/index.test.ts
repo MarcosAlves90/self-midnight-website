@@ -104,7 +104,7 @@ describe("combat-consequences public API", () => {
         modifiers: [],
         difficulty: { label: "CD", value: 15, kind: "cd" },
       },
-      () => 10,
+      () => 9,
     );
     const stages: readonly AfflictionStage[] = [
       {

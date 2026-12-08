@@ -318,7 +318,7 @@ describe("executePowerSplitWithAffliction", () => {
     const roller = vi
       .fn()
       .mockReturnValueOnce(20)
-      .mockReturnValueOnce(7)
+      .mockReturnValueOnce(6)
       .mockReturnValueOnce(20);
 
     const result = executePowerSplitWithAffliction(
