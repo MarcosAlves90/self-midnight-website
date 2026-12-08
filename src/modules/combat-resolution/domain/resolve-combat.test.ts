@@ -335,6 +335,23 @@ describe("combat resolution", () => {
     });
   });
 
+  it.each([
+    [1, -1, 0],
+    [7, -1, 0],
+    [8, 1, 2],
+    [12, 1, 2],
+    [13, 2, 2],
+    [17, 2, 2],
+    [18, 3, 5],
+    [19, 3, 5],
+    [20, 4, 5],
+  ])("awards the handbook Aid bonus for d20=%i", (d20, degree, bonus) => {
+    expect(resolveAid(aidRequest, () => d20)).toMatchObject({
+      check: { degree },
+      bonus,
+    });
+  });
+
   it("applies the Teamwork advantage once to the Aid supporter check", () => {
     const result = resolveAid(
       {

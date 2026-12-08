@@ -232,7 +232,7 @@ export function resolveAid(
     request,
     check,
     outcome: check.outcome === "success" ? "success" : "failure",
-    bonus: check.outcome === "success" ? 2 : 0,
+    bonus: check.outcome !== "success" ? 0 : check.degree >= 3 ? 5 : 2,
   };
 }
 

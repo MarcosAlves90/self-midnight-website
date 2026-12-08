@@ -95,7 +95,7 @@ export interface AidResolution {
   request: AidRequest;
   check: ResolutionResult;
   outcome: "success" | "failure";
-  bonus: 0 | 2;
+  bonus: 0 | 2 | 5;
 }
 
 export type SavingThrowKind = "fortitude" | "resistencia" | "vontade";

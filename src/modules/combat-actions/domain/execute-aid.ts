@@ -127,6 +127,7 @@ function getNextModifierId(
 function createAidModifier(
   session: SessionState,
   aid: AidRequest,
+  bonus: Exclude<AidResolution["bonus"], 0>,
 ): Extract<SessionEvent, { type: "apply-temporary-modifier" }> {
   return {
     type: "apply-temporary-modifier",
@@ -134,7 +135,7 @@ function createAidModifier(
       id: getNextModifierId(session, aid.allyId, aid.targetId),
       participantId: aid.allyId,
       label: "Auxílio",
-      value: 2,
+      value: bonus,
       appliesTo: ["ataque"],
       appliesToDescriptors: [aid.targetId],
       consumption: "next-applicable-check",
@@ -200,8 +201,8 @@ export function executeAid(
 
   let nextSession = temporary.state;
   const events = [...temporary.events];
-  if (resolution.bonus > 0) {
-    const event = createAidModifier(nextSession, request.aid);
+  if (resolution.bonus !== 0) {
+    const event = createAidModifier(nextSession, request.aid, resolution.bonus);
     nextSession = applySessionEvent(nextSession, event).state;
     events.push(event);
   }
