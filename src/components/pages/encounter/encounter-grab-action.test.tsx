@@ -31,7 +31,7 @@ it("submits only the verified power choice and version, not a client-calculated 
   fireEvent.change(powers, { target: { value: "arms" } });
   fireEvent.click(screen.getByRole("checkbox", { name: /usar todos os membros/i }));
   fireEvent.change(screen.getByLabelText("Alvo próximo"), { target: { value: "holder" } });
-  fireEvent.click(screen.getByRole("button", { name: "Agarrar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Agarrar$/ }));
   await waitFor(() => expect(apply).toHaveBeenCalledWith({
     type: "grab-maneuver", kind: "grab", actorId: "actor", targetId: "holder", expectedVersion: 3,
     extraLimbs: { powerId: "arms", allocation: "all" },
