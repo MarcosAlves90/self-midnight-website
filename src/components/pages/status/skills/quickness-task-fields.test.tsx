@@ -29,10 +29,17 @@ it("takes the baseline and routine status from the caller, not a custom bonus", 
   select("Tipo de tarefa", "mental");
   expect(screen.queryByRole("status")).toBeNull();
   select("Duração normal", "9");
+  expect(screen.getByRole("status").textContent).toContain("Confirme que a tarefa");
+  const attest = () => fireEvent.click(screen.getByRole("checkbox", { name: /mestre confirmou/ }));
+  attest();
   expect(screen.getByRole("status").textContent).toContain("30 s");
   select("Tipo de tarefa", "physical");
+  attest();
   expect(screen.getByRole("status").textContent).toContain("não está no escopo");
   select("Tipo de tarefa", "mental");
+  attest();
+  select("Duração normal", "30");
+  expect(screen.getByRole("status").textContent).toContain("1,5 ano");
   select("Duração normal", "4");
   expect(screen.getByRole("status").textContent).toContain("mestre pode tratar como ação livre");
   rerender(<QuicknessTaskFields options={[purchased]} routineEligible={false} movement={false} />);

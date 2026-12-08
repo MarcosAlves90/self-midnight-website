@@ -16,6 +16,15 @@ describe("sheet Quickness profiles", () => {
     expect(listSheetQuicknessOptions([{ ...power, rank: -1 }])).toEqual([]);
   });
 
+  it("skips malformed saved sheets and modifiers without hiding valid siblings", () => {
+    const stored = [
+      null, { ...power, effects: null }, { ...power, effects: [null] },
+      { ...power, modifiers: null }, { ...power, modifiers: [{ modifierId: "limitado" }] },
+      { ...power, id: "valid" },
+    ] as unknown as Power[];
+    expect(listSheetQuicknessOptions(stored).map(({ powerId }) => powerId)).toEqual(["valid"]);
+  });
+
   it("requires a configured case for the existing Limited flaw", () => {
     const limited: Power = { ...power, modifiers: [{ id: "limited", modifierId: "limitado",
       modifier: { id: "limitado", name: "Limited", description: "", type: "falha", costPerRank: -1 } }] };

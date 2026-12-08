@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getHandbookTimeRankSeconds, resolveQuicknessTaskDuration, type QuicknessTaskDurationRequest } from "./quickness-task-duration";
+import { getHandbookCalendarDuration, getHandbookTimeRankSeconds, isQuicknessMovementContext, resolveQuicknessTaskDuration, type QuicknessTaskDurationRequest } from "./quickness-task-duration";
 
 const request: QuicknessTaskDurationRequest = {
   normalTimeRank: 9, routineEligible: true, task: { type: "mental", id: "read" },
@@ -42,12 +42,25 @@ describe("Quickness task duration", () => {
     },
   );
 
+  it.each(["run-faster", "follow-visual-trail", "contort-tight-space", "balance-surface"])(
+    "treats %s as travel rather than a task to accelerate",
+    (id) => expect(isQuicknessMovementContext(id)).toBe(true),
+  );
+
   it("rejects faulty ranks and does not guess seconds for extrapolated ranks", () => {
     expect(() => resolveQuicknessTaskDuration({ ...request, normalTimeRank: 3.1 })).toThrow(RangeError);
     expect(() => resolveQuicknessTaskDuration({ ...request, quickness: {
       effectiveRank: Infinity, scope: { kind: "any" },
     }})).toThrow(RangeError);
     expect(getHandbookTimeRankSeconds(-6)).toBeUndefined();
-    expect(getHandbookTimeRankSeconds(16)).toBeUndefined();
+    expect(getHandbookTimeRankSeconds(16)).toBe(345600);
+    expect(getHandbookTimeRankSeconds(17)).toBe(604800);
+    expect(getHandbookCalendarDuration(19)).toEqual([1, "month"]);
+    expect(getHandbookCalendarDuration(30)).toEqual([200, "year"]);
+    expect(getHandbookCalendarDuration(31)).toBeUndefined();
+    expect(resolveQuicknessTaskDuration({ ...request, normalTimeRank: 30 })).toMatchObject({
+      kind: "accelerated", timeRank: 23,
+    });
+    expect(getHandbookCalendarDuration(23)).toEqual([1.5, "year"]);
   });
 });

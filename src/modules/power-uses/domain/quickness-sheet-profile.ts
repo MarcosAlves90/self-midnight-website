@@ -14,8 +14,16 @@ export function normalizeQuicknessTaskId(value: string): string {
 }
 
 export function listSheetQuicknessOptions(powers: readonly Power[]): SheetQuicknessOption[] {
+  if (!Array.isArray(powers)) return [];
   return powers.flatMap((power) => {
-    if (!power.effects.some(({ id }) => id === "rapidez")) return [];
+    if (!power || typeof power !== "object" || typeof power.id !== "string" ||
+        typeof power.name !== "string" || !Array.isArray(power.effects) ||
+        !power.effects.every((effect) => effect && typeof effect.id === "string") ||
+        !power.effects.some(({ id }) => id === "rapidez") || !Array.isArray(power.modifiers) ||
+        !power.modifiers.every((instance) => instance && typeof instance.modifierId === "string" &&
+          instance.modifier && typeof instance.modifier === "object" &&
+          (instance.appliesTo === undefined || Array.isArray(instance.appliesTo)) &&
+          (instance.modifier.appliesTo === undefined || Array.isArray(instance.modifier.appliesTo)))) return [];
     let rank: number;
     try {
       rank = getPowerEffectProfile(power, "rapidez").rank;

@@ -2,6 +2,7 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import type { Power } from "@/modules/powers";
+import { isQuicknessMovementContext } from "@/modules/power-uses/domain/quickness-task-duration";
 import { listSheetQuicknessOptions } from "@/modules/power-uses/domain/quickness-sheet-profile";
 import { QuicknessTaskFields } from "./quickness-task-fields";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -945,11 +946,11 @@ export function SkillCheckDialog({
             </p>
           )}
 
-          {open && <QuicknessTaskFields key={skill.id} options={listSheetQuicknessOptions(powers)}
-            routineEligible={canUseRoutine && validContext}
-            movement={selectedContext !== undefined && [
-              "climb-surface", "swim-water", "ordinary-jump", "balance-surface",
-            ].includes(selectedContext.id)} />}
+          {open && <QuicknessTaskFields
+            key={JSON.stringify([skill.id, selectedContext?.id, underPressure, taskNormallyAllowsRoutine, targetMode])}
+            options={listSheetQuicknessOptions(powers)}
+            routineEligible={canUseRoutine && validContext && selectedContext?.id !== "operate-device"}
+            movement={isQuicknessMovementContext(selectedContext?.id)} />}
 
           {result && (
             <div
