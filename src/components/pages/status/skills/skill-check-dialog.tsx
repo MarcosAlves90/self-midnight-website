@@ -1,6 +1,10 @@
 "use client";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import type { Power } from "@/modules/powers";
+import { isQuicknessMovementContext } from "@/modules/power-uses/domain/quickness-task-duration";
+import { listSheetQuicknessOptions } from "@/modules/power-uses/domain/quickness-sheet-profile";
+import { QuicknessTaskFields } from "./quickness-task-fields";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
 import { hasSecondChanceFocus } from "@/modules/advantages/domain/second-chance";
@@ -60,6 +64,7 @@ export interface SkillCheckDialogProps {
   attributes: readonly Attribute[];
   advantages?: readonly AdvantageInstance[];
   masteredSkillIds?: readonly string[];
+  powers?: readonly Power[];
   initialUnderPressure?: boolean;
 }
 
@@ -227,6 +232,7 @@ export function SkillCheckDialog({
   attributes,
   advantages = [],
   masteredSkillIds = [],
+  powers = [],
   initialUnderPressure = false,
 }: SkillCheckDialogProps) {
   const targetModeId = useId();
@@ -939,6 +945,12 @@ export function SkillCheckDialog({
               {error}
             </p>
           )}
+
+          {open && <QuicknessTaskFields
+            key={JSON.stringify([skill.id, selectedContext?.id, underPressure, taskNormallyAllowsRoutine, targetMode])}
+            options={listSheetQuicknessOptions(powers)}
+            routineEligible={canUseRoutine && validContext && selectedContext?.id !== "operate-device"}
+            movement={isQuicknessMovementContext(selectedContext?.id)} />}
 
           {result && (
             <div

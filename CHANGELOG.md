@@ -17,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Added
 
+- Estimate routine skill-task durations using purchased Quickness, respecting task restrictions and leaving free actions to the GM.
+
 - Let tabletop GMs resolve Aid with a verified attack profile for an ally’s attack or active defense, with a foe-specific bonus that expires at the end of the ally’s next turn.
 
 - Allows normal untrained Expertise checks without training, using only task context and explicit GM approval, limited to DC 10–15.

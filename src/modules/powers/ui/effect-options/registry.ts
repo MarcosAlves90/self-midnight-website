@@ -1,3 +1,4 @@
+import { QuicknessOptions } from "./quickness-options";
 import { SummonScopeOptions, VariableScopeOptions } from "./scene-control-scope-options";
 import { LuckControlOptions } from "./luck-control-options";
 import { ImmunityOptions } from "./immunity-options";
@@ -27,6 +28,12 @@ interface EffectOptionConfig {
 }
 
 export const EFFECT_OPTIONS_REGISTRY: Record<string, EffectOptionConfig> = {
+  rapidez: {
+    component: QuicknessOptions,
+    title: "Escopo de Rapidez",
+    description: "Registre quais tarefas de rotina podem ser aceleradas.",
+    infoTip: "Não acelera testes não rotineiros nem o deslocamento.",
+  },
   invocar: {
     component: SummonScopeOptions, title: "Modelo de capanga",
     description: "Defina a ficha do capanga.", infoTip: "O mestre precisa aprovar o modelo vinculado à campanha.",

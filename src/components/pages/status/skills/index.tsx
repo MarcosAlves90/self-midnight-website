@@ -474,6 +474,7 @@ function SkillsList({
         attributes={attributes}
         masteredSkillIds={masteredSkillIds}
         advantages={state?.advantages}
+        powers={state?.powers}
       />
       {sortedSkills.length === 0 && (
         <div className="py-3 text-center text-sm text-muted-foreground">
