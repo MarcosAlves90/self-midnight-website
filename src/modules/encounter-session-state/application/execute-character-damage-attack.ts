@@ -1,3 +1,4 @@
+import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
 import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
@@ -93,6 +94,7 @@ export interface EncounterDamageAttackOption {
 }
 
 export interface ExecuteCharacterDamageAttackRequest {
+  minionRoutine?: true;
   actorId: string;
   targetId: string;
   powerId: string;
@@ -119,6 +121,7 @@ export interface ExecuteCharacterDamageAttackRequest {
 }
 
 export interface EncounterDamageAttackSummary {
+  minionRoutine?: true;
   immuneBy?: "immunity" | "intangibility";
   actorId: string;
   targetId: string;
@@ -378,6 +381,9 @@ export function executeCharacterDamageAttack(
     request.targetId,
     "Damage attack target is required",
   );
+  if (request.minionRoutine && (!canUseEncounterMinionRoutine(encounter, actorId, targetId) ||
+    request.chargeDestination || request.extraEffortBonus || request.ricochetWaypoints || request.sceneFinishingMode || countering))
+    throw new Error("Ataque de rotina exige um alvo capanga e um ataque direto sem manobra especial.");
   const powerId = normalizeRequiredString(
     request.powerId,
     "Damage attack power is required",
@@ -647,6 +653,7 @@ export function executeCharacterDamageAttack(
       },
       modifiers: attackModifiers,
       ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
+      ...(request.minionRoutine ? { attackRollSource: "minion-routine" as const } : {}),
       targetDefense,
       ...(sceneAttack ? { actionNature: "physical" as const } : {}),
       ...(isClose ? { checkTrait: "fighting" as const } : {}),
@@ -693,7 +700,7 @@ export function executeCharacterDamageAttack(
     : extraordinary;
   if (bonus) attackModifiers.push(bonus.modifier);
 
-  const ultimateAimSession = aim
+  const ultimateAimSession = aim && !request.minionRoutine
     ? consumeUltimateAim(bonus?.session ?? preAttackSession, preAttackState, actorId, request.actorCharacter)
     : undefined;
   const engine = executePowerAttackWithDamageResistance(
@@ -724,6 +731,7 @@ export function executeCharacterDamageAttack(
       }
     : undefined;
   const summary: EncounterDamageAttackSummary = {
+    ...(request.minionRoutine ? { minionRoutine: true as const } : {}),
     ...(chargeResult ? { charge: chargeResult } : {}),
     ...(bonus ? { extraEffortBonus: bonus.modifier.value } : {}),
     actorId,

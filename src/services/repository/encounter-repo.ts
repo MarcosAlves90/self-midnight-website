@@ -546,6 +546,7 @@ export interface EncounterCureExecution {
 }
 
 export interface ExecuteEncounterDamageAttackInput extends AttackTradeoffSubmission {
+  minionRoutineVersion?: number;
   /** Requests Bônus and binds it to the rendered encounter snapshot. */
   extraEffortBonusVersion?: number;
   /** Exact public announcement for a direct attack; allows safe retry. */

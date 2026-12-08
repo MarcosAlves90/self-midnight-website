@@ -267,6 +267,31 @@ function interposeCommand(command: object) {
   );
 }
 
+describe("Direct Damage routine against minions", () => {
+  it("binds the option to the current table version, rejects forged targets and skips only the attack die", async () => {
+    const { data, transaction } = fixture(undefined, true);
+    data.state = applyEncounterEvent(data.state, {
+      type: "set-position", participantId: "actor-participant", position: { x: 0, y: 0 },
+    }).state;
+    data.state = applyEncounterEvent(data.state, {
+      type: "set-position", participantId: "first-participant", position: { x: 15, y: 0 },
+    }).state;
+    const roll = vi.spyOn(Math, "random").mockReturnValue(0);
+    const attack = { powerId: "split-blast", effectId: "dano", targetId: "first-participant", minionRoutineVersion: 1 };
+    expect((await execute(attack)).status).toBe(400);
+    expect((await execute({ ...attack, minionRoutineVersion: 2 })).status).toBe(409);
+    expect(transaction.update).not.toHaveBeenCalled();
+    expect(roll).not.toHaveBeenCalled();
+    data.state = { ...data.state, minionParticipantIds: ["first-participant"] };
+    const response = await execute(attack);
+    const body = await response.json();
+    expect(response.status, body.message).toBe(200);
+    expect(body.summary).toMatchObject({ minionRoutine: true, outcome: "hit", attackTotal: 14, criticalHit: false });
+    expect(roll).toHaveBeenCalledTimes(1);
+    expect(transaction.update).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Direct Damage Interpose transaction", () => {
   it("reopens a saved hit without reroll, then one concurrent authorized reaction takes the hit", async () => {
     const { data, transaction, database } = fixture(undefined, true);

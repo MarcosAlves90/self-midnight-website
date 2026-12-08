@@ -835,6 +835,7 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
     "chargeMode",
     "counteringDeclarationId",
     "ricochet",
+    "minionRoutineVersion",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("O ataque de Dano contém campos não permitidos");
@@ -865,10 +866,17 @@ function parseDamageInput(value: unknown): ExecuteEncounterDamageInput {
   if (ricochet && (input.chargeDestination !== undefined || counteringDeclarationId !== undefined ||
       input.extraEffortBonusVersion !== undefined))
     throw new Error("O ricochete não se combina com Investida, anúncio ou Bônus de Esforço Extra.");
+  const minionRoutineVersion = input.minionRoutineVersion;
+  if (minionRoutineVersion !== undefined && (typeof minionRoutineVersion !== "number" ||
+      !Number.isSafeInteger(minionRoutineVersion) || minionRoutineVersion < 1 ||
+      input.chargeDestination !== undefined || input.extraEffortBonusVersion !== undefined ||
+      counteringDeclarationId !== undefined || ricochet !== undefined))
+    throw new Error("Ataque de rotina exige uma versão válida e um ataque direto sem manobra especial.");
   const chargeMode = input.chargeMode;
   if (chargeMode !== undefined && ((chargeMode !== "ground" && chargeMode !== "flight") || input.chargeDestination === undefined))
     throw new Error("Modo de Investida inválido ou sem destino.");
   return {
+    ...(minionRoutineVersion === undefined ? {} : { minionRoutineVersion }),
     ...readAttackTradeoffSubmission(input),
     powerId,
     effectId,
@@ -1270,6 +1278,9 @@ export async function POST(
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       const declaredId = "counteringDeclarationId" in input ? input.counteringDeclarationId : undefined;
       const ricochet = "ricochet" in input ? input.ricochet : undefined;
+      if ("minionRoutineVersion" in input && input.minionRoutineVersion !== undefined &&
+          current.version !== input.minionRoutineVersion)
+        throw new EncounterDamageHttpError(409, "O encontro mudou. Confirme o ataque de rotina novamente.");
       if (ricochet && current.version !== ricochet.expectedVersion)
         throw new EncounterDamageHttpError(409, "O mapa mudou. Confirme novamente a trajetória de ricochete.");
       if (declaredId && current.session && "targetId" in input) {
@@ -1939,6 +1950,8 @@ export async function POST(
               targetId: input.targetId,
               powerId: input.powerId,
               effectId: input.effectId,
+              ...("minionRoutineVersion" in input && input.minionRoutineVersion !== undefined
+                ? { minionRoutine: true as const } : {}),
               redirectSourceVersion: current.version,
               ...(ricochet ? { ricochetWaypoints: ricochet.waypoints } : {}),
               attackTradeoff: stance.attackTradeoff,

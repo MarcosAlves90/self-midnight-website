@@ -1146,6 +1146,10 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
     const ricochet = "ricochet" in input && input.ricochet ? parseRicochetSelection(input.ricochet) : undefined;
+    const routineVersion = "minionRoutineVersion" in input ? input.minionRoutineVersion : undefined;
+    if (routineVersion !== undefined && (!Number.isSafeInteger(routineVersion) || routineVersion < 1 ||
+        current.version !== routineVersion))
+      throw new Error("O encontro mudou. Confirme o ataque de rotina novamente.");
     if (ricochet && current.version !== ricochet.expectedVersion)
       throw new Error("O mapa mudou. Confirme novamente a trajetória de ricochete.");
     const { actorId, session } = this.getCombatActor(current);
@@ -1718,6 +1722,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         targetId,
         powerId: input.powerId,
         effectId: input.effectId,
+        ...(routineVersion === undefined ? {} : { minionRoutine: true as const }),
         redirectSourceVersion: current.version,
         ...(ricochet ? { ricochetWaypoints: ricochet.waypoints } : {}),
         attackTradeoff: stance.attackTradeoff,
