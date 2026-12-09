@@ -148,6 +148,16 @@ afterEach(() => {
 });
 
 describe("Demoralize command POST", () => {
+  it("does not let the tabletop host perform Demoralize with a guest's linked sheet", async () => {
+    stored.tabletop = true;
+    stored.participantUserIds = ["gm", "actor", "target"];
+    const random = vi.spyOn(Math, "random");
+    expect((await send(requestBody)).status).toBe(403);
+    expect(mocked.mapFirestoreToCharacter).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+  });
+
   it("rejects player, stale version, off-turn actor and forged roll without writes", async () => {
     const random = vi.spyOn(Math, "random");
     expect((await send(requestBody, "actor")).status).toBe(403);

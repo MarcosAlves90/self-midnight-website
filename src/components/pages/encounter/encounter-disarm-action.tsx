@@ -12,9 +12,11 @@ export function EncounterDisarmAction({
   encounter,
   isApplying,
   onApplyEvent,
+  canPlayParticipant = () => true,
 }: {
   encounter: EncounterDocument;
   isApplying?: boolean;
+  canPlayParticipant?: (participantId: string) => boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
 }) {
   const [objectId, setObjectId] = useState("");
@@ -24,7 +26,9 @@ export function EncounterDisarmAction({
   const [catchOnSuccess, setCatchOnSuccess] = useState(false);
   const { state } = encounter;
   const activeId = state.activeParticipantId;
-  const actor = activeId ? state.participants[activeId] : undefined;
+  const actor = activeId && canPlayParticipant(activeId)
+    ? state.participants[activeId]
+    : undefined;
   const objects = Object.values(state.participants).filter((object) => {
     if (
       object.kind !== "object" ||
@@ -58,7 +62,8 @@ export function EncounterDisarmAction({
     (weaponTokens.length === 1 ? weaponTokens[0] : undefined);
   const pending =
     state.pendingDisarmCounter?.allowedVersion === encounter.version &&
-    state.pendingDisarmCounter.round === state.round
+    state.pendingDisarmCounter.round === state.round &&
+    canPlayParticipant(state.pendingDisarmCounter.defenderId)
       ? state.pendingDisarmCounter
       : undefined;
   const submit = (formEvent: FormEvent<HTMLFormElement>) => {
@@ -92,7 +97,7 @@ export function EncounterDisarmAction({
     caught: "O atacante pegou o objeto",
   } as const;
 
-  if (!state.started || (!actor?.characterId && !last)) return null;
+  if (!state.started || (!actor?.characterId && !last && !pending)) return null;
   return (
     <section
       className="grid min-w-0 gap-2 rounded-md border p-2"

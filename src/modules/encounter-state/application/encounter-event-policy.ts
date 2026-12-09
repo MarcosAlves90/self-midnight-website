@@ -283,6 +283,134 @@ export interface EncounterEventAuthorizationInput {
   event: EncounterEventCommand;
 }
 
+
+type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event"> & {
+  tabletop?: boolean;
+};
+
+/**
+ * Table ownership and character ownership are independent. Commands expressing
+ * a character's ordinary decisions use the recorded participant as their actor,
+ * never a target, the table owner, or a claimed owner from the request.
+ *
+ * This runs before dispatch, including commands with specialized validators.
+ * The existing command policy still decides turn timing and referee approval.
+ */
+export function assertTabletopEncounterActorAuthorized({
+  event,
+  ...context
+}: TabletopActorContext & Pick<EncounterEventAuthorizationInput, "event">): void {
+  if (!context.tabletop) return;
+
+  if (event.type === "spend-team-attack") {
+    for (const id of event.participantIds) {
+      assertTabletopParticipantControl({ ...context, participantId: id });
+    }
+    return;
+  }
+
+  let participantId: string;
+  switch (event.type) {
+    case "ready-maneuver":
+      // The referee may record a separately adjudicated prepared action.
+      if (event.operation === "confirm-adjudicated") return;
+      participantId = event.actorId;
+      break;
+    case "feint":
+    case "grab-maneuver":
+    case "takedown-attack":
+      participantId = event.actorId;
+      break;
+    case "redirect-attack":
+      participantId = event.tricksterId;
+      break;
+    case "resolve-vehicle-pursuit":
+      participantId = event.pursuerParticipantId;
+      break;
+    case "board-vehicle":
+    case "leave-vehicle":
+      participantId = event.passengerId;
+      break;
+    case "begin-defend":
+    case "begin-aim":
+    case "maintain-aim":
+    case "spend-action":
+    case "delay-turn":
+    case "convert-action":
+    case "stand-up":
+    case "drop-prone":
+    case "recover-in-conflict":
+    case "slam-attack":
+    case "finishing-attack":
+    case "aid-maneuver":
+    case "daze":
+    case "fascinate":
+    case "trip-maneuver":
+    case "scene-object-attack":
+    case "basic-create-object":
+    case "basic-transform-object":
+    case "basic-move-object":
+    case "maintain-object-effect":
+    case "recreate-object":
+    case "draw-session-weapon":
+    case "move-by-action":
+    case "terrain-movement":
+    case "move-vehicle":
+    case "vehicle-maneuver":
+    case "deploy-alternate-vehicle":
+    case "manage-protection":
+    case "manage-movement-effect":
+    case "manage-scene-environment":
+    case "manage-scene-variable":
+    case "manage-personal-size":
+    case "manage-enhanced-trait":
+    case "manage-personal-form":
+    case "prepare-deflect":
+    case "manage-affliction-concentration":
+    case "manage-weaken-concentration":
+    case "manage-nullify-concentration":
+    case "disarm-unarmed":
+    case "disarm-weapon":
+    case "counter-disarm":
+      participantId = event.participantId;
+      break;
+    case "manage-scene-summon":
+      if (event.operation === "confirm-recovery") return;
+      participantId = event.participantId;
+      break;
+    default:
+      // Map management, turn navigation and explicit referee adjudication
+      // continue through their existing authorization rules.
+      return;
+  }
+
+  assertTabletopParticipantControl({ ...context, participantId });
+}
+
+export function assertTabletopParticipantControl({
+  tabletop,
+  actorId,
+  isAdministrator,
+  adminId,
+  participantUserIds,
+  state,
+  participantId,
+}: TabletopActorContext & { participantId: string }): void {
+  if (!tabletop) return;
+  const participant = Object.hasOwn(state.participants, participantId)
+    ? state.participants[participantId]
+    : undefined;
+  const isReferee = actorId !== "" && isAdministrator && actorId === adminId;
+  const ownsCharacter = actorId !== "" && participant && !participant.npcCampaignId &&
+    (isReferee || participantUserIds.includes(actorId)) &&
+    getEncounterParticipantUserId(participant) === actorId;
+  const playsScenePiece = isReferee && participant &&
+    (participant.npcCampaignId || !participant.characterId);
+  if (!participant || participant.kind === "object" || !(ownsCharacter || playsScenePiece)) {
+    throw new Error("Ações da ficha são reservadas ao titular; o mestre controla apenas seus personagens e peças de cena.");
+  }
+}
+
 export function assertEncounterCreationAuthorized(
   isAdministrator: boolean,
 ): void {

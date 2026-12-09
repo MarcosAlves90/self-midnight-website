@@ -29,7 +29,7 @@ import { executePersonalSize } from "@/modules/encounter-session-state/applicati
 import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
-import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
+import { assertTabletopEncounterActorAuthorized, assertTabletopParticipantControl, isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, parseFortuneCommand, projectFortuneOptions, type FortuneCommand, type FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -3378,6 +3378,15 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (current.tabletop && event.type === "start-encounter" &&
         !Object.values(current.state.participants).some((entry) => entry.kind !== "object"))
       throw new Error("Adicione ao menos uma ficha à mesa antes de iniciar.");
+    assertTabletopEncounterActorAuthorized({
+      tabletop: current.tabletop,
+      actorId: this.userId,
+      isAdministrator: canReferee,
+      adminId: current.adminId,
+      participantUserIds: current.participantUserIds,
+      state: current.state,
+      event,
+    });
     if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
         current.state.activeParticipantId &&
         getImposedActionConditions(current.session, current.state.activeParticipantId).length > 0 &&
@@ -4396,7 +4405,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     const parsed = parseDemoralizeInput(input);
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("Encontro não encontrado.");
-    if (!this.isAdministrator || current.adminId !== this.userId) {
+    const canReferee = canManageEncounter(current, this.userId, this.isAdministrator);
+    if (!canReferee) {
       throw new Error(
         "Somente o administrador do encontro pode adjudicar desmoralização.",
       );
@@ -4411,6 +4421,15 @@ export class LocalEncounterRepository implements EncounterRepository {
     assertEncounterMutationAllowed(current.state);
     if (current.state.activeParticipantId !== parsed.actorId)
       throw new Error("O autor não está no turno.");
+    assertTabletopParticipantControl({
+      tabletop: current.tabletop,
+      actorId: this.userId,
+      isAdministrator: canReferee,
+      adminId: current.adminId,
+      participantUserIds: current.participantUserIds,
+      state: current.state,
+      participantId: parsed.actorId,
+    });
     const [actor, target] = await Promise.all([
       this.loadEncounterCharacter(current, parsed.actorId),
       this.loadEncounterCharacter(current, parsed.targetId),

@@ -11,6 +11,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { useState, type ComponentProps } from "react";
@@ -350,4 +351,31 @@ it("mounts actual ordinary maneuvers for the active sheet owner and GM NPC, not 
   view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, state: { ...tabletop.state, activeParticipantId: npc.id } }} onApplyEvent={apply} />);
   fireEvent.click(screen.getByRole("button", { name: "Começar a defender" }));
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "begin-defend", participantId: npc.id }));
+});
+
+it("keeps GM-only setup separate from ordinary maneuvers using a guest's sheet", () => {
+  const fixture = disarmFixture();
+  const session = applySessionEvent(fixture.session, {
+    type: "register-participant", participantId: "object", kind: "object",
+    objectProfile: { material: "wood", baseToughness: 3, thicknessRankAdjustment: 0 },
+  }).state;
+  const state: EncounterDocument["state"] = { ...fixture.encounter, participants: { ...fixture.encounter.participants,
+    object: { ...fixture.encounter.participants.object, heldByParticipantId: "actor" },
+  } };
+  const tabletop = { ...encounter, tabletop: true as const, participantUserIds: ["actor", "holder"], state, session };
+  const props = consoleProps();
+  const view = render(<EncounterLiveConsole {...props} encounter={tabletop} gmPrepPanel={<p>Preparação da mesa</p>} />);
+  fireEvent.click(screen.getByRole("button", { name: "Mesas" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Minhas mesas e compartilhadas" }));
+  fireEvent.click(dialog.getByText("Ajustes da sessão", { exact: true }));
+  expect(dialog.getByText("Preparação da mesa")).toBeTruthy();
+  expect(dialog.queryByText("Derrubar", { exact: true })).toBeNull();
+  expect(dialog.queryByText("Usar objeto da cena", { exact: true })).toBeNull();
+
+  const npcState = { ...state, participants: { ...state.participants,
+    actor: { ...state.participants.actor, userId: "gm", npcCampaignId: "campaign-test" },
+  } };
+  view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, state: npcState }} />);
+  expect(dialog.getByText("Derrubar", { exact: true })).toBeTruthy();
+  expect(dialog.getByText("Usar objeto da cena", { exact: true })).toBeTruthy();
 });

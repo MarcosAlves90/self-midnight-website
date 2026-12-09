@@ -22,7 +22,7 @@ import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
-import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
+import { assertTabletopEncounterActorAuthorized, isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -266,6 +266,20 @@ export async function POST(
         current.participantUserIds.includes(user.uid)
       ) {
         assertEncounterMutationAllowed(current.state);
+      }
+
+      try {
+        assertTabletopEncounterActorAuthorized({
+          tabletop: current.tabletop,
+          actorId: user.uid,
+          isAdministrator: canReferee,
+          adminId: current.adminId,
+          participantUserIds: current.participantUserIds,
+          state: current.state,
+          event,
+        });
+      } catch (cause) {
+        throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado");
       }
 
       if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
@@ -676,6 +690,7 @@ export async function POST(
 
       try {
         const actorId =
+          current.tabletop ||
           canReferee ||
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||

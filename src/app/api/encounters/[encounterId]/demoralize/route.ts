@@ -12,6 +12,7 @@ import {
   parseDemoralizeInput,
 } from "@/modules/encounter-session-state";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { assertTabletopParticipantControl } from "@/modules/encounter-state/application/encounter-event-policy";
 import {
   assertAdministrator,
   EncounterRouteHttpError,
@@ -69,6 +70,19 @@ export async function POST(
           409,
           "O encontro ou o turno mudou; recarregue e tente novamente.",
         );
+      }
+      try {
+        assertTabletopParticipantControl({
+          tabletop: current.tabletop,
+          actorId: user.uid,
+          isAdministrator: true,
+          adminId: current.adminId,
+          participantUserIds: current.participantUserIds,
+          state: current.state,
+          participantId: input.actorId,
+        });
+      } catch (cause) {
+        throw new EncounterRouteHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado.");
       }
       if (input.actorId === input.targetId)
         throw new EncounterRouteHttpError(

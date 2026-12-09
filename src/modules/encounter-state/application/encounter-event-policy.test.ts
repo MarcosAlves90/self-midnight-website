@@ -5,6 +5,7 @@ import type { EncounterEventCommand } from "./encounter-event-policy";
 import {
   assertEncounterEventAuthorized,
   assertEncounterCreationAuthorized,
+  assertTabletopEncounterActorAuthorized,
 } from "./encounter-event-policy";
 import { createCharacterEncounterParticipantId } from "../domain/participant-identity";
 
@@ -885,5 +886,69 @@ describe("GM skill adjudication authorization", () => {
         event,
       }),
     ).toThrow(/administrador/i);
+  });
+});
+
+describe("tabletop character ownership independent of the referee role", () => {
+  const owner = "guest-owner";
+  const linked = createCharacterEncounterParticipantId(owner, "hero-sheet");
+  const npc = "campaign-npc";
+  const actorId = "table-host";
+  const state: EncounterState = {
+    ...activeState(),
+    activeParticipantId: linked,
+    participants: {
+      [linked]: { id: linked, characterId: "hero-sheet", userId: owner, label: "Guest hero", initiative: 10 },
+      [npc]: { id: npc, characterId: "npc-sheet", userId: actorId, npcCampaignId: "campaign", label: "NPC", initiative: 5 },
+      scene: { id: "scene", label: "Scene token", initiative: 2 },
+      object: { id: "object", kind: "object", label: "Object", initiative: 1 },
+    },
+  };
+  const context = { tabletop: true, actorId, isAdministrator: true, adminId: actorId, participantUserIds: [owner], state };
+
+  const ordinaryEvents = [
+    { type: "begin-defend", participantId: linked },
+    { type: "begin-aim", participantId: linked },
+    { type: "maintain-aim", participantId: linked },
+    { type: "spend-action", participantId: linked, actionType: "standard" },
+    { type: "delay-turn", participantId: linked },
+    { type: "manage-scene-variable", participantId: linked, powerId: "variable", expectedVersion: 1, operation: "end" },
+    { type: "trip-maneuver", participantId: linked, targetId: npc, landing: { x: 5, y: 0 }, expectedVersion: 1 },
+    { type: "daze", participantId: linked, targetId: npc, interaction: "understands", skillId: "INTIMIDACAO", expectedVersion: 1 },
+    { type: "basic-move-object", participantId: linked, targetId: "object", powerId: "object-power", destination: { x: 5, y: 0 }, expectedVersion: 1 },
+    { type: "spend-team-attack", participantIds: [linked], actionType: "standard" },
+    { type: "scene-object-attack", participantId: linked, targetId: npc, objectId: "object", expectedVersion: 1, mode: "harmless-thrown" },
+    { type: "board-vehicle", passengerId: linked, vehicleParticipantId: npc },
+    { type: "redirect-attack", tricksterId: linked, targetId: npc, expectedVersion: 1 },
+    { type: "deploy-alternate-vehicle", participantId: linked, assetId: "vehicle" },
+    { type: "manage-movement-effect", participantId: linked, powerId: "flight", operation: "activate", expectedVersion: 1 },
+  ] as const satisfies readonly EncounterEventCommand[];
+
+  it.each(ordinaryEvents)("uses the recorded actor for $type", (event) => {
+    expect(() => assertTabletopEncounterActorAuthorized({ ...context, event })).toThrow(/titular/);
+    expect(() => assertTabletopEncounterActorAuthorized({ ...context, event, actorId: owner, isAdministrator: false })).not.toThrow();
+    expect(() => assertTabletopEncounterActorAuthorized({ ...context, event, actorId: "uninvited", isAdministrator: false })).toThrow(/titular/);
+    expect(() => assertTabletopEncounterActorAuthorized({ ...context, event, tabletop: false })).not.toThrow();
+  });
+
+  it("preserves NPC and scene-token control, but not object actions", () => {
+    for (const participantId of [npc, "scene"]) {
+      expect(() => assertTabletopEncounterActorAuthorized({
+        ...context, event: { type: "spend-action", participantId, actionType: "standard" },
+      })).not.toThrow();
+    }
+    expect(() => assertTabletopEncounterActorAuthorized({
+      ...context, event: { type: "spend-action", participantId: "object", actionType: "standard" },
+    })).toThrow(/titular/);
+  });
+
+  it("leaves map positioning, turn moderation and authorized GM recovery unchanged", () => {
+    for (const event of [
+      { type: "set-position", participantId: linked, position: { x: 5, y: 0 } },
+      { type: "advance-turn" },
+      { type: "manage-scene-summon", participantId: linked, powerId: "summon", expectedVersion: 1, operation: "confirm-recovery", confirmed: true },
+    ] as const satisfies readonly EncounterEventCommand[]) {
+      expect(() => assertTabletopEncounterActorAuthorized({ ...context, event })).not.toThrow();
+    }
   });
 });

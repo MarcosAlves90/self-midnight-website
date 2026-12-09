@@ -128,6 +128,52 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
+describe("tabletop hosted turn ownership", () => {
+  it("keeps GM turn moderation separate from the guest's own actions", async () => {
+    const guest = "owner-1";
+    const host = "table-host";
+    const participantId = createCharacterEncounterParticipantId(guest, "their-sheet");
+    const npcId = createCharacterEncounterParticipantId(host, "npc-sheet");
+    const table = createEncounterDocument({
+      title: "Shared table",
+      tabletop: true,
+      participants: [
+        { participantId, userId: guest, characterId: "their-sheet", label: "Guest", initiative: 10 },
+        { participantId: npcId, userId: host, characterId: "npc-sheet", label: "Host", initiative: 5 },
+      ],
+    }, "encounter-1", host);
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    expect(state.activeParticipantId).toBe(participantId);
+    const sendTurnEvent = (event: object) =>
+      POST(new Request("http://test.invalid/events", {
+        method: "POST",
+        headers: { Authorization: "Bearer synthetic-tabletop", "Content-Type": "application/json" },
+        body: JSON.stringify({ event }),
+      }), { params: Promise.resolve({ encounterId: table.id }) });
+
+    adminFirestore.setStoredDocument({ ...table, state });
+    adminFirestore.setIdentity({ uid: host, admin: false });
+    for (const type of ["begin-defend", "begin-aim", "maintain-aim"]) {
+      const response = await sendTurnEvent({ type, participantId, expectedVersion: table.version });
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({ message: expect.stringMatching(/titular/) });
+    }
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    adminFirestore.setIdentity({ uid: guest, admin: false });
+    // The hosted endpoint must authorize by the guest's account ID, not
+    // by the opaque character-participant key.
+    const guestAction = await sendTurnEvent({ type: "spend-action", participantId, actionType: "standard" });
+    expect(guestAction.status).toBe(200);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+
+    adminFirestore.setIdentity({ uid: host, admin: false });
+    const advance = await sendTurnEvent({ type: "advance-turn" });
+    expect(advance.status).toBe(200);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("persisted erasure locks during encounter mutations", () => {
   it.each(["owner-1", "caster-1"])(
     "rejects writes if %s has an accepted lock while new acceptance is off",

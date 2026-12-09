@@ -2373,3 +2373,35 @@ describe("Local Direct Damage Extra Effort Bonus", () => {
     );
   });
 });
+
+describe("tabletop local turn ownership", () => {
+  it("keeps the host from committing an ordinary guest action", async () => {
+    const guestId = "tabletop-guest-ownership";
+    const sheetId = "tabletop-sheet-ownership";
+    const host = new LocalEncounterRepository("tabletop-host-ownership", true);
+    const guest = new LocalEncounterRepository(guestId, false);
+    await new LocalCharacterRepository(guestId).saveCharacter(character(guestId, sheetId), sheetId);
+    const table = await host.createEncounter({
+      title: "Local table",
+      tabletop: true,
+      participants: [{ userId: guestId, characterId: sheetId }],
+    });
+    const participantId = getResolvedEncounterParticipantId({ userId: guestId, characterId: sheetId });
+    const started = await host.applyEvent(table.id, { type: "start-encounter" });
+    expect(started.state.activeParticipantId).toBe(participantId);
+    await expect(host.applyEvent(table.id, { type: "begin-defend", participantId })).rejects.toThrow(/titular/);
+    await expect(host.executeDemoralize(table.id, {
+      expectedVersion: started.version,
+      actorId: participantId,
+      targetId: "another-participant",
+      method: "intimidation",
+      interaction: "understands",
+      leverage: 0,
+    })).rejects.toThrow(/titular/);
+    const acted = await guest.applyEvent(table.id, { type: "spend-action", participantId, actionType: "standard" });
+    expect(acted.version).toBe(started.version + 1);
+    expect(acted.state.actionsByParticipant[participantId]?.standard).toBe(0);
+    const advanced = await host.applyEvent(table.id, { type: "advance-turn" });
+    expect(advanced.version).toBe(acted.version + 1);
+  });
+});

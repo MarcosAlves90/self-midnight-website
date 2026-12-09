@@ -1099,6 +1099,8 @@ export function EncounterLiveConsole({
   const canPrepareCombat = !encounter.tabletop || Object.values(encounter.state.participants)
     .some((participant) => participant.kind !== "object");
   const isEncounterGm = isAdministrator && encounter.adminId === currentUserId;
+  const canPlayParticipant = (id: string | undefined) =>
+    !!id && canPlayEncounterParticipant(encounter.state.participants[id], currentUserId, isEncounterGm);
   const ownsParticipant = (id: string | undefined) => {
     const participant = id ? encounter.state.participants[id] : undefined;
     return !!participant && getEncounterParticipantUserId(participant) === currentUserId;
@@ -1106,8 +1108,8 @@ export function EncounterLiveConsole({
   const { interposeWindow, takedownWindow, redirectAttackWindow } = encounter.state;
   const hasReactionWindow = encounter.status === "active" && Boolean(
     (interposeWindow && onInterpose && (isEncounterGm || interposeWindow.eligibleIds.some(ownsParticipant))) ||
-    (takedownWindow && (isEncounterGm || ownsParticipant(takedownWindow.actorId))) ||
-    (redirectAttackWindow && (isEncounterGm || ownsParticipant(redirectAttackWindow.tricksterId)))
+    (takedownWindow && (canPlayParticipant(takedownWindow.actorId))) ||
+    (redirectAttackWindow && (canPlayParticipant(redirectAttackWindow.tricksterId)))
   );
   const attentionLabels = [
     getVisibleExtraEffortResistanceOptions(encounter, currentUserId).length > 0 && "Resistência disponível",
@@ -1352,7 +1354,7 @@ export function EncounterLiveConsole({
                   {isEncounterGm && (
                     <EncounterToolGroup title="Ajustes da sessão" restrictedTo="Mestre">
                       {gmPrepPanel}
-                      {onExecuteDemoralize && (
+                      {onExecuteDemoralize && canPlayParticipant(activeParticipantId ?? undefined) && (
                         <EncounterDemoralizeAction
                           key={encounter.id}
                           encounter={encounter}
@@ -1374,19 +1376,24 @@ export function EncounterLiveConsole({
                         isApplying={isApplying}
                         onApply={onApplyEvent}
                       />
-                      <EncounterSceneObjectAction
-                        key={`${encounter.id}:${activeParticipantId}:scene-object`}
-                        encounter={encounter}
-                        isApplying={isApplying}
-                        onApply={onApplyEvent}
-                      />
-                      <EncounterTripAction
-                        key={`${encounter.id}:${activeParticipantId}:trip`}
-                        encounter={encounter}
-                        isApplying={isApplying}
-                        onApply={onApplyEvent}
-                      />
+                      {canPlayParticipant(activeParticipantId ?? undefined) && (
+                        <>
+                          <EncounterSceneObjectAction
+                            key={`${encounter.id}:${activeParticipantId}:scene-object`}
+                            encounter={encounter}
+                            isApplying={isApplying}
+                            onApply={onApplyEvent}
+                          />
+                          <EncounterTripAction
+                            key={`${encounter.id}:${activeParticipantId}:trip`}
+                            encounter={encounter}
+                            isApplying={isApplying}
+                            onApply={onApplyEvent}
+                          />
+                        </>
+                      )}
                       <EncounterDisarmAction
+                        canPlayParticipant={canPlayParticipant}
                         encounter={encounter}
                         isApplying={isApplying}
                         onApplyEvent={onApplyEvent}
@@ -1399,10 +1406,12 @@ export function EncounterLiveConsole({
                         key={`${encounter.id}:connected-favor`}
                         encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
                       />
-                      <EncounterFascinate
-                        key={`${encounter.id}:${activeParticipantId}:${encounter.state.round}:fascinate`}
-                        encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
-                      />
+                      {canPlayParticipant(activeParticipantId ?? undefined) && (
+                        <EncounterFascinate
+                          key={`${encounter.id}:${activeParticipantId}:${encounter.state.round}:fascinate`}
+                          encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
+                        />
+                      )}
                       <EncounterHideInPlainSight
                         key={`${encounter.id}:hide-in-plain-sight`}
                         encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
@@ -1419,10 +1428,12 @@ export function EncounterLiveConsole({
                         key={`${encounter.id}:meditative-trance`}
                         encounter={encounter} isApplying={isApplying} onApply={onApplyEvent}
                       />
-                      <EncounterDazeAction
-                        key={`${encounter.id}:${activeParticipantId}:daze`}
-                        encounter={encounter} isApplying={isApplying} onApplyEvent={onApplyEvent}
-                      />
+                      {canPlayParticipant(activeParticipantId ?? undefined) && (
+                        <EncounterDazeAction
+                          key={`${encounter.id}:${activeParticipantId}:daze`}
+                          encounter={encounter} isApplying={isApplying} onApplyEvent={onApplyEvent}
+                        />
+                      )}
                       <EncounterTreatmentRevive
                         key={`${encounter.id}:${encounter.state.activeParticipantId ?? "-"}:revive`}
                         encounter={encounter}
@@ -1553,6 +1564,16 @@ export function EncounterLiveConsole({
                   {isEncounterGm && (encounter.state.started || informationPanel) && (
                     <EncounterToolGroup title="Decisões da mesa" restrictedTo="Mestre">
                       {informationPanel}
+                      <EncounterPersonalPowers
+                        key={`${encounter.id}:power-adjudications`}
+                        encounter={encounter}
+                        userId={currentUserId}
+                        isAdmin={isEncounterGm}
+                        isApplying={isApplying}
+                        onLoad={onLoadPersonalPowerOptions}
+                        onApply={onApplyEvent}
+                        adjudicationOnly
+                      />
                       {encounter.state.started && (
                         <>
                           <EncounterDirectAttackVisibility
@@ -1884,13 +1905,13 @@ export function EncounterLiveConsole({
         <EncounterTakedownAction
           key={`${encounter.id}:${encounter.state.takedownWindow?.allowedVersion ?? "-"}:takedown`}
           encounter={encounter} currentUserId={currentUserId}
-          isAdministrator={isAdministrator} isApplying={isApplying} onApply={onApplyEvent}
+          isAdministrator={isEncounterGm && canPlayParticipant(takedownWindow?.actorId)} isApplying={isApplying} onApply={onApplyEvent}
         />
         <EncounterRedirectAction
           key={`${encounter.id}:${encounter.state.redirectAttackWindow?.allowedVersion ?? "-"}:redirect`}
           encounter={encounter}
           currentUserId={currentUserId}
-          isAdministrator={isAdministrator}
+          isAdministrator={isEncounterGm && canPlayParticipant(redirectAttackWindow?.tricksterId)}
           isApplying={isApplying}
           onApply={onApplyEvent}
         />
