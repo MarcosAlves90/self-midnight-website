@@ -1,3 +1,4 @@
+import { collectSessionAttackAbilityModifiers } from "@/modules/session-state/domain/session-attack-modifiers";
 import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -339,7 +340,10 @@ export function executeCharacterCureAtDistance(
       touch: {
         kind: "attack",
         targetDefense,
-        modifiers: attackModifiers,
+        modifiers: [
+          ...attackModifiers,
+          ...collectSessionAttackAbilityModifiers(session, { attackerId: actorId, range: "ranged" }),
+        ],
       },
     },
     rollD20,

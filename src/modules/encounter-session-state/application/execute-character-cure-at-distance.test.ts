@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
 import type { CharacterDocument } from "@/lib/types/character";
 import {
   applyEncounterEvent,
@@ -226,6 +227,36 @@ describe("character Cure at Distance encounter integration", () => {
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(result.encounter.cureUseTurnByParticipant?.actor).toBeDefined();
     expect(roller).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses boosted and weakened Dexterity only on the touch roll and enforces the purchased cap", () => {
+    const build = (rank: number) => {
+      const actor = character("actor", [curePower({
+        rank, effectOptions: { cura: { attackProfileSkillId: "ray" } },
+      })]);
+      actor.attributes = actor.attributes.map((a) => a.id === "DES" ? { ...a, value: 2 } : a);
+      actor.skills.push({ id: "ray", name: "Raio", specialization: "Raio",
+        parentId: "COMBATE_DISTANCIA", attribute: "DES", value: 4 });
+      actor.advantages = [{ id: "ranged", advantageId: "ataque_a_distancia", ranks: 1 }];
+      return request({ actorCharacter: actor });
+    };
+    const boosted = setEnhancedTraitSources(session(), "actor", [{
+      powerId: "boost", kind: "ability", pointsPerRank: 2, maintainedRound: 1,
+      additions: [{ traitId: "DES", rank: 1 }],
+    }]);
+    const weakened = applySessionEvent(boosted, {
+      type: "apply-weakened-trait",
+      weakenedTrait: { id: "weakened:DES", participantId: "actor", traitId: "DES", points: 2, maximum: 4 },
+    }).state;
+    const clean = executeCharacterCureAtDistance(startedEncounter(), boosted, build(12), () => 11).summary;
+    const impaired = executeCharacterCureAtDistance(startedEncounter(), weakened, build(12), () => 11).summary;
+    expect(clean.touch.attackTotal).toBe(19);
+    expect(impaired.touch.attackTotal).toBe(18);
+    expect(clean.cure).not.toBeNull();
+    expect(impaired.cure).toEqual(clean.cure);
+    const roll = vi.fn(() => 11);
+    expect(() => executeCharacterCureAtDistance(startedEncounter(), weakened, build(13), roll)).toThrow(/excede 2/);
+    expect(roll).not.toHaveBeenCalled();
   });
 
   it("consumes the action on a missed touch without rolling Treatment or healing", () => {
