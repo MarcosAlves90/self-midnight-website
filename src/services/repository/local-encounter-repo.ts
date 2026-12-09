@@ -1,5 +1,5 @@
 import { listEncounterSecondChanceOptions } from "@/modules/encounter-state/domain/second-chance-approvals";
-import { getImmortalityTimelineChange, parseImmortalityTimelineCommand, settleEncounterImmortality, type ImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
+import { getImmortalityTimelineChange, parseImmortalityTimelineCommand, needsImmortalitySettlement, settleEncounterImmortality, type ImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
 import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
 import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
@@ -890,7 +890,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       updated.state = reconciled.encounter;
       updated.session = reconciled.session;
     }
-    if (current.session && updated.session) {
+    if (current.session && updated.session &&
+        needsImmortalitySettlement(current.state, updated.state, current.session, updated.session, change)) {
       const settled = await settleEncounterImmortality({
         before: current.state, after: updated.state,
         previousSession: current.session, session: updated.session, change,

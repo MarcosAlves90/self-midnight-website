@@ -56,6 +56,29 @@ export interface ImmortalityTimelineChange {
   limitationClearance?: { participantId: string; deathConditionId: string };
 }
 
+function findNewDeaths(previous: SessionState, next: SessionState) {
+  if (previous === next) return [];
+  return Object.entries(next.participants).filter(([id, participant]) =>
+    participant.kind === "character" && participant.conditions.some((condition) =>
+      isTerminalCondition(condition.conditionId) &&
+      !previous.participants[id]?.conditions.some((item) => item.id === condition.id && isTerminalCondition(item.conditionId))));
+}
+
+/** Keep ordinary local writes synchronous at the compare-and-swap boundary. */
+export function needsImmortalitySettlement(
+  before: EncounterState, after: EncounterState,
+  previousSession: SessionState, session: SessionState, change?: ImmortalityTimelineChange,
+): boolean {
+  if (change || (before.started && after.started && after.round > before.round)) return true;
+  if (findNewDeaths(previousSession, session).length) return true;
+  return before.immortality?.pending.some((record) => {
+    const target = session.participants[record.participantId];
+    const stillDead = target?.conditions.some(({ id, conditionId }) =>
+      id === record.deathConditionId && isTerminalCondition(conditionId));
+    return !stillDead || !after.participants[record.participantId];
+  }) ?? false;
+}
+
 /** Shared transaction planning for the local and hosted repositories. Reads
  * linked sheets only for a new death or an existing, still-pending return. */
 export async function settleEncounterImmortality({
@@ -85,10 +108,7 @@ export async function settleEncounterImmortality({
     pending = pending.map((row) => row === record ? { ...record, limitationPending: false } : row);
   }
 
-  const newDeaths = Object.entries(session.participants).filter(([id, participant]) =>
-    participant.kind === "character" && participant.conditions.some((condition) =>
-      isTerminalCondition(condition.conditionId) &&
-      !previousSession.participants[id]?.conditions.some((item) => item.id === condition.id && isTerminalCondition(item.conditionId))));
+  const newDeaths = findNewDeaths(previousSession, session);
   const ids = new Set([...pending.map((record) => record.participantId), ...newDeaths.map(([id]) => id)]);
   const sources = new Map<string, ReturnType<typeof getEncounterImmortalitySources>>();
   for (const id of ids) {
