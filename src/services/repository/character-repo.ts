@@ -1,5 +1,6 @@
-import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
 "use client";
+
+import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
 
 import type {
   CharacterDocument,
