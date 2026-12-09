@@ -54,26 +54,26 @@ const imagePositions = {
   center: "object-center",
 };
 
-function PowerCover({ image, wide }: { image: Power["image"]; wide: boolean }) {
+function PowerCover({ image, grid }: { image: Power["image"]; grid: boolean }) {
   return (
     <span
       className={cn(
         "relative isolate grid shrink-0 place-items-center overflow-hidden bg-muted text-muted-foreground",
-        wide ? "h-28 border-b sm:h-36" : "h-12 w-14 rounded-md sm:h-14 sm:w-20",
+        grid ? "h-28 border-b sm:h-36" : "h-24 border-b sm:h-32",
       )}
       aria-hidden="true"
     >
-      {image ? (
+      {image?.url ? (
         <Image
           src={image.url}
           alt=""
           fill
           sizes={
-            wide
+            grid
               ? "(max-width: 767px) 100vw, 33vw"
-              : "(max-width: 639px) 56px, 80px"
+              : "(max-width: 767px) 100vw, 60vw"
           }
-          quality={70}
+          quality={75}
           className={cn(
             "object-cover",
             imagePositions[image.position ?? "center"] ?? "object-center",
@@ -133,7 +133,10 @@ export function PowerCard({
       className="min-w-0 gap-0 overflow-hidden py-0"
     >
       <Collapsible>
-        {viewMode === "blocos" && <PowerCover image={power.image} wide />}
+        {(viewMode === "blocos" ||
+          (viewMode === "estendido" && power.image?.url)) && (
+          <PowerCover image={power.image} grid={viewMode === "blocos"} />
+        )}
         <CardHeader className="flex items-start gap-1 p-1">
           <h3 className="min-w-0 flex-1">
             <CollapsibleTrigger asChild>
@@ -142,9 +145,6 @@ export function PowerCard({
                 variant="ghost"
                 className="group/trigger h-auto min-h-11 w-full min-w-0 justify-start whitespace-normal px-2 py-2 text-left"
               >
-                {viewMode === "estendido" && power.image && (
-                  <PowerCover image={power.image} wide={false} />
-                )}
                 <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span
                     id={titleId}
