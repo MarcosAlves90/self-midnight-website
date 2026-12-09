@@ -1,8 +1,8 @@
 import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { unarmedSkill } from "./execute-unarmed-disarm";
-import { getUnarmedSceneDamageRank } from "./unarmed-damage-rank";
+import { getPurchasedUnarmedDamageRank, getUnarmedSceneDamageRank } from "./unarmed-damage-rank";
 import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
-import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
+import { getProjectedAttackAbilityBonus, getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { stageTakedownAfterDamage } from "@/modules/encounter-state/domain/takedown";
@@ -18,6 +18,7 @@ import { consumeUltimateAim } from "@/modules/hero-point-uses/domain/execute-ult
 import type { RicochetWaypoint } from "./assess-ricochet-path";
 import { assessDirectSpatialTarget, assessRicochetSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
+  getGeneralAttackAdvantage,
   getImprovedCriticalThreatMinimum,
 } from "../../advantages/domain/combat-advantage-profile";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
@@ -283,24 +284,29 @@ function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
 const EQUIPMENT_WEAPON_POWER_PREFIX = "equipment-weapon:";
 const ORDINARY_UNARMED_POWER_ID = "scene-ordinary-unarmed";
 
-type OrdinaryUnarmedSheet = Pick<CharacterDocument, "attributes" | "powers" | "skills" | "status">;
+type OrdinaryUnarmedSheet = Pick<CharacterDocument, "attributes" | "powers" | "skills" | "status"> &
+  Partial<Pick<CharacterDocument, "advantages">>;
 function getOrdinaryUnarmed(
   character: OrdinaryUnarmedSheet, session: SessionState, actorId: string,
 ) {
   const attributes = character.attributes;
-  const permanentDamageRank = attributes.find(({ id }) => id === "FOR")?.value;
+  const strength = attributes.find(({ id }) => id === "FOR")?.value;
   const fighting = attributes.find(({ id }) => id === "LUT")?.value;
   const powerLevel = character.status.powerLevel;
-  if (permanentDamageRank === undefined || fighting === undefined ||
-      ![permanentDamageRank, fighting, powerLevel].every(Number.isSafeInteger) || powerLevel < 1 ||
+  if (strength === undefined || fighting === undefined ||
+      ![strength, fighting, powerLevel].every(Number.isSafeInteger) || powerLevel < 1 ||
       getSessionCheckRestriction(session, actorId, "FOR") === "automatic-failure" ||
       getSessionCheckRestriction(session, actorId, "LUT") === "automatic-failure" ||
       character.powers.some((power) => power.id === ORDINARY_UNARMED_POWER_ID)) return undefined;
   const rank = getUnarmedSceneDamageRank(character, session, actorId);
   // The core Damage profiles only support non-negative ranks.
   if (!Number.isSafeInteger(rank) || rank < 0) return undefined;
-  const base = unarmedSkill(character, undefined, actorId);
-  if (fighting + base + permanentDamageRank > 2 * powerLevel) return undefined;
+  const permanentDamageRank = getPurchasedUnarmedDamageRank(character, session, actorId);
+  const base = unarmedSkill(character, session, actorId, "purchased");
+  const general = getGeneralAttackAdvantage(character.advantages ?? [], "close")?.value ?? 0;
+  const enhancedFighting = getProjectedAttackAbilityBonus(session, actorId, "close");
+  if (!Number.isSafeInteger(permanentDamageRank) ||
+      fighting + enhancedFighting + base + general + permanentDamageRank > 2 * powerLevel) return undefined;
   const power: Power = {
     id: ORDINARY_UNARMED_POWER_ID, name: "Ataque desarmado", rank, descriptors: ["impacto"], modifiers: [],
     effects: [{ id: "dano", range: "perto", action: "padrao", name: "Dano", duration: "instantaneo",
