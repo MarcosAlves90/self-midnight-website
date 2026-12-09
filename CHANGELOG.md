@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Added
 
+- Resolve verified Immortality returns in encounters using fictional time and round boundaries, with GM-controlled limitations and no duplicate revival after reload.
+
 - Estimate routine skill-task durations using purchased Quickness, respecting task restrictions and leaving free actions to the GM.
 
 - Let tabletop GMs resolve Aid with a verified attack profile for an ally’s attack or active defense, with a foe-specific bonus that expires at the end of the ally’s next turn.

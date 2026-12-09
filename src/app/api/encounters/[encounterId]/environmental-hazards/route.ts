@@ -1,3 +1,4 @@
+import { settleHostedImmortality } from "../../hosted-immortality";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -186,10 +187,11 @@ export async function POST(request: Request, { params }: Context) {
         throw new EncounterRouteHttpError(409, (error as Error).message);
       }
       if (!outcome.repeated) {
+        const settled = await settleHostedImmortality(db, tx, current, outcome.encounter ?? current.state, outcome.session);
         tx.set(reference.ledger, outcome.hazards);
         tx.update(reference.encounter, {
-          ...(outcome.encounter === undefined ? {} : { state: outcome.encounter }),
-          session: outcome.session, version: current.version + 1, updatedAt: new Date(),
+          ...(settled.encounter === current.state ? {} : { state: settled.encounter }),
+          session: settled.session, version: current.version + 1, updatedAt: new Date(),
         });
       }
       return { receipt: outcome.receipt, repeated: outcome.repeated,

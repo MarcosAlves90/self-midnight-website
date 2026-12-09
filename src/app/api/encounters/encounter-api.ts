@@ -1,3 +1,4 @@
+import { parseImmortalityTimelineCommand } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
 import { sceneImposedActions } from "@/modules/encounter-session-state/application/execute-scene-agency";
 import { isFascinateSkill, type FascinateChoice } from "@/modules/advantages/domain/fascinate-focus";
 import { parseFavoredEnvironmentFocus } from "@/modules/advantages/domain/favored-environment";
@@ -47,6 +48,8 @@ import {
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 
 const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
+  "advance-immortality-scene-clock",
+  "clear-immortality-limitation",
   "add-participant",
   "remove-participant",
   "set-initiative",
@@ -676,6 +679,9 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   ) {
     throw new Error("evento de encontro não permitido");
   }
+
+  if (eventType === "advance-immortality-scene-clock" || eventType === "clear-immortality-limitation")
+    return parseImmortalityTimelineCommand(body.event);
 
   if (eventType === "confirm-imposed-scene-action" || eventType === "manage-scene-transformation") {
     const event = body.event;

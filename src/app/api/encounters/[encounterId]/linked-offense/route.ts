@@ -1,3 +1,4 @@
+import { settleHostedImmortality } from "../../hosted-immortality";
 import { isVerifiedReversibleAffliction, listReversibleAfflictions, reverseAffliction } from "@/modules/encounter-session-state/application/reverse-affliction";
 import { randomInt, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -145,7 +146,8 @@ export async function POST(request: Request, { params }: Context) {
         if (error instanceof InterposePendingError) throw error;
         throw new EncounterRouteHttpError(409, error instanceof Error ? error.message : "Ataque indisponível.");
       }
-      const patch = { state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
+      const settled = await settleHostedImmortality(db, tx, current, resolved.encounter, resolved.session);
+      const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
       const next = { ...current, ...patch };
       await captureEncounterArchiveOutcome(db, tx, current, next, auth.uid, "linked-offense");
       tx.update(ref, patch);

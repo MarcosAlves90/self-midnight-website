@@ -1,4 +1,6 @@
 import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
+import { settleHostedImmortality } from "../../hosted-immortality";
+import { getImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
 import { executeEncounterAid } from "@/modules/encounter-session-state/application/execute-encounter-aid";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { applyPresentOrRetiredSummonCommand, startSceneSummon } from "@/modules/encounter-session-state/application/execute-scene-summon";
@@ -269,6 +271,24 @@ export async function POST(
           !canReferee)
         throw new EncounterHttpError(403, "Somente o mestre pode encerrar o turno sob controle.");
 
+      if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
+        if (current.adminId !== user.uid)
+          throw new EncounterHttpError(403, "Somente o mestre deste encontro pode adjudicar a Imortalidade.");
+        if (!current.session || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Confirme a Imortalidade novamente.");
+        try {
+          const settled = await settleHostedImmortality(db, transaction, current, current.state, current.session,
+            getImmortalityTimelineChange(event));
+          const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
+          const document = { ...current, ...patch };
+          await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+          transaction.update(reference, patch);
+          return { document, cloudAreaResolutions: [] };
+        } catch (error) {
+          throw new EncounterHttpError(409, error instanceof Error ? error.message : "Imortalidade indisponível.");
+        }
+      }
+
       if (event.type === "confirm-imposed-scene-action" || event.type === "manage-scene-transformation") {
         if (!canReferee)
           throw new EncounterHttpError(403, "Somente o mestre deste encontro pode adjudicar a condição.");
@@ -317,7 +337,8 @@ export async function POST(
             ? executeSlamAttack(current.state, current.session, current.version, event, actor, target, roll)
             : executeFinishingAttack(current.state, current.session, current.version, event, actor, target, roll);
           const resolved = reconcileSustainedEncounterEffects(result.encounter, result.session);
-          const patch = { state: resolved.encounter, session: resolved.session, version: current.version + 1, updatedAt: new Date() };
+          const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session);
+          const patch = { state: settled.encounter, session: settled.session, version: current.version + 1, updatedAt: new Date() };
           const document = { ...current, ...patch };
           await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
           transaction.update(reference, patch);
@@ -762,9 +783,10 @@ export async function POST(
         } catch (cause) {
           throw new EncounterHttpError(409, cause instanceof Error ? cause.message : "A manobra não está disponível.");
         }
+        const settled = await settleHostedImmortality(db, transaction, current, resolved.encounter, resolved.session);
         const patch = {
-          state: resolved.encounter,
-          session: resolved.session,
+          state: settled.encounter,
+          session: settled.session,
           version: current.version + 1,
           updatedAt: new Date(),
         };
@@ -1721,12 +1743,17 @@ export async function POST(
       const objectSession = sessionUpdate.session ?? current.session;
       const reconciledObjects = objectSession === undefined
         ? undefined : reconcileSustainedEncounterEffects(stateBeforeObjectExpiry, objectSession);
-      const nextState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
+      const objectState = reconciledObjects?.encounter ?? stateBeforeObjectExpiry;
+      const settled = reconciledObjects
+        ? await settleHostedImmortality(db, transaction, current, objectState, reconciledObjects.session)
+        : undefined;
+      const nextState = settled?.encounter ?? objectState;
+      const sessionPatch = settled && settled.session !== objectSession ? { session: settled.session } : {};
       const nextDocument: EncounterDocument = {
         ...current,
         state: nextState,
         ...sessionUpdate,
-        ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
+        ...sessionPatch,
         version: current.version + 1,
         updatedAt: new Date(),
       };
@@ -1741,7 +1768,7 @@ export async function POST(
       transaction.update(reference, {
         state: nextState,
         ...sessionUpdate,
-        ...(reconciledObjects && reconciledObjects.session !== objectSession ? { session: reconciledObjects.session } : {}),
+        ...sessionPatch,
         version: nextDocument.version,
         updatedAt: nextDocument.updatedAt,
       });

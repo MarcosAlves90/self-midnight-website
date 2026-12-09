@@ -1,3 +1,4 @@
+import { settleHostedImmortality } from "../../hosted-immortality";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
@@ -1441,10 +1442,11 @@ export async function POST(
         }
 
         const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
+        const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session);
         const updated: EncounterDocument = {
           ...current,
-          state: objectEffects.encounter,
-          session: objectEffects.session,
+          state: settled.encounter,
+          session: settled.session,
           version: current.version + 1,
           updatedAt: new Date(),
         };
@@ -1533,10 +1535,11 @@ export async function POST(
         }
 
         const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
+        const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session);
         const updated: EncounterDocument = {
           ...current,
-          state: objectEffects.encounter,
-          session: objectEffects.session,
+          state: settled.encounter,
+          session: settled.session,
           version: current.version + 1,
           updatedAt: new Date(),
         };
@@ -1992,10 +1995,11 @@ export async function POST(
       }
 
       const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
+      const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session);
       const updated: EncounterDocument = {
         ...current,
-        state: objectEffects.encounter,
-        session: objectEffects.session,
+        state: settled.encounter,
+        session: settled.session,
         version: current.version + 1,
         updatedAt: new Date(),
       };

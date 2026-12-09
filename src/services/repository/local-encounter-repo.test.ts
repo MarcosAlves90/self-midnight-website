@@ -74,6 +74,62 @@ describe("local encounter Cloud persistence", () => {
     resetLocalEncounterRepositoryForTests();
   });
 
+  it("persists a limited return through reload and rejects concurrent or unauthorized adjudication", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.04);
+    try {
+      const ownerId = "immortality-player";
+      let gm = new LocalEncounterRepository("immortality-gm", true);
+      const owner = new LocalEncounterRepository(ownerId, false);
+      const data = complicationCharacterData(ownerId);
+      data.powers = [{
+        id: "return", name: "Immortality", rank: 19, descriptors: [],
+        effects: EFFECTS.filter(({ id }) => id === "imortalidade"),
+        modifiers: [{ id: "limit", modifierId: "limitado", appliesTo: ["imortalidade"],
+          modifier: { id: "limitado", name: "Limited", type: "falha", costPerRank: -1, description: "" } }],
+      }];
+      const characterId = await new LocalCharacterRepository(ownerId).saveCharacter(data);
+      const created = await gm.createEncounter({ title: "Immortality", participants: [{ userId: ownerId, characterId }] });
+      const participantId = created.state.initiativeOrder[0];
+      const started = await gm.applyEvent(created.id, { type: "start-encounter" });
+      const storageKey = "midnight-local-encounters";
+      const dying = applySessionEvent(started.session!, { type: "apply-condition", condition: {
+        id: "local-death", participantId, conditionId: "moribundo", label: "Moribundo",
+        source: "damage", components: ["condition"], failureDegrees: 2,
+      } }).state;
+      storage.set(storageKey, JSON.stringify([{ ...started, session: dying }], null, 2));
+      resetLocalEncounterRepositoryForTests();
+      gm = new LocalEncounterRepository("immortality-gm", true);
+      const dead = await gm.applyEvent(created.id, { type: "advance-turn", expectedVersion: started.version });
+      expect(dead.state.immortality?.pending).toMatchObject([{ deathConditionId: "local-death", limitationPending: true }]);
+      const command = { type: "advance-immortality-scene-clock", elapsedSeconds: 6, expectedVersion: dead.version } as const;
+      await expect(owner.applyEvent(created.id, command)).rejects.toThrow(/mestre/);
+      const results = await Promise.allSettled([gm.applyEvent(created.id, command), gm.applyEvent(created.id, command)]);
+      expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+      const advanced = results.find((item) => item.status === "fulfilled")!.value;
+      expect(advanced.state.immortality?.pending).toHaveLength(1);
+      storage.set(storageKey, storage.get(storageKey)! + "\n");
+      resetLocalEncounterRepositoryForTests();
+      gm = new LocalEncounterRepository("immortality-gm", true);
+      const clear = { type: "clear-immortality-limitation", expectedVersion: advanced.version,
+        participantId, deathConditionId: "local-death" } as const;
+      await expect(gm.applyEvent(created.id, { ...clear, deathConditionId: "wrong" })).rejects.toThrow();
+      const revived = await gm.applyEvent(created.id, clear);
+      expect(revived.state.immortality?.pending).toEqual([]);
+      expect(revived.session?.participants[participantId].heroPoints).toBe(0);
+      await expect(gm.applyEvent(created.id, clear)).rejects.toThrow();
+    } finally {
+      random.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("serializes competing GM teleports, debiting movement without granting a player control", async () => {
     const userId = "owner-teleporting";
     const characters = new LocalCharacterRepository(userId);
