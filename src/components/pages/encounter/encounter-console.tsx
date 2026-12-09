@@ -1449,7 +1449,7 @@ export function EncounterTurnSidebar({
                 onDelay={onDelay}
                 onSpendAction={onSpendAction}
               />
-              {extraActions && !actionsRequireReferee && (
+              {extraActions && canChooseAction && (
                 <div className="mt-3 grid gap-2">{extraActions}</div>
               )}
             </div>

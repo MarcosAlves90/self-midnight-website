@@ -321,3 +321,33 @@ describe("tools reserved for the table GM", () => {
     }
   });
 });
+
+it("mounts actual ordinary maneuvers for the active sheet owner and GM NPC, not for a GM on a guest turn", async () => {
+  const guest = { id: "guest", userId: "guest", label: "Oráculo", initiative: 12, characterId: "guest-sheet" };
+  const npc = { id: "npc", userId: "gm", label: "Sentinela", initiative: 8, characterId: "npc-sheet", npcCampaignId: "test-campaign" };
+  let session = createSessionState();
+  for (const participant of [guest, npc]) {
+    session = applySessionEvent(session, { type: "register-participant", participantId: participant.id, kind: "character" }).state;
+  }
+  const apply = vi.fn(async () => {});
+  const props = consoleProps();
+  const tabletop = {
+    ...encounter, tabletop: true as const, participantUserIds: ["guest", "gm"], session,
+    state: {
+      ...encounter.state, started: true, round: 1, initiativeOrder: [guest.id, npc.id],
+      participants: { [guest.id]: guest, [npc.id]: npc }, activeParticipantId: guest.id,
+      actionsByParticipant: { [guest.id]: { standard: 1, move: 1, free: 1 }, [npc.id]: { standard: 1, move: 1, free: 1 } },
+    },
+  };
+  const view = render(<EncounterLiveConsole {...props} encounter={tabletop} onApplyEvent={apply} />);
+  fireEvent.click(screen.getByRole("button", { name: "Mostrar ações do turno" }));
+  expect(screen.queryByRole("button", { name: "Começar a defender" })).toBeNull();
+
+  view.rerender(<EncounterLiveConsole {...props} currentUserId="guest" isAdministrator={false} encounter={tabletop} onApplyEvent={apply} />);
+  fireEvent.click(screen.getByRole("button", { name: "Começar a defender" }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "begin-defend", participantId: guest.id }));
+
+  view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, state: { ...tabletop.state, activeParticipantId: npc.id } }} onApplyEvent={apply} />);
+  fireEvent.click(screen.getByRole("button", { name: "Começar a defender" }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "begin-defend", participantId: npc.id }));
+});
