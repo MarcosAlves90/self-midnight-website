@@ -2,7 +2,8 @@ import type { EncounterState } from "./types";
 
 /** Props remain targetable on the map but never occupy a combat turn. */
 export function canTakeInitiativeTurn(state: EncounterState, id: string): boolean {
-  return Object.hasOwn(state.participants, id) && state.participants[id].kind !== "object";
+  return Object.hasOwn(state.participants, id) && state.participants[id].kind !== "object" &&
+    state.participants[id].sceneOnly !== true;
 }
 
 export function isSceneSummonReady(state: EncounterState, id: string, round = state.round): boolean {

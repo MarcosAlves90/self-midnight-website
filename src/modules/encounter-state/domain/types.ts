@@ -280,6 +280,8 @@ export interface EncounterParticipant {
   feintManeuver?: { targetId: string; expiresAfterRound: number };
   /** This participant went first automatically without an initiative check. */
   initiativeCheckSkipped?: boolean;
+  /** Present on the scene, but not enrolled in the current combat. */
+  sceneOnly?: true;
   /** Legacy generic tie-breaker retained for persisted encounter compatibility. */
   tiebreaker?: number;
 }
@@ -690,7 +692,7 @@ export type EncounterEvent =
   | { type: "add-confirmed-movement-zone"; zone: import("./confirmed-movement-terrain").ConfirmedMovementZone }
   | { type: "remove-confirmed-movement-zone"; zoneId: string }
   | { type: "confirm-inanimate-object-mass"; participantId: string; massRank: number }
-  | { type: "start-encounter"; awareness?: readonly EncounterAwarenessChoice[] }
+  | { type: "start-encounter"; awareness?: readonly EncounterAwarenessChoice[]; combatantIds?: readonly string[] }
   | {
       type: "spend-action";
       participantId: string;

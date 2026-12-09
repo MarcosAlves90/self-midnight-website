@@ -1674,14 +1674,15 @@ export async function POST(
                 createEncounterScheduledRoller(recoveryRollSeed, "homing-multi-damage"),
             })
           : undefined;
-      if (event.type === "start-encounter" && event.awareness !== undefined && current.adminId !== user.uid)
-        throw new EncounterHttpError(403, "Só o mestre pode confirmar a surpresa.");
+      if (event.type === "start-encounter" && (event.awareness !== undefined || event.combatantIds !== undefined) && current.adminId !== user.uid)
+        throw new EncounterHttpError(403, "Só o mestre pode preparar o combate.");
       const started =
         event.type === "start-encounter"
           ? startEncounterStateWithInitiative(
               current.state,
               createEncounterInitiativeRoller(initiativeRollSeed),
               event.awareness,
+              event.combatantIds,
             )
           : undefined;
       if (started?.changed === false) return { document: current, cloudAreaResolutions: [] };

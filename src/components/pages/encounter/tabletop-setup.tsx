@@ -80,14 +80,13 @@ export function TabletopRoster({
   }, [host, canInvite, loadGuests, guestKey, guestRetry]);
 
   useEffect(() => {
-    if (started) return;
     let active = true;
     void loadCharacters().then(
       (result) => { if (active) setOptions(result); },
       () => { if (active) setLoadError(true); },
     );
     return () => { active = false; };
-  }, [loadCharacters, retry, started]);
+  }, [loadCharacters, retry]);
 
   const available = options?.filter(({ id }) => !Object.hasOwn(
     encounter.state.participants, createCharacterEncounterParticipantId(uid, id),
@@ -188,9 +187,8 @@ export function TabletopRoster({
           </form>
         </details>
       )}
-      {started ? (
-        <p className="text-sm text-muted-foreground">O combate já começou. As fichas desta rodada estão definidas.</p>
-      ) : loadError ? (
+      {started && <p className="text-sm text-muted-foreground">Novas fichas entram na cena sem interromper o combate.</p>}
+      {loadError ? (
         <Button type="button" variant="outline" onClick={() => { setLoadError(false); setRetry((value) => value + 1); }}>
           Tentar carregar fichas novamente
         </Button>
@@ -206,7 +204,7 @@ export function TabletopRoster({
           if (busy || !selected) return;
           const vehicleAssetId = vehicles.find(({ id }) => id === vehicleId)?.id;
           if (await submit({ type: "add-character", characterId: selected.id, ...(vehicleAssetId ? { vehicleAssetId } : {}) },
-            "Ficha adicionada à mesa.")) {
+            started ? "Ficha adicionada à cena, fora do combate." : "Ficha adicionada à mesa.")) {
             setCharacterId("");
             setVehicleId("");
           }

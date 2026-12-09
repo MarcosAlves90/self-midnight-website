@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 export interface EncounterInitiativeDraft {
   useSurprise: boolean;
   selections: Record<string, EncounterAwarenessChoice>;
+  excludedIds?: readonly string[];
 }
 
 export const EMPTY_INITIATIVE_DRAFT: EncounterInitiativeDraft = {
@@ -34,7 +35,7 @@ export function EncounterInitiativeSetup({
   isAdministrator,
   isApplying,
   onApplyEvent,
-  draft: { useSurprise, selections },
+  draft: { useSurprise, selections, excludedIds },
   setDraft,
 }: EncounterInitiativeSetupProps) {
   const updateAwareness = (choice: EncounterAwarenessChoice) =>
@@ -54,7 +55,9 @@ export function EncounterInitiativeSetup({
   const combatants = participants.filter(
     ({ participant }) => participant.kind !== "object",
   );
-  const awareness = combatants.map(
+  const mayChoose = isAdministrator && encounter.tabletop && currentUserId === encounter.adminId;
+  const enrolled = mayChoose ? combatants.filter(({ participantId }) => !excludedIds?.includes(participantId)) : combatants;
+  const awareness = enrolled.map(
     ({ participantId }): EncounterAwarenessChoice =>
       selections[participantId] ?? { participantId, status: "ready" },
   );
@@ -73,11 +76,29 @@ export function EncounterInitiativeSetup({
       <div className="space-y-1">
         <h2 className="text-base font-semibold">Preparação da iniciativa</h2>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Iniciativa é 1d20 mais o bônus da ficha. A ordem abaixo já está
-          registrada, então não é preciso rolar aqui. Quem tem Tomar a
+          A mesa rola a iniciativa ao iniciar o combate. Quem tem Tomar a
           Iniciativa pode gastar um Ponto Heroico para agir primeiro.
         </p>
       </div>
+
+      {mayChoose && (
+        <fieldset className="space-y-1 rounded-lg border px-3 pb-2">
+          <legend className="px-1 text-sm font-medium">Quem entra no combate?</legend>
+          <p className="text-sm text-muted-foreground">Quem ficar de fora continua no mapa, sem turno.</p>
+          {combatants.map(({ participantId, participant }) => (
+            <label key={participantId} className="flex min-h-11 items-center gap-2 text-sm">
+              <Checkbox checked={!excludedIds?.includes(participantId)} disabled={isApplying}
+                onCheckedChange={(checked) => setDraft((current) => ({
+                  ...current,
+                  excludedIds: checked === true
+                    ? (current.excludedIds ?? []).filter((id) => id !== participantId)
+                    : [...new Set([...(current.excludedIds ?? []), participantId])],
+                }))} />
+              {participant.label}
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       <ol aria-label="Ordem de iniciativa" className="max-h-56 space-y-2 overflow-y-auto">
         {participants.map(({ participantId, participant }) => {
@@ -150,7 +171,7 @@ export function EncounterInitiativeSetup({
 
       {isAdministrator && (
         <div className="space-y-3 border-t border-border pt-3">
-          {encounter.adminId === currentUserId && combatants.length > 1 && (
+          {encounter.adminId === currentUserId && enrolled.length > 1 && (
             <fieldset className="space-y-3">
               <legend className="sr-only">Surpresa</legend>
               <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
@@ -169,7 +190,7 @@ export function EncounterInitiativeSetup({
                     Sentido de Perigo, escolha “Alertado, sem ação”.
                   </p>
                   <ul className="grid gap-2">
-                    {combatants.map(({ participantId, participant }, index) => {
+                    {enrolled.map(({ participantId, participant }, index) => {
                       const choice = awareness[index];
                       return (
                         <li
@@ -241,11 +262,12 @@ export function EncounterInitiativeSetup({
           <div className="flex justify-end">
             <Button
               type="button"
-              disabled={isApplying || participants.length === 0 || missingSense}
+              disabled={isApplying || enrolled.length === 0 || missingSense}
               onClick={() =>
                 void onApplyEvent({
                   type: "start-encounter",
-                  ...(useSurprise && combatants.length > 1
+                  ...(mayChoose ? { combatantIds: enrolled.map(({ participantId }) => participantId) } : {}),
+                  ...(useSurprise && enrolled.length > 1
                     ? { awareness }
                     : {}),
                 })

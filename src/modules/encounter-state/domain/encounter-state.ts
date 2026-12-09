@@ -2596,15 +2596,34 @@ function defaultInitiativeRoller(): number {
   return Math.floor(Math.random() * 20) + 1;
 }
 
+function chooseCombatants(state: EncounterState, combatantIds?: readonly string[]): EncounterState {
+  if (combatantIds === undefined) return state;
+  const selected = new Set(combatantIds);
+  if (selected.size === 0 || selected.size !== combatantIds.length ||
+      combatantIds.some((id) => !hasOwnParticipant(state.participants, id) || state.participants[id].kind === "object")) {
+    throw new Error("Escolha ao menos um personagem desta mesa para o combate.");
+  }
+  return {
+    ...state,
+    participants: Object.fromEntries(Object.entries(state.participants).map(([id, participant]) => {
+      const { sceneOnly: _sceneOnly, ...entry } = participant;
+      return [id, entry.kind === "object" || selected.has(id) ? entry : { ...entry, sceneOnly: true as const }];
+    })),
+  };
+}
+
 export function startEncounterStateWithInitiative(
   state: EncounterState,
   roller: InitiativeRoller = defaultInitiativeRoller,
   awareness?: readonly EncounterAwarenessChoice[],
+  combatantIds?: readonly string[],
 ): { state: EncounterState; changed: boolean } {
   if (state.started) return { state, changed: false };
+  const scoped = chooseCombatants(state, combatantIds);
+  const notEnrolled = scoped.initiativeOrder.filter((id) => scoped.participants[id]?.sceneOnly);
 
   const resolution = resolveStartInitiative(
-    Object.values(state.participants),
+    Object.values(scoped.participants).filter((participant) => !participant.sceneOnly),
     roller,
   );
   const resolvedById = new Map(
@@ -2613,7 +2632,8 @@ export function startEncounterStateWithInitiative(
     ),
   );
   const participants = Object.fromEntries(
-    Object.entries(state.participants).map(([participantId, participant]) => {
+    Object.entries(scoped.participants).map(([participantId, participant]) => {
+      if (participant.sceneOnly) return [participantId, participant];
       const resolved = resolvedById.get(participantId);
       if (resolved === undefined) {
         throw new Error("initiative resolution omitted a participant");
@@ -2634,9 +2654,9 @@ export function startEncounterStateWithInitiative(
   );
   return applyEncounterEvent(
     {
-      ...state,
+      ...scoped,
       participants,
-      initiativeOrder: resolution.initiativeOrder,
+      initiativeOrder: [...resolution.initiativeOrder, ...notEnrolled],
     },
     { type: "start-encounter", awareness },
   );
@@ -2997,7 +3017,7 @@ function reduceEncounterEvent(
 
   switch (event.type) {
     case "add-participant": {
-      if (state.started && event.participant.kind !== "object") assertNotStarted(state);
+      if (state.started && event.participant.kind !== "object" && event.participant.sceneOnly !== true) assertNotStarted(state);
       if (!state.started) assertEmptyPreStartActionBudgets(state);
       validateParticipant(event.participant);
       if (event.participant.grabHold !== undefined || event.participant.readiedAction !== undefined)
@@ -4114,10 +4134,11 @@ function reduceEncounterEvent(
         throw new Error("encounter must have participants before starting");
       }
 
-      const firstCombatant = state.initiativeOrder.find((id) => canTakeInitiativeTurn(state, id));
+      const scoped = chooseCombatants(state, event.combatantIds);
+      const firstCombatant = scoped.initiativeOrder.find((id) => canTakeInitiativeTurn(scoped, id));
       if (!firstCombatant) throw new Error("encounter must have combatants before starting");
 
-      const nextState = cloneState(state);
+      const nextState = cloneState(scoped);
       nextState.started = true;
       nextState.round = 1;
       const surprise = resolveEncounterSurprise(nextState, event.awareness);
