@@ -14,7 +14,7 @@ import { EncounterAttackTradeoffControls } from "./encounter-attack-tradeoff-con
 import { getActiveElongation } from "@/modules/encounter-session-state/application/active-elongation";
 import { checkDirectDamageRange } from "@/modules/encounter-session-state/application/check-direct-damage-range";
 import { getEncounterActorParticipantId } from "./encounter-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   EncounterDamageAttackOptions,
   EncounterDocument,
@@ -45,6 +45,7 @@ import { canUseDamageExtraEffort } from "@/modules/encounter-session-state/appli
 export interface EncounterDamageActionProps {
   encounter: EncounterDocument;
   currentUserId: string;
+  preferredTargetId?: string;
   isExecuting?: boolean;
   onLoadOptions: () => Promise<EncounterDamageAttackOptions>;
   onExecute: (
@@ -196,10 +197,15 @@ function splitRanksFor(rank: number, targetCount: number): number[] {
 export function EncounterDamageAction({
   encounter,
   currentUserId,
+  preferredTargetId,
   isExecuting = false,
   onLoadOptions,
   onExecute,
 }: EncounterDamageActionProps) {
+  const [advanced, setAdvanced] = useState(false);
+  const [isRolling, setIsRolling] = useState(false);
+  const rollingRef = useRef(false);
+  const quick = preferredTargetId !== undefined && !advanced;
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [options, setOptions] = useState<EncounterDamageAttackOptions | null>(
     null,
@@ -319,6 +325,10 @@ export function EncounterDamageAction({
           : "";
       });
       setSelectedTargetId((current) => {
+        if (quick) {
+          return next.targets.some(({ participantId }) => participantId === preferredTargetId)
+            ? preferredTargetId : "";
+        }
         if (
           current &&
           next.targets.some((target) => target.participantId === current)
@@ -594,7 +604,7 @@ export function EncounterDamageAction({
     // `onLoadOptions` is a repository boundary supplied by the page. Encounter
     // identity/version is the observable invalidation contract for this view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAttack, encounter.id, encounter.version, currentUserId]);
+  }, [canAttack, encounter.id, encounter.version, currentUserId, preferredTargetId]);
 
   const selectedAttack = options?.attacks.find(
     (attack) => `${attack.powerId}:${attack.effectId}` === selectedAttackKey,
@@ -1189,6 +1199,85 @@ export function EncounterDamageAction({
       );
     }
   };
+
+  if (quick) {
+    const targetName = encounter.state.participants[preferredTargetId]?.label;
+    const legalTarget = options?.targets.find(({ participantId }) => participantId === preferredTargetId);
+    const result = lastSummary && !("mode" in lastSummary) && !isVehicleSummary(lastSummary)
+      ? lastSummary : null;
+    const roll = async () => {
+      if (rollingRef.current || !legalTarget || selectedTargetId !== preferredTargetId || !canSubmit) return;
+      rollingRef.current = true;
+      setIsRolling(true);
+      try { await execute(); }
+      finally { rollingRef.current = false; setIsRolling(false); }
+    };
+    return (
+      <section aria-label="Ataque pelo mapa" className="grid gap-4">
+        <p className="min-w-0 break-words rounded-md border bg-muted/40 px-3 py-2 text-sm">
+          <span className="text-muted-foreground">Alvo</span>{" "}
+          <span className="font-semibold">{targetName ?? "não está mais no mapa"}</span>
+        </p>
+        {canAttack && (loadState === "idle" || loadState === "loading") && !result && (
+          <p role="status" className="text-sm text-muted-foreground">Carregando ataques da ficha…</p>
+        )}
+        {canAttack && loadState === "error" && (
+          <div className="grid gap-2">
+            <p role="alert" className="text-sm text-destructive">{loadError}</p>
+            <Button type="button" variant="outline" onClick={() => void load()}>Tentar novamente</Button>
+          </div>
+        )}
+        {canAttack && loadState === "ready" && !legalTarget && (
+          <p role="status" className="text-sm text-muted-foreground">Esse personagem não está disponível para um ataque direto.</p>
+        )}
+        {canAttack && loadState === "ready" && legalTarget && (options?.attacks.length ? (
+          <div className="grid gap-2">
+            <label htmlFor="map-damage-attack" className="text-sm font-medium">Ataque da ficha</label>
+            <NativeSelect id="map-damage-attack" value={selectedAttackKey}
+              onChange={(event) => setSelectedAttackKey(event.target.value)} disabled={isRolling || isExecuting}>
+              <option value="" disabled>Escolha um ataque</option>
+              {options.attacks.map((attack) => (
+                <option key={attack.powerId + ":" + attack.effectId} value={attack.powerId + ":" + attack.effectId}>
+                  {attack.label} · {attackRangeLabel(attack.range)}
+                </option>
+              ))}
+            </NativeSelect>
+            {selectedTargetRange?.eligible === false && (
+              <p role="status" className="text-sm text-muted-foreground">{selectedTargetRange.message}</p>
+            )}
+            <Button type="button" className="min-h-11" disabled={isRolling || !canSubmit || selectedTargetId !== preferredTargetId}
+              onClick={() => void roll()}>{isRolling ? "Resolvendo ataque…" : "Rolar ataque"}</Button>
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">Sua ficha não tem um ataque de Dano direto disponível.</p>
+        ))}
+        {!canAttack && !lastSummary && (
+          <p role="status" className="text-sm text-muted-foreground">Você precisa estar no seu turno e ter uma ação padrão disponível.</p>
+        )}
+        {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
+        {result && (
+          <div role="status" className="grid gap-1 rounded-md border bg-primary/5 p-3 text-sm">
+            <p className="font-medium">{outcomeLabel(result, encounter.state.interposeWindow?.id)}</p>
+            <p className="text-muted-foreground">
+              Ataque {result.attackTotal} contra defesa {result.defenseClass}{result.criticalHit ? " · crítico" : ""}.
+            </p>
+            {result.resistance && <p className="text-muted-foreground">
+              Resistência {result.resistance.total} contra CD {result.resistance.difficultyClass}.
+            </p>}
+            {result.target.conditions.length > 0 && <p>Condições: {result.target.conditions.join(", ")}.</p>}
+          </div>
+        )}
+        {lastSummary && "mode" in lastSummary && lastSummary.mode === "countered" && (
+          <p role="status" className="text-sm font-medium">Ataque interrompido por contraposição.</p>
+        )}
+        {canAttack && (
+          <Button type="button" variant="ghost" className="min-h-11 justify-start" onClick={() => setAdvanced(true)}>
+            Ver outras formas de causar Dano
+          </Button>
+        )}
+      </section>
+    );
+  }
 
   return (
     <Card aria-labelledby="encounter-damage-title">
