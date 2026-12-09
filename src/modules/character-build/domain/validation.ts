@@ -20,6 +20,7 @@ import {
   getPowerReactionActionViolations,
   getPowerReactionTriggerViolations,
 } from "@/modules/powers/domain/power-validation";
+import { getSheetAttackProfileBonus } from "@/modules/powers/domain/sheet-attack-profile";
 import type { Power } from "@/modules/powers/domain/types";
 import { getConstructProfileViolations, getConstructBuybackRankViolations } from "@/modules/constructs";
 import { calculatePowerPointBreakdown } from "./economy";
@@ -481,7 +482,9 @@ const validatePowerLimits = (
   const notEvaluable: RuleViolation[] = [];
 
   input.powers.forEach((power, powerIndex) => {
-    getPowerLimitEvaluations(power, input.powerLevel, powerIndex).forEach(
+    getPowerLimitEvaluations(power, input.powerLevel, powerIndex,
+      (member, effectId, range) => getSheetAttackProfileBonus(input, member, effectId, range),
+    ).forEach(
       (evaluation) => {
         if (evaluation.status === "exceeded") {
           limits.push(
@@ -489,8 +492,10 @@ const validatePowerLimits = (
               "power.rank-limit",
               evaluation.path,
               "error",
-              "Graduação de poder excede o limite calculável para o alcance efetivo.",
-              { actual: evaluation.rank, limit: evaluation.limit },
+              evaluation.attackTotal === undefined
+                ? "Graduação de poder excede o limite calculável para o alcance efetivo."
+                : `${power.name}: bônus de ataque + graduação do efeito excedem o limite de NP.`,
+              { actual: evaluation.attackTotal ?? evaluation.rank, limit: evaluation.limit },
             ),
           );
         }
@@ -504,7 +509,7 @@ const validatePowerLimits = (
               evaluation.path,
               "not-evaluable",
               evaluation.reason === "attack-profile"
-                ? "Efeito de ataque exige perfil de ataque vinculado para avaliar ataque + efeito."
+                ? `${power.name}: em Poderes, abra o efeito ${evaluation.effectId} e selecione o perfil de ataque para conferir o limite de NP.`
                 : evaluation.reason === "defense-profile"
                   ? "O limite de Deflexão depende da Resistência e do NP do personagem protegido."
                   : "Não foi possível avaliar o limite de NP sem identificar o efeito e seu modo de uso.",

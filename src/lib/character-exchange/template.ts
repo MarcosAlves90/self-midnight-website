@@ -244,6 +244,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "Não acrescente perícias arbitrárias à lista principal: use os IDs oficiais descritos no guia. Perícias personalizadas devem ser especializações com parentId e specialization.",
     "Uma perícia ausente equivale a valor 0 na importação. Ainda assim, inclua as perícias relevantes para tornar o arquivo claro para uma pessoa.",
     "Em modifiers, modifierId deve ser igual a modifier.id. Use appliesTo somente com IDs presentes em effects; omita-o quando o modificador vale para o poder inteiro.",
+    "Para um efeito que exige teste de ataque, effectOptions[effectId].attackProfileSkillId pode apontar para o ID da especialização de combate apropriada na ficha. Use null para declarar ataque sem especialização; omita quando não souber. Não use bônus de ataque numérico nem invente uma especialização.",
     "Em effectOptions, cada chave deve ser um ID presente em effects. alternatives usa recursivamente a mesma estrutura de Power e pode ser omitido.",
     "Mantenha campos desconhecidos em extensions para futuras versões, sem sobrescrever campos oficiais. A plataforma migra versões antigas quando houver uma migração disponível.",
     "Não inclua meta.aiGuide no arquivo final se estiver gerando uma ficha a partir deste modelo; ele é documentação e é ignorado na criação da ficha.",

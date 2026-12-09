@@ -69,6 +69,8 @@ export interface Effect {
 
 export interface EffectOptions {
   aflicaoContextualNature?: AfflictionContextualNature;
+  /** ID of a compatible sheet specialty; null explicitly uses no specialty. */
+  attackProfileSkillId?: string | null;
   customName?: string;
   sub?: string;
   description?: string;

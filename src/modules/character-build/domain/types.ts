@@ -19,6 +19,8 @@ export interface CharacterBudgetInput {
   skills: Array<{
     id?: string;
     attribute?: string;
+    parentId?: string;
+    specialization?: string;
     value?: number;
     others?: number;
     isTemplate?: boolean;

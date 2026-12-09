@@ -515,6 +515,11 @@ function validatePower(
           "referencia um efeito inexistente",
         );
       const options = power.effectOptions[effectId];
+      if (isObject(options) && options.attackProfileSkillId !== undefined &&
+        options.attackProfileSkillId !== null && (typeof options.attackProfileSkillId !== "string" || !options.attackProfileSkillId.trim())) {
+        add(errors, `${path}.effectOptions.${effectId}.attackProfileSkillId`,
+          "deve ser o identificador de uma especialização ou null para usar apenas o ataque base");
+      }
       if (isObject(options) && options.aflicaoContextualNature !== undefined &&
         (effectId !== "aflicao" || !isAfflictionContextualNature(options.aflicaoContextualNature))) {
         add(errors, `${path}.effectOptions.${effectId}.aflicaoContextualNature`, "é uma natureza de Aflição inválida");
