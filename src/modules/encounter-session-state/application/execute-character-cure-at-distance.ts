@@ -1,3 +1,4 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
 import { createCharacterDefenseTarget } from "@/modules/combat-resolution";
@@ -310,6 +311,11 @@ export function executeCharacterCureAtDistance(
 
   const power = findPower(request.actorCharacter, powerId);
   const profile = getSupportedCureAtDistanceProfile(power, effectId);
+  const attackModifiers = [{ label: "Destreza", value: getAttributeRank(request.actorCharacter, "DES") }];
+  attackModifiers.push(...linkedSheetAttackModifiers({
+    character: request.actorCharacter, power, effectId, range: "distancia", rank: profile.rank,
+    permanentBase: attackModifiers, session, participantId: actorId,
+  }));
   const treatmentModifiers = getTreatmentModifiers(
     request.actorCharacter,
     session,
@@ -333,12 +339,7 @@ export function executeCharacterCureAtDistance(
       touch: {
         kind: "attack",
         targetDefense,
-        modifiers: [
-          {
-            label: "Destreza",
-            value: getAttributeRank(request.actorCharacter, "DES"),
-          },
-        ],
+        modifiers: attackModifiers,
       },
     },
     rollD20,

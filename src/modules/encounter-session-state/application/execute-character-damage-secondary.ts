@@ -1,3 +1,4 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { getEncounterParticipantUserId } from "../../encounter-state";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
@@ -290,6 +291,10 @@ export function executeCharacterDamageSecondary(
       value: accurateRanks * 2,
     });
   }
+  attackModifiers.push(...linkedSheetAttackModifiers({
+    character: request.actorCharacter, power, effectId, range: isClose ? "perto" : "distancia",
+    rank: profile.rank, permanentBase: attackModifiers, session, participantId: actorId,
+  }));
 
   const targetDefense = createCharacterDefenseTarget({
     character: request.targetCharacter,

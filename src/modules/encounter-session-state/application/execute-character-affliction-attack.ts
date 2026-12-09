@@ -1,3 +1,4 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
 import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
@@ -487,14 +488,21 @@ export function executeCharacterAfflictionAttack(
       value: accurateRanks * 2,
     });
   }
-  const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
-    advantages: mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
-    range: isClose ? "close" : "ranged",
-    permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
-    effectRank: profile.rank,
-    powerLevel: request.actorCharacter.status.powerLevel,
-  });
-  if (generalAdvantage) attackModifiers.push(generalAdvantage);
+  if (mountedVehicle === undefined) {
+    attackModifiers.push(...linkedSheetAttackModifiers({
+      character: request.actorCharacter, power, effectId, range: isClose ? "perto" : "distancia",
+      rank: profile.rank, permanentBase: attackModifiers, session, participantId: actorId,
+    }));
+  } else {
+    const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
+      advantages: mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
+      range: isClose ? "close" : "ranged",
+      permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
+      effectRank: profile.rank,
+      powerLevel: request.actorCharacter.status.powerLevel,
+    });
+    if (generalAdvantage) attackModifiers.push(generalAdvantage);
+  }
   const threatMinimum = getImprovedCriticalThreatMinimum(
     mountedVehicle === undefined ? request.actorCharacter.advantages : undefined,
     { powerId, effectId },

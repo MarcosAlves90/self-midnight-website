@@ -88,7 +88,7 @@ export function AttackProfilePicker({
       </NativeSelect>
       <p id={id + "-description"} className="text-xs text-muted-foreground">
         {stale ? "A especialização vinculada não está mais disponível. " : ""}
-        Esta escolha confere o limite da ficha. Ela não muda a rolagem na mesa.
+        A especialização entra no limite de NP da ficha e na rolagem deste ataque.
       </p>
     </div>
   );

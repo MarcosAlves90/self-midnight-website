@@ -200,3 +200,14 @@ describe("expanded verified alternate profiles", () => {
     expect(reviewStaticDamageArray({ ...power("base", 8), alternatives: [withEffect("cura", 5)] }).status).toBe("ineligible");
   });
 });
+
+
+it("does not reject an otherwise verified array solely because a sheet links a specialization", () => {
+  const sheet = {
+    ...power("principal", 6), effectOptions: { dano: { attackProfileSkillId: "punch" } },
+    alternatives: [{ ...power("secondary", 4), effectOptions: { dano: { attackProfileSkillId: null } } }],
+  };
+  expect(reviewStaticDamageArray(sheet)).toMatchObject({
+    status: "eligible", primaryBudget: 6, constructionCost: 7,
+  });
+});

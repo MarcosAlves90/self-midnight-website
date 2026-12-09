@@ -59,3 +59,16 @@ it("blocks Enhanced DES +1 only beyond the actual purchased attack boundary and 
   // Trusted sheet changed after activation: stale projection must still obey the new sheet cap.
   expect(() => tryAttack(blocked.actor)).toThrow(/Nível de Poder/);
 });
+
+
+it("includes the linked combat specialty before activating an ability increase", () => {
+  const f = enhancedAttackCapFixture(0);
+  const actor = { ...f.actor, powers: f.actor.powers.map((entry) => entry.id === "blast"
+    ? { ...entry, effectOptions: { ...entry.effectOptions, dano: { ...entry.effectOptions?.dano, attackProfileSkillId: "solar" } } }
+    : entry),
+    skills: [{ id: "solar", name: "Solar", specialization: "Solar",
+      parentId: "COMBATE_DISTANCIA", attribute: "DES", value: 5 }],
+  };
+  expect(() => executeEnhancedTrait(f.encounter, f.session, 4, activateProjectedDexterity, actor))
+    .toThrow(/Nível de Poder de um ataque direto/);
+});

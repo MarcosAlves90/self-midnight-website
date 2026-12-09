@@ -1,3 +1,4 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
 import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
@@ -497,24 +498,31 @@ export function executeCharacterDamageAttack(
       value: accurateRanks * 2,
     });
   }
-  const permanentAttack = attackModifiers.reduce((total, modifier) => total + modifier.value, 0) +
-    (sceneAttack?.skill?.base ?? 0);
-  const capDamage = sceneAttack?.permanentDamageRank ?? profile.rank;
-  const powerLevel = request.actorCharacter.status.powerLevel;
-  if (sceneAttack && (!Number.isSafeInteger(powerLevel) || powerLevel < 1 ||
-    permanentAttack + capDamage > 2 * powerLevel)) {
-    throw new Error("O ataque mais o Dano excede 2 × o Nível de Poder.");
+  if (!sceneAttack && !equipmentAttack) {
+    attackModifiers.push(...linkedSheetAttackModifiers({
+      character: request.actorCharacter, power, effectId, range: isClose ? "perto" : "distancia",
+      rank: profile.rank, permanentBase: attackModifiers, session, participantId: actorId,
+    }));
+  } else {
+    const permanentAttack = attackModifiers.reduce((total, modifier) => total + modifier.value, 0) +
+      (sceneAttack?.skill?.base ?? 0);
+    const capDamage = sceneAttack?.permanentDamageRank ?? profile.rank;
+    const powerLevel = request.actorCharacter.status.powerLevel;
+    if (sceneAttack && (!Number.isSafeInteger(powerLevel) || powerLevel < 1 ||
+      permanentAttack + capDamage > 2 * powerLevel)) {
+      throw new Error("O ataque mais o Dano excede 2 × o Nível de Poder.");
+    }
+    const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
+      advantages: request.actorCharacter.advantages,
+      range: isClose ? "close" : "ranged",
+      permanentAttackBonus: permanentAttack,
+      effectRank: capDamage,
+      powerLevel,
+    });
+    if (generalAdvantage) attackModifiers.push(generalAdvantage);
+    if (sceneAttack?.skill)
+      attackModifiers.push({ label: sceneAttack.skill.label, value: sceneAttack.skill.effective });
   }
-  const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
-    advantages: request.actorCharacter.advantages,
-    range: isClose ? "close" : "ranged",
-    permanentAttackBonus: permanentAttack,
-    effectRank: capDamage,
-    powerLevel,
-  });
-  if (generalAdvantage) attackModifiers.push(generalAdvantage);
-  if (sceneAttack?.skill)
-    attackModifiers.push({ label: sceneAttack.skill.label, value: sceneAttack.skill.effective });
   const threatMinimum = getImprovedCriticalThreatMinimum(
     request.actorCharacter.advantages,
     { powerId, effectId },

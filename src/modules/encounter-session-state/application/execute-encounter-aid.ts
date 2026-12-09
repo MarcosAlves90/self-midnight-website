@@ -1,6 +1,7 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { getGeneralAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
 import { isEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
-import { countModifierApplications } from "@/modules/powers";
+import { countModifierApplications, getPowerEffectProfile } from "@/modules/powers";
 import { hasSuppressedActivePower } from "@/modules/power-uses/domain/nullify-suppression-ledger";
 import { getActiveElongation } from "./active-elongation";
 import { listCharacterDamageAttackOptions } from "./execute-character-damage-attack";
@@ -48,16 +49,32 @@ function resolveSupportCheck(
     if (typeof value !== "number" || !Number.isSafeInteger(value)) return;
     const power = powers.find(({ id }) => id === powerId);
     const accuracy = power && effectId ? countModifierApplications(power.modifiers, effectId, "acurado") * 2 : 0;
-    const general = getGeneralAttackAdvantage(supporter.advantages, profile.range);
+    const baseline = [{ label: close ? "Luta" : "Destreza", value },
+      ...(accuracy ? [{ label: "Acurado", value: accuracy }] : [])];
+    let profileModifiers: CheckModifier[];
+    if (power && effectId) {
+      try {
+        profileModifiers = linkedSheetAttackModifiers({
+          character: supporter, power, effectId, range: close ? "perto" : "distancia",
+          rank: getPowerEffectProfile(power, effectId).rank,
+          permanentBase: baseline, session, participantId,
+        });
+      } catch {
+        return; // Invalid/stale powers cannot be chosen as the supporting attack.
+      }
+    } else {
+      const general = getGeneralAttackAdvantage(supporter.advantages, profile.range);
+      profileModifiers = [
+        ...(powerId === undefined ? [{ label: "Combate corpo a corpo desarmado", value: unarmedSkill(supporter, session, participantId) }] : []),
+        ...(general ? [general] : []),
+      ];
+    }
     const checkTrait = close ? "fighting" as const : undefined;
     const checkSession = withGrabCheckConditions(encounter, session, participantId, "ataque", checkTrait);
     return {
       ...(checkTrait ? { checkTrait } : {}),
       modifiers: [
-        { label: close ? "Luta" : "Destreza", value },
-        ...(powerId === undefined ? [{ label: "Combate corpo a corpo desarmado", value: unarmedSkill(supporter, session, participantId) }] : []),
-        ...(general ? [general] : []),
-        ...(accuracy ? [{ label: "Acurado", value: accuracy }] : []),
+        ...baseline, ...profileModifiers,
         ...(spatial.attackPenalty ? [{ label: "Alcance", value: spatial.attackPenalty }] : []),
         ...spatial.modifiers,
         ...collectSessionAttackModifiers(checkSession, {

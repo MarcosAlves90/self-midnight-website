@@ -69,6 +69,8 @@ export function reviewLinkedOffensivePower(power: Power): LinkedOffensiveReview 
     return unsupported("O recorte Ligado não combina outros modificadores ofensivos.");
   let range: "perto" | "distancia" | undefined;
   const components: LinkedOffensiveComponent[] = [];
+  const declaredSkills = new Set(power.effects.map(({ id }) => power.effectOptions?.[id]?.attackProfileSkillId).filter((id) => id !== undefined));
+  if (declaredSkills.size > 1) return unsupported("Ataques Ligados devem compartilhar o mesmo perfil de ataque.");
 
   for (const effect of power.effects) {
     if (effect.id !== "dano" && effect.id !== "aflicao" && effect.id !== "enfraquecer")
@@ -102,7 +104,7 @@ export function reviewLinkedOffensivePower(power: Power): LinkedOffensiveReview 
           Object.keys(item.options ?? {}).some((key) => key !== "rank") ||
           (item.options?.rank !== undefined && item.options.rank !== profile.rank)))
       return unsupported("Distância Aumentada precisa cobrir toda a graduação de cada efeito.");
-    const fields = new Set(["rank", "customName", "description", "action", "range", "duration"]);
+    const fields = new Set(["rank", "customName", "description", "action", "range", "duration", "attackProfileSkillId"]);
     if (effect.id === "enfraquecer") {
       fields.add("enfraquecerAlvo");
       fields.add("enfraquecerResistencia");

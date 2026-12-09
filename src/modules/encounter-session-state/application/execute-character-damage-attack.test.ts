@@ -1458,3 +1458,48 @@ describe("routine Damage against minions", () => {
     expect(dice).toHaveBeenCalledTimes(1); // target resistance only
   });
 });
+
+describe("sheet specialization in the actual Damage roll", () => {
+  function sheetFor(rank: number, link: string | null | undefined = "solar") {
+    const sheet = character("actor", damagePower({
+      rank,
+      effectOptions: { dano: { attackProfileSkillId: link } },
+    }));
+    sheet.skills = [{
+      id: "solar", name: "Rajadas solares", specialization: "Rajadas solares",
+      parentId: "COMBATE_DISTANCIA", attribute: "DES", value: 4,
+    }, {
+      id: "throw", name: "Arremesso", specialization: "Arremesso",
+      parentId: "COMBATE_DISTANCIA", attribute: "DES", value: 9,
+    }];
+    return sheet;
+  }
+
+  it("uses the chosen specialty at the exact NP limit without applying the unrelated skill", () => {
+    const result = executeCharacterDamageAttack(startedEncounter(), session(), {
+      actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
+      actorCharacter: sheetFor(12), targetCharacter: character("target"),
+    }, () => 11);
+    expect(result.summary.attackTotal).toBe(19);
+    expect(result.summary.resistance?.difficultyClass).toBe(27);
+  });
+
+  it.each([[13, "solar", /Nível de Poder/], [12, "missing", /especialização/]] as const)(
+    "rejects rank %i with profile %s before any roll", (rank, selection, error) => {
+      const roller = vi.fn(() => 11);
+      expect(() => executeCharacterDamageAttack(startedEncounter(), session(), {
+        actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
+        actorCharacter: sheetFor(rank, selection), targetCharacter: character("target"),
+      }, roller)).toThrow(error);
+      expect(roller).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves explicit base-only attacks without borrowing a skill", () => {
+    const result = executeCharacterDamageAttack(startedEncounter(), session(), {
+      actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
+      actorCharacter: sheetFor(12, null), targetCharacter: character("target"),
+    }, () => 11);
+    expect(result.summary.attackTotal).toBe(15);
+  });
+});
