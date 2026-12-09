@@ -285,7 +285,7 @@ describe("character Multiattack Weaken encounter integration", () => {
     }];
     const state = startedEncounter();
     const guarded = character("target-2");
-    guarded.defenses.aparar = 20;
+    guarded.defenses = { aparar: 20, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 };
     const result = executeCharacterWeakenMultiattack(
       isMinion ? { ...state, minionParticipantIds: ["actor"] } : state,
       session(),
