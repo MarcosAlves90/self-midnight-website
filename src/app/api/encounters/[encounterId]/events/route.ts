@@ -25,7 +25,7 @@ import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants }
 import { assertTabletopEncounterActorAuthorized, isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
-import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
+import { executeWakeSleeper, rollWakeHearing } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
 import { EncounterActionBudgetError } from "@/modules/encounter-state/domain/encounter-state";
 import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
@@ -230,6 +230,7 @@ export async function POST(
         : undefined;
     let extraEffortResistanceRoll: number | undefined;
     let recoverAfflictionRoll: number | undefined;
+    let wakeHearingRoll: number | undefined;
     const slamRolls: number[] = [];
     const concentrationDice: number[] = [];
     const disarmDice: number[] = [];
@@ -391,6 +392,31 @@ export async function POST(
         } catch (error) {
           throw new EncounterHttpError(409, error instanceof Error ? error.message : "Recuperar indisponível.");
         }
+      }
+
+      if (event.type === "roll-wake-hearing") {
+        if (!canReferee) throw new EncounterHttpError(403, "Só o mestre pode testar o despertar.");
+        if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "A cena mudou. Confira o som novamente.");
+        const sleeper = Object.hasOwn(current.state.participants, event.participantId)
+          ? current.state.participants[event.participantId] : undefined;
+        if (!sleeper?.characterId) throw new EncounterHttpError(409, "O personagem precisa de uma ficha vinculada.");
+        const owner = getEncounterParticipantUserId(sleeper);
+        const row = await transaction.get(db.collection("users").doc(owner).collection("characters").doc(sleeper.characterId));
+        if (!row.exists) throw new EncounterHttpError(409, "A ficha vinculada não está disponível.");
+        let result;
+        try {
+          result = rollWakeHearing(current.state, current.session, event, mapFirestoreToCharacter(row.id, row.data() ?? {}),
+            () => (wakeHearingRoll ??= randomInt(1, 21)));
+        } catch (error) {
+          throw new EncounterHttpError(409, error instanceof Error ? error.message : "Teste de audição indisponível.");
+        }
+        const patch = { state: { ...current.state, lastWakeHearing: result.receipt },
+          session: result.session, version: current.version + 1, updatedAt: new Date() };
+        const document = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, document, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document, cloudAreaResolutions: [] };
       }
 
       if (event.type === "wake-sleeper") {

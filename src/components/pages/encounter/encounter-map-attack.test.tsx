@@ -8,13 +8,15 @@ vi.hoisted(() => {
   });
 });
 import React, { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import type { EncounterDamageAttackOptions, EncounterDocument } from "@/services/repository/encounter-repo";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterSpatialPosition } from "./encounter-spatial-position";
 import { EncounterMapCureAction } from "./encounter-map-cure-action";
 import { listCharacterCureOptions } from "@/modules/encounter-session-state/application/execute-character-cure";
+import { EncounterWakeSleeper } from "./encounter-wake-sleeper";
+import { applySessionEvent } from "@/modules/session-state";
 
 afterEach(cleanup);
 
@@ -79,6 +81,40 @@ it.each(["holder", "gm"])("does not offer attacking on a different player's turn
     isApplying={false} onApplyEvent={vi.fn()} onOpenAction={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: /Holder pelo mapa|Ver Holder no mapa/ }));
   expect(screen.queryByRole("button", { name: "Atacar Holder" })).toBeNull();
+});
+
+it.each(["gm", "actor"])("offers a map-based hearing check only to the GM (%s)", async (viewer) => {
+  const encounter = fixture();
+  encounter.session = applySessionEvent(encounter.session!, { type: "apply-condition", condition: {
+    id: "sleep", conditionId: "asleep", participantId: "holder", label: "Dormindo", components: ["condition"],
+  } }).state;
+  encounter.state.participants.actor.position = { x: 0, y: 0 };
+  encounter.state.participants.holder.position = { x: 15, y: 0 };
+  const onConfirm = vi.fn();
+  function Map() {
+    const [selected, select] = useState<string>();
+    return <>
+      <EncounterSpatialPosition encounter={encounter} currentUserId={viewer} isAdministrator={viewer === "gm"}
+        onApplyEvent={vi.fn()} onOpenAction={(action, id) => { if (action === "wake-hearing") select(id); }} />
+      {selected && <EncounterWakeSleeper encounter={encounter} targetId={selected} disabled={false} onConfirm={onConfirm} />}
+    </>;
+  }
+  render(<Map />);
+  fireEvent.contextMenu(screen.getByRole("button", { name: /Mover Holder pelo mapa|Ver Holder no mapa/ }));
+  if (viewer !== "gm") {
+    expect(screen.queryByRole("menuitem", { name: "Despertar" })).toBeNull();
+    expect(onConfirm).not.toHaveBeenCalled();
+    return;
+  }
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Despertar" }));
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Testar audição" });
+  expect(within(button.closest("form")!).queryByRole("spinbutton")).toBeNull();
+  expect(button.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Origem do som"), { target: { value: "actor" } });
+  fireEvent.change(screen.getByLabelText("Barreira entre as peças"), { target: { value: "door" } });
+  fireEvent.click(button);
+  expect(onConfirm).toHaveBeenCalledWith({ type: "roll-wake-hearing", participantId: "holder",
+    expectedVersion: 3, sourceParticipantId: "actor", subtle: false, barrier: "door" });
 });
 
 it("never substitutes a different eligible target when the selected target is missing", async () => {

@@ -18,6 +18,7 @@ import {
 import {
   AlertTriangle,
   Ban,
+  Ear,
   HeartPulse,
   LocateFixed,
   Move,
@@ -38,6 +39,7 @@ import type {
 } from "@/modules/encounter-state";
 import { getEncounterParticipantUserId, isCreatedObjectParticipant, listEncounterMapParticipantIds } from "@/modules/encounter-state";
 import { isHeroPointRecoverableConditionId } from "@/modules/hero-point-uses";
+import { isAsleepCondition } from "@/modules/session-state";
 import { hasRemoteControlVehicleFeature } from "@/modules/character-assets";
 import {
   getEffectiveCharacterSizeRank,
@@ -60,6 +62,7 @@ import {
 
 export type EncounterActionPanel =
   | "damage"
+  | "wake-hearing"
   | "cure"
   | "natural-damage-recovery"
   | "hero-point-recovery"
@@ -80,6 +83,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
   Record<EncounterActionPanel, string>
 > = {
   damage: "Dano",
+  "wake-hearing": "Despertar",
   cure: "Cura",
   "natural-damage-recovery": "Recuperação natural de Dano",
   "hero-point-recovery": "Recuperação com Hero Point",
@@ -507,6 +511,7 @@ function EncounterToken({
   passengerCarrierLabel,
   onAttackTarget,
   onCureTarget,
+  onWakeHearing,
   onChoosePerspective,
   perspectiveLabel,
   isPerspective,
@@ -531,6 +536,7 @@ function EncounterToken({
   passengerCarrierLabel?: string;
   onAttackTarget?: () => void;
   onCureTarget?: () => void;
+  onWakeHearing?: () => void;
   onChoosePerspective?: () => void;
   perspectiveLabel?: string;
   isPerspective: boolean;
@@ -555,6 +561,9 @@ function EncounterToken({
     ...(onCureTarget && !tray ? [{
       id: "cure-target", label: isPerspective ? "Curar a si mesmo" : "Curar", icon: HeartPulse,
       onSelect: onCureTarget,
+    }] : []),
+    ...(onWakeHearing ? [{
+      id: "wake-hearing", label: "Despertar", icon: Ear, onSelect: onWakeHearing,
     }] : []),
     ...createTokenActions(
       openAction,
@@ -1420,6 +1429,9 @@ export function EncounterSpatialPosition({
       allowVehicleMove: canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
+      ...(isGm && encounter.session?.participants[participant.id]?.conditions.some(
+        ({ conditionId }) => isAsleepCondition(conditionId),
+      ) ? { onWakeHearing: () => onOpenAction?.("wake-hearing", participant.id) } : {}),
       ...(canTarget && activeId !== participant.id ? { onAttackTarget: () => {
         selectParticipant(participant.id);
         onOpenAction?.("damage", participant.id, undefined, activeId);

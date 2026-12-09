@@ -10,11 +10,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   verifyIdToken: vi.fn(),
   getAdminDb: vi.fn(),
+  randomInt: vi.fn(() => 19),
 }));
 vi.mock("@/lib/firebaseAdmin", () => mock);
+vi.mock("node:crypto", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:crypto")>()),
+  randomInt: mock.randomInt,
+}));
 import { POST } from "./route";
 
-function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retry = false, diehard = false, immortalityRank?: number) {
+function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retry = false, diehard = false, immortalityRank?: number, hearingOnly = false) {
   vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
   let stored = resistanceFixture(false, false);
   let session = applySessionEvent(stored.session!, {
@@ -71,6 +76,16 @@ function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retr
       : stored.state,
     session,
   };
+  if (hearingOnly) {
+    stored.tabletop = true;
+    stored.state = applyEncounterEvent(applyEncounterEvent(stored.state, {
+      type: "set-position", participantId: "target", position: { x: 0, y: 0 },
+    }).state, { type: "set-position", participantId: "caster", position: { x: 20, y: 0 } }).state;
+    const target = stored.session!.participants.target;
+    stored.session = { ...stored.session!, participants: { ...stored.session!.participants, target: {
+      ...target, conditions: target.conditions.filter(({ id }) => id === "sleep-from-affliction"),
+    } } };
+  }
   const reference = { id: stored.id };
   const lock = { id: "test-erasure-lock" };
   const sheet = { id: "char-target" };
@@ -126,7 +141,10 @@ function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retr
 }
 
 function send(event: object, uid = "admin") {
-  mock.verifyIdToken.mockResolvedValueOnce({ uid, admin: uid === "admin" });
+  mock.verifyIdToken.mockResolvedValueOnce({
+    uid: uid === "former-admin" ? "admin" : uid,
+    admin: uid === "admin" || uid === "other-admin",
+  });
   return POST(new Request("http://test.invalid/api/encounters/encounter-1/events", {
     method: "POST",
     headers: { authorization: "Bearer test", "content-type": "application/json" },
@@ -242,12 +260,11 @@ describe("recovery-cycle turn events", () => {
     const command = {
       type: "wake-sleeper",
       participantId: "target",
-      reason: "hearing-perception",
-      hearingDegrees: 3,
+      reason: "outside-hearing",
       expectedVersion: 3,
     };
     expect((await send(command, "owner-1")).status).toBe(403);
-    expect((await send({ ...command, hearingDegrees: 2 })).status).toBe(400);
+    expect((await send({ ...command, reason: "hearing-perception", hearingDegrees: 3 })).status).toBe(400);
     expect((await send({ ...command, expectedVersion: 2 })).status).toBe(409);
     expect(update).not.toHaveBeenCalled();
 
@@ -261,6 +278,28 @@ describe("recovery-cycle turn events", () => {
     ]);
     expect((await send(command)).status).toBe(409);
     expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("rolls hearing server-side once across transaction retry and persists a failed awakening", async () => {
+    const { read, update, loadSheet, abandonedPatches } = fixture(false, false, true, true, false, undefined, true);
+    const command = { type: "roll-wake-hearing", participantId: "target", sourceParticipantId: "caster",
+      expectedVersion: 3, barrier: "wall", subtle: true };
+    expect((await send(command, "owner-1")).status).toBe(403);
+    expect((await send(command, "former-admin")).status).toBe(403);
+    expect((await send({ ...command, degrees: 3 })).status).toBe(400);
+    expect((await send({ ...command, expectedVersion: 2 })).status).toBe(409);
+    expect(mock.randomInt).not.toHaveBeenCalled();
+    expect(loadSheet).not.toHaveBeenCalled();
+    const result = await send(command, "other-admin");
+    expect(result.status, await result.text()).toBe(200);
+    expect(mock.randomInt).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(read().version).toBe(4);
+    expect(read().state.lastWakeHearing).toMatchObject({ participantId: "target", woke: false, difficulty: 35 });
+    expect(abandonedPatches[0].state?.lastWakeHearing).toEqual(read().state.lastWakeHearing);
+    expect(JSON.stringify(read().state.lastWakeHearing)).not.toContain("char-target");
+    expect((await send(command)).status).toBe(409);
+    expect(mock.randomInt).toHaveBeenCalledTimes(1);
   });
 
   it("does not roll mid-round or invent a defense for a missing sheet", async () => {
