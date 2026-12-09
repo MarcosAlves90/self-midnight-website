@@ -126,16 +126,7 @@ export function EncounterNullifyAreaAction({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedAttackKey, setSelectedAttackKey] = useState("");
-  const [areaMode, setAreaMode] = useState<
-    | "manual"
-    | "burst"
-    | "line"
-    | "cone"
-    | "cylinder"
-    | "cloud"
-    | "perception"
-    | "shapeable"
-  >("manual");
+  const [manualSelection, setManualSelection] = useState<string>();
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [perceptionConfirmation, setPerceptionConfirmation] = useState<{
     scene: string;
@@ -222,7 +213,7 @@ export function EncounterNullifyAreaAction({
             : [];
       });
       setSelectedEffects({});
-      setAreaMode("manual");
+      setManualSelection(undefined);
       setOriginX(actorPositionX === undefined ? "" : String(actorPositionX));
       setOriginY(actorPositionY === undefined ? "" : String(actorPositionY));
       setDirectionX("1");
@@ -310,6 +301,9 @@ export function EncounterNullifyAreaAction({
     perception: perceptionAvailable,
     shapeable: shapeableAvailable,
   };
+  const shape = selectedAttack?.areaShape;
+  const geometryAvailable = shape !== undefined && availableGeometry[shape];
+  const areaMode = shape && geometryAvailable && manualSelection !== selectedAttackKey ? shape : "manual";
   const modeLabels = {
     burst: "Explosão",
     line: "Linha",
@@ -374,29 +368,6 @@ export function EncounterNullifyAreaAction({
     setOriginY((current) => (current ? current : String(actorPositionY)));
   }, [actorPositionX, actorPositionY]);
 
-  useEffect(() => {
-    if (
-      (areaMode === "burst" && !burstAvailable) ||
-      (areaMode === "line" && !lineAvailable) ||
-      (areaMode === "cone" && !coneAvailable) ||
-      (areaMode === "cylinder" && !cylinderAvailable) ||
-      (areaMode === "cloud" && !cloudAvailable) ||
-      (areaMode === "perception" && !perceptionAvailable) ||
-      (areaMode === "shapeable" && !shapeableAvailable)
-    ) {
-      setAreaMode("manual");
-    }
-  }, [
-    areaMode,
-    burstAvailable,
-    coneAvailable,
-    cylinderAvailable,
-    cloudAvailable,
-    lineAvailable,
-    perceptionAvailable,
-    shapeableAvailable,
-  ]);
-
   const resolvedTargetIds = useMemo(
     () =>
       (areaMode === "burst" && burstAvailable) ||
@@ -457,6 +428,9 @@ export function EncounterNullifyAreaAction({
           )
         ) {
           next[target.participantId] = selected;
+        } else if (effects.length === 1) {
+          const [{ powerId, effectId }] = effects;
+          next[target.participantId] = { powerId, effectId };
         }
       }
       return next;
@@ -880,7 +854,7 @@ export function EncounterNullifyAreaAction({
                         !availableGeometry[selectedAttack.areaShape]
                       }
                       onClick={() => {
-                        setAreaMode(selectedAttack.areaShape);
+                        setManualSelection(undefined);
                         setActionError(null);
                       }}
                     >
@@ -895,7 +869,7 @@ export function EncounterNullifyAreaAction({
                       aria-pressed={areaMode === "manual"}
                       disabled={isExecuting}
                       onClick={() => {
-                        setAreaMode("manual");
+                        setManualSelection(selectedAttackKey);
                         setActionError(null);
                       }}
                     >
