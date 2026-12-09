@@ -1,3 +1,4 @@
+import { settleHostedImmortality } from "../../hosted-immortality";
 import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-state/application/reconcile-sustained-personal-effects";
 import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -474,10 +475,11 @@ export async function POST(
       }
 
       const objectEffects = reconcileSustainedEncounterEffects(result.encounter, result.session);
+      const settled = await settleHostedImmortality(db, transaction, current, objectEffects.encounter, objectEffects.session);
       const updated: EncounterDocument = {
         ...current,
-        state: objectEffects.encounter,
-        session: objectEffects.session,
+        state: settled.encounter,
+        session: settled.session,
         version: current.version + 1,
         updatedAt: new Date(),
       };

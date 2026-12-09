@@ -1,4 +1,5 @@
 import { listEncounterSecondChanceOptions } from "@/modules/encounter-state/domain/second-chance-approvals";
+import { getImmortalityTimelineChange, parseImmortalityTimelineCommand, settleLocalEncounterImmortality, type ImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
 import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
 import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
@@ -419,6 +420,9 @@ function ensureStorageLoaded(): void {
     });
   }
 }
+
+// All repository instances in this local session share the same held-hit lock.
+const resolvingLocalInterposes = new Set<string>();
 
 export class LocalEncounterRepository implements EncounterRepository {
   constructor(
@@ -866,10 +870,15 @@ export class LocalEncounterRepository implements EncounterRepository {
   private commitEncounterMutation(
     encounterId: string,
     updated: EncounterDocument,
+    change?: ImmortalityTimelineChange,
+    consumedInterposeWindowId?: string,
   ): void {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    assertEncounterMutationAllowed(current.state);
+    const completedHeldHit = consumedInterposeWindowId !== undefined &&
+      consumedInterposeWindowId === current.state.interposeWindow?.id &&
+      updated.state.interposeWindow === undefined;
+    if (!completedHeldHit) assertEncounterMutationAllowed(current.state);
     if (updated.version !== current.version + 1) {
       throw new Error("O encontro mudou. Recarregue antes de tentar novamente.");
     }
@@ -881,6 +890,24 @@ export class LocalEncounterRepository implements EncounterRepository {
       updated.state = reconciled.encounter;
       updated.session = reconciled.session;
     }
+    if (current.session && updated.session) {
+      const settled = settleLocalEncounterImmortality({
+        before: current.state, after: updated.state,
+        previousSession: current.session, session: updated.session, change,
+        loadSheet: (id) => {
+          const participant = Object.hasOwn(updated.state.participants, id)
+            ? updated.state.participants[id] : undefined;
+          if (!participant?.characterId || participant.kind === "object") return null;
+          const owner = getEncounterParticipantUserId(participant);
+          if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return null;
+          return new LocalCharacterRepository(owner).readCharacterSnapshot(participant.characterId);
+        },
+      });
+      if (encountersById.get(encounterId) !== current)
+        throw new Error("O encontro mudou. Recarregue antes de tentar novamente.");
+      updated.state = settled.encounter;
+      updated.session = settled.session;
+    }
     encountersById.set(encounterId, updated);
   }
 
@@ -889,6 +916,20 @@ export class LocalEncounterRepository implements EncounterRepository {
     input: InterposeCommand,
   ): Promise<EncounterDocument> {
     const command = parseInterposeCommand(input);
+    if (resolvingLocalInterposes.has(encounterId))
+      throw new Error("A Interposição deste encontro já está sendo resolvida.");
+    resolvingLocalInterposes.add(encounterId);
+    try {
+      return await this.commitInterposeCommand(encounterId, command);
+    } finally {
+      resolvingLocalInterposes.delete(encounterId);
+    }
+  }
+
+  private async commitInterposeCommand(
+    encounterId: string,
+    command: InterposeCommand,
+  ): Promise<EncounterDocument> {
     const current = encountersById.get(encounterId);
     if (!current || current.status !== "active" || !current.session)
       throw new Error("Encontro indisponível.");
@@ -929,7 +970,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated, undefined,
+      command.command === "configure" ? undefined : command.windowId);
     persist();
     emit();
     return clone(updated);
@@ -3342,6 +3384,19 @@ export class LocalEncounterRepository implements EncounterRepository {
         !canReferee)
       throw new Error("Somente o mestre pode encerrar o turno sob controle.");
 
+    if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
+      if (current.adminId !== this.userId)
+        throw new Error("Somente o mestre deste encontro pode adjudicar a Imortalidade.");
+      const command = parseImmortalityTimelineCommand(event);
+      if (current.status !== "active" || !current.session || current.version !== command.expectedVersion)
+        throw new Error("O encontro mudou. Confirme a Imortalidade novamente.");
+      const updated = { ...current, version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated, getImmortalityTimelineChange(command));
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
     if (event.type === "confirm-imposed-scene-action" || event.type === "manage-scene-transformation") {
       if (!canReferee)
         throw new Error("Somente o mestre deste encontro pode adjudicar a condição.");
@@ -4278,10 +4333,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     const now = new Date();
     const result = reviewComplicationProposal(initial, existing, input, this.userId, now.toISOString());
     if (!result.duplicate) {
-      localProposals.set(encounterId, list.map((proposal) => proposal.id === input.id ? result.proposal : proposal));
       if (result.session !== initial.session) {
         this.commitEncounterMutation(encounterId, { ...initial, session: result.session, updatedAt: now, version: initial.version + 1 });
       }
+      const latestProposals = localProposals.get(encounterId) ?? [];
+      localProposals.set(encounterId, latestProposals.map((proposal) => proposal.id === input.id ? result.proposal : proposal));
       persist();
       if (result.session !== initial.session) emit();
     }

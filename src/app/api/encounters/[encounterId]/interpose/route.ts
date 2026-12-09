@@ -1,3 +1,4 @@
+import { settleHostedImmortality } from "../../hosted-immortality";
 import { createRetryStableD20 } from "@/modules/check-resolution/application/retry-stable-d20";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
@@ -135,8 +136,9 @@ export async function POST(
           cause instanceof Error ? cause.message : "Interposição inválida.",
         );
       }
+      const settled = await settleHostedImmortality(db, transaction, current, resolved.state, resolved.session);
       const patch = {
-        ...resolved,
+        state: settled.encounter, session: settled.session,
         version: current.version + 1,
         updatedAt: new Date(),
       };

@@ -416,6 +416,10 @@ export class LocalCharacterRepository implements CharacterRepository {
   }
 
   async getCharacter(characterId: string): Promise<CharacterDocument | null> {
+    return this.readCharacterSnapshot(characterId);
+  }
+
+  readCharacterSnapshot(characterId: string): CharacterDocument | null {
     this.applyLocalPowerPointBalances();
     const character = charactersByUser
       .get(this.userId)

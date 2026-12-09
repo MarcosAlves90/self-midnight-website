@@ -437,6 +437,7 @@ export interface EncounterAwarenessChoice {
 }
 
 export interface EncounterState {
+  immortality?: import("@/modules/encounter-session-state/application/settle-encounter-immortality").EncounterImmortalityLedger;
   lastImposedAction?: import("@/modules/encounter-session-state/application/execute-scene-agency").SceneImposedReceipt;
   sceneTransformations?: Readonly<Record<string, import("@/modules/encounter-session-state/application/execute-scene-agency").SceneTransformation>>;
   lastFinishingAttack?: import("@/modules/encounter-session-state/application/execute-finishing-attack").FinishingAttackReceipt;

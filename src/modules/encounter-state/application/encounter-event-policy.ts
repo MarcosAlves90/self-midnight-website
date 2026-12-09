@@ -105,6 +105,7 @@ export function isContextualAdvantageCommand(event: EncounterEventCommand): even
 export type EncounterEventCommand =
   | { type: "approve-second-chance-focus"; participantId: string; expectedVersion: number;
       focus: import("@/modules/advantages/domain/second-chance").SecondChanceCombatFocus; approved: boolean }
+  | import("../../encounter-session-state/application/settle-encounter-immortality").ImmortalityTimelineCommand
   | import("../../encounter-session-state/application/execute-scene-agency").SceneAgencyCommand
   | import("../../encounter-session-state/application/execute-finishing-attack").FinishingAttackCommand
   | import("../../encounter-session-state/application/execute-slam-attack").SlamAttackCommand
@@ -333,6 +334,12 @@ export function assertEncounterEventAuthorized({
   if (event.type === "add-confirmed-movement-zone" || event.type === "remove-confirmed-movement-zone") {
     if (!isAdministrator || !actorId || actorId !== adminId)
       throw new Error("Só o mestre do encontro pode confirmar ou remover terreno.");
+    return;
+  }
+
+  if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
+    if (!actorId || actorId !== adminId)
+      throw new Error("Somente o mestre deste encontro pode adjudicar a Imortalidade.");
     return;
   }
 

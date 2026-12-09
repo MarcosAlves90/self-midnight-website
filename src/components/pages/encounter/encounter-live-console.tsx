@@ -7,6 +7,7 @@ import styles from "./encounter-tabletop.module.css";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
+import { EncounterImmortalityPanel } from "./encounter-immortality-panel";
 import { EncounterAgencyPanel } from "./encounter-agency-panel";
 import { EncounterConflictManeuvers } from "./encounter-conflict-maneuvers";
 import { EncounterPersonalPowers } from "./encounter-personal-powers";
@@ -1868,6 +1869,8 @@ export function EncounterLiveConsole({
           isApplying={isApplying}
           onApply={onApplyEvent}
         />
+        <EncounterImmortalityPanel key={`${encounter.id}:immortality`} encounter={encounter}
+          userId={currentUserId} disabled={isApplying} apply={onApplyEvent} />
         <EncounterAgencyPanel key={encounter.id} encounter={encounter} userId={currentUserId}
           isAdministrator={isAdministrator} disabled={isApplying} apply={onApplyEvent} />
         </section>

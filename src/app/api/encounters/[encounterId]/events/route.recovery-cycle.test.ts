@@ -1,3 +1,4 @@
+import { EFFECTS } from "@/lib/powers/effects";
 import {
   resistanceCharacter,
   resistanceFixture,
@@ -13,7 +14,7 @@ const mock = vi.hoisted(() => ({
 vi.mock("@/lib/firebaseAdmin", () => mock);
 import { POST } from "./route";
 
-function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retry = false, diehard = false) {
+function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retry = false, diehard = false, immortalityRank?: number) {
   vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
   let stored = resistanceFixture(false, false);
   let session = applySessionEvent(stored.session!, {
@@ -25,7 +26,7 @@ function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retr
       label: "Moribundo",
       components: ["condition"],
       source: "damage",
-      ...(diehard ? { failureDegrees: 2 } : {}),
+      ...(diehard || immortalityRank ? { failureDegrees: 2 } : {}),
     },
   }).state;
   session = applySessionEvent(session, {
@@ -76,7 +77,9 @@ function fixture(atWrap: boolean, missingCharacter = false, asleep = false, retr
   const baseCharacter = resistanceCharacter();
   const character = {
     ...baseCharacter,
-    defenses: { ...baseCharacter.defenses, fortitude: retry || diehard ? 0 : 30 },
+    defenses: { ...baseCharacter.defenses, fortitude: immortalityRank ? -30 : retry || diehard ? 0 : 30 },
+    ...(immortalityRank ? { powers: [{ id: "returned", name: "Immortality", rank: immortalityRank,
+      effects: EFFECTS.filter(({ id }) => id === "imortalidade"), descriptors: [], modifiers: [] }] } : {}),
     ...(diehard ? { advantages: [{ id: "diehard", advantageId: "duro_de_matar", ranks: 1 }] } : {}),
   };
   const loadSheet = vi.fn();
@@ -137,6 +140,31 @@ afterEach(() => {
 });
 
 describe("recovery-cycle turn events", () => {
+  it("allows only the GM to advance fictional time and rejects replay and forged fields", async () => {
+    const { read, update } = fixture(true, false, false, false, false, 19);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.04);
+    try {
+      expect((await send({ type: "advance-turn", expectedVersion: 3 })).status).toBe(200);
+      const death = read().state.immortality?.pending[0];
+      expect(death).toMatchObject({ participantId: "target", due: { kind: "scene-time" } });
+      const event = { type: "advance-immortality-scene-clock", expectedVersion: read().version, elapsedSeconds: 6 };
+      expect((await send(event, "owner-1")).status).toBe(403);
+      expect((await send({ ...event, elapsedSeconds: 0 })).status).toBe(400);
+      expect((await send({ ...event, elapsedSeconds: 0.5 })).status).toBe(400);
+      expect((await send({ ...event, powerId: "forged" })).status).toBe(400);
+      expect((await send({ type: "clear-immortality-limitation", expectedVersion: read().version,
+        participantId: "target", deathConditionId: death!.deathConditionId })).status).toBe(409);
+      expect(update).toHaveBeenCalledTimes(1);
+      expect((await send({ ...event, elapsedSeconds: 5 })).status).toBe(200);
+      expect(read().state.immortality?.pending).toHaveLength(1);
+      expect((await send(event)).status).toBe(409);
+      expect((await send({ ...event, expectedVersion: read().version, elapsedSeconds: 1 })).status).toBe(200);
+      expect(read().state.immortality?.pending).toEqual([]);
+      expect(read().session?.participants.target.heroPoints).toBe(0);
+      expect(update).toHaveBeenCalledTimes(3);
+    } finally { random.mockRestore(); }
+  });
+
   it.each([
     [{ type: "advance-turn", expectedVersion: 3 }, 2],
     [{ type: "delay-turn", participantId: "caster", expectedVersion: 3 }, 3],
@@ -153,6 +181,26 @@ describe("recovery-cycle turn events", () => {
     expect((await send(event)).status).toBe(409);
     expect(update).toHaveBeenCalledTimes(1);
     expect(loadSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it("schedules a live death and clears it on the following round once, across a reload", async () => {
+    const { read } = fixture(true, false, false, false, false, 20);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.04);
+    try {
+      expect((await send({ type: "advance-turn", expectedVersion: 3 })).status).toBe(200);
+      const stored = read();
+      expect(stored.session?.participants.target.conditions.some(({ conditionId }) => conditionId === "morto")).toBe(true);
+      expect(stored.state.immortality?.pending).toMatchObject([{ participantId: "target", powerId: "returned" }]);
+      stored.state = JSON.parse(JSON.stringify(stored.state));
+      for (let n = 0; read().state.round < 3 && n < 4; n++) {
+        expect((await send({ type: "advance-turn", expectedVersion: read().version })).status).toBe(200);
+      }
+      expect(read().state.round).toBe(3);
+      expect(read().state.immortality?.pending).toEqual([]);
+      expect(read().session?.participants.target.heroPoints).toBe(0);
+      expect(read().session?.participants.target.conditions.map(({ id }) => id)).toContain("independent-incapacity");
+      expect(read().session?.participants.target.conditions.some(({ conditionId }) => conditionId === "morto")).toBe(false);
+    } finally { random.mockRestore(); }
   });
 
   it("keeps the periodic Fortitude result stable across a Firestore retry", async () => {
