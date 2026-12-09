@@ -70,8 +70,7 @@ import { EncounterGmPrep } from "./encounter-gm-prep";
 import { EncounterStandaloneAdventure } from "./encounter-standalone-adventure";
 import { EncounterLuck } from "./encounter-luck";
 import { PageHeading } from "@/components/ui/page-heading";
-import Link from "next/link";
-import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
+import { TABLES_PATH } from "@/lib/table-route";
 import { EncounterConsole } from "./encounter-console";
 import { CreateTabletopForm, TabletopRoster } from "./tabletop-setup";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
@@ -97,7 +96,7 @@ function localUserProfile(user: User): UserProfile {
   };
 }
 
-export function EncounterPage() {
+export function EncounterPage({ initialTableId }: { initialTableId?: string } = {}) {
   const { user, isAdmin, loading: authLoading } = useAuth();
   const { users, fetchUsers, isLoadingUsers } = useAdmin();
   const [encounters, setEncounters] = useState<EncounterDocument[]>([]);
@@ -110,7 +109,7 @@ export function EncounterPage() {
   const [isApplying, setIsApplying] = useState(false);
   const [isConfiguring, setIsConfiguring] = useState(false);
   const [activeEncounterId, setActiveEncounterId] = useState<string | null>(
-    null,
+    initialTableId ?? null,
   );
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const requestedUsers = useRef(false);
@@ -149,15 +148,6 @@ export function EncounterPage() {
   }, [repository, user]);
 
   useEffect(() => {
-    setActiveEncounterId((currentId) => {
-      if (currentId && encounters.some((item) => item.id === currentId)) {
-        return currentId;
-      }
-      return encounters[0]?.id ?? null;
-    });
-  }, [encounters]);
-
-  useEffect(() => {
     if (
       !isAdmin ||
       !isConfiguring ||
@@ -188,8 +178,19 @@ export function EncounterPage() {
     );
   }, [user, users]);
 
-  const activeEncounter =
-    encounters.find((item) => item.id === activeEncounterId) ?? encounters[0];
+  const activeEncounter = encounters.find((item) => item.id === activeEncounterId);
+  const listHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusTableList = useRef(false);
+  useEffect(() => {
+    if (activeEncounter || !focusTableList.current) return;
+    focusTableList.current = false;
+    listHeadingRef.current?.focus();
+  }, [activeEncounter]);
+  const viewTableList = () => {
+    focusTableList.current = true;
+    if (window.location.search) window.history.replaceState(window.history.state, "", TABLES_PATH);
+    setActiveEncounterId(null);
+  };
   useEffect(() => {
     if (!activeEncounter || focusAfterMapChange.current !== activeEncounter.id)
       return;
@@ -981,13 +982,29 @@ export function EncounterPage() {
           />
         </div>
         <div className="flex min-h-0 flex-1 justify-center overflow-auto bg-slate-950 bg-[linear-gradient(to_right,#24314b_1px,transparent_1px),linear-gradient(to_bottom,#24314b_1px,transparent_1px)] bg-[size:3rem_3rem] p-4">
-          <Card className="my-auto w-full max-w-md shadow-xl">
+          <Card className="my-auto w-full max-w-xl shadow-xl">
             <CardContent className="space-y-3 pt-0">
               <Grid3X3 className="size-6 text-primary" aria-hidden="true" />
-              <h2 className="text-lg font-semibold">Você ainda não tem mesas</h2>
+              <h2 ref={listHeadingRef} tabIndex={-1} className="text-lg font-semibold">
+                {encounters.length ? "Escolha uma mesa" : "Você ainda não tem mesas"}
+              </h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Crie um mapa para jogar ou peça ao mestre para compartilhar uma mesa com seu e-mail.
+                {encounters.length ? "Abra um mapa existente ou crie uma mesa nova." : "Crie um mapa para jogar ou peça ao mestre para compartilhar uma mesa com seu e-mail."}
               </p>
+              {activeEncounterId && <p role="status" className="text-sm text-muted-foreground">Essa mesa não está disponível para a sua conta.</p>}
+              {encounters.length > 0 && (
+                <ul className="grid gap-2" aria-label="Mesas disponíveis">
+                  {encounters.map((table) => (
+                    <li key={table.id}>
+                      <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-between whitespace-normal text-left"
+                        onClick={() => selectMap(table.id)}>
+                        <span>{table.title}</span>
+                        <span className="text-xs text-muted-foreground">{table.adminId === user.uid ? "Sua mesa" : "Compartilhada"}</span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 <Sheet open={isConfiguring} onOpenChange={(open) => {
                   if (open || !isCreating) setIsConfiguring(open);
@@ -1014,9 +1031,6 @@ export function EncounterPage() {
                     </div>
                   </SheetContent>
                 </Sheet>
-              <Link href={CAMPAIGNS_PATH} className="block py-1 text-sm text-muted-foreground underline underline-offset-4">
-                Recursos de campanhas existentes
-              </Link>
             </CardContent>
           </Card>
         </div>
@@ -1268,6 +1282,7 @@ export function EncounterPage() {
         onExecuteTeamWeakenAttack={executeTeamWeakenAttack}
         mapsButtonRef={mapsButtonRef}
         onSelectMap={selectMap}
+        onViewTableList={viewTableList}
         onDuplicateMap={canReferee ? duplicateEncounter : undefined}
         onConfigureAnother={() => setIsConfiguring(true)}
       />

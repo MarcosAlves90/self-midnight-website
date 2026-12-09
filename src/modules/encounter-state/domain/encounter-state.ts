@@ -2997,8 +2997,8 @@ function reduceEncounterEvent(
 
   switch (event.type) {
     case "add-participant": {
-      assertNotStarted(state);
-      assertEmptyPreStartActionBudgets(state);
+      if (state.started && event.participant.kind !== "object") assertNotStarted(state);
+      if (!state.started) assertEmptyPreStartActionBudgets(state);
       validateParticipant(event.participant);
       if (event.participant.grabHold !== undefined || event.participant.readiedAction !== undefined)
         throw new Error("participant cannot enter with an active maneuver");
@@ -3017,8 +3017,12 @@ function reduceEncounterEvent(
         state: {
           ...state,
           participants,
-          initiativeOrder: sortParticipantIds(participants),
-          actionsByParticipant: cloneActionBudgets(state.actionsByParticipant),
+          initiativeOrder: state.started
+            ? [...state.initiativeOrder, event.participant.id]
+            : sortParticipantIds(participants),
+          actionsByParticipant: state.started
+            ? { ...cloneActionBudgets(state.actionsByParticipant), [event.participant.id]: { standard: 0, move: 0, free: 0 } }
+            : cloneActionBudgets(state.actionsByParticipant),
         },
         changed: true,
       };

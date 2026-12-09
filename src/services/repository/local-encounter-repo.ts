@@ -508,10 +508,18 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
-    const { addTabletopCharacter, assertTabletopCommand } = await import("./tabletop-roster");
+    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, parseTabletopCommand } = await import("./tabletop-roster");
+    command = parseTabletopCommand(command);
     const document = encountersById.get(encounterId);
     if (!document) throw new Error("Mesa não encontrada.");
     assertTabletopCommand(document, this.userId, command);
+    if (command.type === "add-object") {
+      const updated = addTabletopObject(document, command, "scene-object:" + createId());
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return clone(updated);
+    }
     if (command.type !== "add-character") throw new Error("Convites estão disponíveis quando você estiver conectado ao MidNight.");
     const [participant] = await resolveEncounterParticipantDrafts([
       { userId: this.userId, characterId: command.characterId, ...(command.vehicleAssetId === undefined ? {} : { vehicleAssetId: command.vehicleAssetId }) },

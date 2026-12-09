@@ -335,7 +335,7 @@ export default function Inventory() {
           >
             <Link href={CAMPAIGNS_PATH}>
               <Users aria-hidden="true" />
-              Campanhas e veículos compartilhados
+              Veículos compartilhados
             </Link>
           </Button>
         }

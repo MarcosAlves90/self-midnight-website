@@ -1,11 +1,8 @@
-import type { Metadata } from "next";
-import { CampaignManagementPage } from "@/components/pages/campaign/campaign-management-page";
+import { redirect } from "next/navigation";
+import { legacyTableDestination } from "@/lib/table-route";
 
-export const metadata: Metadata = {
-  title: "Campanhas",
-  description: "Organize sua mesa, gerencie membros e acompanhe os veículos da campanha.",
-};
-
-export default function CampaignsPage() {
-  return <CampaignManagementPage />;
+export default async function LegacyCampaignsPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  redirect(legacyTableDestination(await searchParams, true));
 }

@@ -74,7 +74,7 @@ export default function DashboardPage() {
         </h2>
         <div className="grid grid-cols-1 gap-2 @min-[20rem]/main:grid-cols-2 @lg/main:gap-4">
           <QuickActionLink
-            href="/dashboard/encontro"
+            href="/dashboard/mesas"
             icon={<Swords aria-hidden="true" />}
             title="Mesas"
             description="Crie um mapa ou entre em uma mesa compartilhada."

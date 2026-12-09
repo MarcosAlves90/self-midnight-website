@@ -21,7 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 const navMain = [
   { title: "Visão geral", url: "/dashboard", icon: House },
   { title: "Galeria", url: "/dashboard/galeria", icon: FolderOpen },
-  { title: "Mesas", url: "/dashboard/encontro", icon: Swords },
+  { title: "Mesas", url: "/dashboard/mesas", icon: Swords },
   { title: "Loja", url: "/dashboard/loja", icon: Store },
   {
     title: "Personagem",
