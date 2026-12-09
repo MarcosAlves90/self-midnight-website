@@ -116,6 +116,34 @@ const data: CharacterData = {
 };
 
 describe("character pack power identity", () => {
+  it("does not activate a scoped modifier when a custom effect receives a portable key", async () => {
+    const power = structuredClone(custom);
+    delete power.modifiers[0].appliesTo;
+    power.modifiers[0].modifier.appliesTo = ["effect-1"];
+    power.modifiers[0].modifier.pricingByEffect = {
+      "effect-1-1": { costPerRank: 8 },
+    };
+    const source: CharacterDocument = {
+      ...data,
+      id: "source-character",
+      powers: [power],
+      advantages: [],
+    };
+    const pack = exportCharacterPack({ characters: [source], folders: [] });
+    const exported = pack.characters[0].powers[0];
+    expect(exported.effects[0].id).not.toMatch(/^effect-1(-1)?$/);
+    expect(exported.modifiers[0].modifier.appliesTo).toEqual(["effect-1"]);
+    expect(exported.modifiers[0].modifier.pricingByEffect).toEqual({
+      "effect-1-1": { costPerRank: 8 },
+    });
+    expect(cost(exported)).toBe(cost(power));
+    const parsed = parseCharacterPack(JSON.stringify(pack));
+    if (!parsed.ok) throw Error(JSON.stringify(parsed.errors));
+    const repository = new LocalCharacterRepository("inactive-scope");
+    const imported = await repository.importCharacterPack(parsed.plan);
+    const saved = (await repository.getCharacter(imported.characterIds[0]))!;
+    expect(cost(saved.powers[0])).toBe(cost(power));
+  });
   it.each(["2", null, -1, 10000])(
     "rejects an invalid effective override cost (%j)",
     (costPerRank) => {
