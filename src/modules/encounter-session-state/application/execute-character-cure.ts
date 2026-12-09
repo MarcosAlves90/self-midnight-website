@@ -374,6 +374,9 @@ export function executeCharacterCure(
   if (!canTouchForOrdinaryCure(encounter, actorId, targetId)) {
     throw new Error("Cura por toque exige um alvo ao alcance e sem barreiras.");
   }
+  if (session.participants[targetId].absentAbilities?.includes("VIG")) {
+    throw new Error("Cura comum não funciona em um alvo sem Vigor.");
+  }
   const engine = executePowerCureUse(
     encounter,
     session,

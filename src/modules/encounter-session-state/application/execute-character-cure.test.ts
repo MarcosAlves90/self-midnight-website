@@ -357,6 +357,15 @@ describe("character Cure encounter integration", () => {
     expect(options(positioned, session()).targets).toHaveLength(0);
     const injured = applyDamage(session());
     expect(options(positioned, injured).targets).toHaveLength(1);
+    const noStamina = {
+      ...injured,
+      participants: {
+        ...injured.participants,
+        target: { ...injured.participants.target, absentAbilities: ["VIG"] as const },
+      },
+    };
+    expect(options(positioned, noStamina).targets).toHaveLength(0);
+    expect(() => executeCharacterCure(positioned, noStamina, input)).toThrow(/Vigor/);
     const blocked = {
       ...positioned,
       lineOfEffectBlockers: [{ id: "wall", start: { x: 2, y: -2 }, end: { x: 2, y: 2 } }],

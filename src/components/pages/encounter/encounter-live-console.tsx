@@ -29,7 +29,8 @@ import { EncounterConcentrationControls } from "./encounter-concentration-contro
 
 import { getDropProneBlockReason } from "@/modules/encounter-session-state/application/execute-drop-prone";
 
-import { useRef, useState, type FormEvent, type Ref } from "react";
+import { useEffect, useRef, useState, type FormEvent, type Ref } from "react";
+import { canRecoverFromOrdinaryCure } from "@/modules/power-uses/domain/execute-power-cure";
 import { type Skill } from "@/lib/types/character";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import {
@@ -111,6 +112,8 @@ import { AttackTradeoffStatus } from "./encounter-attack-tradeoff-controls";
 import { getAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterCureAction } from "./encounter-cure-action";
+import { EncounterMapCureAction } from "./encounter-map-cure-action";
+import { getEncounterActorParticipantId } from "./encounter-ui";
 import { EncounterNaturalDamageRecoveryAction } from "./encounter-natural-damage-recovery-action";
 import { EncounterHeroPointRecoveryAction } from "./encounter-hero-point-recovery-action";
 import { EncounterEquipmentLifecycle } from "./encounter-equipment-lifecycle";
@@ -843,6 +846,29 @@ export function EncounterLiveConsole({
     apply({ type: "advance-turn", expectedVersion: encounter.version });
   };
   const activeParticipantId = encounter.state.activeParticipantId;
+  const cureActor = getEncounterActorParticipantId(encounter.state, currentUserId);
+  const cureSession = encounter.session;
+  const canPreviewCure = encounter.status === "active" && !!cureActor &&
+    (encounter.state.actionsByParticipant[cureActor]?.standard ?? 0) > 0 &&
+    !!cureSession && Object.keys(cureSession.participants).some((id) =>
+      canRecoverFromOrdinaryCure(cureSession, id));
+  const cureKey = JSON.stringify([encounter.id, encounter.version, currentUserId, cureActor]);
+  const [curePreview, setCurePreview] = useState<{ key: string; options: EncounterCureOptions }>();
+  useEffect(() => {
+    if (!canPreviewCure) return;
+    let cancelled = false;
+    // Coalesce bursts of live map movement; an older response must never
+    // enable an action against a more recent map state.
+    const timer = setTimeout(() => {
+      void onLoadCureOptions().then((options) => {
+        if (!cancelled && options.actorId === cureActor) setCurePreview({ key: cureKey, options });
+      }).catch(() => {
+        if (!cancelled) setCurePreview(undefined);
+      });
+    }, 120);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [canPreviewCure, cureActor, cureKey, onLoadCureOptions]);
+  const contextualCureOptions = canPreviewCure && curePreview?.key === cureKey ? curePreview.options : undefined;
   const trances = Object.entries(encounter.session?.participants ?? {}).flatMap(
     ([participantId, participant]) =>
       encounter.state.participants[participantId]
@@ -907,6 +933,19 @@ export function EncounterLiveConsole({
           />
         );
       case "cure":
+        if (actionTargetId && actionTurn) {
+          return <EncounterMapCureAction
+            key={JSON.stringify([encounter.id, actionTurn.round, actionTurn.actorId, actionTargetId])}
+            actorName={encounter.state.participants[actionTurn.actorId]?.label ?? "Ficha ativa"}
+            targetName={encounter.state.participants[actionTargetId]?.label ?? "Alvo"}
+            actorId={actionTurn.actorId}
+            targetId={actionTargetId}
+            version={encounter.version}
+            options={contextualCureOptions}
+            isExecuting={isApplying}
+            execute={onExecuteCure}
+          />;
+        }
         return (
           <EncounterCureAction
             encounter={encounter}
@@ -1910,6 +1949,9 @@ export function EncounterLiveConsole({
             isApplying={isApplying}
             onApplyEvent={onApplyEvent}
             onSelectParticipant={setSelectedParticipantId}
+            ordinaryCureTargetIds={contextualCureOptions?.cures.length
+              ? new Set(contextualCureOptions.targets.map(({ participantId }) => participantId))
+              : undefined}
             onOpenAction={(action, targetId, trigger, actorId) => {
               actionReturnRef.current = trigger ?? (targetId ?
                 Array.from(mapSectionRef.current?.querySelectorAll<HTMLElement>("[data-encounter-participant-id]") ?? [])
@@ -2021,14 +2063,16 @@ export function EncounterLiveConsole({
         >
           <SheetHeader>
             <SheetTitle>
-              {openAction === "damage" && actionTargetId ? "Atacar" : openAction === "vehicle-move"
+              {openAction === "damage" && actionTargetId ? "Atacar" : openAction === "cure" && actionTargetId ? "Curar" : openAction === "vehicle-move"
                 ? "Veículos"
                 : openAction
                   ? ENCOUNTER_ACTION_PANEL_LABELS[openAction]
                   : "Ação"}
             </SheetTitle>
             <SheetDescription>
-              {actionTargetId ? "Escolha o ataque. A mesa calcula a defesa e resolve o Dano." : "Escolha as opções da ação para aplicá-la no encontro."}
+              {actionTargetId && openAction === "damage" ? "Escolha o ataque. A mesa calcula a defesa e resolve o Dano."
+                : actionTargetId && openAction === "cure" ? "Você já escolheu quem vai receber a Cura."
+                : "Escolha as opções da ação para aplicá-la no encontro."}
             </SheetDescription>
           </SheetHeader>
           {!actionTargetId && dynamicArrayHandlers &&

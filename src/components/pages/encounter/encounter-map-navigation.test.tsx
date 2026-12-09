@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { executeCharacterDamageAttack } from "@/modules/encounter-session-state/application/execute-character-damage-attack";
+import { executeCharacterCure, listCharacterCureOptions } from "@/modules/encounter-session-state/application/execute-character-cure";
 import { disarmCharacter, disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
 import { EncounterLiveConsole } from "./encounter-live-console";
@@ -141,6 +142,74 @@ function consoleProps(): ComponentProps<typeof EncounterLiveConsole> {
     onExecuteTeamWeakenAttack: unexpectedCombat,
   };
 }
+
+it("heals the token selected in the context menu and consumes exactly one action", async () => {
+  const combat = disarmFixture();
+  const state = {
+    ...combat.encounter,
+    participants: {
+      ...combat.encounter.participants,
+      actor: { ...combat.encounter.participants.actor, position: { x: 0, y: 0 } },
+      holder: { ...combat.encounter.participants.holder, position: { x: 5, y: 0 } },
+    },
+  };
+  const session = applySessionEvent(combat.session, {
+    type: "apply-condition", condition: {
+      id: "holder-damage", participantId: "holder", conditionId: "abatido", label: "Abatido",
+      duration: { kind: "until-recovery" }, components: ["condition"],
+    },
+  }).state;
+  const sheet = {
+    ...disarmCharacter("actor", 0, 0),
+    skills: [],
+    powers: [{
+      id: "healing", name: "Cura", rank: 4, descriptors: [], modifiers: [],
+      effects: [{
+        id: "cura", name: "Cura", baseCost: 2, description: "",
+        category: "geral", action: "padrao", range: "perto", duration: "instantaneo",
+      } as const],
+    }],
+  };
+  const resolve = vi.fn();
+  const initial: EncounterDocument & { session: typeof session } = {
+    ...encounter, state, session, participantUserIds: ["actor", "holder"],
+  };
+  function Table() {
+    const [table, setTable] = useState(initial);
+    return <EncounterLiveConsole {...consoleProps()} encounter={table} availableMaps={[table]}
+      currentUserId="actor" isAdministrator={false}
+      onLoadCureOptions={async () => ({
+        ...listCharacterCureOptions(sheet, [{ participantId: "holder", label: "Holder" }], {
+          encounter: table.state, session: table.session, actorId: "actor",
+        }),
+        actorId: "actor",
+      })}
+      onExecuteCure={async (input) => {
+        if (input.mode !== undefined || input.expectedVersion !== table.version) throw new Error("Expected current tabletop version");
+        const result = executeCharacterCure(table.state, table.session, {
+          actorId: "actor", targetId: input.targetId, powerId: input.powerId, effectId: input.effectId,
+          actorCharacter: sheet,
+        }, () => 11);
+        resolve(result);
+        setTable({ ...table, version: table.version + 1, state: result.encounter, session: result.session });
+        return result.summary;
+      }} />;
+  }
+  render(<Table />);
+  const target = screen.getByRole("button", { name: "Ver Holder no mapa" });
+  // The action list is populated from the authoritative options before the menu is opened.
+  fireEvent.contextMenu(target);
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^Curar$/ }));
+  const panel = await screen.findByRole("dialog", { name: "Curar" });
+  expect(within(panel).queryByRole("combobox")).toBeNull();
+  fireEvent.click(within(panel).getByRole("button", { name: "Rolar Cura" }));
+  expect(await within(panel).findByText("1 condição de Dano recuperada.")).toBeDefined();
+  expect(resolve).toHaveBeenCalledTimes(1);
+  expect(resolve.mock.calls[0][0]).toMatchObject({
+    encounter: { actionsByParticipant: { actor: { standard: 0 } } },
+    summary: { actorId: "actor", targetId: "holder", checkTotal: 15, healed: 1 },
+  });
+});
 
 describe("maps and session", () => {
   it("groups the controls over one persistent canvas and keeps dialog focus reversible", async () => {

@@ -1,3 +1,4 @@
+import { createCureTransactionRolls } from "./cure-transaction-rolls";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { projectEncounterPowerOptions } from "@/modules/encounter-session-state/application/project-encounter-power-options";
 import {
@@ -134,6 +135,7 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     "afflictionEffectId",
     "minutesSinceDeath",
     "mode",
+    "expectedVersion",
   ]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
     throw new Error("A ação de Cura contém campos não permitidos");
@@ -157,6 +159,11 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
     throw new Error("O modo da ação de Cura é inválido");
   }
   const powerId = requiredText(input.powerId, "O poder de Cura é obrigatório");
+  if (input.expectedVersion !== undefined &&
+      (input.mode !== undefined || typeof input.expectedVersion !== "number" ||
+        !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0)) {
+    throw new Error("Versão inválida para a Cura pelo mapa.");
+  }
   const effectId = requiredText(
     input.effectId,
     "O efeito de Cura é obrigatório",
@@ -317,6 +324,7 @@ function parseCureInput(value: unknown): ExecuteEncounterCureInput {
         }
       : {}),
     ...(input.mode === undefined ? {} : { mode: input.mode }),
+    ...(typeof input.expectedVersion === "number" ? { expectedVersion: input.expectedVersion } : {}),
   };
 }
 
@@ -472,20 +480,6 @@ async function loadAfflictionSourceCharacters(
 
 function randomD20(): number {
   return Math.floor(Math.random() * 20) + 1;
-}
-
-function fixedRoller(values: readonly number[]) {
-  let index = 0;
-  return () => {
-    const value = values[index];
-    index += 1;
-    if (value === undefined) {
-      throw new Error(
-        "A resolução consumiu mais rolagens do que o fluxo suporta",
-      );
-    }
-    return value;
-  };
 }
 
 export async function GET(
@@ -685,30 +679,7 @@ export async function POST(
     const { encounterId } = await params;
     const db = getAdminDb();
     const encounterReference = db.collection("encounters").doc(encounterId);
-    const checkRolls =
-      input.mode === undefined
-        ? Array.from({ length: 1 }, randomD20)
-        : input.mode === "empathetic"
-          ? Array.from({ length: 1 }, randomD20)
-          : input.mode === "energizing"
-            ? Array.from({ length: 1 }, randomD20)
-            : input.mode === "at-distance"
-              ? Array.from({ length: 2 }, randomD20)
-              : input.mode === "at-perception"
-                ? Array.from({ length: 1 }, randomD20)
-                : input.mode === "affliction-recovery"
-                  ? Array.from({ length: 1 }, randomD20)
-                  : input.mode === "resurrection"
-                    ? Array.from({ length: 1 }, randomD20)
-                    : input.mode === "disease-poison"
-                      ? []
-                      : input.mode === "area"
-                        ? Array.from({ length: 1 }, randomD20)
-                        : input.mode === "disease-poison-area"
-                          ? []
-                          : input.mode === "stabilize-area"
-                            ? []
-                            : [];
+    const checkRolls = createCureTransactionRolls(input.mode, randomD20);
 
     const execution = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
@@ -730,6 +701,10 @@ export async function POST(
       );
       assertActionContext(current, user.uid);
       assertEncounterMutationAllowed(current.state);
+      if (input.mode === undefined && input.expectedVersion !== undefined &&
+          input.expectedVersion !== current.version) {
+        throw new EncounterCureHttpError(409, "A mesa mudou. Abra o menu do alvo novamente.");
+      }
       const actorId = getRequiredActorParticipantId(current, user.uid);
       const actor = current.state.participants[actorId];
 
@@ -862,7 +837,7 @@ export async function POST(
               targetCharacter,
               afflictionSourceCharacter,
             },
-            fixedRoller(checkRolls),
+            checkRolls(),
           );
         } catch (cause) {
           throw new EncounterCureHttpError(
@@ -1003,7 +978,7 @@ export async function POST(
               actorCharacter,
               targetCharacters,
             },
-            fixedRoller(checkRolls),
+            checkRolls(),
           );
         } catch (cause) {
           throw new EncounterCureHttpError(
@@ -1416,7 +1391,7 @@ export async function POST(
                   actorCharacter,
                   targetCharacter,
                 },
-                fixedRoller(checkRolls),
+                checkRolls(),
               )
             : input.mode === "disease-poison"
               ? executeCharacterCureDiseasePoison(
@@ -1443,7 +1418,7 @@ export async function POST(
                       actorCharacter,
                       targetCharacter,
                     },
-                    fixedRoller(checkRolls),
+                    checkRolls(),
                   )
                 : input.mode === "empathetic"
                   ? executeCharacterCureEmpathetic(
@@ -1457,7 +1432,7 @@ export async function POST(
                         actorCharacter,
                         targetCharacter,
                       },
-                      fixedRoller(checkRolls),
+                      checkRolls(),
                     )
                   : input.mode === "at-distance"
                     ? executeCharacterCureAtDistance(
@@ -1471,7 +1446,7 @@ export async function POST(
                           actorCharacter,
                           targetCharacter,
                         },
-                        fixedRoller(checkRolls),
+                        checkRolls(),
                       )
                     : input.mode === "at-perception"
                       ? executeCharacterCureAtPerception(
@@ -1485,7 +1460,7 @@ export async function POST(
                             actorCharacter,
                             targetCharacter,
                           },
-                          fixedRoller(checkRolls),
+                          checkRolls(),
                         )
                       : input.mode === "stabilize"
                         ? executeCharacterCureStabilize(
@@ -1535,7 +1510,7 @@ export async function POST(
                                   effectId: input.effectId,
                                   actorCharacter,
                                 },
-                                fixedRoller(checkRolls),
+                                checkRolls(),
                               );
       } catch (cause) {
         throw new EncounterCureHttpError(

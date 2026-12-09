@@ -106,6 +106,7 @@ export interface EncounterSpatialPositionProps {
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onSelectParticipant?: (participantId: string) => void;
   onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string) => void;
+  ordinaryCureTargetIds?: ReadonlySet<string>;
 }
 
 interface PositionDraft {
@@ -505,6 +506,7 @@ function EncounterToken({
   allowGmAdjudication,
   passengerCarrierLabel,
   onAttackTarget,
+  onCureTarget,
   onChoosePerspective,
   perspectiveLabel,
   isPerspective,
@@ -528,6 +530,7 @@ function EncounterToken({
   allowGmAdjudication: boolean;
   passengerCarrierLabel?: string;
   onAttackTarget?: () => void;
+  onCureTarget?: () => void;
   onChoosePerspective?: () => void;
   perspectiveLabel?: string;
   isPerspective: boolean;
@@ -548,6 +551,10 @@ function EncounterToken({
     ...(onAttackTarget && !tray ? [{
       id: "attack-target", label: "Atacar", icon: Swords,
       onSelect: onAttackTarget,
+    }] : []),
+    ...(onCureTarget && !tray ? [{
+      id: "cure-target", label: isPerspective ? "Curar a si mesmo" : "Curar", icon: HeartPulse,
+      onSelect: onCureTarget,
     }] : []),
     ...createTokenActions(
       openAction,
@@ -665,6 +672,7 @@ export function EncounterSpatialPosition({
   isApplying = false,
   onApplyEvent,
   onSelectParticipant,
+  ordinaryCureTargetIds,
   onOpenAction,
 }: EncounterSpatialPositionProps) {
   const participantIds = listEncounterMapParticipantIds(encounter.state);
@@ -1380,7 +1388,7 @@ export function EncounterSpatialPosition({
 
     const activeId = encounter.state.activeParticipantId;
     const actor = activeId ? encounter.state.participants[activeId] : undefined;
-    const canTarget = onOpenAction && !isApplying && encounter.state.started && activeId && activeId !== participant.id &&
+    const canTarget = onOpenAction && !isApplying && encounter.state.started && activeId &&
       perspectiveId === activeId && eligibleTurnActor === activeId &&
       !!actor?.characterId && !!participant.characterId &&
       participant.kind !== "object" && !participant.vehicleProfile &&
@@ -1412,9 +1420,13 @@ export function EncounterSpatialPosition({
       allowVehicleMove: canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
-      ...(canTarget ? { onAttackTarget: () => {
+      ...(canTarget && activeId !== participant.id ? { onAttackTarget: () => {
         selectParticipant(participant.id);
         onOpenAction?.("damage", participant.id, undefined, activeId);
+      } } : {}),
+      ...(canTarget && ordinaryCureTargetIds?.has(participant.id) ? { onCureTarget: () => {
+        selectParticipant(participant.id);
+        onOpenAction?.("cure", participant.id, undefined, activeId);
       } } : {}),
       onOpenAction: (action: EncounterActionPanel) => {
         selectParticipant(participant.id);

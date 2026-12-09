@@ -69,6 +69,85 @@ function complicationCharacterData(userId: string): CharacterData {
   };
 }
 
+describe("targeted local Cure concurrency", () => {
+  afterEach(() => {
+    resetLocalEncounterRepositoryForTests();
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects an outdated target before rolling if the table changes while sheets load", async () => {
+    const uid = "local-cure-owner";
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    let repo = new LocalEncounterRepository(uid, true);
+    const sheet = complicationCharacterData(uid);
+    sheet.powers = [{
+      id: "heal", name: "Cure", rank: 12, descriptors: [],
+      effects: EFFECTS.filter(({ id }) => id === "cura"),
+      modifiers: [],
+    }];
+    expect(sheet.powers[0].effects).toHaveLength(1);
+    const characterId = await new LocalCharacterRepository(uid).saveCharacter(sheet);
+    const table = await repo.createEncounter({ title: "Cure race", tabletop: true, participants: [{ userId: uid, characterId }] });
+    const targetId = table.state.initiativeOrder[0];
+    const started = await repo.applyEvent(table.id, { type: "start-encounter", combatantIds: [targetId] });
+    const injured = applySessionEvent(started.session!, { type: "apply-condition", condition: {
+      id: "local-cure-injury", participantId: targetId, conditionId: "tonto",
+      label: "Tonto", components: ["condition"], source: "damage", failureDegrees: 2,
+    } }).state;
+    storage.set("midnight-local-encounters", JSON.stringify([{ ...started, session: injured }]));
+    resetLocalEncounterRepositoryForTests();
+    repo = new LocalEncounterRepository(uid, true);
+    const original = LocalCharacterRepository.prototype.getCharacter;
+    let acknowledge!: () => void;
+    const began = new Promise<void>((resolve) => { acknowledge = resolve; });
+    let unblock!: () => void;
+    const gate = new Promise<void>((resolve) => { unblock = resolve; });
+    const reads = vi.spyOn(LocalCharacterRepository.prototype, "getCharacter").mockImplementation(async function (
+      this: LocalCharacterRepository, id: string,
+    ) {
+      acknowledge();
+      await gate;
+      return original.call(this, id);
+    });
+    const rolls = vi.spyOn(Math, "random").mockReturnValue(0.95);
+    try {
+      const action = { targetId, powerId: "heal", effectId: "cura", expectedVersion: started.version };
+      const work = repo.executeCure(table.id, action);
+      const rejected = expect(work).rejects.toThrow(/mudou/i);
+      await began;
+      const changed = await repo.updateTabletop(table.id, { type: "add-object", label: "Crate", material: "wood" });
+      expect(changed.state.actionsByParticipant[targetId].standard).toBe(1);
+      unblock();
+      await rejected;
+      expect(rolls).not.toHaveBeenCalled();
+      const characterRepo = new LocalCharacterRepository(uid);
+      reads.mockImplementation(async function (this: LocalCharacterRepository, id: string) {
+        const snapshot = await original.call(this, id);
+        await characterRepo.updateCharacter(id, { powers: [] });
+        return snapshot;
+      });
+      await expect(repo.executeCure(table.id, { ...action, expectedVersion: changed.version }))
+        .rejects.toThrow("Cure power was not found on the actor sheet");
+      expect(rolls).not.toHaveBeenCalled();
+      reads.mockRestore();
+      await characterRepo.updateCharacter(characterId, { powers: sheet.powers });
+      const fresh = await repo.executeCure(table.id, { ...action, expectedVersion: changed.version });
+      expect(fresh.encounter.state.actionsByParticipant[targetId].standard).toBe(0);
+      expect(rolls).toHaveBeenCalledTimes(1);
+    } finally {
+      unblock();
+      reads.mockRestore();
+      rolls.mockRestore();
+    }
+  });
+});
+
 describe("local encounter Cloud persistence", () => {
   afterEach(() => {
     resetLocalEncounterRepositoryForTests();
