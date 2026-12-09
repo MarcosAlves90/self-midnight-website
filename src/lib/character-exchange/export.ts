@@ -1,7 +1,6 @@
-import { isRemovableModifier } from "@/modules/powers/domain/power-cost";
+import { createPowerReferences, rekeyPower, rekeyPowerAdvantages, type PowerIdKind } from "./power-keys";
 import { mergeOpaqueExtensions } from "./opaque-extensions";
 import type { CharacterDocument, Folder, Skill } from "@/lib/types/character";
-import type { Power } from "@/modules/powers/domain/types";
 import {
   CHARACTER_PACK_FORMAT,
   CURRENT_CHARACTER_PACK_VERSION,
@@ -19,12 +18,7 @@ export interface CharacterPackExportSelection {
   includeAllFolders?: boolean;
 }
 
-interface PowerCounters {
-  power: number;
-  effect: number;
-  modifier: number;
-  modifierInstance: number;
-}
+type PowerCounters = Record<PowerIdKind, number>;
 
 export function selectExportFolders(
   characters: CharacterDocument[],
@@ -84,7 +78,7 @@ export function exportCharacterPack(
     power: 0,
     effect: 0,
     modifier: 0,
-    modifierInstance: 0,
+    "modifier-instance": 0,
   };
 
   const extensions = mergeOpaqueExtensions(selection.characters.map((item) => item.packExtensionsJson));
@@ -113,9 +107,9 @@ function exportCharacter(
   counters: PowerCounters,
 ): PortableCharacter {
   const identity = character.identity;
-  const powerIdMap = new Map<string, string>();
+  const references = createPowerReferences();
   const powers = character.powers.map((power) =>
-    rekeyPower(power, counters, powerIdMap),
+    rekeyPower(power, (kind) => `${kind}-${++counters[kind]}`, references),
   );
 
   return {
@@ -145,7 +139,7 @@ function exportCharacter(
       }),
     ),
     powers,
-    advantages: structuredClone(character.advantages ?? []),
+    advantages: rekeyPowerAdvantages(character.advantages ?? [], references),
     ...(character.assets === undefined
       ? {}
       : {
@@ -155,7 +149,7 @@ function exportCharacter(
               ? {}
               : {
                   linkedPowerIds: asset.linkedPowerIds.map(
-                    (powerId) => powerIdMap.get(powerId) ?? powerId,
+                    (powerId) => references.powerIds.get(powerId) ?? powerId,
                   ),
                 }),
           })),
@@ -175,64 +169,4 @@ function hasPortableSkillData(skill: Skill): boolean {
     (skill.others ?? 0) !== 0 ||
     skill.specialization !== undefined
   );
-}
-
-function rekeyPower(
-  power: Power,
-  counters: PowerCounters,
-  powerIdMap: Map<string, string>,
-): Power {
-  const clonedPower = structuredClone(power);
-  const originalPowerId = clonedPower.id;
-  const effectKeys = new Map<string, string>();
-
-  delete clonedPower.image;
-  clonedPower.id = `power-${++counters.power}`;
-  powerIdMap.set(originalPowerId, clonedPower.id);
-  clonedPower.effects = clonedPower.effects.map((effect) => {
-    const key = `effect-${++counters.effect}`;
-    effectKeys.set(effect.id, key);
-    return { ...effect, id: key };
-  });
-  clonedPower.modifiers = clonedPower.modifiers.map((modifier) => {
-    const key = isRemovableModifier(modifier)
-      ? modifier.modifierId
-      : `modifier-${++counters.modifier}`;
-    return {
-      ...modifier,
-      id: `modifier-instance-${++counters.modifierInstance}`,
-      modifierId: key,
-      ...(modifier.appliesTo === undefined
-        ? {}
-        : {
-            appliesTo: modifier.appliesTo.map(
-              (effectId) => effectKeys.get(effectId) ?? effectId,
-            ),
-          }),
-      modifier: {
-        ...modifier.modifier,
-        id: key,
-        ...(modifier.modifier.appliesTo === undefined
-          ? {}
-          : {
-              appliesTo: modifier.modifier.appliesTo.map(
-                (effectId) => effectKeys.get(effectId) ?? effectId,
-              ),
-            }),
-      },
-    };
-  });
-  if (clonedPower.effectOptions) {
-    clonedPower.effectOptions = Object.fromEntries(
-      Object.entries(clonedPower.effectOptions).map(([effectId, options]) => [
-        effectKeys.get(effectId) ?? effectId,
-        options,
-      ]),
-    );
-  }
-  clonedPower.alternatives = clonedPower.alternatives?.map((alternative) =>
-    rekeyPower(alternative, counters, powerIdMap),
-  );
-
-  return clonedPower;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { exportCharacterPack } from "./export";
+import { createPowerReferences } from "./power-keys";
 import { remapImportedAssets, remapImportedPowers } from "./import";
 import { parseCharacterPack } from "./parse";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -153,13 +154,13 @@ describe("character asset exchange", () => {
 
   it("remaps device links after imported powers receive runtime ids", () => {
     const sourceAssets = structuredClone(character.assets);
-    const powerIdMap = new Map<string, string>();
+    const references = createPowerReferences();
     const importedPowers = remapImportedPowers(
       [power],
       (kind) => `${kind}-generated`,
-      powerIdMap,
+      references,
     );
-    const importedAssets = remapImportedAssets(character.assets, powerIdMap);
+    const importedAssets = remapImportedAssets(character.assets, references.powerIds);
 
     expect(importedPowers[0].id).toBe("power-generated");
     expect(importedAssets?.[0].linkedPowerIds).toEqual(["power-generated"]);

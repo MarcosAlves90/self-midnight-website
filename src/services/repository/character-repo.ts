@@ -1,3 +1,4 @@
+import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
 "use client";
 
 import type {
@@ -547,12 +548,12 @@ export class FirebaseCharacterRepository implements CharacterRepository {
     const unknownFields = Object.fromEntries(
       Object.entries(source).filter(([key]) => !IMPORT_RESERVED_KEYS.has(key)),
     );
-    const powerIdMap = new Map<string, string>();
+    const references = createPowerReferences();
     const powers = options.importMode
-      ? remapImportedPowers(data.powers ?? [], createImportId, powerIdMap)
+      ? remapImportedPowers(data.powers ?? [], createImportId, references)
       : (data.powers ?? []);
     const sourceAssets = options.importMode
-      ? remapImportedAssets(data.assets, powerIdMap)
+      ? remapImportedAssets(data.assets, references.powerIds)
       : data.assets;
     const assets = stripProjectedCampaignAssets(sourceAssets);
 
@@ -570,7 +571,9 @@ export class FirebaseCharacterRepository implements CharacterRepository {
       ),
       skills: serializeSkills((data.skills as Skill[]) ?? INITIAL_SKILLS),
       powers,
-      advantages: structuredClone(data.advantages ?? []),
+      advantages: options.importMode
+        ? rekeyPowerAdvantages(data.advantages ?? [], references)
+        : structuredClone(data.advantages ?? []),
       ...(assets === undefined ? {} : { assets: structuredClone(assets) }),
       status: data.status ?? { powerLevel: 10, extraPoints: 0 },
       defenses: data.defenses ?? {
