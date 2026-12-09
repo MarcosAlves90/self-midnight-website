@@ -527,6 +527,7 @@ export async function GET(
     const derived = listCharacterCureOptions(
       actorCharacter,
       getTargetParticipants(current),
+      { encounter: current.state, actorId, session: current.session },
     );
     const empathetic = listCharacterCureEmpatheticOptions(
       actorCharacter,
