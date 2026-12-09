@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEncounterEvent, getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { applyEncounterEvent, getEncounterParticipantUserId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
 import { canManageEncounter, createEncounterDocument } from "./encounter-repo";
 import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, parseTabletopCommand, revokeTabletopAccess } from "./tabletop-roster";
 
@@ -50,7 +50,14 @@ describe("shared tabletop roster", () => {
     expect(subsequent.session?.participants[pcId]).toEqual(placed.session?.participants[pcId]);
     expect(() => addTabletopCharacter(subsequent, pc)).toThrow("já está");
     const active = { ...subsequent, state: applyEncounterEvent(subsequent.state, { type: "start-encounter" }).state };
-    expect(() => assertTabletopCommand(active, "player", add)).toThrow("antes de iniciar");
+    expect(() => assertTabletopCommand(active, "player", add)).not.toThrow();
+    const late = addTabletopCharacter(active, {
+      userId: "player", characterId: "hero-late", label: "Vega II", initiative: 100,
+    });
+    const lateId = late.state.initiativeOrder.at(-1)!;
+    expect(late.state.participants[lateId]).toMatchObject({ label: "Vega II", sceneOnly: true });
+    expect(late.state.actionsByParticipant[lateId]).toEqual({ standard: 0, move: 0, free: 0 });
+    expect(late.state.activeParticipantId).toBe(active.state.activeParticipantId);
     expect(() => assertTabletopCommand({ ...subsequent, status: "ended" }, "player", add)).toThrow("não está disponível");
   });
 
@@ -89,6 +96,23 @@ describe("shared tabletop roster", () => {
     });
     expect(addition.state.round).toBe(state.round);
     expect(applyEncounterEvent(addition.state, { type: "advance-turn" }).state.activeParticipantId).toBe(state.activeParticipantId);
+  });
+
+  it("starts combat for the selected roster without dropping bystanders from the scene", () => {
+    const one = addTabletopCharacter(empty(), { userId: "host", characterId: "hero", label: "Hero", initiative: 8 });
+    const [heroId] = one.state.initiativeOrder;
+    const two = addTabletopCharacter(one, { userId: "host", characterId: "witness", label: "Witness", initiative: 18 });
+    const witnessId = two.state.initiativeOrder.find((id) => id !== heroId)!;
+    const scene = addTabletopObject(two, { type: "add-object", label: "Crate", material: "wood" }, "scenery");
+    for (const invalid of [[], ["unknown"], [heroId, heroId], ["scenery"]]) {
+      expect(() => startEncounterStateWithInitiative(scene.state, () => 10, undefined, invalid)).toThrow(/personagem/);
+    }
+    const active = startEncounterStateWithInitiative(scene.state, () => 10, undefined, [heroId]).state;
+    expect(active.activeParticipantId).toBe(heroId);
+    expect(active.participants[witnessId]).toMatchObject({ label: "Witness", sceneOnly: true });
+    expect(active.participants.scenery.kind).toBe("object");
+    expect(active.actionsByParticipant[witnessId]).toEqual({ standard: 0, move: 0, free: 0 });
+    expect(applyEncounterEvent(active, { type: "advance-turn" }).state.activeParticipantId).toBe(heroId);
   });
 
   it("rejects path traversal, forged ownership, and malformed recipients", () => {

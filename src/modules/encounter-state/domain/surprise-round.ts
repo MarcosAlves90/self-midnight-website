@@ -63,7 +63,7 @@ export function resolveEncounterSurprise(
   if (input === undefined) return undefined;
   const choices = parseEncounterAwareness(input);
   const combatants = state.initiativeOrder.filter(
-    (id) => state.participants[id]?.kind !== "object",
+    (id) => state.participants[id]?.kind !== "object" && state.participants[id]?.sceneOnly !== true,
   );
   const combatantIds = new Set(combatants);
   if (

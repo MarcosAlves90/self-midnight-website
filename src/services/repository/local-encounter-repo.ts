@@ -4206,11 +4206,11 @@ export class LocalEncounterRepository implements EncounterRepository {
       event.type === "advance-turn" && current.session !== undefined
         ? advanceEncounterTurn(current.state, current.session, { cloudReview: event.cloudReview })
         : undefined;
-    if (event.type === "start-encounter" && event.awareness !== undefined && current.adminId !== this.userId)
-      throw new Error("Só o mestre pode confirmar a surpresa.");
+    if (event.type === "start-encounter" && (event.awareness !== undefined || event.combatantIds !== undefined) && current.adminId !== this.userId)
+      throw new Error("Só o mestre pode preparar o combate.");
     const started =
       event.type === "start-encounter"
-        ? startEncounterStateWithInitiative(current.state, undefined, event.awareness)
+        ? startEncounterStateWithInitiative(current.state, undefined, event.awareness, event.combatantIds)
         : undefined;
     if (started?.changed === false) return { encounter: clone(current) };
     const reducedState =

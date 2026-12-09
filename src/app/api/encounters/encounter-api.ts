@@ -797,12 +797,21 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
   if (eventType === "start-encounter") {
     assertExactFields(
       body.event,
-      body.event.awareness === undefined ? ["type"] : ["type", "awareness"],
+      ["type",
+        ...(body.event.awareness === undefined ? [] : ["awareness"]),
+        ...(body.event.combatantIds === undefined ? [] : ["combatantIds"])],
       "A preparação da iniciativa contém campos inválidos.",
     );
+    const selection = body.event.combatantIds;
+    if (selection !== undefined && (!Array.isArray(selection) || selection.length === 0 ||
+      selection.length > 64 || selection.some((id) => typeof id !== "string" || !id.trim() || id.length > 256) ||
+      new Set(selection).size !== selection.length)) {
+      throw new Error("Selecione os combatentes desta mesa.");
+    }
     return {
       type: eventType,
       ...(body.event.awareness === undefined ? {} : { awareness: parseEncounterAwareness(body.event.awareness) }),
+      ...(selection === undefined ? {} : { combatantIds: selection as string[] }),
     };
   }
 

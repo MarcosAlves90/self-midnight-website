@@ -61,8 +61,8 @@ export function assertTabletopCommand(
     throw new TabletopError(403, "Você não tem permissão para esta atualização.");
   if (!document.tabletop || document.status !== "active")
     throw new TabletopError(409, "A mesa não está disponível para esta atualização.");
-  if (command.type === "add-character" && (document.state.started || !document.session))
-    throw new TabletopError(409, "Adicione fichas antes de iniciar o combate.");
+  if (command.type === "add-character" && !document.session)
+    throw new TabletopError(409, "Esta mesa não está disponível para adicionar fichas.");
 }
 
 export function inviteToTabletop(document: EncounterDocument, uid: string): EncounterDocument {
@@ -97,7 +97,7 @@ export function addTabletopCharacter(
   document: EncounterDocument,
   participant: ResolvedEncounterParticipant,
 ): EncounterDocument {
-  if (!document.session || document.state.started || !participant.userId)
+  if (!document.session || !participant.userId)
     throw new TabletopError(409, "A mesa não está disponível para adicionar fichas.");
   const addition = createEncounterDocument(
     { title: document.title, tabletop: true, participants: [participant] },
@@ -109,7 +109,9 @@ export function addTabletopCharacter(
   if (Object.keys(document.state.participants).length >= LIMIT)
     throw new TabletopError(409, "A mesa atingiu o limite de peças.");
   const state = applyEncounterEvent(document.state, {
-    type: "add-participant", participant: addition.state.participants[id],
+    type: "add-participant", participant: document.state.started
+      ? { ...addition.state.participants[id], sceneOnly: true }
+      : addition.state.participants[id],
   }).state;
   const session = addition.session!;
   const equipmentLifecycle = session.equipmentLifecycle;

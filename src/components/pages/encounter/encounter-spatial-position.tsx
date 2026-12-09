@@ -626,7 +626,7 @@ function EncounterToken({
               {participant.label}
             </span>
             <span className="block truncate text-[10px] text-slate-300">
-              Iniciativa {participant.initiative}
+              {participant.sceneOnly ? "Na cena, fora do combate" : participant.kind === "object" ? "Objeto da cena" : "Iniciativa " + participant.initiative}
               {isPerspective ? " · ficha em uso" : isOwn ? " · seu personagem" : participant.characterId ? " · ficha vinculada" : ""}
             </span>
             {passengerCarrierLabel && (
