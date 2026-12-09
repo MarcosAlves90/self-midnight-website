@@ -1,4 +1,4 @@
-import { isSceneSummonReady, nextReadySceneParticipant, pruneSceneSummonReadiness } from "./scene-summon-readiness";
+import { canTakeInitiativeTurn, isSceneSummonReady, nextReadySceneParticipant, pruneSceneSummonReadiness } from "./scene-summon-readiness";
 import { isCreatedObjectParticipant, listCreatedObjectParticipantIds } from "./created-object-participants";
 import { addSustainedObjectEffect } from "../../power-uses/domain/sustained-object-effects";
 import { getSessionPersonalSizeProjection } from "../../power-uses/domain/personal-size-session";
@@ -4107,17 +4107,22 @@ function reduceEncounterEvent(
         throw new Error("encounter must have participants before starting");
       }
 
+      const firstCombatant = state.initiativeOrder.find((id) => canTakeInitiativeTurn(state, id));
+      if (!firstCombatant) throw new Error("encounter must have combatants before starting");
+
       const nextState = cloneState(state);
       nextState.started = true;
       nextState.round = 1;
       const surprise = resolveEncounterSurprise(nextState, event.awareness);
       if (surprise) nextState.surpriseRound = { actingIds: surprise.actingIds };
       nextState.activeParticipantId =
-        surprise?.actingIds[0] ?? nextState.initiativeOrder[0];
+        surprise?.actingIds[0] ?? firstCombatant;
       nextState.actionsByParticipant = Object.fromEntries(
         nextState.initiativeOrder.map((participantId) => [
           participantId,
-          surprise
+          !canTakeInitiativeTurn(nextState, participantId)
+            ? { standard: 0, move: 0, free: 0 }
+            : surprise
             ? surprise.actingIds.includes(participantId)
               ? { standard: 1, move: 0, free: 1 }
               : { standard: 0, move: 0, free: 0 }
@@ -4347,7 +4352,7 @@ function reduceEncounterEvent(
       if (budget.standard !== 1 || budget.move !== 1) {
         throw new Error("cannot delay after taking an action");
       }
-      if (state.initiativeOrder.length < 2) {
+      if (!state.initiativeOrder.some((id) => id !== event.participantId && canTakeInitiativeTurn(state, id))) {
         throw new Error("delay requires another participant");
       }
       const activeIndex = state.initiativeOrder.indexOf(event.participantId);
@@ -6008,7 +6013,8 @@ function reduceEncounterEvent(
       }
       if (wrapsRound && state.surpriseRound) {
         for (const id of state.initiativeOrder) {
-          nextActionsByParticipant[id] = createActionBudget();
+          nextActionsByParticipant[id] = canTakeInitiativeTurn(nextState, id)
+            ? createActionBudget() : { standard: 0, move: 0, free: 0 };
         }
       } else {
         nextActionsByParticipant[nextParticipantId] = nextState.surpriseRound

@@ -1,5 +1,7 @@
 "use client";
 
+import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
+
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeading } from "@/components/ui/page-heading";
@@ -966,12 +968,13 @@ export function EncounterTurnView({
     currentUserId,
   );
   const canControlTurn = isAdministrator || actorParticipantId !== null;
+  const turnOrder = encounter.initiativeOrder.filter((id) => canTakeInitiativeTurn(encounter, id));
   const canDelay =
     canControlTurn &&
     activeBudget !== undefined &&
     activeBudget.standard === 1 &&
     activeBudget.move === 1 &&
-    encounter.initiativeOrder.length > 1;
+    turnOrder.length > 1;
   const [actionsExpanded, setActionsExpanded] = useState(false);
 
   return (
@@ -1025,7 +1028,7 @@ export function EncounterTurnView({
           </CardHeader>
           <CardContent>
             <ol className="space-y-2" aria-label="Ordem de iniciativa">
-              {encounter.initiativeOrder.map((participantId, index) => {
+              {turnOrder.map((participantId, index) => {
                 const participant = encounter.participants[participantId];
                 const isActive = participantId === activeParticipantId;
                 const delayed =
@@ -1235,12 +1238,13 @@ export function EncounterTurnSidebar({
   const canChooseAction = canPlayTurn && !actionsRequireReferee;
   const canAdvanceTurn = (isAdministrator || canPlayTurn) &&
     (!actionsRequireReferee || canRefereeDirectedTurns);
+  const turnOrder = encounter.initiativeOrder.filter((id) => canTakeInitiativeTurn(encounter, id));
   const canDelay =
     canChooseAction &&
     activeBudget !== undefined &&
     activeBudget.standard === 1 &&
     activeBudget.move === 1 &&
-    encounter.initiativeOrder.length > 1;
+    turnOrder.length > 1;
   const control = floating ? "min-h-11 min-w-11 px-2" : "min-h-11 min-w-0 px-2";
   const panelTrigger = useRef<HTMLButtonElement>(null);
   const showPanel = (panel: "initiative" | "actions", trigger: HTMLButtonElement) => {
@@ -1380,7 +1384,7 @@ export function EncounterTurnSidebar({
               )}
               {initiativeNote && <p className="mt-2 text-sm text-muted-foreground">{initiativeNote}</p>}
               <ol className="mt-3 space-y-2">
-                {encounter.initiativeOrder.map((participantId, index) => {
+                {turnOrder.map((participantId, index) => {
                   const participant = encounter.participants[participantId];
                   const delayed =
                     encounter.delayedTurnsByParticipant?.[participantId] !==
@@ -1434,7 +1438,7 @@ export function EncounterTurnSidebar({
               </ol>
               <p className="mt-3 flex justify-between gap-2 border-t pt-3 text-sm text-muted-foreground">
                 <span>Participantes</span>
-                <span className="tabular-nums">{encounter.initiativeOrder.length}</span>
+                <span className="tabular-nums">{turnOrder.length}</span>
               </p>
             </div>
           )}
