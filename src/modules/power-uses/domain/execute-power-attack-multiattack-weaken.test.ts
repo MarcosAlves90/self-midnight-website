@@ -1,3 +1,4 @@
+import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -904,4 +905,34 @@ describe("executePowerMultiattackWithWeaken", () => {
     ).toThrow(message);
     expect(roller).not.toHaveBeenCalled();
   });
+});
+
+it.each([true, false])("Multiattack retries only the matching defender, not the other target: %s", (matches) => {
+  const initial = createStartedEncounter();
+  const id = "villain-1";
+  const focus = { kind: "effect", effectId: "enfraquecer", descriptor: "shadow" } as const;
+  const sheet = { ...targetCharacter, id: "linked-sheet", userId: id, advantages: [{
+    id: "sc", advantageId: "segunda_chance", ranks: 1, secondChanceFocuses: [focus],
+  }] };
+  const board = { ...initial, participants: { ...initial.participants, [id]: {
+    ...initial.participants[id], characterId: sheet.id,
+  } } };
+  const approved = setEncounterSecondChanceApproval(board, id, sheet, focus, true);
+  const dice = [16, 16, 1, ...(matches ? [20] : []), 1];
+  const roll = vi.fn(() => {
+    const die = dice.shift();
+    if (die === undefined) throw Error("Unexpected roll");
+    return die;
+  });
+  const result = executePowerMultiattackWithWeakenOutcome(
+    approved, sessionWithAbsentAbilities({ [id]: [], "villain-2": [] }),
+    request({ power: { ...power, descriptors: [matches ? "shadow" : "wind"] },
+      targets: [{ ...target(id), targetCharacter: sheet }, { ...target("villain-2"), targetCharacter }],
+    }), roll,
+  );
+  expect(result.kind).toBe("resolved");
+  if (result.kind !== "resolved") throw Error("Expected resolved Weaken");
+  expect(result.use.attacks.map(({ resistance }) => resistance?.outcome))
+    .toEqual([matches ? "resisted" : "failed", "failed"]);
+  expect(roll).toHaveBeenCalledTimes(matches ? 5 : 4);
 });

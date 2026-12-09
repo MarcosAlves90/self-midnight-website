@@ -1,3 +1,4 @@
+import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -135,90 +136,130 @@ export function executeLinkedOffensivePower(
     }),
   };
   const hit = executePowerAttack(consumeEncounterFeint(encounter, actorId, targetId), use, roll, session);
-  let next = hit.execution.encounter;
-  let updated = hit.execution.session ?? session;
-  const components: ComponentResult[] = [];
-  if (hit.execution.resolution.outcome !== "hit") return { encounter: next, session: updated, attack: hit.execution, components };
-  const defenseSession = updated;
-  const snapshots = new Map<string, LinkedResistanceSnapshot>();
-  const rollForDefense = createLinkedResistanceRolls(roll);
-  const snapshot = (defense: string) => {
-    const frozen = snapshots.get(defense);
-    if (frozen) return frozen;
-    const spent = consumeTemporaryModifiersForCheck(updated, targetId, "salvamento", power.descriptors);
-    updated = spent.state;
-    const first = { defenseSession, temporaryModifiers: spent.modifiers };
-    snapshots.set(defense, first);
-    return first;
+  if (hit.execution.resolution.outcome !== "hit") return {
+    encounter: hit.execution.encounter, session: hit.execution.session ?? session, attack: hit.execution, components: [] as ComponentResult[],
   };
-  if (affliction) {
-    const { profile, save, stages } = affliction;
-    const afflictionUse = { ...use, rule: { ...use.rule, effectId: "aflicao" } };
-    if (getAfflictionAdvantageContext(power, "aflicao", target.advantages).fearless) {
-      components.push({ effectId: "aflicao", outcome: "immune" });
-    } else {
-      const linkedResistance = snapshot(save);
-      const result = resolvePowerAfflictionAfterHitOutcome({
-        encounter: next,
-        attack: { powerId, effectId: "aflicao", effect: profile, request: afflictionUse, criticalHit: hit.execution.criticalHit },
-        request: { use: afflictionUse, resistanceModifiers: [], conditionInstanceIdPrefix: resolutionId,
-          targetCharacter: target, criticalEffect: "increased-effect" },
-        save, stages, session: updated, rollD20: rollForDefense(save), linkedResistance,
-      });
-      if (result.kind === "automatic-failure") {
-        updated = result.session;
-        components.push({ effectId: "aflicao", outcome: "automatic-failure" });
+  type Defense = (typeof review.components)[number]["defense"];
+  const applyComponents = (baseForDefense: (defense: Defense) => number, auxiliary: D20Roller) => {
+    let next = hit.execution.encounter;
+    let updated = hit.execution.session ?? session;
+    const components: ComponentResult[] = [];
+    const defenseSession = updated;
+    const snapshots = new Map<string, LinkedResistanceSnapshot>();
+    const rollForDefense = createLinkedResistanceRolls(auxiliary, baseForDefense);
+    const snapshot = (defense: string) => {
+      const frozen = snapshots.get(defense);
+      if (frozen) return frozen;
+      const spent = consumeTemporaryModifiersForCheck(updated, targetId, "salvamento", power.descriptors);
+      updated = spent.state;
+      const first = { defenseSession, temporaryModifiers: spent.modifiers };
+      snapshots.set(defense, first);
+      return first;
+    };
+    if (affliction) {
+      const { profile, save, stages } = affliction;
+      const afflictionUse = { ...use, rule: { ...use.rule, effectId: "aflicao" } };
+      if (getAfflictionAdvantageContext(power, "aflicao", target.advantages).fearless) {
+        components.push({ effectId: "aflicao", outcome: "immune" });
       } else {
-        const resolved = result.resolution;
-        updated = resolved.session;
-        components.push({ effectId: "aflicao", outcome: "resolved", resistance: resolved.resistance });
-        const stage = resolved.application.stage?.failureDegree;
-        if (stage !== undefined) {
-          const schedule = createAfflictionRecoverySchedule({ power, actorId, targetId,
-            effectId: "aflicao", modifiers: [], difficulty: resolved.resistance.request.difficulty });
-          next = applyEncounterEvent(next, stage < 3 ? {
-            type: "enqueue-affliction-recovery-schedules", schedules: [schedule],
-          } : {
-            type: "remove-affliction-recovery-schedules", scheduleIds: [schedule.id],
-          }).state;
+        const linkedResistance = snapshot(save);
+        const result = resolvePowerAfflictionAfterHitOutcome({
+          encounter: next,
+          attack: { powerId, effectId: "aflicao", effect: profile, request: afflictionUse, criticalHit: hit.execution.criticalHit },
+          request: { use: afflictionUse, resistanceModifiers: [], conditionInstanceIdPrefix: resolutionId,
+            targetCharacter: target, criticalEffect: "increased-effect" },
+          save, stages, session: updated, rollD20: rollForDefense(save), linkedResistance,
+        });
+        if (result.kind === "automatic-failure") {
+          updated = result.session;
+          components.push({ effectId: "aflicao", outcome: "automatic-failure" });
+        } else {
+          const resolved = result.resolution;
+          updated = resolved.session;
+          components.push({ effectId: "aflicao", outcome: "resolved", resistance: resolved.resistance });
+          const stage = resolved.application.stage?.failureDegree;
+          if (stage !== undefined) {
+            const schedule = createAfflictionRecoverySchedule({ power, actorId, targetId,
+              effectId: "aflicao", modifiers: [], difficulty: resolved.resistance.request.difficulty });
+            next = applyEncounterEvent(next, stage < 3 ? {
+              type: "enqueue-affliction-recovery-schedules", schedules: [schedule],
+            } : {
+              type: "remove-affliction-recovery-schedules", scheduleIds: [schedule.id],
+            }).state;
+          }
         }
       }
     }
-  }
-  if (weaken && typeof weaken.traitId === "string") {
-    const weakenUse = { ...use, rule: { ...use.rule, effectId: "enfraquecer" } };
-    const linkedResistance = snapshot("fortitude");
-    const result = resolvePowerWeakenAfterHitOutcome({
-      attack: { powerId, effectId: "enfraquecer", effect: weaken.profile, request: weakenUse },
-      request: { use: weakenUse, traitId: weaken.traitId, resistanceModifiers: [], targetCharacter: target },
-      session: updated, rollD20: rollForDefense("fortitude"), linkedResistance,
-      resistanceDifficultyBonus: hit.execution.criticalHit ? 5 : 0,
-    });
-    if (result.kind === "automatic-failure") {
-      updated = result.session;
-      components.push({ effectId: "enfraquecer", outcome: "automatic-failure" });
-    } else {
-      updated = result.resolution.session;
-      components.push({ effectId: "enfraquecer", outcome: "resolved", resistance: result.resolution.resistance });
-    }
-  }
-  if (damage) {
-    const rank = getDamageResistanceRank(damage.rank, getTargetImpervious(target, defenseSession, targetId), 0);
-    if (rank === null) {
-      components.push({ effectId: "dano", outcome: "immune" });
-    } else {
-      const linkedResistance = snapshot("resistencia");
-      const damageUse = { ...use, rule: { ...use.rule, effectId: "dano" } };
-      const resolved = resolvePowerDamageResistance({
-        encounter: next, session: updated, rank, activeParticipantId: encounter.activeParticipantId,
-        criticalHit: hit.execution.criticalHit, criticalEffect: "increased-effect",
-        request: { use: damageUse, targetCharacter: target, resistanceModifiers: [], damageReactionTriggerId: resolutionId + ":damaged" },
-        rollD20: rollForDefense("resistencia"), rollMoribundFortitude: roll, linkedResistance,
+    if (weaken && typeof weaken.traitId === "string") {
+      const weakenUse = { ...use, rule: { ...use.rule, effectId: "enfraquecer" } };
+      const linkedResistance = snapshot("fortitude");
+      const result = resolvePowerWeakenAfterHitOutcome({
+        attack: { powerId, effectId: "enfraquecer", effect: weaken.profile, request: weakenUse },
+        request: { use: weakenUse, traitId: weaken.traitId, resistanceModifiers: [], targetCharacter: target },
+        session: updated, rollD20: rollForDefense("fortitude"), linkedResistance,
+        resistanceDifficultyBonus: hit.execution.criticalHit ? 5 : 0,
       });
-      next = resolved.encounter;
-      updated = resolved.session;
-      components.push({ effectId: "dano", outcome: "resolved", resistance: resolved.resistance });
+      if (result.kind === "automatic-failure") {
+        updated = result.session;
+        components.push({ effectId: "enfraquecer", outcome: "automatic-failure" });
+      } else {
+        updated = result.resolution.session;
+        components.push({ effectId: "enfraquecer", outcome: "resolved", resistance: result.resolution.resistance });
+      }
     }
+    if (damage) {
+      const rank = getDamageResistanceRank(damage.rank, getTargetImpervious(target, defenseSession, targetId), 0);
+      if (rank === null) {
+        components.push({ effectId: "dano", outcome: "immune" });
+      } else {
+        const linkedResistance = snapshot("resistencia");
+        const damageUse = { ...use, rule: { ...use.rule, effectId: "dano" } };
+        const resolved = resolvePowerDamageResistance({
+          encounter: next, session: updated, rank, activeParticipantId: encounter.activeParticipantId,
+          criticalHit: hit.execution.criticalHit, criticalEffect: "increased-effect",
+          request: { use: damageUse, targetCharacter: target, resistanceModifiers: [], damageReactionTriggerId: resolutionId + ":damaged" },
+          rollD20: rollForDefense("resistencia"), rollMoribundFortitude: auxiliary, linkedResistance,
+        });
+        next = resolved.encounter;
+        updated = resolved.session;
+        components.push({ effectId: "dano", outcome: "resolved", resistance: resolved.resistance });
+      }
+    }
+    return { encounter: next, session: updated, attack: hit.execution, components };
+  };
+  const baseDice = new Map<Defense, number>();
+  const auxiliary: number[] = [];
+  const initial = applyComponents(
+    (defense) => { const die = roll(); baseDice.set(defense, die); return die; },
+    () => { const die = roll(); auxiliary.push(die); return die; },
+  );
+  const tried = new Set<Defense>();
+  let improved = false;
+  for (const result of initial.components) {
+    if (result.resistance?.outcome !== "failed" ||
+        !allowsEncounterSecondChance(encounter, targetId, target, {
+          kind: "effect", effectId: result.effectId, sourceDescriptors: power.descriptors,
+        })) continue;
+    const defense = review.components.find(({ effectId }) => effectId === result.effectId)?.defense;
+    if (defense === undefined || tried.has(defense)) continue;
+    const original = baseDice.get(defense);
+    if (original === undefined) continue;
+    tried.add(defense);
+    const retry = roll();
+    if (!Number.isInteger(retry) || retry < 1 || retry > 20) throw new Error("Invalid d20 result");
+    if (retry > original) { baseDice.set(defense, retry); improved = true; }
   }
-  return { encounter: next, session: updated, attack: hit.execution, components };
+  if (!improved) return initial;
+
+  // No effects from the first pass were committed. Apply the preferred die
+  // to the entire shared defense, not merely to the approved component.
+  let auxiliaryIndex = 0;
+  return applyComponents(
+    (defense) => {
+      const die = baseDice.get(defense);
+      if (die === undefined) throw new Error("Missing initial Linked resistance die");
+      return die;
+    },
+    () => auxiliary[auxiliaryIndex++] ?? roll(),
+  );
 }

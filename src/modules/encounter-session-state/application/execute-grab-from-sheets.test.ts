@@ -1,3 +1,4 @@
+import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import type { Power } from "@/modules/powers";
 import { projectEncounterGrabConditions } from "@/modules/encounter-state/domain/grab-maneuver";
 import { applySessionEvent } from "@/modules/session-state";
@@ -416,6 +417,22 @@ it("allows optional Dexterity only with Grabbing Finesse and projects no vulnera
     ]).toEqual(["hindered"]);
     expect(roll).toHaveBeenCalledTimes(2);
   }
+});
+
+it("repeats only an approved failed Grab resistance before the hold is stored", () => {
+  const { encounter, session, actor, holder } = disarmFixture();
+  const focus = { kind: "maneuver", maneuver: "grab" } as const;
+  const purchased = { ...holder, advantages: [{ id: "retry", advantageId: "segunda_chance", ranks: 1,
+    secondChanceFocuses: [focus] }] };
+  const board = setEncounterSecondChanceApproval(encounter, "holder", purchased, focus, true);
+  const dice = vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(11).mockReturnValueOnce(12);
+  const result = executeGrabFromSheets(board, session, input, actor, purchased, dice);
+  expect(result.outcome).toBe("resisted");
+  expect(result.encounter.participants.actor.grabHold).toBeUndefined();
+  expect(dice).toHaveBeenCalledTimes(3);
+  const noApproval = vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(11).mockReturnValueOnce(12);
+  expect(executeGrabFromSheets(encounter, session, input, actor, purchased, noApproval).outcome).toBe("holding");
+  expect(noApproval).toHaveBeenCalledTimes(2);
 });
 
 describe("Extra Limbs during Grab", () => {

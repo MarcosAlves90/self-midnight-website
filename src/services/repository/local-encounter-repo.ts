@@ -1,3 +1,4 @@
+import { listEncounterSecondChanceOptions } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
 import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
@@ -43,6 +44,7 @@ import { manageWeakenConcentration } from "@/modules/encounter-session-state/app
 import { listChargeMovementModes } from "@/modules/encounter-session-state/application/prepare-ground-charge";
 import { executeReadyCommand, getReadyMovementDestination, parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
 import { resolveGrabCommandState } from "@/modules/encounter-session-state/application/execute-grab-from-sheets";
+import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { listExtraLimbsGrabOptions } from "@/modules/encounter-session-state/application/extra-limbs-grab";
 import { getGrabCommandTargetId, parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { executeFeint } from "@/modules/encounter-session-state/application/execute-feint";
@@ -1070,6 +1072,9 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (!sheet) return empty;
     if (encountersById.get(encounterId) !== current) throw new Error("O turno mudou. Abra as opções novamente.");
     return { actorId, version: current.version, powers: listPersonalPowerOptions(current.state, current.session, sheet, actorId),
+      ...(canManageEncounter(current, this.userId, this.isAdministrator) ? {
+        secondChance: listEncounterSecondChanceOptions(current.state, actorId, sheet),
+      } : {}),
       ...(actorId === current.state.activeParticipantId ? {
         extraLimbs: listExtraLimbsGrabOptions(current.state, current.session, actorId, sheet),
       } : {}),
@@ -3845,6 +3850,22 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "approve-second-chance-focus") {
+      if (!canManageEncounter(current, this.userId, this.isAdministrator))
+        throw new Error("Somente o mestre pode aprovar Segunda Chance.");
+      if (current.status !== "active" || current.version !== event.expectedVersion)
+        throw new Error("O encontro mudou. Confira a aprovação novamente.");
+      const sheet = await this.loadEncounterCharacter(current, event.participantId);
+      if (encountersById.get(encounterId) !== current) throw new Error("O encontro mudou.");
+      const state = setEncounterSecondChanceApproval(current.state, event.participantId, sheet, event.focus, event.approved);
+      if (state === current.state) return { encounter: clone(current) };
+      const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();

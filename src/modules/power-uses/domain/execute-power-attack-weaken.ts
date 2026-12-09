@@ -1,3 +1,5 @@
+import { resolveSecondChance } from "@/modules/advantages/domain/second-chance";
+import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
 import { countAttackConcentrationApplications } from "./attack-concentration-profile";
 import { resolveWeakenTraitBudget } from "./weaken-trait-budget";
@@ -175,6 +177,7 @@ export interface PowerWeakenAttackContext {
 }
 
 export interface PowerWeakenAfterHitRequest {
+  encounter?: EncounterState;
   attack: PowerWeakenAttackContext;
   request: PowerAttackWithWeakenRequest;
   session: SessionState;
@@ -497,19 +500,27 @@ export function resolvePowerWeakenAfterHit(
     resistanceSave,
     input.linkedResistance,
   );
-  const resistance = resolveSavingThrow(
-    {
-      attackerId: request.use.actorId,
-      targetId: request.use.targetId,
-      effectId: request.use.rule.effectId,
-      save: resistanceSave,
-      modifiers: resistanceModifiers.modifiers,
-      difficulty: getWeakenDifficulty(
-        effectiveRank,
-        input.resistanceDifficultyBonus,
-      ),
-    },
-    input.rollD20,
+  const { result: resistance } = resolveSecondChance(
+    input.encounter !== undefined && input.linkedResistance === undefined &&
+      request.use.rule.effectId === "enfraquecer" &&
+      allowsEncounterSecondChance(input.encounter, request.use.targetId, request.targetCharacter, {
+        kind: "effect", effectId: "enfraquecer", sourceDescriptors: request.use.power.descriptors,
+      }),
+    () => resolveSavingThrow(
+      {
+        attackerId: request.use.actorId,
+        targetId: request.use.targetId,
+        effectId: request.use.rule.effectId,
+        save: resistanceSave,
+        modifiers: resistanceModifiers.modifiers,
+        difficulty: getWeakenDifficulty(
+          effectiveRank,
+          input.resistanceDifficultyBonus,
+        ),
+      },
+      input.rollD20,
+    ),
+    (result) => ({ total: result.check.total, failed: result.outcome === "failed" }),
   );
 
   const wake = wakeAfterEffectResistance(resistanceModifiers.state, request.use.targetId);
@@ -747,6 +758,7 @@ export function executePowerAttackWithWeaken(
       : { effectRank: request.effectRank }),
   };
   const resolution = resolvePowerWeakenAfterHit({
+    encounter,
     attack: attackContext,
     request,
     session,

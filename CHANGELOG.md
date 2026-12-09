@@ -26,6 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - Records the approved context alongside the skill check result.
 - Let encounter participants use purchased Extra Limbs to assist a Grab without spending another action.
 
+- Lets GMs approve specific Second Chance combat focuses for a linked character sheet.
+
 ### Changed
 
 - Give Encontros a full-viewport tabletop and move initiative preparation and table activity into dedicated controls, without changing the combat rules. Add a visible tray for unplaced pieces and make dropping them onto the grid work.

@@ -2,6 +2,7 @@ import { hasVerifiedImmunity } from "./immunity-profile";
 import { classifyBasicInsubstantialDamage } from "./personal-form-profile";
 import { getSessionPersonalForm } from "./personal-form-session";
 import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
+import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { resolveSecondChance } from "../../advantages/domain/second-chance";
 import { isEncounterMinion } from "@/modules/encounter-state/domain/takedown";
 import type { CheckModifier, D20Roller } from "../../check-resolution";
@@ -400,7 +401,11 @@ export function resolvePowerDamageResistance(
           }),
         ];
   const { result: resistance, reroll } = resolveSecondChance(
-    input.allowSecondChance === true,
+    input.allowSecondChance === true || (!input.linkedResistance &&
+      request.use.rule.effectId === "dano" &&
+      allowsEncounterSecondChance(input.encounter, request.use.targetId, request.targetCharacter, {
+        kind: "effect", effectId: "dano", sourceDescriptors: request.use.power.descriptors,
+      })),
     () => resolveSavingThrow(
       {
         attackerId: request.use.actorId,

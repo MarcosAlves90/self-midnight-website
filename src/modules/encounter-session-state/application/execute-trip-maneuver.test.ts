@@ -1,3 +1,4 @@
+import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { describe, expect, it, vi } from "vitest";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -112,4 +113,19 @@ describe("Trip in the fictional tabletop encounter", () => {
     expect(roll).not.toHaveBeenCalled();
     expect(encounter.actionsByParticipant.actor.standard).toBe(1);
   });
+});
+
+it("retries the approved failed Trip defense once before applying movement or conditions", () => {
+  const { encounter, session } = fixture();
+  const focus = { kind: "maneuver", maneuver: "trip" } as const;
+  const target = { ...sheet("defender"), advantages: [{
+    id: "focus", advantageId: "segunda_chance", ranks: 1, secondChanceFocuses: [focus],
+  }] };
+  const approved = setEncounterSecondChanceApproval(encounter, "target", target, focus, true);
+  const roll = dice(12, 16, 2, 18);
+  const opposed = executeTripManeuver(approved, session, defaultRequest, sheet("owner"), target, roll);
+  expect(opposed.encounter.lastTrip?.outcome).toBe("resisted");
+  expect(opposed.session.participants.target.conditions).toEqual([]);
+  expect(opposed.encounter.participants.target.position).toEqual({ x: 5, y: 0 });
+  expect(roll).toHaveBeenCalledTimes(4);
 });

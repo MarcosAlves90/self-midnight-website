@@ -103,6 +103,8 @@ export function isContextualAdvantageCommand(event: EncounterEventCommand): even
 }
 
 export type EncounterEventCommand =
+  | { type: "approve-second-chance-focus"; participantId: string; expectedVersion: number;
+      focus: import("@/modules/advantages/domain/second-chance").SecondChanceCombatFocus; approved: boolean }
   | import("../../encounter-session-state/application/execute-scene-agency").SceneAgencyCommand
   | import("../../encounter-session-state/application/execute-finishing-attack").FinishingAttackCommand
   | import("../../encounter-session-state/application/execute-slam-attack").SlamAttackCommand
@@ -297,6 +299,10 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
+  if (event.type === "approve-second-chance-focus") {
+    if (!isAdministrator || actorId !== adminId) throw new Error("Somente o mestre pode aprovar Segunda Chance.");
+    return;
+  }
 
   if (event.type === "basic-create-object" || event.type === "basic-transform-object") {
     if (!isAdministrator || !actorId || actorId !== adminId)

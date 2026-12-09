@@ -296,6 +296,7 @@ export function executeTeamAttackWithWeaken(
     targetCharacter: request.targetCharacter,
   };
   const weaken = resolvePowerWeakenAfterHitOutcome({
+    encounter,
     attack: {
       powerId: mainMember.power.id,
       effectId: use.rule.effectId,

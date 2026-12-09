@@ -1,4 +1,5 @@
 import { resolveOpposedCheck, type D20Roller } from "../../check-resolution";
+import { retryOpposedDefense } from "@/modules/advantages/domain/second-chance-opposed";
 import {
   getCharacterSkillAutomaticFailureDetails,
   getCharacterSkillCheckModifiers,
@@ -63,17 +64,19 @@ function toOpposedSide(side: CharacterOpposedSkillSideRequest) {
 
 export function resolveOpposedCharacterSkillCheck(
   request: CharacterOpposedSkillCheckRequest,
-  rollD20?: D20Roller,
+  rollD20: D20Roller = () => Math.floor(Math.random() * 20) + 1,
+  retryDefender = false,
 ): CharacterOpposedSkillCheckResolution {
   validateRequest(request);
 
-  const result = resolveOpposedCheck(
+  const initial = resolveOpposedCheck(
     {
       first: toOpposedSide(request.first),
       second: toOpposedSide(request.second),
     },
     rollD20,
   );
+  const result = retryOpposedDefense(initial, retryDefender, rollD20);
 
   return {
     request,
@@ -115,6 +118,7 @@ function getOpposedSideAutomaticFailure(
 export function resolveOpposedCharacterSkillCheckOutcome(
   request: CharacterOpposedSkillCheckRequest,
   rollD20?: D20Roller,
+  retryDefender = false,
 ): CharacterOpposedSkillCheckOutcome {
   validateRequest(request);
 
@@ -129,7 +133,7 @@ export function resolveOpposedCharacterSkillCheckOutcome(
   if (failures.length === 0) {
     return {
       kind: "resolved",
-      result: resolveOpposedCharacterSkillCheck(request, rollD20),
+      result: resolveOpposedCharacterSkillCheck(request, rollD20, retryDefender),
     };
   }
 

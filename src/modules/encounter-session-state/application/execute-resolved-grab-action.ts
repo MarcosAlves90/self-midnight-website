@@ -1,3 +1,4 @@
+import { resolveSecondChance } from "@/modules/advantages/domain/second-chance";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
 import type { D20Roller } from "@/modules/check-resolution";
 import {
@@ -28,6 +29,7 @@ export type ResolvedGrabAction =
       actorId: string;
       targetId: string;
       attackHit: () => boolean;
+      allowSecondChance?: boolean;
       rank: number;
       strength: number;
       dodge: number;
@@ -115,7 +117,9 @@ export function executeResolvedGrabAction(
       };
     }
 
-    const result = resolveGrabResistance({
+    const { result, reroll } = resolveSecondChance(
+      action.allowSecondChance === true,
+      () => resolveGrabResistance({
       grabRank: action.rank,
       circumstanceBonus: action.grabCircumstanceBonus,
       strength: action.strength,
@@ -123,7 +127,9 @@ export function executeResolvedGrabAction(
       priorDegree: previous?.degree,
       targetIsMinion: isEncounterMinion(encounter, target.id),
       roll: roll(),
-    });
+      }),
+      (attempt) => ({ total: attempt.check.total, failed: attempt.degree > 0 }),
+    );
     const hold =
       result.degree === 0
         ? null
@@ -150,6 +156,7 @@ export function executeResolvedGrabAction(
       encounter: changeEncounterGrabHold(after, actorId, hold),
       outcome: hold ? ("holding" as const) : ("resisted" as const),
       result,
+      ...(reroll === undefined ? {} : { secondChance: reroll }),
     };
   }
 
