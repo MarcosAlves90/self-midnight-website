@@ -1,5 +1,17 @@
 "use client";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { StatusHeader } from "@/components/ui/status-controls";
 import { useState, useCallback } from "react";
 import { Power } from "./types";
@@ -7,14 +19,7 @@ import { PowerCard } from "./power-card";
 import { PowerBuilderModal } from "./power-builder-modal";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import { IconActionButton } from "@/components/ui/icon-action-button";
-import {
-  Pencil,
-  AlertTriangle,
-  Sparkles,
-  LayoutGrid,
-  LayoutList,
-  List,
-} from "lucide-react";
+import { AlertTriangle, Pencil, Sparkles } from "lucide-react";
 import { useStatusContext } from "@/contexts/StatusContext";
 import { usePowersContext } from "@/contexts/PowersContext";
 import { checkPowerLimit } from "@/modules/powers";
@@ -83,30 +88,20 @@ export default function PowersSection() {
         actions={
           <>
             {powers.length > 0 && (
-              <div
-                role="group"
-                aria-label="Exibição dos poderes"
-                className="flex flex-wrap items-center gap-2"
+              <NativeSelect
+                aria-label="Visualização dos poderes"
+                className="h-11"
+                value={viewMode}
+                onChange={(event) =>
+                  handleViewModeChange(event.target.value as ViewMode)
+                }
               >
-                <IconActionButton
-                  icon={LayoutGrid}
-                  label="Visão em blocos"
-                  aria-pressed={viewMode === "blocos"}
-                  onClick={() => handleViewModeChange("blocos")}
-                />
-                <IconActionButton
-                  icon={LayoutList}
-                  label="Visão estendida"
-                  aria-pressed={viewMode === "estendido"}
-                  onClick={() => handleViewModeChange("estendido")}
-                />
-                <IconActionButton
-                  icon={List}
-                  label="Visão em lista"
-                  aria-pressed={viewMode === "lista"}
-                  onClick={() => handleViewModeChange("lista")}
-                />
-              </div>
+                <NativeSelectOption value="estendido">
+                  Com capas
+                </NativeSelectOption>
+                <NativeSelectOption value="blocos">Em grade</NativeSelectOption>
+                <NativeSelectOption value="lista">Em lista</NativeSelectOption>
+              </NativeSelect>
             )}
             {isEditMode && (
               <IconActionButton
@@ -126,23 +121,14 @@ export default function PowersSection() {
       />
 
       {powersExceedingLimit.length > 0 && (
-        <div
-          role="status"
-          className="mb-4 flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3"
-        >
-          <div className="p-1 bg-amber-500/20 rounded">
-            <AlertTriangle className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-amber-300">
-              Poderes acima do limite
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {powersExceedingLimit.length} de {powers.length} acima do limite
-              do nível de poder {powerLevel}.
-            </p>
-          </div>
-        </div>
+        <Alert role="status" className="mb-4 border-amber-500/30">
+          <AlertTriangle aria-hidden="true" className="!text-amber-500" />
+          <AlertTitle>Poderes acima do limite</AlertTitle>
+          <AlertDescription>
+            {powersExceedingLimit.length} de {powers.length} acima do limite do
+            nível de poder {powerLevel}.
+          </AlertDescription>
+        </Alert>
       )}
 
       <div
@@ -156,10 +142,19 @@ export default function PowersSection() {
         )}
       >
         {powers.length === 0 ? (
-          <div className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
-            <Sparkles className="size-4 shrink-0" aria-hidden="true" />
-            <p>Nenhum poder adicionado.</p>
-          </div>
+          <Empty className="border py-5 md:p-6">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Sparkles aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>Nenhum poder adicionado.</EmptyTitle>
+              <EmptyDescription>
+                {isEditMode
+                  ? "Use Adicionar poder para começar."
+                  : "Ative a edição de poderes para adicionar um."}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           powers.map((power, index) => (
             <PowerCard

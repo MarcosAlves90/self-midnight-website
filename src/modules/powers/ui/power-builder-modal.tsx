@@ -1,8 +1,17 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
-import { X, Loader2, ChevronDown } from "lucide-react";
+import { memo, useRef, useState } from "react";
+import { X, Loader2 } from "lucide-react";
 import { Power } from "./types";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { RemovablePricingControls } from "./removable-pricing-controls";
 import { PowerBuilderPreview } from "./power-builder-preview";
 import { usePowerBuilder } from "./use-power-builder";
@@ -25,10 +34,9 @@ function PowerBuilderModalContent({
   const isEditing = !!editingPower;
   const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
-  const [isMobilePreviewOpen, setIsMobilePreviewOpen] = useState(true);
-  const [previewWidth, setPreviewWidth] = useState(360);
-  const [isResizingPreview, setIsResizingPreview] = useState(false);
-  const layoutRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const saving = useRef(false);
   const {
     name,
     setName,
@@ -64,63 +72,16 @@ function PowerBuilderModalContent({
     setPendingImageFile,
   } = usePowerBuilder(editingPower);
 
-  useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
-  }, [onClose]);
-
-  useEffect(() => {
-    const originalOverflow = document.body.style.overflow;
-    const originalPaddingRight = document.body.style.paddingRight;
-    const root = document.documentElement;
-    const hasStableGutter = getComputedStyle(root).scrollbarGutter === "stable";
-    const scrollbarWidth = hasStableGutter ? 0 : window.innerWidth - root.clientWidth;
-
-    document.body.style.overflow = "hidden";
-    if (scrollbarWidth > 0) {
-      document.body.style.paddingRight = `${scrollbarWidth}px`;
-    }
-
-    return () => {
-      document.body.style.overflow = originalOverflow;
-      document.body.style.paddingRight = originalPaddingRight;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isResizingPreview) return;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      const rect = layoutRef.current?.getBoundingClientRect();
-      if (!rect) return;
-
-      const totalWidth = rect.width;
-      const minMain = 420;
-      const minPreview = 260;
-      const maxPreview = Math.max(minPreview, totalWidth - minMain);
-
-      const nextPreview = totalWidth - (e.clientX - rect.left);
-      const clamped = Math.min(Math.max(nextPreview, minPreview), maxPreview);
-      setPreviewWidth(clamped);
-    };
-
-    const handleMouseUp = () => setIsResizingPreview(false);
-
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [isResizingPreview]);
-
   const handleSave = async () => {
-    if (selectedEffects.length === 0 || !name.trim()) return;
+    if (
+      saving.current ||
+      !canProceed() ||
+      !selectedEffects.length ||
+      !name.trim()
+    )
+      return;
 
+    saving.current = true;
     setIsSaving(true);
     try {
       let finalImage = image;
@@ -168,159 +129,140 @@ function PowerBuilderModalContent({
       console.error("Erro ao salvar poder:", error);
       toast.error("Erro ao finalizar a construção do poder.");
     } finally {
+      saving.current = false;
       setIsSaving(false);
     }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-300"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving.current) onClose();
       }}
     >
-      <div className="bg-background w-full max-w-6xl h-[92vh] overflow-hidden flex flex-col ring-1 ring-white/10 relative">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-3 z-60 p-2 hover:bg-white/10 text-zinc-500 hover:text-white transition-all border border-white/5 opacity-0 lg:opacity-100"
-          title="Fechar (Esc)"
-        >
-          <X className="h-4 w-4" />
-        </button>
-
-        {/* Composition Workbench */}
-        <div
-          ref={layoutRef}
-          className="flex-1 overflow-hidden flex flex-col lg:flex-row"
-        >
-          {/* Main Workspace */}
-          <div className="flex flex-col overflow-hidden w-full min-w-0 lg:flex-1 lg:border-r lg:border-white/5">
-            <RemovablePricingControls
-              power={previewPower}
-              onChange={setRemovability}
-            />
-            <div className="flex-1 overflow-hidden">
-              <PowerCompositionHub
-                name={name}
-                onNameChange={setName}
-                primaryArrangementName={primaryArrangementName}
-                onPrimaryArrangementNameChange={setPrimaryArrangementName}
-                selectedEffects={selectedEffects}
-                onToggleEffect={toggleEffect}
-                effectOptions={effectOptions}
-                onUpdateEffectOptions={updateEffectOptions}
-                rank={rank}
-                selectedModifierInstances={selectedModifierInstances}
-                onAddModifier={addModifierInstance}
-                onRemoveModifier={removeModifierInstance}
-                onUpdateModifierOptions={updateModifierOptions}
-                availableExtras={filteredExtras}
-                availableFlaws={filteredFlaws}
-                selectedDescriptors={selectedDescriptors}
-                onToggleDescriptor={toggleDescriptor}
-                notes={notes}
-                onNotesChange={setNotes}
-                alternatives={alternatives}
-                onAddAlternative={addAlternative}
-                onRemoveAlternative={removeAlternative}
-                onUpdateAlternative={updateAlternative}
-                onSwapAlternativeWithPrimary={swapAlternativeWithPrimary}
-                image={image}
-                onImageChange={setImage}
-                pendingImageFile={pendingImageFile}
-                onPendingImageChange={setPendingImageFile}
-              />
-            </div>
-
-            {/* Preview Mobile */}
-            <div className="lg:hidden border-t border-white/5 bg-muted/40">
-              <button
-                type="button"
-                onClick={() => setIsMobilePreviewOpen((prev) => !prev)}
-                className="w-full px-3 py-2 flex items-center justify-between hover:bg-white/5 transition-colors"
-              >
-                <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">
-                  Preview Operacional
-                </h3>
-                <ChevronDown
-                  className={`h-4 w-4 text-zinc-500 transition-transform ${
-                    isMobilePreviewOpen ? "rotate-180" : "rotate-0"
-                  }`}
-                />
-              </button>
-              {isMobilePreviewOpen && (
-                <div className="px-3 pb-3">
-                  <PowerBuilderPreview
-                    power={previewPower}
-                    calculateCost={calculateCost}
-                    selectedModifierInstances={selectedModifierInstances}
-                    selectedEffects={selectedEffects}
-                    compact
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Global Actions Bar */}
-            <div className="p-3 sm:p-4 bg-muted/60 border-t border-white/5 flex flex-row items-stretch sm:items-center gap-3 sm:gap-0 sm:justify-between">
-              <button
-                onClick={onClose}
-                className="px-4 sm:px-6 py-2.5 text-[11px] sm:text-xs font-bold cursor-pointer text-zinc-500 hover:text-white transition-colors"
-              >
-                DESCARTAR ALTERAÇÕES
-              </button>
-
-              <button
-                onClick={handleSave}
-                disabled={!canProceed() || isSaving}
-                className="px-6 sm:px-8 py-2.5 bg-blue-600 cursor-pointer hover:bg-blue-500 disabled:opacity-30 disabled:grayscale text-white text-[11px] sm:text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-500/20 active:scale-95 flex items-center justify-center gap-2"
-              >
-                {isSaving ? (
-                  <>
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                    Salvando...
-                  </>
-                ) : isEditing ? (
-                  "Atualizar Poder"
-                ) : (
-                  "Finalizar Construção"
-                )}
-              </button>
-            </div>
+      <DialogContent
+        showCloseButton={false}
+        className="flex h-[100dvh] max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(90dvh,56rem)] sm:w-[calc(100%-2rem)] sm:max-w-6xl sm:rounded-xl"
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => {
+          if (saving.current) event.preventDefault();
+        }}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          const active = document.activeElement;
+          returnFocus.current = active instanceof HTMLElement ? active : null;
+          closeButton.current?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!returnFocus.current?.isConnected) return;
+          event.preventDefault();
+          returnFocus.current.focus();
+        }}
+      >
+        <DialogHeader className="flex-row items-start justify-between gap-3 border-b px-3 py-2 text-left sm:px-5 sm:py-3">
+          <div className="min-w-0 space-y-1 self-center">
+            <DialogTitle>
+              {isEditing ? "Editar poder" : "Novo poder"}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Defina a base, configure os efeitos e revise o custo antes de
+              salvar.
+            </DialogDescription>
           </div>
-
-          {/* Resizer */}
-          <div className="hidden lg:flex items-stretch">
-            <div
-              onMouseDown={() => setIsResizingPreview(true)}
-              className="w-1 cursor-col-resize bg-white/5 hover:bg-blue-500/40 transition-colors"
-              title="Arraste para ajustar o preview"
-            />
-          </div>
-
-          {/* Right Column: Live Context & Preview */}
-          <div
-            className="hidden lg:flex flex-col overflow-hidden bg-muted/50"
-            style={{ width: previewWidth, flex: "0 0 auto" }}
+          <Button
+            ref={closeButton}
+            type="button"
+            variant="ghost"
+            size="toolbar-icon"
+            aria-label="Fechar editor de poder"
+            disabled={isSaving}
+            onClick={onClose}
           >
-            <div className="max-h-16 h-full px-2 flex items-center border-b border-white/5">
-              <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">
-                Preview Operacional
-              </h3>
-            </div>
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-2">
-              <PowerBuilderPreview
-                power={previewPower}
-                calculateCost={calculateCost}
-                selectedModifierInstances={selectedModifierInstances}
-                selectedEffects={selectedEffects}
-                className="hidden lg:flex"
-              />
-            </div>
+            <X aria-hidden="true" />
+          </Button>
+        </DialogHeader>
+
+        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,29%)]">
+          <div className="min-h-0 min-w-0">
+            <PowerCompositionHub
+              previewPower={previewPower}
+              name={name}
+              onNameChange={setName}
+              primaryArrangementName={primaryArrangementName}
+              onPrimaryArrangementNameChange={setPrimaryArrangementName}
+              selectedEffects={selectedEffects}
+              onToggleEffect={toggleEffect}
+              effectOptions={effectOptions}
+              onUpdateEffectOptions={updateEffectOptions}
+              rank={rank}
+              selectedModifierInstances={selectedModifierInstances}
+              onAddModifier={addModifierInstance}
+              onRemoveModifier={removeModifierInstance}
+              onUpdateModifierOptions={updateModifierOptions}
+              availableExtras={filteredExtras}
+              availableFlaws={filteredFlaws}
+              selectedDescriptors={selectedDescriptors}
+              onToggleDescriptor={toggleDescriptor}
+              notes={notes}
+              onNotesChange={setNotes}
+              alternatives={alternatives}
+              onAddAlternative={addAlternative}
+              onRemoveAlternative={removeAlternative}
+              onUpdateAlternative={updateAlternative}
+              onSwapAlternativeWithPrimary={swapAlternativeWithPrimary}
+              image={image}
+              onImageChange={setImage}
+              deviceSettings={
+                <RemovablePricingControls
+                  power={previewPower}
+                  onChange={setRemovability}
+                />
+              }
+              pendingImageFile={pendingImageFile}
+              onPendingImageChange={setPendingImageFile}
+            />
           </div>
+
+          <aside
+            aria-label="Prévia do poder"
+            className="hidden min-h-0 min-w-0 overflow-y-auto overscroll-contain border-l bg-muted/20 p-4 lg:block"
+          >
+            <h2 className="mb-3 text-sm font-semibold">Prévia do poder</h2>
+            <PowerBuilderPreview
+              power={previewPower}
+              calculateCost={calculateCost}
+              selectedModifierInstances={selectedModifierInstances}
+              selectedEffects={selectedEffects}
+              compact
+            />
+          </aside>
         </div>
-      </div>
-    </div>
+
+        <DialogFooter className="grid shrink-0 grid-cols-2 gap-2 border-t bg-background px-3 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] sm:flex sm:px-5 sm:py-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="toolbar"
+            disabled={isSaving}
+            onClick={onClose}
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            size="toolbar"
+            onClick={handleSave}
+            disabled={!canProceed() || isSaving}
+          >
+            {isSaving && (
+              <Loader2 className="animate-spin" aria-hidden="true" />
+            )}
+            {isSaving ? "Salvando…" : "Salvar poder"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

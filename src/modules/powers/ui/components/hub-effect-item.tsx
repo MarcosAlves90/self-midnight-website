@@ -2,6 +2,7 @@
 
 import { memo, useMemo } from "react";
 import { Layers, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { HubCollapsibleSection } from "./hub-collapsible-section";
 import { QuickEffectOptions } from "./quick-options";
 import { EffectModifierManager } from "../effect-modifier-manager";
@@ -103,55 +104,41 @@ export const HubEffectItem = memo(
 
     return (
       <HubCollapsibleSection
-        id={effect.id}
         isOpen={isExpanded}
         onToggle={onToggle}
-        variant={isExpanded ? "blue" : "default"}
         icon={<Layers className="h-4 w-4" />}
         title={
-          <div className="flex flex-wrap items-center gap-2">
-            <span>{displayName}</span>
-            {effectOptions[effect.id]?.customName && (
-              <span className="text-[10px] text-zinc-500 font-medium italic">
+          <span className="block">
+            {displayName}
+            {displayName !== effect.name && (
+              <span className="ml-1 text-xs text-muted-foreground">
                 ({effect.name})
               </span>
             )}
-            <span className="text-[9px] font-bold text-zinc-600 px-2 py-0.5 bg-white/5 rounded-full lowercase">
-              {effect.category}
-            </span>
-          </div>
+          </span>
         }
         actions={
-          <div className="flex items-center gap-4">
-            <div className="text-right flex flex-col items-end">
-              <div className="flex items-center gap-1">
-                <span className="text-sm font-black text-blue-400">
-                  {currentEffectCost}
-                </span>
-                <span className="text-[9px] text-blue-400/50 font-bold uppercase">
-                  PP
-                </span>
-              </div>
-              <span className="text-[9px] text-zinc-500 font-black uppercase tracking-tighter">
-                Rank {effectOptions[effect.id]?.rank ?? rank}
-              </span>
-            </div>
-
-            <div className="h-8 w-px bg-white/5" />
-
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleEffect(effect);
-              }}
-              className="p-2 text-zinc-600 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
+          <>
+            <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+              Grad. {effectOptions[effect.id]?.rank ?? rank}
+            </span>
+            <span className="shrink-0 text-sm font-semibold tabular-nums text-primary">
+              {currentEffectCost} PP
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="toolbar-icon"
+              aria-label={`Remover ${displayName}`}
+              className="text-muted-foreground hover:text-destructive"
+              onClick={() => onToggleEffect(effect)}
             >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </>
         }
       >
-        <div className="p-3 border-t border-white/5 space-y-6">
+        <div className="min-w-0 space-y-4 border-t p-3">
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             <div className="space-y-4">
               <QuickEffectOptions

@@ -1,0 +1,200 @@
+/** @vitest-environment jsdom */
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { PowerBuilderModal } from "./power-builder-modal";
+import type { Power } from "./types";
+
+vi.hoisted(() => {
+  const navigator = globalThis.navigator;
+  Object.defineProperty(globalThis, "navigator", {
+    value: {
+      ...navigator,
+      userAgent: "Node.js/26",
+      get locks() {
+        return navigator.locks;
+      },
+    },
+    configurable: true,
+  });
+});
+
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
+vi.mock("@/contexts/CustomDescriptorsContext", () => ({
+  useCustomDescriptors: () => ({ customDescriptors: ["Solar"] }),
+}));
+vi.mock("@/services/power-service", () => ({ PowerService: {} }));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function Setup({ save }: { save: (power: Power) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Abrir editor
+      </button>
+      {open && (
+        <PowerBuilderModal onClose={() => setOpen(false)} onSave={save} />
+      )}
+    </>
+  );
+}
+
+function openEditor(save = vi.fn()) {
+  render(<Setup save={save} />);
+  const opener = screen.getByRole("button", { name: "Abrir editor" });
+  opener.focus();
+  fireEvent.click(opener);
+  return {
+    opener,
+    save,
+    editor: screen.getByRole("dialog", { name: "Novo poder" }),
+  };
+}
+
+it("supports the create path from labeled base fields through effect search, review and save", async () => {
+  const { editor, save } = openEditor();
+  const saveButton = within(editor).getByRole<HTMLButtonElement>("button", {
+    name: "Salvar poder",
+  });
+  expect(saveButton.disabled).toBe(true);
+  expect(
+    within(editor).getByRole("button", { name: "Fechar editor de poder" }),
+  ).toBe(document.activeElement);
+  fireEvent.change(within(editor).getByLabelText("Nome do poder"), {
+    target: { value: "Rajada solar" },
+  });
+  fireEvent.change(
+    within(editor).getByLabelText("Nome do arranjo (opcional)"),
+    { target: { value: "Rajada" } },
+  );
+  fireEvent.click(
+    within(editor).getByRole("button", { name: "Descritores e notas" }),
+  );
+  fireEvent.click(within(editor).getByRole("button", { name: "Solar" }));
+  fireEvent.change(within(editor).getByLabelText("Notas de execução"), {
+    target: { value: "Mantém a capa e as notas." },
+  });
+  fireEvent.click(within(editor).getByRole("button", { name: /Efeitos/ }));
+  fireEvent.click(
+    within(editor).getByRole("button", { name: "Adicionar efeito" }),
+  );
+  const catalog = screen.getByRole("dialog", { name: "Catálogo de efeitos" });
+  fireEvent.change(within(catalog).getByLabelText("Buscar efeitos"), {
+    target: { value: "dano" },
+  });
+  fireEvent.change(within(catalog).getByLabelText("Categoria"), {
+    target: { value: "ataque" },
+  });
+  fireEvent.click(
+    await within(catalog).findByRole("button", {
+      name: "Adicionar Dano",
+    }),
+  );
+  expect(
+    screen.queryByRole("dialog", { name: "Catálogo de efeitos" }),
+  ).toBeNull();
+  expect(saveButton.disabled).toBe(false);
+  fireEvent.click(within(editor).getByRole("button", { name: "Revisão" }));
+  expect(within(editor).getByText("Resumo do poder")).toBeTruthy();
+  expect(within(editor).getByText("Mantém a capa e as notas.")).toBeTruthy();
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0][0]).toMatchObject({
+    name: "Rajada solar",
+    primaryArrangementName: "Rajada",
+    descriptors: ["Solar"],
+    notes: "Mantém a capa e as notas.",
+    effects: [expect.objectContaining({ name: "Dano" })],
+  });
+});
+
+it("closes only the active dialog on Escape and restores focus to its opener", async () => {
+  const { editor, opener, save } = openEditor();
+  fireEvent.click(within(editor).getByRole("button", { name: "Efeitos" }));
+  const trigger = within(editor).getByRole("button", {
+    name: "Adicionar efeito",
+  });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const catalog = screen.getByRole("dialog", { name: "Catálogo de efeitos" });
+  fireEvent.keyDown(
+    within(catalog).getByRole("button", { name: "Fechar catálogo" }),
+    { key: "Escape" },
+  );
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(screen.getByRole("dialog", { name: "Novo poder" })).toBe(editor);
+  fireEvent.keyDown(trigger, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it.each([false, true])(
+  "previews the chosen cover and crop in mobile Review before saving (replacement: %s)",
+  async (replacement) => {
+    const mockUrl = "blob:http://localhost/pending-power-cover";
+    const actual = globalThis.URL;
+    vi.stubGlobal(
+      "URL",
+      class extends actual {
+        static createObjectURL = vi.fn(() => mockUrl);
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    const original: Power | undefined = replacement
+      ? {
+          id: "existing",
+          name: "Rajada",
+          rank: 1,
+          descriptors: [],
+          modifiers: [],
+          effects: [],
+          image: {
+            publicId: "old",
+            url: "/previous-cover.png",
+            position: "center",
+          },
+        }
+      : undefined;
+    const save = vi.fn();
+    const close = vi.fn();
+    render(
+      <PowerBuilderModal
+        onSave={save}
+        onClose={close}
+        editingPower={original}
+      />,
+    );
+    const editor = screen.getByRole("dialog");
+    const fileInput = editor.querySelector("input[type=file]");
+    expect(fileInput).not.toBeNull();
+    fireEvent.change(fileInput!, {
+      target: {
+        files: [new File(["fixture"], "next.png", { type: "image/png" })],
+      },
+    });
+    fireEvent.change(within(editor).getByLabelText("Foco da imagem"), {
+      target: { value: "bottom" },
+    });
+    fireEvent.click(within(editor).getByRole("button", { name: "Revisão" }));
+    const mobile = within(editor).getByRole("region", { name: "Revisão" });
+    await waitFor(() =>
+      expect(mobile.querySelector("img")?.getAttribute("src")).toBe(mockUrl),
+    );
+    expect(mobile.querySelector("img")?.className).toContain("object-bottom");
+    expect(save).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  },
+);

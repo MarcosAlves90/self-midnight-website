@@ -4,7 +4,7 @@ import { memo, useMemo } from "react";
 import { Power, ModifierInstance, Effect } from "./types";
 import { PowerProfileDiagnostics } from "./power-profile-diagnostics";
 import { PowerCard } from "./power-card";
-import { Sparkles } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
   doesModifierApplyToEffectDomain,
@@ -135,91 +135,44 @@ export const PowerBuilderPreview = memo(
     );
 
     return (
-      <div
-        className={cn(
-          "flex flex-col bg-muted/5 border-border/50",
-          compact ? "rounded-xl" : "",
-          className,
+      <div className={cn("min-w-0 space-y-3", className)}>
+        <PowerCard power={power} isEditMode={false} />
+        {selectedEffects.length > 0 && (
+          <PowerProfileDiagnostics power={power} />
         )}
-      >
-        <div
-          className={cn("sticky top-6", compact ? "space-y-3" : "space-y-5")}
-        >
-          <div>
-            <PowerCard power={power} isEditMode={false} />
-            {selectedEffects.length > 0 && <PowerProfileDiagnostics power={power} />}
-          </div>
-
-          <div
-            className={cn(
-              "bg-background/50 border border-border/50",
-              compact ? "p-3 space-y-3" : "p-4 space-y-4",
-            )}
-          >
-            <h4
-              className={cn(
-                "font-semibold text-foreground flex items-center gap-2",
-                compact ? "text-xs" : "text-sm",
-              )}
-            >
-              <Sparkles
-                className={cn(
-                  "text-blue-400",
-                  compact ? "h-3.5 w-3.5" : "h-4 w-4",
-                )}
-              />
-              Custo Total
-            </h4>
-
-            <div className={cn("space-y-2", compact ? "text-xs" : "text-sm")}>
-              <div className="flex justify-between text-muted-foreground">
-                <span>Base ({selectedEffects.length} efeitos)</span>
-                <span>{baseCost} PP</span>
+        <Card className={cn("gap-3", compact ? "py-3" : "py-4")}>
+          <CardHeader className="px-3 sm:px-4">
+            <CardTitle className="text-sm">Composição do custo</CardTitle>
+          </CardHeader>
+          <CardContent className="px-3 sm:px-4">
+            <dl className="space-y-2 text-sm tabular-nums">
+              <div className="flex justify-between gap-2 text-muted-foreground">
+                <dt>Base ({selectedEffects.length} efeitos)</dt>
+                <dd className="shrink-0">{baseCost} PP</dd>
               </div>
-
               {selectedModifierInstances.length > 0 && (
                 <>
-                  <div className="flex justify-between text-emerald-400">
-                    <span>Extras (Graduação)</span>
-                    <span>+{extrasCost} PP</span>
+                  <div className="flex justify-between gap-2">
+                    <dt>Extras por graduação</dt>
+                    <dd className="shrink-0">+{extrasCost} PP</dd>
                   </div>
-                  <div className="flex justify-between text-rose-400">
-                    <span>Falhas (Graduação)</span>
-                    <span>{flawsCost} PP</span>
+                  <div className="flex justify-between gap-2">
+                    <dt>Falhas por graduação</dt>
+                    <dd className="shrink-0">{flawsCost} PP</dd>
                   </div>
-                  <div className="flex justify-between text-blue-400 border-t border-border/50 pt-1 mt-1">
-                    <span>Modificadores Fixos</span>
-                    <span>{flatCost} PP</span>
+                  <div className="flex justify-between gap-2">
+                    <dt>Modificadores fixos</dt>
+                    <dd className="shrink-0">{flatCost} PP</dd>
                   </div>
                 </>
               )}
-            </div>
-
-            <div
-              className={cn(
-                "border-t border-border/50 flex items-center justify-between",
-                compact ? "pt-3" : "pt-4",
-              )}
-            >
-              <span
-                className={cn(
-                  "font-medium text-muted-foreground",
-                  compact ? "text-xs" : "text-sm",
-                )}
-              >
-                Total Final
-              </span>
-              <span
-                className={cn(
-                  "font-bold text-blue-400",
-                  compact ? "text-xl" : "text-2xl",
-                )}
-              >
-                {calculateCost()} PP
-              </span>
-            </div>
-          </div>
-        </div>
+              <div className="flex items-center justify-between gap-2 border-t pt-2 font-semibold">
+                <dt>Total final</dt>
+                <dd className="shrink-0 text-primary">{calculateCost()} PP</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
       </div>
     );
   },
