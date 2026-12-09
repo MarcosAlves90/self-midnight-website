@@ -2003,7 +2003,7 @@ export function EncounterLiveConsole({
                 );
             returnTarget?.focus();
           }}
-          className="w-full overflow-y-auto sm:max-w-2xl"
+          className={actionTargetId ? "w-full overflow-y-auto sm:max-w-md" : "w-full overflow-y-auto sm:max-w-2xl"}
         >
           <SheetHeader>
             <SheetTitle>

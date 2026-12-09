@@ -1232,16 +1232,25 @@ export function EncounterDamageAction({
         )}
         {canAttack && loadState === "ready" && legalTarget && (options?.attacks.length ? (
           <div className="grid gap-2">
-            <label htmlFor="map-damage-attack" className="text-sm font-medium">Ataque da ficha</label>
-            <NativeSelect id="map-damage-attack" value={selectedAttackKey}
-              onChange={(event) => setSelectedAttackKey(event.target.value)} disabled={isRolling || isExecuting}>
-              <option value="" disabled>Escolha um ataque</option>
-              {options.attacks.map((attack) => (
-                <option key={attack.powerId + ":" + attack.effectId} value={attack.powerId + ":" + attack.effectId}>
-                  {attack.label} · {attackRangeLabel(attack.range)}
-                </option>
-              ))}
-            </NativeSelect>
+            {options.attacks.length === 1 && selectedAttack ? (
+              <div className="grid gap-1 text-sm">
+                <span className="text-muted-foreground">Ataque da ficha</span>
+                <span className="font-medium">{selectedAttack.label} · {attackRangeLabel(selectedAttack.range)}</span>
+              </div>
+            ) : (
+              <>
+                <label htmlFor="map-damage-attack" className="text-sm font-medium">Ataque da ficha</label>
+                <NativeSelect id="map-damage-attack" className="w-full" value={selectedAttackKey}
+                  onChange={(event) => setSelectedAttackKey(event.target.value)} disabled={isRolling || isExecuting}>
+                  <option value="" disabled>Escolha um ataque</option>
+                  {options.attacks.map((attack) => (
+                    <option key={attack.powerId + ":" + attack.effectId} value={attack.powerId + ":" + attack.effectId}>
+                      {attack.label} · {attackRangeLabel(attack.range)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </>
+            )}
             {selectedTargetRange?.eligible === false && (
               <p role="status" className="text-sm text-muted-foreground">{selectedTargetRange.message}</p>
             )}
