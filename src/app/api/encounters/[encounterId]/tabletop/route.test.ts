@@ -7,6 +7,8 @@ const state = vi.hoisted(() => ({
   update: vi.fn(),
   userGet: vi.fn(),
   getAll: vi.fn(),
+  txGetAll: vi.fn(),
+  txOptions: vi.fn(),
   offers: new Map<string, { userId: string; characterId: string }>(),
   records: new Map<string, Record<string, unknown>>(),
 }));
@@ -40,12 +42,16 @@ vi.mock("@/lib/firebaseAdmin", () => {
         collection: () => name === "users" ? { doc: (key: string) => sheet(id, key) } : offers(),
       }),
     }),
-    runTransaction: (fn: (tx: unknown) => unknown) => fn({
+    runTransaction: (fn: (tx: unknown) => unknown, options?: unknown) => {
+      state.txOptions(options);
+      return fn({
+      getAll: state.txGetAll,
       get: (ref: { get: () => unknown }) => ref.get(),
       update: state.update,
       set: (ref: { id: string }, value: { userId: string; characterId: string }) => state.offers.set(ref.id, value),
       delete: (ref: { id: string }) => state.offers.delete(ref.id),
-    }),
+      });
+    },
   }),
   };
 });
@@ -74,6 +80,7 @@ describe("tabletop membership", () => {
     state.get.mockImplementation(async () => ({ id: "table", exists: true, data: () => document }));
     state.update.mockImplementation((_ref, patch) => { document = { ...document, ...patch }; });
     state.userGet.mockResolvedValue({ exists: true, data: () => ({ disabled: false }) });
+    state.txGetAll.mockImplementation((...refs: { get: () => unknown }[]) => Promise.all(refs.map((ref) => ref.get())));
     state.getAll.mockImplementation((...refs: { path?: string; get: () => unknown }[]) =>
       refs[0]?.path
         ? Promise.all(refs.map((ref) => ref.get()))
@@ -136,6 +143,9 @@ describe("tabletop membership", () => {
     expect(await (await list("second-admin")).json()).toEqual({
       offers: [{ userId: "guest", characterId: "offered", label: "Name offered" }],
     });
+    expect(state.txOptions).toHaveBeenLastCalledWith({ readOnly: true });
+    expect(state.txGetAll).toHaveBeenCalled();
+    expect(state.getAll).not.toHaveBeenCalled();
     expect(await (await list("other-guest")).json()).toEqual({ offers: [] });
     expect((await list("outsider")).status).toBe(403);
     expect((await list("former-host")).status).toBe(403);

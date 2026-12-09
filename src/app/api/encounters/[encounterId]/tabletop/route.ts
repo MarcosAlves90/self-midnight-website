@@ -29,32 +29,42 @@ export async function GET(request: Request, { params }: Context) {
     const { encounterId } = await params;
     const db = getAdminDb();
     const ref = db.collection("encounters").doc(encounterId);
+    if (new URL(request.url).searchParams.get("sheets") === "1") {
+      // Authorize and project the offers from the same Firestore snapshot.
+      const offers = await db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
+        const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
+        if (!document.tabletop || document.status !== "active")
+          throw new TabletopError(409, "A mesa não está disponível.");
+        const canManage = canManageEncounter(document, actor.uid, actor.isAdministrator);
+        const members = new Set(document.participantUserIds);
+        if (!canManage && !members.has(actor.uid)) throw new TabletopError(403, "Você não tem acesso a esta mesa.");
+        const collection = ref.collection("sheetOffers");
+        const offers = await transaction.get((canManage ? collection : collection.where("userId", "==", actor.uid)).limit(64));
+        const visible = offers.docs.flatMap((entry) => {
+          const { userId, characterId } = entry.data();
+          return typeof userId === "string" && members.has(userId) && typeof characterId === "string" &&
+            !userId.includes("/") && !characterId.includes("/")
+            ? [{ userId, characterId }] : [];
+        });
+        const sheets = visible.length ? await transaction.getAll(...visible.map(({ userId, characterId }) =>
+          db.collection("users").doc(userId).collection("characters").doc(characterId),
+        )) : [];
+        return visible.flatMap((offer, index) => {
+          const sheet = sheets[index];
+          const data = sheet?.data();
+          return data && data.userId === offer.userId ? [{ ...offer, label: sheetOfferLabel(offer.characterId, data) }] : [];
+        });
+      }, { readOnly: true });
+      return NextResponse.json({ offers }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const snapshot = await ref.get();
     if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
     const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
     const canManage = canManageEncounter(document, actor.uid, actor.isAdministrator);
     if (!document.tabletop || document.status !== "active")
       throw new TabletopError(409, "A mesa não está disponível.");
-    if (new URL(request.url).searchParams.get("sheets") === "1") {
-      const members = new Set(document.participantUserIds);
-      if (!canManage && !members.has(actor.uid)) throw new TabletopError(403, "Você não tem acesso a esta mesa.");
-      const collection = ref.collection("sheetOffers");
-      const offers = await (canManage ? collection : collection.where("userId", "==", actor.uid)).limit(64).get();
-      const visible = offers.docs.flatMap((entry) => {
-        const { userId, characterId } = entry.data();
-        return typeof userId === "string" && members.has(userId) && typeof characterId === "string" &&
-          !userId.includes("/") && !characterId.includes("/")
-          ? [{ userId, characterId }] : [];
-      });
-      const sheets = visible.length ? await db.getAll(...visible.map(({ userId, characterId }) =>
-        db.collection("users").doc(userId).collection("characters").doc(characterId),
-      )) : [];
-      return NextResponse.json({ offers: visible.flatMap((offer, index) => {
-        const sheet = sheets[index];
-        const data = sheet?.data();
-        return data && data.userId === offer.userId ? [{ ...offer, label: sheetOfferLabel(offer.characterId, data) }] : [];
-      }) }, { headers: { "Cache-Control": "private, no-store" } });
-    }
     if (!canManage)
       throw new TabletopError(403, "Somente um mestre pode gerenciar o acesso à mesa.");
     const guestIds = [...new Set(document.participantUserIds)].filter((uid) => uid !== document.adminId);
