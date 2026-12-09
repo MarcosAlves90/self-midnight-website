@@ -48,9 +48,8 @@ it("carries the field into the next own turn, then drops it on loss of source or
     id: "stopped", participantId: "actor", conditionId: "incapacitado", label: "Incapacitado", components: ["condition"],
   } }).state;
   expect(reconcileSceneEnvironmentFields(next, disabled).activeSceneEnvironment).toBeUndefined();
-  const nextActorTurn = applyEncounterEvent(applyEncounterEvent(
-    applyEncounterEvent(next, { type: "advance-turn" }).state, { type: "advance-turn" },
-  ).state, { type: "advance-turn" }).state;
+  const holderTurn = applyEncounterEvent(next, { type: "advance-turn" }).state;
+    const nextActorTurn = applyEncounterEvent(holderTurn, { type: "advance-turn" }).state;
   const maintained = executeSceneEnvironment(nextActorTurn, session, 4, { ...base, operation: "maintain" }, actor);
   expect(maintained.activeSceneEnvironment?.[0]?.maintainedRound).toBe(nextActorTurn.round);
   expect(maintained.activeSceneEnvironment?.[0]?.startedVersion).toBe(4);
