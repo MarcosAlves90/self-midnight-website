@@ -33,6 +33,7 @@ function getCompanionSpent(sheet: CharacterDocument): number | undefined {
     powerLevel: sheet.status.powerLevel,
     extraPoints: 0,
     attributes: sheet.attributes,
+    constructProfile: sheet.constructProfile,
     defenses: sheet.defenses ?? {
       aparar: 0,
       esquiva: 0,
@@ -51,7 +52,7 @@ function getCompanionSpent(sheet: CharacterDocument): number | undefined {
       ({ code }) =>
         code === "advantage.unknown" ||
         code === "advantage.ranks-invalid" ||
-        code === "advantage.definition-invalid",
+        code === "advantage.definition-invalid" || code.startsWith("construct."),
     )
   )
     return undefined;

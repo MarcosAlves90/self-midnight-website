@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { getRegisteredConstructProfile } from "@/modules/encounter-session-state";
+import { getConstructAbilitySemantics } from "@/modules/constructs";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,7 @@ export function EncounterConstructLifecycle({
           const profile =
             encounter.session &&
             getRegisteredConstructProfile(encounter.session, id);
+          const semantics = getConstructAbilitySemantics(profile);
           const order = orders[id] ?? "";
           const canOrder =
             owner?.userId === currentUserId &&
@@ -123,12 +125,15 @@ export function EncounterConstructLifecycle({
                   {row.participantId}
                 </span>
               </div>
-              {profile && (
+              {semantics && (
                 <div className="mt-2 space-y-2 text-xs">
                   <p>
-                    {profile.absentAbilities === "intellect-presence"
+                    {semantics.intelligence === "unintelligent"
                       ? "Autômato: segue a ordem literalmente"
-                      : "Intelecto imóvel: pode interpretar, sem agir fisicamente"}
+                      : semantics.selfAwareness === "non-sentient"
+                        ? "Inteligente, sem autoconsciência: interpreta ordens"
+                        : "Autoconsciente: interpreta ordens"}
+                    {semantics.movement === "immobile" ? " · Não se move sozinho" : ""}
                     {" · "}
                     {owner
                       ? `Controlador: ${owner.label}`

@@ -8,6 +8,7 @@ import {
   type SessionState,
 } from "@/modules/session-state";
 import type { CharacterConstructProfile } from "@/modules/constructs";
+import { CONSTRUCT_BUYBACK_ABILITIES } from "@/modules/constructs/domain/types";
 import {
   issueConstructOrder,
   registerConstructControl,
@@ -44,17 +45,19 @@ export function getRegisteredConstructProfile(
     return undefined;
   }
   const absent = getSessionAbsentAbilityIds(session, id);
-  if (!absent.includes("VIG") || absent.length !== 3) return undefined;
-  const absentAbilities =
+  if (!absent.includes("VIG")) return undefined;
+  const absentAbilities = participant.constructBasePair ?? (absent.length !== 3 ? undefined :
     absent.includes("INT") && absent.includes("PRE")
       ? "intellect-presence"
       : absent.includes("FOR") && absent.includes("AGI")
         ? "strength-agility"
-        : undefined;
+        : undefined);
+  const restoredAbilities = absentAbilities ? CONSTRUCT_BUYBACK_ABILITIES[absentAbilities].filter((id) => !absent.includes(id)) : [];
   return absentAbilities
     ? {
         kind: "construct",
         absentAbilities,
+        ...(restoredAbilities.length ? { restoredAbilities } : {}),
         noStamina: true,
         fortitudeImmunity: true,
       }

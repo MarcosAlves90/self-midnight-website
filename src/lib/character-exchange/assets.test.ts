@@ -318,6 +318,22 @@ describe("character asset exchange", () => {
     );
   });
 
+  it("preserves restored Intellect without granting Presence or Stamina on import", () => {
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+    const row = pack.characters[0];
+    row.attributes.INT = -4;
+    row.constructProfile = { ...row.constructProfile!, restoredAbilities: ["INT"] };
+    const result = parseCharacterPack(JSON.stringify(pack));
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    const sheet = result.plan.characters[0].data;
+    expect(sheet.constructProfile?.restoredAbilities).toEqual(["INT"]);
+    expect(sheet.attributes.find(({ id }) => id === "INT")?.value).toBe(-4);
+    row.attributes.INT = -5;
+    expect(parseCharacterPack(JSON.stringify(pack))).toMatchObject({
+      ok: false, errors: expect.arrayContaining([expect.objectContaining({ path: "characters[0].attributes.INT" })]),
+    });
+  });
+
   it("rejects a construct profile that does not follow the book invariants", () => {
     const pack = exportCharacterPack({ characters: [character], folders: [] });
     const malformed = structuredClone(pack);

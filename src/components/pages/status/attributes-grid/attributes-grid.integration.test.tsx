@@ -43,6 +43,8 @@ const attrsRef = vi.hoisted(() => ({
 
 let updateAttrFn = vi.fn();
 let markDirtyFn = vi.fn();
+let constructProfile: import("@/modules/constructs").CharacterConstructProfile | undefined;
+const buyAbility = vi.fn();
 
 vi.mock("@/contexts/AttributesContext", () => ({
   useAttributesContext: () => ({
@@ -56,6 +58,8 @@ vi.mock("@/contexts/AttributesContext", () => ({
       }
     },
     markFieldDirty: markDirtyFn,
+    constructProfile,
+    buyConstructAbility: buyAbility,
   }),
 }));
 
@@ -67,6 +71,7 @@ vi.mock("next/dynamic", () => ({
 describe("ATTRIBUTE_NEGATIVE_UI", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    constructProfile = undefined;
     attrsRef.current = [
       {
         id: "FOR",
@@ -105,6 +110,18 @@ describe("ATTRIBUTE_NEGATIVE_UI", () => {
     // base value input id is `${abb}-base`
     return document.querySelector(`input#${abb}-base`) as HTMLInputElement;
   }
+
+  it("labels absent Construct traits and only offers allowed buybacks in edit mode", () => {
+    constructProfile = { kind: "construct", absentAbilities: "strength-agility", noStamina: true, fortitudeImmunity: true, restoredAbilities: ["AGI"] };
+    const view = render(<AttributesGrid />);
+    expect(view.queryByRole("button", { name: "Comprar Força por 2 PP" })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Editar atributos" }));
+    expect(view.queryByRole("button", { name: /Comprar Vigor|Comprar Agilidade/ })).toBeNull();
+    expect(view.queryByRole("button", { name: /Rolar dado para Vigor/ })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Comprar Força por 2 PP" }));
+    expect(buyAbility).toHaveBeenCalledTimes(1);
+    expect(buyAbility).toHaveBeenCalledWith("FOR");
+  });
 
   it("shows a roll action for every attribute even when the value is zero", () => {
     const { container, getByRole } = render(<AttributesGrid />);

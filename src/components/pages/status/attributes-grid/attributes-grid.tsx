@@ -9,6 +9,9 @@ import { AttributeCard } from "./attribute-card";
 import { type AttributesGridProps, type Attribute } from "./types";
 import { INITIAL_ATTRIBUTES } from "@/lib/character/attributes";
 import { useAttributesContext } from "@/contexts/AttributesContext";
+import { Button } from "@/components/ui/button";
+import { getConstructAbilitySemantics } from "@/modules/constructs";
+import { CONSTRUCT_BUYBACK_ABILITIES } from "@/modules/constructs/domain/types";
 
 const AttributesGrid = memo(function AttributesGrid({
   disabled = false,
@@ -21,7 +24,10 @@ const AttributesGrid = memo(function AttributesGrid({
   | "onBiotypesChange"
 > = {}) {
   const [isEditMode, setIsEditMode] = useState(false);
-  const { attributes, updateAttributes } = useAttributesContext();
+  const { attributes, updateAttributes, constructProfile, buyConstructAbility } = useAttributesContext();
+  const semantics = getConstructAbilitySemantics(constructProfile);
+  const absent = new Set<string>(semantics?.absentAbilityIds);
+  const purchasable = semantics ? CONSTRUCT_BUYBACK_ABILITIES[semantics.basePair] : [];
 
   const isEditable = editable && isEditMode && !disabled;
 
@@ -42,6 +48,20 @@ const AttributesGrid = memo(function AttributesGrid({
     <div className={STATUS_ATTRIBUTE_GRID}>
       {attributes.map((attr) => {
         const initialAttr = INITIAL_ATTRIBUTES.find((a) => a.id === attr.id);
+        if (absent.has(attr.id)) {
+          const buyback = purchasable.find((id) => id === attr.id);
+          return (
+            <div key={attr.id} className="space-y-2 self-stretch rounded-md border border-border bg-card p-3">
+              <p className="text-sm font-medium">{attr.name}</p>
+              <p className="text-xs text-muted-foreground">Atributo ausente</p>
+              {buyback && isEditable && !forceDisabled && (
+                <Button type="button" size="sm" variant="outline" aria-label={`Comprar ${attr.name} por 2 PP`} onClick={() => buyConstructAbility(buyback)}>
+                  Comprar por 2 PP
+                </Button>
+              )}
+            </div>
+          );
+        }
         return (
           <AttributeCard
             key={attr.id}

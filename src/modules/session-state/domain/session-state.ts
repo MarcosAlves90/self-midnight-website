@@ -1446,6 +1446,16 @@ function expireTemporaryModifierList(
   );
 }
 
+function validateConstructBasePair(input: Pick<ParticipantSessionState, "constructBasePair" | "kind" | "noStamina" | "absentAbilities">): void {
+  if (input.constructBasePair === undefined) return;
+  const allowed = input.constructBasePair === "intellect-presence" ? ["VIG", "INT", "PRE"]
+    : input.constructBasePair === "strength-agility" ? ["FOR", "VIG", "AGI"] : [];
+  if (input.kind !== "character" || input.noStamina !== true ||
+      !input.absentAbilities?.includes("VIG") || !input.absentAbilities.every((id) => allowed.includes(id))) {
+    throw new Error("invalid construct base pair for registered absent abilities");
+  }
+}
+
 function cloneParticipant(
   participant: ParticipantSessionState,
 ): ParticipantSessionState {
@@ -1477,6 +1487,7 @@ function cloneParticipant(
     participant.baseAbilityRanks,
   );
   const absentAbilities = cloneAbsentAbilityIds(participant.absentAbilities);
+  validateConstructBasePair({ ...participant, absentAbilities });
   const equipmentAssets = cloneEquipmentAssets(getEquipmentAssets(participant));
   const heroPointGrants = cloneHeroPointGrantOccurrences(
     participant.heroPointGrants,
@@ -2102,6 +2113,8 @@ function applySessionEventTransition(
         throw new Error("noStamina is valid only for character participants");
       }
       const requestedNoStamina = event.noStamina;
+      const constructBasePair = event.constructBasePair;
+      validateConstructBasePair({ ...event, absentAbilities: requestedAbsentAbilities });
       const participant = existingParticipant
         ? cloneParticipant(existingParticipant)
         : emptyParticipant();
@@ -2168,6 +2181,11 @@ function applySessionEventTransition(
       ) {
         throw new Error("object profile cannot change");
       }
+      if (constructBasePair !== undefined && participant.constructBasePair !== undefined &&
+          constructBasePair !== participant.constructBasePair) {
+        throw new Error("construct base pair cannot change");
+      }
+      const shouldBackfillConstructBasePair = participant.constructBasePair === undefined && constructBasePair !== undefined;
       if (participant.kind === event.kind) {
         const shouldBackfillBaseAbilityRanks =
           participant.baseAbilityRanks === undefined &&
@@ -2202,12 +2220,14 @@ function applySessionEventTransition(
           shouldBackfillRegeneration ||
           shouldBackfillEquipmentAssets ||
           shouldBackfillNoStamina ||
+          shouldBackfillConstructBasePair ||
           shouldBackfillObjectProfile ||
           shouldBackfillObjectDamageState
         ) {
           return {
             state: withParticipant(state, event.participantId, {
               ...participant,
+              ...(shouldBackfillConstructBasePair ? { constructBasePair } : {}),
               ...(shouldBackfillProneFighting ? { proneFighting } : {}),
               ...(shouldBackfillMoveBy ? { moveByAction } : {}),
               ...(shouldBackfillBaseAbilityRanks
@@ -2245,6 +2265,7 @@ function applySessionEventTransition(
         state: withParticipant(state, event.participantId, {
           ...participant,
           kind: event.kind,
+          ...(constructBasePair === undefined ? {} : { constructBasePair }),
           ...(proneFighting === true ? { proneFighting } : {}),
           ...(moveByAction === true ? { moveByAction } : {}),
           ...(requestedBaseAbilityRanks === undefined

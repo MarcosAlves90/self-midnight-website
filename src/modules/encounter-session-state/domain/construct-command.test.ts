@@ -91,6 +91,7 @@ describe("construct command in an encounter", () => {
       type: "spend-action",
       participantId: "owner-1",
       actionType: "move",
+      actionNature: "mental",
     });
   });
 

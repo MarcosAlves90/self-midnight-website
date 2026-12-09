@@ -223,7 +223,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "9. Valide referências: todo folderKey deve existir em folders; todo parentKey deve existir em folders; todo appliesTo e toda chave de effectOptions deve apontar para um efeito do mesmo poder; todo linkedPowerIds deve apontar para um poder do personagem.",
     "10. Vantagens usam advantageId oficial, id de instância estável, ranks inteiro e notes opcional; use extension nomeada somente para conteúdo de campanha.",
     "11. Para Capanga/Minion use advantageId capanga: cada graduação reserva 15 pontos de poder para um minion independente. Para Sidekick use advantageId sidekick: cada graduação reserva 5 pontos de poder para um personagem independente, sempre abaixo do proprietário. O catálogo não fixa um maxRanks de livro; limites de PL e a ficha vinculada ainda dependem de implementação futura.",
-    "12. Para um Construct, use constructProfile com kind construct, absentAbilities intellect-presence ou strength-agility, noStamina true e fortitudeImmunity true. O perfil declara somente as exceções estruturais do PDF; não remova atributos nem derive ações, imunidades adicionais ou custos.",
+    "12. Para um Construct, use constructProfile com kind construct, absentAbilities intellect-presence ou strength-agility, noStamina true e fortitudeImmunity true. restoredAbilities pode listar habilidades distintas do par original; declare a graduação comprada em attributes. Nunca inclua Vigor.",
     "13. Remova comentários, markdown e texto fora do objeto. A resposta final deve ser somente um JSON válido pronto para colar no importador.",
   ],
   rules: [
@@ -240,7 +240,7 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
     "profile é opcional e só pode aparecer em equipment. Use kind weapon para registrar categoria melee/ranged, effect (effectId, rank, descritores opcionais e strengthBased opcional) e criticalRange de 1 a 20; use kind armor para registrar categoria archaic/modern/shield e Protection ou bônus de defesa ativa; use kind vehicle para registrar movimento e traços explícitos; use kind headquarters para registrar size, toughness e features. O perfil documenta o item e não executa ataque, defesa, stacking, PL ou permissões de campanha.",
     "Para um veículo, use profile.kind vehicle, size medium/large/huge/gargantuan/colossal/awesome, Strength, Defense e Toughness coerentes com as bases do tamanho, e ao menos um modo em speed com effectId e rank. Features são nomes informativos únicos; perseguições, controle, dano e custo continuam fora do perfil.",
     "Para um quartel-general, use profile.kind headquarters, size miniscule/fine/diminutive/tiny/small/medium/large/huge/gargantuan/colossal/awesome, toughness 6 ou um valor maior em incrementos de 2 e features com nomes únicos. O PDF define Small/Toughness 6 como base, +1 ponto por categoria de tamanho e +1 ponto por +2 Toughness/Feature; pointCost continua explícito no asset. Não modele aqui permissões, compartilhamento, Alternate Headquarters, dano ou efeitos de Features.",
-    "Para um Construct, adicione constructProfile somente quando a ficha representar um personagem completo desse tipo. absentAbilities declara qual par de habilidades está ausente; noStamina e fortitudeImmunity devem ser true. No motor, intellect-presence projeta o modo automaton e strength-agility projeta o modo immobile-intellect; essas projeções alimentam metadata de sessão, não criam condições ou ações automaticamente.",
+    "Para um Construct, adicione constructProfile somente quando a ficha representar um personagem completo desse tipo. absentAbilities declara o par originalmente ausente: intellect-presence (automaton) ou strength-agility (immobile-intellect). noStamina e fortitudeImmunity devem ser true. A recompra opcional parte de −5 e custa 2 PP por graduação.",
     "Não acrescente perícias arbitrárias à lista principal: use os IDs oficiais descritos no guia. Perícias personalizadas devem ser especializações com parentId e specialization.",
     "Uma perícia ausente equivale a valor 0 na importação. Ainda assim, inclua as perícias relevantes para tornar o arquivo claro para uma pessoa.",
     "Em modifiers, modifierId deve ser igual a modifier.id. Use appliesTo somente com IDs presentes em effects; omita-o quando o modificador vale para o poder inteiro.",
@@ -358,12 +358,16 @@ const CHARACTER_PACK_AI_GUIDE: CharacterPackAiGuide = {
                   example: '"construct"',
                 }),
                 absentAbilities: guideEntry(
-                  "Par de habilidades que o Construct não possui: Intellect + Presence (modo automaton) ou Strength + Agility (modo immobile-intellect).",
+                  "Par originalmente ausente: Intellect + Presence (modo automaton) ou Strength + Agility (modo immobile-intellect).",
                   {
                     type: '"intellect-presence"|"strength-agility"',
                     required: true,
                     allowedValues: ["intellect-presence", "strength-agility"],
                   },
+                ),
+                restoredAbilities: guideEntry(
+                  "Lista opcional de habilidades distintas recompradas do par original, sem Vigor. A graduação em attributes deve ser −4 ou maior.",
+                  { type: "array", example: '["INT"]' },
                 ),
                 noStamina: guideEntry(
                   "Declara a ausência de Stamina exigida pelo perfil estrutural.",

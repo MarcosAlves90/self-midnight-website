@@ -20,6 +20,7 @@ export function inspectImportedBuilds(
       powerLevel: data.status.powerLevel,
       extraPoints: data.status.extraPoints,
       attributes: data.attributes,
+      constructProfile: data.constructProfile,
       defenses: data.defenses ?? {
         aparar: 0,
         esquiva: 0,
