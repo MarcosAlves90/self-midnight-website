@@ -801,6 +801,15 @@ export function EncounterLiveConsole({
     null,
   );
   const [actionTargetId, setActionTargetId] = useState<string>();
+  const [actionTurn, setActionTurn] = useState<{ actorId: string; round: number; mapId: string; userId: string }>();
+  const actionMatchesTurn = !actionTurn || (actionTurn.mapId === encounter.id &&
+    actionTurn.userId === currentUserId && actionTurn.round === encounter.state.round &&
+    actionTurn.actorId === encounter.state.activeParticipantId);
+  if (!actionMatchesTurn && actionTurn) {
+    setOpenAction(null);
+    setActionTargetId(undefined);
+    setActionTurn(undefined);
+  }
   const [duplicateTitle, setDuplicateTitle] = useState("");
   const [duplicateError, setDuplicateError] = useState("");
   const configuringFromSession = useRef(false);
@@ -1900,9 +1909,12 @@ export function EncounterLiveConsole({
             isApplying={isApplying}
             onApplyEvent={onApplyEvent}
             onSelectParticipant={setSelectedParticipantId}
-            onOpenAction={(action, targetId, trigger) => {
-              actionReturnRef.current = trigger ?? null;
+            onOpenAction={(action, targetId, trigger, actorId) => {
+              actionReturnRef.current = trigger ?? (targetId ?
+                Array.from(mapSectionRef.current?.querySelectorAll<HTMLElement>("[data-encounter-participant-id]") ?? [])
+                  .find((token) => token.dataset.encounterParticipantId === targetId) ?? null : null);
               setActionTargetId(targetId);
+              setActionTurn(actorId ? { actorId, round: encounter.state.round, mapId: encounter.id, userId: currentUserId } : undefined);
               setOpenAction(action);
             }}
           />
@@ -1982,11 +1994,12 @@ export function EncounterLiveConsole({
         />
       )}
       <Sheet
-        open={openAction !== null}
+        open={openAction !== null && actionMatchesTurn}
         onOpenChange={(open) => {
           if (!open) {
             setOpenAction(null);
             setActionTargetId(undefined);
+            setActionTurn(undefined);
           }
         }}
       >
