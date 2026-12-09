@@ -3,6 +3,7 @@
 import { STATUS_PANEL } from "../status-layout";
 import { STATUS_FIELD, StatusHeader } from "@/components/ui/status-controls";
 import { useState, useCallback, useMemo, useId } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { FormInput } from "@/components/ui/form-input";
 import { Tip } from "@/components/ui/tip";
 import { useAttributesContext } from "@/contexts/AttributesContext";
@@ -10,7 +11,7 @@ import { useStatusContext } from "@/contexts/StatusContext";
 import { useDefenses } from "@/contexts/DefensesContext";
 import { useCharacterSheet } from "@/contexts/CharacterSheetContext";
 import { useEditableValue } from "@/hooks/use-editable-value";
-import { Shield, Star, Move, Zap, Plus, Minus, RotateCcw } from "lucide-react";
+import { Info, Shield, Star, Move, Zap, Plus, Minus, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EditToggle } from "@/components/ui/edit-toggle";
 import DefenseWarning from "@/components/ui/custom/warning-icon";
@@ -37,6 +38,7 @@ interface DefenseCardProps {
   inputValue: string;
   total: number;
   isEditMode: boolean;
+  adjustmentHelpId?: string;
   onInputChange?: (value: string) => void;
   onBlur?: () => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
@@ -60,6 +62,7 @@ function DefenseCard({
   inputValue,
   total,
   isEditMode,
+  adjustmentHelpId,
   onInputChange,
   onBlur,
   onKeyDown,
@@ -164,6 +167,7 @@ function DefenseCard({
           onKeyDown={onKeyDown}
           disabled={!isEditMode}
           aria-label={`Pontos de defesa: ${title}`}
+          aria-describedby={adjustmentHelpId}
           className="w-10 h-5 text-center text-xs font-mono bg-primary/10 rounded focus:bg-primary/15 border-0 outline-none transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none p-0"
           placeholder="0"
         />
@@ -249,6 +253,12 @@ export default function AdvancedStatus() {
     !isEditMode,
     undefined,
     () => markFieldDirty("defenses"),
+  );
+  const resistanceHelpId = useId();
+  const resistenciaState = useEditableValue(
+    defenses.resistencia,
+    (v) => updateDefense("resistencia", v),
+    !isEditMode,
   );
   const vontadeState = useEditableValue(
     defenses.vontade,
@@ -663,41 +673,59 @@ export default function AdvancedStatus() {
             disparityPercent={fortitudeVontadeDisparity}
             defensePair="Fortitude + Vontade"
           />
-          <DefenseCard
-            title="Resistência"
-            description="Baseada em Vigor. É o salvamento primário contra dano ou ferimentos diretos. Não pode ser aumentada diretamente com pontos de poder, apenas por vantagens (como Rolamento Defensivo) e poderes (como Proteção)."
-            attributeValue={vigor}
-            attributeAbbrev="VIG"
-            attributeColor={vigorColor}
-            inputValue={String(defenses.resistencia)}
-            total={resistenciaTotal}
-            isEditMode={false}
-            limitWarnings={getDefenseLimitWarnings("resistencia")}
-            disparityWarnings={[
-              ...(hasEsquivaResistenciaDisparity
-                ? [
-                    {
-                      pair: "Esquiva + Resistência",
-                      percent: esquivaResistenciaDisparity,
-                    },
-                  ]
-                : []),
-              ...(hasApararResistenciaDisparity
-                ? [
-                    {
-                      pair: "Aparar + Resistência",
-                      percent: apararResistenciaDisparity,
-                    },
-                  ]
-                : []),
-            ]}
-            defensePair={
-              getDefenseLimitWarnings("esquiva").length > 0 ||
-              hasEsquivaResistenciaDisparity
-                ? "Esquiva + Resistência"
-                : "Aparar + Resistência"
-            }
-          />
+          <div>
+            <DefenseCard
+              title="Resistência"
+              description="Usada para resistir a dano. Pela regra padrão, vem de Vigor, Proteção e Rolamento Defensivo."
+              attributeValue={vigor}
+              attributeAbbrev="VIG"
+              attributeColor={vigorColor}
+              inputValue={resistenciaState.inputValue}
+              total={resistenciaTotal}
+              isEditMode={isEditMode}
+              adjustmentHelpId={isEditMode ? resistanceHelpId : undefined}
+              onInputChange={resistenciaState.handleChange}
+              onBlur={resistenciaState.handleBlur}
+              onKeyDown={resistenciaState.handleKeyDown}
+              limitWarnings={getDefenseLimitWarnings("resistencia")}
+              disparityWarnings={[
+                ...(hasEsquivaResistenciaDisparity
+                  ? [
+                      {
+                        pair: "Esquiva + Resistência",
+                        percent: esquivaResistenciaDisparity,
+                      },
+                    ]
+                  : []),
+                ...(hasApararResistenciaDisparity
+                  ? [
+                      {
+                        pair: "Aparar + Resistência",
+                        percent: apararResistenciaDisparity,
+                      },
+                    ]
+                  : []),
+              ]}
+              defensePair={
+                getDefenseLimitWarnings("esquiva").length > 0 ||
+                hasEsquivaResistenciaDisparity
+                  ? "Esquiva + Resistência"
+                  : "Aparar + Resistência"
+              }
+            />
+            {isEditMode && (
+              <div className="px-1.5 pb-2">
+                <Alert role="note" className="bg-muted/30 px-3 py-2">
+                  <Info aria-hidden="true" className="text-muted-foreground" />
+                  <AlertTitle className="line-clamp-none text-xs">Ajuste manual de Resistência</AlertTitle>
+                  <AlertDescription id={resistanceHelpId} className="text-xs">
+                    Pela regra padrão, use Vigor, Proteção ou Rolamento Defensivo para aumentar a Resistência.
+                    O valor neste campo foge dessa regra e conta no orçamento de pontos de poder.
+                  </AlertDescription>
+                </Alert>
+              </div>
+            )}
+          </div>
           <DefenseCard
             title="Vontade"
             description="Baseada na Prontidão. Mede a estabilidade mental, lucidez, determinação e força de vontade. Usada para resistir a ataques mentais ou espirituais."

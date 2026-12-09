@@ -1508,9 +1508,9 @@ describe("CharacterSheetProvider E2E precision overflow via SkillCard (aggregate
   });
 });
 
-it("keeps legacy Toughness visible and non-purchasable in the editable sheet", async () => {
+it.each([0, 2])("allows custom Toughness from %i direct ranks with clear guidance", async (initialRanks) => {
   const c = baseCharacter();
-  const defenses = { aparar: 0, esquiva: 1, fortitude: 0, resistencia: 2, vontade: 0 };
+  const defenses = { aparar: 0, esquiva: 1, fortitude: 0, resistencia: initialRanks, vontade: 0 };
   c.defenses = defenses;
   selectedCharacterRef.current = c;
   let latest: ProbeSnapshot | undefined;
@@ -1526,17 +1526,40 @@ it("keeps legacy Toughness visible and non-purchasable in the editable sheet", a
       </AttributesProvider>
     </CharacterSheetProvider>,
   );
-  await waitFor(() => expect(latest?.state?.defenses?.resistencia).toBe(2));
-  fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
+  await waitFor(() => expect(latest?.state?.defenses?.resistencia).toBe(initialRanks));
   const toughness = view.getByRole("spinbutton", { name: /Pontos de defesa: Resist/ }) as HTMLInputElement;
-  const dodge = view.getByRole("spinbutton", { name: "Pontos de defesa: Esquiva" }) as HTMLInputElement;
+  const initialRemaining = latest?.buildReport?.budget?.remaining;
+  expect(initialRemaining).toBeTypeOf("number");
   expect(toughness.disabled).toBe(true);
-  expect(toughness.value).toBe("2");
-  expect(dodge.disabled).toBe(false);
+  expect(toughness.value).toBe(String(initialRanks));
+  expect(view.queryByText("Ajuste manual de Resistência")).toBeNull();
 
-  await act(async () => {
-    latest!.actions.updateDefenses({ ...defenses, resistencia: 3 });
-  });
-  expect(latest?.state?.defenses).toEqual(defenses);
-  expect(persistenceMock.scheduleAutoSave).not.toHaveBeenCalled();
+  fireEvent.click(view.getByRole("button", { name: /Editar progress/ }));
+  expect(toughness.disabled).toBe(false);
+  const guidance = view.getByText(/Pela regra padrão, use Vigor/);
+  expect(toughness.getAttribute("aria-describedby")).toBe(guidance.id);
+
+  fireEvent.change(toughness, { target: { value: "3" } });
+  fireEvent.blur(toughness);
+  await waitFor(() => expect(latest?.state?.defenses).toEqual({ ...defenses, resistencia: 3 }));
+  expect(latest?.buildReport?.budget?.remaining).toBe(initialRemaining! - (3 - initialRanks));
+  expect(persistenceMock.scheduleAutoSave).toHaveBeenCalled();
+  expect(view.getByText(/A ficha tem graduações de Resistência ajustadas manualmente/)).toBeTruthy();
+
+  fireEvent.change(toughness, { target: { value: "" } });
+  fireEvent.blur(toughness);
+  expect(toughness.value).toBe("3");
+  expect(latest?.state?.defenses?.resistencia).toBe(3);
+
+  toughness.focus();
+  fireEvent.change(toughness, { target: { value: "20" } });
+  fireEvent.keyDown(toughness, { key: "Escape" });
+  expect(toughness.value).toBe("3");
+  expect(latest?.state?.defenses?.resistencia).toBe(3);
+
+  fireEvent.change(toughness, { target: { value: "0" } });
+  fireEvent.blur(toughness);
+  await waitFor(() => expect(latest?.state?.defenses).toEqual({ ...defenses, resistencia: 0 }));
+  expect(latest?.buildReport?.budget?.remaining).toBe(initialRemaining! + initialRanks);
+  expect(view.queryByText(/A ficha tem graduações de Resistência ajustadas manualmente/)).toBeNull();
 });

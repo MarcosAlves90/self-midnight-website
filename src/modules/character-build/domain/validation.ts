@@ -438,13 +438,13 @@ const validateDefensePairs = (input: CharacterBudgetInput): RuleViolation[] => {
   }
 };
 
-const validateLegacyToughness = (input: CharacterBudgetInput): RuleViolation[] =>
+const validateManualToughness = (input: CharacterBudgetInput): RuleViolation[] =>
   input.defenses.resistencia > 0
     ? [makeViolation(
-        "defense.legacy-toughness-purchase",
+        "defense.manual-toughness-adjustment",
         "defenses.resistencia",
         "warning",
-        "A ficha mantém pontos antigos de Resistência. Novas graduações são derivadas de Vigor, Proteção e Rolamento Defensivo.",
+        "A ficha tem graduações de Resistência ajustadas manualmente. Pela regra padrão, a Resistência vem de Vigor, Proteção e Rolamento Defensivo.",
         { actual: input.defenses.resistencia },
       )]
     : [];
@@ -627,7 +627,7 @@ export function validateCharacterBuild(
       ...validateAdvantages(normalized),
       ...validateSkills(normalized),
       ...validateDefensePairs(normalized),
-      ...validateLegacyToughness(normalized),
+      ...validateManualToughness(normalized),
       ...powerViolations.limits,
       ...powerViolations.configurations,
       ...validateIncompleteInput(input),
