@@ -996,6 +996,9 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
+        onEndTabletopCombat={activeEncounter.tabletop && canReferee && repository ? async (expectedVersion) => {
+          await repository.updateTabletop(activeEncounter.id, { type: "end-combat", expectedVersion });
+        } : undefined}
         tabletopRoster={activeEncounter.tabletop && repository ? (
           <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
             canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}

@@ -2,6 +2,8 @@
 
 import styles from "./encounter-tabletop.module.css";
 
+import { EndTabletopCombat } from "./end-tabletop-combat";
+import { combatRoundNumber } from "@/modules/encounter-state/domain/combat-round";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
@@ -182,6 +184,7 @@ export interface EncounterLiveConsoleProps {
   gmPrepPanel?: import("react").ReactNode;
   sessionManagement?: React.ReactNode;
   tabletopRoster?: React.ReactNode;
+  onEndTabletopCombat?: (expectedVersion: number) => Promise<void>;
   movementAndProtection?: React.ReactNode;
   heroPointHistory?: React.ReactNode;
   luckPanel?: import("react").ReactNode;
@@ -743,6 +746,7 @@ export function EncounterLiveConsole({
   gmPrepPanel,
   sessionManagement,
   tabletopRoster,
+  onEndTabletopCombat,
   movementAndProtection,
   heroPointHistory,
   luckPanel,
@@ -1190,7 +1194,7 @@ export function EncounterLiveConsole({
         <div className={styles.scene}>
           <p className="text-[11px] font-medium text-muted-foreground">
             {encounter.state.started
-              ? encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${encounter.state.round}`
+              ? encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${combatRoundNumber(encounter.state)}`
               : "Em preparação"}
           </p>
           <h1 id="encounter-title-heading" className="truncate text-sm font-semibold" title={encounter.title}>
@@ -1373,7 +1377,7 @@ export function EncounterLiveConsole({
                               : "participantes"}{" "}
                             ·{" "}
                             {map.state.started
-                              ? "Rodada " + map.state.round
+                              ? "Rodada " + combatRoundNumber(map.state)
                               : "Sem combate"}
                           </span>
                         </button>
@@ -1708,7 +1712,7 @@ export function EncounterLiveConsole({
         </div>
         {encounter.state.started && actor && (
           <p role="status" className="sr-only">
-            {encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${encounter.state.round}`}. Vez de {actor.label}.
+            {encounter.state.surpriseRound ? "Rodada de surpresa" : `Rodada ${combatRoundNumber(encounter.state)}`}. Vez de {actor.label}.
           </p>
         )}
         <div className={styles.turnControls}>
@@ -1729,6 +1733,7 @@ export function EncounterLiveConsole({
                   if (!combatStarted) return;
                   event.preventDefault();
                   setPreparationOpen(false);
+                  setInitiativeDraft(EMPTY_INITIATIVE_DRAFT);
                   viewport()?.focus();
                 }}
               >
@@ -1757,7 +1762,7 @@ export function EncounterLiveConsole({
       {encounter.state.started && (
         <EncounterTurnSidebar
           floating
-          initiativeNote={encounter.state.round === 1 && automaticFirstParticipant
+          initiativeNote={combatRoundNumber(encounter.state) === 1 && automaticFirstParticipant
             ? `${automaticFirstParticipant.label} age primeiro por Tomar a Iniciativa, sem rolagem.`
             : undefined}
           encounter={encounter.state}
@@ -1930,6 +1935,15 @@ export function EncounterLiveConsole({
           }}
         />
       )}
+          {isEncounterGm && onEndTabletopCombat && (
+            <EndTabletopCombat
+              started={encounter.state.started}
+              version={encounter.version}
+              disabled={isApplying}
+              onEnd={onEndTabletopCombat}
+              onFocusScene={() => viewport()?.focus()}
+            />
+          )}
         </div>
         {error && !sessionOpen && !preparationOpen && (
           <div className={styles.dockError}><EncounterActionError message={error} /></div>

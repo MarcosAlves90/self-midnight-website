@@ -22,6 +22,7 @@ import {
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import { createEncounterDocument } from "@/services/repository/encounter-repo";
+import { endTabletopCombat } from "@/services/repository/tabletop-roster";
 
 const adminFirestore = vi.hoisted(() => {
   let storedDocument: Record<string, unknown> = {};
@@ -129,6 +130,37 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("tabletop hosted turn ownership", () => {
+  it("expires previously scheduled incoming-turn effects on tabletop restart", async () => {
+    const uid = "owner-1", characterId = "restart-sheet";
+    const participantId = createCharacterEncounterParticipantId(uid, characterId);
+    const table = createEncounterDocument({ title: "Restart", tabletop: true,
+      participants: [{ participantId, userId: uid, characterId, label: "Hero", initiative: 10 }],
+    }, "encounter-1", "host");
+    const state = startEncounterStateWithInitiative(table.state, () => 10).state;
+    const long = { id: "real-injury", participantId, conditionId: "dazed", label: "Injury", components: ["dazed"], source: "damage" };
+    const teleport = { ...long, id: "transit", source: "extended-teleport" };
+    const session = [long, teleport].reduce((prev, condition) =>
+      applySessionEvent(prev, { type: "apply-condition", condition }).state, table.session!);
+    const stopped = endTabletopCombat({ ...table, state, session: { ...session, fortuneScene: {
+      inspirations: [{ actorId: participantId, allyIds: [], rank: 2, active: true }],
+      extraordinaryDamageBonus: [{ actorId: participantId, round: state.round, count: 1 }],
+      beginnersLuck: [{ participantId, skillId: "technology" }],
+    } } }, { type: "end-combat", expectedVersion: table.version });
+    adminFirestore.setStoredDocument({ ...stopped });
+    adminFirestore.setIdentity({ uid: "another-site-admin", admin: true });
+    const response = await POST(new Request("http://test.invalid/events", {
+      method: "POST", headers: { Authorization: "Bearer synthetic-restart", "Content-Type": "application/json" },
+      body: JSON.stringify({ event: { type: "start-encounter", combatantIds: [participantId] } }),
+    }), { params: Promise.resolve({ encounterId: table.id }) });
+    expect(response.status).toBe(200);
+    const persisted = adminFirestore.transactionUpdate.mock.calls[0]?.[1];
+    expect(persisted.session.participants[participantId].conditions).toEqual([long]);
+    expect(persisted.session.fortuneScene).toMatchObject({
+      inspirations: [expect.objectContaining({ active: false })], extraordinaryDamageBonus: [],
+      beginnersLuck: [{ participantId, skillId: "technology" }],
+    });
+  });
+
   it("keeps GM turn moderation separate from the guest's own actions", async () => {
     const guest = "owner-1";
     const host = "table-host";

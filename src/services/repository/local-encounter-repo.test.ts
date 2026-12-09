@@ -203,6 +203,64 @@ describe("local encounter Cloud persistence", () => {
     resetLocalEncounterRepositoryForTests();
   });
 
+  it("reopens the same tabletop after ending combat without dropping damage conditions or objects", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", { addEventListener: () => undefined });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    try {
+      const hostId = "end-table-host";
+      const host = new LocalEncounterRepository(hostId, true);
+      const characterId = await new LocalCharacterRepository(hostId).saveCharacter(complicationCharacterData(hostId));
+      const table = await host.createEncounter({ title: "Same scene", tabletop: true, participants: [{ userId: hostId, characterId }] });
+      const withObject = await host.updateTabletop(table.id, { type: "add-object", label: "Crate", material: "wood" });
+      const actorId = withObject.state.initiativeOrder.find((id) => withObject.state.participants[id].kind !== "object")!;
+      const started = await host.applyEvent(table.id, { type: "start-encounter", combatantIds: [actorId] });
+      const condition = { id: "persist-damage", participantId: actorId, conditionId: "moribundo",
+        label: "Moribundo", source: "damage", components: ["condition"], failureDegrees: 2 };
+      const injured = applySessionEvent(started.session!, { type: "apply-condition", condition }).state;
+      const teleport = { ...condition, id: "teleport-dazed", conditionId: "dazed", source: "extended-teleport" };
+      const withTeleport = applySessionEvent(injured, { type: "apply-condition", condition: teleport }).state;
+      const session = { ...withTeleport, fortuneScene: {
+        ultimateAim: [{ actorId, round: started.state.round }],
+        beginnersLuck: [{ participantId: actorId, skillId: "technology" }],
+      } };
+      const key = "midnight-local-encounters";
+      storage.set(key, JSON.stringify([{ ...started, session }]));
+      resetLocalEncounterRepositoryForTests();
+      const loadedGm = new LocalEncounterRepository("end-table-other-gm", true);
+      const command = { type: "end-combat", expectedVersion: started.version } as const;
+      await expect(new LocalEncounterRepository(hostId, false).updateTabletop(table.id, command)).rejects.toThrow();
+      await expect(new LocalEncounterRepository("end-table-outsider", false).updateTabletop(table.id, command)).rejects.toThrow();
+      const ended = await loadedGm.updateTabletop(table.id, command);
+      expect(ended.session?.participants[actorId].conditions).toContainEqual(condition);
+      expect(ended.state.started).toBe(false);
+      await expect(loadedGm.updateTabletop(table.id, command)).rejects.toThrow(/mudou/);
+      storage.set(key, storage.get(key)! + "\n");
+      resetLocalEncounterRepositoryForTests();
+      const reloaded = new LocalEncounterRepository(hostId, true);
+      const reopened = await new Promise<EncounterDocument | undefined>((done) => {
+        const unsub = reloaded.onAvailableEncounters((tables) => { done(tables.find(({ id }) => id === table.id)); queueMicrotask(() => unsub()); });
+      });
+      expect(reopened).toMatchObject({ id: table.id, status: "active", version: ended.version, state: { started: false } });
+      expect(reopened?.session?.participants[actorId].conditions).toContainEqual(condition);
+      expect(Object.values(reopened?.state.participants ?? {})).toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: "object", label: "Crate" }),
+      ]));
+      expect(reopened?.session?.participants[actorId].conditions).toContainEqual(teleport);
+      const restarted = await reloaded.applyEvent(table.id, { type: "start-encounter", combatantIds: [actorId] });
+      expect(restarted.session?.participants[actorId].conditions).toContainEqual(condition);
+      expect(restarted.session?.participants[actorId].conditions).not.toContainEqual(teleport);
+      expect(restarted.session?.fortuneScene?.ultimateAim).toEqual([]);
+      expect(restarted.session?.fortuneScene?.beginnersLuck).toEqual([{ participantId: actorId, skillId: "technology" }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("persists a limited return through reload and rejects concurrent or unauthorized adjudication", async () => {
     const storage = new Map<string, string>();
     vi.stubGlobal("window", { addEventListener: () => undefined });

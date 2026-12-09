@@ -4140,7 +4140,7 @@ function reduceEncounterEvent(
 
       const nextState = cloneState(scoped);
       nextState.started = true;
-      nextState.round = 1;
+      nextState.round = (state.combatRoundOffset ?? 0) + 1;
       const surprise = resolveEncounterSurprise(nextState, event.awareness);
       if (surprise) nextState.surpriseRound = { actingIds: surprise.actingIds };
       nextState.activeParticipantId =

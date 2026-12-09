@@ -35,7 +35,7 @@ import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, p
 import { executeWakeSleeper, rollWakeHearing } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
 import { advanceEncounterRoundDurations } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
-import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
+import { prepareOpeningCombatSession } from "@/modules/encounter-session-state/application/apply-opening-surprise";
 import { getAttackTradeoffCaps, readAttackTradeoffSubmission } from "@/modules/advantages/domain/attack-tradeoff";
 import { settleEncounterAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { applyEncounterArrayInput, listEncounterArrayOptions, parseEncounterArrayInput, type EncounterArrayInput, type EncounterArrayOptions } from "@/modules/power-uses/domain/encounter-array-selection";
@@ -502,7 +502,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
-    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, joinTabletopCombat, parseTabletopCommand, removeTabletop } = await import("./tabletop-roster");
+    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, endTabletopCombat, joinTabletopCombat, parseTabletopCommand, removeTabletop } = await import("./tabletop-roster");
     command = parseTabletopCommand(command);
     const document = encountersById.get(encounterId);
     if (!document) throw new Error("Mesa não encontrada.");
@@ -514,8 +514,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       emit();
       return clone(updated);
     }
-    if (command.type === "join-combat") {
-      const updated = joinTabletopCombat(document, command, () => Math.floor(Math.random() * 20) + 1);
+    if (command.type === "join-combat" || command.type === "end-combat") {
+      const updated = command.type === "end-combat" ? endTabletopCombat(document, command) : joinTabletopCombat(document, command, () => Math.floor(Math.random() * 20) + 1);
       encountersById.set(encounterId, updated);
       persist();
       emit();
@@ -4294,8 +4294,8 @@ export class LocalEncounterRepository implements EncounterRepository {
           advanceEncounterRoundDurations(current.state, stateBeforeObjectExpiry, current.session).session,
         )
       : undefined;
-    const surpriseSession = event.type === "start-encounter" && started?.changed
-      ? applyOpeningSurprise(started.state, current.session, event.awareness)
+    const startingSession = event.type === "start-encounter" && started?.changed
+      ? prepareOpeningCombatSession(started.state, current.session, event.awareness)
       : undefined;
     const turnSession = advanced?.session ?? delayedSession;
     const resolvedTurnSession =
@@ -4323,8 +4323,8 @@ export class LocalEncounterRepository implements EncounterRepository {
           })
         : undefined;
     const sessionUpdate =
-      surpriseSession !== undefined
-        ? { session: surpriseSession }
+      startingSession !== undefined
+        ? { session: startingSession }
         : sourceSession !== undefined
         ? { session: sourceSession }
         : resolvedTurnSession === undefined

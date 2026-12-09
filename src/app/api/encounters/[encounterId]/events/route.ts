@@ -28,7 +28,7 @@ import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-stat
 import { executeWakeSleeper, rollWakeHearing } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
 import { EncounterActionBudgetError } from "@/modules/encounter-state/domain/encounter-state";
-import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
+import { prepareOpeningCombatSession } from "@/modules/encounter-session-state/application/apply-opening-surprise";
 import { advanceEncounterRoundDurations, settleEncounterAfterDelay } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { pruneEncounterConcentration } from "@/modules/encounter-session-state/application/prune-encounter-concentration";
 import { manageNullifyConcentration } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
@@ -1739,8 +1739,8 @@ export async function POST(
             advanceEncounterRoundDurations(current.state, stateBeforeObjectExpiry, current.session).session,
           )
         : undefined;
-      const surpriseSession = event.type === "start-encounter" && started?.changed
-        ? applyOpeningSurprise(started.state, current.session, event.awareness)
+      const startingSession = event.type === "start-encounter" && started?.changed
+        ? prepareOpeningCombatSession(started.state, current.session, event.awareness)
         : undefined;
       const turnSession = advanced?.session ?? delayedSession;
       const resolvedTurnSession =
@@ -1771,8 +1771,8 @@ export async function POST(
             })
           : undefined;
       const sessionUpdate =
-        surpriseSession !== undefined
-          ? { session: surpriseSession }
+        startingSession !== undefined
+          ? { session: startingSession }
           : sourceSession !== undefined
           ? { session: sourceSession }
           : resolvedTurnSession === undefined

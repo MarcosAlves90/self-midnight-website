@@ -1,5 +1,7 @@
 "use client";
 
+import { combatRoundNumber } from "@/modules/encounter-state/domain/combat-round";
+
 import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import type { User } from "firebase/auth";
@@ -168,7 +170,7 @@ export function EncounterArchivePanel({
             )}
             <p className="text-sm">
               Revisão {previewFrame.revision} · Rodada{" "}
-              {previewFrame.state.round}
+              {combatRoundNumber(previewFrame.state)}
             </p>
             <p className="text-sm">
               Participantes:{" "}

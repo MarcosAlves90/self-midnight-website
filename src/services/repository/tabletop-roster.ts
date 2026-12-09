@@ -1,5 +1,10 @@
 import { applyEncounterEvent, getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { INANIMATE_OBJECT_MATERIAL_TOUGHNESS } from "@/modules/session-state";
+import { AID_SOURCE } from "@/modules/combat-actions/domain/execute-aid";
+import { expireIncomingAttackTradeoffStance } from "@/modules/session-state/domain/attack-tradeoff-stance";
+import { clearDeflectForIncomingTurn } from "@/modules/encounter-session-state/application/execute-deflect";
+import { expireRecoverDefenseOnIncomingTurn } from "@/modules/encounter-session-state/application/execute-encounter-recover";
+import { reconcileSensoryDefenseWindows } from "@/modules/power-uses/domain/sensory-defense-window";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { compareInitiativeParticipants, resolveInitiativeCheck, resolveInitiativeTies, type InitiativeRoller } from "@/modules/encounter-state/domain/initiative";
 import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
@@ -50,6 +55,10 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
   if (input.type === "add-offered-sheet" && id(input.userId) && id(input.characterId) &&
       Object.keys(input).every((key) => ["type", "userId", "characterId"].includes(key)))
     return { type: input.type, userId: input.userId, characterId: input.characterId };
+  if (input.type === "end-combat" &&
+      Object.keys(input).every((key) => key === "type" || key === "expectedVersion") &&
+      typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
+    return { type: "end-combat", expectedVersion: input.expectedVersion };
   if (input.type === "join-combat" && id(input.participantId) &&
       Object.keys(input).every((key) => ["type", "participantId", "expectedVersion"].includes(key)) &&
       typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
@@ -259,4 +268,67 @@ export function removeTabletop(
   if (document.state.standaloneAdventure)
     throw new TabletopError(409, "Desvincule esta mesa da aventura antes de excluir.");
   return { ...document, status: "ended", version: document.version + 1, updatedAt: new Date() };
+}
+
+/** Return to free play without healing anyone, changing the scene, or rewinding
+ * the timeline used by scheduled effects. Only initiative-local state expires. */
+export function endTabletopCombat(
+  document: EncounterDocument, command: Extract<TabletopCommand, { type: "end-combat" }>,
+): EncounterDocument {
+  const { state } = document;
+  if (document.version !== command.expectedVersion)
+    throw new TabletopError(409, "A mesa mudou. Confira o turno e tente novamente.");
+  if (!state.started) throw new TabletopError(409, "Não há combate ativo nesta mesa.");
+  assertEncounterMutationAllowed(state);
+  if (state.pendingDisarmCounter?.round === state.round)
+    throw new TabletopError(409, "Resolva a reação de Desarmar antes de encerrar o combate.");
+
+  const participants = Object.fromEntries(Object.entries(state.participants).map(([id, participant]) => {
+    const next = { ...participant };
+    delete next.sceneOnly;
+    delete next.seizeInitiativeUsed;
+    delete next.initiativeCheckSkipped;
+    delete next.initiativeTieBreak;
+    delete next.defending;
+    delete next.readiedAction;
+    delete next.aimManeuver;
+    delete next.feintManeuver;
+    delete next.powerAttackManeuver;
+    return [id, next];
+  }));
+  const next: EncounterDocument["state"] = {
+    ...state, participants, started: false, activeParticipantId: null, actionsByParticipant: {},
+    combatRoundOffset: state.round,
+  };
+  delete next.surpriseRound;
+  delete next.delayedTurnsByParticipant;
+  delete next.completedTurnRoundByParticipant;
+  delete next.reactionTriggersById;
+  delete next.reactionDispatchesById;
+  delete next.pendingDisarmCounter;
+  delete next.redirectAttackWindow;
+  delete next.defendedWeaponWindow;
+  delete next.takedownWindow;
+  delete next.moveBySequence;
+  delete next.roundMovement;
+  delete next.verifiedMovementByParticipant;
+  delete next.setUpFeints;
+  delete next.redirectTricks;
+  let session = document.session;
+  if (session) {
+    session = reconcileSensoryDefenseWindows(next, session);
+    for (const id of Object.keys(session.participants)) {
+      session = expireIncomingAttackTradeoffStance(session, id);
+      session = clearDeflectForIncomingTurn(session, id);
+      session = expireRecoverDefenseOnIncomingTurn(session, id);
+      const participant = session.participants[id];
+      const temporaryModifiers = participant.temporaryModifiers.filter(({ source }) => source !== AID_SOURCE);
+      const conditions = participant.conditions.filter(({ source }) => source !== "opening-surprise");
+      if (temporaryModifiers.length !== participant.temporaryModifiers.length || conditions.length !== participant.conditions.length) {
+        session = { ...session, participants: { ...session.participants, [id]: { ...participant, temporaryModifiers, conditions } } };
+      }
+    }
+  }
+  return { ...document, ...(session === undefined ? {} : { session }), state: next,
+    version: document.version + 1, updatedAt: new Date() };
 }

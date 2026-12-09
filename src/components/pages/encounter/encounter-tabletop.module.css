@@ -43,6 +43,10 @@
 }
 
 .turnControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.25rem;
   grid-column: 1 / -1;
   min-width: 0;
   max-width: calc(100% - 3.5rem);
