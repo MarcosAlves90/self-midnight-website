@@ -424,18 +424,30 @@ describe("Extra Limbs during Grab", () => {
       category: "geral", action: "nenhuma", range: "pessoal", duration: "permanente" }],
   };
 
-  it("adds +5 at most and uses no extra action or permanent rank", () => {
-    const { encounter, session, actor, holder } = disarmFixture();
-    const attack = { ...input, extraLimbs: { powerId: power.id, allocation: "all" as const } };
-    const armed = { ...actor, powers: [power] };
-    const fourBelow = executeGrabFromSheets(encounter, session, attack, armed, holder,
-      vi.fn().mockReturnValueOnce(2).mockReturnValueOnce(11));
-    expect(fourBelow.outcome).toBe("holding");
-    expect(fourBelow.encounter.actionsByParticipant.actor).toMatchObject({ standard: 0, move: 1 });
-    expect(fourBelow.encounter.participants.actor.grabHold).toMatchObject({ rank: 4, improvedGrab: false });
-    const highDefense = { ...holder, defenses: { aparar: 4, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 } };
-    expect(executeGrabFromSheets(encounter, session, attack, armed, highDefense, () => 2).outcome).toBe("missed");
-  });
+  it.each([[1, 12, 15], [5, 16, 19], [8, 16, 19]])(
+    "rank %i alters Grab resistance only, without changing the stored rank or action budget",
+    (limbRank, saveDie, dc) => {
+      const { encounter, session, actor, holder } = disarmFixture();
+      const chosen = { ...power, rank: limbRank };
+      const armed = { ...actor, powers: [chosen] };
+      const command = { ...input, extraLimbs: { powerId: chosen.id, allocation: "all" as const } };
+      const baseline = executeGrabFromSheets(encounter, session, input, armed, holder,
+        vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(saveDie));
+      expect(baseline.outcome).toBe("resisted");
+      const roll = vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(saveDie);
+      const result = executeGrabFromSheets(encounter, session, command, armed, holder, roll);
+      expect(result).toMatchObject({ outcome: "holding", result: { check: { request: { target: { value: dc } } } } });
+      expect(result.encounter.participants.actor.grabHold).toMatchObject({ rank: 4, improvedGrab: false });
+      expect(result.encounter.actionsByParticipant.actor).toMatchObject({ standard: 0, move: 1 });
+      expect(roll).toHaveBeenCalledTimes(2);
+      const cutoff = executeGrabFromSheets(encounter, session, command, armed, holder,
+        vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(saveDie + 1));
+      expect(cutoff.outcome).toBe("resisted");
+      const miss = vi.fn().mockReturnValueOnce(2);
+      expect(executeGrabFromSheets(encounter, session, command, armed, holder, miss).outcome).toBe("missed");
+      expect(miss).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each([false,true])("projects the Improved Grab benefit and respects Distracting (%s)", (distracting) => {
     const { encounter, session, actor, holder } = disarmFixture();

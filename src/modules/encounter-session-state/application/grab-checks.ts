@@ -6,6 +6,7 @@ export type GrabDegree = 0 | 1 | 2;
 // sheets and the session; this module never reads them from the UI payload.
 export function resolveGrabResistance({
   grabRank,
+  circumstanceBonus = 0,
   strength,
   dodge,
   priorDegree = 0,
@@ -13,6 +14,7 @@ export function resolveGrabResistance({
   roll,
 }: {
   grabRank: number;
+  circumstanceBonus?: number;
   strength: number;
   dodge: number;
   priorDegree?: GrabDegree;
@@ -29,7 +31,7 @@ export function resolveGrabResistance({
         value: usesStrength ? strength : dodge,
       },
     ],
-    target: { kind: "cd", label: "CD de Agarrar", value: 10 + grabRank },
+    target: { kind: "cd", label: "CD de Agarrar", value: 10 + grabRank + circumstanceBonus },
   });
   // An unsuccessful attempt to improve an existing hold releases it.
   const degree: GrabDegree =

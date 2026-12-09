@@ -33,6 +33,7 @@ export type ResolvedGrabAction =
       dodge: number;
       improvedGrab: boolean;
       extraLimbsDistracting?: true;
+      grabCircumstanceBonus?: number;
       improvedHold: boolean;
       grabbingFinesse?: true;
     }
@@ -116,6 +117,7 @@ export function executeResolvedGrabAction(
 
     const result = resolveGrabResistance({
       grabRank: action.rank,
+      circumstanceBonus: action.grabCircumstanceBonus,
       strength: action.strength,
       dodge: action.dodge,
       priorDegree: previous?.degree,

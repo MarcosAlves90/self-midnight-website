@@ -256,6 +256,7 @@ export function executeGrabFromSheets(
       actorId,
       targetId: target.id,
       rank: grabRank,
+      ...(extra?.grabCircumstanceBonus ? { grabCircumstanceBonus: extra.grabCircumstanceBonus } : {}),
       ...(finesse ? { grabbingFinesse: true } : {}),
       strength: rank(targetSheet, target.id, "FOR"),
       // Choosing Dodge as a resistance uses its rank, not the active defense
@@ -295,9 +296,6 @@ export function executeGrabFromSheets(
             modifiers: [
               ...(aim ? [aim] : []),
               { label: "Luta", value: unmodifiedFighting },
-              ...(extra?.attackCircumstanceBonus ? [{
-                label: "Membros Extras (circunstância)", value: extra.attackCircumstanceBonus,
-              }] : []),
               // Handbook p. 117: this specialization applies to an actual
               // unarmed strike (Fast Grab), not the ordinary Grab maneuver.
               ...(fast

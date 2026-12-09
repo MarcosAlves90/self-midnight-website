@@ -64,7 +64,7 @@ export function resolveExtraLimbsGrab(
   if (matches.length !== 1) throw new Error("Esses Membros Extras não estão disponíveis para agarrar.");
   const [effect] = matches;
   return {
-    attackCircumstanceBonus: choice.allocation === "all" ? Math.min(5, effect.rank) : 0,
+    grabCircumstanceBonus: choice.allocation === "all" ? Math.min(5, effect.rank) : 0,
     improvedGrab: choice.allocation === "spare",
     distracting: effect.distracting,
   };
