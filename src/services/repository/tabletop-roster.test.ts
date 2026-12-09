@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { applyEncounterEvent, getEncounterParticipantUserId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
+import { applyEncounterEvent, createCharacterEncounterParticipantId, getEncounterParticipantUserId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
 import { canManageEncounter, createEncounterDocument } from "./encounter-repo";
-import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, parseTabletopCommand, revokeTabletopAccess } from "./tabletop-roster";
+import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, revokeTabletopAccess } from "./tabletop-roster";
 
 const empty = () => createEncounterDocument({
   title: "Map", participants: [], tabletop: true,
@@ -113,6 +113,77 @@ describe("shared tabletop roster", () => {
     expect(active.participants.scenery.kind).toBe("object");
     expect(active.actionsByParticipant[witnessId]).toEqual({ standard: 0, move: 0, free: 0 });
     expect(applyEncounterEvent(active, { type: "advance-turn" }).state.activeParticipantId).toBe(heroId);
+  });
+
+  it.each([[3, true], [16, false]])("inserts a late initiative of %s without interrupting the active actor", (result, thisRound) => {
+    const heroId = createCharacterEncounterParticipantId("host", "hero");
+    const newcomerId = createCharacterEncounterParticipantId("host", "joiner");
+    const profile = (id: string) => ({ id, agility: 0, improvedInitiativeRanks: 0, dodge: 2, awareness: 0 });
+    const one = addTabletopCharacter(empty(), { userId: "host", characterId: "hero", label: "Hero", initiative: 10, initiativeProfile: profile(heroId) });
+    const active = { ...one, state: startEncounterStateWithInitiative(one.state, () => 10).state };
+    const late = addTabletopCharacter(active, { userId: "host", characterId: "joiner", label: "New", initiative: 0, initiativeProfile: profile(newcomerId) });
+    const cmd = { type: "join-combat", participantId: newcomerId, expectedVersion: late.version } as const;
+    expect(parseTabletopCommand(cmd)).toEqual(cmd);
+    expect(() => assertTabletopCommand(late, "guest", cmd)).toThrow();
+    expect(() => joinTabletopCombat(late, { ...cmd, expectedVersion: late.version - 1 }, () => result)).toThrow(/mudou/);
+    const joined = joinTabletopCombat(late, cmd, () => result);
+    expect(joined.state.activeParticipantId).toBe(heroId);
+    expect(joined.state.actionsByParticipant[heroId]).toEqual(active.state.actionsByParticipant[heroId]);
+    expect(joined.state.participants[newcomerId].initiative).toBe(result);
+    expect(joined.state.participants[newcomerId].sceneOnly).toBeUndefined();
+    expect(joined.state.actionsByParticipant[newcomerId].standard).toBe(thisRound ? 1 : 0);
+    const next = applyEncounterEvent(joined.state, { type: "advance-turn" }).state;
+    expect(next.activeParticipantId).toBe(newcomerId);
+    expect(next.round).toBe(thisRound ? joined.state.round : joined.state.round + 1);
+    expect(() => joinTabletopCombat(joined, { ...cmd, expectedVersion: joined.version }, () => result)).toThrow(/já|não esteja/);
+  });
+
+  it("rolls a late tie without changing existing turns or adding a surprise turn", () => {
+    const ids = ["hero", "opponent", "late"].map((id) => createCharacterEncounterParticipantId("host", id));
+    const add = (state: ReturnType<typeof empty>, label: string, index: number) =>
+      addTabletopCharacter(state, { userId: "host", characterId: label, label, initiative: 0,
+        initiativeProfile: { id: ids[index], agility: 0, dodge: 0, awareness: 0, improvedInitiativeRanks: 0 } });
+    const one = add(empty(), "hero", 0);
+    const two = add(one, "opponent", 1);
+    const startup = [10, 6];
+    const running = { ...two, state: startEncounterStateWithInitiative(two.state, () => startup.shift()!, [
+      { participantId: ids[0], status: "ready" }, { participantId: ids[1], status: "surprised" },
+    ]).state };
+    const scene = add(running, "late", 2);
+    const dice = [10, 19, 4];
+    const joined = joinTabletopCombat(scene, { type: "join-combat", participantId: ids[2], expectedVersion: scene.version },
+      () => dice.shift()!);
+    expect(dice).toHaveLength(0);
+    expect(joined.state.initiativeOrder).toEqual([ids[2], ids[0], ids[1]]);
+    expect(joined.state.surpriseRound).toEqual(running.state.surpriseRound);
+    expect(joined.state.actionsByParticipant[ids[2]].standard).toBe(0);
+    expect(joined.state.participants[ids[0]]).toEqual(running.state.participants[ids[0]]);
+  });
+
+  it("keeps a delayed actor eligible for a Team Attack when a newcomer moves their slot", () => {
+    const ids = ["fast", "slow", "new"].map((id) => createCharacterEncounterParticipantId("host", id));
+    const add = (scene: ReturnType<typeof empty>, name: string, index: number) =>
+      addTabletopCharacter(scene, { userId: "host", characterId: name, label: name, initiative: 0,
+        initiativeProfile: { id: ids[index], agility: 0, dodge: 0, awareness: 0, improvedInitiativeRanks: 0 } });
+    const rolls = [14, 7];
+    const setup = add(add(empty(), "fast", 0), "slow", 1);
+    const started = startEncounterStateWithInitiative(setup.state, () => rolls.shift()!).state;
+    const delaying = applyEncounterEvent(started, { type: "delay-turn", participantId: ids[0] }).state;
+    expect(delaying.activeParticipantId).toBe(ids[1]);
+    expect(delaying.delayedTurnsByParticipant?.[ids[0]]?.initiativeIndex).toBe(0);
+    const scene = add({ ...setup, state: delaying }, "new", 2);
+    const joined = joinTabletopCombat(scene, { type: "join-combat", participantId: ids[2], expectedVersion: scene.version },
+      () => 19);
+    expect(joined.state.initiativeOrder).toEqual([ids[2], ids[0], ids[1]]);
+    expect(joined.state.delayedTurnsByParticipant?.[ids[0]]).toEqual({
+      ...delaying.delayedTurnsByParticipant?.[ids[0]], initiativeIndex: 1,
+    });
+    expect(joined.state.activeParticipantId).toBe(ids[1]);
+    const team = applyEncounterEvent(joined.state, {
+      type: "spend-team-attack", participantIds: [ids[0], ids[1]], actionType: "standard",
+    }).state;
+    expect(team.actionsByParticipant[ids[0]].standard).toBe(0);
+    expect(team.actionsByParticipant[ids[1]].standard).toBe(0);
   });
 
   it("rejects path traversal, forged ownership, and malformed recipients", () => {

@@ -250,6 +250,20 @@ export function TabletopRoster({
                       <span>{participant.label}{participant.vehicleLabel ? " · " + participant.vehicleLabel : ""}</span>
                       {group === "own" && <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">Sua ficha</span>}
                       {participant.npcCampaignId && <span className="rounded-md border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">NPC</span>}
+                      {started && participant.sceneOnly && (
+                        <>
+                          <span className="text-xs text-muted-foreground">Fora do combate</span>
+                          {host && participant.initiativeProfile && (
+                            <Button type="button" variant="outline" className="min-h-11" disabled={busy}
+                              aria-label={`Colocar ${participant.label} no combate`}
+                              onClick={() => void submit({
+                                type: "join-combat", participantId: participant.id, expectedVersion: encounter.version,
+                              }, encounter.state.surpriseRound ? "Iniciativa rolada. A ficha entra na rodada normal." : "Iniciativa rolada. A ficha entra na ordem sem interromper o turno atual.")}>
+                              Entrar no combate
+                            </Button>
+                          )}
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>
