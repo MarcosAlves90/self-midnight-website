@@ -1186,6 +1186,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       attacks: listCharacterDamageAttackOptions(actorCharacter, {
         session,
         actorId,
+        includeOrdinaryUnarmed: true,
       }),
       areaBursts: listCharacterDamageAreaOptions(actorCharacter),
       areaCloseCones: listCharacterDamageCloseConeAreaOptions(actorCharacter),

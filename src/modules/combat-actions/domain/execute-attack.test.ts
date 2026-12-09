@@ -367,7 +367,7 @@ describe("attack action execution", () => {
     expect(result.request.actionNature).toBe("mental");
   });
 
-  it("rejects an attack by a non-active participant without mutating the encounter", () => {
+  it("rejects an attack by a non-active participant without rolling or mutating the encounter", () => {
     const encounter = createStartedEncounter();
     const before = structuredClone(encounter);
     const rollD20 = vi.fn(() => 15);
@@ -381,7 +381,7 @@ describe("attack action execution", () => {
         rollD20,
       ),
     ).toThrow("only the active participant can spend an action");
-    expect(rollD20).toHaveBeenCalledTimes(1);
+    expect(rollD20).not.toHaveBeenCalled();
     expect(encounter).toEqual(before);
   });
 

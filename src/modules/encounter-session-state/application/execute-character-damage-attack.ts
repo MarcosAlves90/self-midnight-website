@@ -1,6 +1,8 @@
 import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
+import { unarmedSkill } from "./execute-unarmed-disarm";
+import { getPurchasedUnarmedDamageRank, getUnarmedSceneDamageRank } from "./unarmed-damage-rank";
 import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
-import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
+import { getProjectedAttackAbilityBonus, getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { stageTakedownAfterDamage } from "@/modules/encounter-state/domain/takedown";
@@ -16,6 +18,7 @@ import { consumeUltimateAim } from "@/modules/hero-point-uses/domain/execute-ult
 import type { RicochetWaypoint } from "./assess-ricochet-path";
 import { assessDirectSpatialTarget, assessRicochetSpatialTarget, getDirectPowerRangeProfile } from "./spatial-target-eligibility";
 import {
+  getGeneralAttackAdvantage,
   getImprovedCriticalThreatMinimum,
 } from "../../advantages/domain/combat-advantage-profile";
 import type { AttackTradeoffChoice } from "../../advantages/domain/attack-tradeoff";
@@ -64,6 +67,7 @@ import {
   collectTemporaryModifiers,
   collectSessionAttackModifiers,
   collectSessionAttackConditionModifiers,
+  getSessionCheckRestriction,
   type ParticipantSessionState,
   type SessionState,
 } from "@/modules/session-state";
@@ -278,6 +282,40 @@ function getPowerLabel(power: Power, profile: PowerEffectProfile): string {
 }
 
 const EQUIPMENT_WEAPON_POWER_PREFIX = "equipment-weapon:";
+const ORDINARY_UNARMED_POWER_ID = "scene-ordinary-unarmed";
+
+type OrdinaryUnarmedSheet = Pick<CharacterDocument, "attributes" | "powers" | "skills" | "status"> &
+  Partial<Pick<CharacterDocument, "advantages">>;
+function getOrdinaryUnarmed(
+  character: OrdinaryUnarmedSheet, session: SessionState, actorId: string,
+) {
+  const attributes = character.attributes;
+  const strength = attributes.find(({ id }) => id === "FOR")?.value;
+  const fighting = attributes.find(({ id }) => id === "LUT")?.value;
+  const powerLevel = character.status.powerLevel;
+  if (strength === undefined || fighting === undefined ||
+      ![strength, fighting, powerLevel].every(Number.isSafeInteger) || powerLevel < 1 ||
+      getSessionCheckRestriction(session, actorId, "FOR") === "automatic-failure" ||
+      getSessionCheckRestriction(session, actorId, "LUT") === "automatic-failure" ||
+      character.powers.some((power) => power.id === ORDINARY_UNARMED_POWER_ID)) return undefined;
+  const rank = getUnarmedSceneDamageRank(character, session, actorId);
+  // The core Damage profiles only support non-negative ranks.
+  if (!Number.isSafeInteger(rank) || rank < 0) return undefined;
+  const permanentDamageRank = getPurchasedUnarmedDamageRank(character, session, actorId);
+  const base = unarmedSkill(character, session, actorId, "purchased");
+  const general = getGeneralAttackAdvantage(character.advantages ?? [], "close")?.value ?? 0;
+  const enhancedFighting = getProjectedAttackAbilityBonus(session, actorId, "close");
+  if (!Number.isSafeInteger(permanentDamageRank) ||
+      fighting + enhancedFighting + base + general + permanentDamageRank > 2 * powerLevel) return undefined;
+  const power: Power = {
+    id: ORDINARY_UNARMED_POWER_ID, name: "Ataque desarmado", rank, descriptors: ["impacto"], modifiers: [],
+    effects: [{ id: "dano", range: "perto", action: "padrao", name: "Dano", duration: "instantaneo",
+      category: "ataque", baseCost: 1, description: "" }],
+  };
+  return { power, scene: { permanentDamageRank, skill: {
+    label: "Combate corpo a corpo desarmado", base, effective: unarmedSkill(character, session, actorId),
+  } } };
+}
 
 function getEquipmentWeaponPowers(
   session: SessionState,
@@ -307,15 +345,20 @@ function getEquipmentWeaponPowers(
 }
 
 export function listCharacterDamageAttackOptions(
-  character: Pick<CharacterDocument, "powers">,
-  equipment?: { session: SessionState; actorId: string },
+  character: Pick<CharacterDocument, "powers"> & Partial<OrdinaryUnarmedSheet>,
+  equipment?: { session: SessionState; actorId: string; includeOrdinaryUnarmed?: boolean },
 ): EncounterDamageAttackOption[] {
   const options: EncounterDamageAttackOption[] = [];
 
   const weaponPowers = equipment
     ? getEquipmentWeaponPowers(equipment.session, equipment.actorId)
     : [];
-  for (const power of [...character.powers, ...weaponPowers]) {
+  const unarmed = equipment?.includeOrdinaryUnarmed && character.attributes && character.skills && character.status
+    ? getOrdinaryUnarmed({ ...character, attributes: character.attributes, skills: character.skills, status: character.status },
+        equipment.session, equipment.actorId)
+    : undefined;
+  for (const power of [...character.powers.filter((power) => power.id !== ORDINARY_UNARMED_POWER_ID),
+    ...weaponPowers, ...(unarmed ? [unarmed.power] : [])]) {
     if (
       equipment &&
       !isSessionDevicePowerAvailable(
@@ -410,7 +453,9 @@ export function executeCharacterDamageAttack(
   requireEncounterDevicePowerAvailable(encounter, session, actorId, powerId);
 
   const equipmentAttack = powerId.startsWith(EQUIPMENT_WEAPON_POWER_PREFIX);
-  const availablePowers = equipmentAttack
+  const ordinaryUnarmed = powerId === ORDINARY_UNARMED_POWER_ID;
+  const unarmed = ordinaryUnarmed ? getOrdinaryUnarmed(request.actorCharacter, session, actorId) : undefined;
+  const availablePowers = ordinaryUnarmed ? (unarmed ? [unarmed.power] : []) : equipmentAttack
     ? getEquipmentWeaponPowers(session, actorId)
     : request.actorCharacter.powers;
   const power = availablePowers.find((candidate) => candidate.id === powerId);
@@ -462,7 +507,7 @@ export function executeCharacterDamageAttack(
         .filter((id) => interpose.eligibleIds.includes(id))
     : [];
   const hold = eligibleIds.length > 0;
-  const sceneAttack = request.sceneAttack;
+  const sceneAttack: ExecuteCharacterDamageAttackRequest["sceneAttack"] = unarmed?.scene ?? request.sceneAttack;
   const normalRange = getDirectPowerRangeProfile(power, profile);
   if (request.ricochetWaypoints && (request.chargeDestination || sceneAttack || countering || request.extraEffortBonus))
     throw new Error("O ricochete deste perfil não se combina com Investida, anúncio ou ataque de objeto.");
@@ -476,7 +521,7 @@ export function executeCharacterDamageAttack(
         positionedEncounter, actorId, targetId,
         sceneAttack?.rangeRank === undefined ? normalRange : { ...normalRange, rank: sceneAttack.rangeRank },
         request.actorCharacter.advantages,
-        request.chargeDestination || sceneAttack ? undefined : session,
+        request.chargeDestination || (sceneAttack && !ordinaryUnarmed) ? undefined : session,
       );
   if (range.status !== "verified") throw new Error(range.message);
   const attackAbility = isClose ? "LUT" : "DES";

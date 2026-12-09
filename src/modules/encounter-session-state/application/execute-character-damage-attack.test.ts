@@ -119,6 +119,104 @@ function session() {
   return state;
 }
 
+describe("ordinary unarmed Damage from a linked sheet", () => {
+  const unarmedId = "scene-ordinary-unarmed";
+  const skill = (specialization: string, value: number) => ({
+    id: "custom-" + specialization, parentId: "COMBATE_CORPO_A_CORPO",
+    name: "Combate corpo a corpo", specialization, attribute: "LUT", value, others: 0, onlyTrained: false,
+  });
+  const closeScene = () => applyEncounterEvent(startedEncounter(), {
+    type: "set-position", participantId: "target", position: { x: 1, y: 0 },
+  }).state;
+
+  it("uses only Unarmed specialization, Parry, and Strength without adding a purchased power", () => {
+    const actor = { ...character("actor"), powers: [], skills: [skill("Desarmado", 3), skill("Espadas", 12)] };
+    const target = character("target");
+    target.defenses = { aparar: 3, esquiva: 20, fortitude: 0, resistencia: 0, vontade: 0 };
+    const choices = listCharacterDamageAttackOptions(actor, { session: session(), actorId: "actor", includeOrdinaryUnarmed: true });
+    expect(choices).toEqual([expect.objectContaining({ powerId: unarmedId, effectId: "dano" })]);
+    const dice = [12, 5];
+    const result = executeCharacterDamageAttack(closeScene(), session(), {
+      actorId: "actor", targetId: "target", powerId: unarmedId, effectId: "dano",
+      actorCharacter: actor, targetCharacter: target,
+    }, () => dice.shift()!);
+    expect(result.summary).toMatchObject({ outcome: "hit", attackTotal: 20, defenseClass: 18,
+      resistance: { difficultyClass: 16 } });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(actor.powers).toEqual([]);
+  });
+
+  it("keeps the exact PL boundary and blocks unarmed selections that lack the necessary abilities", () => {
+    const actor = { ...character("actor"), skills: [skill("Desarmado", 14)] };
+    const get = (sheet: CharacterDocument) => listCharacterDamageAttackOptions(sheet, {
+      session: session(), actorId: "actor", includeOrdinaryUnarmed: true,
+    }).map(({ powerId }) => powerId);
+    expect(new Set(get(actor))).toEqual(new Set(["blast", unarmedId]));
+    expect(get({ ...actor, skills: [skill("Desarmado", 15)] })).toEqual(["blast"]);
+    expect(get({ ...actor, attributes: actor.attributes.filter(({ id }) => id !== "FOR") })).toEqual(["blast"]);
+  });
+
+  it("rejects out-of-reach and replayed attacks before rolling again", () => {
+    const request = { actorId: "actor", targetId: "target", powerId: unarmedId, effectId: "dano",
+      actorCharacter: { ...character("actor"), powers: [] }, targetCharacter: character("target") };
+    const rolls = vi.fn(() => 12);
+    const distant = applyEncounterEvent(startedEncounter(), {
+      type: "set-position", participantId: "target", position: { x: 25, y: 0 },
+    }).state;
+    expect(() => executeCharacterDamageAttack(distant, session(), request, rolls)).toThrow();
+    expect(rolls).not.toHaveBeenCalled();
+    const hit = executeCharacterDamageAttack(closeScene(), session(), request, rolls);
+    rolls.mockClear();
+    expect(() => executeCharacterDamageAttack(hit.encounter, hit.session, request, rolls)).toThrow();
+    expect(rolls).not.toHaveBeenCalled();
+  });
+
+  it.each(["enhanced", "growth"] as const)("checks active %s Strength against a freshly loaded sheet before dice", async (kind) => {
+    const { setEnhancedTraitSources } = await import("@/modules/power-uses/domain/enhanced-trait-session");
+    const { setPersonalSizeSnapshot } = await import("@/modules/power-uses/domain/personal-size-session");
+    const power = { powerId: kind, maintainedRound: 1 };
+    const scene = kind === "enhanced"
+      ? setEnhancedTraitSources(session(), "actor", [{ ...power, kind: "ability", pointsPerRank: 2,
+        additions: [{ traitId: "FOR", rank: 2 }] }])
+      : setPersonalSizeSnapshot(session(), "actor", { ...power, effect: "crescimento", rank: 2, normalSizeRank: -2 });
+    const withStrength = (strength: number): CharacterDocument => {
+      const actor = character("actor");
+      return { ...actor, powers: [], skills: [], attributes: actor.attributes.map((attribute) => ({
+        ...attribute, value: attribute.id === "FOR" ? strength : attribute.id === "LUT" ? 10 : attribute.value,
+      })) };
+    };
+    const list = (actor: CharacterDocument) => listCharacterDamageAttackOptions(actor, {
+      session: scene, actorId: "actor", includeOrdinaryUnarmed: true,
+    });
+    expect(list(withStrength(8))).toMatchObject([{ powerId: unarmedId, rank: 10 }]);
+    expect(list(withStrength(9))).toEqual([]);
+    const roll = vi.fn(() => 15);
+    expect(() => executeCharacterDamageAttack(closeScene(), scene, {
+      actorId: "actor", targetId: "target", powerId: unarmedId, effectId: "dano",
+      actorCharacter: withStrength(9), targetCharacter: character("target"),
+    }, roll)).toThrow();
+    expect(roll).not.toHaveBeenCalled();
+  });
+
+  it("adds Enhanced Fighting and the matching specialization, without accepting an unsupported custom trait grant", async () => {
+    const { setEnhancedTraitSources } = await import("@/modules/power-uses/domain/enhanced-trait-session");
+    const unarmed = skill("Desarmado", 3);
+    expect(() => setEnhancedTraitSources(session(), "actor", [{ powerId: "forged-skill", kind: "skill", pointsPerRank: 0.5,
+      maintainedRound: 1, additions: [{ traitId: unarmed.id, rank: 2 }] }])).toThrow();
+    const scene = setEnhancedTraitSources(session(), "actor", [{ powerId: "expert", kind: "ability", pointsPerRank: 2,
+      maintainedRound: 1, additions: [{ traitId: "LUT", rank: 2 }] }]);
+    const actor = { ...character("actor"), powers: [], skills: [unarmed] };
+    const values = [12, 5];
+    const summary = executeCharacterDamageAttack(closeScene(), scene, {
+      actorId: "actor", targetId: "target", powerId: unarmedId, effectId: "dano",
+      actorCharacter: actor, targetCharacter: character("target"),
+    }, () => values.shift()!).summary;
+    expect(summary).toMatchObject({ attackTotal: 22 });
+    expect(listCharacterDamageAttackOptions({ ...actor, skills: [{ ...unarmed, value: 13 }] },
+      { session: scene, actorId: "actor", includeOrdinaryUnarmed: true })).toEqual([]);
+  });
+});
+
 it("applies Prone Fighting to an adjacent target on the Damage attack path", () => {
   const base = session();
   const prone = applySessionEvent(base, {

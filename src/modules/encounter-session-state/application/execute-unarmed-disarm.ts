@@ -126,9 +126,10 @@ function ability(
 }
 
 export function unarmedSkill(
-  character: CharacterDocument,
+  character: Pick<CharacterDocument, "skills">,
   session: SessionState | undefined,
   participantId: string,
+  projection: "purchased" | "effective" = "effective",
 ): number {
   const bonus = character.skills.flatMap((skill) => {
     if (
@@ -144,9 +145,9 @@ export function unarmedSkill(
     if (!Number.isSafeInteger(ranks) || !Number.isSafeInteger(others)) {
       throw new Error("A especialização desarmada tem graduação inválida.");
     }
-    return [
-      ranks + others - (session ? getWeakenedTraitPoints(session, participantId, skill.id) : 0),
-    ];
+    const enhancement = session ? getEnhancedTraitRank(session, participantId, "skill", skill.id) : 0;
+    const weakened = session && projection === "effective" ? getWeakenedTraitPoints(session, participantId, skill.id) : 0;
+    return [ranks + others + enhancement - weakened];
   });
   return bonus.length > 0 ? Math.max(...bonus) : 0;
 }
