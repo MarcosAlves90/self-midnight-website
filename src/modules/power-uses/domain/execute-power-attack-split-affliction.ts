@@ -259,6 +259,7 @@ function toAfflictionRequest(
       ...(request.checkTrait === undefined
         ? {}
         : { checkTrait: request.checkTrait }),
+    ...(request.criticalThreatMinimum === undefined ? {} : { criticalThreatMinimum: request.criticalThreatMinimum }),
     },
     resistanceModifiers: target.resistanceModifiers,
     conditionInstanceIdPrefix: target.conditionInstanceIdPrefix,

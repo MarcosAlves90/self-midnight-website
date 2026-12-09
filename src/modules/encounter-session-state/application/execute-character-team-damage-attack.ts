@@ -23,6 +23,7 @@ import {
 import type { D20Roller } from "@/modules/check-resolution";
 import type { SessionState } from "@/modules/session-state";
 import { getDamageResistancePenalty } from "./execute-character-damage-attack";
+import { getImprovedCriticalThreatMinimum } from "@/modules/advantages/domain/combat-advantage-profile";
 
 const ACCURATE_MODIFIER_ID = "acurado";
 const UNSUPPORTED_DAMAGE_MODIFIER_IDS = [
@@ -326,6 +327,7 @@ function buildAttackMember(
       attackerId: member.participantId,
       targetId,
       effectId: member.effectId,
+      criticalThreatMinimum: getImprovedCriticalThreatMinimum(member.character.advantages, { powerId: member.powerId, effectId: member.effectId }),
       modifiers,
       targetDefense,
       ...(isClose ? { checkTrait: "fighting" as const } : {}),

@@ -27,6 +27,7 @@ import {
 import type { D20Roller } from "@/modules/check-resolution";
 import type { SessionState } from "@/modules/session-state";
 import type { EncounterAfflictionAttackRange } from "./execute-character-affliction-attack";
+import { getImprovedCriticalThreatMinimum } from "@/modules/advantages/domain/combat-advantage-profile";
 
 const SECONDARY_EFFECT_MODIFIER_ID = "efeito-secundario";
 const ACCURATE_MODIFIER_ID = "acurado";
@@ -358,6 +359,7 @@ export function executeCharacterAfflictionSecondary(
         targetId,
         rule: { effectId, actionType: "standard" },
         modifiers: attackModifiers,
+        criticalThreatMinimum: getImprovedCriticalThreatMinimum(request.actorCharacter.advantages, { powerId, effectId }),
         targetDefense,
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },

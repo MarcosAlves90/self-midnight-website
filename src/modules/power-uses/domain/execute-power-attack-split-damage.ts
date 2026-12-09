@@ -251,6 +251,7 @@ function toDamageRequest(
       ...(request.checkTrait === undefined
         ? {}
         : { checkTrait: request.checkTrait }),
+    ...(request.criticalThreatMinimum === undefined ? {} : { criticalThreatMinimum: request.criticalThreatMinimum }),
     },
     resistanceModifiers: target.resistanceModifiers,
     ...(request.criticalEffect === undefined

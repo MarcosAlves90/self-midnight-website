@@ -269,6 +269,38 @@ describe("character Multiattack Weaken encounter integration", () => {
     expect(roll).toHaveBeenCalledTimes(3);
   });
 
+  it.each([
+    { scenario: "matching purchase", effectId: "enfraquecer", isMinion: false, criticalHit: true },
+    { scenario: "different effect", effectId: "dano", isMinion: false, criticalHit: false },
+    { scenario: "minion attacker", effectId: "enfraquecer", isMinion: true, criticalHit: false },
+  ])("checks Improved Critical across Weaken Multiattack targets: $scenario", ({
+    effectId, isMinion, criticalHit,
+  }) => {
+    const actor = character("actor", [weakenPower()]);
+    actor.advantages = [{
+      id: "critical",
+      advantageId: "critico_aprimorado",
+      ranks: 1,
+      improvedCriticalAttack: { powerId: "power-multiattack-weaken-1", effectId },
+    }];
+    const state = startedEncounter();
+    const guarded = character("target-2");
+    guarded.defenses = { aparar: 20, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 };
+    const result = executeCharacterWeakenMultiattack(
+      isMinion ? { ...state, minionParticipantIds: ["actor"] } : state,
+      session(),
+      request({
+        actorCharacter: actor,
+        targetCharacters: { "target-1": character("target-1"), "target-2": guarded },
+      }),
+      () => 19,
+    );
+    expect(result.summary.attacks).toMatchObject([
+      { targetId: "target-1", outcome: "hit", criticalHit },
+      { targetId: "target-2", outcome: "miss", criticalHit: false },
+    ]);
+  });
+
   it("applies one Power Attack tradeoff per target with server-derived Multiattack modifiers", () => {
     const actor = character("actor", [weakenPower()]);
     actor.advantages = [

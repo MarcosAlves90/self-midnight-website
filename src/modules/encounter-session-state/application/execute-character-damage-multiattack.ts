@@ -27,6 +27,7 @@ import {
   type PowerMultiattackDamageResult,
 } from "@/modules/power-uses";
 import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
+import { getImprovedCriticalThreatMinimum } from "@/modules/advantages/domain/combat-advantage-profile";
 import {
   collectSessionAttackModifiers,
   consumeTemporaryModifiersForCheck,
@@ -435,6 +436,7 @@ export function executeCharacterDamageMultiattack(
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
+      criticalThreatMinimum: getImprovedCriticalThreatMinimum(request.actorCharacter.advantages, { powerId, effectId }),
       targets: targetIds.map((targetId) => {
         const targetCharacter = request.targetCharacters[targetId];
         const targetDefense = createCharacterDefenseTarget({

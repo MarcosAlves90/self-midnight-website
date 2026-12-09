@@ -19,6 +19,7 @@ import {
   type PowerAttackWithDamageResistanceResult,
 } from "@/modules/power-uses";
 import type { SessionState } from "@/modules/session-state";
+import { getImprovedCriticalThreatMinimum } from "@/modules/advantages/domain/combat-advantage-profile";
 import {
   getDamageResistancePenalty,
   type EncounterDamageAttackRange,
@@ -307,6 +308,7 @@ export function executeCharacterDamageSecondary(
         targetId,
         rule: { effectId, actionType: "standard" },
         modifiers: attackModifiers,
+        criticalThreatMinimum: getImprovedCriticalThreatMinimum(request.actorCharacter.advantages, { powerId, effectId }),
         targetDefense,
         ...(isClose ? { checkTrait: "fighting" as const } : {}),
       },

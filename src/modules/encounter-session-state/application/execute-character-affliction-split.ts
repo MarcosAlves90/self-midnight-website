@@ -18,6 +18,7 @@ import {
   type SavingThrowKind,
 } from "@/modules/combat-resolution";
 import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
+import { getImprovedCriticalThreatMinimum } from "@/modules/advantages/domain/combat-advantage-profile";
 import {
   applyEncounterEvent,
   declarePowerAttackManeuver,
@@ -566,6 +567,7 @@ export function executeCharacterAfflictionSplit(
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
+      criticalThreatMinimum: getImprovedCriticalThreatMinimum(request.actorCharacter.advantages, { powerId, effectId }),
       targets,
       ...(isClose ? { checkTrait: "fighting" as const } : {}),
     },
