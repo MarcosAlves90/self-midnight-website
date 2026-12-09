@@ -23,6 +23,7 @@ import {
   Move,
   SlidersHorizontal,
   Swords,
+  UserRound,
   Users,
   WandSparkles,
   ZoomIn,
@@ -45,8 +46,9 @@ import {
   MAX_SUPPORTED_CHARACTER_SIZE_RANK,
   MIN_SUPPORTED_CHARACTER_SIZE_RANK,
 } from "@/modules/encounter-state";
-import { getEncounterActorParticipantId } from "./encounter-ui";
+import { canPlayEncounterParticipant, getEncounterParticipantRole } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
+import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CharacterImage } from "@/components/ui/custom/character-image";
@@ -96,6 +98,7 @@ export const ENCOUNTER_ACTION_PANEL_LABELS: Readonly<
 };
 
 export interface EncounterSpatialPositionProps {
+  underFloatingControls?: boolean;
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
@@ -324,6 +327,7 @@ export { getVisibleSquareMap, getPositionCell, fitParticipantCamera };
 
 function createTokenActions(
   onOpenAction: (action: EncounterActionPanel) => void,
+  allowPlayerActions = false,
   allowNaturalDamageRecovery = false,
   allowComplication = false,
   allowVehicleMove = false,
@@ -383,18 +387,22 @@ function createTokenActions(
           } satisfies CardAction,
         ]
       : []),
-    {
-      id: "damage",
-      label: ENCOUNTER_ACTION_PANEL_LABELS.damage,
-      icon: Swords,
-      onSelect: () => onOpenAction("damage"),
-    },
-    {
-      id: "cure",
-      label: ENCOUNTER_ACTION_PANEL_LABELS.cure,
-      icon: HeartPulse,
-      onSelect: () => onOpenAction("cure"),
-    },
+    ...(allowPlayerActions
+      ? [
+          {
+            id: "damage",
+            label: ENCOUNTER_ACTION_PANEL_LABELS.damage,
+            icon: Swords,
+            onSelect: () => onOpenAction("damage"),
+          },
+          {
+            id: "cure",
+            label: ENCOUNTER_ACTION_PANEL_LABELS.cure,
+            icon: HeartPulse,
+            onSelect: () => onOpenAction("cure"),
+          },
+        ]
+      : []),
     ...(allowNaturalDamageRecovery
       ? [
           {
@@ -444,33 +452,37 @@ function createTokenActions(
           } satisfies CardAction,
         ]
       : []),
-    {
-      id: "affliction",
-      label: ENCOUNTER_ACTION_PANEL_LABELS.affliction,
-      icon: WandSparkles,
-      onSelect: () => onOpenAction("affliction"),
-      separatorBefore: true,
-    },
-    {
-      id: "weaken",
-      label: ENCOUNTER_ACTION_PANEL_LABELS.weaken,
-      icon: WandSparkles,
-      onSelect: () => onOpenAction("weaken"),
-    },
-    {
-      id: "nullify-group",
-      label: "Nulificar",
-      icon: Ban,
-      submenu: nullifyActions,
-      separatorBefore: true,
-    },
-    {
-      id: "team-attack-group",
-      label: "Team Attack",
-      icon: Users,
-      submenu: teamAttackActions,
-      separatorBefore: true,
-    },
+    ...(allowPlayerActions
+      ? [
+          {
+            id: "affliction",
+            label: ENCOUNTER_ACTION_PANEL_LABELS.affliction,
+            icon: WandSparkles,
+            onSelect: () => onOpenAction("affliction"),
+            separatorBefore: true,
+          },
+          {
+            id: "weaken",
+            label: ENCOUNTER_ACTION_PANEL_LABELS.weaken,
+            icon: WandSparkles,
+            onSelect: () => onOpenAction("weaken"),
+          },
+          {
+            id: "nullify-group",
+            label: "Nulificar",
+            icon: Ban,
+            submenu: nullifyActions,
+            separatorBefore: true,
+          },
+          {
+            id: "team-attack-group",
+            label: "Team Attack",
+            icon: Users,
+            submenu: teamAttackActions,
+            separatorBefore: true,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -480,6 +492,8 @@ function EncounterToken({
   isSelected,
   isApplying,
   canDrag,
+  isOwn,
+  allowPlayerActions,
   onSelect,
   onOpenAction,
   onPointerDown,
@@ -497,6 +511,8 @@ function EncounterToken({
   isSelected: boolean;
   isApplying: boolean;
   canDrag: boolean;
+  isOwn: boolean;
+  allowPlayerActions: boolean;
   onSelect: () => void;
   onOpenAction: (action: EncounterActionPanel) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -516,17 +532,21 @@ function EncounterToken({
     onOpenAction(action);
   };
 
+  const actions = createTokenActions(
+    openAction,
+    allowPlayerActions,
+    allowNaturalDamageRecovery,
+    allowComplication,
+    allowVehicleMove,
+    allowHeroPointRecovery,
+    allowGmAdjudication,
+  );
+
   return (
     <CardActionsMenu
       title={"Ações de " + participant.label}
-      actions={createTokenActions(
-        openAction,
-        allowNaturalDamageRecovery,
-        allowComplication,
-        allowVehicleMove,
-        allowHeroPointRecovery,
-        allowGmAdjudication,
-      )}
+      actions={actions}
+      disabled={actions.length === 0}
       modal={false}
     >
       <div
@@ -537,19 +557,21 @@ function EncounterToken({
         <button
           type="button"
           className={
-            "relative aspect-square cursor-grab overflow-visible rounded-md border bg-background/95 text-left shadow-xl backdrop-blur transition focus-visible:z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
+            "relative aspect-square overflow-visible rounded-md border bg-background/95 text-left shadow-xl backdrop-blur transition focus-visible:z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
             (isSelected
               ? "border-primary ring-2 ring-primary/40"
               : "border-border/80 hover:border-primary/60") +
             (isDragging ? " cursor-grabbing" : "") +
-            (canDrag ? " touch-none" : "")
+            (canDrag ? " cursor-grab touch-none" : " cursor-pointer")
           }
           style={{ width: tokenSize, height: tokenSize }}
-          aria-label={
-            passengerCarrierLabel
-              ? `${participant.label}, a bordo de ${passengerCarrierLabel}; abrir ações disponíveis`
-              : "Mover " + participant.label + " pelo mapa"
-          }
+          aria-label={[
+            canDrag && !passengerCarrierLabel
+              ? "Mover " + participant.label + " pelo mapa"
+              : "Ver " + participant.label + " no mapa",
+            isOwn ? "seu personagem" : null,
+            passengerCarrierLabel ? "a bordo de " + passengerCarrierLabel : null,
+          ].filter(Boolean).join(", ")}
           aria-pressed={isSelected}
           draggable={false}
           onPointerDown={
@@ -573,13 +595,18 @@ function EncounterToken({
               }
             />
           </span>
+          {isOwn && (
+            <span className="pointer-events-none absolute -bottom-1 -left-1 z-20 inline-flex size-5 items-center justify-center rounded-full border border-primary bg-primary text-primary-foreground" title="Seu personagem">
+              <UserRound className="size-3" aria-hidden="true" />
+            </span>
+          )}
           <span className="pointer-events-none absolute inset-x-[-0.45rem] top-full z-50 mt-2 w-max max-w-52 -translate-y-1 rounded-md border border-primary/30 bg-slate-950/95 px-2.5 py-2 text-left opacity-0 shadow-xl transition-opacity group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100">
             <span className="block truncate text-xs font-semibold text-slate-100">
               {participant.label}
             </span>
             <span className="block truncate text-[10px] text-slate-300">
               Iniciativa {participant.initiative}
-              {participant.characterId ? " · ficha vinculada" : ""}
+              {isOwn ? " · seu personagem" : participant.characterId ? " · ficha vinculada" : ""}
             </span>
             {passengerCarrierLabel && (
               <span className="block truncate text-[10px] text-amber-200">
@@ -593,28 +620,24 @@ function EncounterToken({
             </span>
           </span>
         </button>
-        <span className={tray ? "shrink-0" : "absolute -right-2 -top-2 z-30"}>
-          <CardActionsButton
-            menuTitle="Ações contextuais"
-            className={tray ? "size-11 sm:opacity-100" : undefined}
-            ariaLabel={"Abrir ações de " + participant.label}
-            actions={createTokenActions(
-              openAction,
-              allowNaturalDamageRecovery,
-              allowComplication,
-              allowVehicleMove,
-              allowHeroPointRecovery,
-              allowGmAdjudication,
-            )}
-            isBusy={isApplying}
-          />
-        </span>
+        {actions.length > 0 && (
+          <span className={tray ? "shrink-0" : "absolute -right-2 -top-2 z-30"}>
+            <CardActionsButton
+              menuTitle="Ações contextuais"
+              className={tray ? "size-11 sm:opacity-100" : undefined}
+              ariaLabel={"Abrir ações de " + participant.label}
+              actions={actions}
+              isBusy={isApplying}
+            />
+          </span>
+        )}
       </div>
     </CardActionsMenu>
   );
 }
 
 export function EncounterSpatialPosition({
+  underFloatingControls = false,
   encounter,
   currentUserId,
   isAdministrator,
@@ -624,6 +647,14 @@ export function EncounterSpatialPosition({
   onOpenAction,
 }: EncounterSpatialPositionProps) {
   const participantIds = listEncounterMapParticipantIds(encounter.state);
+  const isGm = isAdministrator && encounter.adminId === currentUserId;
+  const isOwn = (participant: EncounterParticipant | undefined) =>
+    getEncounterParticipantRole(participant, currentUserId) === "own";
+  const canPlay = (participant: EncounterParticipant | undefined) =>
+    canPlayEncounterParticipant(participant, currentUserId, isGm);
+  const preferredParticipantId = participantIds.find((id) => isOwn(encounter.state.participants[id]))
+    ?? participantIds[0]
+    ?? null;
   const [drafts, setDrafts] = useState(() => draftsFromEncounter(encounter));
   const [validationError, setValidationError] = useState<string | null>(null);
   const [blockerDraft, setBlockerDraft] =
@@ -654,24 +685,20 @@ export function EncounterSpatialPosition({
     useState<TokenDragPreview | null>(null);
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
-  >(() => encounter.state.activeParticipantId ?? participantIds[0] ?? null);
+  >(null);
   const lineOfEffectBlockers = encounter.state.lineOfEffectBlockers ?? [];
   const perceptionBlockers = encounter.state.perceptionBlockers ?? [];
   const selectedId =
     selectedParticipantId && participantIds.includes(selectedParticipantId)
       ? selectedParticipantId
-      : (participantIds[0] ?? null);
+      : preferredParticipantId;
   const selectedParticipant = selectedId
     ? encounter.state.participants[selectedId]
     : undefined;
-  const actorParticipantId = getEncounterActorParticipantId(
-    encounter.state,
-    currentUserId,
-  );
   const canMoveVehicle = (participant: EncounterParticipant): boolean =>
     encounter.state.started === true &&
     participant.id === encounter.state.activeParticipantId &&
-    (isAdministrator || participant.id === actorParticipantId) &&
+    canPlay(participant) &&
     (participant.position !== undefined ||
       (participant.vehicleControlMode === "remote" &&
         participant.vehiclePosition !== undefined)) &&
@@ -788,7 +815,9 @@ export function EncounterSpatialPosition({
 
   const selectParticipant = (participantId: string) => {
     setSelectedParticipantId(participantId);
-    onSelectParticipant?.(participantId);
+    if (isGm || canPlay(encounter.state.participants[participantId])) {
+      onSelectParticipant?.(participantId);
+    }
   };
 
   const isMapInteractionTarget = (target: EventTarget | null): boolean => {
@@ -1327,10 +1356,14 @@ export function EncounterSpatialPosition({
       cellSize,
       isSelected: selectedId === participant.id,
       isApplying,
-      canDrag: isAdministrator && !isCreatedObjectParticipant(encounter.state, participant.id),
-      allowNaturalDamageRecovery: isAdministrator,
-      allowComplication: isAdministrator,
-      allowGmAdjudication: isAdministrator,
+      canDrag: isGm && !isCreatedObjectParticipant(encounter.state, participant.id),
+      isOwn: isOwn(participant),
+      allowPlayerActions: encounter.state.started &&
+        encounter.state.activeParticipantId === participant.id &&
+        canPlay(participant),
+      allowNaturalDamageRecovery: isGm,
+      allowComplication: isGm,
+      allowGmAdjudication: isGm,
       allowHeroPointRecovery,
       allowVehicleMove: canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
@@ -1528,7 +1561,7 @@ export function EncounterSpatialPosition({
         {unpositionedParticipants.length > 0 && (
           <section
             aria-label="Peças fora do mapa"
-            className="pointer-events-auto absolute left-3 top-16 z-30 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border border-border/70 bg-slate-950/95 p-2.5 shadow-xl backdrop-blur sm:top-3 sm:max-w-[calc(100%-14rem)]"
+            className={`pointer-events-auto absolute left-3 z-30 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border border-border/70 bg-slate-950/95 p-2.5 shadow-xl backdrop-blur sm:max-w-[calc(100%-14rem)] ${underFloatingControls ? "top-32" : "top-16 sm:top-3"}`}
           >
             <p className="text-xs font-semibold text-slate-100">
               Peças fora do mapa <span className="ml-1 text-slate-400">{unpositionedParticipants.length}</span>
@@ -1546,6 +1579,9 @@ export function EncounterSpatialPosition({
                     <span className="w-full truncate text-center text-[11px] text-slate-300" title={participant.label}>
                       {participant.label}
                     </span>
+                    {isOwn(participant) && (
+                      <span className="text-center text-[10px] font-medium text-primary">Seu personagem</span>
+                    )}
                   </li>
                 );
               })}
@@ -1590,16 +1626,16 @@ export function EncounterSpatialPosition({
           >
             <LocateFixed className="size-4" aria-hidden="true" />
           </Button>
-          <span className="hidden items-center gap-1 px-2 text-[10px] text-slate-400 md:flex">
+          <span className={`hidden items-center gap-1 px-2 text-[10px] text-slate-400 ${underFloatingControls ? "xl:flex" : "md:flex"}`}>
             <Move className="size-3" aria-hidden="true" /> Arraste para mover ·
             Ctrl/Cmd + roda para zoom
           </span>
         </div>
 
-        <details className="pointer-events-auto absolute right-3 top-3 z-40 w-max max-w-[calc(100%-1.5rem)] open:w-[25rem] rounded-lg border border-border/70 bg-slate-950/95 shadow-2xl backdrop-blur">
+        <details className={`pointer-events-auto absolute right-3 z-40 w-max max-w-[calc(100%-1.5rem)] open:w-[25rem] rounded-lg border border-border/70 bg-slate-950/95 shadow-2xl backdrop-blur ${underFloatingControls ? "top-20 open:top-32" : "top-3"}`}>
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-slate-100 focus-visible:outline-2 focus-visible:outline-primary">
             <SlidersHorizontal className="size-4" aria-hidden="true" />
-            Ajustes do mapa
+            <span className={underFloatingControls ? "sr-only lg:not-sr-only" : undefined}>Ajustes do mapa</span>
           </summary>
           <div className="max-h-[min(40svh,28rem)] space-y-4 overflow-y-auto border-t border-border/60 p-3">
             {validationError && (
@@ -1647,7 +1683,9 @@ export function EncounterSpatialPosition({
                       </output>
                     </div>
                     {isAdministrator && !selectedHasActiveSize && (
-                      <div className="flex items-center gap-2">
+                      <div className="space-y-2">
+                        <EncounterGmBadge />
+                        <div className="flex items-center gap-2">
                         <Button
                           type="button"
                           variant="outline"
@@ -1683,6 +1721,7 @@ export function EncounterSpatialPosition({
                         >
                           +
                         </Button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1797,6 +1836,10 @@ export function EncounterSpatialPosition({
                         savePosition(event, selectedParticipant.id)
                       }
                     >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-medium">Posição no mapa</p>
+                        <EncounterGmBadge />
+                      </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div className="space-y-1">
                           <Label

@@ -221,18 +221,22 @@ export function CardActionsMenu({
   title,
   actions,
   modal = true,
+  disabled = false,
 }: {
   children: ReactNode;
   title: string;
   actions: CardAction[];
   modal?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <ContextMenu modal={modal}>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-56 p-1.5">
-        <ActionMenuItems actions={actions} title={title} kind="context" />
-      </ContextMenuContent>
+      <ContextMenuTrigger asChild disabled={disabled}>{children}</ContextMenuTrigger>
+      {!disabled && (
+        <ContextMenuContent className="w-56 p-1.5">
+          <ActionMenuItems actions={actions} title={title} kind="context" />
+        </ContextMenuContent>
+      )}
     </ContextMenu>
   );
 }

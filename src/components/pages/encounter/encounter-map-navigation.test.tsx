@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -140,6 +141,30 @@ function consoleProps(): ComponentProps<typeof EncounterLiveConsole> {
 }
 
 describe("maps and session", () => {
+  it("groups the controls over one persistent canvas and keeps dialog focus reversible", async () => {
+    const { container } = render(<EncounterLiveConsole {...consoleProps()} />);
+    const canvas = screen.getByRole("region", { name: "Mapa do encontro" });
+    const viewport = within(canvas).getByRole("group", {
+      name: "Área interativa do mapa",
+    });
+    const controls = screen.getByRole("group", { name: "Controles da mesa" });
+    expect(controls.closest("[data-encounter-controls]")?.nextElementSibling).toBe(canvas);
+    expect(container.querySelectorAll("[data-encounter-canvas]")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Mapa de teste", level: 1 })).toBeTruthy();
+
+    for (const panel of [
+      { button: "Mapas e sessão", title: "Mapas e sessão", close: "Fechar mapas e sessão" },
+      { button: "Ferramentas", title: "Ferramentas do encontro", close: "Fechar ferramentas" },
+    ]) {
+      const trigger = within(controls).getByRole("button", { name: panel.button });
+      fireEvent.click(trigger);
+      const dialog = screen.getByRole("dialog", { name: panel.title });
+      fireEvent.click(within(dialog).getByRole("button", { name: panel.close }));
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+      expect(within(canvas).getByRole("group", { name: "Área interativa do mapa" })).toBe(viewport);
+    }
+  });
+
   it("shows a failed duplicate inside the open dialog and preserves the input", async () => {
     const duplicate = vi.fn(async () => {
       throw new Error("Não foi possível salvar a cópia.");
@@ -195,7 +220,7 @@ describe("maps and session", () => {
     render(<ConsoleWithRepositoryError />);
     fireEvent.click(screen.getByRole("button", { name: "Mapas e sessão" }));
     const dialog = screen.getByRole("dialog", { name: "Mapas e sessão" });
-    fireEvent.click(within(dialog).getByText("Regras e ajustes da sessão"));
+    fireEvent.click(within(dialog).getByText("Ajustes da sessão"));
     fireEvent.click(within(dialog).getByRole("button", { name: "− Feature" }));
     expect(repository).toHaveBeenCalledWith(
       expect.objectContaining({ type: "damage-equipment", assetId: "kit" }),
@@ -246,5 +271,53 @@ describe("tabletop preparation and response visibility", () => {
     rerender(<EncounterLiveConsole {...props} currentUserId="caster-1" />);
     expect(screen.queryByText("Resistência disponível", { selector: "summary span" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Resistência por Esforço Extra" })).toBeNull();
+  });
+});
+
+describe("tools reserved for the table GM", () => {
+  it.each([
+    { label: "the host", uid: "gm", isAdministrator: true, gm: true },
+    { label: "a guest", uid: "player", isAdministrator: false, gm: false },
+    { label: "a site admin visiting another table", uid: "site", isAdministrator: true, gm: false },
+  ])("shows shared tools but only mounts GM tools for $label when authorized", ({ uid, isAdministrator, gm }) => {
+    render(
+      <EncounterLiveConsole
+        {...consoleProps()}
+        currentUserId={uid}
+        isAdministrator={isAdministrator}
+        onDuplicateMap={vi.fn()}
+        gmPrepPanel={<p>Preparação exclusiva</p>}
+        informationPanel={<p>Decisão exclusiva</p>}
+        fortunePanel={<p>Opções do jogador</p>}
+        assessmentPanel={<p>Avaliação disponível</p>}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mapas e sessão" }));
+    const session = within(screen.getByRole("dialog", { name: "Mapas e sessão" }));
+    fireEvent.click(session.getByText("Regras e ajustes da sessão"));
+    expect(session.getByText("Opções do jogador")).toBeTruthy();
+    if (gm) {
+      const group = session.getByText("Ajustes da sessão").closest("details")!;
+      expect(within(group).getByText("Mestre")).toBeTruthy();
+      expect(within(group).getByText("Preparação exclusiva")).toBeTruthy();
+      expect(session.getByRole("button", { name: "Duplicar mapa" })).toBeTruthy();
+    } else {
+      expect(session.queryByText("Ajustes da sessão")).toBeNull();
+      expect(session.queryByText("Preparação exclusiva")).toBeNull();
+      expect(session.queryByRole("button", { name: "Duplicar mapa" })).toBeNull();
+    }
+    fireEvent.click(session.getByRole("button", { name: "Fechar mapas e sessão" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ferramentas" }));
+    const tools = within(screen.getByRole("dialog", { name: "Ferramentas do encontro" }));
+    fireEvent.click(tools.getByText("Planos e complicações"));
+    expect(tools.getByText("Avaliação disponível")).toBeTruthy();
+    if (gm) {
+      const group = tools.getByText("Decisões da mesa").closest("details")!;
+      expect(within(group).getByText("Mestre")).toBeTruthy();
+      expect(within(group).getByText("Decisão exclusiva")).toBeTruthy();
+    } else {
+      expect(tools.queryByText("Decisões da mesa")).toBeNull();
+      expect(tools.queryByText("Decisão exclusiva")).toBeNull();
+    }
   });
 });

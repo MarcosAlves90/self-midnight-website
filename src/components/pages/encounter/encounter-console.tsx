@@ -7,6 +7,7 @@ import { useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Clock3,
+  Footprints,
   ListOrdered,
   Play,
   RotateCcw,
@@ -42,7 +43,9 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import {
+  canPlayEncounterParticipant,
   getEncounterActorParticipantId,
+  getEncounterParticipantRole,
   getUserDisplayName,
   parseEncounterInitiative,
 } from "./encounter-ui";
@@ -73,6 +76,8 @@ export interface EncounterTurnViewProps {
 }
 
 export interface EncounterTurnSidebarProps extends EncounterTurnViewProps {
+  floating?: boolean;
+  initiativeNote?: string;
   onConvertSurpriseMove?: () => void;
   surpriseMovementBlocked?: boolean;
   actionsRequireReferee?: boolean;
@@ -1201,6 +1206,8 @@ function TurnActionControls({
 }
 
 export function EncounterTurnSidebar({
+  floating = false,
+  initiativeNote,
   encounter,
   currentUserId,
   isAdministrator,
@@ -1224,19 +1231,17 @@ export function EncounterTurnSidebar({
   const activeBudget = activeParticipantId
     ? encounter.actionsByParticipant[activeParticipantId]
     : undefined;
-  const actorParticipantId = getEncounterActorParticipantId(
-    encounter,
-    currentUserId,
-  );
-  const canControlTurn = isAdministrator || actorParticipantId !== null;
-  const canChooseAction = canControlTurn && !actionsRequireReferee;
-  const canAdvanceTurn = canControlTurn && (!actionsRequireReferee || canRefereeDirectedTurns);
+  const canPlayTurn = canPlayEncounterParticipant(activeParticipant, currentUserId, isAdministrator);
+  const canChooseAction = canPlayTurn && !actionsRequireReferee;
+  const canAdvanceTurn = (isAdministrator || canPlayTurn) &&
+    (!actionsRequireReferee || canRefereeDirectedTurns);
   const canDelay =
     canChooseAction &&
     activeBudget !== undefined &&
     activeBudget.standard === 1 &&
     activeBudget.move === 1 &&
     encounter.initiativeOrder.length > 1;
+  const control = floating ? "min-h-11 min-w-11 px-2" : "min-h-11 min-w-0 px-2";
   const panelTrigger = useRef<HTMLButtonElement>(null);
   const showPanel = (panel: "initiative" | "actions", trigger: HTMLButtonElement) => {
     panelTrigger.current = trigger;
@@ -1245,9 +1250,9 @@ export function EncounterTurnSidebar({
 
   return (
     <aside className="min-w-0 space-y-3" aria-label="Controles do turno">
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-        {encounter.surpriseRound && surpriseMovementBlocked && canControlTurn && (
-          <p id="surprise-move-blocked" className="col-span-2 basis-full text-sm text-muted-foreground">
+      <div className={floating ? "flex flex-wrap gap-1" : "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"}>
+        {encounter.surpriseRound && surpriseMovementBlocked && canPlayTurn && (
+          <p id="surprise-move-blocked" className={floating ? "sr-only" : "col-span-2 basis-full text-sm text-muted-foreground"}>
             A condição atual impede trocar a ação por movimento.
           </p>
         )}
@@ -1258,7 +1263,7 @@ export function EncounterTurnSidebar({
         <Button
           type="button"
           variant="outline"
-          className="min-h-11 min-w-0 px-2"
+          className={control}
           data-turn-control="true"
           title="Ordem de iniciativa"
           aria-label="Mostrar ordem de iniciativa"
@@ -1267,12 +1272,12 @@ export function EncounterTurnSidebar({
           onClick={(event) => showPanel("initiative", event.currentTarget)}
         >
           <ListOrdered className="size-4" aria-hidden="true" />
-          Iniciativa
+          {floating ? <span className="hidden lg:inline">Iniciativa</span> : "Iniciativa"}
         </Button>
         <Button
           type="button"
           variant="outline"
-          className="min-h-11 min-w-0 px-2"
+          className={control}
           data-turn-control="true"
           title="Ações do turno"
           aria-label="Mostrar ações do turno"
@@ -1281,24 +1286,27 @@ export function EncounterTurnSidebar({
           onClick={(event) => showPanel("actions", event.currentTarget)}
         >
           <Swords className="size-4" aria-hidden="true" />
-          Ações
+          {floating ? <span className="hidden lg:inline">Ações</span> : "Ações"}
         </Button>
         {encounter.surpriseRound && onConvertSurpriseMove ? (
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 whitespace-normal"
+            className={floating ? control : "min-h-11 whitespace-normal"}
+            aria-label="Trocar por movimento"
+            title="Trocar por movimento"
             disabled={!canChooseAction || surpriseMovementBlocked || (activeBudget?.standard ?? 0) < 1}
             aria-describedby={surpriseMovementBlocked ? "surprise-move-blocked" : undefined}
             onClick={onConvertSurpriseMove}
           >
-            Trocar por movimento
+            {floating && <Footprints className="size-4" aria-hidden="true" />}
+            {floating ? <span className="hidden lg:inline">Trocar por movimento</span> : "Trocar por movimento"}
           </Button>
         ) : (
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 min-w-0 px-2"
+            className={control}
             data-turn-control="true"
             title="Adiar turno"
             aria-label="Adiar turno"
@@ -1306,12 +1314,12 @@ export function EncounterTurnSidebar({
             onClick={onDelay}
           >
             <Clock3 className="size-4" aria-hidden="true" />
-            Adiar turno
+            {floating ? <span className="hidden lg:inline">Adiar turno</span> : "Adiar turno"}
           </Button>
         )}
         <Button
           type="button"
-          className="min-h-11 min-w-0 px-2"
+          className={control}
           data-turn-control="true"
           title="Próximo turno"
           aria-label="Próximo turno"
@@ -1319,7 +1327,7 @@ export function EncounterTurnSidebar({
           onClick={onAdvance}
         >
           <ArrowRight className="size-4" aria-hidden="true" />
-          Próximo turno
+          {floating ? <span className="hidden lg:inline">Próximo turno</span> : "Próximo turno"}
         </Button>
         {onReset && (
           <Button
@@ -1332,7 +1340,7 @@ export function EncounterTurnSidebar({
             onClick={onReset}
           >
             <RotateCcw className="size-4" aria-hidden="true" />
-            Novo encontro
+            {floating ? <span className="hidden lg:inline">Novo encontro</span> : "Novo encontro"}
           </Button>
         )}
       </div>
@@ -1356,13 +1364,21 @@ export function EncounterTurnSidebar({
                 ? `Rodada ${encounter.round} · Turno de ${activeParticipant?.label ?? "participante"}`
                 : actionsRequireReferee
                   ? "Ações impostas são confirmadas pelo mestre no painel Controle e transformação."
-                  : canControlTurn
+                  : canPlayTurn
                     ? "Veja as ações disponíveis neste turno."
-                    : "Aguarde a vez do seu personagem."}
+                    : isAdministrator
+                      ? "Este turno é de outro jogador. O mestre pode avançar o turno."
+                      : "Aguarde a vez do seu personagem."}
             </SheetDescription>
           </SheetHeader>
           {openPanel === "initiative" && (
             <div className="px-4 pb-6">
+              {floating && encounter.surpriseRound && (
+                <p className="text-sm text-muted-foreground">
+                  Quem percebeu a ameaça pode usar uma ação padrão ou trocá-la por movimento, além de ações livres.
+                </p>
+              )}
+              {initiativeNote && <p className="mt-2 text-sm text-muted-foreground">{initiativeNote}</p>}
               <ol className="mt-3 space-y-2">
                 {encounter.initiativeOrder.map((participantId, index) => {
                   const participant = encounter.participants[participantId];
@@ -1390,6 +1406,9 @@ export function EncounterTurnSidebar({
                         <span className="block truncate text-xs text-muted-foreground">
                           Iniciativa {participant?.initiative ?? "—"}
                           {delayed ? " · aguardando ação" : ""}
+                          {getEncounterParticipantRole(participant, currentUserId) === "own" && (
+                            <span className="font-medium text-primary"> · Sua ficha</span>
+                          )}
                         </span>
                         {participant?.vehicleProfile &&
                           participant.vehicleLabel && (

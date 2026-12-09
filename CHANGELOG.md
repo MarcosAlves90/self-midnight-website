@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Changed
 
+- Give tabletop maps the full workspace with floating controls, distinguish each player's own sheets, and mark tools restricted to the GM.
 - Allow manual Toughness adjustments in the sheet with an inline rules notice; campaign advancement still follows the standard rule.
 
 ### Fixed

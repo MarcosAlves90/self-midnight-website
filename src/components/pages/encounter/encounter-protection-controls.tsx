@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { hasSuppressedProtection } from "@/modules/power-uses/domain/nullify-suppression-ledger";
-import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { canPlayEncounterParticipant } from "./encounter-ui";
 import {
   protectionCanTakeFreeAction,
   type ManageProtectionCommand,
@@ -39,8 +39,7 @@ export function EncounterProtectionControls({
   if (
     !participant ||
     !actor?.protectionEffects?.length ||
-    (!(isAdmin && encounter.adminId === userId) &&
-      getEncounterParticipantUserId(participant) !== userId)
+    !canPlayEncounterParticipant(participant, userId, isAdmin && encounter.adminId === userId)
   )
     return null;
   const disabled =

@@ -76,7 +76,7 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain("getVehiclePassengerParticipantIds");
     expect(source).toContain("passengerCarrierLabel");
     expect(source).toContain("A bordo de");
-    expect(source).toContain("abrir ações disponíveis");
+    expect(source).toContain("seu personagem");
     expect(source).toContain("passengerOffsetX");
     expect(source).toContain("passengerOffsetY");
   });
@@ -155,7 +155,7 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain('"complication"');
     expect(source).toContain("Complicação / lesão duradoura");
     expect(source).toContain("allowComplication");
-    expect(source).toContain("allowComplication: isAdministrator");
+    expect(source).toContain("allowComplication: isGm");
   });
 
   it("exposes narrative Hero Point grants only in administrator token menus", () => {
@@ -164,7 +164,7 @@ describe("EncounterSpatialPosition", () => {
     expect(source).toContain(
       'label: ENCOUNTER_ACTION_PANEL_LABELS["hero-point-grant"]',
     );
-    expect(source).toContain("allowComplication: isAdministrator");
+    expect(source).toContain("allowComplication: isGm");
   });
 
   it("offers Hero Point recovery only for the owning character with an eligible condition", () => {
