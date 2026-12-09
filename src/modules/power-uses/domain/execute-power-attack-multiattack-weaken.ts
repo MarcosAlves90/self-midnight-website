@@ -264,6 +264,9 @@ function toAttackRequest(
     actorId: request.actorId,
     rule: request.rule,
     modifiers: request.modifiers,
+    ...(request.criticalThreatMinimum === undefined
+      ? {}
+      : { criticalThreatMinimum: request.criticalThreatMinimum }),
     targets: request.targets.map(({ targetId, targetDefense, modifiers }) => ({
       targetId,
       targetDefense,
