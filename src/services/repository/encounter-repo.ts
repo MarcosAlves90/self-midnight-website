@@ -307,6 +307,7 @@ export interface CreateEncounterInput {
 
 export type TabletopCommand =
   | { type: "invite"; email: string }
+  | { type: "join-combat"; participantId: string; expectedVersion: number }
   | { type: "add-object"; label: string; material: Exclude<import("@/modules/session-state").InanimateObjectMaterial, "super-alloy"> }
   | { type: "revoke"; userId: string }
   | { type: "add-character"; characterId: string; vehicleAssetId?: string };

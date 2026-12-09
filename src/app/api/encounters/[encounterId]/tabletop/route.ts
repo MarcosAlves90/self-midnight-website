@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountsNotUnderErasure, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -7,7 +7,7 @@ import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modul
 import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
 import { resolveEncounterParticipantDrafts } from "@/services/repository/encounter-repo";
 import {
-  addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop,
+  addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, joinTabletopCombat,
   parseTabletopCommand, revokeTabletopAccess, TabletopError,
 } from "@/services/repository/tabletop-roster";
 import { mapStoredEncounter, serializeEncounter } from "../../encounter-document";
@@ -65,6 +65,8 @@ export async function POST(request: Request, { params }: Context) {
     catch { throw new TabletopError(400, "Atualização inválida."); }
     const command = parseTabletopCommand(value);
     const newObjectId = command.type === "add-object" ? "scene-object:" + randomUUID() : "";
+    // Keep dice stable when Firestore retries the same request.
+    const initiativeDice: number[] = [];
     const { encounterId } = await params;
     const db = getAdminDb();
     const ref = db.collection("encounters").doc(encounterId);
@@ -114,6 +116,12 @@ export async function POST(request: Request, { params }: Context) {
         transaction.update(ref, {
           state: updated.state, session: updated.session,
           version: updated.version, updatedAt: updated.updatedAt,
+        });
+      } else if (command.type === "join-combat") {
+        let rollIndex = 0;
+        updated = joinTabletopCombat(current, command, () => (initiativeDice[rollIndex++] ??= randomInt(1, 21)));
+        transaction.update(ref, {
+          state: updated.state, version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "add-character") {
         const sheet = await transaction.get(

@@ -1,6 +1,8 @@
 import { applyEncounterEvent, getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { INANIMATE_OBJECT_MATERIAL_TOUGHNESS } from "@/modules/session-state";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { compareInitiativeParticipants, resolveInitiativeCheck, resolveInitiativeTies, type InitiativeRoller } from "@/modules/encounter-state/domain/initiative";
+import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
 import {
   createEncounterDocument,
   type EncounterDocument,
@@ -37,6 +39,10 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
   const id = (id: unknown): id is string =>
     typeof id === "string" && id.length > 0 && id.length <= 128 &&
     id.trim() === id && id !== "." && id !== ".." && !id.includes("/") && !/[\x00-\x1f]/.test(id);
+  if (input.type === "join-combat" && id(input.participantId) &&
+      Object.keys(input).every((key) => ["type", "participantId", "expectedVersion"].includes(key)) &&
+      typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
+    return { type: "join-combat", participantId: input.participantId, expectedVersion: input.expectedVersion };
   if (input.type === "revoke" && id(input.userId) &&
       Object.keys(input).every((key) => ["type", "userId"].includes(key)))
     return { type: "revoke", userId: input.userId };
@@ -157,5 +163,73 @@ export function addTabletopObject(
     session: { ...document.session, participants: {
       ...document.session.participants, ...addition.session!.participants,
     } },
+  };
+}
+
+/** Deluxe Hero's Handbook p. 235: newcomers roll once and enter the existing
+ * order; they never cause the current combatants to reroll their initiative.
+ * For a die tie, compute the newcomer's relative slot among the tied entries
+ * while retaining the established order of all those entries. */
+export function joinTabletopCombat(
+  document: EncounterDocument, command: Extract<TabletopCommand, { type: "join-combat" }>,
+  roll: InitiativeRoller,
+): EncounterDocument {
+  const state = document.state;
+  if (document.version !== command.expectedVersion)
+    throw new TabletopError(409, "A mesa mudou. Confira a ordem e tente novamente.");
+  if (!state.started || !document.session || !state.activeParticipantId || state.standaloneAdventure?.paused)
+    throw new TabletopError(409, "Não há combate ativo nesta mesa.");
+  assertEncounterMutationAllowed(state);
+  const id = command.participantId;
+  const entrant = Object.hasOwn(state.participants, id) ? state.participants[id] : undefined;
+  if (!entrant || entrant.kind === "object" || entrant.sceneOnly !== true || !entrant.initiativeProfile ||
+      document.session.participants[id]?.kind !== "character")
+    throw new TabletopError(409, "Escolha um personagem com ficha que ainda não esteja neste combate.");
+
+  const checked = resolveInitiativeCheck(entrant.initiativeProfile, roll);
+  const order = state.initiativeOrder.filter((row) => row !== id);
+  const where = order.flatMap((row, index) => canTakeInitiativeTurn(state, row) ? [{ index, row: state.participants[row] }] : []);
+  const { dodge, agility, awareness } = checked.initiativeTieBreak;
+  const tied = where.filter(({ row }) => {
+    const other = row.initiativeTieBreak ?? row.initiativeProfile;
+    return !row.seizeInitiativeUsed && row.initiative === checked.initiative && other?.dodge === dodge &&
+      other.agility === agility && other.awareness === awareness;
+  });
+  let initiativeTieBreak = checked.initiativeTieBreak;
+  let tieIndex: number | undefined;
+  if (tied.length) {
+    const [newResult, ...oldResults] = resolveInitiativeTies([checked, ...tied.map(({ row }) => ({
+      ...checked, id: row.id,
+    }))], roll);
+    initiativeTieBreak = newResult.initiativeTieBreak;
+    const ahead = oldResults.filter((row) => compareInitiativeParticipants(row, newResult) < 0).length;
+    tieIndex = tied[ahead]?.index ?? tied[tied.length - 1].index + 1;
+  }
+  const firstLower = where.find(({ row }) =>
+    !tied.some((entry) => entry.row.id === row.id) &&
+    compareInitiativeParticipants(checked, row) < 0)?.index;
+  const insert = Math.min(tieIndex ?? order.length, firstLower ?? order.length);
+  order.splice(insert, 0, id);
+  const afterCurrent = insert > order.indexOf(state.activeParticipantId);
+  const { sceneOnly: _sceneOnly, seizeInitiativeUsed: _seized, ...participant } = entrant;
+  // Delay stores an index, not just an actor ID. Keep the existing delay
+  // attached to the same initiative slot after moving the newcomer in order.
+  const delayedTurns = state.delayedTurnsByParticipant;
+  const positions = new Map(order.map((id, index) => [id, index]));
+  const reindexedDelays = delayedTurns && Object.fromEntries(
+    Object.entries(delayedTurns).map(([id, delay]) => [id, {
+      ...delay, initiativeIndex: positions.get(id) ?? delay.initiativeIndex,
+    }]),
+  );
+  return {
+    ...document, version: document.version + 1, updatedAt: new Date(),
+    state: {
+      ...state, initiativeOrder: order,
+      ...(reindexedDelays ? { delayedTurnsByParticipant: reindexedDelays } : {}),
+      participants: { ...state.participants, [id]: { ...participant, initiative: checked.initiative, initiativeTieBreak } },
+      actionsByParticipant: { ...state.actionsByParticipant, [id]: !state.surpriseRound && afterCurrent
+        ? { standard: 1, move: 1, free: 1 }
+        : { standard: 0, move: 0, free: 0 } },
+    },
   };
 }
