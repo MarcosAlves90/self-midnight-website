@@ -347,6 +347,14 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     return guests;
   }
 
+  async listTabletopSheetOffers(encounterId: string): Promise<import("./encounter-repo").TabletopSheetOffer[]> {
+    const { offers } = await this.request<{ offers: import("./encounter-repo").TabletopSheetOffer[] }>(
+      `/api/encounters/${encodeURIComponent(encounterId)}/tabletop?sheets=1`,
+      { method: "GET", cache: "no-store" },
+    );
+    return offers;
+  }
+
   async duplicateEncounter(
     encounterId: string,
     input: DuplicateEncounterInput,

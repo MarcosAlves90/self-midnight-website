@@ -231,6 +231,10 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     if (!repository || !tabletopId) throw new Error("Mesa indisponível.");
     return repository.listTabletopGuests(tabletopId);
   }, [repository, tabletopId]);
+  const loadTabletopSheetOffers = useCallback(async () => {
+    if (!repository || !tabletopId) throw new Error("Mesa indisponível.");
+    return repository.listTabletopSheetOffers(tabletopId);
+  }, [repository, tabletopId]);
 
   const applyEvent = async (
     event: EncounterEventCommand,
@@ -995,6 +999,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         tabletopRoster={activeEncounter.tabletop && repository ? (
           <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
             canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}
+            loadOffers={loadTabletopSheetOffers}
             update={(command) => repository.updateTabletop(activeEncounter.id, command)} />
         ) : undefined}
         sessionManagement={isAdmin && !isLocalMode ? (

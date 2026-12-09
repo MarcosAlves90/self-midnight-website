@@ -546,6 +546,10 @@ export class LocalEncounterRepository implements EncounterRepository {
     return [];
   }
 
+  async listTabletopSheetOffers(): Promise<import("./encounter-repo").TabletopSheetOffer[]> {
+    return [];
+  }
+
   async duplicateEncounter(
     encounterId: string,
     input: DuplicateEncounterInput,
