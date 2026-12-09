@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+vi.hoisted(() => {
+  const navigator = globalThis.navigator;
+  Object.defineProperty(globalThis, "navigator", {
+    value: { ...navigator, userAgent: "Node.js/26", get locks() { return navigator.locks; } },
+    configurable: true,
+  });
+});
+import React, { useState } from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
+import type { EncounterDamageAttackOptions, EncounterDocument } from "@/services/repository/encounter-repo";
+import { EncounterDamageAction } from "./encounter-damage-action";
+import { EncounterSpatialPosition } from "./encounter-spatial-position";
+
+afterEach(cleanup);
+
+function fixture(): EncounterDocument {
+  const { encounter: state, session } = disarmFixture();
+  return {
+    id: "map-attack", state, session, version: 3, title: "Test map", adminId: "gm",
+    participantUserIds: ["actor", "holder"], status: "active",
+    createdAt: new Date(0), updatedAt: new Date(0),
+  };
+}
+function choices(targetId = "holder", range: "close" | "ranged" = "ranged"): EncounterDamageAttackOptions {
+  return {
+    actorId: "actor",
+    attacks: [{ powerId: "blast", effectId: "dano", label: "Rajada", range, rank: 8 }],
+    targets: [{ participantId: targetId, label: targetId }],
+    areaBursts: [], areaCloseCones: [], areaCloseLines: [], areaRangedBursts: [],
+    areaRangedLines: [], areaPerceptions: [], areaPerceptionLines: [],
+    multiattacks: [], splits: [], secondaries: [], vehicleTargets: [], objectTargets: [],
+    areaPerceptionTargets: [],
+  };
+}
+
+it("selects the opponent on the map and rolls their damage without manual values", async () => {
+  const encounter = fixture();
+  const onExecute = vi.fn().mockResolvedValue({
+    actorId: "actor", targetId: "holder", powerId: "blast", effectId: "dano", outcome: "hit",
+    attackTotal: 19, defenseClass: 12, criticalHit: false,
+    resistance: { outcome: "failed", total: 14, difficultyClass: 23, degree: 2 },
+    target: { damage: 1, damageResistancePenalty: 1, conditions: ["Atordoado"] },
+  });
+  function Map() {
+    const [targetId, setTargetId] = useState<string>();
+    return <>
+      <EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
+        isApplying={false} onApplyEvent={vi.fn()}
+        onOpenAction={(action, id) => { if (action === "damage") setTargetId(id); }} />
+      {targetId && <EncounterDamageAction encounter={encounter} currentUserId="actor"
+        preferredTargetId={targetId} onLoadOptions={async () => choices()} onExecute={onExecute} />}
+    </>;
+  }
+  render(<Map />);
+  expect(screen.queryByRole("button", { name: "Atacar Holder" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Ver Holder no mapa" }));
+  fireEvent.click(screen.getByRole("button", { name: "Atacar Holder" }));
+  const roll = await screen.findByRole("button", { name: "Rolar ataque" });
+  fireEvent.click(roll);
+  fireEvent.click(roll);
+  expect(onExecute).toHaveBeenCalledTimes(1);
+  expect(onExecute).toHaveBeenCalledWith({
+    powerId: "blast", effectId: "dano", targetId: "holder", powerAttackPenalty: 0,
+  });
+  expect(await screen.findByText(/14 contra CD 23/)).toBeDefined();
+  expect(screen.queryByRole("spinbutton")).toBeNull();
+});
+
+it.each(["holder", "gm"])("does not offer attacking on a different player's turn (%s)", (viewer) => {
+  render(<EncounterSpatialPosition encounter={fixture()} currentUserId={viewer} isAdministrator={viewer === "gm"}
+    isApplying={false} onApplyEvent={vi.fn()} onOpenAction={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /Holder pelo mapa|Ver Holder no mapa/ }));
+  expect(screen.queryByRole("button", { name: "Atacar Holder" })).toBeNull();
+});
+
+it("never substitutes a different eligible target when the selected target is missing", async () => {
+  const onExecute = vi.fn();
+  render(<EncounterDamageAction encounter={fixture()} currentUserId="actor" preferredTargetId="holder"
+    onLoadOptions={async () => choices("other")} onExecute={onExecute} />);
+  expect(await screen.findByText(/não está disponível para um ataque direto/)).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Rolar ataque" })).toBeNull();
+  expect(onExecute).not.toHaveBeenCalled();
+});
+
+it("prevents submitting a melee option when map positions are out of reach", async () => {
+  const onExecute = vi.fn();
+  const encounter = fixture();
+  encounter.state.participants.holder.position = { x: 100, y: 0 };
+  render(<EncounterDamageAction encounter={encounter} currentUserId="actor" preferredTargetId="holder"
+    onLoadOptions={async () => choices("holder", "close")} onExecute={onExecute} />);
+  const roll = await screen.findByRole<HTMLButtonElement>("button", { name: "Rolar ataque" });
+  await waitFor(() => expect(roll.disabled).toBe(true));
+  fireEvent.click(roll);
+  expect(onExecute).not.toHaveBeenCalled();
+});
+
+it("keeps advanced actions locked while the same attack request is pending", async () => {
+  let release!: () => void;
+  const onExecute = vi.fn().mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }));
+  render(<EncounterDamageAction encounter={fixture()} currentUserId="actor" preferredTargetId="holder"
+    onLoadOptions={async () => choices()} onExecute={onExecute} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Rolar ataque" }));
+  const advanced = screen.getByRole<HTMLButtonElement>("button", { name: "Ver outras formas de causar Dano" });
+  expect(advanced.disabled).toBe(true);
+  fireEvent.click(advanced);
+  expect(screen.getByRole("region", { name: "Ataque pelo mapa" })).toBeDefined();
+  expect(onExecute).toHaveBeenCalledTimes(1);
+  release();
+  await waitFor(() => expect(advanced.disabled).toBe(false));
+});

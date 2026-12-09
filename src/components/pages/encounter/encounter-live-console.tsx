@@ -800,6 +800,7 @@ export function EncounterLiveConsole({
   const [openAction, setOpenAction] = useState<EncounterActionPanel | null>(
     null,
   );
+  const [actionTargetId, setActionTargetId] = useState<string>();
   const [duplicateTitle, setDuplicateTitle] = useState("");
   const [duplicateError, setDuplicateError] = useState("");
   const configuringFromSession = useRef(false);
@@ -887,10 +888,11 @@ export function EncounterLiveConsole({
       case "damage":
         return (
           <EncounterDamageAction
-            key={`${encounter.state.round}:${encounter.state.activeParticipantId}`}
+            key={`${encounter.id}:${encounter.state.round}:${encounter.state.activeParticipantId}:${actionTargetId ?? ""}`}
             encounter={encounter}
             currentUserId={currentUserId}
             isExecuting={isApplying}
+            preferredTargetId={actionTargetId}
             onLoadOptions={onLoadDamageAttackOptions}
             onExecute={onExecuteDamageAttack}
           />
@@ -1898,8 +1900,9 @@ export function EncounterLiveConsole({
             isApplying={isApplying}
             onApplyEvent={onApplyEvent}
             onSelectParticipant={setSelectedParticipantId}
-            onOpenAction={(action) => {
-              actionReturnRef.current = null;
+            onOpenAction={(action, targetId, trigger) => {
+              actionReturnRef.current = trigger ?? null;
+              setActionTargetId(targetId);
               setOpenAction(action);
             }}
           />
@@ -1981,7 +1984,10 @@ export function EncounterLiveConsole({
       <Sheet
         open={openAction !== null}
         onOpenChange={(open) => {
-          if (!open) setOpenAction(null);
+          if (!open) {
+            setOpenAction(null);
+            setActionTargetId(undefined);
+          }
         }}
       >
         <SheetContent
@@ -1989,28 +1995,29 @@ export function EncounterLiveConsole({
           closeLabel="Fechar ação"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            const returnTarget = actionReturnRef.current?.isConnected
-              ? actionReturnRef.current
+            const actionTrigger = actionReturnRef.current;
+            const returnTarget = actionTrigger?.isConnected && !actionTrigger.matches(":disabled")
+              ? actionTrigger
               : mapSectionRef.current?.querySelector<HTMLElement>(
                   "[data-map-viewport]",
                 );
             returnTarget?.focus();
           }}
-          className="w-full overflow-y-auto sm:max-w-2xl"
+          className={actionTargetId ? "w-full overflow-y-auto sm:max-w-md" : "w-full overflow-y-auto sm:max-w-2xl"}
         >
           <SheetHeader>
             <SheetTitle>
-              {openAction === "vehicle-move"
+              {openAction === "damage" && actionTargetId ? "Atacar" : openAction === "vehicle-move"
                 ? "Veículos"
                 : openAction
                   ? ENCOUNTER_ACTION_PANEL_LABELS[openAction]
                   : "Ação"}
             </SheetTitle>
             <SheetDescription>
-              Escolha as opções da ação para aplicá-la no encontro.
+              {actionTargetId ? "Escolha o ataque. A mesa calcula a defesa e resolve o Dano." : "Escolha as opções da ação para aplicá-la no encontro."}
             </SheetDescription>
           </SheetHeader>
-          {dynamicArrayHandlers &&
+          {!actionTargetId && dynamicArrayHandlers &&
             encounter.state.activeParticipantId &&
             encounter.state.participants[encounter.state.activeParticipantId]
               ?.userId === currentUserId && (

@@ -46,7 +46,7 @@ import {
   MAX_SUPPORTED_CHARACTER_SIZE_RANK,
   MIN_SUPPORTED_CHARACTER_SIZE_RANK,
 } from "@/modules/encounter-state";
-import { canPlayEncounterParticipant, getEncounterParticipantRole } from "./encounter-ui";
+import { canPlayEncounterParticipant, getEncounterActorParticipantId, getEncounterParticipantRole } from "./encounter-ui";
 import { Button } from "@/components/ui/button";
 import { EncounterGmBadge } from "./encounter-gm-badge";
 import { Input } from "@/components/ui/input";
@@ -105,7 +105,7 @@ export interface EncounterSpatialPositionProps {
   isApplying?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onSelectParticipant?: (participantId: string) => void;
-  onOpenAction?: (action: EncounterActionPanel) => void;
+  onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement) => void;
 }
 
 interface PositionDraft {
@@ -504,6 +504,7 @@ function EncounterToken({
   allowHeroPointRecovery,
   allowGmAdjudication,
   passengerCarrierLabel,
+  onAttackTarget,
   tray = false,
 }: {
   participant: EncounterParticipant;
@@ -523,6 +524,7 @@ function EncounterToken({
   allowHeroPointRecovery: boolean;
   allowGmAdjudication: boolean;
   passengerCarrierLabel?: string;
+  onAttackTarget?: (trigger: HTMLButtonElement) => void;
   tray?: boolean;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
@@ -620,6 +622,12 @@ function EncounterToken({
             </span>
           </span>
         </button>
+        {isSelected && !tray && onAttackTarget && (
+          <Button type="button" size="sm" className="absolute inset-x-auto bottom-full z-40 mb-2 min-h-11 shadow-lg"
+            disabled={isApplying} aria-label={"Atacar " + participant.label} onClick={(event) => onAttackTarget(event.currentTarget)}>
+            <Swords className="size-4" aria-hidden="true" /> Atacar
+          </Button>
+        )}
         {actions.length > 0 && (
           <span className={tray ? "shrink-0" : "absolute -right-2 -top-2 z-30"}>
             <CardActionsButton
@@ -1347,6 +1355,14 @@ export function EncounterSpatialPosition({
         isHeroPointRecoverableConditionId(condition.conditionId),
       );
 
+    const activeId = encounter.state.activeParticipantId;
+    const actor = activeId ? encounter.state.participants[activeId] : undefined;
+    const canTarget = onOpenAction && encounter.state.started && activeId && activeId !== participant.id &&
+      selectedParticipantId === participant.id && getEncounterActorParticipantId(encounter.state, currentUserId) === activeId &&
+      !!actor?.characterId && !!participant.characterId &&
+      participant.kind !== "object" && !participant.vehicleProfile &&
+      encounter.session?.participants[participant.id]?.kind === "character" &&
+      (encounter.state.actionsByParticipant[activeId]?.standard ?? 0) > 0;
     const form = getSessionPersonalForm(encounter.session, participant.id);
     return {
       participant: {
@@ -1368,6 +1384,7 @@ export function EncounterSpatialPosition({
       allowVehicleMove: canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
+      ...(canTarget ? { onAttackTarget: (trigger: HTMLButtonElement) => onOpenAction?.("damage", participant.id, trigger) } : {}),
       onOpenAction: (action: EncounterActionPanel) => {
         selectParticipant(participant.id);
         onOpenAction?.(action);

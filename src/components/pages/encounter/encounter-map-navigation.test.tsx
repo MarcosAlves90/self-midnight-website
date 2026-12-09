@@ -11,7 +11,8 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
-import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
+import { executeCharacterDamageAttack } from "@/modules/encounter-session-state/application/execute-character-damage-attack";
+import { disarmCharacter, disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { useState, type ComponentProps } from "react";
@@ -410,4 +411,73 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   fireEvent.click(within(morale).getByRole("button", { name: "Resolver desmoralização" }));
   await Promise.resolve();
   expect(demoralize).toHaveBeenCalledWith(expect.objectContaining({ actorId: "actor", leverage: 0, interaction: "understands" }));
+});
+
+it("plays a complete scripted fight through the console with sheet-driven Damage", async () => {
+  const { encounter: combat, session } = disarmFixture();
+  const initial = { ...encounter, state: combat, session, participantUserIds: ["actor", "holder"] };
+  const makeSheet = (id: string) => ({
+    ...disarmCharacter(id, 0, 0),
+    powers: [{
+      id: "blast", name: "Rajada", rank: 8, descriptors: [], modifiers: [],
+      effects: [{
+        id: "dano", name: "Dano", baseCost: 1, description: "",
+        category: "ataque", action: "padrao", range: "distancia", duration: "instantaneo",
+      } as const],
+    }],
+  });
+  const results: ReturnType<typeof executeCharacterDamageAttack>["summary"][] = [];
+  function RunningTable() {
+    const [table, setTable] = useState(initial);
+    const [viewer, setViewer] = useState("actor");
+    const actorId = table.state.activeParticipantId;
+    const other = actorId === "actor" ? "holder" : "actor";
+    return <>
+      <button type="button" onClick={() => {
+        let nextState = applyEncounterEvent(table.state, { type: "advance-turn" }).state;
+        if (nextState.activeParticipantId === "object") {
+          nextState = applyEncounterEvent(nextState, { type: "advance-turn" }).state;
+        }
+        setTable({ ...table, version: table.version + 1, state: nextState });
+        setViewer(other);
+      }}>Switch to next player</button>
+      <EncounterLiveConsole {...consoleProps()} encounter={table} availableMaps={[table]}
+        currentUserId={viewer} isAdministrator={false}
+        onLoadDamageAttackOptions={async () => ({
+          actorId: viewer,
+          attacks: [{ powerId: "blast", effectId: "dano", label: "Rajada", rank: 8, range: "ranged" }],
+          targets: [{ participantId: other, label: other }],
+          areaBursts: [], areaCloseCones: [], areaCloseLines: [], areaRangedBursts: [], areaRangedLines: [],
+          areaPerceptions: [], areaPerceptionLines: [], multiattacks: [], splits: [], secondaries: [],
+          vehicleTargets: [], objectTargets: [], areaPerceptionTargets: [],
+        })}
+        onExecuteDamageAttack={async (input) => {
+          if ("mode" in input || !("targetId" in input)) throw new Error("Expected direct Damage");
+          const dice = [15, results.length === 2 ? 2 : 18];
+          const resolved = executeCharacterDamageAttack(table.state, table.session, {
+            actorId: viewer, targetId: input.targetId, powerId: input.powerId, effectId: input.effectId,
+            actorCharacter: makeSheet(viewer), targetCharacter: makeSheet(other),
+          }, () => dice.shift() ?? 20);
+          results.push(resolved.summary);
+          setTable({ ...table, version: table.version + 1, state: resolved.encounter, session: resolved.session });
+          return resolved.summary;
+        }} />
+    </>;
+  }
+  render(<RunningTable />);
+  for (const [index, [targetName, targetId]] of [["Holder", "holder"], ["Actor", "actor"], ["Holder", "holder"]].entries()) {
+    fireEvent.click(screen.getByRole("button", { name: "Ver " + targetName + " no mapa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Atacar " + targetName }));
+    const panel = await screen.findByRole("dialog", { name: "Atacar" });
+    fireEvent.click(await within(panel).findByRole("button", { name: "Rolar ataque" }));
+    expect(await within(panel).findByText(/sofreu as consequências/)).toBeDefined();
+    expect(within(panel).queryByRole("spinbutton")).toBeNull();
+    expect(results.at(-1)).toMatchObject({ targetId, outcome: "hit", resistance: { outcome: "failed", difficultyClass: 23 } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Fechar ação" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Atacar " + targetName })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("group", { name: "Área interativa do mapa" })));
+    if (index < 2) fireEvent.click(screen.getByRole("button", { name: "Switch to next player" }));
+  }
+  expect(results).toHaveLength(3);
+  expect(results[2]).toMatchObject({ target: { conditions: expect.arrayContaining(["Incapacitado"]) } });
 });
