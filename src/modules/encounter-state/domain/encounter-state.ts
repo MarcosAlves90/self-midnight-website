@@ -4453,6 +4453,9 @@ function reduceEncounterEvent(
       if (!hasOwnParticipant(state.participants, event.participantId)) {
         throw new Error("participant was not found");
       }
+      if (!canTakeInitiativeTurn(state, event.participantId)) {
+        throw new Error("an inanimate object cannot convert an action");
+      }
       if (state.activeParticipantId !== event.participantId) {
         throw new Error("only the active participant can convert an action");
       }

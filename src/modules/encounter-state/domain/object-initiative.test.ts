@@ -49,6 +49,9 @@ describe("initiative and inanimate map objects", () => {
     expect(() => applyEncounterEvent(legacy, {
       type: "delay-turn", participantId: "crate",
     })).toThrow(/object/);
+    expect(() => applyEncounterEvent({ ...legacy, surpriseRound: { actingIds: ["crate"] } }, {
+      type: "convert-action", participantId: "crate", from: "standard", to: "move",
+    })).toThrow(/object/);
     const after = applyEncounterEvent(legacy, { type: "advance-turn" }).state;
     const delayed = { ...after, delayedTurnsByParticipant: {
       crate: { round: 1, initiativeIndex: after.initiativeOrder.indexOf("crate") },
