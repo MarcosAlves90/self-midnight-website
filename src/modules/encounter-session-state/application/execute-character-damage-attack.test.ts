@@ -423,6 +423,26 @@ describe("operational session equipment", () => {
       mode,
     }).state;
   }
+  it.each(["FOR", "AGI"] as const)(
+    "rejects a readied weapon before rolling when the construct still lacks %s",
+    (absent) => {
+      const armed = adjudicate(preparedSession(), "ready");
+      const blocked = { ...armed, participants: { ...armed.participants, actor: {
+        ...armed.participants.actor, noStamina: true,
+        constructBasePair: "strength-agility" as const, absentAbilities: ["VIG", absent] as const,
+      } } };
+      const rolled = vi.fn(() => 15);
+      expect(() => executeCharacterDamageAttack(position(), blocked, attack, rolled))
+        .toThrow(/immobile construct/);
+      expect(rolled).not.toHaveBeenCalled();
+      expect(blocked.participants.actor.sessionEquipment).toEqual(armed.participants.actor.sessionEquipment);
+
+      const restored = { ...blocked, participants: { ...blocked.participants, actor: {
+        ...blocked.participants.actor, absentAbilities: ["VIG"] as const,
+      } } };
+      expect(executeCharacterDamageAttack(position(), restored, attack, rolled).summary.attackTotal).toBe(17);
+    },
+  );
   it("uses frozen profiles and canonical range, while dramatic ammo depletion survives reloading", () => {
     const roller = vi.fn(() => 15);
     const first = preparedSession();

@@ -1,6 +1,7 @@
 import type { SessionAttackRange } from "./session-attack-modifiers";
 import { hasSessionDebilitatedAbility } from "./session-debilitated-ability";
 import { hasSessionAbsentAbility } from "./session-absent-ability";
+import { hasImmobileConstructAnatomy } from "./session-movement-restriction";
 import type { SessionState } from "./types";
 import type { EncounterActionNature } from "../../encounter-state";
 
@@ -35,7 +36,7 @@ export function getSessionAttackRestriction(
 
   if (
     actionNature === "physical" &&
-    hasAbsentStrengthAndAgility(session, participantId)
+    (hasAbsentStrengthAndAgility(session, participantId) || hasImmobileConstructAnatomy(session, participantId))
   ) {
     return "physical-forbidden";
   }
@@ -69,6 +70,10 @@ export function assertSessionAttackAllowed(
     hasAbsentStrengthAndAgility(session, participantId)
   ) {
     throw new Error("absent Strength and Agility cannot make physical attacks");
+  }
+
+  if (actionNature === "physical" && hasImmobileConstructAnatomy(session, participantId)) {
+    throw new Error("An immobile construct cannot make physical attacks on its own");
   }
 
   const restriction = getSessionAttackRestriction(

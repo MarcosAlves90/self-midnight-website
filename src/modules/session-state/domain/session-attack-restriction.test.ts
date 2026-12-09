@@ -134,6 +134,16 @@ describe("session attack restriction", () => {
     ).toThrow("absent Strength and Agility cannot make physical attacks");
   });
 
+  it.each(["close", "ranged"] as const)("blocks %s physical attacks but not explicit mental attacks with only one buyback", (range) => {
+    const base = sessionWithAbsentAbilities(["FOR", "VIG"]);
+    const state = { ...base, participants: { ...base.participants, "hero-1": {
+      ...base.participants["hero-1"], constructBasePair: "strength-agility" as const, noStamina: true,
+    } } };
+    expect(getSessionAttackRestriction(state, "hero-1", range, "physical")).toBe("physical-forbidden");
+    expect(() => assertSessionAttackAllowed(state, "hero-1", range, "physical")).toThrow(/immobile construct/);
+    expect(() => assertSessionAttackAllowed(state, "hero-1", range, "mental")).not.toThrow();
+  });
+
   it("keeps a mental attack allowed for a Construct without Strength and Agility", () => {
     const session = sessionWithAbsentAbilities(["FOR", "AGI"]);
 

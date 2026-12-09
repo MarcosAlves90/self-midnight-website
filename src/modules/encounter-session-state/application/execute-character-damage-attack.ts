@@ -656,7 +656,7 @@ export function executeCharacterDamageAttack(
       ...(threatMinimum === 20 ? {} : { criticalThreatMinimum: threatMinimum }),
       ...(request.minionRoutine ? { attackRollSource: "minion-routine" as const } : {}),
       targetDefense,
-      ...(sceneAttack ? { actionNature: "physical" as const } : {}),
+      ...(equipmentAttack || sceneAttack || charge ? { actionNature: "physical" as const } : {}),
       ...(isClose ? { checkTrait: "fighting" as const } : {}),
     },
     resistanceModifiers: [],
