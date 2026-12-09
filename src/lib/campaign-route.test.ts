@@ -6,7 +6,6 @@ import {
   postLoginPath,
   rememberCampaignInvitation,
 } from "./campaign-route";
-import { TABLES_PATH, legacyTableDestination } from "./table-route";
 
 function tabStorage() {
   const values = new Map<string, string>();
@@ -22,8 +21,7 @@ describe("campaign invitation navigation", () => {
     const storage = tabStorage();
     const path = campaignInvitationPath("a/b", "token+=&");
     const url = new URL(path, "https://midnight.example");
-    expect(url.pathname).toBe(TABLES_PATH);
-    expect(url.searchParams.get("recursos")).toBe("1");
+    expect(url.pathname).toBe(CAMPAIGNS_PATH);
     expect(url.searchParams.get("campaignId")).toBe("a/b");
     expect(url.searchParams.get("invite")).toBe("token+=&");
     rememberCampaignInvitation(url, storage);
@@ -34,16 +32,8 @@ describe("campaign invitation navigation", () => {
 
   it("does not save incomplete invitations or track other routes", () => {
     const storage = tabStorage();
-    rememberCampaignInvitation({ pathname: TABLES_PATH, search: "?invite=token" }, storage);
+    rememberCampaignInvitation({ pathname: CAMPAIGNS_PATH, search: "?invite=token" }, storage);
     rememberCampaignInvitation({ pathname: "/other", search: "?campaignId=a&invite=token" }, storage);
     expect(postLoginPath(storage)).toBe("/dashboard");
-  });
-
-  it("redirects legacy entry points without dropping an existing invitation", () => {
-    expect(legacyTableDestination({})).toBe(TABLES_PATH);
-    expect(legacyTableDestination({ mesa: "mesa/a" })).toBe(TABLES_PATH + "?mesa=mesa%2Fa");
-    const old = { campaignId: "a/b", invite: "token+=&", redirect: "//elsewhere" };
-    expect(legacyTableDestination(old, true)).toBe(campaignInvitationPath(old.campaignId, old.invite));
-    expect(CAMPAIGNS_PATH).toBe(TABLES_PATH + "?recursos=1");
   });
 });

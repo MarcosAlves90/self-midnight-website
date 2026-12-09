@@ -654,7 +654,7 @@ function CampaignVehiclePanel({
   );
 }
 
-export function CampaignManagementPage({ legacyOnly = false }: { legacyOnly?: boolean } = {}) {
+export function CampaignManagementPage() {
   const { user, isAdmin, loading: authLoading } = useAuth();
   const userId = user?.uid ?? "";
   const campaignRepository = useMemo(
@@ -920,8 +920,8 @@ export function CampaignManagementPage({ legacyOnly = false }: { legacyOnly?: bo
   const heading = (
     <PageHeading
       id="campaigns-heading"
-      title={legacyOnly ? "Recursos existentes" : "Campanhas"}
-      description={legacyOnly ? "Acesse convites, fichas e veículos que já estavam vinculados." : "Organize sua mesa, gerencie membros e acompanhe os veículos da campanha."}
+      title="Campanhas"
+      description="Organize sua mesa, gerencie membros e acompanhe os veículos da campanha."
     />
   );
 
@@ -1037,7 +1037,7 @@ export function CampaignManagementPage({ legacyOnly = false }: { legacyOnly?: bo
                 ))}
               </div>
             )}
-            {!legacyOnly && <form
+            <form
               onSubmit={(event) => void createCampaign(event)}
               className="space-y-2 border-t border-border pt-4"
             >
@@ -1058,7 +1058,7 @@ export function CampaignManagementPage({ legacyOnly = false }: { legacyOnly?: bo
               >
                 Criar campanha
               </Button>
-            </form>}
+            </form>
           </CardContent>
         </Card>
 

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { rememberCampaignInvitation } from "@/lib/campaign-route";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function RequireAuth({
@@ -15,11 +14,6 @@ export default function RequireAuth({
 
   React.useEffect(() => {
     if (!loading && !user) {
-      try {
-        rememberCampaignInvitation(window.location, window.sessionStorage);
-      } catch {
-        // Login should still work in restricted browser sessions.
-      }
       router.replace("/login");
     }
   }, [loading, router, user]);

@@ -1,19 +1,17 @@
-import { TABLE_RESOURCES_PATH, TABLES_PATH } from "./table-route";
-
-export const CAMPAIGNS_PATH = TABLE_RESOURCES_PATH;
+export const CAMPAIGNS_PATH = "/dashboard/campanhas";
 
 const INVITATION_KEY = "midnight-campaign-invitation-return";
 type TabStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function campaignInvitationPath(campaignId: string, invite: string) {
-  return `${CAMPAIGNS_PATH}&${new URLSearchParams({ campaignId, invite })}`;
+  return `${CAMPAIGNS_PATH}?${new URLSearchParams({ campaignId, invite })}`;
 }
 
 export function rememberCampaignInvitation(
   location: Pick<Location, "pathname" | "search">,
   storage: TabStorage,
 ) {
-  if (location.pathname !== TABLES_PATH && location.pathname !== "/dashboard/campanhas") return;
+  if (location.pathname !== CAMPAIGNS_PATH) return;
   const params = new URLSearchParams(location.search);
   const campaignId = params.get("campaignId");
   const invite = params.get("invite");
