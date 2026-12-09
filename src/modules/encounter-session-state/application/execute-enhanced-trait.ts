@@ -1,3 +1,4 @@
+import { projectEncounterPowerOptions } from "./project-encounter-power-options";
 import { getGeneralAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -124,7 +125,7 @@ export function executeEnhancedTrait(
   const planned = setEnhancedTraitSources(current, participantId, [
     ...effects.filter((effect) => effect !== saved), { ...source, maintainedRound: encounter.round },
   ]);
-  validatePowerLevel(character, planned, participantId);
+  validatePowerLevel(projectEncounterPowerOptions(encounter, planned, participantId, character), planned, participantId);
   return operation === "maintain" && saved?.maintainedRound === encounter.round
     ? { encounter, session: current } : spend(planned);
 }
