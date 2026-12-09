@@ -1,3 +1,4 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { isTeamAttackCritical } from "@/modules/combat-actions/domain/execute-team-attack";
 import { getEncounterManeuverDefenseFlags } from "./maneuver-defense-flags";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
@@ -305,6 +306,10 @@ function buildAttackMember(
     });
   }
 
+  modifiers.push(...linkedSheetAttackModifiers({
+    character: member.character, power, effectId: member.effectId, range: isClose ? "perto" : "distancia",
+    rank: profile.rank, permanentBase: modifiers, session, participantId: member.participantId,
+  }));
   const aim = resolveMaintainedAimBonus(
     encounter, member.participantId, targetId, isClose ? "close" : "ranged", member.character.advantages,
   );

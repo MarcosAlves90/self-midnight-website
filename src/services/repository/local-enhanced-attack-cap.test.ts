@@ -10,8 +10,13 @@ afterEach(() => {
   resetLocalEncounterRepositoryForTests();
 });
 
-it.each([5, 4])("checks purchased Ranged Attack %d before the local session can persist Enhanced DES", async (rank) => {
+it.each([{ rank: 5 }, { rank: 4 }, { rank: 4, useSpecialty: true }, { rank: 5, useSpecialty: true }])("checks purchased attack $rank (linked: $useSpecialty) before the local session can persist Enhanced DES", async ({ rank, useSpecialty }) => {
   const { actor, holder, record } = enhancedAttackCapFixture(rank);
+  if (useSpecialty) {
+    actor.advantages = [];
+    actor.skills = [{ id: "solar", name: "Solar", specialization: "Solar", parentId: "COMBATE_DISTANCIA", attribute: "DES", value: rank }];
+    actor.powers[1].effectOptions = { dano: { attackProfileSkillId: "solar" } };
+  }
   const owner = "local-actor-" + rank;
   actor.userId = owner;
   record.participantUserIds = [owner, "holder"];

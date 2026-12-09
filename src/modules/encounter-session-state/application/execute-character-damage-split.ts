@@ -1,3 +1,4 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { collectSessionSharedAttackModifiers, collectSessionTargetProneModifiers } from "@/modules/session-state/domain/session-attack-modifiers";
 import { assertNoAttackTradeoffForProfile } from "../../session-state/domain/attack-tradeoff-stance";
@@ -396,6 +397,10 @@ export function executeCharacterDamageSplit(
       value: accurateRanks * 2,
     });
   }
+  attackModifiers.push(...linkedSheetAttackModifiers({
+    character: request.actorCharacter, power, effectId, range: isClose ? "perto" : "distancia",
+    rank: profile.rank, permanentBase: attackModifiers, session, participantId: actorId,
+  }));
 
   const activePowerAttackPenalty =
     actorParticipant.powerAttackManeuver?.penalty;

@@ -12,9 +12,14 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it.each([5, 4])("checks purchased Ranged Attack %d before the trusted HTTP session commits Enhanced DES", async (rank) => {
+it.each([{ rank: 5 }, { rank: 4 }, { rank: 4, useSpecialty: true }, { rank: 5, useSpecialty: true }])("checks purchased attack $rank (linked: $useSpecialty) before the trusted HTTP session commits Enhanced DES", async ({ rank, useSpecialty }) => {
   vi.stubEnv("ENCOUNTER_ARCHIVE_SECRET", "");
   const { record, actor, holder } = enhancedAttackCapFixture(rank);
+  if (useSpecialty) {
+    actor.advantages = [];
+    actor.skills = [{ id: "solar", name: "Solar", specialization: "Solar", parentId: "COMBATE_DISTANCIA", attribute: "DES", value: rank }];
+    actor.powers[1].effectOptions = { dano: { attackProfileSkillId: "solar" } };
+  }
   const reference = { id: record.id };
   const lock = { id: "lock" };
   const sheet = { id: actor.id };

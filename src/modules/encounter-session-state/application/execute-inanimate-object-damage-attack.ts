@@ -1,3 +1,4 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { getEncounterObjectToughness } from "./project-object-toughness";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -185,6 +186,7 @@ function createAttackModifiers(
   character: CharacterDocument,
   range: "perto" | "distancia",
   attackPenalty: number,
+  rank: number, session: SessionState, participantId: string,
 ): CheckModifier[] {
   const modifiers: CheckModifier[] = [
     {
@@ -200,6 +202,7 @@ function createAttackModifiers(
   if (accurateRanks > 0) {
     modifiers.push({ label: "Acurado", value: accurateRanks * 2 });
   }
+  modifiers.push(...linkedSheetAttackModifiers({ character, power, effectId, range, rank, permanentBase: modifiers, session, participantId }));
   if (attackPenalty !== 0) {
     modifiers.push({ label: "Smash", value: attackPenalty });
   }
@@ -372,7 +375,7 @@ export function executeInanimateObjectDamageAttack(
         effectId,
         request.actorCharacter,
         profile.range,
-        attackPenalty,
+        attackPenalty, profile.rank, session, actorId,
       ),
       targetDefense,
       ...(profile.range === "perto" ? { checkTrait: "fighting" as const } : {}),

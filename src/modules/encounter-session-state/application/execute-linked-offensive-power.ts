@@ -1,5 +1,5 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
-import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { isCounteringDeclarationCurrent } from "@/modules/encounter-countering/countering-declaration";
 import type { CharacterDocument } from "@/lib/types/character";
 import { requireEncounterDevicePowerAvailable } from "@/modules/asset-uses/domain/device-lifecycle";
@@ -108,14 +108,11 @@ export function executeLinkedOffensivePower(
   if (!Number.isSafeInteger(modifier)) throw new Error("A ficha não possui a habilidade de ataque.");
   if (encounter.participants[actorId].powerAttackManeuver || getAttackTradeoffStance(session, actorId))
     throw new Error("Troca ofensiva não está disponível para este ataque Ligado.");
-  const base = modifier!;
-  const maximumRank = Math.max(...review.components.map(({ rank }) => rank));
-  const powerLevel = actor.status.powerLevel;
-  if (!Number.isSafeInteger(powerLevel) || powerLevel < 1 || base + maximumRank > 2 * powerLevel)
-    throw new Error("Ataque e maior graduação de efeito excedem o Nível de Poder.");
-  const general = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
-    advantages: actor.advantages, range: isClose ? "close" : "ranged",
-    permanentAttackBonus: base, effectRank: maximumRank, powerLevel,
+  const baseline = [{ label: isClose ? "Luta" : "Destreza", value: modifier! }];
+  const profileModifiers = linkedSheetAttackModifiers({
+    character: actor, power, effectId: review.components[0].effectId, range,
+    rank: Math.max(...review.components.map(({ rank }) => rank)),
+    permanentBase: baseline, session, participantId: actorId,
   });
   const distancePenalty = Math.min(0, ...verified.map((result) => result.attackPenalty));
   const grabProjection = withGrabCheckConditions(encounter, session, actorId, "ataque", isClose ? "fighting" : undefined);
@@ -125,8 +122,7 @@ export function executeLinkedOffensivePower(
     power: { ...power, modifiers: power.modifiers.filter(({ modifierId }) => modifierId !== "ligado") },
     actorId, targetId, ...(isClose ? { checkTrait: "fighting" as const } : {}),
     rule: { effectId: review.components[0].effectId, actionType: "standard", reactionTriggerId: resolutionId + ":attacked" },
-    modifiers: [{ label: isClose ? "Luta" : "Destreza", value: base },
-      ...(general ? [general] : []), ...verified[0].modifiers,
+    modifiers: [...baseline, ...profileModifiers, ...verified[0].modifiers,
       ...(grabProjection === session ? [] : [{ label: "Amarrado", value: -2 }]),
       ...(distancePenalty ? [{ label: "Faixa de alcance", value: distancePenalty }] : [])],
     targetDefense: createCharacterDefenseTarget({

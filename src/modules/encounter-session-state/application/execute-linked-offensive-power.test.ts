@@ -109,3 +109,30 @@ it.each([17, 5])("uses one retry per shared failed defense and keeps the better 
   expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
   expect(roll).toHaveBeenCalledTimes(4);
 });
+
+
+it("shares the selected specialty once across the linked attack and rejects conflicting profiles", () => {
+  const { encounter, session, request } = setup();
+  const configured: Power = { ...power, effectOptions: {
+    ...power.effectOptions,
+    dano: { attackProfileSkillId: "pulse" },
+  } };
+  const roller = vi.fn().mockReturnValueOnce(11).mockReturnValue(20);
+  const actorCharacter = {
+    ...request.actorCharacter, powers: [configured],
+    skills: [{ id: "pulse", name: "Pulso", specialization: "Pulso",
+      parentId: "COMBATE_CORPO_A_CORPO", attribute: "LUT", value: 3 }],
+  };
+  const result = executeLinkedOffensivePower(encounter, session, { ...request, actorCharacter }, roller);
+  const original = executeLinkedOffensivePower(encounter, session, request, () => 11);
+  expect(result.attack.resolution.check.total).toBe(original.attack.resolution.check.total + 3);
+  expect(roller).toHaveBeenCalledTimes(3);
+  const inconsistent: Power = { ...configured, effectOptions: { ...configured.effectOptions,
+    aflicao: { ...configured.effectOptions?.aflicao, attackProfileSkillId: null },
+  } };
+  const noRoll = vi.fn(() => 11);
+  expect(() => executeLinkedOffensivePower(encounter, session, {
+    ...request, actorCharacter: { ...actorCharacter, powers: [inconsistent] },
+  }, noRoll)).toThrow(/mesmo perfil/);
+  expect(noRoll).not.toHaveBeenCalled();
+});

@@ -1,5 +1,5 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { canUseEncounterMinionRoutine } from "@/modules/encounter-state/domain/takedown";
-import { getProjectedPowerLevelCheckedAttackAdvantage } from "./check-projected-attack-power-level";
 import { applyPreparedDeflect } from "./execute-deflect";
 import { assertIndividualOffensiveUseAvailable } from "@/modules/powers/domain/linked-offensive-profile";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
@@ -303,14 +303,10 @@ export function executeCharacterWeakenAttack(
       value: accurateRanks * 2,
     });
   }
-  const generalAdvantage = getProjectedPowerLevelCheckedAttackAdvantage(session, actorId, {
-    advantages: request.actorCharacter.advantages,
-    range: isClose ? "close" : "ranged",
-    permanentAttackBonus: attackModifiers.reduce((total, modifier) => total + modifier.value, 0),
-    effectRank: profile.rank,
-    powerLevel: request.actorCharacter.status.powerLevel,
-  });
-  if (generalAdvantage) attackModifiers.push(generalAdvantage);
+  attackModifiers.push(...linkedSheetAttackModifiers({
+    character: request.actorCharacter, power, effectId, range: isClose ? "perto" : "distancia",
+    rank: profile.rank, permanentBase: attackModifiers, session, participantId: actorId,
+  }));
   const threatMinimum = getImprovedCriticalThreatMinimum(
     request.actorCharacter.advantages,
     { powerId, effectId },

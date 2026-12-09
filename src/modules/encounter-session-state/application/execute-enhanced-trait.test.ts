@@ -59,3 +59,37 @@ it("blocks Enhanced DES +1 only beyond the actual purchased attack boundary and 
   // Trusted sheet changed after activation: stale projection must still obey the new sheet cap.
   expect(() => tryAttack(blocked.actor)).toThrow(/Nível de Poder/);
 });
+
+
+it("includes the linked combat specialty before activating an ability increase", () => {
+  const f = enhancedAttackCapFixture(0);
+  const actor = { ...f.actor, powers: f.actor.powers.map((entry) => entry.id === "blast"
+    ? { ...entry, effectOptions: { ...entry.effectOptions, dano: { ...entry.effectOptions?.dano, attackProfileSkillId: "solar" } } }
+    : entry),
+    skills: [{ id: "solar", name: "Solar", specialization: "Solar",
+      parentId: "COMBATE_DISTANCIA", attribute: "DES", value: 5 }],
+  };
+  expect(() => executeEnhancedTrait(f.encounter, f.session, 4, activateProjectedDexterity, actor))
+    .toThrow(/Nível de Poder de um ataque direto/);
+});
+
+it("validates the active alternate rather than the inactive primary before increasing Fighting", () => {
+  const { actor, encounter, session } = disarmFixture();
+  const damage = EFFECTS.find(({ id }) => id === "dano")!;
+  const main = { id: "array-base", name: "Base", rank: 10, effects: [damage], modifiers: [], descriptors: [] };
+  const character = {
+    ...actor,
+    attributes: actor.attributes.map((a) => a.id === "LUT" ? { ...a, value: 5 } : a.id === "FOR" ? { ...a, value: 0 } : a),
+    skills: [{ id: "focus", name: "Pulso", specialization: "Pulso",
+      parentId: "COMBATE_CORPO_A_CORPO", attribute: "LUT", value: 5 }],
+    powers: [source("fighting", "LUT", 1), { ...main, alternatives: [{
+      ...main, id: "array-alt", effectOptions: { dano: { attackProfileSkillId: "focus" } },
+    }] }],
+  };
+  const command = { ...activate, powerId: "fighting" };
+  expect(() => executeEnhancedTrait(encounter, session, 4, command, character)).not.toThrow();
+  const alternate = { ...encounter, staticArraySelections: [
+    { actorId: "actor", arrayId: "array-base", memberId: "array-alt", round: encounter.round },
+  ] };
+  expect(() => executeEnhancedTrait(alternate, session, 4, command, character)).toThrow(/Nível de Poder de um ataque direto/);
+});

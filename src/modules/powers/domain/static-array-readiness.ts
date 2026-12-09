@@ -53,6 +53,7 @@ const displayOptions = new Set([
   "range",
   "duration",
   "ppCost",
+  "attackProfileSkillId",
 ]);
 
 export function reviewDirectDamageMember(

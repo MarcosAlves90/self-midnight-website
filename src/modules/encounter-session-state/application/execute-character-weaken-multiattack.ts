@@ -1,3 +1,4 @@
+import { linkedSheetAttackModifiers } from "./linked-sheet-attack-modifiers";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { countAttackConcentrationApplications, INCREASED_DURATION_MODIFIER_ID } from "@/modules/power-uses/domain/attack-concentration-profile";
 import { applyEncounterEvent } from "@/modules/encounter-state";
@@ -332,6 +333,10 @@ export function executeCharacterWeakenMultiattack(
       value: accurateRanks * 2,
     });
   }
+  attackModifiers.push(...linkedSheetAttackModifiers({
+    character: request.actorCharacter, power, effectId, range: isClose ? "perto" : "distancia",
+    rank: profile.rank, permanentBase: attackModifiers, session, participantId: actorId,
+  }));
 
   if (
     !request.targetCharacters ||

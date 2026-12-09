@@ -1,3 +1,4 @@
+import { projectEncounterPowerOptions } from "./project-encounter-power-options";
 import { getGeneralAttackAdvantage } from "@/modules/advantages/domain/combat-advantage-profile";
 import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { CharacterDocument } from "@/lib/types/character";
@@ -5,6 +6,8 @@ import { projectCharacterToughness } from "@/modules/character-defense";
 import { consumeEncounterAction } from "@/modules/combat-actions/domain/consume-encounter-action";
 import { getEncounterParticipantUserId, type EncounterState } from "@/modules/encounter-state";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
+import { getSheetAttackSpecialty } from "@/modules/powers/domain/sheet-attack-profile";
+import { evaluatePowerEffectLimit } from "@/modules/powers/domain/power-validation";
 import { countModifierApplications, getPowerEffectProfile } from "@/modules/powers";
 import { equalEnhancedTraitAllocation, readBasicEnhancedTraitSource } from "@/modules/power-uses/domain/enhanced-trait-profile";
 import { canSustainEnhancedTrait, getEnhancedTraitRank, reconcileSessionEnhancedTraits, setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
@@ -49,14 +52,18 @@ function validatePowerLevel(
     throw new Error("O aumento excede o Nível de Poder do ataque desarmado.");
   for (const power of character.powers) {
     for (const effect of power.effects) {
-      if (effect.id !== "dano" && effect.id !== "aflicao" && effect.id !== "enfraquecer") continue;
+
       const profile = getPowerEffectProfile(power, effect.id);
       if (profile.range !== "perto" && profile.range !== "distancia") continue;
+      const limit = evaluatePowerEffectLimit(power, effect.id, profile.range, profile.rank, powerLevel);
+      if (limit.status !== "not-evaluable" || limit.reason !== "attack-profile") continue;
       const ability = profile.range === "perto" ? "LUT" : "DES";
-      if (getEnhancedTraitRank(neutral, participantId, "ability", ability) === 0) continue;
+      const specialty = getSheetAttackSpecialty(character, power, effect.id, profile.range);
+      const enhancedSkill = specialty ? getEnhancedTraitRank(neutral, participantId, "skill", specialty.id) : 0;
+      if (getEnhancedTraitRank(neutral, participantId, "ability", ability) === 0 && enhancedSkill === 0) continue;
       const accurate = countModifierApplications(power.modifiers, effect.id, "acurado") * 2;
       const general = getGeneralAttackAdvantage(character.advantages, profile.range === "perto" ? "close" : "ranged");
-      if (rank(ability) + profile.rank + accurate + (general?.value ?? 0) > 2 * powerLevel)
+      if (rank(ability) + profile.rank + accurate + (general?.value ?? 0) + (specialty?.value ?? 0) + enhancedSkill > 2 * powerLevel)
         throw new Error("O aumento excede o Nível de Poder de um ataque direto da ficha.");
     }
   }
@@ -118,7 +125,7 @@ export function executeEnhancedTrait(
   const planned = setEnhancedTraitSources(current, participantId, [
     ...effects.filter((effect) => effect !== saved), { ...source, maintainedRound: encounter.round },
   ]);
-  validatePowerLevel(character, planned, participantId);
+  validatePowerLevel(projectEncounterPowerOptions(encounter, planned, participantId, character), planned, participantId);
   return operation === "maintain" && saved?.maintainedRound === encounter.round
     ? { encounter, session: current } : spend(planned);
 }
