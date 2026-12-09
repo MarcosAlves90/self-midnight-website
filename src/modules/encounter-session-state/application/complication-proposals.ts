@@ -1,9 +1,10 @@
 import type { CharacterDocument } from "@/lib/types/character";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
 import type { SessionState } from "@/modules/session-state";
-import type {
-  EncounterComplicationTargetOption,
-  EncounterDocument,
+import {
+  canManageEncounter,
+  type EncounterComplicationTargetOption,
+  type EncounterDocument,
 } from "@/services/repository/encounter-repo";
 import {
   grantEncounterHeroPoint,
@@ -121,9 +122,13 @@ export function assertProposalAccess(
   encounter: EncounterDocument,
   uid: string,
   forReview = false,
+  isAdministrator = false,
 ): asserts encounter is EncounterDocument & { session: SessionState } {
+  const canReview = encounter.tabletop
+    ? canManageEncounter(encounter, uid, isAdministrator)
+    : encounter.adminId === uid;
   if (
-    encounter.adminId !== uid &&
+    !canReview &&
     (forReview || !encounter.participantUserIds.includes(uid))
   ) {
     throw new ComplicationProposalError(
@@ -235,8 +240,9 @@ export function reviewComplicationProposal(
   input: Review,
   uid: string,
   reviewedAt: string,
+  isAdministrator = false,
 ) {
-  assertProposalAccess(encounter, uid, true);
+  assertProposalAccess(encounter, uid, true, isAdministrator);
   if (proposal.status !== "pending") {
     if (
       proposal.status === input.decision &&

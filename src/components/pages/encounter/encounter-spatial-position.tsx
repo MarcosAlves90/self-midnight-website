@@ -676,7 +676,7 @@ export function EncounterSpatialPosition({
   onOpenAction,
 }: EncounterSpatialPositionProps) {
   const participantIds = listEncounterMapParticipantIds(encounter.state);
-  const isGm = isAdministrator && encounter.adminId === currentUserId;
+  const isGm = isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId);
   const isOwn = (participant: EncounterParticipant | undefined) =>
     getEncounterParticipantRole(participant, currentUserId) === "own";
   const canPlay = (participant: EncounterParticipant | undefined) =>
@@ -2025,7 +2025,7 @@ export function EncounterSpatialPosition({
             )}
 
             <EncounterMovementTerrain zones={encounter.state.confirmedMovementZones ?? []}
-              canConfirm={isAdministrator && encounter.adminId === currentUserId}
+              canConfirm={isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId)}
               isApplying={isApplying} onApply={onApplyEvent} />
 
             <details className="border-t border-border/60 pt-3">

@@ -26,13 +26,13 @@ export function CreateTabletopForm({
       catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível criar a mesa."); }
     }}>
       <div className="space-y-2">
-        <Label htmlFor="new-tabletop-name">Nome do mapa</Label>
+        <Label htmlFor="new-tabletop-name">Nome da mesa</Label>
         <Input id="new-tabletop-name" value={title} onChange={(event) => setTitle(event.target.value)}
           required maxLength={120} placeholder="Ex.: Invasão ao laboratório" />
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" className="min-h-11" disabled={busy || !title.trim()}>
-        {busy ? "Criando…" : "Criar mapa"}
+        {busy ? "Criando…" : "Criar mesa"}
       </Button>
     </form>
   );
@@ -110,6 +110,47 @@ export function TabletopRoster({
           {host ? "Convide quem vai jogar. Cada pessoa pode adicionar as próprias fichas e veículos." : "Adicione uma ficha sua e, se quiser, um veículo dela."}
         </p>
       </div>
+      {started && <p className="text-sm text-muted-foreground">Novas fichas entram na cena sem interromper o combate.</p>}
+      {loadError ? (
+        <Button type="button" variant="outline" onClick={() => { setLoadError(false); setRetry((value) => value + 1); }}>
+          Tentar carregar fichas novamente
+        </Button>
+      ) : !available ? (
+        <p role="status" className="text-sm text-muted-foreground">Carregando suas fichas…</p>
+      ) : available.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {options?.length ? "Todas as suas fichas já estão na mesa." : "Você ainda não tem uma ficha. Crie uma na Galeria."}
+        </p>
+      ) : (
+        <form className="space-y-2" onSubmit={async (event) => {
+          event.preventDefault();
+          if (busy || !selected) return;
+          const vehicleAssetId = vehicles.find(({ id }) => id === vehicleId)?.id;
+          if (await submit({ type: "add-character", characterId: selected.id, ...(vehicleAssetId ? { vehicleAssetId } : {}) },
+            started ? "Ficha adicionada à cena, fora do combate." : "Ficha adicionada à mesa.")) {
+            setCharacterId("");
+            setVehicleId("");
+          }
+        }}>
+          <Label htmlFor="tabletop-character">Sua ficha</Label>
+          <NativeSelect id="tabletop-character" className="min-h-11" value={selected?.id ?? ""}
+            onChange={(event) => { setCharacterId(event.target.value); setVehicleId(""); }}>
+            <option value="">Selecione uma ficha</option>
+            {available.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </NativeSelect>
+          {vehicles.length > 0 && (
+            <>
+              <Label htmlFor="tabletop-vehicle">Veículo (opcional)</Label>
+              <NativeSelect id="tabletop-vehicle" className="min-h-11" value={vehicleId}
+                onChange={(event) => setVehicleId(event.target.value)}>
+                <option value="">Sem veículo</option>
+                {vehicles.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              </NativeSelect>
+            </>
+          )}
+          <Button type="submit" className="min-h-11" disabled={busy || !selected}>Adicionar ficha</Button>
+        </form>
+      )}
       {host && canInvite && (
         <form className="space-y-2" onSubmit={async (event) => {
           event.preventDefault();
@@ -186,47 +227,6 @@ export function TabletopRoster({
             <Button type="submit" variant="outline" className="min-h-11" disabled={busy || !objectName.trim()}>Adicionar objeto</Button>
           </form>
         </details>
-      )}
-      {started && <p className="text-sm text-muted-foreground">Novas fichas entram na cena sem interromper o combate.</p>}
-      {loadError ? (
-        <Button type="button" variant="outline" onClick={() => { setLoadError(false); setRetry((value) => value + 1); }}>
-          Tentar carregar fichas novamente
-        </Button>
-      ) : !available ? (
-        <p role="status" className="text-sm text-muted-foreground">Carregando suas fichas…</p>
-      ) : available.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {options?.length ? "Todas as suas fichas já estão na mesa." : "Você ainda não tem uma ficha. Crie uma na Galeria."}
-        </p>
-      ) : (
-        <form className="space-y-2" onSubmit={async (event) => {
-          event.preventDefault();
-          if (busy || !selected) return;
-          const vehicleAssetId = vehicles.find(({ id }) => id === vehicleId)?.id;
-          if (await submit({ type: "add-character", characterId: selected.id, ...(vehicleAssetId ? { vehicleAssetId } : {}) },
-            started ? "Ficha adicionada à cena, fora do combate." : "Ficha adicionada à mesa.")) {
-            setCharacterId("");
-            setVehicleId("");
-          }
-        }}>
-          <Label htmlFor="tabletop-character">Sua ficha</Label>
-          <NativeSelect id="tabletop-character" className="min-h-11" value={selected?.id ?? ""}
-            onChange={(event) => { setCharacterId(event.target.value); setVehicleId(""); }}>
-            <option value="">Selecione uma ficha</option>
-            {available.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </NativeSelect>
-          {vehicles.length > 0 && (
-            <>
-              <Label htmlFor="tabletop-vehicle">Veículo (opcional)</Label>
-              <NativeSelect id="tabletop-vehicle" className="min-h-11" value={vehicleId}
-                onChange={(event) => setVehicleId(event.target.value)}>
-                <option value="">Sem veículo</option>
-                {vehicles.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-              </NativeSelect>
-            </>
-          )}
-          <Button type="submit" className="min-h-11" disabled={busy || !selected}>Adicionar ficha</Button>
-        </form>
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}

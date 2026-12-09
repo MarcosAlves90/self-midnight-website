@@ -1,3 +1,4 @@
+import { isEncounterReferee } from "../encounter-route-support";
 import { settleHostedImmortality } from "../../hosted-immortality";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -74,7 +75,7 @@ export async function GET(request: Request, { params }: Context) {
     const snapshot = await reference.encounter.get();
     if (!snapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
     const encounter = mapStoredEncounter(encounterId, snapshot.data()!);
-    if (encounter.adminId !== actor.uid) throw new EncounterRouteHttpError(403, "Somente o mestre pode consultar os perigos.");
+    if (!isEncounterReferee(encounter, actor.uid, actor.isAdministrator)) throw new EncounterRouteHttpError(403, "Somente o mestre pode consultar os perigos.");
     const [prep, ledger] = await Promise.all([reference.prep.get(), reference.ledger.get()]);
     const hazards = ledger.data() as EnvironmentalHazardState | undefined;
     const setup = prep.data() as EncounterPrep | undefined;
@@ -126,7 +127,7 @@ export async function POST(request: Request, { params }: Context) {
       const encounterSnapshot = await tx.get(reference.encounter);
       if (!encounterSnapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(encounterId, encounterSnapshot.data()!);
-      assertAdministrator(current, actor.uid, "executar um perigo ambiental");
+      assertAdministrator(current, actor.uid, "executar um perigo ambiental", actor.isAdministrator);
       if (current.state.standaloneAdventure?.paused)
         throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
       await assertAccountNotUnderErasure(db, actor.uid, tx);

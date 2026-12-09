@@ -7,6 +7,15 @@ const scopeFor = () => {
   return { id: encounter.id, adminId: "gm", participantUserIds: ["actor", "holder", "unrelated"], state: encounter };
 };
 
+it("does not treat the tabletop creator as GM after the role is removed", () => {
+  const scope = { ...scopeFor(), tabletop: true as const };
+  const receipt = buildPrivateSensoryReceipt(scope, 5, "actor", "holder", { kind: "communication", text: "no cais" });
+  expect(getSensoryReceiptView(scope, "gm", receipt)).toBeUndefined();
+  expect(getSensoryReceiptView(scope, "other-admin", receipt, true)).toMatchObject({ outcome: { text: "no cais" } });
+  expect(getSensoryReceiptView(scope, "holder", receipt)).toMatchObject({ outcome: { text: "no cais" } });
+  expect(getSensoryReceiptView(scope, "unrelated", receipt)).toBeUndefined();
+});
+
 it("limits a message to its sender, actual recipient and current GM", () => {
   const scope = scopeFor();
   const receipt = buildPrivateSensoryReceipt(scope, 5, "actor", "holder", { kind: "communication", text: "no cais" });

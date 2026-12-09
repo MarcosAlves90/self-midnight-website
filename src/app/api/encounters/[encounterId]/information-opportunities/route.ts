@@ -47,7 +47,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ enc
       const snap = await tx.get(encounter);
       if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
-      assertAdministrator(current, user.uid, "adjudicar uma oportunidade de informação");
+      assertAdministrator(current, user.uid, "adjudicar uma oportunidade de informação", user.isAdministrator);
       assertEncounterMutationAllowed(current.state);
       if (current.version !== command.expectedVersion)
         throw new EncounterRouteHttpError(409, "O encontro mudou. Recarregue antes de rolar.");

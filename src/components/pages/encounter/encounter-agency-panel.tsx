@@ -30,7 +30,7 @@ export function EncounterAgencyPanel({ encounter, userId, isAdministrator, disab
   const [appearance, setAppearance] = useState("");
   const { state, session } = encounter;
   if (!session || !state.started || encounter.status !== "active") return null;
-  const gm = isAdministrator && userId === encounter.adminId;
+  const gm = isAdministrator && (encounter.tabletop === true || userId === encounter.adminId);
   const eligible = Object.values(state.participants).filter((value) => value.kind !== "object" && !!value.characterId);
   const activeId = state.activeParticipantId ?? "";
   const candidates = eligible.filter(({ id }) =>

@@ -8,7 +8,7 @@ type Link = {
   readonly sheetId: string;
   readonly ownerId: string;
 };
-type Scope = Pick<EncounterDocument, "id" | "adminId" | "participantUserIds" | "state">;
+type Scope = Pick<EncounterDocument, "id" | "adminId" | "participantUserIds" | "state" | "tabletop">;
 
 type PrivateSensoryOutcome =
   | { readonly kind: "communication"; readonly text: string }
@@ -69,13 +69,14 @@ export function buildPrivateSensoryReceipt(
 /** Server-side projection using the authenticated UID and current bindings:
  * a participant's role in the scene does not grant visibility on its own. */
 export function getSensoryReceiptView(
-  scope: Scope, viewerId: string, receipt: PrivateSensoryReceipt,
+  scope: Scope, viewerId: string, receipt: PrivateSensoryReceipt, isAdministrator = false,
 ): SensoryReceiptView | undefined {
   if (!viewerId || receipt.encounterId !== scope.id || receipt.gmId !== scope.adminId ||
       receipt.ownerId !== receipt.actor.ownerId || receipt.targetOwnerId !== receipt.target?.ownerId ||
       !stillBound(scope, receipt.actor) || (receipt.target && !stillBound(scope, receipt.target))) return;
 
-  if (viewerId !== scope.adminId) {
+  const canReferee = scope.tabletop ? isAdministrator : viewerId === scope.adminId;
+  if (!canReferee) {
     if (!scope.participantUserIds.includes(viewerId)) return;
     const kind = receipt.outcome.kind;
     // Failed recognition does not tell the observer that an illusion exists.
@@ -87,12 +88,12 @@ export function getSensoryReceiptView(
         : viewerId === receipt.actor.ownerId;
     if (!eligible) return;
   }
-  if (viewerId !== scope.adminId && receipt.outcome.kind === "observation") {
+  if (!canReferee && receipt.outcome.kind === "observation") {
     // A failed or imprecise observation never reveals whether the subject existed.
     const result = receipt.outcome.result === "concealed" ? "unconfirmed" : receipt.outcome.result;
     return { encounterVersion: receipt.actionVersion, actorId: receipt.actor.participantId, outcome: { kind: "observation", result } };
   }
-  if (viewerId !== scope.adminId && receipt.outcome.kind === "illusion" && receipt.target) {
+  if (!canReferee && receipt.outcome.kind === "illusion" && receipt.target) {
     // Seeing through an illusion does not unmask its caster.
     return { encounterVersion: receipt.actionVersion, actorId: receipt.target.participantId, outcome: receipt.outcome };
   }

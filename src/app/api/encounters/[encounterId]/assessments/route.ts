@@ -1,3 +1,4 @@
+import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
@@ -152,7 +153,7 @@ export async function GET(request: Request, { params }: Context) {
         await tx.get(db.collection("encounters").doc(encounterId)),
       );
       const actor = liveParticipant(current, actorId);
-      const isGm = user.uid === current.adminId;
+      const isGm = isEncounterReferee(current, user.uid, user.isAdministrator);
       if (!isGm && actor.ownerId !== user.uid) return notFound();
       const row = (await tx.get(resultRef(db, encounterId, actorId))).data() as
         | StoredAssessment
@@ -191,7 +192,7 @@ export async function POST(request: Request, { params }: Context) {
     const dice: number[] = [];
     const assessment = await db.runTransaction(async (tx) => {
       const current = readEncounter(await tx.get(encounterRef));
-      if (current.adminId !== user.uid) {
+      if (!isEncounterReferee(current, user.uid, user.isAdministrator)) {
         throw new EncounterRouteHttpError(
           403,
           "Somente o mestre pode adjudicar Avaliação.",
@@ -206,7 +207,7 @@ export async function POST(request: Request, { params }: Context) {
         tx.delete(ref);
         return null;
       }
-      assertAdministrator(current, user.uid, "adjudicar Avaliação");
+      assertAdministrator(current, user.uid, "adjudicar Avaliação", user.isAdministrator);
       const actor = liveParticipant(current, command.actorId);
       if (command.action !== "roll") {
         if (

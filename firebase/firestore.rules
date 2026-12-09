@@ -108,7 +108,7 @@ service cloud.firestore {
     // toda mutação passa pela API autenticada, que aplica o motor em transação.
     match /encounters/{encounterId} {
       allow read: if request.auth != null
-        && (resource.data.adminId == request.auth.uid
+        && ((isAdmin() && (resource.data.get("tabletop", false) == true || resource.data.adminId == request.auth.uid))
           || request.auth.uid in resource.data.participantUserIds);
       allow write: if false;
     }

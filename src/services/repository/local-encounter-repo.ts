@@ -299,6 +299,7 @@ const localSensoryChallenges = new Map<string, PrivateSensoryChallengeRecord>();
 
 interface EncounterListener {
   userId: string;
+  isAdministrator: boolean;
   callback: (encounters: EncounterDocument[]) => void;
 }
 
@@ -390,7 +391,7 @@ function emit(): void {
         .filter(
           (document) =>
             document.status === "active" &&
-            (document.adminId === listener.userId ||
+            (canManageEncounter(document, listener.userId, listener.isAdministrator) ||
               document.participantUserIds.includes(listener.userId)),
         )
         .map(clone),
@@ -437,16 +438,9 @@ export class LocalEncounterRepository implements EncounterRepository {
   async createEncounter(
     input: CreateEncounterInput,
   ): Promise<EncounterDocument> {
-    if (!this.isAdministrator && !input.tabletop) {
+    if (!this.isAdministrator) {
       throw new Error("somente um administrador pode criar um encontro");
     }
-    if (!this.isAdministrator && input.participants.some((participant) =>
-      ("userId" in participant && participant.userId !== this.userId) ||
-      "npcCampaignId" in participant || "vehicleCampaignId" in participant
-    )) {
-      throw new Error("Use suas próprias fichas e veículos nesta mesa.");
-    }
-
     const characterRepositories = new Map<string, LocalCharacterRepository>();
     const folderCache = new Map<string, Promise<Folder[]>>();
     const repositoryFor = (userId: string) => {
@@ -508,11 +502,18 @@ export class LocalEncounterRepository implements EncounterRepository {
   }
 
   async updateTabletop(encounterId: string, command: import("./encounter-repo").TabletopCommand): Promise<EncounterDocument> {
-    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, joinTabletopCombat, parseTabletopCommand } = await import("./tabletop-roster");
+    const { addTabletopCharacter, addTabletopObject, assertTabletopCommand, joinTabletopCombat, parseTabletopCommand, removeTabletop } = await import("./tabletop-roster");
     command = parseTabletopCommand(command);
     const document = encountersById.get(encounterId);
     if (!document) throw new Error("Mesa não encontrada.");
-    assertTabletopCommand(document, this.userId, command);
+    assertTabletopCommand(document, this.userId, command, this.isAdministrator);
+    if (command.type === "remove-table") {
+      const updated = removeTabletop(document, command);
+      encountersById.set(encounterId, updated);
+      persist();
+      emit();
+      return clone(updated);
+    }
     if (command.type === "join-combat") {
       const updated = joinTabletopCombat(document, command, () => Math.floor(Math.random() * 20) + 1);
       encountersById.set(encounterId, updated);
@@ -533,7 +534,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     ], async (uid, id) => new LocalCharacterRepository(uid).getCharacter(id));
     const latest = encountersById.get(encounterId);
     if (!latest) throw new Error("Mesa não encontrada.");
-    assertTabletopCommand(latest, this.userId, command);
+    assertTabletopCommand(latest, this.userId, command, this.isAdministrator);
     const updated = addTabletopCharacter(latest, participant);
     encountersById.set(encounterId, updated);
     persist();
@@ -555,6 +556,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("somente o administrador do mapa pode duplicá-lo");
     }
 
+    if (source.status !== "active") throw new Error("Esta mesa não está disponível para clonar.");
     const duplicate = duplicateEncounterDocument(source, createId(), input);
     encountersById.set(duplicate.id, duplicate);
     persist();
@@ -603,7 +605,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         "somente o administrador pode executar recuperação natural de Dano",
       );
     }
-    if (document.adminId !== this.userId) {
+    if (!canManageEncounter(document, this.userId, this.isAdministrator)) {
       throw new Error(
         "somente o administrador do encontro pode executar recuperação natural de Dano",
       );
@@ -616,7 +618,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         "somente o administrador pode registrar uma complicação do encontro",
       );
     }
-    if (document.adminId !== this.userId) {
+    if (!canManageEncounter(document, this.userId, this.isAdministrator)) {
       throw new Error(
         "somente o administrador do encontro pode registrar uma complicação",
       );
@@ -1037,7 +1039,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
   async listSensoryActionOptions(encounterId: string, actorId: string): Promise<EncounterSensoryOptions> {
     const current = encountersById.get(encounterId);
-    if (!current || current.adminId !== this.userId)
+    if (!current || (current.tabletop ? !this.isAdministrator : current.adminId !== this.userId))
       throw new Error("Somente o administrador do encontro pode consultar as opções sensoriais.");
     if (!current.session || current.status !== "active")
       throw new Error("O encontro não está ativo.");
@@ -1055,7 +1057,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     return localSensoryReceipts.flatMap((receipt) => {
       if (receipt.encounterId !== encounterId || !versions.includes(receipt.actionVersion) ||
           receipt.actionVersion > current.version) return [];
-      const view = getSensoryReceiptView(current, this.userId, receipt);
+      const view = getSensoryReceiptView(current, this.userId, receipt, this.isAdministrator);
       return view ? [clone(view)] : [];
     });
   }
@@ -1063,7 +1065,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   async executeSensoryAction(encounterId: string, raw: SensoryEncounterCommand): Promise<SensoryReceiptView> {
     const command = parseSensoryEncounterCommand(raw);
     const current = encountersById.get(encounterId);
-    if (!current || current.adminId !== this.userId)
+    if (!current || (current.tabletop ? !this.isAdministrator : current.adminId !== this.userId))
       throw new Error("Somente o administrador do encontro pode registrar ações sensoriais.");
     if (!current.session || current.status !== "active" || current.version !== command.expectedVersion)
       throw new Error("O encontro mudou. Confira a ação sensorial novamente.");
@@ -1089,7 +1091,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const challenge = contest && { prior: read(contest.targetId), informant: contest.kind === "observe-illusion" && contest.informedById
       ? read(contest.informedById) : undefined, roll: () => Math.floor(Math.random() * 20) + 1 };
     const result = executeSensoryCommand({ ...current, session: current.session }, command, actor, recipient, effects, challenge);
-    const view = getSensoryReceiptView(current, this.userId, result.receipt);
+    const view = getSensoryReceiptView(current, this.userId, result.receipt, this.isAdministrator);
     if (!view) throw new Error("A ação sensorial está indisponível.");
     const mutation = result.effectMutation;
     const key = mutation && JSON.stringify([encounterId, command.actorId, command.powerId]);
@@ -2488,7 +2490,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("O encontro mudou; confirme novamente quem percebe a origem.");
     };
     assertPerceptionVersion(current.version);
-    if (elevation && (!this.isAdministrator || current.adminId !== this.userId))
+    if (elevation && !canManageEncounter(current, this.userId, this.isAdministrator))
       throw new Error("Somente o mestre pode confirmar elevação.");
     if (elevation && current.version !== elevation.expectedVersion)
       throw new Error("O encontro mudou; confirme as alturas novamente.");
@@ -3382,6 +3384,7 @@ export class LocalEncounterRepository implements EncounterRepository {
   ): EncounterUnsubscribe {
     const listener: EncounterListener = {
       userId: this.userId,
+      isAdministrator: this.isAdministrator,
       callback,
     };
     listeners.add(listener);
@@ -3431,7 +3434,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("Somente o mestre pode encerrar o turno sob controle.");
 
     if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
-      if (current.adminId !== this.userId)
+      if (current.tabletop ? !canReferee : current.adminId !== this.userId)
         throw new Error("Somente o mestre deste encontro pode adjudicar a Imortalidade.");
       const command = parseImmortalityTimelineCommand(event);
       if (current.status !== "active" || !current.session || current.version !== command.expectedVersion)
@@ -3553,7 +3556,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     if (isContextualAdvantageCommand(event)) {
-      if (current.adminId !== this.userId)
+      if (current.tabletop ? !canReferee : current.adminId !== this.userId)
         throw new Error("Somente o mestre pode adjudicar esta vantagem.");
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("A versão ou sessão do encontro mudou.");
@@ -3576,7 +3579,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     if (event.type === "treatment-revive") {
-      if (current.adminId !== this.userId)
+      if (current.tabletop ? !canReferee : current.adminId !== this.userId)
         throw new Error("Somente o mestre pode adjudicar Reviver.");
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("A versão ou sessão do encontro mudou.");
@@ -4219,7 +4222,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("O encontro mudou. Confirme o turno novamente.");
     }
     if (event.type === "advance-turn" && event.cloudReview !== undefined) {
-      if (current.adminId !== this.userId)
+      if (current.tabletop ? !canReferee : current.adminId !== this.userId)
         throw new Error("Só o mestre pode confirmar a geometria da Nuvem.");
       if (current.version !== event.cloudReview.expectedVersion || !current.session)
         throw new Error("O encontro mudou; confirme as alturas atuais novamente.");
@@ -4233,7 +4236,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       event.type === "advance-turn" && current.session !== undefined
         ? advanceEncounterTurn(current.state, current.session, { cloudReview: event.cloudReview })
         : undefined;
-    if (event.type === "start-encounter" && (event.awareness !== undefined || event.combatantIds !== undefined) && current.adminId !== this.userId)
+    if (event.type === "start-encounter" && (current.tabletop || event.awareness !== undefined || event.combatantIds !== undefined) && !canReferee)
       throw new Error("Só o mestre pode preparar o combate.");
     const started =
       event.type === "start-encounter"
@@ -4330,8 +4333,8 @@ export class LocalEncounterRepository implements EncounterRepository {
   async listComplicationProposals(encounterId: string): Promise<ComplicationProposalInbox> {
     const current = encountersById.get(encounterId);
     if (!current) throw new ComplicationProposalError(404, "Encontro não encontrado.");
-    assertProposalAccess(current, this.userId);
-    const canReview = current.adminId === this.userId;
+    assertProposalAccess(current, this.userId, false, this.isAdministrator);
+    const canReview = current.tabletop ? this.isAdministrator : current.adminId === this.userId;
     const targets = await Promise.all(Object.keys(current.state.participants).map(async (id) => {
       const participant = getProposalParticipant(current, id, this.userId);
       if (!participant) return null;
@@ -4351,7 +4354,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const input = parseComplicationProposalCommand(command);
     const initial = encountersById.get(encounterId);
     if (!initial) throw new ComplicationProposalError(404, "Encontro não encontrado.");
-    assertProposalAccess(initial, this.userId, input.action === "review");
+    assertProposalAccess(initial, this.userId, input.action === "review", this.isAdministrator);
     assertEncounterMutationAllowed(initial.state);
     if (input.action === "propose") {
       const target = getProposalParticipant(initial, input.participantId, this.userId);
@@ -4362,7 +4365,7 @@ export class LocalEncounterRepository implements EncounterRepository {
 
       const current = encountersById.get(encounterId);
       if (!current) throw new ComplicationProposalError(404, "Encontro não encontrado.");
-      assertProposalAccess(current, this.userId);
+      assertProposalAccess(current, this.userId, false, this.isAdministrator);
       assertEncounterMutationAllowed(current.state);
       const participant = getProposalParticipant(current, input.participantId, this.userId);
       if (!participant || participant.characterId !== character.id) {
@@ -4381,7 +4384,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const existing = list.find(({ id }) => id === input.id);
     if (!existing) throw new ComplicationProposalError(404, "Sugestão não encontrada.");
     const now = new Date();
-    const result = reviewComplicationProposal(initial, existing, input, this.userId, now.toISOString());
+    const result = reviewComplicationProposal(initial, existing, input, this.userId, now.toISOString(), this.isAdministrator);
     if (!result.duplicate) {
       if (result.session !== initial.session) {
         this.commitEncounterMutation(encounterId, { ...initial, session: result.session, updatedAt: now, version: initial.version + 1 });

@@ -81,32 +81,36 @@ firestoreRulesDescribe("Firestore security rules", () => {
     return serverDb;
   }
 
-  it("streams only owned or shared tabletops to independent accounts", async () => {
-    const host = testEnvironment!.authenticatedContext("host").firestore();
+  it("streams invited tabletops to players and allows any site admin to read a table", async () => {
+    const host = testEnvironment!.authenticatedContext("host", { admin: true }).firestore();
     const player = testEnvironment!.authenticatedContext("player").firestore();
     const siteAdmin = adminClient();
-    const access = (client: typeof host, uid: string) => query(
-      collection(client, "encounters"), or(
-        where("adminId", "==", uid),
-        where("participantUserIds", "array-contains", uid),
-      ),
-    );
+    const access = (client: typeof host, uid: string, isAdmin = false) => {
+      const tables = collection(client, "encounters");
+      const member = where("participantUserIds", "array-contains", uid);
+      return isAdmin ? query(tables, or(where("tabletop", "==", true), where("adminId", "==", uid), member))
+        : query(tables, member);
+    };
     const table = adminServer().doc("encounters/shared-board");
-    await table.set({ adminId: "host", participantUserIds: [], version: 1, x: 0 });
+    await table.set({ adminId: "host", tabletop: true, participantUserIds: [], version: 1, x: 0 });
     await adminServer().doc("encounters/player-private").set({
-      adminId: "player", participantUserIds: [], version: 1,
+      adminId: "player", tabletop: true, participantUserIds: [], version: 1,
     });
     await adminServer().doc("encounters/player-is-owner-and-participant").set({
-      adminId: "player", participantUserIds: ["player"], version: 1,
+      adminId: "player", tabletop: true, participantUserIds: ["player"], version: 1,
     });
 
-    expect((await assertSucceeds(getDocs(access(host, "host")))).docs.map((entry) => entry.id))
-      .toEqual(["shared-board"]);
-    const privateIds = ["player-is-owner-and-participant", "player-private"];
+    const all = ["player-is-owner-and-participant", "player-private", "shared-board"];
+    expect((await assertSucceeds(getDocs(access(host, "host", true)))).docs.map((entry) => entry.id))
+      .toEqual(all);
+    expect((await assertSucceeds(getDocs(access(siteAdmin, "gm", true)))).docs.map((entry) => entry.id))
+      .toEqual(all);
+    const privateIds = ["player-is-owner-and-participant"];
     expect((await assertSucceeds(getDocs(access(player, "player")))).docs.map((entry) => entry.id))
       .toEqual(privateIds);
     await assertFails(getDoc(doc(player, "encounters/shared-board")));
-    await assertFails(getDoc(doc(siteAdmin, "encounters/shared-board")));
+    await assertSucceeds(getDoc(doc(siteAdmin, "encounters/shared-board")));
+    await assertFails(getDoc(doc(player, "encounters/player-private")));
 
     const versions: number[] = [];
     let stop: () => void = () => undefined;

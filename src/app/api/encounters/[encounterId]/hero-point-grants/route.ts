@@ -26,6 +26,7 @@ export const runtime = "nodejs";
 async function executeNarrativeHeroPointGrant(
   encounterId: string,
   userId: string,
+  isSiteAdministrator: boolean,
   input: ExecuteEncounterHeroPointGrantInput,
 ): Promise<EncounterHeroPointGrantExecution> {
   const db = getAdminDb();
@@ -45,7 +46,7 @@ async function executeNarrativeHeroPointGrant(
       userId,
       "hero-point-grants",
     );
-    assertAdministrator(current, userId, "conceder Hero Points");
+    assertAdministrator(current, userId, "conceder Hero Points", isSiteAdministrator);
     assertEncounterMutationAllowed(current.state);
 
     const existingComplication = current.session.complicationOccurrences?.find(
@@ -158,7 +159,7 @@ export async function POST(
     const { encounterId } = await params;
     const execution = await executeNarrativeHeroPointGrant(
       encounterId,
-      user.uid,
+      user.uid, user.isAdministrator,
       input,
     );
     return NextResponse.json({

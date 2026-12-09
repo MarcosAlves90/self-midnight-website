@@ -148,6 +148,56 @@ describe("targeted local Cure concurrency", () => {
   });
 });
 
+it("uses the current role for local tabletop Complication inboxes and reviews", async () => {
+  resetLocalEncounterRepositoryForTests();
+  const creator = new LocalEncounterRepository("proposal-table-creator", true);
+  const playerId = "proposal-table-player";
+  const player = new LocalEncounterRepository(playerId, false);
+  const currentAdmin = new LocalEncounterRepository("proposal-table-admin", true);
+  const demoted = new LocalEncounterRepository("proposal-table-creator", false);
+  const outsider = new LocalEncounterRepository("proposal-table-outsider", false);
+  const characterId = await new LocalCharacterRepository(playerId).saveCharacter(complicationCharacterData(playerId));
+  const scene = await creator.createEncounter({ title: "Role test", tabletop: true, participants: [{ userId: playerId, characterId }] });
+  const participantId = scene.state.initiativeOrder[0];
+  await creator.applyEvent(scene.id, { type: "start-encounter", combatantIds: [participantId] });
+  await player.applyComplicationProposal(scene.id, {
+    action: "propose", id: "proposal-role", participantId, complicationId: "complication-1", context: "Ficou para ajudar.",
+  });
+  await expect(currentAdmin.listComplicationProposals(scene.id)).resolves.toMatchObject({ canReview: true, proposals: [{ id: "proposal-role" }] });
+  await expect(player.listComplicationProposals(scene.id)).resolves.toMatchObject({ canReview: false, proposals: [{ id: "proposal-role" }] });
+  await expect(demoted.listComplicationProposals(scene.id)).rejects.toMatchObject({ status: 403 });
+  const judgment = { action: "review", id: "proposal-role", decision: "confirmed", reason: "Entrou em jogo." } as const;
+  for (const denied of [demoted, outsider, player]) {
+    await expect(denied.applyComplicationProposal(scene.id, judgment)).rejects.toMatchObject({ status: 403 });
+  }
+  await expect(currentAdmin.applyComplicationProposal(scene.id, judgment)).resolves.toMatchObject({ status: "confirmed" });
+  resetLocalEncounterRepositoryForTests();
+});
+
+describe("local tabletop administration", () => {
+  afterEach(resetLocalEncounterRepositoryForTests);
+  it("denies creation to players and gives a different administrator the same GM actions", async () => {
+    const first = new LocalEncounterRepository("admin-first", true);
+    const second = new LocalEncounterRepository("admin-second", true);
+    const former = new LocalEncounterRepository("admin-first", false);
+    const player = new LocalEncounterRepository("regular-player", false);
+    const draft = { title: "Table", participants: [], tabletop: true } as const;
+    await expect(player.createEncounter({ ...draft, participants: [] })).rejects.toThrow(/administrador/);
+    const table = await first.createEncounter({ ...draft, participants: [] });
+    const crate = { type: "add-object", material: "wood", label: "Crate" } as const;
+    await expect(former.updateTabletop(table.id, crate)).rejects.toThrow();
+    const withCrate = await second.updateTabletop(table.id, crate);
+    expect(Object.values(withCrate.state.participants)).toEqual([expect.objectContaining({ label: "Crate" })]);
+    const copy = await second.duplicateEncounter(table.id, { title: "Copy" });
+    expect(copy.id).not.toBe(table.id);
+    expect(copy.adminId).toBe(table.adminId);
+    const action = { type: "remove-table", expectedVersion: withCrate.version } as const;
+    await expect(former.updateTabletop(table.id, action)).rejects.toThrow();
+    await expect(second.updateTabletop(table.id, action)).resolves.toMatchObject({ id: table.id, status: "ended" });
+    await expect(second.duplicateEncounter(table.id, { title: "Gone" })).rejects.toThrow();
+  });
+});
+
 describe("local encounter Cloud persistence", () => {
   afterEach(() => {
     resetLocalEncounterRepositoryForTests();

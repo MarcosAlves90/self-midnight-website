@@ -5,6 +5,7 @@ import { compareInitiativeParticipants, resolveInitiativeCheck, resolveInitiativ
 import { canTakeInitiativeTurn } from "@/modules/encounter-state/domain/scene-summon-readiness";
 import {
   createEncounterDocument,
+  canManageEncounter,
   type EncounterDocument,
   type ResolvedEncounterParticipant,
   type TabletopCommand,
@@ -39,6 +40,10 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
   const id = (id: unknown): id is string =>
     typeof id === "string" && id.length > 0 && id.length <= 128 &&
     id.trim() === id && id !== "." && id !== ".." && !id.includes("/") && !/[\x00-\x1f]/.test(id);
+  if (input.type === "remove-table" &&
+      Object.keys(input).every((key) => key === "type" || key === "expectedVersion") &&
+      typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
+    return { type: "remove-table", expectedVersion: input.expectedVersion };
   if (input.type === "join-combat" && id(input.participantId) &&
       Object.keys(input).every((key) => ["type", "participantId", "expectedVersion"].includes(key)) &&
       typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
@@ -61,8 +66,9 @@ export function assertTabletopCommand(
   document: EncounterDocument,
   uid: string,
   command: TabletopCommand,
+  isSiteAdministrator = false,
 ): void {
-  const host = document.adminId === uid;
+  const host = canManageEncounter(document, uid, isSiteAdministrator);
   if (command.type !== "add-character" ? !host : !host && !document.participantUserIds.includes(uid))
     throw new TabletopError(403, "Você não tem permissão para esta atualização.");
   if (!document.tabletop || document.status !== "active")
@@ -232,4 +238,16 @@ export function joinTabletopCombat(
         : { standard: 0, move: 0, free: 0 } },
     },
   };
+}
+
+/** Remove the table from active play without rewriting its saved scene. */
+export function removeTabletop(
+  document: EncounterDocument, command: Extract<TabletopCommand, { type: "remove-table" }>,
+): EncounterDocument {
+  if (document.version !== command.expectedVersion)
+    throw new TabletopError(409, "A mesa mudou. Confira os dados antes de excluir.");
+  assertEncounterMutationAllowed(document.state);
+  if (document.state.standaloneAdventure)
+    throw new TabletopError(409, "Desvincule esta mesa da aventura antes de excluir.");
+  return { ...document, status: "ended", version: document.version + 1, updatedAt: new Date() };
 }

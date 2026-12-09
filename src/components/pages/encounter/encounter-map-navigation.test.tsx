@@ -435,8 +435,10 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   const tabletop = { ...encounter, tabletop: true as const, participantUserIds: ["actor", "holder"], state, session };
   const props = consoleProps();
   const view = render(<EncounterLiveConsole {...props} encounter={tabletop} gmPrepPanel={<p>Preparação da mesa</p>} />);
-  fireEvent.click(screen.getByRole("button", { name: "Mesas" }));
-  const dialog = within(screen.getByRole("dialog", { name: "Minhas mesas e compartilhadas" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sessão da mesa" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Sessão da mesa" }));
+  expect(dialog.queryByText("Mapas salvos")).toBeNull();
+  expect(dialog.queryByRole("button", { name: "Novo mapa" })).toBeNull();
   fireEvent.click(dialog.getByText("Ajustes da sessão", { exact: true }));
   expect(dialog.getByText("Preparação da mesa")).toBeTruthy();
   expect(dialog.queryByText("Derrubar", { exact: true })).toBeNull();
@@ -448,7 +450,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, state: npcState }} />);
   expect(dialog.getByText("Derrubar", { exact: true })).toBeTruthy();
   expect(dialog.getByText("Usar objeto da cena", { exact: true })).toBeTruthy();
-  fireEvent.click(dialog.getByRole("button", { name: "Fechar mesas" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Fechar sessão da mesa" }));
 
   const apply = vi.fn(async () => {});
   const demoralize = vi.fn(async () => {});

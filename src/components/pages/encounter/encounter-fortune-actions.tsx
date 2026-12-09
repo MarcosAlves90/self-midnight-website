@@ -47,7 +47,7 @@ export function EncounterFortuneActions({
   const [closeConfirmed, setCloseConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
-  const isGm = isAdministrator && encounter.adminId === currentUserId;
+  const isGm = isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId);
   const participants = Object.values(encounter.state.participants).filter((entry) =>
     entry.characterId && encounter.session?.participants[entry.id]?.kind === "character",
   );

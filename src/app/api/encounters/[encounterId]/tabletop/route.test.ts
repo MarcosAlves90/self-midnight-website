@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/firebaseAdmin", () => ({
-  verifyIdToken: vi.fn(async (token: string) => ({ uid: token })),
+  verifyIdToken: vi.fn(async (token: string) => ({ uid: token === "former-host" ? "host" : token, admin: token === "host" || token === "second-admin" })),
   getAdminAuth: () => ({ getUserByEmail: state.getUserByEmail }),
   getAdminDb: () => ({
     getAll: state.getAll,
@@ -63,6 +63,16 @@ describe("tabletop membership", () => {
     expect(document.participantUserIds).toEqual([]);
     expect(state.getUserByEmail).toHaveBeenCalledTimes(1);
     expect(state.getUserByEmail).toHaveBeenCalledWith("before@example.test");
+  });
+
+  it("allows a second admin to remove the table but denies its former creator without the claim", async () => {
+    const removal = { type: "remove-table", expectedVersion: document.version };
+    expect((await POST(request("former-host", removal), context)).status).toBe(403);
+    expect((await POST(request("second-admin", { ...removal, expectedVersion: 99 }), context)).status).toBe(409);
+    expect(state.update).not.toHaveBeenCalled();
+    expect((await POST(request("second-admin", removal), context)).status).toBe(200);
+    expect(document.status).toBe("ended");
+    expect(document.adminId).toBe("host");
   });
 
   it("does not expose the access list or report a fake revocation", async () => {

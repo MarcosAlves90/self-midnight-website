@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, createCharacterEncounterParticipantId, getEncounterParticipantUserId, startEncounterStateWithInitiative } from "@/modules/encounter-state";
 import { canManageEncounter, createEncounterDocument } from "./encounter-repo";
-import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, revokeTabletopAccess } from "./tabletop-roster";
+import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, joinTabletopCombat, parseTabletopCommand, removeTabletop, revokeTabletopAccess } from "./tabletop-roster";
 
 const empty = () => createEncounterDocument({
   title: "Map", participants: [], tabletop: true,
@@ -14,8 +14,8 @@ describe("shared tabletop roster", () => {
     expect(table.state.participants).toEqual({});
     expect(table.session?.participants).toEqual({});
     expect(table.participantUserIds).toEqual([]);
-    expect(canManageEncounter(table, "host", false)).toBe(true);
-    expect(canManageEncounter(table, "site-admin", true)).toBe(false);
+    expect(canManageEncounter(table, "host", false)).toBe(false);
+    expect(canManageEncounter(table, "site-admin", true)).toBe(true);
     expect(canManageEncounter({ adminId: "host" }, "host", false)).toBe(false);
   });
 
@@ -24,7 +24,7 @@ describe("shared tabletop roster", () => {
     const invite = parseTabletopCommand({ type: "invite", email: "  Player@Example.Test " });
     expect(invite).toEqual({ type: "invite", email: "player@example.test" });
     expect(() => assertTabletopCommand(table, "player", invite)).toThrow("permissão");
-    expect(() => assertTabletopCommand(table, "host", invite)).not.toThrow();
+    expect(() => assertTabletopCommand(table, "host", invite, true)).not.toThrow();
     const shared = inviteToTabletop(table, "player");
     expect(inviteToTabletop(shared, "player")).toBe(shared);
     expect(inviteToTabletop(shared, "host")).toBe(shared);
@@ -86,7 +86,7 @@ describe("shared tabletop roster", () => {
     expect(state.activeParticipantId).not.toBe("early-crate");
     const active = { ...before, state };
     expect(() => assertTabletopCommand(active, "guest", command)).toThrow();
-    expect(() => assertTabletopCommand(active, "host", command)).not.toThrow();
+    expect(() => assertTabletopCommand(active, "host", command, true)).not.toThrow();
     const addition = addTabletopObject(active, command, "late-crate");
     expect(addition.state.participants["late-crate"]).toMatchObject({ kind: "object", label: "Crate" });
     expect(addition.session?.participants["late-crate"]).toMatchObject({ kind: "object" });
@@ -184,6 +184,20 @@ describe("shared tabletop roster", () => {
     }).state;
     expect(team.actionsByParticipant[ids[0]].standard).toBe(0);
     expect(team.actionsByParticipant[ids[1]].standard).toBe(0);
+  });
+
+  it("gives a second site admin the same table controls, not the former creator", () => {
+    const table = empty();
+    const remove = { type: "remove-table", expectedVersion: table.version } as const;
+    expect(parseTabletopCommand(remove)).toEqual(remove);
+    expect(() => assertTabletopCommand(table, table.adminId, remove)).toThrow();
+    expect(() => assertTabletopCommand(table, "another-admin", remove, true)).not.toThrow();
+    expect(() => removeTabletop(table, { ...remove, expectedVersion: table.version - 1 })).toThrow(/mudou/);
+    const removed = removeTabletop(table, remove);
+    expect(removed.status).toBe("ended");
+    expect(removed.state).toBe(table.state);
+    expect(removed.session).toBe(table.session);
+    expect(() => assertTabletopCommand(removed, "another-admin", remove, true)).toThrow(/disponível/);
   });
 
   it("rejects path traversal, forged ownership, and malformed recipients", () => {

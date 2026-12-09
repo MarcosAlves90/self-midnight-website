@@ -1,3 +1,4 @@
+import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
@@ -160,7 +161,7 @@ export async function GET(request: Request, { params }: Context) {
         db.collection("encounters").doc(encounterId),
       );
       const { ownerId, sheetId } = participant(current, actorId);
-      const isGm = current.adminId === user.uid;
+      const isGm = isEncounterReferee(current, user.uid, user.isAdministrator);
       if (!isGm && ownerId !== user.uid) return notFound();
       const sheetRef = db
         .collection("users")
@@ -241,7 +242,7 @@ export async function POST(request: Request, { params }: Context) {
       const { ownerId, sheetId } = participant(current, command.actorId);
       const ownerCommand =
         command.action === "accept-rush" || command.action === "accept-renew";
-      if (user.uid !== (ownerCommand ? ownerId : current.adminId))
+      if ((ownerCommand ? user.uid !== ownerId : !isEncounterReferee(current, user.uid, user.isAdministrator)))
         throw new EncounterRouteHttpError(
           403,
           ownerCommand

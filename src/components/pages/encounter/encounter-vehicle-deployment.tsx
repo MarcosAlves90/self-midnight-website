@@ -30,7 +30,7 @@ export function getEncounterAlternateVehicleDeploymentCandidates(
   return Object.values(encounter.state.participants).flatMap((participant) => {
     if (
       participant.characterId === undefined ||
-      !canPlayEncounterParticipant(participant, currentUserId, isAdministrator && encounter.adminId === currentUserId)
+      !canPlayEncounterParticipant(participant, currentUserId, isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId))
     ) {
       return [];
     }

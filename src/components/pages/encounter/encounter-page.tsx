@@ -7,10 +7,7 @@ import type { FortuneCommand } from "@/modules/hero-point-uses/domain/fortune-co
 import type { DemoralizeInput } from "@/modules/encounter-session-state";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { User } from "firebase/auth";
-import type { UserProfile } from "@/services/user-service";
 import { useAuth } from "@/contexts/AuthContext";
-import { useAdmin } from "@/contexts/AdminContext";
 import { isLocalMode } from "@/lib/runtime-mode";
 import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
 import type {
@@ -71,7 +68,7 @@ import { EncounterStandaloneAdventure } from "./encounter-standalone-adventure";
 import { EncounterLuck } from "./encounter-luck";
 import { PageHeading } from "@/components/ui/page-heading";
 import { TABLES_PATH } from "@/lib/table-route";
-import { EncounterConsole } from "./encounter-console";
+import { TableListActions } from "./table-list-actions";
 import { CreateTabletopForm, TabletopRoster } from "./tabletop-setup";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { EncounterSensoryPanel } from "./encounter-sensory-panel";
@@ -86,19 +83,8 @@ import { EncounterInformationOpportunity } from "./encounter-information-opportu
 import { EncounterInvention } from "./encounter-invention";
 import type { ComplicationProposalCommand } from "@/modules/encounter-session-state/application/complication-proposals";
 
-function localUserProfile(user: User): UserProfile {
-  return {
-    id: user.uid,
-    email: user.email,
-    displayName: user.displayName,
-    photoURL: user.photoURL,
-    updatedAt: new Date(),
-  };
-}
-
 export function EncounterPage({ initialTableId }: { initialTableId?: string } = {}) {
   const { user, isAdmin, loading: authLoading } = useAuth();
-  const { users, fetchUsers, isLoadingUsers } = useAdmin();
   const [encounters, setEncounters] = useState<EncounterDocument[]>([]);
   const [subscriptionStatus, setSubscriptionStatus] = useState<
     "loading" | "ready" | "error"
@@ -112,7 +98,6 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     initialTableId ?? null,
   );
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
-  const requestedUsers = useRef(false);
   const mapsButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterMapChange = useRef<string | null>(null);
 
@@ -146,37 +131,6 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
       unsubscribe();
     };
   }, [repository, user]);
-
-  useEffect(() => {
-    if (
-      !isAdmin ||
-      !isConfiguring ||
-      isLocalMode ||
-      requestedUsers.current ||
-      users.length > 0 ||
-      isLoadingUsers
-    ) {
-      return;
-    }
-    requestedUsers.current = true;
-    void fetchUsers();
-  }, [fetchUsers, isAdmin, isConfiguring, isLoadingUsers, users.length]);
-
-  const participantUsers = useMemo(() => {
-    if (!user) return users;
-
-    const fallback = localUserProfile(user);
-    const byId = new Map<string, UserProfile>([
-      ...users.map((candidate) => [candidate.id, candidate] as const),
-      [fallback.id, fallback],
-    ]);
-    return [...byId.values()].sort((left, right) =>
-      (left.displayName ?? left.email ?? left.id).localeCompare(
-        right.displayName ?? right.email ?? right.id,
-        "pt-BR",
-      ),
-    );
-  }, [user, users]);
 
   const activeEncounter = encounters.find((item) => item.id === activeEncounterId);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -214,7 +168,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     loadedUserId !== user?.uid;
 
   const createEncounter = async (input: CreateEncounterInput) => {
-    if (!repository) return;
+    if (!repository || !isAdmin) throw new Error("Somente o mestre pode criar mesas.");
     setIsCreating(true);
     setError(null);
     try {
@@ -238,13 +192,13 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     }
   };
 
-  const duplicateEncounter = async (title: string) => {
-    if (!repository || !activeEncounter || isDuplicating) return;
+  const duplicateEncounter = async (id: string, title: string) => {
+    if (!repository || !isAdmin || isDuplicating) throw new Error("Não foi possível clonar a mesa agora.");
     setIsDuplicating(true);
     setError(null);
     try {
       const duplicated = await repository.duplicateEncounter(
-        activeEncounter.id,
+        id,
         {
           title,
         },
@@ -260,11 +214,11 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
     }
   };
 
-  const loadEncounterCharacters = async (participantUserId: string) => {
-    if (!repository) {
-      throw new Error("Repositório de encontros indisponível.");
-    }
-    return repository.listAvailableCharacters(participantUserId);
+  const removeTable = async (id: string, expectedVersion: number) => {
+    if (!repository || !isAdmin) throw new Error("Somente o mestre pode excluir mesas.");
+    await repository.updateTabletop(id, { type: "remove-table", expectedVersion });
+    setEncounters((current) => current.filter((table) => table.id !== id));
+    queueMicrotask(() => listHeadingRef.current?.focus());
   };
 
   const loadOwnTabletopCharacters = useCallback(async () => {
@@ -934,22 +888,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
 
   if (!user) return <EncounterSkeleton />;
 
-  const configureTabletop = (
-    <>
-      <CreateTabletopForm busy={isCreating} onCreate={createEncounter} />
-      {isAdmin && (
-        <details className="mt-4 border-t pt-3 text-sm">
-          <summary className="cursor-pointer py-2 font-medium">Configuração avançada</summary>
-          <div className="pt-2">
-            <EncounterConsole users={participantUsers} currentUserId={user.uid}
-              error={error} isCreating={isCreating}
-              onCreate={(input) => createEncounter({ ...input, tabletop: true })}
-              onLoadCharacters={loadEncounterCharacters} />
-          </div>
-        </details>
-      )}
-    </>
-  );
+  const configureTabletop = <CreateTabletopForm busy={isCreating} onCreate={createEncounter} />;
   if (!activeEncounter) {
     return (
       <section
@@ -989,24 +928,25 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
                 {encounters.length ? "Escolha uma mesa" : "Você ainda não tem mesas"}
               </h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                {encounters.length ? "Abra um mapa existente ou crie uma mesa nova." : "Crie um mapa para jogar ou peça ao mestre para compartilhar uma mesa com seu e-mail."}
+                {isAdmin ? "Abra uma mesa ou crie uma nova." : "Abra uma mesa compartilhada com sua conta."}
               </p>
               {activeEncounterId && <p role="status" className="text-sm text-muted-foreground">Essa mesa não está disponível para a sua conta.</p>}
               {encounters.length > 0 && (
                 <ul className="grid gap-2" aria-label="Mesas disponíveis">
                   {encounters.map((table) => (
-                    <li key={table.id}>
+                    <li className="flex items-center gap-2" key={table.id}>
                       <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-between whitespace-normal text-left"
                         onClick={() => selectMap(table.id)}>
                         <span>{table.title}</span>
                         <span className="text-xs text-muted-foreground">{table.adminId === user.uid ? "Sua mesa" : "Compartilhada"}</span>
                       </Button>
+                      {isAdmin && <TableListActions table={table} onClone={duplicateEncounter} onRemove={removeTable} />}
                     </li>
                   ))}
                 </ul>
               )}
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-                <Sheet open={isConfiguring} onOpenChange={(open) => {
+                {isAdmin && <Sheet open={isConfiguring} onOpenChange={(open) => {
                   if (open || !isCreating) setIsConfiguring(open);
                 }}>
                   <SheetTrigger asChild>
@@ -1030,7 +970,7 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
                       {configureTabletop}
                     </div>
                   </SheetContent>
-                </Sheet>
+                </Sheet>}
             </CardContent>
           </Card>
         </div>
@@ -1052,7 +992,6 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         key={activeEncounter.id}
         currentUserId={user.uid}
         encounter={activeEncounter}
-        availableMaps={encounters}
         tabletopRoster={activeEncounter.tabletop && repository ? (
           <TabletopRoster encounter={activeEncounter} uid={user.uid} host={canReferee}
             canInvite={!isLocalMode} loadCharacters={loadOwnTabletopCharacters} loadGuests={loadTabletopGuests}
@@ -1281,39 +1220,8 @@ export function EncounterPage({ initialTableId }: { initialTableId?: string } = 
         onLoadTeamWeakenAttackOptions={loadTeamWeakenAttackOptions}
         onExecuteTeamWeakenAttack={executeTeamWeakenAttack}
         mapsButtonRef={mapsButtonRef}
-        onSelectMap={selectMap}
         onViewTableList={viewTableList}
-        onDuplicateMap={canReferee ? duplicateEncounter : undefined}
-        onConfigureAnother={() => setIsConfiguring(true)}
       />
-
-        <Sheet
-          open={isConfiguring}
-          onOpenChange={(open) => {
-            if (!open && !isCreating) setIsConfiguring(false);
-          }}
-        >
-          <SheetContent
-            side="right"
-            closeLabel="Fechar configuração"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              // Prefer the newly mounted map's trigger after creating a map.
-              if (!focusAfterMapChange.current) mapsButtonRef.current?.focus();
-            }}
-            className="w-full overflow-y-auto sm:max-w-3xl"
-          >
-            <SheetHeader>
-              <SheetTitle>Nova mesa</SheetTitle>
-              <SheetDescription>
-                O mapa atual permanece disponível. A nova mesa começa separada.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="px-4 pb-6">
-              {configureTabletop}
-            </div>
-          </SheetContent>
-        </Sheet>
     </>
   );
 }

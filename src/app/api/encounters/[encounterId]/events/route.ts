@@ -262,8 +262,7 @@ export async function POST(
       }
 
       if (
-        current.adminId === user.uid ||
-        current.participantUserIds.includes(user.uid)
+        canReferee || current.participantUserIds.includes(user.uid)
       ) {
         assertEncounterMutationAllowed(current.state);
       }
@@ -289,7 +288,7 @@ export async function POST(
         throw new EncounterHttpError(403, "Somente o mestre pode encerrar o turno sob controle.");
 
       if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
-        if (current.adminId !== user.uid)
+        if (!canReferee)
           throw new EncounterHttpError(403, "Somente o mestre deste encontro pode adjudicar a Imortalidade.");
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "O encontro mudou. Confirme a Imortalidade novamente.");
@@ -511,7 +510,7 @@ export async function POST(
       }
 
       if (isContextualAdvantageCommand(event)) {
-        if (user.uid !== current.adminId)
+        if (!canReferee)
           throw new EncounterHttpError(403, "Somente o mestre pode adjudicar esta vantagem.");
         if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "A versão ou sessão do encontro mudou.");
@@ -549,7 +548,7 @@ export async function POST(
       }
 
       if (event.type === "treatment-revive") {
-        if (user.uid !== current.adminId)
+        if (!canReferee)
           throw new EncounterHttpError(403, "Somente o mestre pode adjudicar Reviver.");
         if (!current.session || current.version !== event.expectedVersion)
           throw new EncounterHttpError(409, "A versão ou sessão do encontro mudou.");
@@ -1233,7 +1232,7 @@ export async function POST(
       }
 
       if (event.type === "manage-scene-summon") {
-        if (!current.session || current.version !== event.expectedVersion || current.adminId !== user.uid)
+        if (!current.session || current.version !== event.expectedVersion || !canReferee)
           throw new EncounterHttpError(409, "O encontro mudou. Confira Invocar novamente.");
         const actor = Object.hasOwn(current.state.participants, event.participantId) ? current.state.participants[event.participantId] : undefined;
         const ownerId = actor && getEncounterParticipantUserId(actor);
@@ -1648,7 +1647,7 @@ export async function POST(
         throw new EncounterHttpError(409, "O encontro mudou. Confirme o turno novamente.");
       }
       if (event.type === "advance-turn" && event.cloudReview !== undefined) {
-        if (current.adminId !== user.uid)
+        if (!canReferee)
           throw new EncounterHttpError(403, "Só o mestre pode confirmar a geometria da Nuvem.");
         if (current.version !== event.cloudReview.expectedVersion || !current.session)
           throw new EncounterHttpError(409, "O encontro mudou; confirme as alturas atuais novamente.");
@@ -1674,7 +1673,7 @@ export async function POST(
                 createEncounterScheduledRoller(recoveryRollSeed, "homing-multi-damage"),
             })
           : undefined;
-      if (event.type === "start-encounter" && (event.awareness !== undefined || event.combatantIds !== undefined) && current.adminId !== user.uid)
+      if (event.type === "start-encounter" && (current.tabletop || event.awareness !== undefined || event.combatantIds !== undefined) && !canReferee)
         throw new EncounterHttpError(403, "Só o mestre pode preparar o combate.");
       const started =
         event.type === "start-encounter"

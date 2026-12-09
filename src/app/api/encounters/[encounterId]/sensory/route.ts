@@ -1,3 +1,4 @@
+import { isEncounterReferee } from "../encounter-route-support";
 import { createHash, randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { AccountErasureWriteLocked, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
@@ -61,7 +62,7 @@ export async function GET(request: Request, { params }: Route) {
         const encounter = await tx.get(db.collection("encounters").doc(encounterId));
         if (!encounter.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
         const current = mapStoredEncounter(encounter.id, encounter.data() ?? {});
-        assertAdministrator(current, user.uid, "consultar as opções sensoriais");
+        assertAdministrator(current, user.uid, "consultar as opções sensoriais", user.isAdministrator);
         const link = sheetLink(current, actorId);
         const sheet = await tx.get(db.collection("users").doc(link.ownerId).collection("characters").doc(link.sheetId));
         if (!sheet.exists) throw new EncounterRouteHttpError(409, "A ficha vinculada não está disponível.");
@@ -81,7 +82,7 @@ export async function GET(request: Request, { params }: Route) {
       const snap = await tx.get(db.collection("encounters").doc(encounterId));
       if (!snap.exists) return [];
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
-      if (current.adminId !== user.uid && !current.participantUserIds.includes(user.uid)) return [];
+      if (!isEncounterReferee(current, user.uid, user.isAdministrator) && !current.participantUserIds.includes(user.uid)) return [];
       const selected = [...new Set(versions)].filter((version) => version <= current.version);
       const rows = await Promise.all(selected.map((version) =>
         tx.get(db.collection(PRIVATE_RECEIPTS).doc(idFor(encounterId, version)))));
@@ -89,7 +90,7 @@ export async function GET(request: Request, { params }: Route) {
         if (!row.exists) return [];
         const receipt = row.data() as PrivateSensoryReceipt | undefined;
         if (!receipt || receipt.actionVersion !== selected[index]) return [];
-        const view = getSensoryReceiptView(current, user.uid, receipt);
+        const view = getSensoryReceiptView(current, user.uid, receipt, user.isAdministrator);
         return view ? [view] : [];
       });
     }, { readOnly: true });
@@ -113,7 +114,7 @@ export async function POST(request: Request, { params }: Route) {
       const snap = await tx.get(encounter);
       if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
-      assertAdministrator(current, user.uid, "registrar ações sensoriais");
+      assertAdministrator(current, user.uid, "registrar ações sensoriais", user.isAdministrator);
       if (current.state.standaloneAdventure?.paused)
         throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
       if (current.version !== command.expectedVersion)
@@ -159,7 +160,7 @@ export async function POST(request: Request, { params }: Route) {
       catch (error) {
         throw new EncounterRouteHttpError(409, error instanceof Error ? error.message : "Ação sensorial indisponível.");
       }
-      const view = getSensoryReceiptView(current, user.uid, result.receipt);
+      const view = getSensoryReceiptView(current, user.uid, result.receipt, user.isAdministrator);
       if (!view) throw new EncounterRouteHttpError(409, "A ação sensorial está indisponível.");
       const mutation = result.effectMutation;
       const effect = mutation && (mutation.kind === "set" ? mutation.effect : mutation);

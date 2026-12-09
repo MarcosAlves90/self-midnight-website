@@ -34,7 +34,7 @@ export function EncounterConflictManeuvers({ encounter, userId, isAdministrator,
   const { state, session } = encounter;
   const participantId = state.activeParticipantId;
   const actor = participantId ? state.participants[participantId] : undefined;
-  const isGM = isAdministrator && userId === encounter.adminId;
+  const isGM = isAdministrator && (encounter.tabletop === true || userId === encounter.adminId);
   if (!state.started || !session || !participantId || !actor?.characterId || actor.kind === "object" ||
       (!isGM && getEncounterParticipantUserId(actor) !== userId)) return null;
   const targets = Object.values(state.participants).filter((row) =>

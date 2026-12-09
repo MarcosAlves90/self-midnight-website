@@ -118,7 +118,7 @@ export async function GET(
     const raw = stored.data();
     if (!raw) throw new EncounterRouteHttpError(404, "Encontro não encontrado");
     const current = mapStoredEncounter(stored.id, raw);
-    assertAdministrator(current, actor.uid, "consultar Devices");
+    assertAdministrator(current, actor.uid, "consultar Devices", actor.isAdministrator);
     const character = await linkedCharacterReference(
       db,
       current,
@@ -205,7 +205,7 @@ export async function POST(
         throw new EncounterRouteHttpError(404, "Encontro não encontrado");
       const current = mapStoredEncounter(stored.id, raw);
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
-      assertAdministrator(current, actor.uid, "adjudicar Devices");
+      assertAdministrator(current, actor.uid, "adjudicar Devices", actor.isAdministrator);
       assertEncounterMutationAllowed(current.state);
       if (current.version !== command.expectedVersion)
         throw new EncounterRouteHttpError(

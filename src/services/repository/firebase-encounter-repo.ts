@@ -436,13 +436,13 @@ export class FirebaseEncounterRepository implements EncounterRepository {
     onError?: (error: Error) => void,
   ): EncounterUnsubscribe {
     const encounters = collection(db, ENCOUNTERS_COLLECTION);
-    const access = or(
-      where("adminId", "==", this.userId),
-      where("participantUserIds", "array-contains", this.userId),
-    );
+    const member = where("participantUserIds", "array-contains", this.userId);
+    const visible = this.isAdministrator
+      ? query(encounters, or(where("tabletop", "==", true), where("adminId", "==", this.userId), member))
+      : query(encounters, member);
 
     const unsubscribe: Unsubscribe = onSnapshot(
-      query(encounters, access),
+      visible,
       (snapshot) => {
         const documents = snapshot.docs
           .map((document) => mapDocument(document.id, document.data()))
