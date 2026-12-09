@@ -65,3 +65,23 @@ it("shows the GM the authorized map-switch action without any player roll contro
     }),
   })));
 });
+
+it("prepares the exact specialization supplied for the selected linked sheet", async () => {
+  const { encounter, adventure } = fixture();
+  const fetch = vi.fn(async () => ({ ok: true, json: async () => ({
+    adventure: { ...adventure, hasOpenRoll: false }, check: null,
+    skillOptions: { participantId: "actor", options: [
+      { id: "ACRO", label: "Acrobacia" }, { id: "arcane-lore", label: "Conhecimento arcano" },
+    ] },
+  }) }));
+  vi.stubGlobal("fetch", fetch);
+  render(<EncounterStandaloneAdventure encounter={encounter} userId="gm" getToken={async () => "fixture"} />);
+  openPanel();
+  expect(await screen.findByRole("option", { name: "Conhecimento arcano" })).toBeTruthy();
+  expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/adventure\?participant=actor$/), expect.any(Object));
+  fireEvent.change(screen.getByLabelText("Perícia"), { target: { value: "arcane-lore" } });
+  fireEvent.click(screen.getByRole("button", { name: "Preparar teste" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/adventure$/), expect.objectContaining({
+    method: "POST", body: expect.stringContaining('"skillId":"arcane-lore"'),
+  })));
+});

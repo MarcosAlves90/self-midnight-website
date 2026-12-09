@@ -1,12 +1,13 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
-import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { createEncounterDocument, type EncounterDocument } from "@/services/repository/encounter-repo";
 
 const mocks = vi.hoisted(() => ({ db: vi.fn(), verify: vi.fn(), random: vi.fn() }));
 vi.mock("node:crypto", async (load) => ({ ...await load<typeof import("node:crypto")>(), randomInt: mocks.random }));
 vi.mock("@/lib/firebaseAdmin", () => ({ getAdminDb: mocks.db, verifyIdToken: mocks.verify }));
-vi.mock("@/lib/account-erasure-write-guard", () => ({ assertAccountsNotUnderErasure: vi.fn() }));
+vi.mock("@/lib/account-erasure-write-guard", () => ({ assertAccountsNotUnderErasure: vi.fn(), assertAccountNotUnderErasure: vi.fn() }));
 import { GET, POST } from "./route";
+import { POST as addToTabletop } from "../tabletop/route";
 
 const store = new Map<string, unknown>();
 function ref(collection: string, id: string): {
@@ -72,8 +73,8 @@ function post(id: string, body: object, actor = "gm") {
   return POST(new Request("https://example.test/adventure", { method: "POST",
     headers: { authorization: `Bearer ${actor}`, "content-type": "application/json" }, body: JSON.stringify(body) }), context(id));
 }
-function get(id: string, actor: string) {
-  return GET(new Request("https://example.test/adventure", { headers: { authorization: `Bearer ${actor}` } }), context(id));
+function get(id: string, actor: string, query = "") {
+  return GET(new Request("https://example.test/adventure" + query, { headers: { authorization: `Bearer ${actor}` } }), context(id));
 }
 const switchTo = { action: "activate-map", adventureId: "story", revision: 1, expectedVersion: 1, expectedPreviousVersion: 2 };
 
@@ -98,6 +99,50 @@ it("atomically shares the actively earned Hero Point balance across independent 
   expect(view.adventure).not.toHaveProperty("bank");
   expect(view.adventure).not.toHaveProperty("activeMapId");
   expect((await post("b", switchTo)).status).toBe(409);
+});
+
+async function setupSpentPointOnAbsentMap() {
+  makeMap("a", 0);
+  const lobby = createEncounterDocument({ title: "B", tabletop: true, participants: [] }, "b", "gm");
+  store.set("encounters/b", { ...lobby, participantUserIds: ["actor"] });
+  expect((await post("a", start)).status).toBe(200);
+  const active = doc("a");
+  store.set("encounters/a", { ...active, session: { ...active.session!, participants: { ...active.session!.participants,
+    actor: { ...active.session!.participants.actor, heroPoints: 0 } } }, version: 3 });
+  store.set("users/actor/characters/char-actor", {
+    userId: "actor", identity: { name: "A" }, status: { powerLevel: 10 },
+    attributes: [], skills: [], advantages: [], powers: [],
+  });
+  expect((await post("b", { ...switchTo, expectedPreviousVersion: 3 })).status).toBe(200);
+  expect(Object.keys(doc("b").session?.participants ?? {})).toEqual([]);
+  return () => addToTabletop(new Request("https://example.test/tabletop", {
+    method: "POST", headers: { authorization: "Bearer actor", "content-type": "application/json" },
+    body: JSON.stringify({ type: "add-character", characterId: "char-actor" }),
+  }), context("b"));
+}
+
+it("restores an exact zero when a linked sheet joins after map activation", async () => {
+  const add = await setupSpentPointOnAbsentMap();
+  const enrollment = await add();
+  expect(enrollment.status, await enrollment.text()).toBe(200);
+  expect(Object.values(doc("b").session!.participants).map(({ heroPoints }) => heroPoints)).toEqual([0]);
+  expect((await add()).status).toBe(409);
+  const returned = await post("a", { ...switchTo, revision: 2, expectedPreviousVersion: 3, expectedVersion: 4 });
+  expect(returned.status, await returned.text()).toBe(200);
+  expect(doc("a").session?.participants.actor.heroPoints).toBe(0);
+});
+
+it("does not enroll on a just-paused map or lose the balance when enrollment races a map switch", async () => {
+  const add = await setupSpentPointOnAbsentMap();
+  const results = await Promise.all([add(), post("a", { ...switchTo, revision: 2, expectedPreviousVersion: 2, expectedVersion: 4 })]);
+  expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+  if (results[1].status === 200) {
+    expect(doc("b").session?.participants).toEqual({});
+    expect((await add()).status).toBe(409);
+  } else {
+    expect(Object.values(doc("b").session!.participants).map(({ heroPoints }) => heroPoints)).toEqual([0]);
+  }
+  expect(doc("a").session?.participants.actor.heroPoints).toBe(0);
 });
 
 it("does not disclose or alter foreign and ended maps, or combine campaign and independent balances", async () => {
@@ -151,6 +196,28 @@ it("opens the owner's verified roll and consumes Luck only once before finalizin
   expect((await (await get("a", "holder")).json()).check).toBeNull();
   expect(mocks.random).toHaveBeenCalledTimes(2);
   expect(doc("a").session?.participants.actor.heroPoints).toBe(1);
+});
+
+it("offers only the active linked sheet's eligible specialization to the GM and persists its label", async () => {
+  makeMap("a", 0);
+  store.set("users/actor/characters/char-actor", {
+    userId: "actor", identity: { name: "A" }, status: { powerLevel: 10 },
+    attributes: [], skills: [{ id: "arcane-lore", parentId: "ESPECIALIDADE", specialization: "Conhecimento arcano", value: 4 }],
+    advantages: [], powers: [],
+  });
+  expect((await post("a", start)).status).toBe(200);
+  const gm = await (await get("a", "gm", "?participant=actor")).json();
+  expect(gm.skillOptions).toMatchObject({ participantId: "actor" });
+  expect(gm.skillOptions.options).toContainEqual({ id: "arcane-lore", label: "ESP: Conhecimento arcano" });
+  expect(gm.skillOptions.options).not.toContainEqual(expect.objectContaining({ id: "ESPECIALIDADE" }));
+  expect(await (await get("a", "holder", "?participant=actor")).json()).not.toHaveProperty("skillOptions");
+  expect((await (await get("a", "gm", "?participant=foreign")).json()).skillOptions.options).toEqual([]);
+  const prepared = await post("a", { action: "prepare-check", adventureId: "story", revision: 1, expectedVersion: 2,
+    id: "specialized-check", participantId: "actor", skillId: "arcane-lore", difficulty: 15 });
+  expect(prepared.status, await prepared.text()).toBe(200);
+  expect((await (await get("a", "actor")).json()).check).toMatchObject({
+    skillId: "arcane-lore", skillLabel: "ESP: Conhecimento arcano",
+  });
 });
 
 it("counts observed initiative wraps once and preserves the total when the next map starts at a different round", async () => {

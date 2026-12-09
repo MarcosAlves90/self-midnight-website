@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountsNotUnderErasure, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
+import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modules/luck/adventure-map-transfer";
+import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
 import { resolveEncounterParticipantDrafts } from "@/services/repository/encounter-repo";
 import {
   addTabletopCharacter, assertTabletopCommand, inviteToTabletop,
@@ -85,7 +87,8 @@ export async function POST(request: Request, { params }: Context) {
       if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
       const current = mapStoredEncounter(snapshot.id, snapshot.data()!);
       assertTabletopCommand(current, actor.uid, command);
-      if (command.type === "add-character" && current.state.standaloneAdventure?.paused)
+      const adventure = current.state.standaloneAdventure;
+      if (command.type === "add-character" && adventure?.paused)
         throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
       let updated;
       if (command.type === "invite" && guestId !== undefined) {
@@ -120,6 +123,21 @@ export async function POST(request: Request, { params }: Context) {
         } catch (error) {
           if (error instanceof TabletopError) throw error;
           throw new TabletopError(400, error instanceof Error ? error.message : "Não foi possível adicionar a ficha.");
+        }
+        if (adventure) {
+          const snapshot = await transaction.get(db.collection("standaloneAdventures").doc(adventure.id));
+          const stored = snapshot.data() as {
+            session?: Pick<AdventureLuckSession, "gmId" | "activeEncounterId">;
+            bank?: AdventureHeroPointBank;
+            ended?: boolean;
+          } | undefined;
+          if (!updated.session || !stored?.bank || stored.ended ||
+              stored.session?.gmId !== current.adminId || stored.session.activeEncounterId !== current.id)
+            throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
+          updated = { ...updated, session: restoreAdventureEnrollment({
+            gmId: current.adminId, status: current.status, version: updated.version,
+            encounter: updated.state, session: updated.session,
+          }, current.state.participants, stored.bank) };
         }
         transaction.update(ref, {
           state: updated.state, session: updated.session,

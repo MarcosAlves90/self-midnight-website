@@ -32,6 +32,7 @@ interface StoredCheck {
   mapVersion: number;
   roll?: AdventureLuckRoll;
   initialRank: number;
+  skillLabel?: string;
   cancelled?: true;
 }
 
@@ -43,8 +44,28 @@ function checkView(data: StoredAdventure, row: StoredCheck, uid: string) {
   const roll = row.roll ? luckClientRoll(row.roll, reserve, row.initialRank) : null;
   const open = data.session.activeEncounterId === row.encounterId && data.openRollId === row.request.id && !row.cancelled;
   if (roll) roll.canSpend &&= uid === row.ownerId && open;
-  return { id: row.request.id, skillId: row.request.skillId, participantId: row.request.participantId,
+  return { id: row.request.id, skillId: row.request.skillId, skillLabel: row.skillLabel, participantId: row.request.participantId,
     canRoll: row.ownerId === uid && !row.roll && open, canDecide: row.ownerId === uid && open && Boolean(roll && !roll.decision), roll, cancelled: row.cancelled ?? false };
+}
+
+async function loadSkillOptions(db: FirebaseFirestore.Firestore, tx: FirebaseFirestore.Transaction,
+  map: EncounterDocument, participantId: string) {
+  const token = Object.hasOwn(map.state.participants, participantId) ? map.state.participants[participantId] : undefined;
+  if (!token?.characterId || token.kind === "object") return [];
+  const owner = getEncounterParticipantUserId(token);
+  if (owner !== map.adminId && !map.participantUserIds.includes(owner)) return [];
+  const sheet = await tx.get(db.collection("users").doc(owner).collection("characters").doc(token.characterId));
+  if (!sheet.exists) return [];
+  const character = mapFirestoreToCharacter(sheet.id, sheet.data()!);
+  const snapshot = requireMap(map);
+  return character.skills.flatMap(({ id, isTemplate }) => {
+    if (isTemplate) return [];
+    try {
+      const { label } = projectAdventureSkill({ map: snapshot, ownerId: owner, character,
+        check: { id: "options", participantId, skillId: id, difficulty: 15 } });
+      return [{ id, label }];
+    } catch { return []; }
+  });
 }
 
 function reply(error: unknown) {
@@ -114,7 +135,11 @@ export async function GET(request: Request, { params }: Context) {
         : undefined;
       const source = activeMap?.exists ? readMap(activeMap) : undefined;
       const activeMapVersion = source?.adminId === user.uid ? source.version : undefined;
-      return NextResponse.json({ adventure: view(data, encounterId, user.uid), isLinked: Boolean(binding), activeMapVersion,
+      const participantId = new URL(request.url).searchParams.get("participant");
+      const skillOptions = participantId && binding && map.adminId === user.uid && !data.ended &&
+        data.session.activeEncounterId === map.id && !data.openRollId && map.session
+        ? { participantId, options: await loadSkillOptions(db, tx, map, participantId) } : undefined;
+      return NextResponse.json({ adventure: view(data, encounterId, user.uid), isLinked: Boolean(binding), activeMapVersion, skillOptions,
         check: check?.encounterId === encounterId ? checkView(data, check, user.uid) : null });
     }, { readOnly: true });
   } catch (error) { return reply(error); }
@@ -215,7 +240,8 @@ export async function POST(request: Request, { params }: Context) {
         const rank = luckRank(character.advantages, session.seriesPowerLevel);
         if (command.action === "prepare-check") {
           const request = { id: input.id, participantId: input.participantId, skillId: input.skillId, difficulty: input.difficulty };
-          const check: StoredCheck = { request, encounterId, ownerId, characterId: character.id, mapVersion: map.version, initialRank: rank };
+          const check: StoredCheck = { request, encounterId, ownerId, characterId: character.id, mapVersion: map.version,
+            initialRank: rank, skillLabel: projected.label };
           const next = { ...data, session: { ...session, revision: session.revision + 1 }, openRollId: command.id };
           tx.create(checkRef, check);
           tx.set(adventureRef, next);

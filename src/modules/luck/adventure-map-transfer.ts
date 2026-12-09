@@ -44,6 +44,24 @@ function validBalance(value: number): number {
   return value;
 }
 
+function startingBalance(bank: AdventureHeroPointBank, key: string): number {
+  return Object.hasOwn(bank, key) ? validBalance(bank[key]) : 1;
+}
+
+/** Restore only newly enrolled linked characters; existing actors have the live balances. */
+export function restoreAdventureEnrollment(
+  map: AdventureMapSnapshot,
+  previousParticipants: EncounterState["participants"],
+  bank: AdventureHeroPointBank,
+): SessionState {
+  const participants = { ...map.session.participants };
+  for (const row of linkedRoster(map)) {
+    if (!Object.hasOwn(previousParticipants, row.id))
+      participants[row.id] = { ...row.actor, heroPoints: startingBalance(bank, row.key) };
+  }
+  return { ...map.session, participants };
+}
+
 /** Transfer in one storage transaction, after checking both exact encounter
  * versions and treating the departing map as the only live balance source.
  * The caller must reject writes to previously linked, non-active adventure maps
@@ -78,7 +96,7 @@ export function transferAdventureMap({
   for (const row of linkedRoster(target)) {
     // A character starts at one only on first joining this adventure, not
     // when returning later with an explicitly saved zero.
-    const balance = Object.hasOwn(nextBank, row.key) ? validBalance(nextBank[row.key]) : 1;
+    const balance = startingBalance(nextBank, row.key);
     nextBank[row.key] = balance;
     participants[row.id] = { ...row.actor, heroPoints: balance };
   }

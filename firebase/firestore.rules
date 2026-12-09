@@ -223,6 +223,9 @@ service cloud.firestore {
         && collectionName != "encounterInventionProjects"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
+        && collectionName != "standaloneAdventures"
+        && collectionName != "standaloneAdventureMaps"
+        && collectionName != "standaloneAdventureActive"
         && collectionName != "encounterLuck";
       allow write: if isAdmin()
         && collectionName != "narrativeReviews"
@@ -244,6 +247,9 @@ service cloud.firestore {
         && collectionName != "encounterInventionProjects"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
+        && collectionName != "standaloneAdventures"
+        && collectionName != "standaloneAdventureMaps"
+        && collectionName != "standaloneAdventureActive"
         && collectionName != "encounterLuck"
         && collectionName != "users"
         && collectionName != "campaigns";

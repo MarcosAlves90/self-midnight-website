@@ -4,16 +4,15 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { INITIAL_SKILLS } from "@/lib/character/skills";
 import type { LuckClientRoll } from "@/modules/luck/luck";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 interface AdventureView {
   adventure: { id: string; revision: number; round: number; isActiveMap: boolean; hasOpenRoll: boolean; ended: boolean } | null;
   activeMapVersion?: number;
-  check?: { id: string; skillId: string; participantId: string; canRoll: boolean; canDecide: boolean; cancelled: boolean; roll: LuckClientRoll | null } | null;
+  skillOptions?: { participantId: string; options: Array<{ id: string; label: string }> };
+  check?: { id: string; skillId: string; skillLabel?: string; participantId: string; canRoll: boolean; canDecide: boolean; cancelled: boolean; roll: LuckClientRoll | null } | null;
 }
-const skills = INITIAL_SKILLS.filter((skill) => !skill.isTemplate);
 
 export function EncounterStandaloneAdventure({ encounter, userId, getToken }: {
   encounter: EncounterDocument; userId: string; getToken: () => Promise<string>;
@@ -25,7 +24,7 @@ export function EncounterStandaloneAdventure({ encounter, userId, getToken }: {
   const [powerLevel, setPowerLevel] = useState("10");
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [participantId, setParticipantId] = useState("");
-  const [skillId, setSkillId] = useState(skills[0]?.id ?? "");
+  const [selectedSkill, setSelectedSkill] = useState<{ participantId: string; id: string }>();
   const [difficulty, setDifficulty] = useState("15");
   const endpoint = `/api/encounters/${encodeURIComponent(encounter.id)}/adventure`;
   const gm = encounter.adminId === userId;
@@ -36,12 +35,17 @@ export function EncounterStandaloneAdventure({ encounter, userId, getToken }: {
     (!encounter.state.started || encounter.state.activeParticipantId === entry.id));
   const targetId = targets.some((entry) => entry.id === participantId) ? participantId : targets[0]?.id;
 
+  const options = view?.skillOptions?.participantId === targetId ? view?.skillOptions?.options : undefined;
+  const skillId = selectedSkill && selectedSkill.participantId === targetId && options?.some((skill) => skill.id === selectedSkill.id)
+    ? selectedSkill.id : options?.[0]?.id ?? "";
+  const readEndpoint = gm && targetId ? endpoint + "?participant=" + encodeURIComponent(targetId) : endpoint;
+
   useEffect(() => {
     if (!open || busy) return;
     const controller = new AbortController();
     async function refresh() {
       try {
-        const response = await fetch(endpoint, {
+        const response = await fetch(readEndpoint, {
           headers: { Authorization: `Bearer ${await getToken()}` }, signal: controller.signal, cache: "no-store",
         });
         const data = await response.json();
@@ -54,7 +58,7 @@ export function EncounterStandaloneAdventure({ encounter, userId, getToken }: {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 8000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [busy, encounter.version, endpoint, getToken, open]);
+  }, [busy, encounter.version, readEndpoint, getToken, open]);
 
   async function run(action: string, fields: Record<string, string | number> = {}) {
     if (busy) return;
@@ -97,18 +101,21 @@ export function EncounterStandaloneAdventure({ encounter, userId, getToken }: {
           expectedPreviousVersion: view.activeMapVersion!,
         })}>Ativar este mapa</Button>}
       {gm && staged?.isActiveMap && !staged.hasOpenRoll && <div className="space-y-2">
-        {targetId && skillId && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+        {targetId && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
           event.preventDefault();
+          if (!skillId) return;
           void run("prepare-check", { id: crypto.randomUUID(), participantId: targetId, skillId, difficulty: Number(difficulty) });
         }}>
           <label>Participante<NativeSelect value={targetId} onChange={(event) => setParticipantId(event.target.value)}>
             {targets.map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}
           </NativeSelect></label>
-          <label>Perícia<NativeSelect value={skillId} onChange={(event) => setSkillId(event.target.value)}>
-            {skills.map((skill) => <option key={skill.id} value={skill.id}>{skill.name}</option>)}
+          <label>Perícia<NativeSelect value={skillId} disabled={!options?.length}
+            onChange={(event) => setSelectedSkill({ participantId: targetId, id: event.target.value })}>
+            {!options?.length && <option value="">{options ? "Nenhuma perícia disponível" : "Carregando perícias"}</option>}
+            {options?.map((skill) => <option key={skill.id} value={skill.id}>{skill.label}</option>)}
           </NativeSelect></label>
           <label>CD<Input type="number" min={0} max={100} required value={difficulty} onChange={(event) => setDifficulty(event.target.value)} /></label>
-          <Button type="submit" disabled={busy}>Preparar teste</Button>
+          <Button type="submit" disabled={busy || !skillId}>Preparar teste</Button>
         </form>}
         <div className="flex flex-wrap gap-2">
           {!encounter.state.started && <Button variant="outline" disabled={busy} onClick={() => void run("advance-round")}>Avançar rodada narrativa</Button>}
@@ -119,7 +126,7 @@ export function EncounterStandaloneAdventure({ encounter, userId, getToken }: {
         </div>
       </div>}
       {check && <section className="space-y-2 rounded-md border p-3" aria-label="Teste de perícia">
-        <p>{skills.find(({ id }) => id === check.skillId)?.name ?? check.skillId} · {encounter.state.participants[check.participantId]?.label}</p>
+        <p>{check.skillLabel ?? check.skillId} · {encounter.state.participants[check.participantId]?.label}</p>
         {check.cancelled ? <p>Teste cancelado.</p> : <>
           {check.canRoll && <Button disabled={busy} onClick={() => void run("roll-check", { id: check.id })}>Rolar teste</Button>}
           {check.roll && <p>{check.roll.decision ? `Total final: ${check.roll.total} · ${check.roll.outcome === "success" ? "Sucesso" : "Falha"}` :
