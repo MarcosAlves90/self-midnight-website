@@ -1,7 +1,41 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createCureTransactionRolls } from "./cure-transaction-rolls";
 
 const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
+
+describe("Cure dice across transaction attempts", () => {
+  it("leaves rejected requests undrawn and reuses the exact dice on retry", () => {
+    const draw = vi.fn().mockReturnValueOnce(7).mockReturnValueOnce(16);
+    const startAttempt = createCureTransactionRolls("at-distance", draw);
+    startAttempt();
+    expect(draw).not.toHaveBeenCalled();
+    const first = startAttempt();
+    expect([first(), first()]).toEqual([7, 16]);
+    const retry = startAttempt();
+    expect([retry(), retry()]).toEqual([7, 16]);
+    expect(() => retry()).toThrow(/mais rolagens/);
+    expect(draw).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([undefined, "area", "empathetic", "energizing", "at-perception", "affliction-recovery", "resurrection"])(
+    "allows a single roll for %s", (mode) => {
+      const draw = vi.fn(() => 11);
+      const attempt = createCureTransactionRolls(mode, draw)();
+      expect(attempt()).toBe(11);
+      expect(() => attempt()).toThrow(/mais rolagens/);
+      expect(draw).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["stabilize", "stabilize-area", "disease-poison", "disease-poison-area", "restorative", "restorative-persistent"])(
+    "does not draw dice for %s", (mode) => {
+      const draw = vi.fn(() => 11);
+      expect(createCureTransactionRolls(mode, draw)()).toThrow(/mais rolagens/);
+      expect(draw).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe("character Cure route", () => {
   it("keeps authentication, strict payload parsing and transactional writes", () => {
@@ -15,7 +49,7 @@ describe("character Cure route", () => {
   it("resolves linked sheets before invoking the canonical Cure boundary", () => {
     expect(source).toContain("mapCharacterSnapshot");
     expect(source).toContain("executeCharacterCure(");
-    expect(source).toContain("fixedRoller(checkRolls)");
+    expect(source).toContain("checkRolls()");
     expect(source).toContain("actor.characterId");
     expect(source).toContain('message: "Não foi possível executar Cura"');
   });
@@ -24,7 +58,6 @@ describe("character Cure route", () => {
     expect(source).toContain("executeCharacterCureAtDistance");
     expect(source).toContain('input.mode === "at-distance"');
     expect(source).toContain("listCharacterCureAtDistanceOptions");
-    expect(source).toContain("Array.from({ length: 2 }, randomD20)");
     expect(source).toContain("targetCharacter");
   });
 
@@ -34,7 +67,6 @@ describe("character Cure route", () => {
     expect(source).toContain("listCharacterCureAtPerceptionOptions");
     expect(source).toContain("perceptionCures");
     expect(source).toContain("perceptionTargets");
-    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
     expect(source).toContain("targetCharacter");
   });
 
@@ -44,7 +76,6 @@ describe("character Cure route", () => {
     expect(source).toContain("listCharacterCureEmpatheticOptions");
     expect(source).toContain("empatheticCures");
     expect(source).toContain("empatheticTargets");
-    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
     expect(source).toContain("targetCharacter");
   });
 
@@ -54,7 +85,6 @@ describe("character Cure route", () => {
     expect(source).toContain("listCharacterCureEnergizingOptions");
     expect(source).toContain("energizingCures");
     expect(source).toContain("energizingTargets");
-    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
     expect(source).toContain("targetCharacter");
   });
 
@@ -82,7 +112,6 @@ describe("character Cure route", () => {
     expect(source).toContain("listCharacterCureAreaOptions");
     expect(source).toContain("areaCures");
     expect(source).toContain("areaTargets");
-    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
     expect(source).toContain("targetCharacters");
   });
 
@@ -103,7 +132,6 @@ describe("character Cure route", () => {
     expect(source).toContain("afflictionRecoveryCures");
     expect(source).toContain("afflictionSourceParticipantId");
     expect(source).toContain("afflictionPowerId");
-    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
   });
 
   it("keeps Resurrection explicit, time-bound and single-roll", () => {
@@ -112,7 +140,6 @@ describe("character Cure route", () => {
     expect(source).toContain("listCharacterCureResurrectionOptions");
     expect(source).toContain("resurrections");
     expect(source).toContain("minutesSinceDeath");
-    expect(source).toContain("Array.from({ length: 1 }, randomD20)");
   });
 
   it("keeps Stabilize explicit and separate from the rolled Cure path", () => {

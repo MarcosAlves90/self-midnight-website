@@ -2229,7 +2229,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       throw new Error("o alvo de Cura é inválido");
     }
 
-    const [actorCharacter, targetCharacter] = await Promise.all([
+    let [actorCharacter, targetCharacter] = await Promise.all([
       this.loadEncounterCharacter(current, actorId).then((character) =>
         projectDynamicPowers(current.state, actorId, character),
       ),
@@ -2238,6 +2238,18 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (input.mode === undefined && input.expectedVersion !== undefined &&
         encountersById.get(encounterId)?.version !== input.expectedVersion) {
       throw new Error("A mesa mudou. Abra o menu do alvo novamente.");
+    }
+    if (input.mode === undefined && input.expectedVersion !== undefined) {
+      // Local sheets can change without advancing the encounter revision.
+      // Re-read both in the same synchronous turn as resolution, not across awaits.
+      const actorSnapshot = new LocalCharacterRepository(actorCharacter.userId)
+        .readCharacterSnapshot(actorCharacter.id);
+      const targetSnapshot = new LocalCharacterRepository(targetCharacter.userId)
+        .readCharacterSnapshot(targetCharacter.id);
+      if (!actorSnapshot || !targetSnapshot)
+        throw new Error("Uma ficha mudou. Abra o menu do alvo novamente.");
+      actorCharacter = projectDynamicPowers(current.state, actorId, actorSnapshot);
+      targetCharacter = targetSnapshot;
     }
     const result =
       input.mode === "disease-poison"

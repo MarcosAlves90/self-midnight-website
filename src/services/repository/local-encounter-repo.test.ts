@@ -126,6 +126,17 @@ describe("targeted local Cure concurrency", () => {
       unblock();
       await rejected;
       expect(rolls).not.toHaveBeenCalled();
+      const characterRepo = new LocalCharacterRepository(uid);
+      reads.mockImplementation(async function (this: LocalCharacterRepository, id: string) {
+        const snapshot = await original.call(this, id);
+        await characterRepo.updateCharacter(id, { powers: [] });
+        return snapshot;
+      });
+      await expect(repo.executeCure(table.id, { ...action, expectedVersion: changed.version }))
+        .rejects.toThrow("Cure power was not found on the actor sheet");
+      expect(rolls).not.toHaveBeenCalled();
+      reads.mockRestore();
+      await characterRepo.updateCharacter(characterId, { powers: sheet.powers });
       const fresh = await repo.executeCure(table.id, { ...action, expectedVersion: changed.version });
       expect(fresh.encounter.state.actionsByParticipant[targetId].standard).toBe(0);
       expect(rolls).toHaveBeenCalledTimes(1);
