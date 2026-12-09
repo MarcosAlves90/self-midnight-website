@@ -2666,6 +2666,9 @@ export function assertEncounterTeamAttackAllowed(
     if (!hasOwnParticipant(state.participants, participantId)) {
       throw new Error("team attack participant was not found");
     }
+    if (!canTakeInitiativeTurn(state, participantId)) {
+      throw new Error("an inanimate object cannot contribute to a team attack");
+    }
   }
 
   const activeParticipantId = state.activeParticipantId;
@@ -4253,6 +4256,9 @@ function reduceEncounterEvent(
       if (!hasOwnParticipant(state.participants, event.participantId)) {
         throw new Error("participant was not found");
       }
+      if (!canTakeInitiativeTurn(state, event.participantId)) {
+        throw new Error("an inanimate object cannot spend actions");
+      }
       if (state.surpriseRound && !state.surpriseRound.actingIds.includes(event.participantId)) {
         throw new Error("Este participante não age na rodada de surpresa.");
       }
@@ -4342,6 +4348,9 @@ function reduceEncounterEvent(
       );
       if (!hasOwnParticipant(state.participants, event.participantId)) {
         throw new Error("participant was not found");
+      }
+      if (!canTakeInitiativeTurn(state, event.participantId)) {
+        throw new Error("an inanimate object cannot delay a turn");
       }
       if (state.activeParticipantId !== event.participantId) {
         throw new Error("only the active participant can delay a turn");

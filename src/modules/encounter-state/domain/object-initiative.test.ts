@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEncounterEvent, createEncounterState } from "./encounter-state";
+import { applyEncounterEvent, assertEncounterTeamAttackAllowed, createEncounterState } from "./encounter-state";
 
 function battle() {
   let state = createEncounterState("objects-on-map");
@@ -36,6 +36,24 @@ describe("initiative and inanimate map objects", () => {
     } };
     expect(applyEncounterEvent(old, { type: "advance-turn" }).state)
       .toMatchObject({ round: 2, activeParticipantId: "hero" });
+  });
+
+  it("denies legacy object action budgets and delay entries without blocking a legitimate advance", () => {
+    const started = applyEncounterEvent(battle(), { type: "start-encounter" }).state;
+    const legacy = { ...started, activeParticipantId: "crate", actionsByParticipant: {
+      ...started.actionsByParticipant, crate: { standard: 1, move: 1, free: 1 },
+    } };
+    expect(() => applyEncounterEvent(legacy, {
+      type: "spend-action", participantId: "crate", actionType: "standard",
+    })).toThrow(/object/);
+    expect(() => applyEncounterEvent(legacy, {
+      type: "delay-turn", participantId: "crate",
+    })).toThrow(/object/);
+    const after = applyEncounterEvent(legacy, { type: "advance-turn" }).state;
+    const delayed = { ...after, delayedTurnsByParticipant: {
+      crate: { round: 1, initiativeIndex: after.initiativeOrder.indexOf("crate") },
+    } };
+    expect(() => assertEncounterTeamAttackAllowed(delayed, ["crate", "construct"])).toThrow(/object/);
   });
 
   it("rejects a fight with only scenery", () => {
