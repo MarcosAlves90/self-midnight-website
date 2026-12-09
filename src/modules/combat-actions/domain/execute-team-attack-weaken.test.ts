@@ -1,3 +1,4 @@
+import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterDocument } from "@/lib/types/character";
 import type { Power } from "../../powers";
@@ -238,4 +239,23 @@ describe("executeTeamAttackWithWeaken", () => {
     expect(encounter).toEqual(before);
     expect(rollD20).not.toHaveBeenCalled();
   });
+});
+
+it.each([true, false])("retries the actual combined Weaken save only for an approved match: %s", (matches) => {
+  const focus = { kind: "effect", effectId: "enfraquecer", descriptor: "shadow" } as const;
+  const target = { ...character("villain-1"), advantages: [{
+    id: "sc", advantageId: "segunda_chance", ranks: 1, secondChanceFocuses: [focus],
+  }] };
+  const approved = setEncounterSecondChanceApproval(startedEncounter(), "villain-1", target, focus, true);
+  const base = request();
+  const roll = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(15)
+    .mockReturnValueOnce(1).mockReturnValueOnce(20);
+  const result = executeTeamAttackWithWeaken(approved, session(), {
+    ...base, targetCharacter: target, teamAttack: { ...base.teamAttack, members: base.teamAttack.members.map((member) => ({
+      ...member, power: { ...member.power, descriptors: [matches ? "shadow" : "wind"] },
+    })) },
+  }, roll);
+  expect(result.weaken?.kind === "resolved" && result.weaken.resolution.resistance.outcome)
+    .toBe(matches ? "resisted" : "failed");
+  expect(roll).toHaveBeenCalledTimes(matches ? 4 : 3);
 });

@@ -425,6 +425,7 @@ export function executePowerMultiattackWithWeaken(
 
     const weakenRequest = toWeakenRequest(request, target, attack);
     const resolution = resolvePowerWeakenAfterHit({
+      encounter,
       attack: toAttackContext(weakenRequest),
       request: weakenRequest,
       session: currentSession,
@@ -552,6 +553,7 @@ export function executePowerMultiattackWithWeakenOutcome(
 
     const weakenRequest = toWeakenRequest(request, target, attack);
     const resolution = resolvePowerWeakenAfterHitOutcome({
+      encounter,
       attack: toAttackContext(weakenRequest),
       request: weakenRequest,
       session: currentSession,

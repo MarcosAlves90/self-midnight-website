@@ -8,7 +8,10 @@ import type { LinkedOffensiveComponent } from "@/modules/powers/domain/linked-of
  * (e.g. a separate triggered recovery check). Immunity may bypass the roller
  * entirely and must not consume or reserve a die unnecessarily.
  */
-export function createLinkedResistanceRolls(roll: D20Roller) {
+export function createLinkedResistanceRolls(
+  roll: D20Roller,
+  selectBase: (defense: LinkedOffensiveComponent["defense"]) => number = roll,
+) {
   const shared = new Map<LinkedOffensiveComponent["defense"], number>();
   return (defense: LinkedOffensiveComponent["defense"]): D20Roller => {
     let first = true;
@@ -17,7 +20,7 @@ export function createLinkedResistanceRolls(roll: D20Roller) {
       first = false;
       const frozen = shared.get(defense);
       if (frozen !== undefined) return frozen;
-      const value = roll();
+      const value = selectBase(defense);
       shared.set(defense, value);
       return value;
     };

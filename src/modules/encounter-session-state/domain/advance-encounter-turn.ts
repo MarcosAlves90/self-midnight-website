@@ -2660,6 +2660,7 @@ export function advanceEncounterTurn(
         rollSecondaryWeaken === undefined
           ? undefined
           : () => rollSecondaryWeaken(request),
+        nextEncounter,
       );
       nextSession = result.session;
       secondaryWeakenResistances.push(result);
@@ -2705,6 +2706,7 @@ export function advanceEncounterTurn(
           rollSecondaryWeaken === undefined
             ? undefined
             : () => rollSecondaryWeaken(scheduled.request),
+          nextEncounter,
         );
         nextSession = result.session;
         secondaryWeakenResistances.push(result);

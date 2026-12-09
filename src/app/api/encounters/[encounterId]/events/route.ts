@@ -1,3 +1,4 @@
+import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { executeEncounterAid } from "@/modules/encounter-session-state/application/execute-encounter-aid";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { applyPresentOrRetiredSummonCommand, startSceneSummon } from "@/modules/encounter-session-state/application/execute-scene-summon";
@@ -1233,6 +1234,33 @@ export async function POST(
         if (output.encounter === current.state && output.session === current.session)
           return { document: current, cloudAreaResolutions: [] };
         const patch = { state: output.encounter, session: output.session, version: current.version + 1, updatedAt: new Date() };
+        const updated = { ...current, ...patch };
+        await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
+        transaction.update(reference, patch);
+        return { document: updated, cloudAreaResolutions: [] };
+      }
+
+      if (event.type === "approve-second-chance-focus") {
+        if (!canReferee) throw new EncounterHttpError(403, "Somente o mestre pode aprovar Segunda Chance.");
+        if (current.status !== "active" || current.version !== event.expectedVersion)
+          throw new EncounterHttpError(409, "O encontro mudou. Confira a aprovação novamente.");
+        const row = Object.hasOwn(current.state.participants, event.participantId)
+          ? current.state.participants[event.participantId] : undefined;
+        const ownerId = row ? getEncounterParticipantUserId(row) : undefined;
+        if (!ownerId || !row?.characterId || row.kind === "object" ||
+            (ownerId !== current.adminId && !current.participantUserIds.includes(ownerId)))
+          throw new EncounterHttpError(409, "Ficha vinculada não disponível.");
+        const sheet = await transaction.get(db.collection("users").doc(ownerId).collection("characters").doc(row.characterId));
+        if (!sheet.exists) throw new EncounterHttpError(409, "Ficha vinculada não disponível.");
+        let state;
+        try {
+          state = setEncounterSecondChanceApproval(current.state, event.participantId,
+            mapFirestoreToCharacter(sheet.id, sheet.data() ?? {}), event.focus, event.approved);
+        } catch (cause) {
+          throw new EncounterHttpError(400, cause instanceof Error ? cause.message : "Aprovação indisponível.");
+        }
+        if (state === current.state) return { document: current, cloudAreaResolutions: [] };
+        const patch = { state, version: current.version + 1, updatedAt: new Date() };
         const updated = { ...current, ...patch };
         await captureEncounterArchiveOutcome(db, transaction, current, updated, user.uid, event.type);
         transaction.update(reference, patch);

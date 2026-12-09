@@ -1,3 +1,4 @@
+import type { EncounterState } from "@/modules/encounter-state";
 import type { D20Roller } from "../../check-resolution";
 import { getPowerEffectProfile, type Power } from "../../powers";
 import type { SessionState } from "../../session-state";
@@ -113,12 +114,14 @@ export function executeSecondaryPowerAttackWithWeaken(
   session: SessionState,
   request: SecondaryWeakenRequest,
   rollD20?: D20Roller,
+  encounter?: EncounterState,
 ): SecondaryPowerAttackWithWeakenResult {
   validateRequest(request);
   validatePowerAttackWithWeakenRequest(session, request);
   return {
     request,
     ...resolvePowerWeakenAfterHit({
+      encounter,
       attack: toAttackContext(request),
       request,
       session,

@@ -1,3 +1,4 @@
+import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -727,4 +728,25 @@ describe("executePowerAttackWithAffliction", () => {
     ).toThrow("homing retry lock is no longer valid");
     expect(rollD20).not.toHaveBeenCalled();
   });
+});
+
+it.each([true, false])("uses Second Chance on a matching approved resistance: %s", (matches) => {
+  const state = createStartedEncounter();
+  const linked = { ...state, participants: { ...state.participants, "villain-1": {
+    ...state.participants["villain-1"], characterId: "ficha", userId: "owner",
+  } } };
+  const focus = { kind: "effect", effectId: "aflicao", descriptor: "shadow" } as const;
+  const defender = { ...targetCharacter, id: "ficha", userId: "owner", advantages: [{
+    id: "sc-1", advantageId: "segunda_chance", ranks: 1, secondChanceFocuses: [focus],
+  }] };
+  const approved = setEncounterSecondChanceApproval(linked, "villain-1", defender, focus, true);
+  const base = request();
+  const roll = vi.fn().mockReturnValueOnce(15).mockReturnValueOnce(7).mockReturnValueOnce(20);
+  const r = executePowerAttackWithAffliction(approved, createSessionState(), {
+    ...base, targetCharacter: defender, use: {
+      ...base.use, power: { ...base.use.power, descriptors: [matches ? "shadow" : "wind"] },
+    },
+  }, roll);
+  expect(r.resistance?.outcome).toBe(matches ? "resisted" : "failed");
+  expect(roll).toHaveBeenCalledTimes(matches ? 3 : 2);
 });

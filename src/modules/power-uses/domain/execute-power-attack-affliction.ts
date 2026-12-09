@@ -1,3 +1,5 @@
+import { resolveSecondChance } from "@/modules/advantages/domain/second-chance";
+import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { isEncounterMinion } from "../../encounter-state/domain/takedown";
 import { hasVerifiedImmunity } from "./immunity-profile";
 import type { LinkedResistanceSnapshot } from "./linked-resistance-snapshot";
@@ -418,24 +420,32 @@ export function resolvePowerAfflictionAfterHit(
     input.save,
     input.linkedResistance,
   );
-  const resistance = resolveSavingThrow(
-    {
-      attackerId: request.use.actorId,
-      targetId: request.use.targetId,
-      effectId: request.use.rule.effectId,
-      save: input.save,
-      modifiers: [
-        ...resistanceModifiers.modifiers,
-        ...getAfflictionAdvantageContext(request.use.power, request.use.rule.effectId, request.targetCharacter?.advantages).modifiers,
-      ],
-      difficulty: getAfflictionDifficulty(
-        effectRank,
-        attack.criticalHit,
-        request.criticalEffect,
-        input.resistanceDifficultyBonus,
-      ),
-    },
-    input.rollD20,
+  const { result: resistance } = resolveSecondChance(
+    input.encounter !== undefined && input.linkedResistance === undefined &&
+      request.use.rule.effectId === "aflicao" &&
+      allowsEncounterSecondChance(input.encounter, request.use.targetId, request.targetCharacter, {
+        kind: "effect", effectId: "aflicao", sourceDescriptors: request.use.power.descriptors,
+      }),
+    () => resolveSavingThrow(
+      {
+        attackerId: request.use.actorId,
+        targetId: request.use.targetId,
+        effectId: request.use.rule.effectId,
+        save: input.save,
+        modifiers: [
+          ...resistanceModifiers.modifiers,
+          ...getAfflictionAdvantageContext(request.use.power, request.use.rule.effectId, request.targetCharacter?.advantages).modifiers,
+        ],
+        difficulty: getAfflictionDifficulty(
+          effectRank,
+          attack.criticalHit,
+          request.criticalEffect,
+          input.resistanceDifficultyBonus,
+        ),
+      },
+      input.rollD20,
+    ),
+    (result) => ({ total: result.check.total, failed: result.outcome === "failed" }),
   );
   const wake = wakeAfterEffectResistance(resistanceModifiers.state, request.use.targetId);
   const application = applyAfflictionStage(

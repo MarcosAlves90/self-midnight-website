@@ -12,6 +12,7 @@ import {
 } from "@/modules/encounter-state";
 import { arePositionsAdjacent } from "@/modules/encounter-state/domain/area-geometry";
 import { consumeEncounterFeint } from "@/modules/encounter-state/domain/feint-maneuver";
+import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { canLandInTrip } from "@/modules/encounter-state/domain/trip-placement";
 import type { EncounterPosition } from "@/modules/encounter-state/domain/types";
 import {
@@ -229,11 +230,18 @@ export function executeTripManeuver(
     },
   });
   if (attack.outcome !== "hit") return finish(baseline, "miss");
-  const opposed = resolveOpposedCharacterSkillCheckOutcome({ first: first.side, second: second.side }, rollD20);
+  const fact = { kind: "maneuver", maneuver: "trip" } as const;
+  const opposed = resolveOpposedCharacterSkillCheckOutcome(
+    { first: first.side, second: second.side }, rollD20,
+    allowsEncounterSecondChance(encounter, targetId, defenderSheet, fact),
+  );
   const winner = opposed.kind === "resolved" ? opposed.result.winner : opposed.winner;
   if (winner === "first") return finish(fall(spent, aid.state, targetId, landing), "tripped", true);
   if (winner === "second" && counterLanding !== undefined) {
-    const counter = resolveOpposedCharacterSkillCheckOutcome({ first: second.side, second: first.side }, rollD20);
+    const counter = resolveOpposedCharacterSkillCheckOutcome(
+      { first: second.side, second: first.side }, rollD20,
+      allowsEncounterSecondChance(encounter, participantId, attackerSheet, fact),
+    );
     if ((counter.kind === "resolved" ? counter.result.winner : counter.winner) === "first")
       return finish(fall(spent, aid.state, participantId, counterLanding), "counter-tripped", true);
   }

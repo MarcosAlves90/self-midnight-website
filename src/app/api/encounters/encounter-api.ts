@@ -8,6 +8,7 @@ import { isDazeSkillId } from "@/modules/advantages/domain/daze-focus";
 import { parseFeintInput } from "@/modules/encounter-session-state/application/execute-feint";
 import { parseEncounterAwareness } from "@/modules/encounter-state/domain/surprise-round";
 import { parseReadyInput } from "@/modules/encounter-session-state/application/execute-ready-command";
+import { isSecondChanceCombatFocus } from "@/modules/advantages/domain/second-chance";
 import { parseGrabInput } from "@/modules/encounter-session-state/application/parse-grab-input";
 import { parseElevatedCloudReview } from "@/modules/encounter-session-state/application/elevated-cloud-review";
 import { isToolAvailability } from "@/modules/skill-resolution/domain/tool-circumstance";
@@ -797,6 +798,17 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       type: eventType,
       ...(body.event.awareness === undefined ? {} : { awareness: parseEncounterAwareness(body.event.awareness) }),
     };
+  }
+
+  if (eventType === "approve-second-chance-focus") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "expectedVersion", "focus", "approved"],
+      "Campos inválidos para aprovar Segunda Chance.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1 || typeof event.approved !== "boolean" || !isSecondChanceCombatFocus(event.focus))
+      throw new Error("Aprovação inválida para Segunda Chance.");
+    return { type: eventType, participantId: requiredString(event.participantId, "combatente"),
+      expectedVersion, focus: event.focus, approved: event.approved };
   }
 
   if (eventType === "ready-maneuver") {
