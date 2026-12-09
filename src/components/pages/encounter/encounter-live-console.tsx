@@ -1732,6 +1732,7 @@ export function EncounterLiveConsole({
               />
               <EncounterGrabAction
                 key={`${encounter.id}:${activeParticipantId}:grab`}
+                onLoadPowers={onLoadPersonalPowerOptions}
                 encounter={encounter}
                 currentUserId={currentUserId}
                 isAdministrator={isAdministrator}

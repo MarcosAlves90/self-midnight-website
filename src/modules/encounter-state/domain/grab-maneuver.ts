@@ -13,6 +13,7 @@ export interface EncounterGrabHold {
   startedRound: number;
   maintainedRound: number;
   improvedGrab: boolean;
+  extraLimbsDistracting?: true;
   improvedHold: boolean;
   grabbingFinesse?: true;
   suffocationExposureId?: string;
@@ -38,6 +39,7 @@ export function hasValidGrabHold(
     Number.isSafeInteger(hold.maintainedRound) &&
     hold.maintainedRound >= hold.startedRound &&
     typeof hold.improvedGrab === "boolean" &&
+    (hold.extraLimbsDistracting === undefined || hold.extraLimbsDistracting === true) &&
     typeof hold.improvedHold === "boolean" &&
     (hold.grabbingFinesse === undefined || hold.grabbingFinesse === true) &&
     (hold.suffocationExposureId === undefined ||
@@ -110,7 +112,7 @@ export function projectEncounterGrabConditions(
     if (!hold) continue;
     if (id === participantId) {
       conditions.add("hindered");
-      if (!hold.improvedGrab && !hold.grabbingFinesse)
+      if (hold.extraLimbsDistracting || (!hold.improvedGrab && !hold.grabbingFinesse))
         conditions.add("vulnerable");
     }
     if (hold.targetId === participantId)

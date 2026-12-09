@@ -1,3 +1,4 @@
+import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useId, useState } from "react";
@@ -32,14 +33,21 @@ export function EncounterGrabAction({
   isAdministrator,
   isApplying,
   onApply,
+  onLoadPowers,
 }: {
   encounter: EncounterDocument;
   currentUserId: string;
   isAdministrator: boolean;
   isApplying?: boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
+  onLoadPowers?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
 }) {
   const [selected, setSelected] = useState("");
+  const [limbs, setLimbs] = useState<EncounterPersonalPowerOptions>();
+  const [limbsError, setLimbsError] = useState<boolean>(false);
+  const [loadingLimbs, setLoadingLimbs] = useState(false);
+  const [limbsId, setLimbsId] = useState("");
+  const [allLimbs, setAllLimbs] = useState(false);
   const [dexterityForActor, setDexterityForActor] = useState<string>();
   const [selectedHolder, setSelectedHolder] = useState("");
   const [skill, setSkill] = useState<"athletics" | "acrobatics">("athletics");
@@ -92,6 +100,17 @@ export function EncounterGrabAction({
     getSessionActionRestriction(session, actorId) === "stunned";
   const submit = (command: GrabCommand) => {
     if (!disabled) void onApply(command);
+  };
+  const activeLimbs = limbs?.actorId === actorId && limbs.version === encounter.version ? limbs.extraLimbs ?? [] : [];
+  const extraLimbs = activeLimbs.some((option) => option.powerId === limbsId)
+    ? { powerId: limbsId, allocation: allLimbs ? "all" as const : "spare" as const } : undefined;
+  const loadLimbs = async () => {
+    if (!onLoadPowers || loadingLimbs) return;
+    setLoadingLimbs(true);
+    setLimbsError(false);
+    try { setLimbs(await onLoadPowers(actorId)); }
+    catch { setLimbsError(true); }
+    finally { setLoadingLimbs(false); }
   };
   const commandBase = {
     type: "grab-maneuver",
@@ -160,6 +179,30 @@ export function EncounterGrabAction({
         Agarrar e escapar
       </summary>
       <div className="mt-2 grid min-w-0 gap-3">
+        {canControl && onLoadPowers && <details>
+          <summary className="cursor-pointer text-xs">Membros Extras</summary>
+          <div className="mt-2 grid gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={disabled || loadingLimbs}
+              onClick={() => void loadLimbs()}>
+              {loadingLimbs ? "Consultando…" : "Consultar a ficha"}
+            </Button>
+            {limbsError && <p role="alert" className="text-xs">Não foi possível consultar os Membros Extras.</p>}
+            {limbs?.version === encounter.version && (activeLimbs.length ? <>
+              <label className="grid gap-1 text-xs">Poder utilizado
+                <NativeSelect value={extraLimbs?.powerId ?? ""} onChange={({ target }) => setLimbsId(target.value)}>
+                  <option value="">Não usar Membros Extras</option>
+                  {activeLimbs.map(({ powerId, label, rank, distracting }) => <option value={powerId} key={powerId}>
+                    {label} · graduação {rank}{distracting ? " · Distração" : ""}
+                  </option>)}
+                </NativeSelect>
+              </label>
+              {extraLimbs && <label className="flex gap-2 text-xs">
+                <Checkbox checked={allLimbs} onCheckedChange={(state) => setAllLimbs(state === true)} />
+                Usar todos os membros em Agarrar para ganhar o bônus de circunstância
+              </label>}
+            </> : <p className="text-xs">Nenhum Membro Extra disponível automaticamente.</p>)}
+          </div>
+        </details>}
         {hold && (
           <div className="grid min-w-0 gap-2">
             <p className="text-xs break-words">
@@ -197,6 +240,7 @@ export function EncounterGrabAction({
                       ...commandBase,
                       kind: "grab",
                       targetId: hold.targetId,
+                      ...(extraLimbs ? { extraLimbs } : {}),
                     })
                   }
                 >
@@ -263,6 +307,7 @@ export function EncounterGrabAction({
                   ...commandBase,
                   kind: "grab",
                   targetId: grabTarget,
+                  ...(extraLimbs ? { extraLimbs } : {}),
                   ...(dexterityForActor === actorId
                     ? { useDexterity: true }
                     : {}),
@@ -325,6 +370,7 @@ export function EncounterGrabAction({
                       ...commandBase,
                       kind: "fast-grab",
                       targetId: grabTarget,
+                      ...(extraLimbs?.allocation === "spare" ? { extraLimbs } : {}),
                       ...(dexterityForActor === actorId
                         ? { useDexterity: true }
                         : {}),

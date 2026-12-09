@@ -37,6 +37,7 @@ import {
 } from "./execute-held-strength-damage";
 import { executeResolvedGrabAction } from "./execute-resolved-grab-action";
 import { getGrabCommandTargetId, type GrabInput } from "./parse-grab-input";
+import { listExtraLimbsGrabOptions, resolveExtraLimbsGrab } from "./extra-limbs-grab";
 import { unarmedSkill } from "./execute-unarmed-disarm";
 
 export function executeGrabFromSheets(
@@ -168,6 +169,11 @@ export function executeGrabFromSheets(
       "Agarrar Rápido exige a vantagem e mãos livres para o ataque.",
     );
   const target = assertSheet(command.targetId, targetSheet);
+  if (fast && command.extraLimbs?.allocation === "all")
+    throw new Error("Use Agarrar para aplicar todos os membros à tentativa.");
+  const extra = command.extraLimbs
+    ? resolveExtraLimbsGrab(command.extraLimbs, listExtraLimbsGrabOptions(encounter, session, actorId, actorSheet))
+    : undefined;
   const range = checkDirectDamageRange(actor.position, target.position, {
     range: "close",
     rank: 0,
@@ -250,6 +256,7 @@ export function executeGrabFromSheets(
       actorId,
       targetId: target.id,
       rank: grabRank,
+      ...(extra?.grabCircumstanceBonus ? { grabCircumstanceBonus: extra.grabCircumstanceBonus } : {}),
       ...(finesse ? { grabbingFinesse: true } : {}),
       strength: rank(targetSheet, target.id, "FOR"),
       // Choosing Dodge as a resistance uses its rank, not the active defense
@@ -261,10 +268,8 @@ export function executeGrabFromSheets(
           purchasedDodge,
           getWeakenedTraitPoints(session, target.id, "esquiva"),
         ),
-      improvedGrab: hasPositiveAdvantage(
-        actorSheet.advantages,
-        "agarrar_aprimorado",
-      ),
+      improvedGrab: extra?.improvedGrab === true || hasPositiveAdvantage(actorSheet.advantages, "agarrar_aprimorado"),
+      ...(extra?.distracting ? { extraLimbsDistracting: true as const } : {}),
       improvedHold: hasPositiveAdvantage(
         actorSheet.advantages,
         "imobilizacao_aprimorada",

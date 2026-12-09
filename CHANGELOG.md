@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 - Allows normal untrained Expertise checks without training, using only task context and explicit GM approval, limited to DC 10–15.
 - Records the approved context alongside the skill check result.
+- Let encounter participants use purchased Extra Limbs to assist a Grab without spending another action.
 
 ### Changed
 
