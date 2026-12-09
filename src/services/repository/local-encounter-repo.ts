@@ -32,7 +32,7 @@ import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants }
 import { assertTabletopEncounterActorAuthorized, assertTabletopDemoralizeAuthorized, isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, parseFortuneCommand, projectFortuneOptions, type FortuneCommand, type FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
-import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
+import { executeWakeSleeper, rollWakeHearing } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
 import { advanceEncounterRoundDurations } from "@/modules/encounter-session-state/domain/advance-encounter-turn";
 import { resolveRoundMoribund } from "@/modules/encounter-session-state/application/resolve-round-moribund";
 import { applyOpeningSurprise } from "@/modules/encounter-session-state/application/apply-opening-surprise";
@@ -3492,6 +3492,24 @@ export class LocalEncounterRepository implements EncounterRepository {
       const result = executeEncounterRecover(current.state, current.session, current.version, event, sheet);
       const updated = { ...current, state: result.encounter, session: result.session,
         version: current.version + 1, updatedAt: new Date() };
+      this.commitEncounterMutation(encounterId, updated);
+      persist();
+      emit();
+      return { encounter: clone(updated) };
+    }
+
+    if (event.type === "roll-wake-hearing") {
+      if (!canReferee) throw new Error("Só o mestre pode testar o despertar.");
+      if (!current.session || current.status !== "active" || current.version !== event.expectedVersion)
+        throw new Error("A cena mudou. Confira o som novamente.");
+      const linked = await this.loadEncounterCharacter(current, event.participantId);
+      if (encountersById.get(encounterId) !== current)
+        throw new Error("A cena mudou. Confira o som novamente.");
+      const latest = new LocalCharacterRepository(linked.userId).readCharacterSnapshot(linked.id);
+      if (!latest) throw new Error("A ficha vinculada não está disponível.");
+      const result = rollWakeHearing(current.state, current.session, event, latest, () => Math.floor(Math.random() * 20) + 1);
+      const updated = { ...current, state: { ...current.state, lastWakeHearing: result.receipt },
+        session: result.session, version: current.version + 1, updatedAt: new Date() };
       this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();

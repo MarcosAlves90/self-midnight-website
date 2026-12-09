@@ -15,7 +15,7 @@ import type { AdjudicateBenefitCommand } from "@/modules/encounter-session-state
 import type { MeditativeTranceCommand } from "@/modules/encounter-session-state/application/execute-meditative-trance";
 import type { DazeCommand } from "@/modules/encounter-session-state/application/execute-daze";
 import type { ManageMovementEffectCommand } from "@/modules/encounter-session-state/application/manage-movement-effect";
-import type { WakeSleeperCommand } from "../../encounter-session-state/application/execute-wake-sleeper";
+import type { RollWakeHearingCommand, WakeSleeperCommand } from "../../encounter-session-state/application/execute-wake-sleeper";
 import type { ConcentrationNullifyCommand } from "@/modules/encounter-session-state/application/manage-nullify-concentration";
 import type { ConcentrationWeakenCommand } from "@/modules/encounter-session-state/application/manage-weaken-concentration";
 import type { TreatmentReviveCommand } from "@/modules/encounter-session-state/application/execute-treatment-revive";
@@ -112,6 +112,7 @@ export type EncounterEventCommand =
   | import("../../encounter-session-state/application/execute-slam-attack").SlamAttackCommand
   | import("../../encounter-session-state/application/execute-encounter-recover").RecoverEncounterCommand
   | WakeSleeperCommand
+  | RollWakeHearingCommand
   | EncounterVehicleCollisionCommand
   | ExtraEffortActionCommand
   | TreatmentReviveCommand
@@ -506,7 +507,7 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "wake-sleeper") {
+  if (event.type === "wake-sleeper" || event.type === "roll-wake-hearing") {
     if (!isReferee)
       throw new Error("Só o mestre deste encontro pode confirmar o despertar.");
     return;

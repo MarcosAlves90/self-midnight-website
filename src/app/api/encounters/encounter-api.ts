@@ -133,6 +133,7 @@ const REMOTE_EVENT_TYPES = new Set<EncounterEventCommand["type"]>([
   "connected-favor",
   "break-entrancement-threat",
   "wake-sleeper",
+  "roll-wake-hearing",
   "confirm-imposed-scene-action",
   "manage-scene-transformation",
   "recover-in-conflict",
@@ -761,11 +762,23 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
     return { ...base, choice: event.choice };
   }
 
+  if (eventType === "roll-wake-hearing") {
+    const event = body.event;
+    assertExactFields(event, ["type", "participantId", "sourceParticipantId", "expectedVersion", "barrier", "subtle"],
+      "O teste de despertar contém campos inválidos.");
+    const expectedVersion = safeInteger(event.expectedVersion, "versão");
+    if (expectedVersion < 1 || typeof event.subtle !== "boolean" ||
+        (event.barrier !== "none" && event.barrier !== "door" && event.barrier !== "wall"))
+      throw new Error("Informe um som e uma barreira válidos.");
+    return { type: eventType, participantId: requiredString(event.participantId, "personagem"),
+      sourceParticipantId: requiredString(event.sourceParticipantId, "origem do som"),
+      expectedVersion, subtle: event.subtle, barrier: event.barrier };
+  }
+
   if (eventType === "wake-sleeper") {
     const event = body.event;
     const { reason } = event;
     const fields = ["type", "participantId", "expectedVersion", "reason"];
-    if (reason === "hearing-perception") fields.push("hearingDegrees");
     assertExactFields(event, fields, "O despertar contém campos inválidos.");
     const expectedVersion = safeInteger(event.expectedVersion, "versão");
     if (expectedVersion < 1) throw new Error("A versão do encontro é inválida.");
@@ -774,14 +787,8 @@ export function parseEncounterEvent(body: unknown): EncounterEventCommand {
       participantId: requiredString(event.participantId, "personagem"),
       expectedVersion,
     } as const;
-    if (reason === "sudden-movement" || reason === "resistance-check")
+    if (reason === "sudden-movement" || reason === "resistance-check" || reason === "outside-hearing")
       return { ...common, reason };
-    if (reason === "hearing-perception") {
-      const hearingDegrees = safeInteger(event.hearingDegrees, "graus de Percepção");
-      if (hearingDegrees < 3)
-        throw new Error("O despertar por audição exige três ou mais graus de sucesso.");
-      return { ...common, reason, hearingDegrees };
-    }
     throw new Error("Motivo de despertar inválido.");
   }
 

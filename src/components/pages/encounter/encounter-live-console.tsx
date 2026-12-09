@@ -920,6 +920,11 @@ export function EncounterLiveConsole({
     if (!openAction) return null;
 
     switch (openAction) {
+      case "wake-hearing":
+        return actionTargetId && isAdministrator && (encounter.tabletop || currentUserId === encounter.adminId) ? (
+          <EncounterWakeSleeper key={actionTargetId} encounter={encounter}
+            targetId={actionTargetId} disabled={isApplying} onConfirm={apply} />
+        ) : null;
       case "damage":
         return (
           <EncounterDamageAction
@@ -1639,12 +1644,6 @@ export function EncounterLiveConsole({
                             disabled={isApplying}
                             apply={onApplyEvent}
                           />
-                          <EncounterWakeSleeper
-                            key={`wake:${encounter.id}`}
-                            encounter={encounter}
-                            disabled={isApplying}
-                            onConfirm={apply}
-                          />
                           {trances.length > 0 && (
                             <section aria-label="Personagens em transe" className="space-y-2 rounded-md border p-3">
                               <p className="text-sm">Uma ameaça óbvia encerra o transe, sem rolagem.</p>
@@ -1963,6 +1962,12 @@ export function EncounterLiveConsole({
               setOpenAction(action);
             }}
           />
+      {encounter.state.lastWakeHearing && (
+        <p role="status" className="pointer-events-none absolute bottom-4 left-4 z-10 max-w-[calc(100%-2rem)] rounded-md border bg-background/95 px-3 py-2 text-xs shadow-sm">
+          {encounter.state.participants[encounter.state.lastWakeHearing.participantId]?.label ?? "O personagem"}
+          {encounter.state.lastWakeHearing.woke ? " acordou com o som." : " continuou dormindo."}
+        </p>
+      )}
       <span role="status" className="sr-only">
         {attentionLabels.join(". ")}
       </span>

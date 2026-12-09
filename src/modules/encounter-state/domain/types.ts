@@ -491,6 +491,7 @@ export interface EncounterState {
   lastSocialInteraction?: import("@/modules/encounter-session-state/application/resolve-social-interaction").SocialInteractionReceipt;
   benefitAdjudications?: readonly import("@/modules/encounter-session-state/application/adjudicate-benefit").BenefitAdjudication[];
   lastMeditativeTrance?: import("@/modules/encounter-session-state/application/execute-meditative-trance").TranceReceipt;
+  lastWakeHearing?: import("@/modules/encounter-session-state/application/execute-wake-sleeper").WakeHearingReceipt;
   lastDaze?: import("@/modules/encounter-session-state/application/execute-daze").DazeReceipt;
   lastDisarm?: EncounterDisarmOutcome;
   defendedWeaponWindow?: import("./defended-weapon-window").DefendedWeaponWindow;
