@@ -18,6 +18,7 @@ vi.hoisted(() => {
 });
 
 const mocks = vi.hoisted(() => ({
+  powers: [] as import("./types").Power[],
   addPower: vi.fn(),
   updatePower: vi.fn(),
   deletePower: vi.fn(),
@@ -28,14 +29,18 @@ vi.mock("@/contexts/StatusContext", () => ({
 }));
 vi.mock("@/contexts/PowersContext", () => ({
   usePowersContext: () => ({
-    powers: [],
+    powers: mocks.powers,
     addPower: mocks.addPower,
     updatePower: mocks.updatePower,
     deletePower: mocks.deletePower,
   }),
 }));
 vi.mock("@/modules/powers", () => ({ checkPowerLimit: () => false }));
-vi.mock("./power-card", () => ({ PowerCard: () => null }));
+vi.mock("./power-card", () => ({
+  PowerCard: ({ viewMode }: { viewMode: string }) => (
+    <span>{`Modo: ${viewMode}`}</span>
+  ),
+}));
 vi.mock("./power-builder-modal", () => ({
   PowerBuilderModal: () => <div role="dialog" aria-label="Editor de poder" />,
 }));
@@ -60,6 +65,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  mocks.powers = [];
 });
 
 describe("POWERS_BLOCK_ICON_ACTIONS", () => {
@@ -79,4 +85,31 @@ describe("POWERS_BLOCK_ICON_ACTIONS", () => {
       screen.getByRole("dialog", { name: "Editor de poder" }),
     ).toBeTruthy();
   });
+});
+
+it("labels the three views and remembers the selected mode", () => {
+  installLocalStorageMock();
+  mocks.powers = [
+    {
+      id: "power",
+      name: "Poder",
+      rank: 1,
+      descriptors: [],
+      effects: [],
+      modifiers: [],
+    },
+  ];
+  const section = render(<PowersSection />);
+  const field = screen.getByRole("combobox", {
+    name: "Visualização dos poderes",
+  });
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent),
+  ).toEqual(["Com capas", "Em grade", "Em lista"]);
+  fireEvent.change(field, { target: { value: "blocos" } });
+  expect(screen.getByText("Modo: blocos")).toBeTruthy();
+  expect(localStorage.getItem("powers:viewMode")).toBe("blocos");
+  section.unmount();
+  render(<PowersSection />);
+  expect(screen.getByText("Modo: blocos")).toBeTruthy();
 });

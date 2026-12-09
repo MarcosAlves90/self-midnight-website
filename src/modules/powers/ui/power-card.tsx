@@ -1,22 +1,39 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { ActionType, DurationType, Power, RangeType } from "./types";
-import { calculatePowerTotalCost } from "@/modules/powers";
-import { Tip } from "@/components/ui/tip";
-import { ViewMode } from "./index";
+import { ChevronDown, Ellipsis, Pencil, Sparkles, Trash2 } from "lucide-react";
 import {
-  ChevronDown,
-  Trash2,
-  Sparkles,
-  Edit3,
-  ChevronRight,
-} from "lucide-react";
-import { ParameterGrid } from "./components/parameter-grid";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Separator } from "@/components/ui/separator";
+import { ACTION_LABELS, DURATION_LABELS, RANGE_LABELS } from "@/lib/powers";
 import { cn } from "@/lib/utils";
-import { StaticArrayReadiness } from "./static-array-readiness";
+import { calculatePowerTotalCost } from "@/modules/powers";
 import { getEffectivePowerEffectAction } from "../domain/power-effect-profile";
+import type { ViewMode } from "./index";
+import { StaticArrayReadiness } from "./static-array-readiness";
+import type { ActionType, DurationType, Power, RangeType } from "./types";
 
 interface PowerCardProps {
   power: Power;
@@ -26,6 +43,49 @@ interface PowerCardProps {
   viewMode?: ViewMode;
 }
 
+const expandIcon =
+  "ml-auto shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]/trigger:rotate-180";
+
+const imagePositions = {
+  top: "object-top",
+  bottom: "object-bottom",
+  left: "object-left",
+  right: "object-right",
+  center: "object-center",
+};
+
+function PowerCover({ image, wide }: { image: Power["image"]; wide: boolean }) {
+  return (
+    <span
+      className={cn(
+        "relative isolate grid shrink-0 place-items-center overflow-hidden bg-muted text-muted-foreground",
+        wide ? "h-28 border-b sm:h-36" : "h-12 w-14 rounded-md sm:h-14 sm:w-20",
+      )}
+      aria-hidden="true"
+    >
+      {image ? (
+        <Image
+          src={image.url}
+          alt=""
+          fill
+          sizes={
+            wide
+              ? "(max-width: 767px) 100vw, 33vw"
+              : "(max-width: 639px) 56px, 80px"
+          }
+          quality={70}
+          className={cn(
+            "object-cover",
+            imagePositions[image.position ?? "center"] ?? "object-center",
+          )}
+        />
+      ) : (
+        <Sparkles className="size-6" />
+      )}
+    </span>
+  );
+}
+
 export function PowerCard({
   power,
   onDelete,
@@ -33,458 +93,307 @@ export function PowerCard({
   isEditMode,
   viewMode = "estendido",
 }: PowerCardProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [expandedArrangements, setExpandedArrangements] = useState<string[]>([
-    "primary",
-  ]);
+  const titleId = useId();
+  const actionMenu = useRef<HTMLButtonElement>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [expandedArrangements, setExpandedArrangements] = useState(["primary"]);
   const [expandedEffects, setExpandedEffects] = useState<string[]>([]);
 
-  const toggleArrangement = (id: string) => {
-    setExpandedArrangements((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
-
-  const toggleEffect = (id: string) => {
-    setExpandedEffects((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
-
-  const arrangements = useMemo(() => {
-    const primaryName =
-      power.primaryArrangementName || power.name || "Arranjo Principal";
-    const primary = {
-      id: "primary",
-      label: "main",
-      name: primaryName,
-      labelClassName: "text-indigo-400",
-      nameClassName: "text-zinc-500",
-      effectNameClassName: "text-blue-400/80",
-      rankBadgeClassName: "bg-blue-500/10 text-blue-300 border-blue-500/20",
-      effects: power.effects,
-      modifiers: power.modifiers,
-      effectOptions: power.effectOptions || {},
-      rank: power.rank,
-    };
-
-    const alternatives = (power.alternatives || []).map((alt) => ({
-      id: alt.id,
-      label: "alt",
-      name: alt.name || "Arranjo Alternativo",
-      labelClassName: "text-emerald-400",
-      nameClassName: "text-emerald-400/80",
-      effectNameClassName: "text-emerald-400/80",
-      rankBadgeClassName:
-        "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
-      effects: alt.effects || [],
-      modifiers: alt.modifiers || [],
-      effectOptions: alt.effectOptions || {},
-      rank: alt.rank || power.rank,
-    }));
-
-    return [primary, ...alternatives];
-  }, [power]);
-
+  const arrangements = useMemo(
+    () => [
+      {
+        id: "primary",
+        label: "Principal",
+        name: power.primaryArrangementName || power.name || "Arranjo principal",
+        effects: power.effects,
+        modifiers: power.modifiers,
+        options: power.effectOptions,
+        rank: power.rank,
+      },
+      ...(power.alternatives ?? []).map((alternative) => ({
+        id: alternative.id,
+        label: "Alternativo",
+        name: alternative.name || "Arranjo alternativo",
+        effects: alternative.effects ?? [],
+        modifiers: alternative.modifiers ?? [],
+        options: alternative.effectOptions,
+        rank: alternative.rank || power.rank,
+      })),
+    ],
+    [power],
+  );
   const cost = useMemo(() => calculatePowerTotalCost(power), [power]);
+  const name = power.name || "Poder sem nome";
+  const canManage = isEditMode && (onEdit || onDelete);
 
   return (
-    <div
-      className={cn(
-        "mobile-deferred-card group/card relative bg-zinc-900/40 border overflow-hidden transition-all duration-300",
-        viewMode === "lista" ? "border-white/5" : "border-white/5",
-        isExpanded ? "ring-1 ring-blue-500/30" : "hover:border-blue-500/20",
-      )}
+    <Card
+      role="article"
+      aria-labelledby={titleId}
+      className="min-w-0 gap-0 overflow-hidden py-0"
     >
-      {/* Accent Line */}
-      <div
-        className={cn(
-          "absolute bg-blue-500/40",
-          viewMode === "lista"
-            ? "left-0 top-0 bottom-0 w-0.5"
-            : "left-0 top-0 bottom-0 w-1",
-        )}
-      />
-
-      {/* Imagem de Capa (ou Fallback para blocos) */}
-      {(viewMode === "blocos" || (viewMode !== "lista" && power.image)) && (
-        <div
-          className={cn(
-            "relative overflow-hidden border-b border-white/5 bg-zinc-950/50",
-            viewMode === "blocos" ? "h-32 sm:h-40" : "h-20 sm:h-24",
-          )}
-        >
-          {power.image ? (
-            <Image
-              src={power.image.url}
-              alt={power.name}
-              fill
-              sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
-              quality={70}
-              className={cn(
-                "w-full h-full object-cover transition-transform duration-700 group-hover/card:scale-105 opacity-60",
-                power.image.position === "top" && "object-top",
-                power.image.position === "bottom" && "object-bottom",
-                power.image.position === "left" && "object-left",
-                power.image.position === "right" && "object-right",
-                (!power.image.position || power.image.position === "center") &&
-                  "object-center",
-              )}
-            />
-          ) : (
-            viewMode === "blocos" && (
-              <div className="absolute inset-0 flex items-center justify-center opacity-10">
-                <Sparkles className="h-10 w-10 text-white" />
-              </div>
-            )
-          )}
-
-          <div className="absolute inset-0 bg-linear-to-t from-zinc-950 via-zinc-950/20 to-transparent" />
-
-          {/* Edit/Delete Overlay no modo Blocos */}
-          {viewMode === "blocos" && isEditMode && (
-            <div className="absolute top-2 right-2 flex gap-1 z-10">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEdit?.(power);
-                }}
-                className="p-1.5 bg-black/60 hover:bg-black/80 backdrop-blur text-zinc-300 hover:text-white rounded border border-white/10 transition-all"
-                title="Editar Poder"
+      <Collapsible>
+        {viewMode === "blocos" && <PowerCover image={power.image} wide />}
+        <CardHeader className="flex items-start gap-1 p-1">
+          <h3 className="min-w-0 flex-1">
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                className="group/trigger h-auto min-h-11 w-full min-w-0 justify-start whitespace-normal px-2 py-2 text-left"
               >
-                <Edit3 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete?.(power.id);
-                }}
-                className="p-1.5 bg-black/60 hover:bg-rose-950/80 backdrop-blur text-zinc-300 hover:text-rose-400 rounded border border-white/10 transition-all"
-                title="Excluir Poder"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* PP Cost Overlay no modo Blocos */}
-          {viewMode === "blocos" && (
-            <div className="absolute bottom-2 left-2 flex gap-1 z-10 items-center justify-end bg-black/60 backdrop-blur px-2 py-1 rounded border border-white/10">
-              <div className="flex items-baseline gap-1">
-                <span className="text-sm font-black text-blue-400 tabular-nums">
-                  {cost}
-                </span>
-                <span className="text-[8px] text-blue-500/40 font-black uppercase tracking-widest">
-                  PP
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Header */}
-      <div
-        className={cn(
-          "flex items-center justify-between hover:bg-white/2 transition-colors",
-          viewMode !== "blocos" && "cursor-pointer",
-          viewMode === "lista" ? "p-1.5 pl-3" : "p-2.5",
-          viewMode === "blocos" && "flex-col items-start gap-2",
-        )}
-        onClick={() => {
-          if (viewMode !== "blocos") setIsExpanded(!isExpanded);
-        }}
-      >
-        <div className="flex items-center gap-3 w-full">
-          {viewMode === "estendido" && (
-            <Sparkles className="h-3.5 w-3.5 text-blue-500/50 shrink-0" />
-          )}
-
-          <div className="space-y-0.5 flex-1 w-full min-w-0">
-            <h4
-              className={cn(
-                "font-black tracking-tight text-white uppercase group-hover/card:text-blue-400 transition-colors flex items-center gap-2",
-                viewMode === "lista" ? "text-[10px]" : "text-xs",
-              )}
-            >
-              {viewMode === "lista" && (
-                <Sparkles className="h-3 w-3 text-blue-500/50 shrink-0 mr-1" />
-              )}
-              <span className="truncate" title={power.name}>
-                {power.name}
-              </span>
-              {viewMode !== "blocos" && (
-                <span
-                  className={cn(
-                    "text-blue-500/50 font-mono font-medium lowercase shrink-0",
-                    viewMode === "lista" ? "text-[8px]" : "text-[9px]",
-                  )}
-                >
-                  R{power.rank}
-                </span>
-              )}
-            </h4>
-          </div>
-        </div>
-
-        {viewMode !== "blocos" && (
-          <div className="flex items-center gap-3">
-            <div className="flex items-baseline gap-1">
-              <span
-                className={cn(
-                  "font-black text-blue-400 tabular-nums",
-                  viewMode === "lista" ? "text-xs" : "text-sm",
+                {viewMode === "estendido" && power.image && (
+                  <PowerCover image={power.image} wide={false} />
                 )}
+                <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span
+                    id={titleId}
+                    className="min-w-0 basis-full text-sm font-semibold wrap-anywhere sm:basis-auto"
+                  >
+                    {name}
+                  </span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    Rank {power.rank}
+                  </span>
+                  <span className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground tabular-nums">
+                    {cost} PP
+                  </span>
+                </span>
+                <ChevronDown aria-hidden="true" className={expandIcon} />
+              </Button>
+            </CollapsibleTrigger>
+          </h3>
+
+          {canManage && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  ref={actionMenu}
+                  type="button"
+                  variant="ghost"
+                  size="toolbar-icon"
+                  aria-label={`Ações de ${name}`}
+                >
+                  <Ellipsis aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {onEdit && (
+                  <DropdownMenuItem
+                    className="min-h-11"
+                    onSelect={() => onEdit(power)}
+                  >
+                    <Pencil aria-hidden="true" />
+                    Editar poder
+                  </DropdownMenuItem>
+                )}
+                {onDelete && (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    className="min-h-11"
+                    onSelect={() => setConfirmDelete(true)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Excluir poder
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </CardHeader>
+
+        <CollapsibleContent>
+          <Separator />
+          <CardContent className="space-y-3 px-3 py-3 sm:px-4">
+            <StaticArrayReadiness power={power} />
+
+            {arrangements.map((arrangement) => (
+              <Collapsible
+                key={arrangement.id}
+                open={expandedArrangements.includes(arrangement.id)}
+                onOpenChange={(open) =>
+                  setExpandedArrangements((previous) =>
+                    open
+                      ? [...previous, arrangement.id]
+                      : previous.filter((id) => id !== arrangement.id),
+                  )
+                }
+                className="rounded-lg border"
               >
-                {cost}
-              </span>
-              <span className="text-[8px] text-blue-500/40 font-black uppercase tracking-widest">
-                PP
-              </span>
-            </div>
-            {isEditMode && viewMode === "lista" && (
-              <div className="flex items-center gap-1 border-l border-white/10 pl-2">
-                <button
-                  disabled={!isEditMode}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEdit?.(power);
-                  }}
-                  className="p-1 text-zinc-500 hover:text-zinc-300"
-                >
-                  <Edit3 className="h-3 w-3" />
-                </button>
-                <button
-                  disabled={!isEditMode}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDelete?.(power.id);
-                  }}
-                  className="p-1 text-rose-500/50 hover:text-rose-400"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
+                <CollapsibleTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="group/trigger h-auto min-h-11 w-full justify-start whitespace-normal px-3 py-2 text-left"
+                  >
+                    <span className="min-w-0 flex-1 wrap-anywhere">
+                      <span className="block text-xs text-muted-foreground">
+                        {arrangement.label}
+                      </span>
+                      <span className="block">{arrangement.name}</span>
+                    </span>
+                    <ChevronDown aria-hidden="true" className={expandIcon} />
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="space-y-1.5 px-2 pb-2">
+                  {arrangement.effects.length === 0 && (
+                    <p className="px-1 py-2 text-sm text-muted-foreground">
+                      Sem efeitos.
+                    </p>
+                  )}
+                  {arrangement.effects.map((effect) => {
+                    const options = arrangement.options?.[effect.id];
+                    const effectKey = `${arrangement.id}-${effect.id}`;
+                    const modifiers = arrangement.modifiers.filter((item) =>
+                      item.appliesTo?.includes(effect.id),
+                    );
+                    const action = getEffectivePowerEffectAction(
+                      effect.id,
+                      options?.action ?? effect.action,
+                      arrangement.modifiers,
+                    );
+                    const properties = [
+                      ["Ação", ACTION_LABELS[action as ActionType]],
+                      [
+                        "Alcance",
+                        RANGE_LABELS[
+                          (options?.range || effect.range) as RangeType
+                        ],
+                      ],
+                      [
+                        "Duração",
+                        DURATION_LABELS[
+                          (options?.duration || effect.duration) as DurationType
+                        ],
+                      ],
+                    ];
+                    const description =
+                      options?.description || effect.description;
+
+                    return (
+                      <Collapsible
+                        key={effect.id}
+                        open={expandedEffects.includes(effectKey)}
+                        onOpenChange={(open) =>
+                          setExpandedEffects((previous) =>
+                            open
+                              ? [...previous, effectKey]
+                              : previous.filter((key) => key !== effectKey),
+                          )
+                        }
+                        className="rounded-md bg-muted/45"
+                      >
+                        <CollapsibleTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="group/trigger h-auto min-h-11 w-full justify-start whitespace-normal px-2 py-2 text-left"
+                          >
+                            <span className="min-w-0 flex-1 wrap-anywhere">
+                              {options?.customName || effect.name}
+                            </span>
+                            <span className="shrink-0 text-xs text-muted-foreground">
+                              GR {options?.rank ?? arrangement.rank}
+                            </span>
+                            <ChevronDown
+                              aria-hidden="true"
+                              className={expandIcon}
+                            />
+                          </Button>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent className="space-y-2 px-2 pb-2 text-sm">
+                          {description && (
+                            <p className="wrap-anywhere text-muted-foreground">
+                              {description}
+                            </p>
+                          )}
+                          <dl className="space-y-1 rounded-md border bg-background/50 p-2">
+                            {properties.map(([label, value]) => (
+                              <div
+                                key={label}
+                                className="flex flex-wrap items-baseline justify-between gap-x-3"
+                              >
+                                <dt className="text-muted-foreground">
+                                  {label}
+                                </dt>
+                                <dd className="min-w-0 wrap-anywhere">
+                                  {value || "Não definido"}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                          {modifiers.length > 0 && (
+                            <dl className="space-y-1">
+                              {modifiers.map((item) => (
+                                <div
+                                  key={item.id}
+                                  className="min-w-0 wrap-anywhere"
+                                >
+                                  <dt className="font-medium">
+                                    {item.modifier.type === "extra"
+                                      ? "Extra"
+                                      : "Falha"}
+                                    : {item.modifier.name}
+                                  </dt>
+                                  <dd className="text-muted-foreground">
+                                    {item.customDescription ||
+                                      item.modifier.description}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                          )}
+                        </CollapsibleContent>
+                      </Collapsible>
+                    );
+                  })}
+                </CollapsibleContent>
+              </Collapsible>
+            ))}
+
+            {power.notes && (
+              <div className="space-y-1 text-sm">
+                <p className="font-medium">Notas</p>
+                <p className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+                  {power.notes}
+                </p>
               </div>
             )}
-            <div
-              className={cn(
-                "p-0.5 transition-transform duration-300",
-                isExpanded ? "text-blue-400 rotate-180" : "text-zinc-700",
-              )}
-            >
-              <ChevronDown
-                className={cn("h-4 w-4", viewMode === "lista" && "h-3 w-3")}
-              />
-            </div>
-          </div>
-        )}
-      </div>
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
 
-      {/* Expanded Content */}
-      {isExpanded && viewMode !== "blocos" && (
-        <div className="px-3 pb-3 space-y-3 animate-in fade-in slide-in-from-top-1 duration-200">
-          <div className="h-px bg-white/5" />
-
-          <StaticArrayReadiness power={power} />
-
-          {/* Arranjos + Efeitos */}
-          <div className="space-y-4">
-            {arrangements.map((arrangement) => (
-              <div key={arrangement.id} className="space-y-2">
-                <button
-                  onClick={() => toggleArrangement(arrangement.id)}
-                  className="w-full flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2">
-                    <ChevronRight
-                      className={cn(
-                        "h-3 w-3 transition-transform",
-                        expandedArrangements.includes(arrangement.id)
-                          ? "rotate-90"
-                          : "rotate-0",
-                        arrangement.labelClassName,
-                      )}
-                    />
-                    <span
-                      className={cn(
-                        "text-[8px] font-black uppercase tracking-[0.2em]",
-                        arrangement.labelClassName,
-                      )}
-                    >
-                      {arrangement.label}
-                    </span>
-                  </div>
-                  <span
-                    className={cn(
-                      "text-[9px] font-bold uppercase tracking-widest",
-                      arrangement.nameClassName,
-                    )}
-                  >
-                    {arrangement.name}
-                  </span>
-                </button>
-
-                {!expandedArrangements.includes(
-                  arrangement.id,
-                ) ? null : arrangement.effects.length === 0 ? (
-                  <div className="px-2 py-3 text-[9px] text-zinc-600 border border-dashed border-white/5 uppercase tracking-widest">
-                    Sem efeitos
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {arrangement.effects.map((effect) => {
-                      const opts = arrangement.effectOptions?.[effect.id];
-                      const effectKey = `${arrangement.id}-${effect.id}`;
-
-                      const effectModifiers = arrangement.modifiers.filter(
-                        (m) => m.appliesTo && m.appliesTo.includes(effect.id),
-                      );
-
-                      const eAction = getEffectivePowerEffectAction(
-                        effect.id,
-                        opts?.action ?? effect.action,
-                        arrangement.modifiers,
-                      );
-                      const eRange = opts?.range || effect.range;
-                      const eDuration = opts?.duration || effect.duration;
-
-                      return (
-                        <div
-                          key={effect.id}
-                          className="p-2 bg-white/1 border border-white/5 rounded-sm space-y-2"
-                        >
-                          <button
-                            onClick={() => toggleEffect(effectKey)}
-                            className="w-full flex items-center justify-between gap-2"
-                          >
-                            <div className="flex items-center gap-2">
-                              <ChevronRight
-                                className={cn(
-                                  "h-3 w-3 transition-transform",
-                                  expandedEffects.includes(effectKey)
-                                    ? "rotate-90"
-                                    : "rotate-0",
-                                  arrangement.effectNameClassName,
-                                )}
-                              />
-                              <Tip
-                                content={
-                                  opts?.description || effect.description
-                                }
-                                className="max-w-55 whitespace-normal text-xs leading-snug"
-                              >
-                                <h5
-                                  className={cn(
-                                    "text-[10px] font-black uppercase tracking-widest shrink-0 underline decoration-dotted underline-offset-2",
-                                    arrangement.effectNameClassName,
-                                  )}
-                                >
-                                  {opts?.customName || effect.name}
-                                </h5>
-                              </Tip>
-                            </div>
-                            <span
-                              className={cn(
-                                "px-1.5 py-0.5 font-black text-[8px] border uppercase tracking-tighter shrink-0",
-                                arrangement.rankBadgeClassName,
-                              )}
-                            >
-                              GR {opts?.rank ?? arrangement.rank}
-                            </span>
-                          </button>
-
-                          {!expandedEffects.includes(effectKey) ? null : (
-                            <div className="flex flex-col gap-2 pt-1">
-                              <ParameterGrid
-                                action={eAction as ActionType}
-                                range={eRange as RangeType}
-                                duration={eDuration as DurationType}
-                                className="grid grid-cols-1 gap-1"
-                              />
-                            </div>
-                          )}
-
-                          {expandedEffects.includes(effectKey) &&
-                            effectModifiers.length > 0 && (
-                              <div className="flex flex-wrap gap-1">
-                                {effectModifiers.map((m) => (
-                                  <Tip
-                                    key={m.id}
-                                    content={
-                                      m.customDescription ||
-                                      m.modifier.description
-                                    }
-                                  >
-                                    <span
-                                      className={cn(
-                                        "px-1 py-0.5 text-[8px] font-black border uppercase tracking-tighter",
-                                        m.modifier.type === "extra"
-                                          ? "bg-emerald-500/5 text-emerald-500/60 border-emerald-500/10"
-                                          : "bg-rose-500/5 text-rose-500/60 border-rose-500/10",
-                                      )}
-                                    >
-                                      {m.modifier.name}
-                                    </span>
-                                  </Tip>
-                                ))}
-                              </div>
-                            )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-
-          {/* Notes */}
-          {power.notes && (
-            <p className="text-[9px] text-zinc-600 italic border-l border-blue-500/20 pl-2 line-clamp-2">
-              {power.notes}
-            </p>
-          )}
-
-          {viewMode !== "lista" && (
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                disabled={!isEditMode}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!isEditMode) return;
-                  onEdit?.(power);
-                }}
-                className={cn(
-                  "py-1.5 flex items-center justify-center gap-2 text-[9px] font-black uppercase tracking-widest transition-all",
-                  isEditMode
-                    ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-400"
-                    : "bg-zinc-800/40 text-zinc-600 cursor-not-allowed opacity-60",
-                )}
+      {canManage && onDelete && (
+        <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+          <AlertDialogContent
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              actionMenu.current?.focus();
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>Excluir poder?</AlertDialogTitle>
+              <AlertDialogDescription className="wrap-anywhere">
+                O poder “{name}” será removido da ficha.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel className="min-h-11">
+                Cancelar
+              </AlertDialogCancel>
+              <AlertDialogAction
+                className={buttonVariants({
+                  variant: "destructive",
+                  size: "toolbar",
+                })}
+                onClick={() => onDelete(power.id)}
               >
-                <Edit3 className="h-3 w-3" />
-                Edit
-              </button>
-              <button
-                disabled={!isEditMode}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!isEditMode) return;
-                  onDelete?.(power.id);
-                }}
-                className={cn(
-                  "py-1.5 flex items-center justify-center gap-2 text-[9px] font-black uppercase tracking-widest transition-all",
-                  isEditMode
-                    ? "bg-rose-900/10 hover:bg-rose-900/20 text-rose-500/70"
-                    : "bg-rose-900/5 text-rose-500/40 cursor-not-allowed opacity-60",
-                )}
-              >
-                <Trash2 className="h-3 w-3" />
-                Del
-              </button>
-            </div>
-          )}
-        </div>
+                Excluir poder
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
-    </div>
+    </Card>
   );
 }

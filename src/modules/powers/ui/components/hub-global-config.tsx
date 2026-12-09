@@ -1,8 +1,22 @@
 "use client";
 
 import { Textarea } from "@/components/ui/textarea";
-import { memo, useMemo, useState } from "react";
-import { BookOpen, Tag, Sliders } from "lucide-react";
+import { memo, useId, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { PowerImageUpload } from "./power-image-upload";
 
 interface HubGlobalConfigProps {
@@ -31,89 +45,89 @@ export const HubGlobalConfig = memo(
   }: HubGlobalConfigProps) => {
     const [showAdvanced, setShowAdvanced] = useState(false);
 
-    const descriptorSummary = useMemo(() => {
-      if (selectedDescriptors.length === 0)
-        return "Nenhum descritor selecionado.";
-      if (selectedDescriptors.length <= 3)
-        return selectedDescriptors.join(", ");
-      return `${selectedDescriptors.slice(0, 3).join(", ")} +${
-        selectedDescriptors.length - 3
-      }`;
-    }, [selectedDescriptors]);
-
+    const notesId = useId();
     return (
-      <section className="border border-white/5 bg-muted/20 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-zinc-400">
-              <Sliders className="h-3.5 w-3.5" />
-              Identidade do Poder
-            </div>
-            <p className="text-[11px] text-zinc-500">
-              Configure imagem, descritores e notas de narrativa.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowAdvanced((prev) => !prev)}
-            className="text-[10px] font-bold uppercase tracking-widest text-blue-400 hover:text-blue-300 transition-colors"
+      <Card className="gap-4 py-4">
+        <CardHeader className="px-4">
+          <CardTitle>Identidade do poder</CardTitle>
+          <CardDescription>
+            Acrescente uma capa, descritores ou notas, se quiser.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 px-4">
+          <PowerImageUpload
+            image={image}
+            onImageChange={onImageChange}
+            pendingImageFile={pendingImageFile}
+            onPendingImageChange={onPendingImageChange}
+          />
+          <Collapsible
+            open={showAdvanced}
+            onOpenChange={setShowAdvanced}
+            className="space-y-3"
           >
-            {showAdvanced ? "Ocultar detalhes" : "Detalhes avançados"}
-          </button>
-        </div>
-
-        <PowerImageUpload
-          image={image}
-          onImageChange={onImageChange}
-          pendingImageFile={pendingImageFile}
-          onPendingImageChange={onPendingImageChange}
-        />
-
-        {!showAdvanced && (
-          <div className="text-[11px] text-zinc-500">
-            <span className="font-bold text-zinc-400">Descritores:</span>{" "}
-            {descriptorSummary}
-          </div>
-        )}
-
-        {showAdvanced && (
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <label className="text-[11px] font-black text-zinc-500 uppercase tracking-widest flex items-center gap-2">
-                <Tag className="h-3 w-3" /> Descritores Narrativos
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {customDescriptors.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => onToggleDescriptor(d)}
-                    className={`px-3 py-1 text-[10px] font-bold border transition-all ${
-                      selectedDescriptors.includes(d)
-                        ? "bg-blue-500/20 border-blue-500 text-blue-300 shadow-sm"
-                        : "bg-white/5 border-white/10 text-zinc-500 hover:border-white/30"
-                    }`}
-                  >
-                    {d}
-                  </button>
-                ))}
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="toolbar"
+                className="group w-full justify-between whitespace-normal text-left"
+              >
+                Descritores e notas{" "}
+                {selectedDescriptors.length > 0 && (
+                  <span className="ml-auto text-muted-foreground">
+                    ({selectedDescriptors.length})
+                  </span>
+                )}
+                <ChevronDown
+                  aria-hidden="true"
+                  className="group-data-[state=open]:rotate-180"
+                />
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="space-y-4">
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">
+                  Descritores narrativos
+                </legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {customDescriptors.map((descriptor) => {
+                    const selected = selectedDescriptors.includes(descriptor);
+                    return (
+                      <Button
+                        key={descriptor}
+                        type="button"
+                        variant={selected ? "secondary" : "outline"}
+                        size="toolbar"
+                        aria-pressed={selected}
+                        className="max-w-full whitespace-normal wrap-anywhere"
+                        onClick={() => onToggleDescriptor(descriptor)}
+                      >
+                        {descriptor}
+                      </Button>
+                    );
+                  })}
+                  {!customDescriptors.length && (
+                    <p className="text-sm text-muted-foreground">
+                      Nenhum descritor disponível.
+                    </p>
+                  )}
+                </div>
+              </fieldset>
+              <div className="space-y-2">
+                <Label htmlFor={notesId}>Notas de execução</Label>
+                <Textarea
+                  id={notesId}
+                  value={notes}
+                  onChange={(event) => onNotesChange(event.target.value)}
+                  placeholder="Anote como esse poder funciona na história."
+                  className="min-h-24 text-base sm:text-sm"
+                />
               </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-black text-zinc-500 uppercase tracking-widest flex items-center gap-2">
-                <BookOpen className="h-3 w-3" /> Notas de Execução
-              </label>
-              <Textarea
-                value={notes}
-                onChange={(e) => onNotesChange(e.target.value)}
-                placeholder="Instruções adicionais ou flavor text..."
-                className="w-full bg-muted/40 border border-white/10 p-3 text-[12px] min-h-[80px] resize-none focus:border-blue-500/30 focus:ring-1 focus:ring-blue-500/20 transition-colors"
-              />
-            </div>
-          </div>
-        )}
-      </section>
+            </CollapsibleContent>
+          </Collapsible>
+        </CardContent>
+      </Card>
     );
   },
 );
