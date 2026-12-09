@@ -24,6 +24,7 @@ import {
   type TeamAttackWeakenMemberRequest,
 } from "@/modules/combat-actions";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
+import { getImprovedCriticalThreatMinimum } from "@/modules/advantages/domain/combat-advantage-profile";
 
 const ACCURATE_MODIFIER_ID = "acurado";
 const UNSUPPORTED_WEAKEN_MODIFIER_IDS = [
@@ -345,6 +346,7 @@ function buildAttackMember(
       attackerId: member.participantId,
       targetId,
       effectId: member.effectId,
+      criticalThreatMinimum: getImprovedCriticalThreatMinimum(member.character.advantages, { powerId: member.powerId, effectId: member.effectId }),
       modifiers,
       targetDefense,
       ...(isClose ? { checkTrait: "fighting" as const } : {}),

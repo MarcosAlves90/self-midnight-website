@@ -185,6 +185,7 @@ function createTargetUse(
     rule: request.rule,
     modifiers: [...request.modifiers, ...(target.attackModifiers ?? [])],
     targetDefense: target.targetDefense,
+    ...(request.criticalThreatMinimum === undefined ? {} : { criticalThreatMinimum: request.criticalThreatMinimum }),
     ...(request.actionNature === undefined
       ? {}
       : { actionNature: request.actionNature }),
@@ -237,6 +238,7 @@ export function executePowerSplitAttack(
           : { checkTrait: request.checkTrait }),
         modifiers: targetUse.modifiers,
         targetDefense: target.targetDefense,
+        ...(targetUse.criticalThreatMinimum === undefined ? {} : { criticalThreatMinimum: targetUse.criticalThreatMinimum }),
         criticalAllowed: canScoreEncounterCritical(encounter, request.actorId, target.targetId),
         defenselessMode:
           request.rule.defenselessMode ??

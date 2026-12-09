@@ -1,3 +1,4 @@
+import { isConfirmedCritical } from "../../combat-actions/domain/execute-attack";
 import type {
   CheckModifier,
   CheckTrait,
@@ -20,18 +21,12 @@ export interface PowerAttackTargetResolutionRequest {
   targetDefense: AttackTarget;
   defenselessMode?: DefenselessAttackMode;
   criticalAllowed?: boolean;
+  criticalThreatMinimum?: number;
 }
 
 export interface PowerAttackTargetResolution {
   resolution: AttackResolution;
   criticalHit: boolean;
-}
-
-function isConfirmedNaturalCritical(resolution: AttackResolution): boolean {
-  return (
-    resolution.check.naturalResult === "attack-threat" &&
-    resolution.check.total >= resolution.check.request.target.value
-  );
 }
 
 export function resolvePowerAttackTarget(
@@ -52,6 +47,7 @@ export function resolvePowerAttackTarget(
                 : { checkTrait: request.checkTrait }),
               modifiers: request.modifiers,
               targetDefense: request.targetDefense,
+              ...(request.criticalThreatMinimum === undefined ? {} : { criticalThreatMinimum: request.criticalThreatMinimum }),
             },
             mode: request.defenselessMode,
           },
@@ -69,6 +65,7 @@ export function resolvePowerAttackTarget(
           : { checkTrait: request.checkTrait }),
         modifiers: request.modifiers,
         targetDefense: request.targetDefense,
+              ...(request.criticalThreatMinimum === undefined ? {} : { criticalThreatMinimum: request.criticalThreatMinimum }),
       },
       rollD20,
     );
@@ -77,6 +74,6 @@ export function resolvePowerAttackTarget(
     resolution,
     criticalHit:
       request.criticalAllowed !== false &&
-      ((defenseless?.criticalHit ?? false) || isConfirmedNaturalCritical(resolution)),
+      ((defenseless?.criticalHit ?? false) || isConfirmedCritical(resolution)),
   };
 }

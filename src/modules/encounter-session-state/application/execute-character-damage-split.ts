@@ -28,6 +28,7 @@ import {
   type PowerSplitDamageResult,
 } from "@/modules/power-uses";
 import type { CheckModifier, D20Roller } from "@/modules/check-resolution";
+import { getImprovedCriticalThreatMinimum } from "@/modules/advantages/domain/combat-advantage-profile";
 import {
   collectSessionConditionModifiers,
   collectTemporaryModifiers,
@@ -534,6 +535,7 @@ export function executeCharacterDamageSplit(
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
+      criticalThreatMinimum: getImprovedCriticalThreatMinimum(request.actorCharacter.advantages, { powerId, effectId }),
       targets,
       criticalEffect: "increased-effect",
       ...(isClose ? { checkTrait: "fighting" as const } : {}),

@@ -208,6 +208,7 @@ function createTargetUse(
       { label: "Multiattack", value: -request.targets.length },
     ],
     targetDefense: target.targetDefense,
+    ...(request.criticalThreatMinimum === undefined ? {} : { criticalThreatMinimum: request.criticalThreatMinimum }),
     ...(request.actionNature === undefined
       ? {}
       : { actionNature: request.actionNature }),
@@ -229,6 +230,7 @@ function resolveAdditionalTarget(
       effectId: use.rule.effectId,
       modifiers: use.modifiers,
       targetDefense: use.targetDefense,
+      ...(use.criticalThreatMinimum === undefined ? {} : { criticalThreatMinimum: use.criticalThreatMinimum }),
       criticalAllowed: canScoreEncounterCritical(encounter, use.actorId, use.targetId),
       ...(use.checkTrait === undefined ? {} : { checkTrait: use.checkTrait }),
       defenselessMode:

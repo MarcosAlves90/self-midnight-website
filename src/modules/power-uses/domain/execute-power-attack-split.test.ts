@@ -331,3 +331,12 @@ describe("executePowerSplitAttack", () => {
     },
   );
 });
+
+it("applies the purchased critical range to every target and never turns a miss into a critical", () => {
+  const configured = request({ criticalThreatMinimum: 19, targets: [{ ...target("villain-1"), rank: 2 }, { ...target("villain-2", 25), rank: 3 }] });
+  const results = executePowerSplitAttack(createStartedEncounter(), configured, () => 19);
+  expect(results.attacks.map(({ criticalHit }) => criticalHit)).toEqual([true, false]);
+  expect(results.attacks[1].resolution.outcome).toBe("miss");
+  const reversed = executePowerSplitAttack(createStartedEncounter(), { ...configured, targets: [...configured.targets].reverse() }, () => 19);
+  expect(reversed.attacks.map(({ criticalHit }) => criticalHit)).toEqual([false, true]);
+});

@@ -35,6 +35,7 @@ import {
   type PowerSplitWeakenOutcomeUse,
 } from "@/modules/power-uses";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
+import { getImprovedCriticalThreatMinimum } from "@/modules/advantages/domain/combat-advantage-profile";
 import {
   consumeTemporaryModifiersForCheck,
   type SessionEvent,
@@ -512,6 +513,7 @@ export function executeCharacterWeakenSplit(
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
+      criticalThreatMinimum: getImprovedCriticalThreatMinimum(request.actorCharacter.advantages, { powerId, effectId }),
       targets,
       ...(isClose ? { checkTrait: "fighting" as const } : {}),
     },

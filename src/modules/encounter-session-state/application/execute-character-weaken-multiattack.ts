@@ -34,6 +34,7 @@ import {
 } from "@/modules/power-uses";
 import { getWeakenResistance } from "@/modules/power-uses/domain/weaken-resolution";
 import { getWeakenDefenseTargetInvestment } from "@/modules/character-defense/domain/project-character-defenses";
+import { getImprovedCriticalThreatMinimum } from "@/modules/advantages/domain/combat-advantage-profile";
 import {
   collectSessionAttackModifiers,
   consumeTemporaryModifiersForCheck,
@@ -491,6 +492,7 @@ export function executeCharacterWeakenMultiattack(
       actorId,
       rule: { effectId, actionType: "standard" },
       modifiers: attackModifiers,
+      criticalThreatMinimum: getImprovedCriticalThreatMinimum(request.actorCharacter.advantages, { powerId, effectId }),
       targets,
       ...(isClose ? { checkTrait: "fighting" as const } : {}),
     },

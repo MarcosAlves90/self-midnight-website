@@ -291,6 +291,7 @@ function toWeakenRequest(
       ...(request.checkTrait === undefined
         ? {}
         : { checkTrait: request.checkTrait }),
+    ...(request.criticalThreatMinimum === undefined ? {} : { criticalThreatMinimum: request.criticalThreatMinimum }),
     },
     traitId: target.traitId,
     resistanceModifiers: target.resistanceModifiers,

@@ -846,3 +846,17 @@ describe("Power Attack with character Split Damage", () => {
     expect(roll).toHaveBeenCalledTimes(1);
   });
 });
+
+it("uses Improved Critical from the linked character sheet on both Split hits", () => {
+  const actor = character("actor", [splitDamagePower()]);
+  actor.advantages = [{
+    id: "critical", advantageId: "critico_aprimorado", ranks: 1,
+    improvedCriticalAttack: { powerId: "power-split-damage-1", effectId: "dano" },
+  }];
+  const result = executeCharacterDamageSplit(startedEncounter(), session(), {
+    actorId: "actor", targetIds: ["target-1", "target-2"], targetRanks: [2, 3],
+    powerId: "power-split-damage-1", effectId: "dano", actorCharacter: actor,
+    targetCharacters: targetCharacters(),
+  }, () => 19);
+  expect(result.summary.attacks.map(({ criticalHit }) => criticalHit)).toEqual([true,true]);
+});
