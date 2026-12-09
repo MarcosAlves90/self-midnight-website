@@ -313,6 +313,23 @@ firestoreRulesDescribe("Firestore security rules", () => {
     );
   });
 
+  it("keeps standalone adventure balances and rolls private to the server", async () => {
+    const player = testEnvironment!.authenticatedContext("player").firestore();
+    for (const path of [
+      "standaloneAdventures/story",
+      "standaloneAdventures/story/standaloneAdventureChecks/check",
+      "standaloneAdventureMaps/map",
+      "standaloneAdventureActive/gm",
+    ]) {
+      await adminServer().doc(path).set({ ownerId: "player", gmId: "gm", value: 3 });
+      for (const db of [player, adminClient()]) {
+        const reference = doc(db, path);
+        await assertFails(getDoc(reference));
+        await assertFails(setDoc(reference, { value: 99 }));
+      }
+    }
+  });
+
   it("keeps signed encounter history private to Admin SDK", async () => {
     const path = "encounterArchives/private-encounter";
     await adminServer().doc(path).set({ file: "signed checkpoint" });

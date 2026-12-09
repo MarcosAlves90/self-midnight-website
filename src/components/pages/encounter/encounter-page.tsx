@@ -67,6 +67,7 @@ import { EncounterCounteringAction } from "./encounter-countering-action";
 import { EncounterArchivePanel } from "./encounter-archive-panel";
 import { EncounterDevicePanel } from "./encounter-device-panel";
 import { EncounterGmPrep } from "./encounter-gm-prep";
+import { EncounterStandaloneAdventure } from "./encounter-standalone-adventure";
 import { EncounterLuck } from "./encounter-luck";
 import { PageHeading } from "@/components/ui/page-heading";
 import Link from "next/link";
@@ -1110,12 +1111,14 @@ export function EncounterPage() {
         }
         luckPanel={
           !isLocalMode ? (
-            <EncounterLuck
-              key={activeEncounter.id}
-              encounter={activeEncounter}
-              userId={user.uid}
-              getToken={() => user.getIdToken()}
-            />
+            <div key={activeEncounter.id}>
+              <EncounterStandaloneAdventure encounter={activeEncounter} userId={user.uid} getToken={() => user.getIdToken()} />
+              {!activeEncounter.state.standaloneAdventure && <EncounterLuck
+                encounter={activeEncounter}
+                userId={user.uid}
+                getToken={() => user.getIdToken()}
+              />}
+            </div>
           ) : undefined
         }
         counteringPanel={

@@ -247,6 +247,9 @@ export async function POST(
 
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       const canReferee = canManageEncounter(current, user.uid, user.isAdministrator);
+      if (current.state.standaloneAdventure && event.type === "remove-participant" &&
+          current.state.participants[event.participantId]?.characterId)
+        throw new EncounterHttpError(409, "A ficha permanece no histórico desta aventura. Use outro mapa para mudar o grupo.");
       if (current.tabletop && event.type === "add-participant")
         throw new EncounterHttpError(403, "Adicione a ficha pelo painel da mesa.");
       if (current.tabletop && event.type === "start-encounter" &&

@@ -236,6 +236,8 @@ export async function POST(request: Request, { params }: Context) {
     const dice: number[] = [];
     const result = await db.runTransaction(async (tx) => {
       const current = await readEncounter(tx, encounterRef);
+      if (current.state.standaloneAdventure?.paused)
+        throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
       const { ownerId, sheetId } = participant(current, command.actorId);
       const ownerCommand =
         command.action === "accept-rush" || command.action === "accept-renew";

@@ -14,6 +14,7 @@ const collectionGroupsWithSharedState = [
   "encounters", "vehicleRegistry", "narrativeReviews", "campaignHeadquarters",
   "gmCampaignPrep", "gmEncounterPrep", "encounterComplicationProposals",
   "campaignLuck", "encounterLuck", "advancementState",
+  "standaloneAdventures", "standaloneAdventureMaps", "standaloneAdventureActive", "standaloneAdventureChecks",
   "advancementHistory", "shopReceipts", "shopCreditGrants", "shopWallets",
   "shopListings", "shopCounts", "adventures", "transmissions", "rolls",
   "pools", "bases", "sessions", "npcTemplates", "history", "items",
@@ -47,6 +48,14 @@ export function referencesErasureSubject(value: unknown, subject: Subject): bool
   if (typeof value === "string") {
     if (value === subject.uid || subject.characterIds.has(value) ||
       (subject.email && value.trim().toLowerCase() === subject.email)) return true;
+    // Shared adventure balances key distinct sheet owners as an exact JSON pair.
+    if (value.startsWith('["') && value.endsWith('"]') && value.length <= 512) {
+      try {
+        const key: unknown = JSON.parse(value);
+        if (Array.isArray(key) && key.length === 2 && key.every((part) => typeof part === "string") &&
+            (key[0] === subject.uid || subject.characterIds.has(key[1]))) return true;
+      } catch { /* not an identity pair */ }
+    }
     const parts = value.split("/");
     return parts.some((part, index) => part === "users" && parts[index + 1] === subject.uid);
   }

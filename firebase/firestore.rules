@@ -113,6 +113,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Adventure checks, reserves and ownership pointers are server-only.
+    match /standaloneAdventures/{document=**} {
+      allow read, write: if false;
+    }
+    match /standaloneAdventureMaps/{mapId} {
+      allow read, write: if false;
+    }
+    match /standaloneAdventureActive/{gmId} {
+      allow read, write: if false;
+    }
+
     // Private storage is owned by the server; Admin SDK bypasses these client rules.
     match /encounterArchives/{document=**} {
       allow read, write: if false;
@@ -212,6 +223,9 @@ service cloud.firestore {
         && collectionName != "encounterInventionProjects"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
+        && collectionName != "standaloneAdventures"
+        && collectionName != "standaloneAdventureMaps"
+        && collectionName != "standaloneAdventureActive"
         && collectionName != "encounterLuck";
       allow write: if isAdmin()
         && collectionName != "narrativeReviews"
@@ -233,6 +247,9 @@ service cloud.firestore {
         && collectionName != "encounterInventionProjects"
         && collectionName != "encounterComplicationProposals"
         && collectionName != "campaignLuck"
+        && collectionName != "standaloneAdventures"
+        && collectionName != "standaloneAdventureMaps"
+        && collectionName != "standaloneAdventureActive"
         && collectionName != "encounterLuck"
         && collectionName != "users"
         && collectionName != "campaigns";

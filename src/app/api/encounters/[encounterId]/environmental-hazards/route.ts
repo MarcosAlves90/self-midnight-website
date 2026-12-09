@@ -127,6 +127,8 @@ export async function POST(request: Request, { params }: Context) {
       if (!encounterSnapshot.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(encounterId, encounterSnapshot.data()!);
       assertAdministrator(current, actor.uid, "executar um perigo ambiental");
+      if (current.state.standaloneAdventure?.paused)
+        throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
       await assertAccountNotUnderErasure(db, actor.uid, tx);
       const ledger = (await tx.get(reference.ledger)).data() as EnvironmentalHazardState | undefined;
       const isRepeat = !!ledger?.receipts && Object.hasOwn(ledger.receipts, command.operationId);

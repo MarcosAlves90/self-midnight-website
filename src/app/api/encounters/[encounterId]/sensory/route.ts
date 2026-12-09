@@ -114,6 +114,8 @@ export async function POST(request: Request, { params }: Route) {
       if (!snap.exists) throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(snap.id, snap.data() ?? {});
       assertAdministrator(current, user.uid, "registrar ações sensoriais");
+      if (current.state.standaloneAdventure?.paused)
+        throw new EncounterRouteHttpError(409, "Ative este mapa na aventura antes de alterá-lo.");
       if (current.version !== command.expectedVersion)
         throw new EncounterRouteHttpError(409, "O encontro mudou. Confira a ação sensorial novamente.");
 

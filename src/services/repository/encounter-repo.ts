@@ -1889,6 +1889,8 @@ export function duplicateEncounterDocument(
   now = new Date(),
 ): EncounterDocument {
   const duplicate = cloneEncounterDocument(source);
+  // A new encounter is not a member of the original adventure.
+  delete duplicate.state.standaloneAdventure;
   const title = assertEncounterTitle(input.title);
 
   return {

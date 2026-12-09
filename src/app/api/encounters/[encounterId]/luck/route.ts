@@ -252,6 +252,8 @@ export async function POST(request: Request, { params }: Context) {
       await assertAccountNotUnderErasure(db, uid, tx);
       const read: Reader = (ref) => tx.get(ref);
       const encounter = await readEncounter(db, read, encounterId, uid);
+      if (encounter.state.standaloneAdventure)
+        throw new HttpError(409, "Este mapa pertence a uma aventura independente.");
       const bindingRef = db.collection("encounterLuck").doc(encounterId);
       const binding = optional<LuckBinding>(await read(bindingRef));
       if (command.action === "start" || command.action === "bind") {
