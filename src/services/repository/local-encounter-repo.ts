@@ -1984,6 +1984,10 @@ export class LocalEncounterRepository implements EncounterRepository {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     assertEncounterMutationAllowed(current.state);
+    if (input.mode === undefined && input.expectedVersion !== undefined &&
+        input.expectedVersion !== current.version) {
+      throw new Error("A mesa mudou. Abra o menu do alvo novamente.");
+    }
     const { actorId, session } = this.getCombatActor(current);
 
     if (input.mode === "resurrection") {
@@ -2231,6 +2235,10 @@ export class LocalEncounterRepository implements EncounterRepository {
       ),
       this.loadEncounterCharacter(current, targetId),
     ]);
+    if (input.mode === undefined && input.expectedVersion !== undefined &&
+        encountersById.get(encounterId)?.version !== input.expectedVersion) {
+      throw new Error("A mesa mudou. Abra o menu do alvo novamente.");
+    }
     const result =
       input.mode === "disease-poison"
         ? executeCharacterCureDiseasePoison(current.state, session, {

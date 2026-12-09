@@ -553,6 +553,7 @@ function hasRecoverableDamage(
 
 export function canRecoverFromOrdinaryCure(session: SessionState, participantId: string): boolean {
   return session.participants[participantId]?.kind === "character" &&
+    !session.participants[participantId]?.absentAbilities?.includes("VIG") &&
     getMortoCondition(session, participantId) === undefined &&
     hasRecoverableDamage(session, participantId, false);
 }

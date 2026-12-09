@@ -13,6 +13,8 @@ import { disarmFixture } from "@/modules/encounter-session-state/application/una
 import type { EncounterDamageAttackOptions, EncounterDocument } from "@/services/repository/encounter-repo";
 import { EncounterDamageAction } from "./encounter-damage-action";
 import { EncounterSpatialPosition } from "./encounter-spatial-position";
+import { EncounterMapCureAction } from "./encounter-map-cure-action";
+import { listCharacterCureOptions } from "@/modules/encounter-session-state/application/execute-character-cure";
 
 afterEach(cleanup);
 
@@ -147,4 +149,43 @@ it("does not offer Atacar from a context click while another action is applying"
   view.rerender(<EncounterSpatialPosition {...props} isApplying={false} />);
   fireEvent.contextMenu(holder);
   expect(await screen.findByRole("menuitem", { name: "Atacar" })).toBeDefined();
+});
+
+it("opens Cure for exactly the chosen eligible target from the active sheet", async () => {
+  const encounter = fixture();
+  const open = vi.fn();
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
+    onApplyEvent={vi.fn()} onOpenAction={open} ordinaryCureTargetIds={new Set(["holder"])} />);
+  const target = screen.getByRole("button", { name: "Ver Holder no mapa" });
+  fireEvent.click(target);
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.contextMenu(target);
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^Curar$/ }));
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(open).toHaveBeenCalledWith("cure", "holder", undefined, "actor");
+});
+
+it("submits neither stale nor repeated Cure and binds the valid action to version and target", async () => {
+  const execute = vi.fn().mockResolvedValue({ outcome: "success", healed: 1 });
+  const base = {
+    ...listCharacterCureOptions({ powers: [], skills: [] }), actorId: "actor",
+    targets: [{ participantId: "holder", label: "Holder" }],
+    cures: [{ powerId: "aid-1", effectId: "cura", label: "Cura", rank: 2, range: "close" as const }],
+  };
+  const props = {
+    actorId: "actor", targetId: "holder", actorName: "Actor", targetName: "Holder",
+    version: 3, isExecuting: false, execute,
+  };
+  const view = render(<EncounterMapCureAction {...props} options={{ ...base, actorId: "other" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Rolar Cura" }));
+  expect(execute).not.toHaveBeenCalled();
+  view.rerender(<EncounterMapCureAction {...props} options={base} />);
+  const button = screen.getByRole("button", { name: "Rolar Cura" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(await screen.findByText("1 condição de Dano recuperada.")).toBeDefined();
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(execute).toHaveBeenCalledWith({
+    powerId: "aid-1", effectId: "cura", targetId: "holder", expectedVersion: 3,
+  });
 });

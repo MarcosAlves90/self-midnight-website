@@ -483,6 +483,8 @@ export interface ExecuteEncounterCureSingleInput {
   powerId: string;
   effectId: string;
   targetId: string;
+  /** Optional optimistic guard for an action opened directly from the map. */
+  expectedVersion?: number;
   traitId?: string;
   mode?:
     | "stabilize"
