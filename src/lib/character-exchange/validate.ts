@@ -375,6 +375,11 @@ function add(
   errors.push({ path, message });
 }
 
+function isBoundedModifierCost(value: unknown, type: unknown): boolean {
+  return isBoundedNumber(value) ||
+    (type === "falha" && typeof value === "number" && isBoundedNumber(-value));
+}
+
 function isBoundedNumber(value: unknown): value is number {
   return (
     typeof value === "number" &&
@@ -529,13 +534,7 @@ function validatePower(
       } else if (
         typeof modifier.modifier.name !== "string" ||
         typeof modifier.modifier.description !== "string" ||
-        (!isBoundedNumber(modifier.modifier.costPerRank) &&
-          !(
-            modifier.modifierId === "removivel" &&
-            modifier.modifier.costPerRank === -1 &&
-            modifier.modifier.type === "falha" &&
-            modifier.modifier.isFlat === true
-          )) ||
+        !isBoundedModifierCost(modifier.modifier.costPerRank, modifier.modifier.type) ||
         !["extra", "falha"].includes(modifier.modifier.type as string)
       ) {
         add(
@@ -546,33 +545,49 @@ function validatePower(
       }
       if (
         isObject(modifier) &&
-        modifier.modifierId === "removivel" &&
         modifier.options !== undefined
       ) {
         if (!isObject(modifier.options)) {
           add(errors, `${modifierPath}.options`, "deve ser um objeto");
         } else {
-          const { removableMode, indestructible } = modifier.options;
-          if (
-            removableMode !== undefined &&
-            removableMode !== "normal" &&
-            removableMode !== "easy"
-          )
-            add(
-              errors,
-              `${modifierPath}.options.removableMode`,
-              "deve ser normal ou easy",
-            );
-          if (
-            indestructible !== undefined &&
-            typeof indestructible !== "boolean"
-          )
-            add(
-              errors,
-              `${modifierPath}.options.indestructible`,
-              "deve ser verdadeiro ou falso",
-            );
+          const { costPerRank, removableMode, indestructible } = modifier.options;
+          const type = isObject(modifier.modifier) ? modifier.modifier.type : undefined;
+          if (costPerRank !== undefined && !isBoundedModifierCost(costPerRank, type)) {
+            add(errors, `${modifierPath}.options.costPerRank`, "deve conter um custo válido");
+          }
+          if (modifier.modifierId === "removivel") {
+            if (
+              removableMode !== undefined &&
+              removableMode !== "normal" &&
+              removableMode !== "easy"
+            )
+              add(
+                errors,
+                `${modifierPath}.options.removableMode`,
+                "deve ser normal ou easy",
+              );
+            if (
+              indestructible !== undefined &&
+              typeof indestructible !== "boolean"
+            )
+              add(
+                errors,
+                `${modifierPath}.options.indestructible`,
+                "deve ser verdadeiro ou falso",
+              );
+          }
         }
+      }
+      if (isObject(modifier) && isObject(modifier.modifier)) {
+        const { appliesTo, pricingByEffect, type } = modifier.modifier;
+        if (appliesTo !== undefined && (!Array.isArray(appliesTo) || appliesTo.some((id) => typeof id !== "string")))
+          add(errors, `${modifierPath}.modifier.appliesTo`, "deve ser uma lista de identificadores de efeitos");
+        if (pricingByEffect !== undefined && (!isObject(pricingByEffect) ||
+          Object.values(pricingByEffect).some((pricing) => !isObject(pricing) ||
+            (pricing.costPerRank !== undefined && !isBoundedModifierCost(pricing.costPerRank, type)) ||
+            (pricing.isFlat !== undefined && typeof pricing.isFlat !== "boolean") ||
+            (pricing.rankBasis !== undefined && pricing.rankBasis !== "modifier" && pricing.rankBasis !== "effect"))))
+          add(errors, `${modifierPath}.modifier.pricingByEffect`, "deve conter custos válidos por efeito");
       }
       if (isObject(modifier) && modifier.appliesTo !== undefined) {
         if (!Array.isArray(modifier.appliesTo))

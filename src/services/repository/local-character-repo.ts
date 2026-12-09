@@ -1,3 +1,4 @@
+import { createPowerReferences, rekeyPowerAdvantages } from "@/lib/character-exchange/power-keys";
 import type {
   CharacterData,
   CharacterDocument,
@@ -361,13 +362,13 @@ export class LocalCharacterRepository implements CharacterRepository {
       if (character.folderKey && !folderId) {
         throw new Error("Invalid import plan character folder");
       }
-      const powerIdMap = new Map<string, string>();
+      const references = createPowerReferences();
       const powers = remapImportedPowers(
         character.data.powers ?? [],
         createId,
-        powerIdMap,
+        references,
       );
-      const assets = remapImportedAssets(character.data.assets, powerIdMap);
+      const assets = remapImportedAssets(character.data.assets, references.powerIds);
       const { campaignVehicleFunding: _campaignFunding, ...importedData } =
         character.data;
       void _campaignFunding;
@@ -383,6 +384,7 @@ export class LocalCharacterRepository implements CharacterRepository {
           normalizeIdentity(clone(character.data.identity)),
         ),
         powers,
+        advantages: rekeyPowerAdvantages(importedData.advantages ?? [], references),
         ...(assets === undefined
           ? {}
           : { assets: stripProjectedCampaignAssets(assets) }),

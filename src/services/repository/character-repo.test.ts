@@ -294,6 +294,36 @@ describe("FirebaseCharacterRepository character-pack imports", () => {
     expect(power).not.toHaveProperty("alternatives");
   });
 
+  it("writes canonical rule identities and remapped attack references", async () => {
+    const plan = importPlan();
+    const power = plan.characters[0].data.powers[0];
+    power.effects[0] = { ...power.effects[0], id: "dano", category: "ataque" };
+    power.effectOptions = { dano: { rank: 2 } };
+    power.modifiers[0] = {
+      ...power.modifiers[0],
+      modifierId: "area",
+      appliesTo: ["dano"],
+      modifier: { ...power.modifiers[0].modifier, id: "area", appliesTo: ["dano"] },
+    };
+    plan.characters[0].data.advantages = [{
+      id: "critical", advantageId: "critico_aprimorado", ranks: 2,
+      improvedCriticalAttack: { powerId: power.id, effectId: "dano" },
+    }];
+    firestore.setRejectUndefined(true);
+    await new FirebaseCharacterRepository("target-user").importCharacterPack(plan);
+    const payload = firestore.writesAtCommit.find(({ payload }) => payload.powers)?.payload;
+    const saved = (payload?.powers as Power[])[0];
+
+    expect(saved.id).not.toBe(power.id);
+    expect(saved.effects[0].id).toBe("dano");
+    expect(saved.modifiers[0].modifierId).toBe("area");
+    expect(saved.modifiers[0].id).not.toBe(power.modifiers[0].id);
+    expect(saved.modifiers[0].appliesTo).toEqual(["dano"]);
+    expect(payload?.advantages).toMatchObject([{
+      improvedCriticalAttack: { powerId: saved.id, effectId: "dano" },
+    }]);
+  });
+
   it("prepares every write before one commit and persists only portable character data", async () => {
     const plan = importPlan();
     const sourceCreatedAt = new Date("2000-01-01T00:00:00.000Z");
