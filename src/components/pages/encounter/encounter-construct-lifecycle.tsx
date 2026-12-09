@@ -65,7 +65,7 @@ export function EncounterConstructLifecycle({
   const rows = getConstructRows(encounter);
   const [ownerChoices, setOwnerChoices] = useState<Record<string, string>>({});
   const [orders, setOrders] = useState<Record<string, string>>({});
-  const isGm = isAdministrator && currentUserId === encounter.adminId;
+  const isGm = isAdministrator && (encounter.tabletop === true || currentUserId === encounter.adminId);
   if (rows.length === 0) return null;
 
   return (

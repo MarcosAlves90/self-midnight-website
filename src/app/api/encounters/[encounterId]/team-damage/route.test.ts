@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
+const source = readFileSync(new URL("./route.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 describe("Team Attack Damage route", () => {
   it("keeps authentication, strict payload parsing and transactional writes", () => {

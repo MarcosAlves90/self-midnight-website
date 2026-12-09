@@ -23,7 +23,7 @@ export function EncounterConcentrationControls({
 }>) {
   const { state } = encounter;
   const turnKey = `${state.round}:${state.activeParticipantId}`;
-  const isGm = isAdministrator && encounter.adminId === userId;
+  const isGm = isAdministrator && (encounter.tabletop === true || encounter.adminId === userId);
   const canManage = (participantId: string) =>
     canPlayEncounterParticipant(state.participants[participantId], userId, isGm);
   const entries = [

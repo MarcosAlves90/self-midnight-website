@@ -307,6 +307,7 @@ export interface CreateEncounterInput {
 
 export type TabletopCommand =
   | { type: "invite"; email: string }
+  | { type: "remove-table"; expectedVersion: number }
   | { type: "join-combat"; participantId: string; expectedVersion: number }
   | { type: "add-object"; label: string; material: Exclude<import("@/modules/session-state").InanimateObjectMaterial, "super-alloy"> }
   | { type: "revoke"; userId: string }
@@ -322,7 +323,7 @@ export function canManageEncounter(
   userId: string,
   isSiteAdministrator: boolean,
 ): boolean {
-  return encounter.adminId === userId && (encounter.tabletop === true || isSiteAdministrator);
+  return isSiteAdministrator && (encounter.tabletop === true || encounter.adminId === userId);
 }
 
 export interface DuplicateEncounterInput {

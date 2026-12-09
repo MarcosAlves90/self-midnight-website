@@ -55,7 +55,7 @@ export function EncounterInitiativeSetup({
   const combatants = participants.filter(
     ({ participant }) => participant.kind !== "object",
   );
-  const mayChoose = isAdministrator && encounter.tabletop && currentUserId === encounter.adminId;
+  const mayChoose = isAdministrator && encounter.tabletop;
   const enrolled = mayChoose ? combatants.filter(({ participantId }) => !excludedIds?.includes(participantId)) : combatants;
   const awareness = enrolled.map(
     ({ participantId }): EncounterAwarenessChoice =>

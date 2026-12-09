@@ -59,12 +59,17 @@ export function serializeEncounter(document: EncounterDocument) {
   };
 }
 
+export function isEncounterReferee(current: EncounterDocument, userId: string, isSiteAdministrator: boolean): boolean {
+  return current.tabletop === true ? isSiteAdministrator : current.adminId === userId;
+}
+
 export function assertAdministrator(
   current: EncounterDocument,
   userId: string,
   action = "registrar complicações",
+  isSiteAdministrator = false,
 ): asserts current is EncounterDocument & { session: SessionState } {
-  if (current.adminId !== userId) {
+  if (!isEncounterReferee(current, userId, isSiteAdministrator)) {
     throw new EncounterRouteHttpError(
       403,
       `Somente o administrador do encontro pode ${action}`,

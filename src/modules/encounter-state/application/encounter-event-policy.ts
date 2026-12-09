@@ -391,7 +391,6 @@ export function assertTabletopParticipantControl({
   tabletop,
   actorId,
   isAdministrator,
-  adminId,
   participantUserIds,
   state,
   participantId,
@@ -400,7 +399,7 @@ export function assertTabletopParticipantControl({
   const participant = Object.hasOwn(state.participants, participantId)
     ? state.participants[participantId]
     : undefined;
-  const isReferee = actorId !== "" && isAdministrator && actorId === adminId;
+  const isReferee = actorId !== "" && isAdministrator;
   const ownsCharacter = actorId !== "" && participant && !participant.npcCampaignId &&
     (isReferee || participantUserIds.includes(actorId)) &&
     getEncounterParticipantUserId(participant) === actorId;
@@ -417,7 +416,7 @@ export function assertTabletopDemoralizeAuthorized(
 ): void {
   if (!context.tabletop) return;
   assertTabletopParticipantControl({ ...context, participantId: input.actorId });
-  const isReferee = context.isAdministrator && context.actorId === context.adminId;
+  const isReferee = context.isAdministrator;
   if (!isReferee && (input.interaction !== "understands" || input.leverage !== 0)) {
     throw new Error("Somente o mestre pode definir a interação e os ajustes de circunstância.");
   }
@@ -441,22 +440,22 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
-  const isReferee = isAdministrator && actorId === adminId;
+  const isReferee = isAdministrator && (tabletop === true || actorId === adminId);
   if (tabletop) {
     assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event });
   }
   if (event.type === "approve-second-chance-focus") {
-    if (!isAdministrator || actorId !== adminId) throw new Error("Somente o mestre pode aprovar Segunda Chance.");
+    if (!isReferee) throw new Error("Somente o mestre pode aprovar Segunda Chance.");
     return;
   }
 
   if (event.type === "basic-create-object" || event.type === "basic-transform-object") {
-    if (!isAdministrator || !actorId || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Só o mestre pode confirmar forma, material ou par de Transformação.");
     return;
   }
   if (event.type === "maintain-object-effect" || event.type === "recreate-object") {
-    if (actorId && isAdministrator && actorId === adminId) return;
+    if (actorId && isReferee) return;
     const actor = Object.hasOwn(state.participants, event.participantId) ? state.participants[event.participantId] : undefined;
     if (!actorId || !participantUserIds.includes(actorId) || !actor || actor.kind === "object" ||
         getEncounterParticipantUserId(actor) !== actorId)
@@ -465,31 +464,31 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "basic-move-object") {
-    if (!isAdministrator || !actorId || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Só o mestre pode adjudicar o destino de Mover Objeto.");
     return;
   }
 
   if (event.type === "confirm-inanimate-object-mass") {
-    if (!isAdministrator || !actorId || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Só o mestre deste encontro pode confirmar a massa de um objeto.");
     return;
   }
 
   if (event.type === "add-confirmed-movement-zone" || event.type === "remove-confirmed-movement-zone") {
-    if (!isAdministrator || !actorId || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Só o mestre do encontro pode confirmar ou remover terreno.");
     return;
   }
 
   if (event.type === "advance-immortality-scene-clock" || event.type === "clear-immortality-limitation") {
-    if (!actorId || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Somente o mestre deste encontro pode adjudicar a Imortalidade.");
     return;
   }
 
   if (event.type === "confirm-imposed-scene-action" || event.type === "manage-scene-transformation") {
-    if (!isAdministrator || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Somente o mestre deste encontro pode adjudicar a condição.");
     return;
   }
@@ -497,18 +496,18 @@ export function assertEncounterEventAuthorized({
   if (event.type === "recover-in-conflict" || event.type === "slam-attack" || event.type === "finishing-attack") {
     const actor = Object.hasOwn(state.participants, event.participantId) ? state.participants[event.participantId] : undefined;
     if (!state.started || state.activeParticipantId !== event.participantId || !actor?.characterId ||
-        actor.kind === "object" || (!(isAdministrator && actorId === adminId) &&
+        actor.kind === "object" || (!(isReferee) &&
           (!participantUserIds.includes(actorId) || getEncounterParticipantUserId(actor) !== actorId)))
       throw new Error("Só o titular ativo ou o mestre deste encontro pode executar esta manobra.");
-    if (event.type === "slam-attack" && event.seriesCap !== undefined && !(isAdministrator && actorId === adminId))
+    if (event.type === "slam-attack" && event.seriesCap !== undefined && !(isReferee))
       throw new Error("Só o mestre do encontro pode confirmar o limite de Dano da série.");
-    if (event.type === "finishing-attack" && event.resolution === "lethal" && !(isAdministrator && actorId === adminId))
+    if (event.type === "finishing-attack" && event.resolution === "lethal" && !(isReferee))
       throw new Error("Só o mestre do encontro pode confirmar o desfecho letal.");
     return;
   }
 
   if (event.type === "wake-sleeper") {
-    if (!isAdministrator || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Só o mestre deste encontro pode confirmar o despertar.");
     return;
   }
@@ -517,7 +516,7 @@ export function assertEncounterEventAuthorized({
     throw new Error("Concentração de Aflição exige validação da sessão.");
   }
   if (event.type === "resolve-vehicle-collision") {
-    if (!isAdministrator || !actorId || actorId !== adminId) {
+    if (!isReferee) {
       throw new Error(
         "Somente o mestre deste encontro pode registrar a colisão.",
       );
@@ -532,25 +531,25 @@ export function assertEncounterEventAuthorized({
   }
 
   if (isContextualAdvantageCommand(event)) {
-    if (actorId !== adminId)
+    if (tabletop ? !isReferee : actorId !== adminId)
       throw new Error("Somente o mestre do encontro pode adjudicar esta vantagem.");
     return;
   }
 
   if (event.type === "treatment-revive") {
-    if (actorId !== adminId)
+    if (tabletop ? !isReferee : actorId !== adminId)
       throw new Error("Somente o mestre do encontro pode adjudicar Reviver.");
     return;
   }
 
   if (event.type === "ready-maneuver" && event.operation === "confirm-adjudicated") {
-    if (!isAdministrator || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Só o mestre do encontro pode registrar uma ação preparada resolvida.");
     return;
   }
 
   if (event.type === "feint" && event.setUpAllyIds !== undefined &&
-    (!isAdministrator || actorId !== adminId))
+    (!isReferee))
     throw new Error("O mestre precisa confirmar quais aliados percebem Preparar Aliado.");
 
   if (event.type === "feint" || event.type === "grab-maneuver" || event.type === "ready-maneuver") {
@@ -560,7 +559,7 @@ export function assertEncounterEventAuthorized({
       state.activeParticipantId !== event.actorId ||
       !participant ||
       participant.kind === "object" ||
-      (!(isAdministrator && actorId === adminId) &&
+      (!(isReferee) &&
         (!participantUserIds.includes(actorId) ||
           getEncounterParticipantUserId(participant) !== actorId))
     )
@@ -573,7 +572,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "set-minion-category") {
-    if (!isAdministrator || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Somente o mestre deste encontro pode classificar capangas.");
     return;
   }
@@ -581,7 +580,7 @@ export function assertEncounterEventAuthorized({
   if (event.type === "takedown-attack") {
     const active = Object.hasOwn(state.participants, event.actorId) ? state.participants[event.actorId] : undefined;
     if (!active || active.kind === "object" || state.activeParticipantId !== event.actorId ||
-      (!(isAdministrator && actorId === adminId) &&
+      (!(isReferee) &&
         (!participantUserIds.includes(actorId) || getEncounterParticipantUserId(active) !== actorId)))
       throw new Error("Só o titular ativo ou o mestre pode continuar Derrubada.");
     return;
@@ -591,14 +590,14 @@ export function assertEncounterEventAuthorized({
     const reacting = Object.hasOwn(state.participants, event.tricksterId)
       ? state.participants[event.tricksterId] : undefined;
     if (!reacting || reacting.kind === "object" ||
-      (!(isAdministrator && actorId === adminId) &&
+      (!(isReferee) &&
         (!participantUserIds.includes(actorId) || getEncounterParticipantUserId(reacting) !== actorId)))
       throw new Error("Só o titular da reação ou o mestre pode Redirecionar.");
     return;
   }
 
   if (event.type === "weapon-defense-reaction") {
-    if (!isAdministrator || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Somente o mestre deste encontro pode registrar a reação contra a arma.");
     return;
   }
@@ -636,7 +635,7 @@ export function assertEncounterEventAuthorized({
       state.activeParticipantId !== event.participantId ||
       !participant?.characterId ||
       participant.kind === "object" ||
-      (!(isAdministrator && actorId === adminId) &&
+      (!(isReferee) &&
         (!participantUserIds.includes(actorId) ||
           getEncounterParticipantUserId(participant) !== actorId))
     )
@@ -647,7 +646,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "set-direct-attack-visibility") {
-    if (!isAdministrator || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Só o mestre deste encontro registra cobertura e ocultação.");
     return;
   }
@@ -659,7 +658,7 @@ export function assertEncounterEventAuthorized({
       state.activeParticipantId !== event.participantId ||
       !participant ||
       participant.kind === "object" ||
-      (!(isAdministrator && actorId === adminId) &&
+      (!(isReferee) &&
         (!participantUserIds.includes(actorId) ||
           getEncounterParticipantUserId(participant) !== actorId))
     )
@@ -676,17 +675,17 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "manage-scene-summon") {
-    if (!isAdministrator || adminId !== actorId) throw new Error("Somente o mestre deste encontro pode gerir a invocação da campanha.");
+    if (!isReferee) throw new Error("Somente o mestre deste encontro pode gerir a invocação da campanha.");
     return;
   }
 
   if (event.type === "manage-scene-variable") {
-    if (!isAdministrator || adminId !== actorId) throw new Error("Somente o mestre deste encontro pode aprovar Variável.");
+    if (!isReferee) throw new Error("Somente o mestre deste encontro pode aprovar Variável.");
     return;
   }
 
   if (event.type === "bestow-hero-point") {
-    if (!isAdministrator || adminId !== actorId) throw new Error("Somente o mestre deste encontro pode confirmar a transferência.");
+    if (!isReferee) throw new Error("Somente o mestre deste encontro pode confirmar a transferência.");
     return;
   }
 
@@ -696,7 +695,7 @@ export function assertEncounterEventAuthorized({
       !participant ||
       participant.kind === "object" ||
       !participant.characterId ||
-      (!(isAdministrator && adminId === actorId) &&
+      (!(isReferee) &&
         (!participantUserIds.includes(actorId) ||
           getEncounterParticipantUserId(participant) !== actorId))
     ) {
@@ -791,7 +790,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "teleport") {
-    if (!isAdministrator || actorId !== adminId)
+    if (!isReferee)
       throw new Error(
         "Somente o mestre deste encontro pode adjudicar Teleporte.",
       );
@@ -799,7 +798,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "leap") {
-    if (!isAdministrator || actorId !== adminId)
+    if (!isReferee)
       throw new Error("Somente o mestre deste encontro pode adjudicar Salto.");
     return;
   }
@@ -828,7 +827,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (isEncounterSessionEvent(event)) {
-    if (!isAdministrator || actorId !== adminId) {
+    if (!isReferee) {
       throw new Error(
         event.type === "set-regeneration-source"
           ? "somente o administrador do encontro pode controlar a fonte da Regeneração"

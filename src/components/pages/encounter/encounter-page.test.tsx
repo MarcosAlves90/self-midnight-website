@@ -7,12 +7,21 @@ const source = readFileSync(
 );
 
 describe("EncounterPage map-first composition", () => {
-  it("keeps the live map mounted while configuring another map", () => {
+  it("keeps creation and management in the global table list", () => {
     expect(source).toContain("<EncounterLiveConsole");
     expect(source).toContain("<Sheet");
     expect(source).toContain("open={isConfiguring}");
     expect(source).toContain("Nova mesa");
-    expect(source).toContain("O mapa atual permanece disponível");
+    const list = source.indexOf("if (!activeEncounter)");
+    const live = source.indexOf("<EncounterLiveConsole");
+    const creation = source.indexOf("Nova mesa");
+    const management = source.indexOf("<TableListActions table={table}");
+    expect(list).toBeGreaterThan(-1);
+    expect(creation).toBeGreaterThan(list);
+    expect(management).toBeGreaterThan(list);
+    expect(live).toBeGreaterThan(creation);
+    expect(live).toBeGreaterThan(management);
+    expect(source).not.toContain("onConfigureAnother=");
   });
 
   it("shows a tabletop empty state and opens setup separately", () => {

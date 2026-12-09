@@ -65,7 +65,7 @@ export async function POST(
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
       if (current.status !== "active" || !current.session || current.state.standaloneAdventure?.paused)
         throw new InterposeHttpError(409, "Encontro indisponível.");
-      const gm = user.admin === true && current.adminId === user.uid;
+      const gm = user.admin === true && (current.tabletop === true || current.adminId === user.uid);
       try {
         authorizeInterposeCommand(current.state, command, user.uid, gm);
       } catch (cause) {

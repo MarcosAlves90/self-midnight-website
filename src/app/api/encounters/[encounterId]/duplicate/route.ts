@@ -13,6 +13,11 @@ import {
 
 export const runtime = "nodejs";
 
+class CloneTableError extends Error {
+  constructor(public readonly status: number, message: string) { super(message); }
+}
+
+
 async function verifyRequest(request: Request) {
   const header = request.headers.get("Authorization");
   if (!header?.startsWith("Bearer ")) return null;
@@ -52,32 +57,18 @@ export async function POST(
     const { encounterId } = await params;
     const db = getAdminDb();
     const sourceReference = db.collection("encounters").doc(encounterId);
-    const sourceSnapshot = await sourceReference.get();
-    if (!sourceSnapshot.exists) {
-      return NextResponse.json(
-        { message: "Encontro não encontrado" },
-        { status: 404 },
-      );
-    }
-
-    const source = mapStoredEncounter(
-      sourceSnapshot.id,
-      sourceSnapshot.data() as Record<string, unknown>,
-    );
-    if (!canManageEncounter(source, user.uid, user.isAdministrator)) {
-      return NextResponse.json(
-        { message: "Somente o administrador do mapa pode duplicá-lo" },
-        { status: 403 },
-      );
-    }
-
     const reference = db.collection("encounters").doc();
-    const duplicate: EncounterDocument = duplicateEncounterDocument(
-      source,
-      reference.id,
-      input,
-    );
-    await reference.create(duplicate);
+    const duplicate = await db.runTransaction(async (transaction): Promise<EncounterDocument> => {
+      const sourceSnapshot = await transaction.get(sourceReference);
+      if (!sourceSnapshot.exists) throw new CloneTableError(404, "Mesa não encontrada.");
+      const source = mapStoredEncounter(sourceSnapshot.id, sourceSnapshot.data() as Record<string, unknown>);
+      if (!canManageEncounter(source, user.uid, user.isAdministrator))
+        throw new CloneTableError(403, "Somente o mestre pode clonar a mesa.");
+      if (source.status !== "active") throw new CloneTableError(409, "Esta mesa não está disponível para clonar.");
+      const copy = duplicateEncounterDocument(source, reference.id, input);
+      transaction.create(reference, copy);
+      return copy;
+    });
 
     return NextResponse.json(
       { encounter: serializeEncounter(duplicate) },
@@ -86,6 +77,7 @@ export async function POST(
       },
     );
   } catch (cause) {
+    if (cause instanceof CloneTableError) return NextResponse.json({ message: cause.message }, { status: cause.status });
     console.error("[EncounterAPI] duplicate failed", cause);
     return NextResponse.json(
       { message: "Não foi possível duplicar o mapa" },

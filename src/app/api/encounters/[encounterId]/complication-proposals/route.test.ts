@@ -149,6 +149,22 @@ function session(): SessionState {
 }
 
 describe("complication proposal route", () => {
+  it("restricts tabletop decisions to a current site admin, independent of creator or membership", async () => {
+    docs.set(encounterPath, { ...docs.get(encounterPath), tabletop: true });
+    mocks.verifyIdToken.mockImplementation(async (uid: string) => ({ uid, admin: uid === "current-admin" }));
+    const review = { action: "review", id: input.id, decision: "confirmed", reason: "Entrou em jogo." };
+    expect((await POST(request("hero-owner", input), params)).status).toBe(200);
+    expect((await GET(request("gm"), params)).status).toBe(403);
+    expect((await GET(request("outsider"), params)).status).toBe(403);
+    const inbox = await GET(request("current-admin"), params);
+    expect(await inbox.json()).toMatchObject({ inbox: { canReview: true, proposals: [{ id: input.id }] } });
+    for (const uid of ["gm", "hero-owner", "other-owner", "outsider"])
+      expect((await POST(request(uid, review), params)).status).toBe(403);
+    expect(session().participants.hero.heroPoints).toBe(1);
+    expect((await POST(request("current-admin", review), params)).status).toBe(200);
+    expect(session().participants.hero.heroPoints).toBe(2);
+  });
+
   it("filters the inbox by identity and keeps pending suggestions out of the encounter", async () => {
     expect((await GET(request(null), params)).status).toBe(401);
     expect((await GET(request("outsider"), params)).status).toBe(403);

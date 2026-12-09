@@ -117,7 +117,7 @@ export async function GET(
       throw new EncounterRouteHttpError(404, "Encontro não encontrado");
     }
     const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
-    assertAdministrator(current, user.uid);
+    assertAdministrator(current, user.uid, undefined, user.isAdministrator);
 
     const targets = await Promise.all(
       getParticipantIds(current).map(async (participantId) => {
@@ -211,7 +211,7 @@ export async function POST(
           user.uid,
           "complications",
         );
-        assertAdministrator(current, user.uid);
+        assertAdministrator(current, user.uid, undefined, user.isAdministrator);
         assertEncounterMutationAllowed(current.state);
         const existing = current.session.complicationOccurrences?.find(
           (occurrence) => occurrence.id === input.occurrenceId,

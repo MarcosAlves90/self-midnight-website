@@ -5,10 +5,10 @@ import { assertAccountsNotUnderErasure, assertAccountNotUnderErasure } from "@/l
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modules/luck/adventure-map-transfer";
 import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
-import { resolveEncounterParticipantDrafts } from "@/services/repository/encounter-repo";
+import { canManageEncounter, resolveEncounterParticipantDrafts } from "@/services/repository/encounter-repo";
 import {
   addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, joinTabletopCombat,
-  parseTabletopCommand, revokeTabletopAccess, TabletopError,
+  parseTabletopCommand, removeTabletop, revokeTabletopAccess, TabletopError,
 } from "@/services/repository/tabletop-roster";
 import { mapStoredEncounter, serializeEncounter } from "../../encounter-document";
 import { verifyRequest } from "../encounter-route-support";
@@ -25,8 +25,8 @@ export async function GET(request: Request, { params }: Context) {
     const snapshot = await db.collection("encounters").doc(encounterId).get();
     if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
     const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
-    if (document.adminId !== actor.uid)
-      throw new TabletopError(403, "Somente o criador pode gerenciar o acesso à mesa.");
+    if (!canManageEncounter(document, actor.uid, actor.isAdministrator))
+      throw new TabletopError(403, "Somente um mestre pode gerenciar o acesso à mesa.");
     if (!document.tabletop || document.status !== "active")
       throw new TabletopError(409, "A mesa não está disponível.");
     const guestIds = [...new Set(document.participantUserIds)].filter((uid) => uid !== document.adminId);
@@ -75,7 +75,7 @@ export async function POST(request: Request, { params }: Context) {
     if (command.type === "invite") {
       const initial = await ref.get();
       if (!initial.exists) throw new TabletopError(404, "Mesa não encontrada.");
-      assertTabletopCommand(mapStoredEncounter(initial.id, initial.data()!), actor.uid, command);
+      assertTabletopCommand(mapStoredEncounter(initial.id, initial.data()!), actor.uid, command, actor.isAdministrator);
       try {
         const guest = await getAdminAuth().getUserByEmail(command.email);
         if (!guest.disabled && guest.emailVerified) guestId = guest.uid;
@@ -90,7 +90,7 @@ export async function POST(request: Request, { params }: Context) {
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
       const current = mapStoredEncounter(snapshot.id, snapshot.data()!);
-      assertTabletopCommand(current, actor.uid, command);
+      assertTabletopCommand(current, actor.uid, command, actor.isAdministrator);
       const adventure = current.state.standaloneAdventure;
       if (command.type === "add-character" && adventure?.paused)
         throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
@@ -117,6 +117,9 @@ export async function POST(request: Request, { params }: Context) {
           state: updated.state, session: updated.session,
           version: updated.version, updatedAt: updated.updatedAt,
         });
+      } else if (command.type === "remove-table") {
+        updated = removeTabletop(current, command);
+        transaction.update(ref, { status: updated.status, version: updated.version, updatedAt: updated.updatedAt });
       } else if (command.type === "join-combat") {
         let rollIndex = 0;
         updated = joinTabletopCombat(current, command, () => (initiativeDice[rollIndex++] ??= randomInt(1, 21)));

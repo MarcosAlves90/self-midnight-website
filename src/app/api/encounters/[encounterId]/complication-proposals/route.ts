@@ -1,3 +1,4 @@
+import { isEncounterReferee } from "../encounter-route-support";
 import { assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
@@ -91,8 +92,8 @@ export async function GET(request: Request, { params }: Params) {
     const encounter = readEncounter(
       await db.collection("encounters").doc(encounterId).get(),
     );
-    assertProposalAccess(encounter, user.uid);
-    const canReview = encounter.adminId === user.uid;
+    assertProposalAccess(encounter, user.uid, false, user.isAdministrator);
+    const canReview = isEncounterReferee(encounter, user.uid, user.isAdministrator);
     const items = getProposalItems(db, encounterId);
     const query = canReview ? items : items.where("proposerId", "==", user.uid);
     const [history, targets] = await Promise.all([
@@ -148,7 +149,7 @@ export async function POST(request: Request, { params }: Params) {
     const proposal = await db.runTransaction(async (transaction) => {
       await assertAccountNotUnderErasure(db, user.uid, transaction);
       const encounter = readEncounter(await transaction.get(encounterRef));
-      assertProposalAccess(encounter, user.uid, input.action === "review");
+      assertProposalAccess(encounter, user.uid, input.action === "review", user.isAdministrator);
       assertEncounterMutationAllowed(encounter.state);
       const snapshot = await transaction.get(proposalRef);
       const existing = snapshot.exists
@@ -196,6 +197,7 @@ export async function POST(request: Request, { params }: Params) {
         input,
         user.uid,
         now.toISOString(),
+        user.isAdministrator,
       );
       if (!result.duplicate) {
         transaction.set(proposalRef, result.proposal);

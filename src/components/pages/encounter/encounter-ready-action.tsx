@@ -43,7 +43,7 @@ export function EncounterReadyAction({
   const activeId = state.activeParticipantId;
   const active = activeId ? state.participants[activeId] : undefined;
   if (!activeId || !session || encounter.status !== "active") return null;
-  const isGM = isAdministrator && encounter.adminId === currentUserId;
+  const isGM = isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId);
   const canDeclare =
     !!active?.characterId &&
     (isGM ||

@@ -168,6 +168,10 @@ describe("tabletop hosted turn ownership", () => {
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
 
     adminFirestore.setIdentity({ uid: host, admin: false });
+    expect((await sendTurnEvent({ type: "advance-turn" })).status).toBe(403);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+    adminFirestore.setIdentity({ uid: "another-site-admin", admin: true });
+    expect((await sendTurnEvent({ type: "spend-action", participantId, actionType: "move" })).status).toBe(403);
     const advance = await sendTurnEvent({ type: "advance-turn" });
     expect(advance.status).toBe(200);
     expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(2);

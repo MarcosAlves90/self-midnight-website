@@ -528,20 +528,12 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!user.isAdministrator && !input.tabletop) {
+  if (!user.isAdministrator) {
     return NextResponse.json(
       { message: "Somente administradores podem criar encontros" },
       { status: 403 },
     );
   }
-  if (!user.isAdministrator && input.participants.some((participant) =>
-      ("userId" in participant && participant.userId !== user.uid) ||
-      "npcCampaignId" in participant ||
-      "vehicleCampaignId" in participant
-  )) {
-    return NextResponse.json({ message: "Use suas próprias fichas e veículos nesta mesa." }, { status: 403 });
-  }
-
   try {
     const db = getAdminDb();
     const userSnapshots = await Promise.all(

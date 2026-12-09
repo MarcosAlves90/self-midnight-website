@@ -1,3 +1,4 @@
+import { isEncounterReferee } from "../encounter-route-support";
 import { assertAccountNotUnderErasure, assertAccountsNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import {
   assertEncounterMutationAllowed,
@@ -60,9 +61,9 @@ export async function POST(
         throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
-      const isReferee = current.adminId === user.uid;
+      const isReferee = isEncounterReferee(current, user.uid, user.isAdministrator);
       if (!current.tabletop || isReferee) {
-        assertAdministrator(current, user.uid, "adjudicar desmoralização");
+        assertAdministrator(current, user.uid, "adjudicar desmoralização", user.isAdministrator);
       } else if (!current.participantUserIds.includes(user.uid)) {
         throw new EncounterRouteHttpError(403, "Usuário não é participante da mesa.");
       }

@@ -19,7 +19,7 @@ describe("EncounterVehicleDeployment", () => {
     expect(source).toContain("getAlternateVehicleGroup(assets, asset.id)");
     expect(source).toContain("getCharacterAssetOperationalProfileViolations");
     expect(source).toContain("sessionParticipant.equipmentAssets");
-    expect(source).toContain("canPlayEncounterParticipant(participant, currentUserId, isAdministrator && encounter.adminId === currentUserId)");
+    expect(source).toContain("canPlayEncounterParticipant(participant, currentUserId, isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId))");
     expect(source).toContain("onHandAssetIds");
   });
 });

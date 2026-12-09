@@ -92,7 +92,7 @@ import type {
   ExecuteEncounterTeamWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
-import { Bell, Car, Flag, Layers, Users, Wrench } from "lucide-react";
+import { Bell, Car, Flag, Layers, UserPlus, Wrench } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -306,7 +306,7 @@ function EncounterStandUpAction({
   const canControlParticipant = canPlayEncounterParticipant(
     participant,
     currentUserId,
-    isAdministrator && encounter.adminId === currentUserId,
+    isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId),
   );
   const moveActions = participantId
     ? (encounter.state.actionsByParticipant[participantId]?.move ?? 0)
@@ -326,7 +326,7 @@ function EncounterStandUpAction({
   if (!isProne) {
     const controlsDrop =
       getEncounterParticipantUserId(participant) === currentUserId ||
-      (isAdministrator && encounter.adminId === currentUserId);
+      (isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId));
     if (
       !controlsDrop ||
       getDropProneBlockReason(encounter.state, encounter.session, participantId)
@@ -1099,7 +1099,7 @@ export function EncounterLiveConsole({
         const canPilot = canPlayEncounterParticipant(
           active,
           currentUserId,
-          isAdministrator && encounter.adminId === currentUserId,
+          isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId),
         );
         return (
           <div className="space-y-5">
@@ -1148,7 +1148,7 @@ export function EncounterLiveConsole({
   const combatStarted = encounter.state.started;
   const canPrepareCombat = !encounter.tabletop || Object.values(encounter.state.participants)
     .some((participant) => participant.kind !== "object");
-  const isEncounterGm = isAdministrator && encounter.adminId === currentUserId;
+  const isEncounterGm = isAdministrator && (encounter.tabletop === true || encounter.adminId === currentUserId);
   const canPlayParticipant = (id: string | undefined) =>
     !!id && canPlayEncounterParticipant(encounter.state.participants[id], currentUserId, isEncounterGm);
   const ownsParticipant = (id: string | undefined) => {
@@ -1214,17 +1214,17 @@ export function EncounterLiveConsole({
                       type="button"
                       variant={canPrepareCombat ? "ghost" : "default"}
                       className={styles.dockButton}
-                      title="Participantes"
-                      aria-label="Participantes"
+                      title="Adicionar personagem"
+                      aria-label="Adicionar personagem"
                     >
-                      <Users aria-hidden="true" />
-                      <span className={styles.dockLabel}>Participantes</span>
+                      <UserPlus aria-hidden="true" />
+                      <span className="whitespace-nowrap">Adicionar<span className="hidden lg:inline"> personagem</span></span>
                     </Button>
                   </SheetTrigger>
                   <SheetContent side="right" closeLabel="Fechar participantes" className="w-full overflow-y-auto sm:max-w-lg">
                     <SheetHeader>
-                      <SheetTitle>Participantes da mesa</SheetTitle>
-                      <SheetDescription>Compartilhe o mapa e escolha as fichas que vão jogar.</SheetDescription>
+                      <SheetTitle>Adicionar personagem</SheetTitle>
+                      <SheetDescription>Escolha uma ficha para colocar na mesa.</SheetDescription>
                     </SheetHeader>
                     <div className="px-4 pb-6">{tabletopRoster}</div>
                   </SheetContent>
@@ -1237,16 +1237,16 @@ export function EncounterLiveConsole({
                   type="button"
                   variant="ghost"
                   className={styles.dockButton}
-                  title={encounter.tabletop ? "Mesas" : "Mapas e sessão"}
-                  aria-label={encounter.tabletop ? "Mesas" : "Mapas e sessão"}
+                  title={encounter.tabletop ? "Sessão da mesa" : "Mapas e sessão"}
+                  aria-label={encounter.tabletop ? "Sessão da mesa" : "Mapas e sessão"}
                 >
                   <Layers aria-hidden="true" />
-                  <span className={styles.dockLabel}>{encounter.tabletop ? "Mesas" : "Mapas e sessão"}</span>
+                  <span className={styles.dockLabel}>{encounter.tabletop ? "Sessão" : "Mapas e sessão"}</span>
                 </Button>
               </SheetTrigger>
               <SheetContent
                 side="right"
-                closeLabel={encounter.tabletop ? "Fechar mesas" : "Fechar mapas e sessão"}
+                closeLabel={encounter.tabletop ? "Fechar sessão da mesa" : "Fechar mapas e sessão"}
                 onCloseAutoFocus={(event) => {
                   if (configuringFromSession.current) {
                     configuringFromSession.current = false;
@@ -1256,9 +1256,9 @@ export function EncounterLiveConsole({
                 className="w-full max-w-full overflow-y-auto sm:max-w-lg"
               >
                 <SheetHeader className="pr-14">
-                  <SheetTitle>{encounter.tabletop ? "Minhas mesas e compartilhadas" : "Mapas e sessão"}</SheetTitle>
+                  <SheetTitle>{encounter.tabletop ? "Sessão da mesa" : "Mapas e sessão"}</SheetTitle>
                   <SheetDescription>
-                    Abra uma mesa que você criou ou que alguém compartilhou com você.
+                    {encounter.tabletop ? "Consulte as regras e os ajustes da sessão." : "Consulte os mapas da sessão."}
                   </SheetDescription>
                 </SheetHeader>
                 {error && (
@@ -1267,6 +1267,7 @@ export function EncounterLiveConsole({
                   </div>
                 )}
                 <div className="space-y-4 px-4 pb-6">
+                  {!encounter.tabletop && <>
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-base font-semibold">Mapas salvos</p>
@@ -1374,6 +1375,7 @@ export function EncounterLiveConsole({
                       );
                     })}
                   </div>
+                  </>}
                   {sessionManagement && (
                     <EncounterToolGroup title="Histórico e dispositivos" restrictedTo="Admin">
                       {sessionManagement}
@@ -1764,7 +1766,7 @@ export function EncounterLiveConsole({
           isAdministrator={isAdministrator}
           actionsRequireReferee={!!(activeParticipantId && encounter.session &&
             getImposedActionConditions(encounter.session, activeParticipantId).length)}
-          canRefereeDirectedTurns={isAdministrator && currentUserId === encounter.adminId}
+          canRefereeDirectedTurns={isEncounterGm}
           surpriseMovementBlocked={Boolean(
             encounter.state.surpriseRound && activeParticipantId &&
             !canUseOpeningMovement(encounter.state, encounter.session, activeParticipantId)

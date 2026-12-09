@@ -26,7 +26,7 @@ export function EncounterInterposePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const state = encounter.state;
-  const gm = isAdministrator && encounter.adminId === uid;
+  const gm = isAdministrator && (encounter.tabletop === true || encounter.adminId === uid);
   const pending = state.interposeWindow;
   const eligible =
     pending?.eligibleIds.filter((id) => {
