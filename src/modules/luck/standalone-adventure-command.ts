@@ -19,6 +19,20 @@ const shapes = {
   end: ["action", "adventureId", "revision", "expectedVersion"],
 } as const;
 
+const legacyParticipantId = /^[a-zA-Z0-9_-]{1,200}$/;
+// Mirrors encodeURIComponent segments produced by createCharacterEncounterParticipantId.
+const linkedParticipantId = /^character:(?:[a-zA-Z0-9_.!~*'()-]|%[0-9A-Fa-f]{2})+:(?:[a-zA-Z0-9_.!~*'()-]|%[0-9A-Fa-f]{2})+$/;
+
+function parseParticipantId(value: unknown): string {
+  if (typeof value !== "string" || value.length > 8192 || value !== value.trim() ||
+      value === "__proto__" || value === "constructor" ||
+      (!legacyParticipantId.test(value) && !linkedParticipantId.test(value))) {
+    throw new Error("Identificador do participante inválido.");
+  }
+  // An opaque map key, never decoded or used as a Firestore document path.
+  return value;
+}
+
 export function parseStandaloneAdventureCommand(value: unknown): StandaloneAdventureCommand {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("Comando de aventura inválido.");
   const row = value as Record<string, unknown>;
@@ -50,6 +64,6 @@ export function parseStandaloneAdventureCommand(value: unknown): StandaloneAdven
   };
   const id = shortId("id");
   if (action === "prepare-check") return { action, adventureId, revision, expectedVersion, id,
-    participantId: shortId("participantId"), skillId: shortId("skillId"), difficulty: number("difficulty", 100, 0) };
+    participantId: parseParticipantId(row.participantId), skillId: shortId("skillId"), difficulty: number("difficulty", 100, 0) };
   return { action, adventureId, revision, expectedVersion, id };
 }

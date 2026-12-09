@@ -220,6 +220,44 @@ it("offers only the active linked sheet's eligible specialization to the GM and 
   });
 });
 
+it.each(["keep", "luck"] as const)("prepares and resolves %s for the canonical linked participant returned by tabletop enrollment", async (decision) => {
+  const lobby = createEncounterDocument({ title: "Lobby", tabletop: true, participants: [] }, "a", "gm");
+  store.set("encounters/a", { ...lobby, participantUserIds: ["actor"] });
+  const characterId = "char:actor";
+  store.set(`users/actor/characters/${characterId}`, {
+    userId: "actor", identity: { name: "A" }, status: { powerLevel: 10 },
+    attributes: [], skills: [{ id: "arcane-lore", parentId: "ESPECIALIDADE", specialization: "Lore", value: 4 }],
+    advantages: [{ id: "luck", advantageId: "sorte", ranks: 2 }], powers: [],
+  });
+  const enrolled = await addToTabletop(new Request("https://example.test/tabletop", {
+    method: "POST", headers: { authorization: "Bearer actor", "content-type": "application/json" },
+    body: JSON.stringify({ type: "add-character", characterId }),
+  }), context("a"));
+  expect(enrolled.status, await enrolled.text()).toBe(200);
+  const [participantId] = Object.keys(doc("a").state.participants);
+  expect(participantId).toBe("character:actor:char%3Aactor");
+  expect((await post("a", { ...start, expectedVersion: doc("a").version })).status).toBe(200);
+  const options = await (await get("a", "gm", `?participant=${encodeURIComponent(participantId)}`)).json();
+  expect(options.skillOptions).toMatchObject({ participantId, options: expect.arrayContaining([{ id: "arcane-lore", label: "ESP: Lore" }]) });
+  const request = { adventureId: "story", expectedVersion: doc("a").version, id: "canonical-check" };
+  const intent = { ...request, action: "prepare-check", revision: 1, participantId, skillId: "arcane-lore", difficulty: 15 };
+  for (const invalid of ["", "constructor", "__proto__", "character::sheet", "character:actor:sheet/raw",
+    "character:actor:sheet%", participantId + "\n", "character:actor:" + "a".repeat(8192)]) {
+    expect((await post("a", { ...intent, participantId: invalid })).status).toBe(400);
+  }
+  expect((await post("a", { ...intent, id: participantId })).status).toBe(400);
+  expect((await post("a", { ...intent, participantId: "character:foreign:char%3Aactor" })).status).toBe(409);
+  expect((await post("a", intent)).status).toBe(200);
+  mocks.random.mockReset().mockReturnValueOnce(3).mockReturnValueOnce(7);
+  const rolled = await post("a", { ...request, action: "roll-check", revision: 2 }, "actor");
+  expect(rolled.status).toBe(200);
+  expect((await rolled.json()).adventure.check).toMatchObject({ participantId, roll: { canSpend: true } });
+  const result = await post("a", { ...request, action: decision, revision: 3 }, "actor");
+  expect(result.status).toBe(200);
+  expect((await result.json()).adventure.check.roll).toMatchObject({ decision, finalD20: decision === "luck" ? 17 : 3 });
+  expect(mocks.random).toHaveBeenCalledTimes(decision === "luck" ? 2 : 1);
+});
+
 it("counts observed initiative wraps once and preserves the total when the next map starts at a different round", async () => {
   makeMap("a", 2); makeMap("b", 1);
   expect((await post("a", start)).status).toBe(200);
