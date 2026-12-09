@@ -1016,6 +1016,10 @@ export function CharacterSheetProvider({
   );
 }
 
+export function useOptionalCharacterSheet() {
+  return useContext(CharacterSheetContext);
+}
+
 export function useCharacterSheet() {
   const context = useContext(CharacterSheetContext);
   if (context === undefined) {

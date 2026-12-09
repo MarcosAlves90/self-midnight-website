@@ -4,6 +4,7 @@ import { memo, useMemo } from "react";
 import { Layers, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HubCollapsibleSection } from "./hub-collapsible-section";
+import { AttackProfilePicker } from "./attack-profile-picker";
 import { QuickEffectOptions } from "./quick-options";
 import { EffectModifierManager } from "../effect-modifier-manager";
 import { Effect, EffectOptions, Modifier, ModifierInstance } from "../types";
@@ -149,6 +150,13 @@ export const HubEffectItem = memo(
                 extraConditionCount={extraConditionCount}
                 maxAfflictionDegree={maxAfflictionDegree}
                 onUpdate={(opts) => onUpdateEffectOptions(effect.id, opts)}
+              />
+              <AttackProfilePicker
+                effect={effect}
+                rank={rank}
+                options={currentEffectOptions}
+                modifiers={selectedModifierInstances}
+                onChange={(opts) => onUpdateEffectOptions(effect.id, opts)}
               />
             </div>
 

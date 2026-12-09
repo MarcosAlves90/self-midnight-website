@@ -78,6 +78,7 @@ export type PowerLimitEvaluation = PowerLimitResult & {
   path: string;
   rank: number;
   range: RangeType;
+  attackTotal?: number;
 };
 
 // Deluxe Hero's Handbook pp. 25, 149, 156, 163, 169, 171, 173, 186, 188–191.
@@ -87,7 +88,7 @@ const resistanceOnly = new Set(["ilusao", "leitura-mental"]);
 const conditionalUse = new Set(["criar", "teleporte", "transformacao"]);
 
 export function evaluatePowerEffectLimit(
-  power: Power,
+  power: Pick<Power, "modifiers">,
   effectId: string,
   range: RangeType,
   rank: number,
@@ -151,15 +152,28 @@ export const getPowerLimitEvaluations = (
   power: Power,
   powerLevel: number,
   powerIndex = 0,
+  getAttackBonus?: (power: Power, effectId: string, range: RangeType) => number | undefined,
 ): PowerLimitEvaluation[] => {
   const evaluate = (member: Power, memberPath: string) => member.effects.map((effect, effectIndex) => {
     const { rank, range } = getPowerEffectProfile(member, effect.id);
+    const result = evaluatePowerEffectLimit(member, effect.id, range, rank, powerLevel);
+    const bonus = result.status === "not-evaluable" && result.reason === "attack-profile"
+      ? getAttackBonus?.(member, effect.id, range) : undefined;
+    let combined: PowerLimitResult & { attackTotal?: number } = result;
+    if (bonus !== undefined && Number.isSafeInteger(rank + bonus) &&
+        Number.isSafeInteger(2 * powerLevel) && Number.isSafeInteger(powerLevel) && powerLevel > 0) {
+      combined = {
+        attackTotal: rank + bonus,
+        status: attackEffectFitsPowerLevel(rank, bonus, powerLevel) ? "within" : "exceeded",
+        limit: 2 * powerLevel,
+      };
+    }
     return {
       effectId: effect.id,
       path: memberPath + ".effects[" + effectIndex + "]",
       rank,
       range,
-      ...evaluatePowerEffectLimit(member, effect.id, range, rank, powerLevel),
+      ...combined,
     };
   });
   const path = "powers[" + powerIndex + "]";

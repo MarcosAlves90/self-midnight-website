@@ -30,6 +30,24 @@ vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("@/contexts/CustomDescriptorsContext", () => ({
   useCustomDescriptors: () => ({ customDescriptors: ["Solar"] }),
 }));
+vi.mock("@/contexts/CharacterSheetContext", () => ({
+  useOptionalCharacterSheet: () => ({
+    state: {
+      skills: [
+        {
+          id: "solar",
+          parentId: "COMBATE_DISTANCIA",
+          specialization: "Rajadas solares",
+        },
+        {
+          id: "melee",
+          parentId: "COMBATE_CORPO_A_CORPO",
+          specialization: "Desarmado",
+        },
+      ],
+    },
+  }),
+}));
 vi.mock("@/services/power-service", () => ({ PowerService: {} }));
 
 afterEach(() => {
@@ -198,3 +216,44 @@ it.each([false, true])(
     expect(close).not.toHaveBeenCalled();
   },
 );
+
+it("links a ranged specialty through the real editor and preserves it on save", async () => {
+  const power: Power = {
+    id: "beam",
+    name: "Raio do Farol",
+    rank: 12,
+    descriptors: [],
+    modifiers: [],
+    effects: [
+      {
+        id: "dano",
+        name: "Dano",
+        description: "",
+        baseCost: 1,
+        category: "ataque",
+        action: "padrao",
+        range: "distancia",
+        duration: "instantaneo",
+      },
+    ],
+  };
+  const save = vi.fn();
+  render(
+    <PowerBuilderModal editingPower={power} onClose={() => {}} onSave={save} />,
+  );
+  const editor = screen.getByRole("dialog", { name: "Editar poder" });
+  fireEvent.click(within(editor).getByRole("button", { name: /Efeitos/ }));
+  if (!within(editor).queryByLabelText("Perfil de ataque para o NP")) {
+    fireEvent.click(within(editor).getByRole("button", { name: "Dano" }));
+  }
+  const picker = within(editor).getByLabelText("Perfil de ataque para o NP");
+  expect(
+    within(picker).queryByRole("option", { name: "Desarmado" }),
+  ).toBeNull();
+  fireEvent.change(picker, { target: { value: "skill:solar" } });
+  fireEvent.click(within(editor).getByRole("button", { name: "Salvar poder" }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0][0].effectOptions.dano.attackProfileSkillId).toBe(
+    "solar",
+  );
+});
