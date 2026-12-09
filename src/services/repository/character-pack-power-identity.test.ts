@@ -116,6 +116,35 @@ const data: CharacterData = {
 };
 
 describe("character pack power identity", () => {
+  it.each(["2", null, -1, 10000])(
+    "rejects an invalid effective override cost (%j)",
+    (costPerRank) => {
+      const character: CharacterDocument = { ...data, id: "source-character" };
+      const pack = exportCharacterPack({
+        characters: [character],
+        folders: [],
+      });
+      pack.characters[0].powers[2].modifiers[0].options = { costPerRank };
+      expect(parseCharacterPack(JSON.stringify(pack))).toMatchObject({
+        ok: false,
+        errors: [
+          expect.objectContaining({
+            path: expect.stringContaining("options.costPerRank"),
+          }),
+        ],
+      });
+    },
+  );
+
+  it("preserves a valid configured price over the catalog and effect defaults", () => {
+    const character: CharacterDocument = { ...data, id: "source-character" };
+    const pack = exportCharacterPack({ characters: [character], folders: [] });
+    pack.characters[0].powers[2].modifiers[0].options = { costPerRank: 4 };
+    const parsed = parseCharacterPack(JSON.stringify(pack));
+    if (!parsed.ok) throw Error(JSON.stringify(parsed.errors));
+    const power = parsed.plan.characters[0].data.powers[2];
+    expect(cost(power)).toBe(15);
+  });
   it("round-trips catalog flaws with effect-specific negative pricing", () => {
     const regeneration = effect("regeneracao");
     const sourceFlaw = EFFECT_SPECIFIC_FLAWS.find(({ id }) => id === "fonte")!;

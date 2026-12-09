@@ -545,32 +545,37 @@ function validatePower(
       }
       if (
         isObject(modifier) &&
-        modifier.modifierId === "removivel" &&
         modifier.options !== undefined
       ) {
         if (!isObject(modifier.options)) {
           add(errors, `${modifierPath}.options`, "deve ser um objeto");
         } else {
-          const { removableMode, indestructible } = modifier.options;
-          if (
-            removableMode !== undefined &&
-            removableMode !== "normal" &&
-            removableMode !== "easy"
-          )
-            add(
-              errors,
-              `${modifierPath}.options.removableMode`,
-              "deve ser normal ou easy",
-            );
-          if (
-            indestructible !== undefined &&
-            typeof indestructible !== "boolean"
-          )
-            add(
-              errors,
-              `${modifierPath}.options.indestructible`,
-              "deve ser verdadeiro ou falso",
-            );
+          const { costPerRank, removableMode, indestructible } = modifier.options;
+          const type = isObject(modifier.modifier) ? modifier.modifier.type : undefined;
+          if (costPerRank !== undefined && !isBoundedModifierCost(costPerRank, type)) {
+            add(errors, `${modifierPath}.options.costPerRank`, "deve conter um custo válido");
+          }
+          if (modifier.modifierId === "removivel") {
+            if (
+              removableMode !== undefined &&
+              removableMode !== "normal" &&
+              removableMode !== "easy"
+            )
+              add(
+                errors,
+                `${modifierPath}.options.removableMode`,
+                "deve ser normal ou easy",
+              );
+            if (
+              indestructible !== undefined &&
+              typeof indestructible !== "boolean"
+            )
+              add(
+                errors,
+                `${modifierPath}.options.indestructible`,
+                "deve ser verdadeiro ou falso",
+              );
+          }
         }
       }
       if (isObject(modifier) && isObject(modifier.modifier)) {
