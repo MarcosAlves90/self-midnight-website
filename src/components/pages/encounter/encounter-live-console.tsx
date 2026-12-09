@@ -1900,9 +1900,8 @@ export function EncounterLiveConsole({
             isApplying={isApplying}
             onApplyEvent={onApplyEvent}
             onSelectParticipant={setSelectedParticipantId}
-            onOpenAction={(action, targetId) => {
-              actionReturnRef.current = targetId && document.activeElement instanceof HTMLElement
-                ? document.activeElement : null;
+            onOpenAction={(action, targetId, trigger) => {
+              actionReturnRef.current = trigger ?? null;
               setActionTargetId(targetId);
               setOpenAction(action);
             }}
@@ -1996,8 +1995,9 @@ export function EncounterLiveConsole({
           closeLabel="Fechar ação"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            const returnTarget = actionReturnRef.current?.isConnected
-              ? actionReturnRef.current
+            const actionTrigger = actionReturnRef.current;
+            const returnTarget = actionTrigger?.isConnected && !actionTrigger.matches(":disabled")
+              ? actionTrigger
               : mapSectionRef.current?.querySelector<HTMLElement>(
                   "[data-map-viewport]",
                 );

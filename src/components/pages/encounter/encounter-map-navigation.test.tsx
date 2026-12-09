@@ -413,7 +413,7 @@ it("keeps GM-only setup and offers standard maneuvers to the guest who owns the 
   expect(demoralize).toHaveBeenCalledWith(expect.objectContaining({ actorId: "actor", leverage: 0, interaction: "understands" }));
 });
 
-it("plays two turns through the real console and applies both sheet-driven Damage outcomes", async () => {
+it("plays a complete scripted fight through the console with sheet-driven Damage", async () => {
   const { encounter: combat, session } = disarmFixture();
   const initial = { ...encounter, state: combat, session, participantUserIds: ["actor", "holder"] };
   const makeSheet = (id: string) => ({
@@ -434,8 +434,11 @@ it("plays two turns through the real console and applies both sheet-driven Damag
     const other = actorId === "actor" ? "holder" : "actor";
     return <>
       <button type="button" onClick={() => {
-        setTable({ ...table, version: table.version + 1,
-          state: applyEncounterEvent(table.state, { type: "advance-turn" }).state });
+        let nextState = applyEncounterEvent(table.state, { type: "advance-turn" }).state;
+        if (nextState.activeParticipantId === "object") {
+          nextState = applyEncounterEvent(nextState, { type: "advance-turn" }).state;
+        }
+        setTable({ ...table, version: table.version + 1, state: nextState });
         setViewer(other);
       }}>Switch to next player</button>
       <EncounterLiveConsole {...consoleProps()} encounter={table} availableMaps={[table]}
@@ -450,7 +453,7 @@ it("plays two turns through the real console and applies both sheet-driven Damag
         })}
         onExecuteDamageAttack={async (input) => {
           if ("mode" in input || !("targetId" in input)) throw new Error("Expected direct Damage");
-          const dice = [15, 18];
+          const dice = [15, results.length === 2 ? 2 : 18];
           const resolved = executeCharacterDamageAttack(table.state, table.session, {
             actorId: viewer, targetId: input.targetId, powerId: input.powerId, effectId: input.effectId,
             actorCharacter: makeSheet(viewer), targetCharacter: makeSheet(other),
@@ -462,7 +465,7 @@ it("plays two turns through the real console and applies both sheet-driven Damag
     </>;
   }
   render(<RunningTable />);
-  for (const [targetName, targetId] of [["Holder", "holder"], ["Actor", "actor"]] as const) {
+  for (const [index, [targetName, targetId]] of [["Holder", "holder"], ["Actor", "actor"], ["Holder", "holder"]].entries()) {
     fireEvent.click(screen.getByRole("button", { name: "Ver " + targetName + " no mapa" }));
     fireEvent.click(screen.getByRole("button", { name: "Atacar " + targetName }));
     const panel = await screen.findByRole("dialog", { name: "Atacar" });
@@ -472,7 +475,9 @@ it("plays two turns through the real console and applies both sheet-driven Damag
     expect(results.at(-1)).toMatchObject({ targetId, outcome: "hit", resistance: { outcome: "failed", difficultyClass: 23 } });
     fireEvent.click(within(panel).getByRole("button", { name: "Fechar ação" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Atacar " + targetName })).toBeNull());
-    if (targetId === "holder") fireEvent.click(screen.getByRole("button", { name: "Switch to next player" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("group", { name: "Área interativa do mapa" })));
+    if (index < 2) fireEvent.click(screen.getByRole("button", { name: "Switch to next player" }));
   }
-  expect(results).toHaveLength(2);
+  expect(results).toHaveLength(3);
+  expect(results[2].target.conditions).toContain("Incapacitado");
 });

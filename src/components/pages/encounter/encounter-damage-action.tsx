@@ -1280,7 +1280,9 @@ export function EncounterDamageAction({
           <p role="status" className="text-sm font-medium">Ataque interrompido por contraposição.</p>
         )}
         {canAttack && (
-          <Button type="button" variant="ghost" className="min-h-11 justify-start" onClick={() => setAdvanced(true)}>
+          <Button type="button" variant="ghost" className="min-h-11 justify-start" disabled={isRolling || isExecuting} onClick={() => {
+            if (!rollingRef.current && !isExecuting) setAdvanced(true);
+          }}>
             Ver outras formas de causar Dano
           </Button>
         )}

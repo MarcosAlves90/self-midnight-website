@@ -105,7 +105,7 @@ export interface EncounterSpatialPositionProps {
   isApplying?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onSelectParticipant?: (participantId: string) => void;
-  onOpenAction?: (action: EncounterActionPanel, targetId?: string) => void;
+  onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement) => void;
 }
 
 interface PositionDraft {
@@ -524,7 +524,7 @@ function EncounterToken({
   allowHeroPointRecovery: boolean;
   allowGmAdjudication: boolean;
   passengerCarrierLabel?: string;
-  onAttackTarget?: () => void;
+  onAttackTarget?: (trigger: HTMLButtonElement) => void;
   tray?: boolean;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
@@ -624,7 +624,7 @@ function EncounterToken({
         </button>
         {isSelected && !tray && onAttackTarget && (
           <Button type="button" size="sm" className="absolute inset-x-auto bottom-full z-40 mb-2 min-h-11 shadow-lg"
-            disabled={isApplying} aria-label={"Atacar " + participant.label} onClick={onAttackTarget}>
+            disabled={isApplying} aria-label={"Atacar " + participant.label} onClick={(event) => onAttackTarget(event.currentTarget)}>
             <Swords className="size-4" aria-hidden="true" /> Atacar
           </Button>
         )}
@@ -1384,7 +1384,7 @@ export function EncounterSpatialPosition({
       allowVehicleMove: canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
-      ...(canTarget ? { onAttackTarget: () => onOpenAction?.("damage", participant.id) } : {}),
+      ...(canTarget ? { onAttackTarget: (trigger: HTMLButtonElement) => onOpenAction?.("damage", participant.id, trigger) } : {}),
       onOpenAction: (action: EncounterActionPanel) => {
         selectParticipant(participant.id);
         onOpenAction?.(action);

@@ -96,3 +96,18 @@ it("prevents submitting a melee option when map positions are out of reach", asy
   fireEvent.click(roll);
   expect(onExecute).not.toHaveBeenCalled();
 });
+
+it("keeps advanced actions locked while the same attack request is pending", async () => {
+  let release!: () => void;
+  const onExecute = vi.fn().mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }));
+  render(<EncounterDamageAction encounter={fixture()} currentUserId="actor" preferredTargetId="holder"
+    onLoadOptions={async () => choices()} onExecute={onExecute} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Rolar ataque" }));
+  const advanced = screen.getByRole<HTMLButtonElement>("button", { name: "Ver outras formas de causar Dano" });
+  expect(advanced.disabled).toBe(true);
+  fireEvent.click(advanced);
+  expect(screen.getByRole("region", { name: "Ataque pelo mapa" })).toBeDefined();
+  expect(onExecute).toHaveBeenCalledTimes(1);
+  release();
+  await waitFor(() => expect(advanced.disabled).toBe(false));
+});
