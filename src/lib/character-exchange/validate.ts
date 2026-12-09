@@ -15,7 +15,7 @@ import type { Attribute, Skill } from "@/lib/types/character";
 import type { Power } from "@/modules/powers/domain/types";
 import { getAdvantageDefinition } from "@/modules/advantages";
 import { getCharacterAssetOperationalProfileViolations } from "@/modules/character-assets";
-import { getConstructProfileViolations } from "@/modules/constructs";
+import { getConstructBuybackRankViolations, getConstructProfileViolations } from "@/modules/constructs";
 import { checkedAdd, PrecisionOverflowError } from "@/lib/checked-arithmetic";
 import { calculatePowerPointBreakdown } from "@/modules/character-build/domain/economy";
 import type {
@@ -981,6 +981,9 @@ export function validateCharacterPack(
         typeof character.status?.extraPoints === "number"
           ? character.status.extraPoints
           : 0;
+      if (character.constructProfile !== undefined)
+        getConstructBuybackRankViolations(character.constructProfile, effectiveAttrs, `${charPath}.attributes`)
+          .forEach((violation) => add(errors, violation.path, violation.message));
       try {
         calculatePowerPointBreakdown({
           powerLevel,
@@ -990,6 +993,7 @@ export function validateCharacterPack(
               ? character.status.awardedPowerPoints
               : undefined,
           attributes: effectiveAttrs,
+          constructProfile: character.constructProfile,
           defenses: {
             aparar: character.defenses?.aparar ?? 0,
             esquiva: character.defenses?.esquiva ?? 0,

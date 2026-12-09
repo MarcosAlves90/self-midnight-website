@@ -94,10 +94,9 @@ function validateControl(control: ConstructControl): void {
   }
   if (
     !Array.isArray(control.absentAbilityIds) ||
-    !sameAbilityIds(
-      control.absentAbilityIds,
-      expectedAbsentAbilityIds(control.mode),
-    )
+    !control.absentAbilityIds.includes("VIG") ||
+    new Set(control.absentAbilityIds).size !== control.absentAbilityIds.length ||
+    !control.absentAbilityIds.every((id) => expectedAbsentAbilityIds(control.mode).includes(id))
   ) {
     throw new Error("construct control absent abilities are invalid");
   }
@@ -155,7 +154,8 @@ export function issueConstructOrder(
   const sessionParticipant = session.participants[control.constructId];
   if (
     sessionParticipant === undefined ||
-    sessionParticipant.kind !== "character"
+    sessionParticipant.kind !== "character" ||
+    sessionParticipant.noStamina !== true
   ) {
     throw new Error("construct is not registered in session");
   }
@@ -188,13 +188,14 @@ export function issueConstructOrder(
     type: "spend-action",
     participantId: control.ownerId,
     actionType: "move",
+    actionNature: "mental",
   };
   const applied = applyEncounterEvent(encounter, event, session);
   const order: ConstructOrder = {
     issuedBy: control.ownerId,
     text: request.text.trim(),
     actionCost: "move",
-    interpretation: control.mode === "automaton" ? "literal" : "interpretive",
+    interpretation: registeredAbsentAbilityIds.includes("INT") ? "literal" : "interpretive",
   };
 
   return {

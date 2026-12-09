@@ -4,7 +4,7 @@ import type {
   EncounterActionType,
   EncounterActionNature,
 } from "../../encounter-state/domain/types";
-import { getSessionMovementRestriction } from "./session-movement-restriction";
+import { getSessionMovementRestriction, hasImmobileConstructAnatomy } from "./session-movement-restriction";
 import type { SessionState } from "./types";
 import {
   isDazedCondition,
@@ -86,6 +86,9 @@ export function assertSessionActionAllowed(
       "dazed participant cannot take move or full action",
     );
   }
+  if (actionNature === "physical" && hasImmobileConstructAnatomy(session, participantId)) {
+    throw new SessionActionRestrictionError("An immobile construct cannot take physical actions on its own");
+  }
   if (
     actionNature === "physical" &&
     session.participants[participantId]?.conditions.some((condition) =>
@@ -98,7 +101,7 @@ export function assertSessionActionAllowed(
   }
   if (
     actionType === "move" &&
-    getSessionMovementRestriction(session, participantId) === "immobile"
+    getSessionMovementRestriction(session, participantId, { ignoreConstructAnatomy: actionNature === "mental" }) === "immobile"
   ) {
     throw new SessionActionRestrictionError(
       "immobile participant cannot take move action",

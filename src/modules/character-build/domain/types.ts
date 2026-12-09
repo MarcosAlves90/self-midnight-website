@@ -1,3 +1,4 @@
+import type { CharacterConstructProfile } from "@/modules/constructs/domain/types";
 import type { AdvantageInstance } from "@/modules/advantages/domain/types";
 import type { CharacterAsset } from "@/modules/character-assets";
 import type { Power } from "@/modules/powers/domain/types";
@@ -6,6 +7,7 @@ export interface CharacterBudgetInput {
   powerLevel: number;
   extraPoints: number;
   awardedPowerPoints?: number;
+  constructProfile?: CharacterConstructProfile;
   attributes: Array<{ id: string; value: number }>;
   defenses: {
     aparar: number;

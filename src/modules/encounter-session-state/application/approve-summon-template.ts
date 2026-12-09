@@ -37,6 +37,7 @@ export function approveSummonTemplate(input: {
     // The authorized pool comes from the Summon effect; extra or awarded
     // points on the underlying sheet do not expand it.
     extraPoints: (rank - powerLevel) * 15,
+    constructProfile: sheet.constructProfile,
     attributes: sheet.attributes, defenses: sheet.defenses, skills: sheet.skills,
     advantages: sheet.advantages, powers: sheet.powers, assets: sheet.assets,
   });

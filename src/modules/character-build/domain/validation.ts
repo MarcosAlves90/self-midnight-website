@@ -21,6 +21,7 @@ import {
   getPowerReactionTriggerViolations,
 } from "@/modules/powers/domain/power-validation";
 import type { Power } from "@/modules/powers/domain/types";
+import { getConstructProfileViolations, getConstructBuybackRankViolations } from "@/modules/constructs";
 import { calculatePowerPointBreakdown } from "./economy";
 import { PrecisionOverflowError } from "@/lib/checked-arithmetic";
 import type { CharacterBudgetInput, PowerPointBreakdown } from "./types";
@@ -57,6 +58,7 @@ const normalizeInput = (input: CharacterBudgetInput): CharacterBudgetInput => {
     powerLevel: toNumber(partial.powerLevel),
     extraPoints: toNumber(partial.extraPoints),
     awardedPowerPoints: toNumber(partial.awardedPowerPoints),
+    constructProfile: partial.constructProfile,
     attributes: Array.isArray(partial.attributes) ? partial.attributes : [],
     defenses: {
       aparar: toNumber(partial.defenses?.aparar),
@@ -618,6 +620,10 @@ export function validateCharacterBuild(
     violations: [
       ...(skipBudgetValidation ? [] : validateBudget(budget)),
       ...budgetViolations,
+      ...(normalized.constructProfile ? [
+        ...getConstructProfileViolations(normalized.constructProfile),
+        ...getConstructBuybackRankViolations(normalized.constructProfile, normalized.attributes),
+      ] : []),
       ...validateAdvantages(normalized),
       ...validateSkills(normalized),
       ...validateDefensePairs(normalized),

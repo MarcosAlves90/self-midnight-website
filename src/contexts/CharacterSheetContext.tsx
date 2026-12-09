@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, {
   createContext,
@@ -28,6 +28,8 @@ import {
   type RuleViolation,
 } from "@/modules/character-build";
 import { SheetManager } from "@/services/sheet-manager";
+import { getConstructBuybackRankViolations } from "@/modules/constructs";
+import { purchaseConstructAbility, type ConstructBuybackAbility } from "@/modules/constructs/domain/construct-buyback";
 import { getCheapFingerprint } from "@/lib/utils";
 
 const createSheetStateFromDocument = (
@@ -35,6 +37,7 @@ const createSheetStateFromDocument = (
 ): CharacterSheetState => ({
   identity: document.identity,
   attributes: document.attributes,
+  constructProfile: document.constructProfile,
   skills: document.skills,
   powers: document.powers,
   advantages: document.advantages,
@@ -49,6 +52,7 @@ export const buildCharacterFingerprint = (data: CharacterDocument): string =>
   [
     getCheapFingerprint(data.identity),
     getCheapFingerprint(data.attributes),
+    getCheapFingerprint(data.constructProfile),
     getCheapFingerprint(data.skills),
     getCheapFingerprint(data.powers),
     getCheapFingerprint(data.advantages),
@@ -173,6 +177,7 @@ export const applyListSectionUpdate = <T,>(
 export interface CharacterSheetState {
   identity: IdentityData;
   attributes: Attribute[];
+  constructProfile?: CharacterDocument["constructProfile"];
   skills: Skill[];
   powers: Power[];
   advantages: AdvantageInstance[];
@@ -204,6 +209,7 @@ export interface CharacterSheetContextType {
   updateAttributes: (
     updater: Attribute[] | ((prev: Attribute[]) => Attribute[]),
   ) => void;
+  buyConstructAbility: (id: ConstructBuybackAbility) => void;
   updateSkills: (updater: Skill[] | ((prev: Skill[]) => Skill[])) => void;
   updatePowers: (updater: Power[] | ((prev: Power[]) => Power[])) => void;
   updateAdvantages: (
@@ -401,6 +407,7 @@ export function CharacterSheetProvider({
             "assets",
           ),
           awardedPowerPoints: selectedCharacter.awardedPowerPoints ?? 0,
+          constructProfile: mergeSection(prev.constructProfile, selectedCharacter.constructProfile, dirtyFields, "constructProfile"),
           customDescriptors: mergeSection(
             prev.customDescriptors,
             selectedCharacter.customDescriptors,
@@ -515,12 +522,14 @@ export function CharacterSheetProvider({
         if (!prev) return prev;
         const nextAttributes =
           typeof updater === "function" ? updater(prev.attributes) : updater;
+        if (prev.constructProfile && getConstructBuybackRankViolations(prev.constructProfile, nextAttributes).length) return prev;
 
         // Reject precision overflow before touching state, dirty, or autosave.
         const report = validateCharacterBuild({
           powerLevel: prev.status.powerLevel,
           extraPoints: prev.status.extraPoints,
           awardedPowerPoints: prev.awardedPowerPoints,
+          constructProfile: prev.constructProfile,
           attributes: nextAttributes,
           defenses: {
             aparar: prev.defenses?.aparar ?? 0,
@@ -545,6 +554,7 @@ export function CharacterSheetProvider({
             powerLevel: prev.status.powerLevel,
             extraPoints: prev.status.extraPoints,
             awardedPowerPoints: prev.awardedPowerPoints,
+            constructProfile: prev.constructProfile,
             attributes: prev.attributes,
             defenses: {
               aparar: prev.defenses?.aparar ?? 0,
@@ -640,6 +650,7 @@ export function CharacterSheetProvider({
           powerLevel: prev.status.powerLevel,
           extraPoints: prev.status.extraPoints,
           awardedPowerPoints: prev.awardedPowerPoints,
+          constructProfile: prev.constructProfile,
           attributes: prev.attributes,
           defenses: {
             aparar: prev.defenses?.aparar ?? 0,
@@ -661,6 +672,7 @@ export function CharacterSheetProvider({
             powerLevel: prev.status.powerLevel,
             extraPoints: prev.status.extraPoints,
             awardedPowerPoints: prev.awardedPowerPoints,
+            constructProfile: prev.constructProfile,
             attributes: prev.attributes,
             defenses: {
               aparar: prev.defenses?.aparar ?? 0,
@@ -881,6 +893,20 @@ export function CharacterSheetProvider({
     });
   }, []);
 
+  const buyConstructAbility = useCallback((id: ConstructBuybackAbility) => {
+    setState((prev) => {
+      if (!prev?.constructProfile) return prev;
+      const updates = purchaseConstructAbility(prev.constructProfile, prev.attributes, id);
+      if (!updates) return prev;
+      const next = { ...prev, ...updates };
+      setDirtyFields((fields) => new Set([...fields, "attributes", "constructProfile"]));
+      setIsSyncing(true);
+      stateRef.current = next;
+      scheduleAutoSave(updates);
+      return next;
+    });
+  }, [scheduleAutoSave]);
+
   const saveNow = useCallback(async () => {
     if (!stateRef.current || !selectedCharacter?.id) return;
     await saveImmediately(stateRef.current as Partial<CharacterData>);
@@ -890,6 +916,7 @@ export function CharacterSheetProvider({
     () => ({
       updateIdentity,
       updateAttributes,
+      buyConstructAbility,
       updateSkills,
       updatePowers,
       updateAdvantages,
@@ -905,6 +932,7 @@ export function CharacterSheetProvider({
     [
       updateIdentity,
       updateAttributes,
+      buyConstructAbility,
       updateSkills,
       updatePowers,
       updateAdvantages,
@@ -926,6 +954,7 @@ export function CharacterSheetProvider({
       powerLevel: state.status.powerLevel,
       extraPoints: state.status.extraPoints,
       awardedPowerPoints: state.awardedPowerPoints,
+      constructProfile: state.constructProfile,
       attributes: state.attributes,
       defenses: {
         aparar: state.defenses?.aparar ?? 0,

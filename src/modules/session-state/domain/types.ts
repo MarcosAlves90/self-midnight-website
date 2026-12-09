@@ -134,6 +134,7 @@ export interface ParticipantSessionState {
   kind?: SessionParticipantKind;
   /** Constructs are characters without Stamina and therefore do not recover naturally from damage. */
   noStamina?: boolean;
+  constructBasePair?: import("@/modules/constructs/domain/types").ConstructAbsentAbilities;
   objectProfile?: InanimateObjectProfile;
   objectDamageState?: InanimateObjectDamageState;
   baseAbilityRanks?: BaseAbilityRankSnapshot;
@@ -342,6 +343,7 @@ export type SessionEvent =
       participantId: string;
       kind: SessionParticipantKind;
       noStamina?: boolean;
+      constructBasePair?: import("@/modules/constructs/domain/types").ConstructAbsentAbilities;
       objectProfile?: InanimateObjectProfile;
       baseAbilityRanks?: BaseAbilityRankSnapshot;
       absentAbilities?: readonly AbilityId[];

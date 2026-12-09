@@ -34,6 +34,7 @@ export function advanceCharacterSheet(character: CharacterDocument, lines: Advan
   const budgetOf = (sheet: CharacterDocument) => ({
     powerLevel: sheet.status.powerLevel, extraPoints: sheet.status.extraPoints,
     awardedPowerPoints: sheet.awardedPowerPoints,
+    constructProfile: sheet.constructProfile,
     attributes: sheet.attributes, skills: sheet.skills, advantages: sheet.advantages, powers: sheet.powers, assets: sheet.assets,
     defenses: sheet.defenses ?? { aparar: 0, esquiva: 0, fortitude: 0, resistencia: 0, vontade: 0 },
   });

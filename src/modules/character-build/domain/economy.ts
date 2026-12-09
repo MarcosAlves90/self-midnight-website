@@ -1,3 +1,4 @@
+import { getConstructAbilitySemantics } from "@/modules/constructs/domain/construct-ability-semantics";
 import { calculatePowerTotalCost } from "@/modules/powers";
 import {
   getAdvantageDefinition,
@@ -23,10 +24,17 @@ export function calculatePowerPointBreakdown(
     input.awardedPowerPoints ?? 0,
   );
 
-  // attributes: sum of (value * 2) with checked ops
+  // Restored abilities are purchased from -5, not the ordinary baseline 0.
+  const profile = input.constructProfile;
+  const semantics = profile && getConstructAbilitySemantics(profile);
+  const absent = new Set<string>(semantics?.absentAbilityIds);
+  const restored = new Set<string>(semantics ? profile?.restoredAbilities : []);
   let attributes = 0;
   for (const attribute of input.attributes) {
-    attributes = checkedAdd(attributes, checkedMultiply(attribute.value, 2));
+    // The base Construct package is net-zero; placeholder values are not purchased traits.
+    if (absent.has(attribute.id)) continue;
+    const paidRanks = restored.has(attribute.id) ? checkedAdd(attribute.value, 5) : attribute.value;
+    attributes = checkedAdd(attributes, checkedMultiply(paidRanks, 2));
   }
 
   // defenses: sum with checked ops

@@ -28,6 +28,7 @@ export function createConstructParticipantRegistrationEvent(
     participantId: input.participantId,
     kind: "character",
     noStamina: true,
+    ...(semantics.absentAbilityIds.length < 3 ? { constructBasePair: semantics.basePair } : {}),
     ...(input.baseAbilityRanks === undefined
       ? {}
       : { baseAbilityRanks: input.baseAbilityRanks }),
