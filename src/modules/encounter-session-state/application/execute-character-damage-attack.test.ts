@@ -132,8 +132,7 @@ describe("ordinary unarmed Damage from a linked sheet", () => {
   it("uses only Unarmed specialization, Parry, and Strength without adding a purchased power", () => {
     const actor = { ...character("actor"), powers: [], skills: [skill("Desarmado", 3), skill("Espadas", 12)] };
     const target = character("target");
-    target.defenses.aparar = 3;
-    target.defenses.esquiva = 20;
+    target.defenses = { aparar: 3, esquiva: 20, fortitude: 0, resistencia: 0, vontade: 0 };
     const choices = listCharacterDamageAttackOptions(actor, { session: session(), actorId: "actor", includeOrdinaryUnarmed: true });
     expect(choices).toEqual([expect.objectContaining({ powerId: unarmedId, effectId: "dano" })]);
     const dice = [12, 5];
