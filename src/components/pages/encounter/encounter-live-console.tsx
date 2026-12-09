@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
 import styles from "./encounter-tabletop.module.css";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -267,6 +265,7 @@ export interface EncounterLiveConsoleProps {
   ) => Promise<EncounterTeamWeakenSummary>;
   mapsButtonRef?: Ref<HTMLButtonElement>;
   onSelectMap?: (mapId: string) => void;
+  onViewTableList?: () => void;
   onDuplicateMap?: (title: string) => Promise<void>;
   onConfigureAnother?: () => void;
 }
@@ -790,6 +789,7 @@ export function EncounterLiveConsole({
   onExecuteTeamWeakenAttack,
   mapsButtonRef,
   onSelectMap,
+  onViewTableList,
   onDuplicateMap,
   onConfigureAnother,
 }: EncounterLiveConsoleProps) {
@@ -1157,13 +1157,17 @@ export function EncounterLiveConsole({
               {actor ? `Vez de ${actor.label}` : "Encontro em andamento"}
             </p>
           )}
-          {!encounter.state.started && !canPrepareCombat && (
-            <p className="truncate text-xs text-muted-foreground" title="Adicione uma ficha em Participantes">
-              Adicione fichas
+          {!encounter.state.started && (
+            <p className="truncate text-xs text-muted-foreground">
+              Cena aberta · sem combate
             </p>
           )}
         </div>
         <div className={styles.sessionControls} role="group" aria-label="Controles da mesa">
+            {onViewTableList && <Button type="button" variant="ghost" className={styles.dockButton}
+              onClick={onViewTableList} aria-label="Voltar à lista de mesas" title="Voltar à lista de mesas">
+              <Layers aria-hidden="true" /><span className={styles.dockLabel}>Todas as mesas</span>
+            </Button>}
             {tabletopRoster && (
                 <Sheet>
                   <SheetTrigger asChild>
@@ -1325,15 +1329,12 @@ export function EncounterLiveConsole({
                             ·{" "}
                             {map.state.started
                               ? "Rodada " + map.state.round
-                              : "Em preparação"}
+                              : "Sem combate"}
                           </span>
                         </button>
                       );
                     })}
                   </div>
-                  <Link className="inline-block py-2 text-sm text-muted-foreground underline underline-offset-4" href={CAMPAIGNS_PATH}>
-                    Recursos de campanhas existentes
-                  </Link>
                   {sessionManagement && (
                     <EncounterToolGroup title="Histórico e dispositivos" restrictedTo="Admin">
                       {sessionManagement}

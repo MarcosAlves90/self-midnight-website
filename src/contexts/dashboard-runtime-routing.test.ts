@@ -43,7 +43,7 @@ describe("getDashboardPageKind", () => {
   });
 
   it("keeps the encounter route on the base runtime without sheet providers", () => {
-    expect(getDashboardPageKind("/dashboard/encontro")).toBe(
+    expect(getDashboardPageKind("/dashboard/mesas")).toBe(
       "encounter",
     );
   });

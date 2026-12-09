@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyEncounterEvent, getEncounterParticipantUserId } from "@/modules/encounter-state";
 import { canManageEncounter, createEncounterDocument } from "./encounter-repo";
-import { addTabletopCharacter, assertTabletopCommand, inviteToTabletop, parseTabletopCommand, revokeTabletopAccess } from "./tabletop-roster";
+import { addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, parseTabletopCommand, revokeTabletopAccess } from "./tabletop-roster";
 
 const empty = () => createEncounterDocument({
   title: "Map", participants: [], tabletop: true,
@@ -66,6 +66,29 @@ describe("shared tabletop roster", () => {
       userId: "player", characterId: "hero", label: "Vega", initiative: 16,
     });
     expect(() => revokeTabletopAccess(withHero, "player")).toThrow("ficha");
+  });
+
+  it("lets only the host add an object during combat without giving it a turn", () => {
+    const scene = addTabletopCharacter(inviteToTabletop(empty(), "guest"),
+      { userId: "host", characterId: "hero", label: "Orion", initiative: 12 });
+    const command = { type: "add-object", label: "Crate", material: "wood" } as const;
+    expect(parseTabletopCommand(command)).toEqual(command);
+    expect(() => parseTabletopCommand({ ...command, material: "__proto__" })).toThrow();
+    const before = addTabletopObject(scene, command, "early-crate");
+    const state = applyEncounterEvent(before.state, { type: "start-encounter" }).state;
+    expect(state.activeParticipantId).not.toBe("early-crate");
+    const active = { ...before, state };
+    expect(() => assertTabletopCommand(active, "guest", command)).toThrow();
+    expect(() => assertTabletopCommand(active, "host", command)).not.toThrow();
+    const addition = addTabletopObject(active, command, "late-crate");
+    expect(addition.state.participants["late-crate"]).toMatchObject({ kind: "object", label: "Crate" });
+    expect(addition.session?.participants["late-crate"]).toMatchObject({ kind: "object" });
+    expect(addition.state.activeParticipantId).toBe(state.activeParticipantId);
+    expect(addition.state.actionsByParticipant).toEqual({
+      ...state.actionsByParticipant, "late-crate": { standard: 0, move: 0, free: 0 },
+    });
+    expect(addition.state.round).toBe(state.round);
+    expect(applyEncounterEvent(addition.state, { type: "advance-turn" }).state.activeParticipantId).toBe(state.activeParticipantId);
   });
 
   it("rejects path traversal, forged ownership, and malformed recipients", () => {

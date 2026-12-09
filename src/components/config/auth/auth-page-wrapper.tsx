@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import * as React from "react";
-import { currentPostLoginPath } from "@/lib/campaign-route";
 import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import ParallaxBackground from "@/components/ui/custom/parallax-background";
@@ -21,7 +20,7 @@ export function AuthPageWrapper({ children }: AuthPageWrapperProps) {
   React.useEffect(() => {
     // Redireciona para o dashboard somente quando tivermos certeza sobre o estado de auth
     if (!loading && user) {
-      router.replace(currentPostLoginPath());
+      router.replace("/dashboard");
     }
   }, [loading, user, router]);
 

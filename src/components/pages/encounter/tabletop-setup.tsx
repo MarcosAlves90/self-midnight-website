@@ -58,6 +58,8 @@ export function TabletopRoster({
   const [email, setEmail] = useState("");
   const [characterId, setCharacterId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
+  const [objectName, setObjectName] = useState("");
+  const [objectMaterial, setObjectMaterial] = useState<Extract<TabletopCommand, { type: "add-object" }>["material"]>("wood");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -159,6 +161,32 @@ export function TabletopRoster({
             <p className="text-sm text-muted-foreground">Só você tem acesso por enquanto.</p>
           )}
         </div>
+      )}
+      {host && (
+        <details className="rounded-md border p-3">
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Adicionar objeto à cena</summary>
+          <form className="space-y-2" onSubmit={async (event) => {
+            event.preventDefault();
+            if (busy || !objectName.trim()) return;
+            if (await submit({ type: "add-object", label: objectName, material: objectMaterial },
+              "Objeto adicionado em Peças fora do mapa.")) setObjectName("");
+          }}>
+            <Label htmlFor="tabletop-object-name">Nome do objeto</Label>
+            <Input id="tabletop-object-name" maxLength={80} required placeholder="Ex.: Caixote" value={objectName}
+              onChange={(event) => setObjectName(event.target.value)} />
+            <Label htmlFor="tabletop-object-material">Material</Label>
+            <NativeSelect id="tabletop-object-material" className="min-h-11" value={objectMaterial}
+              onChange={(event) => setObjectMaterial(event.target.value as typeof objectMaterial)}>
+              <option value="wood">Madeira</option>
+              <option value="stone">Pedra</option>
+              <option value="glass">Vidro</option>
+              <option value="steel">Aço</option>
+              <option value="rope">Corda</option>
+              <option value="reinforced-concrete">Concreto armado</option>
+            </NativeSelect>
+            <Button type="submit" variant="outline" className="min-h-11" disabled={busy || !objectName.trim()}>Adicionar objeto</Button>
+          </form>
+        </details>
       )}
       {started ? (
         <p className="text-sm text-muted-foreground">O combate já começou. As fichas desta rodada estão definidas.</p>

@@ -1,4 +1,6 @@
 import { applyEncounterEvent, getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { INANIMATE_OBJECT_MATERIAL_TOUGHNESS } from "@/modules/session-state";
+import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import {
   createEncounterDocument,
   type EncounterDocument,
@@ -18,6 +20,14 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new TabletopError(400, "Atualização inválida.");
   const input = value as Record<string, unknown>;
+  if (input.type === "add-object" && Object.keys(input).every((key) => ["type", "label", "material"].includes(key))) {
+    const label = typeof input.label === "string" ? input.label.trim() : "";
+    const material = input.material;
+    if (!label || label.length > 80 || typeof material !== "string" ||
+        !Object.hasOwn(INANIMATE_OBJECT_MATERIAL_TOUGHNESS, material))
+      throw new TabletopError(400, "Informe um nome e um material válidos para o objeto.");
+    return { type: "add-object", label, material: material as keyof typeof INANIMATE_OBJECT_MATERIAL_TOUGHNESS };
+  }
   if (input.type === "invite" && Object.keys(input).every((key) => ["type", "email"].includes(key))) {
     const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
@@ -115,5 +125,35 @@ export function addTabletopCharacter(
     },
     version: document.version + 1,
     updatedAt: new Date(),
+  };
+}
+
+export function addTabletopObject(
+  document: EncounterDocument, command: Extract<TabletopCommand, { type: "add-object" }>,
+  id: string,
+): EncounterDocument {
+  if (!document.session || document.state.standaloneAdventure?.paused)
+    throw new TabletopError(409, "Ative esta mesa antes de adicionar um objeto.");
+  assertEncounterMutationAllowed(document.state);
+  if (Object.keys(document.state.participants).length >= LIMIT)
+    throw new TabletopError(409, "A mesa atingiu o limite de peças.");
+  const addition = createEncounterDocument({
+    title: document.title, tabletop: true, participants: [{
+      kind: "object", participantId: id, label: command.label, initiative: 0,
+      objectProfile: {
+        material: command.material,
+        baseToughness: INANIMATE_OBJECT_MATERIAL_TOUGHNESS[command.material],
+        thicknessRankAdjustment: 0,
+      },
+    }],
+  }, document.id, document.adminId);
+  const state = applyEncounterEvent(document.state, {
+    type: "add-participant", participant: addition.state.participants[id],
+  }).state;
+  return {
+    ...document, state, version: document.version + 1, updatedAt: new Date(),
+    session: { ...document.session, participants: {
+      ...document.session.participants, ...addition.session!.participants,
+    } },
   };
 }

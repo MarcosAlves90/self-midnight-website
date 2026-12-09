@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { assertAccountsNotUnderErasure, assertAccountNotUnderErasure } from "@/lib/account-erasure-write-guard";
 import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
@@ -6,7 +7,7 @@ import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modul
 import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
 import { resolveEncounterParticipantDrafts } from "@/services/repository/encounter-repo";
 import {
-  addTabletopCharacter, assertTabletopCommand, inviteToTabletop,
+  addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop,
   parseTabletopCommand, revokeTabletopAccess, TabletopError,
 } from "@/services/repository/tabletop-roster";
 import { mapStoredEncounter, serializeEncounter } from "../../encounter-document";
@@ -63,6 +64,7 @@ export async function POST(request: Request, { params }: Context) {
     try { value = await request.json(); }
     catch { throw new TabletopError(400, "Atualização inválida."); }
     const command = parseTabletopCommand(value);
+    const newObjectId = command.type === "add-object" ? "scene-object:" + randomUUID() : "";
     const { encounterId } = await params;
     const db = getAdminDb();
     const ref = db.collection("encounters").doc(encounterId);
@@ -105,6 +107,12 @@ export async function POST(request: Request, { params }: Context) {
         updated = revokeTabletopAccess(current, command.userId);
         transaction.update(ref, {
           participantUserIds: updated.participantUserIds,
+          version: updated.version, updatedAt: updated.updatedAt,
+        });
+      } else if (command.type === "add-object") {
+        updated = addTabletopObject(current, command, newObjectId);
+        transaction.update(ref, {
+          state: updated.state, session: updated.session,
           version: updated.version, updatedAt: updated.updatedAt,
         });
       } else if (command.type === "add-character") {

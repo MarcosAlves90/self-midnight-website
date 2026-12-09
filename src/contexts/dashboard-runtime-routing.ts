@@ -15,7 +15,7 @@ export function getDashboardPageKind(pathname: string): DashboardPageKind {
       return section;
     case "inventario":
       return "inventory";
-    case "encontro":
+    case "mesas":
       return "encounter";
     default:
       return "base";

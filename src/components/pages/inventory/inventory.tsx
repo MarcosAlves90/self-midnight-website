@@ -11,11 +11,8 @@ import {
   Pencil,
   Plus,
   Trash2,
-  Users,
   Wrench,
 } from "lucide-react";
-import { CAMPAIGNS_PATH } from "@/lib/campaign-route";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -326,19 +323,6 @@ export default function Inventory() {
         title="Inventário"
         description="Equipamentos comuns e dispositivos vinculados aos poderes desta ficha."
         busy={isSyncing}
-        actions={
-          <Button
-            asChild
-            variant="outline"
-            size="toolbar"
-            className="h-auto min-h-11 max-w-full whitespace-normal text-start"
-          >
-            <Link href={CAMPAIGNS_PATH}>
-              <Users aria-hidden="true" />
-              Campanhas e veículos compartilhados
-            </Link>
-          </Button>
-        }
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
