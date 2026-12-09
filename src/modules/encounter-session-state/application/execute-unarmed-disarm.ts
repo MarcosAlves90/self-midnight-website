@@ -126,7 +126,7 @@ function ability(
 }
 
 export function unarmedSkill(
-  character: CharacterDocument,
+  character: Pick<CharacterDocument, "skills">,
   session: SessionState | undefined,
   participantId: string,
 ): number {

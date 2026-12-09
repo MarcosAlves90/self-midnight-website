@@ -7,15 +7,13 @@ import { applyDamageResistanceConsequences } from "@/modules/combat-consequences
 import { getEncounterParticipantUserId, type EncounterPosition, type EncounterState } from "@/modules/encounter-state";
 import { assertEncounterMutationAllowed } from "@/modules/encounter-state/domain/interpose-mutation-policy";
 import { resolveSlamRanks, type SlamDamageRanks } from "@/modules/encounter-state/domain/slam-ranks";
-import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { hasVerifiedImmunity } from "@/modules/power-uses/domain/immunity-profile";
-import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
 import type { Power } from "@/modules/powers";
-import { consumeTemporaryModifiersForCheck, getSessionCheckRestriction, getWeakenedTraitPoints, type SessionState } from "@/modules/session-state";
-import { getWeakenedAbilityRankLoss } from "@/modules/session-state/domain/weakened-ability-rank-loss";
+import { consumeTemporaryModifiersForCheck, type SessionState } from "@/modules/session-state";
 import { executeCharacterDamageAttack } from "./execute-character-damage-attack";
 import { listInterposeCandidates } from "./interpose-damage";
 import { prepareGroundCharge, type ChargeMovementMode } from "./prepare-ground-charge";
+import { getUnarmedSceneDamageRank } from "./unarmed-damage-rank";
 import { unarmedSkill } from "./execute-unarmed-disarm";
 
 export interface SlamAttackCommand {
@@ -38,14 +36,7 @@ export interface SlamAttackReceipt extends SlamDamageRanks {
   recoil?: { outcome: "immune" | "resisted" | "failed"; difficulty?: number; total?: number };
 }
 
-export function getUnarmedSceneDamageRank(sheet: CharacterDocument, session: SessionState, participantId: string) {
-  if (getSessionCheckRestriction(session, participantId, "FOR") === "automatic-failure") return 0;
-  const base = sheet.attributes.find(({ id }) => id === "FOR")?.value ?? 0;
-  const size = getSessionPersonalSizeProjection(session, participantId)?.strength ?? 0;
-  const enhanced = getEnhancedTraitRank(session, participantId, "ability", "FOR");
-  const weak = getWeakenedAbilityRankLoss(getWeakenedTraitPoints(session, participantId, "FOR"));
-  return base + size + enhanced - weak;
-}
+export { getUnarmedSceneDamageRank } from "./unarmed-damage-rank";
 
 /** Core grounded/planar profile, Deluxe pp. 246, 250–251. Always charges
  * through the existing attack engine; rebound is a separate native save. */

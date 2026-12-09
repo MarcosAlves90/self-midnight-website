@@ -119,6 +119,60 @@ function session() {
   return state;
 }
 
+describe("ordinary unarmed Damage from a linked sheet", () => {
+  const unarmedId = "scene-ordinary-unarmed";
+  const skill = (specialization: string, value: number) => ({
+    id: "custom-" + specialization, parentId: "COMBATE_CORPO_A_CORPO",
+    name: "Combate corpo a corpo", specialization, attribute: "LUT", value, others: 0, onlyTrained: false,
+  });
+  const closeScene = () => applyEncounterEvent(startedEncounter(), {
+    type: "set-position", participantId: "target", position: { x: 1, y: 0 },
+  }).state;
+
+  it("uses only Unarmed specialization, Parry, and Strength without adding a purchased power", () => {
+    const actor = { ...character("actor"), powers: [], skills: [skill("Desarmado", 3), skill("Espadas", 12)] };
+    const target = character("target");
+    target.defenses.aparar = 3;
+    target.defenses.esquiva = 20;
+    const choices = listCharacterDamageAttackOptions(actor, { session: session(), actorId: "actor", includeOrdinaryUnarmed: true });
+    expect(choices).toEqual([expect.objectContaining({ powerId: unarmedId, effectId: "dano" })]);
+    const dice = [12, 5];
+    const result = executeCharacterDamageAttack(closeScene(), session(), {
+      actorId: "actor", targetId: "target", powerId: unarmedId, effectId: "dano",
+      actorCharacter: actor, targetCharacter: target,
+    }, () => dice.shift()!);
+    expect(result.summary).toMatchObject({ outcome: "hit", attackTotal: 20, defenseClass: 18,
+      resistance: { difficultyClass: 16 } });
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+    expect(actor.powers).toEqual([]);
+  });
+
+  it("keeps the exact PL boundary and blocks unarmed selections that lack the necessary abilities", () => {
+    const actor = { ...character("actor"), skills: [skill("Desarmado", 14)] };
+    const get = (sheet: CharacterDocument) => listCharacterDamageAttackOptions(sheet, {
+      session: session(), actorId: "actor", includeOrdinaryUnarmed: true,
+    }).map(({ powerId }) => powerId);
+    expect(new Set(get(actor))).toEqual(new Set(["blast", unarmedId]));
+    expect(get({ ...actor, skills: [skill("Desarmado", 15)] })).toEqual(["blast"]);
+    expect(get({ ...actor, attributes: actor.attributes.filter(({ id }) => id !== "FOR") })).toEqual(["blast"]);
+  });
+
+  it("rejects out-of-reach and replayed attacks before rolling again", () => {
+    const request = { actorId: "actor", targetId: "target", powerId: unarmedId, effectId: "dano",
+      actorCharacter: { ...character("actor"), powers: [] }, targetCharacter: character("target") };
+    const rolls = vi.fn(() => 12);
+    const distant = applyEncounterEvent(startedEncounter(), {
+      type: "set-position", participantId: "target", position: { x: 25, y: 0 },
+    }).state;
+    expect(() => executeCharacterDamageAttack(distant, session(), request, rolls)).toThrow();
+    expect(rolls).not.toHaveBeenCalled();
+    const hit = executeCharacterDamageAttack(closeScene(), session(), request, rolls);
+    rolls.mockClear();
+    expect(() => executeCharacterDamageAttack(hit.encounter, hit.session, request, rolls)).toThrow();
+    expect(rolls).not.toHaveBeenCalled();
+  });
+});
+
 it("applies Prone Fighting to an adjacent target on the Damage attack path", () => {
   const base = session();
   const prone = applySessionEvent(base, {

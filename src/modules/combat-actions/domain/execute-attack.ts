@@ -180,6 +180,16 @@ export function executeAttack(
           ...request.attack,
           modifiers: [...request.attack.modifiers, ...temporary.modifiers],
         };
+  // Validate the reducer's turn budget before drawing any dice. The transition
+  // is immutable and is returned only if resolution succeeds.
+  const consumed = consumeEncounterAction(
+    encounterWithEmittedReactionTrigger,
+    attack.attackerId,
+    request.actionType,
+    temporary?.state,
+    request.reactionTrigger,
+    request.actionNature,
+  );
   const targetDefense = request.attack.targetDefense;
   const defenselessMode =
     request.defenselessMode ??
@@ -191,15 +201,6 @@ export function executeAttack(
   const resolution = defenseless?.attack ?? resolveAttack(attack, rollD20);
   const criticalAllowed = canScoreEncounterCritical(encounter, attack.attackerId, attack.targetId);
   const criticalHit = criticalAllowed && ((defenseless?.criticalHit ?? false) || isConfirmedCritical(resolution));
-  const consumed = consumeEncounterAction(
-    encounterWithEmittedReactionTrigger,
-    attack.attackerId,
-    request.actionType,
-    temporary?.state,
-    request.reactionTrigger,
-    request.actionNature,
-  );
-
   return {
     request,
     resolution,
