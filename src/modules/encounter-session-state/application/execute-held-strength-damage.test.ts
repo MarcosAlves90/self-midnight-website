@@ -23,7 +23,7 @@ describe("Strength Damage from a hold (Handbook p. 248)", () => {
     expect(() =>
       resolveGrabCommandState(held, session, input, actor, holder, dice),
     ).toThrow(/turno posterior/);
-    for (let i = 0; i < encounter.initiativeOrder.length; i++)
+    for (const _ of encounter.initiativeOrder.filter((id) => encounter.participants[id].kind !== "object"))
       held = applyEncounterEvent(held, { type: "advance-turn" }).state;
     expect(() =>
       resolveGrabCommandState(held, session, input, actor, holder, dice),

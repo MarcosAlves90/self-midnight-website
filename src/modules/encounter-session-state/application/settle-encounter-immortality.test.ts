@@ -30,7 +30,8 @@ it("schedules from a new death and returns rank 20 at the next round, not the ne
     before: state, after: state, previousSession: f.session, session: f.dead, loadSheet: f.loadSheet,
   });
   expect(current.encounter.immortality?.pending[0]).toMatchObject({ deathConditionId: "death", due: { dueRound: 2 } });
-  for (const active of ["actor", "object"]) {
+  {
+    const active = "actor";
     const next = applyEncounterEvent(current.encounter, { type: "advance-turn" }, current.session).state;
     current = await settleEncounterImmortality({
       before: current.encounter, after: next, previousSession: current.session, session: current.session, loadSheet: f.loadSheet,
