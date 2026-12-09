@@ -46,6 +46,7 @@ type BuilderStep = "base" | "effects" | "alternatives" | "review";
 
 interface PowerCompositionHubProps {
   deviceSettings?: ReactNode;
+  previewPower: Power;
   name: string;
   onNameChange: (val: string) => void;
   primaryArrangementName: string;
@@ -107,6 +108,7 @@ export const PowerCompositionHub = memo(
     pendingImageFile,
     onPendingImageChange,
     deviceSettings,
+    previewPower,
   }: PowerCompositionHubProps) => {
     const { customDescriptors } = useCustomDescriptors();
     const [activeStep, setActiveStep] = useState<BuilderStep>("base");
@@ -430,19 +432,7 @@ export const PowerCompositionHub = memo(
                 descriptors={selectedDescriptors}
                 notes={notes}
                 calculateCost={() => totalCost}
-                previewPower={{
-                  id: "preview",
-                  name: name || "Novo Poder",
-                  primaryArrangementName,
-                  effects: selectedEffects,
-                  rank,
-                  descriptors: selectedDescriptors,
-                  modifiers: selectedModifierInstances,
-                  notes,
-                  effectOptions,
-                  alternatives,
-                  image,
-                }}
+                previewPower={previewPower}
               />
             )}
 

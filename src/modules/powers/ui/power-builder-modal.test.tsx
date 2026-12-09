@@ -32,7 +32,10 @@ vi.mock("@/contexts/CustomDescriptorsContext", () => ({
 }));
 vi.mock("@/services/power-service", () => ({ PowerService: {} }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function Setup({ save }: { save: (power: Power) => void }) {
   const [open, setOpen] = useState(false);
@@ -137,3 +140,61 @@ it("closes only the active dialog on Escape and restores focus to its opener", a
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(save).not.toHaveBeenCalled();
 });
+
+it.each([false, true])(
+  "previews the chosen cover and crop in mobile Review before saving (replacement: %s)",
+  async (replacement) => {
+    const mockUrl = "blob:http://localhost/pending-power-cover";
+    const actual = globalThis.URL;
+    vi.stubGlobal(
+      "URL",
+      class extends actual {
+        static createObjectURL = vi.fn(() => mockUrl);
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    const original: Power | undefined = replacement
+      ? {
+          id: "existing",
+          name: "Rajada",
+          rank: 1,
+          descriptors: [],
+          modifiers: [],
+          effects: [],
+          image: {
+            publicId: "old",
+            url: "/previous-cover.png",
+            position: "center",
+          },
+        }
+      : undefined;
+    const save = vi.fn();
+    const close = vi.fn();
+    render(
+      <PowerBuilderModal
+        onSave={save}
+        onClose={close}
+        editingPower={original}
+      />,
+    );
+    const editor = screen.getByRole("dialog");
+    const fileInput = editor.querySelector("input[type=file]");
+    expect(fileInput).not.toBeNull();
+    fireEvent.change(fileInput!, {
+      target: {
+        files: [new File(["fixture"], "next.png", { type: "image/png" })],
+      },
+    });
+    fireEvent.change(within(editor).getByLabelText("Foco da imagem"), {
+      target: { value: "bottom" },
+    });
+    fireEvent.click(within(editor).getByRole("button", { name: "Revisão" }));
+    const mobile = within(editor).getByRole("region", { name: "Revisão" });
+    await waitFor(() =>
+      expect(mobile.querySelector("img")?.getAttribute("src")).toBe(mockUrl),
+    );
+    expect(mobile.querySelector("img")?.className).toContain("object-bottom");
+    expect(save).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  },
+);

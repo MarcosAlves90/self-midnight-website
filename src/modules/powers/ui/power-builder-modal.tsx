@@ -186,6 +186,7 @@ function PowerBuilderModalContent({
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,29%)]">
           <div className="min-h-0 min-w-0">
             <PowerCompositionHub
+              previewPower={previewPower}
               name={name}
               onNameChange={setName}
               primaryArrangementName={primaryArrangementName}
