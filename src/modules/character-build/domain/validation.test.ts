@@ -92,7 +92,7 @@ describe("validateCharacterBuild", () => {
       "defense.pair-limit",
       "defense.pair-limit",
       "defense.pair-limit",
-      "defense.legacy-toughness-purchase",
+      "defense.manual-toughness-adjustment",
       "power.rank-limit",
       "power.attack-profile-missing",
       "power.effect-option-unknown",
@@ -217,7 +217,7 @@ describe("validateCharacterBuild", () => {
       "defenses.fortitude+vontade",
     ]);
     expect(report.violations).toContainEqual(expect.objectContaining({
-      code: "defense.legacy-toughness-purchase", severity: "warning", actual: 1,
+      code: "defense.manual-toughness-adjustment", severity: "warning", actual: 1,
     }));
   });
 

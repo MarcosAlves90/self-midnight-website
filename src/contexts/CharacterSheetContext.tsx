@@ -864,8 +864,6 @@ export function CharacterSheetProvider({
         const nextDefenses =
           typeof updater === "function" ? updater(prev.defenses) : updater;
 
-        // Keep legacy ranks but never add a direct Toughness purchase in sheet edits.
-        if ((nextDefenses?.resistencia ?? 0) > (prev.defenses?.resistencia ?? 0)) return prev;
         return applyListSectionUpdate(
           prev.defenses,
           nextDefenses,
