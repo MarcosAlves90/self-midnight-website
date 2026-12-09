@@ -93,7 +93,7 @@ import type {
   ExecuteEncounterTeamWeakenInput,
 } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
-import { Bell, Car, Flag, Layers, SlidersHorizontal, Users } from "lucide-react";
+import { Bell, Car, Flag, Layers, Users, Wrench } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -1448,7 +1448,7 @@ export function EncounterLiveConsole({
                   title="Ferramentas"
                   aria-label="Ferramentas"
                 >
-                  <SlidersHorizontal aria-hidden="true" />
+                  <Wrench aria-hidden="true" />
                   <span className={styles.dockLabel}>Ferramentas</span>
                 </Button>
               </SheetTrigger>
