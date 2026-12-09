@@ -479,5 +479,5 @@ it("plays a complete scripted fight through the console with sheet-driven Damage
     if (index < 2) fireEvent.click(screen.getByRole("button", { name: "Switch to next player" }));
   }
   expect(results).toHaveLength(3);
-  expect(results[2].target.conditions).toContain("Incapacitado");
+  expect(results[2]).toMatchObject({ target: { conditions: expect.arrayContaining(["Incapacitado"]) } });
 });
