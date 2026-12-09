@@ -3,7 +3,7 @@ import { applySessionEvent } from "@/modules/session-state";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { EFFECTS } from "@/lib/powers/effects";
 import { disarmFixture } from "./unarmed-disarm.test-fixture";
-import { settleEncounterImmortality } from "./settle-encounter-immortality";
+import { settleEncounterImmortality, settleLocalEncounterImmortality } from "./settle-encounter-immortality";
 
 function setup(rank: number, limited = false) {
   const { encounter, session, holder } = disarmFixture();
@@ -72,4 +72,26 @@ it("does not reconstruct old deaths and never returns a limited occurrence befor
   } });
   expect(approved.encounter.immortality?.pending).toEqual([]);
   expect(approved.session.participants.holder.heroPoints).toBe(0);
+});
+
+it.each(["local", "hosted"] as const)("returns a due character at the same clock when the %s sheet becomes available again", async (mode) => {
+  const f = setup(19);
+  const sheet = await f.loadSheet();
+  let available = true;
+  const run = (input: Omit<Parameters<typeof settleEncounterImmortality>[0], "loadSheet">) =>
+    mode === "local"
+      ? settleLocalEncounterImmortality({ ...input, loadSheet: () => available ? sheet : null })
+      : settleEncounterImmortality({ ...input, loadSheet: async () => available ? sheet : null });
+  const death = await run({ before: f.encounter, after: f.encounter, previousSession: f.session, session: f.dead });
+  available = false;
+  const due = await run({ before: death.encounter, after: death.encounter, previousSession: death.session,
+    session: death.session, change: { sceneElapsed: 6 } });
+  expect(due.encounter.immortality?.pending).toHaveLength(1);
+  available = true;
+  const result = run({ before: due.encounter, after: due.encounter, previousSession: due.session, session: due.session });
+  if (mode === "local") expect(result).not.toBeInstanceOf(Promise);
+  const returned = await result;
+  expect(returned.encounter.immortality?.clock).toEqual(due.encounter.immortality?.clock);
+  expect(returned.encounter.immortality?.pending).toEqual([]);
+  expect(returned.session.participants.holder.heroPoints).toBe(0);
 });

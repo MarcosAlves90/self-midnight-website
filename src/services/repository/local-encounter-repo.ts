@@ -1,5 +1,5 @@
 import { listEncounterSecondChanceOptions } from "@/modules/encounter-state/domain/second-chance-approvals";
-import { getImmortalityTimelineChange, parseImmortalityTimelineCommand, needsImmortalitySettlement, settleEncounterImmortality, type ImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
+import { getImmortalityTimelineChange, parseImmortalityTimelineCommand, settleLocalEncounterImmortality, type ImmortalityTimelineChange } from "@/modules/encounter-session-state/application/settle-encounter-immortality";
 import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
 import { executeSceneVariable } from "@/modules/encounter-session-state/application/execute-scene-variable";
 import { getImposedActionConditions } from "@/modules/session-state/domain/session-agency";
@@ -867,12 +867,12 @@ export class LocalEncounterRepository implements EncounterRepository {
     });
   }
 
-  private async commitEncounterMutation(
+  private commitEncounterMutation(
     encounterId: string,
     updated: EncounterDocument,
     change?: ImmortalityTimelineChange,
     consumedInterposeWindowId?: string,
-  ): Promise<void> {
+  ): void {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
     const completedHeldHit = consumedInterposeWindowId !== undefined &&
@@ -890,18 +890,17 @@ export class LocalEncounterRepository implements EncounterRepository {
       updated.state = reconciled.encounter;
       updated.session = reconciled.session;
     }
-    if (current.session && updated.session &&
-        needsImmortalitySettlement(current.state, updated.state, current.session, updated.session, change)) {
-      const settled = await settleEncounterImmortality({
+    if (current.session && updated.session) {
+      const settled = settleLocalEncounterImmortality({
         before: current.state, after: updated.state,
         previousSession: current.session, session: updated.session, change,
-        loadSheet: async (id) => {
+        loadSheet: (id) => {
           const participant = Object.hasOwn(updated.state.participants, id)
             ? updated.state.participants[id] : undefined;
           if (!participant?.characterId || participant.kind === "object") return null;
           const owner = getEncounterParticipantUserId(participant);
           if (owner !== current.adminId && !current.participantUserIds.includes(owner)) return null;
-          return await new LocalCharacterRepository(owner).getCharacter(participant.characterId) ?? null;
+          return new LocalCharacterRepository(owner).readCharacterSnapshot(participant.characterId);
         },
       });
       if (encountersById.get(encounterId) !== current)
@@ -971,7 +970,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated, undefined,
+    this.commitEncounterMutation(encounterId, updated, undefined,
       command.command === "configure" ? undefined : command.windowId);
     persist();
     emit();
@@ -1014,7 +1013,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return clone(updated);
@@ -1085,7 +1084,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       ? bindSensoryChallenge(current, contest.actorId, contest.targetId, contest.powerId, result.challenge) : undefined;
     const updated = { ...current, state: result.state, session: result.session ?? current.session,
       version: result.receipt.actionVersion, updatedAt: new Date() };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     for (const row of sourceRows) {
       if (row.key !== key && (!row.effect || !active.has(row.effect))) localSensoryEffects.delete(row.key);
     }
@@ -1266,7 +1265,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1316,7 +1315,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1356,7 +1355,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1401,7 +1400,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1441,7 +1440,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1486,7 +1485,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1531,7 +1530,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1564,7 +1563,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1618,7 +1617,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1665,7 +1664,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1694,7 +1693,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1739,7 +1738,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -1804,7 +1803,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2002,7 +2001,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2053,7 +2052,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2100,7 +2099,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2151,7 +2150,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2198,7 +2197,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2306,7 +2305,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2397,7 +2396,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2531,7 +2530,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2606,7 +2605,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2703,7 +2702,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2741,7 +2740,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2789,7 +2788,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2840,7 +2839,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2888,7 +2887,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -2969,7 +2968,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -3050,7 +3049,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -3139,7 +3138,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -3238,7 +3237,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated), summary: clone(result.summary) };
@@ -3282,7 +3281,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(result.summary) };
@@ -3392,7 +3391,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (current.status !== "active" || !current.session || current.version !== command.expectedVersion)
         throw new Error("O encontro mudou. Confirme a Imortalidade novamente.");
       const updated = { ...current, version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated, getImmortalityTimelineChange(command));
+      this.commitEncounterMutation(encounterId, updated, getImmortalityTimelineChange(command));
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3405,7 +3404,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("A condição ou a versão do encontro mudou.");
       const state = executeSceneAgency(current.state, current.session, current.version, event, this.userId);
       const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3427,7 +3426,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const resolved = reconcileSustainedEncounterEffects(result.encounter, result.session);
       const updated = { ...current, state: resolved.encounter, session: resolved.session,
         version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3443,7 +3442,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const result = executeEncounterRecover(current.state, current.session, current.version, event, sheet);
       const updated = { ...current, state: result.encounter, session: result.session,
         version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3456,7 +3455,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("O encontro mudou. Recarregue antes de confirmar o despertar.");
       const session = executeWakeSleeper(current.state, current.session, event);
       const updated = { ...current, session, version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3498,7 +3497,7 @@ export class LocalEncounterRepository implements EncounterRepository {
           version: current.version + 1,
           updatedAt: new Date(),
         };
-        await this.commitEncounterMutation(encounterId, updated);
+        this.commitEncounterMutation(encounterId, updated);
         persist();
         emit();
         return { encounter: clone(updated) };
@@ -3524,7 +3523,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       });
       const updated = { ...current, state: resolved.encounter, session: resolved.session,
         version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3542,7 +3541,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         () => Math.floor(Math.random() * 20) + 1);
       const updated = {...current, state: resolved.encounter, session: resolved.session,
         version: current.version + 1, updatedAt: new Date()};
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return {encounter: clone(updated)};
@@ -3584,7 +3583,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3608,7 +3607,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3666,7 +3665,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3698,7 +3697,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3713,7 +3712,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const updated = {
         ...current, session: result.state, version: current.version + 1, updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3741,7 +3740,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         throw new Error("A versão do encontro mudou.");
       const state = executeReadyCommand(current.state, current.session, input, character);
       const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3774,7 +3773,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3807,7 +3806,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3845,7 +3844,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3876,7 +3875,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3906,7 +3905,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3922,7 +3921,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const state = setEncounterSecondChanceApproval(current.state, event.participantId, sheet, event.focus, event.approved);
       if (state === current.state) return { encounter: clone(current) };
       const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3941,7 +3940,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const result = executeSceneVariable(current.state, current.session, current.version, event, sheet);
       if (result.encounter === current.state && result.session === current.session) return { encounter: clone(current) };
       const updated = { ...current, state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3960,7 +3959,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const state = executeSceneEnvironment(current.state, current.session, current.version, event, sheet);
       if (state === current.state) return { encounter: clone(current) };
       const updated = { ...current, state, version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3982,7 +3981,7 @@ export class LocalEncounterRepository implements EncounterRepository {
                   : executeLuckBestow(current.state, current.session, current.version, event, character);
       if (result.session === current.session && result.encounter === current.state) return { encounter: clone(current) };
       const updated = { ...current, state: result.encounter, session: result.session, version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -3994,7 +3993,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       const result = manageMovementEffect(current.state, current.session, current.version, event);
       if (result.session === current.session && result.state === current.state) return { encounter: clone(current) };
       const updated = { ...current, ...result, version: current.version + 1, updatedAt: new Date() };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -4015,7 +4014,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -4024,7 +4023,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (event.type === "resolve-vehicle-collision") {
       const updated = resolveEncounterVehicleCollision(current, event);
       if (updated !== current) {
-        await this.commitEncounterMutation(encounterId, updated);
+        this.commitEncounterMutation(encounterId, updated);
         persist();
         emit();
       }
@@ -4045,7 +4044,7 @@ export class LocalEncounterRepository implements EncounterRepository {
         version: current.version + 1,
         updatedAt: new Date(),
       };
-      await this.commitEncounterMutation(encounterId, updated);
+      this.commitEncounterMutation(encounterId, updated);
       persist();
       emit();
       return { encounter: clone(updated) };
@@ -4267,7 +4266,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return {
@@ -4335,7 +4334,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const result = reviewComplicationProposal(initial, existing, input, this.userId, now.toISOString());
     if (!result.duplicate) {
       if (result.session !== initial.session) {
-        await this.commitEncounterMutation(encounterId, { ...initial, session: result.session, updatedAt: now, version: initial.version + 1 });
+        this.commitEncounterMutation(encounterId, { ...initial, session: result.session, updatedAt: now, version: initial.version + 1 });
       }
       const latestProposals = localProposals.get(encounterId) ?? [];
       localProposals.set(encounterId, latestProposals.map((proposal) => proposal.id === input.id ? result.proposal : proposal));
@@ -4384,7 +4383,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const updated: EncounterDocument = {
       ...stored, state: result.encounter, session: result.session, version: stored.version + 1, updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return clone(updated);
@@ -4441,7 +4440,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return clone(updated);
@@ -4545,7 +4544,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return {
@@ -4613,7 +4612,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return {
@@ -4724,7 +4723,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    await this.commitEncounterMutation(encounterId, updated);
+    this.commitEncounterMutation(encounterId, updated);
     persist();
     emit();
     return { encounter: clone(updated), summary: clone(summary) };

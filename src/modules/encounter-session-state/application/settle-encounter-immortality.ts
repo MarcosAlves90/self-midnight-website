@@ -64,33 +64,34 @@ function findNewDeaths(previous: SessionState, next: SessionState) {
       !previous.participants[id]?.conditions.some((item) => item.id === condition.id && isTerminalCondition(item.conditionId))));
 }
 
-/** Keep ordinary local writes synchronous at the compare-and-swap boundary. */
-export function needsImmortalitySettlement(
-  before: EncounterState, after: EncounterState,
-  previousSession: SessionState, session: SessionState, change?: ImmortalityTimelineChange,
-): boolean {
-  if (change || (before.started && after.started && after.round > before.round)) return true;
-  if (findNewDeaths(previousSession, session).length) return true;
-  return before.immortality?.pending.some((record) => {
-    const target = session.participants[record.participantId];
-    const stillDead = target?.conditions.some(({ id, conditionId }) =>
-      id === record.deathConditionId && isTerminalCondition(conditionId));
-    return !stillDead || !after.participants[record.participantId];
-  }) ?? false;
-}
-
-/** Shared transaction planning for the local and hosted repositories. Reads
- * linked sheets only for a new death or an existing, still-pending return. */
-export async function settleEncounterImmortality({
-  before, after, previousSession, session, loadSheet, change = {},
-}: {
+interface SettlementInput {
   before: EncounterState;
   after: EncounterState;
   previousSession: SessionState;
   session: SessionState;
-  loadSheet: (participantId: string) => Promise<CharacterDocument | null>;
   change?: ImmortalityTimelineChange;
-}): Promise<{ encounter: EncounterState; session: SessionState }> {
+}
+
+export async function settleEncounterImmortality(
+  input: SettlementInput & { loadSheet: (participantId: string) => Promise<CharacterDocument | null> },
+) {
+  const plan = planImmortalitySettlement(input);
+  const sheets = new Map<string, CharacterDocument | null>();
+  for (const id of plan.ids) sheets.set(id, await input.loadSheet(id));
+  return plan.finish((id) => sheets.get(id) ?? null);
+}
+
+/** The browser already has its local sheets. Never yield between the local
+ * compare-and-swap check and commit, even when a pending return is now due. */
+export function settleLocalEncounterImmortality(
+  input: SettlementInput & { loadSheet: (participantId: string) => CharacterDocument | null },
+) {
+  return planImmortalitySettlement(input).finish(input.loadSheet);
+}
+
+function planImmortalitySettlement({
+  before, after, previousSession, session, change = {},
+}: SettlementInput) {
   const previous = before.immortality;
   let clock = previous?.clock ?? { sceneSeconds: 0, round: 1 };
   const roundSteps = after.started ? Math.max(0, after.round - before.round) : 0;
@@ -109,27 +110,26 @@ export async function settleEncounterImmortality({
   }
 
   const newDeaths = findNewDeaths(previousSession, session);
-  const ids = new Set([...pending.map((record) => record.participantId), ...newDeaths.map(([id]) => id)]);
-  const sources = new Map<string, ReturnType<typeof getEncounterImmortalitySources>>();
-  for (const id of ids) {
-    if (!after.participants[id] ||
-        !session.participants[id]?.conditions.some(({ conditionId }) => isTerminalCondition(conditionId))) continue;
-    sources.set(id, getEncounterImmortalitySources(after, session, id, await loadSheet(id)));
-  }
-  for (const [id] of newDeaths) {
-    const source = sources.get(id)?.[0];
-    if (!source) continue;
-    const record = scheduleNewImmortality(previousSession, session, id, source, clock);
-    if (record) pending.push(record);
-  }
-  const restored = reconcileImmortalityReturns(session, pending, {
-    ...clock, atRoundStart: before.started && roundSteps > 0,
-  }, (id, powerId) => sources.get(id)?.some((source) => source.powerId === powerId) ?? false);
-  if (!previous && roundSteps === 0 && change.sceneElapsed === undefined && !restored.pending.length) {
-    return { encounter: after, session: restored.session };
-  }
-  return {
-    encounter: { ...after, immortality: { clock, pending: restored.pending } },
-    session: restored.session,
-  };
+  const ids = [...new Set([...pending.map((record) => record.participantId), ...newDeaths.map(([id]) => id)])]
+    .filter((id) => Object.hasOwn(after.participants, id) &&
+      session.participants[id]?.conditions.some(({ conditionId }) => isTerminalCondition(conditionId)));
+  return { ids, finish: (loadSheet: (id: string) => CharacterDocument | null) => {
+    const sources = new Map(ids.map((id) => [id, getEncounterImmortalitySources(after, session, id, loadSheet(id))]));
+    for (const [id] of newDeaths) {
+      const source = sources.get(id)?.[0];
+      if (!source) continue;
+      const record = scheduleNewImmortality(previousSession, session, id, source, clock);
+      if (record) pending.push(record);
+    }
+    const restored = reconcileImmortalityReturns(session, pending, {
+      ...clock, atRoundStart: before.started && roundSteps > 0,
+    }, (id, powerId) => sources.get(id)?.some((source) => source.powerId === powerId) ?? false);
+    if (!previous && roundSteps === 0 && change.sceneElapsed === undefined && !restored.pending.length) {
+      return { encounter: after, session: restored.session };
+    }
+    return {
+      encounter: { ...after, immortality: { clock, pending: restored.pending } },
+      session: restored.session,
+    };
+  } };
 }
