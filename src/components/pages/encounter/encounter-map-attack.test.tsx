@@ -134,3 +134,17 @@ it("keeps the selected owned sheet separate from target and turn", async () => {
   expect(screen.queryByRole("menuitem", { name: "Atacar" })).toBeNull();
   expect(open).not.toHaveBeenCalled();
 });
+
+it("does not offer Atacar from a context click while another action is applying", async () => {
+  const encounter = fixture();
+  const open = vi.fn();
+  const props = { encounter, currentUserId: "actor", isAdministrator: false, onApplyEvent: vi.fn(), onOpenAction: open };
+  const view = render(<EncounterSpatialPosition {...props} isApplying />);
+  const holder = screen.getByRole("button", { name: "Ver Holder no mapa" });
+  fireEvent.contextMenu(holder);
+  expect(screen.queryByRole("menuitem", { name: "Atacar" })).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+  view.rerender(<EncounterSpatialPosition {...props} isApplying={false} />);
+  fireEvent.contextMenu(holder);
+  expect(await screen.findByRole("menuitem", { name: "Atacar" })).toBeDefined();
+});

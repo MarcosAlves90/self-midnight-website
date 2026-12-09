@@ -1380,7 +1380,7 @@ export function EncounterSpatialPosition({
 
     const activeId = encounter.state.activeParticipantId;
     const actor = activeId ? encounter.state.participants[activeId] : undefined;
-    const canTarget = onOpenAction && encounter.state.started && activeId && activeId !== participant.id &&
+    const canTarget = onOpenAction && !isApplying && encounter.state.started && activeId && activeId !== participant.id &&
       perspectiveId === activeId && eligibleTurnActor === activeId &&
       !!actor?.characterId && !!participant.characterId &&
       participant.kind !== "object" && !participant.vehicleProfile &&
