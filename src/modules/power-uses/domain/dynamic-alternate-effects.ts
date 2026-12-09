@@ -12,6 +12,8 @@ import {
   doesModifierApplyToEffectDomain,
   getPowerModifierCostPerRankDomain,
   getPowerModifierPricingDomain,
+  getWholePowerRemovable,
+  isRemovableModifier,
 } from "@/modules/powers/domain/power-cost";
 import { findAlternateArrayMembership } from "@/modules/powers/domain/alternate-array-membership";
 import { reviewStaticArrayMember, type VerifiedStaticArrayMemberProfile } from "@/modules/powers/domain/static-array-readiness";
@@ -141,7 +143,15 @@ function full(power: Power): DynamicAllocationEntry[] {
 function dynamicArrays(powers: readonly Power[], assets: readonly CharacterAsset[] = []) {
   return powers.flatMap((base) => {
     if (!base.alternatives?.length) return [];
-    const arrangements = [base, ...base.alternatives];
+    const removable = getWholePowerRemovable(base.effects, base.modifiers, true);
+    if (
+      (!removable && base.modifiers.some(isRemovableModifier)) ||
+      base.alternatives.some((member) => member.modifiers.some(isRemovableModifier))
+    ) return [];
+    const pricedBase = removable
+      ? { ...base, modifiers: base.modifiers.filter((entry) => !isRemovableModifier(entry)) }
+      : base;
+    const arrangements = [pricedBase, ...base.alternatives];
     const dynamics = arrangements.filter(isDynamic);
     if (dynamics.length < 2) return [];
     if (arrangements.some(isPermanent)) return [];
@@ -157,7 +167,7 @@ function dynamicArrays(powers: readonly Power[], assets: readonly CharacterAsset
     )
       return [];
     try {
-      const pool = arrangementCost(base, full(base));
+      const pool = arrangementCost(pricedBase, full(pricedBase));
       if (
         dynamics.some((member) => arrangementCost(member, full(member)) > pool)
       )
@@ -354,7 +364,7 @@ export function selectMixedArrayMember(
 }
 
 function asIndependentPower(power: Power): Power {
-  const projected = { ...power, modifiers: power.modifiers.filter((modifier) => modifier.modifierId !== DYNAMIC) };
+  const projected = { ...power, modifiers: power.modifiers.filter((modifier) => modifier.modifierId !== DYNAMIC && !isRemovableModifier(modifier)) };
   delete projected.alternatives;
   delete projected.primaryArrangementName;
   return projected;
@@ -384,7 +394,7 @@ export function projectDynamicPowers<T extends Pick<CharacterDocument, "powers" 
       const last = previous(state, actorId, power.id);
       if (!last) {
         if (array) {
-          const staticBase = array.staticMembers.find(({ power: member }) => member === array.base);
+          const staticBase = array.staticMembers.find(({ power: member }) => member.id === array.base.id);
           return isDynamic(array.base) ? [asIndependentPower(array.base)] :
             staticBase ? [asIndependentPower(staticBase.power)] : [];
         }

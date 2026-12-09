@@ -4,7 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   calculatePowerTotalCostDomain,
-  hasSupportedRemovableScope,
+  getWholePowerRemovable,
   isRemovableModifier,
 } from "../domain/power-cost";
 import type { Power } from "./types";
@@ -23,15 +23,10 @@ export function RemovablePricingControls({
   const entry = entries[0];
   const savedMode = entry?.options?.removableMode;
   const mode = !entry ? "none" : savedMode === "easy" ? "easy" : "normal";
-  const supported = !power.alternatives?.length;
-  const valid =
-    entries.length === 1 &&
-    hasSupportedRemovableScope(power.effects, entry) &&
-    (savedMode === undefined ||
-      savedMode === "normal" ||
-      savedMode === "easy") &&
-    (entry.options?.indestructible === undefined ||
-      typeof entry.options.indestructible === "boolean");
+  const isArray = Boolean(power.alternatives?.length);
+  const valid = Boolean(
+    getWholePowerRemovable(power.effects, power.modifiers, isArray),
+  );
   const indestructible = entry?.options?.indestructible === true;
   const gross = calculatePowerTotalCostDomain({
     ...power,
@@ -46,7 +41,7 @@ export function RemovablePricingControls({
       <legend className="sr-only">Preço do dispositivo</legend>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <label>
-          Removibilidade do poder{" "}
+          {isArray ? "Removibilidade do conjunto" : "Removibilidade do poder"}{" "}
           <NativeSelect
             className="bg-background"
             value={!entry ? "none" : !valid ? "review" : mode}
@@ -63,23 +58,17 @@ export function RemovablePricingControls({
               </option>
             )}
             <option value="none">Sem falha</option>
-            <option value="normal" disabled={!supported}>
-              Removível
-            </option>
-            <option value="easy" disabled={!supported}>
-              Facilmente removível
-            </option>
+            <option value="normal">Removível</option>
+            <option value="easy">Facilmente removível</option>
           </NativeSelect>
         </label>
-        {entry && valid && supported && (
+        {entry && valid && (
           <>
             <label>
               <Checkbox
                 checked={indestructible}
-                onCheckedChange={(state) => onChange(
-                    mode === "easy" ? "easy" : "normal",
-                    (state === true),
-                  )
+                onCheckedChange={(state) =>
+                  onChange(mode === "easy" ? "easy" : "normal", state === true)
                 }
               />{" "}
               Indestrutível
@@ -91,10 +80,7 @@ export function RemovablePricingControls({
           </>
         )}
       </div>
-      {!supported && (
-        <p>Desconto não calculado para poderes com alternativas.</p>
-      )}
-      {entry && !valid && supported && (
+      {entry && !valid && (
         <p>Desconto não calculado: confirme a falha para o poder inteiro.</p>
       )}
     </fieldset>

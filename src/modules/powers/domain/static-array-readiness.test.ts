@@ -35,6 +35,18 @@ const extra = (id: string): ModifierInstance => ({
 });
 
 describe("verified static damage arrays", () => {
+  it("keeps member limits independent of the whole-device flaw", () => {
+    const removable: ModifierInstance = {
+      ...extra("removivel"),
+      modifier: { ...extra("removivel").modifier, costPerRank: -1, type: "falha" },
+    };
+    const base = { ...power("base", 20, [removable]), alternatives: [power("alt", 20)] };
+    const review = reviewStaticDamageArray(base);
+    expect(review).toMatchObject({ status: "eligible", primaryBudget: 20, constructionCost: 16 });
+    expect(selectVerifiedStaticPreview(review, "alt")?.cost).toBe(20);
+    expect(reviewStaticDamageArray({ ...base, alternatives: [power("alt", 21)] }).status).toBe("ineligible");
+    expect(reviewStaticDamageArray({ ...base, modifiers: [], alternatives: [power("alt", 20, [removable])] }).status).toBe("not-evaluable");
+  });
   it("prices audited members and static fees without adding the fee to the cap", () => {
     const base = {
       ...power("principal", 6),

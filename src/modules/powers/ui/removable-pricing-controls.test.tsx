@@ -79,21 +79,26 @@ describe("Removable pricing controls", () => {
     expect(onChange).toHaveBeenCalledWith("normal", true);
   });
 
-  it("labels array pricing unsupported, retaining the stored selection", () => {
+  it("shows the discount for the array and lets the user edit it", () => {
+    const onChange = vi.fn();
     render(
       <RemovablePricingControls
-        power={{ ...power, alternatives: [{ ...power, id: "alt" }] }}
-        onChange={vi.fn()}
+        power={{
+          ...power,
+          alternatives: [{ ...power, id: "alt", modifiers: [] }],
+        }}
+        onChange={onChange}
       />,
     );
     expect(
-      screen.getByText("Desconto não calculado para poderes com alternativas."),
+      screen.getByText("12 PP antes da falha · 3 PP de desconto · 9 PP final"),
     ).toBeTruthy();
-    expect(
-      (screen.getByRole("option", { name: "Removível" }) as HTMLOptionElement)
-        .disabled,
-    ).toBe(true);
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    const input = screen.getByRole("combobox", {
+      name: "Removibilidade do conjunto",
+    });
+    fireEvent.change(input, { target: { value: "easy" } });
+    expect(onChange).toHaveBeenCalledWith("easy", false);
+    expect(screen.getByRole("checkbox")).toBeTruthy();
   });
 });
 
@@ -113,4 +118,26 @@ it("recalculates the editor total and stores a single whole-power flaw", () => {
   act(() => result.current.setRemovability(null, false));
   expect(result.current.calculateCost()).toBe(11);
   expect(result.current.previewPower.modifiers).toEqual([]);
+});
+
+it("keeps Removable on the whole device when promoting an alternate", () => {
+  const alternative = {
+    ...power,
+    id: "alt",
+    name: "Outra opção",
+    rank: 12,
+    modifiers: [],
+  };
+  const { result } = renderHook(() =>
+    usePowerBuilder({ ...power, alternatives: [alternative] }),
+  );
+  expect(result.current.calculateCost()).toBe(9);
+  act(() => result.current.swapAlternativeWithPrimary("alt"));
+  expect(
+    result.current.previewPower.modifiers.map(({ modifierId }) => modifierId),
+  ).toEqual(["removivel"]);
+  expect(result.current.previewPower.alternatives?.[0].modifiers).toEqual([]);
+  expect(result.current.calculateCost()).toBe(10);
+  act(() => result.current.removeAlternative("alt"));
+  expect(result.current.calculateCost()).toBe(9);
 });

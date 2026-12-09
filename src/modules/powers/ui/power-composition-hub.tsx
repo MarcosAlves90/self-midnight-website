@@ -37,8 +37,8 @@ import {
   EFFECT_SPECIFIC_EXTRAS,
   EFFECT_SPECIFIC_FLAWS,
 } from "@/lib/powers";
-import { calculateArrayPurchaseCost } from "../domain/power-cost";
-import { calculatePowerCost, filterModifiers } from "@/modules/powers";
+import { calculateArrayMemberBudget, calculateArrayPurchaseCost } from "../domain/power-cost";
+import { filterModifiers } from "@/modules/powers";
 import { HubEffectItem } from "./components/hub-effect-item";
 import { useCustomDescriptors } from "@/contexts/CustomDescriptorsContext";
 
@@ -131,19 +131,17 @@ export const PowerCompositionHub = memo(
     >("primary");
 
     const basePowerCost = useMemo(() => {
-      return calculatePowerCost(
+      return calculateArrayMemberBudget(
         selectedEffects,
         selectedModifierInstances,
         effectOptions,
         rank,
-        !alternatives?.length,
       );
     }, [
       selectedEffects,
       selectedModifierInstances,
       effectOptions,
       rank,
-      alternatives?.length,
     ]);
 
     const totalCost = useMemo(
@@ -504,12 +502,11 @@ const AlternativeSlotCard = memo(
   }: AlternativeSlotCardProps) => {
     const altCost = useMemo(
       () =>
-        calculatePowerCost(
+        calculateArrayMemberBudget(
           alt.effects || [],
           alt.modifiers || [],
           alt.effectOptions || {},
           alt.rank || 1,
-          false, // Alternate profiles are not priced as standalone devices.
         ),
       [alt.effects, alt.modifiers, alt.effectOptions, alt.rank],
     );

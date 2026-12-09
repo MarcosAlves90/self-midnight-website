@@ -292,13 +292,21 @@ export function usePowerBuilder(editingPower?: Power) {
       const previousPrimary = {
         name: primaryArrangementName,
         effects: selectedEffects,
-        modifiers: selectedModifierInstances,
+        modifiers: selectedModifierInstances.filter(
+          (entry) => !isRemovableModifier(entry),
+        ),
         effectOptions,
         rank,
       };
 
       setSelectedEffects(target.effects || []);
-      setSelectedModifierInstances(target.modifiers || []);
+      // Removable describes the entire device, not the promoted member.
+      setSelectedModifierInstances([
+        ...selectedModifierInstances.filter(isRemovableModifier),
+        ...(target.modifiers ?? []).filter(
+          (entry) => !isRemovableModifier(entry),
+        ),
+      ]);
       setEffectOptions(target.effectOptions || {});
       setRank(target.rank || 1);
       setPrimaryArrangementName(target.name || "");
