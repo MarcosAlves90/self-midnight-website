@@ -31,7 +31,7 @@ describe("EncounterLiveConsole", () => {
     expect(source).toContain('aria-label="Mapa do encontro"');
     expect(source).toContain("EncounterSpatialPosition");
     expect(source).toContain("EncounterTurnSidebar");
-    expect(source).toContain("<PageHeading");
+    expect(source).toContain('data-encounter-controls="true"');
     expect(source).toContain("<SheetTrigger");
     expect(source).toContain("Mapas e sessão");
     expect(source).toContain("aria-pressed={isCurrent}");

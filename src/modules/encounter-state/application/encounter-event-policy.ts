@@ -27,6 +27,7 @@ import type { ManageProtectionCommand } from "@/modules/power-uses/domain/mainta
 import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
+import type { DemoralizeInput } from "@/modules/session-state/domain/demoralize";
 import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
 import {
   getActiveEncounterParticipantIdForUser,
@@ -275,12 +276,151 @@ const PARTICIPANT_EVENT_TYPES: readonly EncounterEvent["type"][] = [
 ];
 
 export interface EncounterEventAuthorizationInput {
+  tabletop?: boolean;
   actorId: string;
   isAdministrator: boolean;
   adminId: string;
   participantUserIds: readonly string[];
   state: EncounterState;
   event: EncounterEventCommand;
+}
+
+
+type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event">;
+
+/**
+ * Table ownership and character ownership are independent. Commands expressing
+ * a character's ordinary decisions use the recorded participant as their actor,
+ * never a target, the table owner, or a claimed owner from the request.
+ *
+ * This runs before dispatch, including commands with specialized validators.
+ * The existing command policy still decides turn timing and referee approval.
+ */
+export function assertTabletopEncounterActorAuthorized({
+  event,
+  ...context
+}: TabletopActorContext & Pick<EncounterEventAuthorizationInput, "event">): void {
+  if (!context.tabletop) return;
+
+  if (event.type === "spend-team-attack") {
+    for (const id of event.participantIds) {
+      assertTabletopParticipantControl({ ...context, participantId: id });
+    }
+    return;
+  }
+
+  let participantId: string;
+  switch (event.type) {
+    case "ready-maneuver":
+      // The referee may record a separately adjudicated prepared action.
+      if (event.operation === "confirm-adjudicated") return;
+      participantId = event.actorId;
+      break;
+    case "feint":
+    case "grab-maneuver":
+    case "takedown-attack":
+      participantId = event.actorId;
+      break;
+    case "redirect-attack":
+      participantId = event.tricksterId;
+      break;
+    case "resolve-vehicle-pursuit":
+      participantId = event.pursuerParticipantId;
+      break;
+    case "board-vehicle":
+    case "leave-vehicle":
+      participantId = event.passengerId;
+      break;
+    case "begin-defend":
+    case "begin-aim":
+    case "maintain-aim":
+    case "spend-action":
+    case "delay-turn":
+    case "convert-action":
+    case "stand-up":
+    case "drop-prone":
+    case "recover-in-conflict":
+    case "slam-attack":
+    case "finishing-attack":
+    case "aid-maneuver":
+    case "daze":
+    case "fascinate":
+    case "trip-maneuver":
+    case "scene-object-attack":
+    case "basic-create-object":
+    case "basic-transform-object":
+    case "basic-move-object":
+    case "maintain-object-effect":
+    case "recreate-object":
+    case "draw-session-weapon":
+    case "move-by-action":
+    case "terrain-movement":
+    case "move-vehicle":
+    case "vehicle-maneuver":
+    case "deploy-alternate-vehicle":
+    case "manage-protection":
+    case "manage-movement-effect":
+    case "manage-scene-environment":
+    case "manage-scene-variable":
+    case "manage-personal-size":
+    case "manage-enhanced-trait":
+    case "manage-personal-form":
+    case "prepare-deflect":
+    case "manage-affliction-concentration":
+    case "manage-weaken-concentration":
+    case "manage-nullify-concentration":
+    case "disarm-unarmed":
+    case "disarm-weapon":
+    case "counter-disarm":
+      participantId = event.participantId;
+      break;
+    case "manage-scene-summon":
+      if (event.operation === "confirm-recovery") return;
+      participantId = event.participantId;
+      break;
+    default:
+      // Map management, turn navigation and explicit referee adjudication
+      // continue through their existing authorization rules.
+      return;
+  }
+
+  assertTabletopParticipantControl({ ...context, participantId });
+}
+
+export function assertTabletopParticipantControl({
+  tabletop,
+  actorId,
+  isAdministrator,
+  adminId,
+  participantUserIds,
+  state,
+  participantId,
+}: TabletopActorContext & { participantId: string }): void {
+  if (!tabletop) return;
+  const participant = Object.hasOwn(state.participants, participantId)
+    ? state.participants[participantId]
+    : undefined;
+  const isReferee = actorId !== "" && isAdministrator && actorId === adminId;
+  const ownsCharacter = actorId !== "" && participant && !participant.npcCampaignId &&
+    (isReferee || participantUserIds.includes(actorId)) &&
+    getEncounterParticipantUserId(participant) === actorId;
+  const playsScenePiece = isReferee && participant &&
+    (participant.npcCampaignId || !participant.characterId);
+  if (!participant || participant.kind === "object" || !(ownsCharacter || playsScenePiece)) {
+    throw new Error("Ações da ficha são reservadas ao titular; o mestre controla apenas seus personagens e peças de cena.");
+  }
+}
+
+export function assertTabletopDemoralizeAuthorized(
+  context: TabletopActorContext,
+  input: DemoralizeInput,
+): void {
+  if (!context.tabletop) return;
+  assertTabletopParticipantControl({ ...context, participantId: input.actorId });
+  const isReferee = context.isAdministrator && context.actorId === context.adminId;
+  if (!isReferee && (input.interaction !== "understands" || input.leverage !== 0)) {
+    throw new Error("Somente o mestre pode definir a interação e os ajustes de circunstância.");
+  }
 }
 
 export function assertEncounterCreationAuthorized(
@@ -292,6 +432,7 @@ export function assertEncounterCreationAuthorized(
 }
 
 export function assertEncounterEventAuthorized({
+  tabletop,
   actorId,
   isAdministrator,
   adminId,
@@ -300,6 +441,10 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
+  const isReferee = isAdministrator && actorId === adminId;
+  if (tabletop) {
+    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event });
+  }
   if (event.type === "approve-second-chance-focus") {
     if (!isAdministrator || actorId !== adminId) throw new Error("Somente o mestre pode aprovar Segunda Chance.");
     return;
@@ -458,17 +603,29 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "aid-maneuver") {
-    if (!isAdministrator || actorId !== adminId)
-      throw new Error("Somente o mestre deste encontro pode adjudicar Auxílio.");
-    return;
-  }
-
-  if (event.type === "trip-maneuver" || event.type === "scene-object-attack") {
-    if (!isAdministrator || actorId !== adminId)
-      throw new Error(event.type === "trip-maneuver"
-        ? "Somente o mestre deste encontro pode resolver Derrubar."
-        : "Somente o mestre deste encontro pode adjudicar o uso de um objeto de cena.");
+  if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack") {
+    if (tabletop) {
+      if (!state.started || state.activeParticipantId !== event.participantId) {
+        throw new Error("A manobra só pode ser executada no próprio turno.");
+      }
+      if (!isReferee && event.type === "trip-maneuver" &&
+          (event.defenderSkill !== undefined || event.counterLanding !== undefined)) {
+        throw new Error("Somente o mestre pode registrar a defesa ou a reação escolhida em Derrubar.");
+      }
+      if (!isReferee && event.type === "scene-object-attack" &&
+          !(event.mode === "harmless-thrown" ||
+            (event.mode === "improvised-close" && event.baseDamageRank === 0 && event.strengthBased === true))) {
+        throw new Error("Somente o mestre pode definir o Dano e o alcance do objeto.");
+      }
+      return;
+    }
+    if (!isReferee) {
+      throw new Error(event.type === "aid-maneuver"
+        ? "Somente o mestre deste encontro pode adjudicar Auxílio."
+        : event.type === "trip-maneuver"
+          ? "Somente o mestre deste encontro pode resolver Derrubar."
+          : "Somente o mestre deste encontro pode adjudicar o uso de um objeto de cena.");
+    }
     return;
   }
 
@@ -511,7 +668,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
-    if (actorId !== adminId)
+    if (!tabletop && actorId !== adminId)
       throw new Error(
         "Somente o mestre deste encontro pode adjudicar o desarme.",
       );

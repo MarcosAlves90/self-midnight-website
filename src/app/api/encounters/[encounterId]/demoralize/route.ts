@@ -12,6 +12,7 @@ import {
   parseDemoralizeInput,
 } from "@/modules/encounter-session-state";
 import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { assertTabletopDemoralizeAuthorized } from "@/modules/encounter-state/application/encounter-event-policy";
 import {
   assertAdministrator,
   EncounterRouteHttpError,
@@ -59,7 +60,15 @@ export async function POST(
         throw new EncounterRouteHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
-      assertAdministrator(current, user.uid, "adjudicar desmoralização");
+      const isReferee = current.adminId === user.uid;
+      if (!current.tabletop || isReferee) {
+        assertAdministrator(current, user.uid, "adjudicar desmoralização");
+      } else if (!current.participantUserIds.includes(user.uid)) {
+        throw new EncounterRouteHttpError(403, "Usuário não é participante da mesa.");
+      }
+      if (current.status !== "active" || !current.session) {
+        throw new EncounterRouteHttpError(409, "A mesa não está ativa ou não possui estado de combate.");
+      }
       assertEncounterMutationAllowed(current.state);
       if (
         input.expectedVersion !== current.version ||
@@ -69,6 +78,18 @@ export async function POST(
           409,
           "O encontro ou o turno mudou; recarregue e tente novamente.",
         );
+      }
+      try {
+        assertTabletopDemoralizeAuthorized({
+          tabletop: current.tabletop,
+          actorId: user.uid,
+          isAdministrator: isReferee,
+          adminId: current.adminId,
+          participantUserIds: current.participantUserIds,
+          state: current.state,
+        }, input);
+      } catch (cause) {
+        throw new EncounterRouteHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado.");
       }
       if (input.actorId === input.targetId)
         throw new EncounterRouteHttpError(

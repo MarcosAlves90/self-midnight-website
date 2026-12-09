@@ -3,7 +3,7 @@
 import type { TerrainMovementCommand } from "@/modules/encounter-session-state/application/execute-terrain-movement";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { getEncounterParticipantUserId } from "@/modules/encounter-state";
+import { canPlayEncounterParticipant } from "./encounter-ui";
 import type { ManageMovementEffectCommand } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import type { MaintainedMovement } from "@/modules/power-uses/domain/maintained-movement";
 import { movementEffectSourceAvailable } from "@/modules/power-uses/domain/movement-effect-session";
@@ -37,8 +37,12 @@ export function EncounterMovementEffectControls({ encounter, userId, isAdmin, is
   if (!id || !session || !state.started || encounter.status !== "active") return null;
   const actor = state.participants[id];
   const effects = session.participants[id]?.movementEffects;
-  if (!actor || !effects?.length || (!(isAdmin && encounter.adminId === userId) &&
-    (!encounter.participantUserIds.includes(userId) || getEncounterParticipantUserId(actor) !== userId))) return null;
+  const isGm = isAdmin && encounter.adminId === userId;
+  if (
+    !effects?.length ||
+    (!isGm && !encounter.participantUserIds.includes(userId)) ||
+    !canPlayEncounterParticipant(actor, userId, isGm)
+  ) return null;
   const blocked = isApplying || !protectionCanTakeFreeAction(session, id);
   return (
     <section aria-label="Poderes de movimento e alcance" className="min-w-0 space-y-3 rounded-md border p-4">

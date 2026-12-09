@@ -5,11 +5,13 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyEncounterEvent, createEncounterState } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
+import { disarmFixture } from "@/modules/encounter-session-state/application/unarmed-disarm.test-fixture";
 import { resistanceFixture } from "@/modules/encounter-session-state/application/extra-effort-resistance.fixture";
 import { EncounterLiveConsole } from "./encounter-live-console";
 import { useState, type ComponentProps } from "react";
@@ -140,6 +142,30 @@ function consoleProps(): ComponentProps<typeof EncounterLiveConsole> {
 }
 
 describe("maps and session", () => {
+  it("groups the controls over one persistent canvas and keeps dialog focus reversible", async () => {
+    const { container } = render(<EncounterLiveConsole {...consoleProps()} />);
+    const canvas = screen.getByRole("region", { name: "Mapa do encontro" });
+    const viewport = within(canvas).getByRole("group", {
+      name: "Área interativa do mapa",
+    });
+    const controls = screen.getByRole("group", { name: "Controles da mesa" });
+    expect(controls.closest("[data-encounter-controls]")?.nextElementSibling).toBe(canvas);
+    expect(container.querySelectorAll("[data-encounter-canvas]")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Mapa de teste", level: 1 })).toBeTruthy();
+
+    for (const panel of [
+      { button: "Mapas e sessão", title: "Mapas e sessão", close: "Fechar mapas e sessão" },
+      { button: "Ferramentas", title: "Ferramentas do encontro", close: "Fechar ferramentas" },
+    ]) {
+      const trigger = within(controls).getByRole("button", { name: panel.button });
+      fireEvent.click(trigger);
+      const dialog = screen.getByRole("dialog", { name: panel.title });
+      fireEvent.click(within(dialog).getByRole("button", { name: panel.close }));
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+      expect(within(canvas).getByRole("group", { name: "Área interativa do mapa" })).toBe(viewport);
+    }
+  });
+
   it("shows a failed duplicate inside the open dialog and preserves the input", async () => {
     const duplicate = vi.fn(async () => {
       throw new Error("Não foi possível salvar a cópia.");
@@ -195,7 +221,7 @@ describe("maps and session", () => {
     render(<ConsoleWithRepositoryError />);
     fireEvent.click(screen.getByRole("button", { name: "Mapas e sessão" }));
     const dialog = screen.getByRole("dialog", { name: "Mapas e sessão" });
-    fireEvent.click(within(dialog).getByText("Regras e ajustes da sessão"));
+    fireEvent.click(within(dialog).getByText("Ajustes da sessão"));
     fireEvent.click(within(dialog).getByRole("button", { name: "− Feature" }));
     expect(repository).toHaveBeenCalledWith(
       expect.objectContaining({ type: "damage-equipment", assetId: "kit" }),
@@ -247,4 +273,141 @@ describe("tabletop preparation and response visibility", () => {
     expect(screen.queryByText("Resistência disponível", { selector: "summary span" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Resistência por Esforço Extra" })).toBeNull();
   });
+});
+
+describe("tools reserved for the table GM", () => {
+  it.each([
+    { label: "the host", uid: "gm", isAdministrator: true, gm: true },
+    { label: "a guest", uid: "player", isAdministrator: false, gm: false },
+    { label: "a site admin visiting another table", uid: "site", isAdministrator: true, gm: false },
+  ])("shows shared tools but only mounts GM tools for $label when authorized", ({ uid, isAdministrator, gm }) => {
+    render(
+      <EncounterLiveConsole
+        {...consoleProps()}
+        currentUserId={uid}
+        isAdministrator={isAdministrator}
+        onDuplicateMap={vi.fn()}
+        gmPrepPanel={<p>Preparação exclusiva</p>}
+        informationPanel={<p>Decisão exclusiva</p>}
+        fortunePanel={<p>Opções do jogador</p>}
+        assessmentPanel={<p>Avaliação disponível</p>}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mapas e sessão" }));
+    const session = within(screen.getByRole("dialog", { name: "Mapas e sessão" }));
+    fireEvent.click(session.getByText("Regras e ajustes da sessão"));
+    expect(session.getByText("Opções do jogador")).toBeTruthy();
+    if (gm) {
+      const group = session.getByText("Ajustes da sessão").closest("details")!;
+      expect(within(group).getByText("Mestre")).toBeTruthy();
+      expect(within(group).getByText("Preparação exclusiva")).toBeTruthy();
+      expect(session.getByRole("button", { name: "Duplicar mapa" })).toBeTruthy();
+    } else {
+      expect(session.queryByText("Ajustes da sessão")).toBeNull();
+      expect(session.queryByText("Preparação exclusiva")).toBeNull();
+      expect(session.queryByRole("button", { name: "Duplicar mapa" })).toBeNull();
+    }
+    fireEvent.click(session.getByRole("button", { name: "Fechar mapas e sessão" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ferramentas" }));
+    const tools = within(screen.getByRole("dialog", { name: "Ferramentas do encontro" }));
+    fireEvent.click(tools.getByText("Planos e complicações"));
+    expect(tools.getByText("Avaliação disponível")).toBeTruthy();
+    if (gm) {
+      const group = tools.getByText("Decisões da mesa").closest("details")!;
+      expect(within(group).getByText("Mestre")).toBeTruthy();
+      expect(within(group).getByText("Decisão exclusiva")).toBeTruthy();
+    } else {
+      expect(tools.queryByText("Decisões da mesa")).toBeNull();
+      expect(tools.queryByText("Decisão exclusiva")).toBeNull();
+    }
+  });
+});
+
+it("mounts actual ordinary maneuvers for the active sheet owner and GM NPC, not for a GM on a guest turn", async () => {
+  const guest = { id: "guest", userId: "guest", label: "Oráculo", initiative: 12, characterId: "guest-sheet" };
+  const npc = { id: "npc", userId: "gm", label: "Sentinela", initiative: 8, characterId: "npc-sheet", npcCampaignId: "test-campaign" };
+  let session = createSessionState();
+  for (const participant of [guest, npc]) {
+    session = applySessionEvent(session, { type: "register-participant", participantId: participant.id, kind: "character" }).state;
+  }
+  const apply = vi.fn(async () => {});
+  const props = consoleProps();
+  const tabletop = {
+    ...encounter, tabletop: true as const, participantUserIds: ["guest", "gm"], session,
+    state: {
+      ...encounter.state, started: true, round: 1, initiativeOrder: [guest.id, npc.id],
+      participants: { [guest.id]: guest, [npc.id]: npc }, activeParticipantId: guest.id,
+      actionsByParticipant: { [guest.id]: { standard: 1, move: 1, free: 1 }, [npc.id]: { standard: 1, move: 1, free: 1 } },
+    },
+  };
+  const view = render(<EncounterLiveConsole {...props} encounter={tabletop} onApplyEvent={apply} />);
+  fireEvent.click(screen.getByRole("button", { name: "Mostrar ações do turno" }));
+  expect(screen.queryByRole("button", { name: "Começar a defender" })).toBeNull();
+
+  view.rerender(<EncounterLiveConsole {...props} currentUserId="guest" isAdministrator={false} encounter={tabletop} onApplyEvent={apply} />);
+  fireEvent.click(screen.getByRole("button", { name: "Começar a defender" }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "begin-defend", participantId: guest.id }));
+
+  view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, state: { ...tabletop.state, activeParticipantId: npc.id } }} onApplyEvent={apply} />);
+  fireEvent.click(screen.getByRole("button", { name: "Começar a defender" }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "begin-defend", participantId: npc.id }));
+});
+
+it("keeps GM-only setup and offers standard maneuvers to the guest who owns the sheet", async () => {
+  const fixture = disarmFixture();
+  const session = applySessionEvent(fixture.session, {
+    type: "register-participant", participantId: "object", kind: "object",
+    objectProfile: { material: "wood", baseToughness: 3, thicknessRankAdjustment: 0 },
+  }).state;
+  const state: EncounterDocument["state"] = { ...fixture.encounter, participants: { ...fixture.encounter.participants,
+    object: { ...fixture.encounter.participants.object, heldByParticipantId: "actor" },
+  } };
+  const tabletop = { ...encounter, tabletop: true as const, participantUserIds: ["actor", "holder"], state, session };
+  const props = consoleProps();
+  const view = render(<EncounterLiveConsole {...props} encounter={tabletop} gmPrepPanel={<p>Preparação da mesa</p>} />);
+  fireEvent.click(screen.getByRole("button", { name: "Mesas" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Minhas mesas e compartilhadas" }));
+  fireEvent.click(dialog.getByText("Ajustes da sessão", { exact: true }));
+  expect(dialog.getByText("Preparação da mesa")).toBeTruthy();
+  expect(dialog.queryByText("Derrubar", { exact: true })).toBeNull();
+  expect(dialog.queryByText("Usar objeto da cena", { exact: true })).toBeNull();
+
+  const npcState = { ...state, participants: { ...state.participants,
+    actor: { ...state.participants.actor, userId: "gm", npcCampaignId: "campaign-test" },
+  } };
+  view.rerender(<EncounterLiveConsole {...props} encounter={{ ...tabletop, state: npcState }} />);
+  expect(dialog.getByText("Derrubar", { exact: true })).toBeTruthy();
+  expect(dialog.getByText("Usar objeto da cena", { exact: true })).toBeTruthy();
+  fireEvent.click(dialog.getByRole("button", { name: "Fechar mesas" }));
+
+  const apply = vi.fn(async () => {});
+  const demoralize = vi.fn(async () => {});
+  view.rerender(<EncounterLiveConsole {...props} currentUserId="actor" isAdministrator={false}
+    encounter={tabletop} onApplyEvent={apply} onExecuteDemoralize={demoralize} />);
+  fireEvent.click(screen.getByRole("button", { name: "Mostrar ações do turno" }));
+  const actions = within(screen.getByRole("dialog"));
+  const trip = actions.getByText("Derrubar", { exact: true }).closest("details")!;
+  fireEvent.click(within(trip).getByText("Derrubar", { exact: true }));
+  fireEvent.change(within(trip).getByLabelText("Alvo"), { target: { value: "holder" } });
+  expect(within(trip).queryByLabelText("Perícia do defensor")).toBeNull();
+  fireEvent.click(within(trip).getByRole("button", { name: "Resolver Derrubar" }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ type: "trip-maneuver", participantId: "actor", targetId: "holder" }));
+
+  const scene = actions.getByText("Usar objeto da cena", { exact: true }).closest("details")!;
+  fireEvent.click(within(scene).getByText("Usar objeto da cena", { exact: true }));
+  expect(within(scene).queryByLabelText(/Dano de base/)).toBeNull();
+  fireEvent.change(within(scene).getByLabelText("Alvo"), { target: { value: "holder" } });
+  fireEvent.change(within(scene).getByLabelText("Objeto empunhado"), { target: { value: "object" } });
+  fireEvent.submit(scene.querySelector("form")!);
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({
+    type: "scene-object-attack", participantId: "actor", mode: "improvised-close", baseDamageRank: 0, strengthBased: true,
+  }));
+
+  const morale = actions.getByText("Desmoralizar", { exact: true }).closest("details")!;
+  fireEvent.click(within(morale).getByText("Desmoralizar", { exact: true }));
+  fireEvent.change(within(morale).getByLabelText("Alvo"), { target: { value: "holder" } });
+  expect(within(morale).queryByLabelText("Condições da interação")).toBeNull();
+  fireEvent.click(within(morale).getByRole("button", { name: "Resolver desmoralização" }));
+  await Promise.resolve();
+  expect(demoralize).toHaveBeenCalledWith(expect.objectContaining({ actorId: "actor", leverage: 0, interaction: "understands" }));
 });

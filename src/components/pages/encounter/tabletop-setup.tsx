@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { EncounterGmBadge } from "./encounter-gm-badge";
+import { getEncounterParticipantRole } from "./encounter-ui";
 import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
 import type {
   CreateEncounterInput, EncounterCharacterOption, EncounterDocument, TabletopCommand, TabletopGuest,
@@ -113,7 +115,10 @@ export function TabletopRoster({
           if (busy) return;
           if (await submit({ type: "invite", email }, "A mesa está disponível para essa conta.")) setEmail("");
         }}>
-          <Label htmlFor="tabletop-guest">E-mail do participante</Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor="tabletop-guest">E-mail do participante</Label>
+            <EncounterGmBadge />
+          </div>
           <div className="flex flex-wrap gap-2">
             <Input id="tabletop-guest" className="min-w-0 flex-1" autoComplete="off" type="email"
               maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} required />
@@ -125,7 +130,10 @@ export function TabletopRoster({
       )}
       {host && canInvite && (
         <div className="space-y-1">
-          <h4 className="text-sm font-medium">Pessoas com acesso</h4>
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-sm font-medium">Pessoas com acesso</h4>
+            <EncounterGmBadge />
+          </div>
           {guestError ? (
             <Button type="button" variant="outline" className="min-h-11"
               onClick={() => { setGuestError(false); setGuestRetry((value) => value + 1); }}>
@@ -196,13 +204,34 @@ export function TabletopRoster({
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-      <ul aria-label="Fichas na mesa" className="divide-y text-sm">
-        {Object.values(encounter.state.participants).map((participant) => (
-          <li key={participant.id} className="break-words py-2">
-            {participant.label}{participant.vehicleLabel ? " · " + participant.vehicleLabel : ""}
-          </li>
-        ))}
-      </ul>
+      <div className="grid gap-3">
+        {(["own", "other"] as const).map((group) => {
+          const participants = Object.values(encounter.state.participants).filter((participant) =>
+            participant.kind !== "object" &&
+            (getEncounterParticipantRole(participant, uid) === "own") === (group === "own"),
+          );
+          if (group === "other" && participants.length === 0) return null;
+          const label = group === "own" ? "Minhas fichas" : "Outros participantes";
+          return (
+            <div key={group} className="space-y-1">
+              <h4 className="text-sm font-medium">{label}</h4>
+              {participants.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Você ainda não adicionou uma ficha nesta mesa.</p>
+              ) : (
+                <ul aria-label={label} className="divide-y text-sm">
+                  {participants.map((participant) => (
+                    <li key={participant.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 break-words py-2">
+                      <span>{participant.label}{participant.vehicleLabel ? " · " + participant.vehicleLabel : ""}</span>
+                      {group === "own" && <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">Sua ficha</span>}
+                      {participant.npcCampaignId && <span className="rounded-md border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">NPC</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

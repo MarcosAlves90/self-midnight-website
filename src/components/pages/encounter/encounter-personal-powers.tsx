@@ -7,17 +7,20 @@ import { EncounterSceneConditions } from "./encounter-scene-conditions";
 import { EncounterScenePowerOption } from "./encounter-scene-power-options";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { getEncounterParticipantUserId, type EncounterEventCommand } from "@/modules/encounter-state";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
+import { canPlayEncounterParticipant } from "./encounter-ui";
+import { EncounterGmBadge } from "./encounter-gm-badge";
 import type { EncounterPersonalPowerOptions } from "@/modules/encounter-session-state/application/personal-power-options";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
 type Props = {
   encounter: EncounterDocument; userId: string; isAdmin: boolean; isApplying: boolean;
+  adjudicationOnly?: boolean;
   onLoad?: (actorId?: string) => Promise<EncounterPersonalPowerOptions>;
   onApply: (command: EncounterEventCommand) => Promise<void>;
 };
 
-export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying, onLoad, onApply }: Props) {
+export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying, adjudicationOnly = false, onLoad, onApply }: Props) {
   const [options, setOptions] = useState<EncounterPersonalPowerOptions>();
   const [donor, setDonor] = useState("");
   const [recipient, setRecipient] = useState("");
@@ -26,11 +29,16 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const isGm = isAdmin && encounter.adminId === userId;
-  const actorId = isGm && donor ? donor : encounter.state.activeParticipantId;
+  const validActors = Object.values(encounter.state.participants).filter((entry) => entry.kind !== "object" && entry.characterId);
+  const actorId = adjudicationOnly
+    ? (validActors.find(({ id }) => id === donor)?.id ??
+      validActors.find(({ id }) => id === encounter.state.activeParticipantId)?.id ??
+      validActors[0]?.id)
+    : encounter.state.activeParticipantId;
   const actor = actorId ? encounter.state.participants[actorId] : undefined;
   const participant = actorId ? encounter.session?.participants[actorId] : undefined;
   if (!actorId || !actor?.characterId || !participant || !encounter.state.started || !onLoad ||
-      (!isGm && getEncounterParticipantUserId(actor) !== userId)) return null;
+      (adjudicationOnly ? !isGm : !canPlayEncounterParticipant(actor, userId, isGm))) return null;
   const load = async () => {
     setLoading(true);
     setError(undefined);
@@ -44,17 +52,24 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
   };
   const optionsCurrent = options?.actorId === actorId;
   const sceneListStale = optionsCurrent && options.version !== encounter.version;
-  const scenePowers = optionsCurrent && options?.version === encounter.version ? options.scenePowers ?? [] : [];
-  const powers = optionsCurrent ? (options?.powers ?? []).filter((entry) => isGm || entry.kind !== "bestow-hero-point") : [];
-  const validActors = Object.values(encounter.state.participants).filter((entry) => entry.kind !== "object" && entry.characterId);
+  const scenePowers = optionsCurrent && options?.version === encounter.version
+    ? (options.scenePowers ?? []).filter((entry) =>
+        adjudicationOnly ? entry.kind === "summon" && entry.canConfirmRecovery : entry.kind === "environment" || isGm)
+    : [];
+  const powers = optionsCurrent
+    ? (options?.powers ?? []).filter((entry) =>
+        adjudicationOnly ? entry.kind === "bestow-hero-point" : entry.kind !== "bestow-hero-point")
+    : [];
   const activeEffect = (powerId: string) => [participant.activePersonalSize, participant.activePersonalForm, ...(participant.activeEnhancedTraits ?? [])]
     .find((entry) => entry?.powerId === powerId);
   return (
-    <details className="min-w-0 rounded-md border px-3 py-2" aria-label="Poderes pessoais">
-      <summary className="cursor-pointer text-sm font-medium">Poderes pessoais</summary>
+    <details className="min-w-0 rounded-md border px-3 py-2" aria-label={adjudicationOnly ? "Aprovações de poderes" : "Poderes pessoais"}>
+      <summary className="cursor-pointer text-sm font-medium">
+        {adjudicationOnly ? <span className="inline-flex flex-wrap items-center gap-2">Aprovações de poderes <EncounterGmBadge /></span> : "Poderes pessoais"}
+      </summary>
       <div className="mt-2 space-y-2">
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {isGm && <label className="grid gap-1 text-xs">
+        {adjudicationOnly && <label className="grid gap-1 text-xs">
           Titular do poder
           <NativeSelect className="h-9 max-w-full rounded-md border bg-background px-2" value={actorId} onChange={(event) => {
             setDonor(event.target.value); setOptions(undefined); setRecipient(""); setPerception(false);
@@ -65,10 +80,14 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
         <Button type="button" size="sm" variant="outline" disabled={loading || isApplying} onClick={() => void load()}>
           {loading ? "Consultando…" : optionsCurrent ? "Atualizar poderes" : "Consultar poderes"}
         </Button>
-        {optionsCurrent && !powers.length && !scenePowers.length && <p className="text-sm text-muted-foreground">A ficha não tem poderes pessoais compatíveis disponíveis.</p>}
+        {optionsCurrent && !powers.length && !scenePowers.length && (!adjudicationOnly || !options.secondChance?.length) && (
+          <p className="text-sm text-muted-foreground">
+            {adjudicationOnly ? "Nada para o mestre confirmar nesta ficha." : "A ficha não tem poderes pessoais compatíveis disponíveis."}
+          </p>
+        )}
         {sceneListStale && !!options.scenePowers?.length &&
           <p className="text-xs text-muted-foreground">O encontro mudou. Atualize os poderes para continuar.</p>}
-        {isGm && optionsCurrent && !sceneListStale && !!options.secondChance?.length && (
+        {adjudicationOnly && optionsCurrent && !sceneListStale && !!options.secondChance?.length && (
           <section aria-label="Aprovações de Segunda Chance" className="space-y-2">
             <h3 className="text-sm font-medium">Segunda Chance</h3>
             {options.secondChance.map(({ focus, approved }) => (
@@ -84,7 +103,7 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
             ))}
           </section>
         )}
-        <EncounterSceneConditions encounter={encounter} actorId={actorId} isGM={isGm} />
+        {!adjudicationOnly && <EncounterSceneConditions encounter={encounter} actorId={actorId} isGM={isGm} />}
         {scenePowers.length > 0 && <section aria-label="Poderes de cena" className="grid gap-2">
           <h3 className="text-sm font-medium">Poderes de cena</h3>
           <ul className="divide-y rounded-md border">

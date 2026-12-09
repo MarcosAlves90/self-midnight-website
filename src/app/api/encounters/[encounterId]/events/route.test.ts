@@ -128,6 +128,117 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
+describe("tabletop hosted turn ownership", () => {
+  it("keeps GM turn moderation separate from the guest's own actions", async () => {
+    const guest = "owner-1";
+    const host = "table-host";
+    const participantId = createCharacterEncounterParticipantId(guest, "their-sheet");
+    const npcId = createCharacterEncounterParticipantId(host, "npc-sheet");
+    const table = createEncounterDocument({
+      title: "Shared table",
+      tabletop: true,
+      participants: [
+        { participantId, userId: guest, characterId: "their-sheet", label: "Guest", initiative: 10 },
+        { participantId: npcId, userId: host, characterId: "npc-sheet", label: "Host", initiative: 5 },
+      ],
+    }, "encounter-1", host);
+    const state = applyEncounterEvent(table.state, { type: "start-encounter" }).state;
+    expect(state.activeParticipantId).toBe(participantId);
+    const sendTurnEvent = (event: object) =>
+      POST(new Request("http://test.invalid/events", {
+        method: "POST",
+        headers: { Authorization: "Bearer synthetic-tabletop", "Content-Type": "application/json" },
+        body: JSON.stringify({ event }),
+      }), { params: Promise.resolve({ encounterId: table.id }) });
+
+    adminFirestore.setStoredDocument({ ...table, state });
+    adminFirestore.setIdentity({ uid: host, admin: false });
+    for (const type of ["begin-defend", "begin-aim", "maintain-aim"]) {
+      const response = await sendTurnEvent({ type, participantId, expectedVersion: table.version });
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({ message: expect.stringMatching(/titular/) });
+    }
+    expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+    adminFirestore.setIdentity({ uid: guest, admin: false });
+    // The hosted endpoint must authorize by the guest's account ID, not
+    // by the opaque character-participant key.
+    const guestAction = await sendTurnEvent({ type: "spend-action", participantId, actionType: "standard" });
+    expect(guestAction.status).toBe(200);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+
+    adminFirestore.setIdentity({ uid: host, admin: false });
+    const advance = await sendTurnEvent({ type: "advance-turn" });
+    expect(advance.status).toBe(200);
+    expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("tabletop owner's ordinary combat maneuvers", () => {
+  const cases = [
+    ["Aid", { type: "aid-maneuver", participantId: "actor", targetId: "holder", allyId: "ally", benefit: "attack", expectedVersion: 3 }],
+    ["Trip", { type: "trip-maneuver", participantId: "actor", targetId: "holder", landing: { x: 0, y: 5 }, expectedVersion: 3 }],
+    ["scene object", { type: "scene-object-attack", participantId: "actor", targetId: "holder", objectId: "object", mode: "improvised-close", baseDamageRank: 0, strengthBased: true, expectedVersion: 3 }],
+    ["Disarm", { type: "disarm-unarmed", participantId: "actor", objectId: "object", heldConfirmed: true, catchOnSuccess: false, expectedVersion: 3 }],
+  ] as const;
+  const send = (event: object) => POST(new Request("http://test.invalid/events", {
+    method: "POST", headers: { Authorization: "Bearer synthetic-tabletop", "Content-Type": "application/json" },
+    body: JSON.stringify({ event }),
+  }), { params: Promise.resolve({ encounterId: "encounter-1" }) });
+
+  it.each(cases)("resolves %s for the guest owner, not the referee", async (name, event) => {
+    const f = disarmFixture();
+    let setup = createEncounterState("encounter-1");
+    for (const participant of [
+      f.encounter.participants.actor,
+      { ...f.encounter.participants.holder, position: { x: 5, y: 0 } },
+      { ...f.encounter.participants.object,
+        heldByParticipantId: name === "scene object" ? "actor" : "holder" },
+      { id: "ally", label: "Ally", userId: "gm", characterId: "char-ally", initiative: 5,
+        position: { x: 5, y: 5 } },
+    ]) {
+      setup = applyEncounterEvent(setup, { type: "add-participant", participant }).state;
+    }
+    const state = applyEncounterEvent(setup, { type: "start-encounter" }).state;
+    const withAlly = applySessionEvent(f.session, {
+      type: "register-participant", participantId: "ally", kind: "character",
+    }).state;
+    const session = applySessionEvent(withAlly, {
+      type: "register-participant", participantId: "object", kind: "object",
+      objectProfile: { material: "wood", baseToughness: 3, thicknessRankAdjustment: 0 },
+    }).state;
+    adminFirestore.setStoredDocument({
+      tabletop: true, state, session, adminId: "gm", version: 3, status: "active",
+      participantUserIds: ["actor", "holder", "gm"], createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    adminFirestore.setCharacterDocument("actor", "char-actor", { ...f.actor });
+    adminFirestore.setCharacterDocument("holder", "char-holder", { ...f.holder });
+    const dice = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      adminFirestore.setIdentity({ uid: "gm", admin: false });
+      expect((await send(event)).status).toBe(403);
+      adminFirestore.setIdentity({ uid: "actor", admin: false });
+      if (event.type === "trip-maneuver") {
+        expect((await send({ ...event, defenderSkill: "acrobatics" })).status).toBe(403);
+        expect((await send({ ...event, counterLanding: { x: 5, y: 5 } })).status).toBe(403);
+      }
+      if (event.type === "scene-object-attack") {
+        expect((await send({ ...event, baseDamageRank: 2 })).status).toBe(403);
+        expect((await send({ ...event, strengthBased: false })).status).toBe(403);
+      }
+      expect(dice).not.toHaveBeenCalled();
+      expect(adminFirestore.transactionUpdate).not.toHaveBeenCalled();
+
+      const accepted = await send(event);
+      expect(accepted.status, await accepted.text()).toBe(200);
+      expect(adminFirestore.transactionUpdate).toHaveBeenCalledTimes(1);
+      expect(adminFirestore.transactionUpdate.mock.calls[0]?.[1]).toMatchObject({
+        version: 4, state: { actionsByParticipant: { actor: { standard: 0 } } },
+      });
+    } finally { dice.mockRestore(); }
+  });
+});
+
 describe("persisted erasure locks during encounter mutations", () => {
   it.each(["owner-1", "caster-1"])(
     "rejects writes if %s has an accepted lock while new acceptance is off",

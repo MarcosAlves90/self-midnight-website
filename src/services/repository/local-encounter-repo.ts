@@ -29,7 +29,7 @@ import { executePersonalSize } from "@/modules/encounter-session-state/applicati
 import { parseRicochetSelection } from "@/modules/encounter-session-state/application/ricochet-selection";
 import { reconcileArrayMaintenance } from "@/modules/encounter-session-state/application/reconcile-array-maintenance";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
-import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
+import { assertTabletopEncounterActorAuthorized, assertTabletopDemoralizeAuthorized, isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { applyFortuneCommand, canExecuteFortuneCommand, canLoadFortuneOptions, parseFortuneCommand, projectFortuneOptions, type FortuneCommand, type FortuneOptions } from "@/modules/hero-point-uses/domain/fortune-command";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -93,6 +93,7 @@ import {
   type DemoralizeInput,
 } from "@/modules/encounter-session-state";
 import { executeDrawSessionWeapon } from "@/modules/encounter-session-state/application/execute-draw-session-weapon";
+import { executeEncounterAid } from "@/modules/encounter-session-state/application/execute-encounter-aid";
 import { executeTripManeuver } from "@/modules/encounter-session-state/application/execute-trip-maneuver";
 import { executeSceneObjectAttack } from "@/modules/encounter-session-state/application/execute-scene-object-attack";
 import { executeDefenseWeaponReaction } from "@/modules/encounter-session-state/application/execute-defense-weapon-reaction";
@@ -3378,6 +3379,15 @@ export class LocalEncounterRepository implements EncounterRepository {
     if (current.tabletop && event.type === "start-encounter" &&
         !Object.values(current.state.participants).some((entry) => entry.kind !== "object"))
       throw new Error("Adicione ao menos uma ficha à mesa antes de iniciar.");
+    assertTabletopEncounterActorAuthorized({
+      tabletop: current.tabletop,
+      actorId: this.userId,
+      isAdministrator: canReferee,
+      adminId: current.adminId,
+      participantUserIds: current.participantUserIds,
+      state: current.state,
+      event,
+    });
     if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
         current.state.activeParticipantId &&
         getImposedActionConditions(current.session, current.state.activeParticipantId).length > 0 &&
@@ -3548,11 +3558,11 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
 
     if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
-      if (current.adminId !== this.userId) {
-        throw new Error(
-          "Somente o mestre deste encontro pode adjudicar o desarme.",
-        );
-      }
+      assertEncounterEventAuthorized({
+        tabletop: current.tabletop, actorId: this.userId, isAdministrator: canReferee,
+        adminId: current.adminId, participantUserIds: current.participantUserIds,
+        state: current.state, event,
+      });
       if (
         current.status !== "active" ||
         !current.session ||
@@ -3614,6 +3624,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     }
     const actorId = this.userId;
     assertEncounterEventAuthorized({
+      tabletop: current.tabletop,
       actorId,
       isAdministrator: canReferee,
       adminId: current.adminId,
@@ -3622,7 +3633,7 @@ export class LocalEncounterRepository implements EncounterRepository {
       event,
     });
 
-    if (event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction" || event.type === "redirect-attack" || event.type === "takedown-attack") {
+    if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack" || event.type === "weapon-defense-reaction" || event.type === "redirect-attack" || event.type === "takedown-attack") {
       if (current.status !== "active" || !current.session || current.version !== event.expectedVersion)
         throw new Error("O encontro mudou. Recarregue antes da manobra.");
       const window = event.type === "weapon-defense-reaction"
@@ -3649,8 +3660,11 @@ export class LocalEncounterRepository implements EncounterRepository {
       if (encountersById.get(encounterId) !== current)
         throw new Error("A versão do encontro mudou.");
       const roll = () => Math.floor(Math.random() * 20) + 1;
-      const resolved = event.type === "trip-maneuver"
-        ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
+      const resolved = event.type === "aid-maneuver"
+        ? executeEncounterAid(current.state, current.session, event, actor, roll)
+        : event.type === "trip-maneuver"
+        ? executeTripManeuver(current.state, current.session, event, actor, target, roll,
+          { automaticDefense: current.tabletop && !canReferee })
         : event.type === "scene-object-attack"
           ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
           : event.type === "weapon-defense-reaction"
@@ -4396,7 +4410,8 @@ export class LocalEncounterRepository implements EncounterRepository {
     const parsed = parseDemoralizeInput(input);
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("Encontro não encontrado.");
-    if (!this.isAdministrator || current.adminId !== this.userId) {
+    const canReferee = canManageEncounter(current, this.userId, this.isAdministrator);
+    if (!current.tabletop && !canReferee) {
       throw new Error(
         "Somente o administrador do encontro pode adjudicar desmoralização.",
       );
@@ -4411,6 +4426,14 @@ export class LocalEncounterRepository implements EncounterRepository {
     assertEncounterMutationAllowed(current.state);
     if (current.state.activeParticipantId !== parsed.actorId)
       throw new Error("O autor não está no turno.");
+    assertTabletopDemoralizeAuthorized({
+      tabletop: current.tabletop,
+      actorId: this.userId,
+      isAdministrator: canReferee,
+      adminId: current.adminId,
+      participantUserIds: current.participantUserIds,
+      state: current.state,
+    }, parsed);
     const [actor, target] = await Promise.all([
       this.loadEncounterCharacter(current, parsed.actorId),
       this.loadEncounterCharacter(current, parsed.targetId),

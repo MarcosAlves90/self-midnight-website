@@ -8,6 +8,7 @@ import { getConstructAbilitySemantics } from "@/modules/constructs";
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
+import { EncounterGmBadge } from "./encounter-gm-badge";
 
 export interface EncounterConstructLifecycleProps {
   encounter: EncounterDocument;
@@ -153,7 +154,9 @@ export function EncounterConstructLifecycle({
                       className="flex flex-wrap items-end gap-2"
                     >
                       <label className="grid gap-1">
-                        Autoridade de comando
+                        <span className="flex flex-wrap items-center gap-2">
+                          Autoridade de comando <EncounterGmBadge />
+                        </span>
                         <NativeSelect
                           value={ownerChoices[id] ?? ownerId}
                           onChange={(event) =>
@@ -286,6 +289,7 @@ export function EncounterConstructLifecycle({
                   }
                 >
                   Reparar Construct (Technology)
+                  <EncounterGmBadge />
                 </Button>
               )}
             </article>

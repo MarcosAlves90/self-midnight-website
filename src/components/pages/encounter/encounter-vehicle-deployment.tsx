@@ -10,6 +10,7 @@ import {
 import type { EncounterEventCommand } from "@/modules/encounter-state";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 import { Button } from "@/components/ui/button";
+import { canPlayEncounterParticipant } from "./encounter-ui";
 
 export interface EncounterAlternateVehicleDeploymentCandidate {
   participantId: string;
@@ -29,7 +30,7 @@ export function getEncounterAlternateVehicleDeploymentCandidates(
   return Object.values(encounter.state.participants).flatMap((participant) => {
     if (
       participant.characterId === undefined ||
-      (!isAdministrator && participant.userId !== currentUserId)
+      !canPlayEncounterParticipant(participant, currentUserId, isAdministrator && encounter.adminId === currentUserId)
     ) {
       return [];
     }

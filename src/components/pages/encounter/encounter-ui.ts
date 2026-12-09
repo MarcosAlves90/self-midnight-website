@@ -1,5 +1,7 @@
 import {
   getActiveEncounterParticipantIdForUser,
+  getEncounterParticipantUserId,
+  type EncounterParticipant,
   type EncounterState,
 } from "@/modules/encounter-state";
 import type { UserProfile } from "@/services/user-service";
@@ -9,6 +11,33 @@ export function getEncounterActorParticipantId(
   currentUserId: string,
 ): string | null {
   return getActiveEncounterParticipantIdForUser(state, currentUserId);
+}
+
+
+export function getEncounterParticipantRole(
+  participant: EncounterParticipant | undefined,
+  userId: string,
+): "own" | "gm" | "other" {
+  if (!participant || participant.kind === "object") return "other";
+  if (participant.npcCampaignId) return "gm";
+  return userId !== "" && getEncounterParticipantUserId(participant) === userId
+    ? "own"
+    : "other";
+}
+
+/**
+ * A moderator can manage the map without assuming a guest's linked sheet.
+ * Scene-only participants and campaign NPCs remain available to the GM.
+ */
+export function canPlayEncounterParticipant(
+  participant: EncounterParticipant | undefined,
+  userId: string,
+  isGm: boolean,
+): boolean {
+  if (!participant || participant.kind === "object") return false;
+  const role = getEncounterParticipantRole(participant, userId);
+  return role === "own" ||
+    (isGm && (role === "gm" || !participant.characterId));
 }
 
 export function getUserDisplayName(

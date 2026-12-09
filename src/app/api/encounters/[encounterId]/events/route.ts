@@ -22,7 +22,7 @@ import { reconcileSustainedEncounterEffects } from "@/modules/encounter-session-
 import { executeEnhancedTrait } from "@/modules/encounter-session-state/application/execute-enhanced-trait";
 import { executePersonalSize } from "@/modules/encounter-session-state/application/execute-personal-size";
 import { executeContextualAdvantage, getContextualAdvantageRelatedParticipants } from "@/modules/encounter-session-state/application/execute-contextual-advantage";
-import { isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
+import { assertTabletopEncounterActorAuthorized, isContextualAdvantageCommand } from "@/modules/encounter-state/application/encounter-event-policy";
 import { manageMovementEffect } from "@/modules/encounter-session-state/application/manage-movement-effect";
 import { resolveConfiguredInterposerIds } from "@/modules/encounter-session-state/application/interpose-damage";
 import { executeWakeSleeper } from "@/modules/encounter-session-state/application/execute-wake-sleeper";
@@ -266,6 +266,20 @@ export async function POST(
         current.participantUserIds.includes(user.uid)
       ) {
         assertEncounterMutationAllowed(current.state);
+      }
+
+      try {
+        assertTabletopEncounterActorAuthorized({
+          tabletop: current.tabletop,
+          actorId: user.uid,
+          isAdministrator: canReferee,
+          adminId: current.adminId,
+          participantUserIds: current.participantUserIds,
+          state: current.state,
+          event,
+        });
+      } catch (cause) {
+        throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Evento não autorizado");
       }
 
       if ((event.type === "advance-turn" || event.type === "delay-turn") && current.session &&
@@ -563,11 +577,14 @@ export async function POST(
       }
 
       if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
-        if (user.uid !== current.adminId) {
-          throw new EncounterHttpError(
-            403,
-            "Somente o mestre deste encontro pode adjudicar o desarme.",
-          );
+        try {
+          assertEncounterEventAuthorized({
+            tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
+            adminId: current.adminId, participantUserIds: current.participantUserIds,
+            state: current.state, event,
+          });
+        } catch (cause) {
+          throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Desarme não autorizado.");
         }
         if (!current.session || current.version !== event.expectedVersion) {
           throw new EncounterHttpError(
@@ -676,6 +693,7 @@ export async function POST(
 
       try {
         const actorId =
+          current.tabletop ||
           canReferee ||
           event.type === "recover-hero-point" ||
           event.type === "seize-initiative" ||
@@ -716,6 +734,7 @@ export async function POST(
                 user.uid,
               ) ?? user.uid);
         assertEncounterEventAuthorized({
+          tabletop: current.tabletop,
           actorId,
           isAdministrator: canReferee,
           adminId: current.adminId,
@@ -775,7 +794,8 @@ export async function POST(
           resolved = event.type === "aid-maneuver"
             ? executeEncounterAid(current.state, current.session, event, actor, roll)
             : event.type === "trip-maneuver"
-            ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
+            ? executeTripManeuver(current.state, current.session, event, actor, target, roll,
+              { automaticDefense: current.tabletop && !canReferee })
             : event.type === "scene-object-attack"
               ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
               : event.type === "weapon-defense-reaction"

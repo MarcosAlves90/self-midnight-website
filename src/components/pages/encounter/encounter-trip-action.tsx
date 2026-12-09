@@ -31,9 +31,11 @@ export function EncounterTripAction({
   encounter,
   isApplying,
   onApply,
+  refereeOptions = true,
 }: {
   encounter: EncounterDocument;
   isApplying: boolean;
+  refereeOptions?: boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }) {
   const { state, session } = encounter;
@@ -66,15 +68,15 @@ export function EncounterTripAction({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isApplying || !hasStandard || !target || !landing || (counterLandingKey !== "" && !counter)) return;
+    if (isApplying || !hasStandard || !target || !landing || (refereeOptions && counterLandingKey !== "" && !counter)) return;
     void onApply({
       type: "trip-maneuver",
       participantId: actorId,
       targetId: target.id,
       expectedVersion: encounter.version,
       landing,
-      ...(defenderSkill ? { defenderSkill } : {}),
-      ...(!defenderSkill && counter ? { counterLanding: counter } : {}),
+      ...(refereeOptions && defenderSkill ? { defenderSkill } : {}),
+      ...(refereeOptions && !defenderSkill && counter ? { counterLanding: counter } : {}),
     });
   };
 
@@ -114,32 +116,34 @@ export function EncounterTripAction({
                   )}
                 </NativeSelect>
               </label>
-              <label className="grid min-w-0 gap-1 text-sm">
-                Perícia do defensor
-                <NativeSelect className={choiceClass} value={defenderSkill} onChange={(event) => {
-                  const choice = event.target.value;
-                  setDefenderSkill(choice === "acrobatics" || choice === "athletics" ? choice : "");
-                  setCounterLandingKey("");
-                }}>
-                  <option value="">Maior bônus (Derrubar normal)</option>
-                  <option value="acrobatics">Acrobacia (só com Derrubar Aprimorado)</option>
-                  <option value="athletics">Atletismo (só com Derrubar Aprimorado)</option>
-                </NativeSelect>
-              </label>
-              {!defenderSkill && counters.length > 0 && (
+              {refereeOptions && <>
                 <label className="grid min-w-0 gap-1 text-sm">
-                  Se resistir, o defensor reage?
-                  <NativeSelect className={choiceClass} value={counterLandingKey}
-                    onChange={(event) => setCounterLandingKey(event.target.value)}>
-                    <option value="">Não registrar resposta</option>
-                    {counters.map((position) =>
-                      <option key={positionKey(position)} value={positionKey(position)}>
-                        Reagir: {landingLabel(position, actor.position)}
-                      </option>,
-                    )}
+                  Perícia do defensor
+                  <NativeSelect className={choiceClass} value={defenderSkill} onChange={(event) => {
+                    const choice = event.target.value;
+                    setDefenderSkill(choice === "acrobatics" || choice === "athletics" ? choice : "");
+                    setCounterLandingKey("");
+                  }}>
+                    <option value="">Maior bônus (Derrubar normal)</option>
+                    <option value="acrobatics">Acrobacia (só com Derrubar Aprimorado)</option>
+                    <option value="athletics">Atletismo (só com Derrubar Aprimorado)</option>
                   </NativeSelect>
                 </label>
-              )}
+                {!defenderSkill && counters.length > 0 && (
+                  <label className="grid min-w-0 gap-1 text-sm">
+                    Se resistir, o defensor reage?
+                    <NativeSelect className={choiceClass} value={counterLandingKey}
+                      onChange={(event) => setCounterLandingKey(event.target.value)}>
+                      <option value="">Não registrar resposta</option>
+                      {counters.map((position) =>
+                        <option key={positionKey(position)} value={positionKey(position)}>
+                          Reagir: {landingLabel(position, actor.position)}
+                        </option>,
+                      )}
+                    </NativeSelect>
+                  </label>
+                )}
+              </>}
             </>
           )}
           <Button size="sm" variant="outline" type="submit" disabled={!target || !landing || !hasStandard || isApplying}>

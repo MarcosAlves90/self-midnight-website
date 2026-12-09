@@ -3,10 +3,8 @@
 import { getConcentrationWeakenCommandId } from "@/modules/power-uses/domain/concentration-weaken-ledger";
 
 import { Button } from "@/components/ui/button";
-import {
-  getEncounterParticipantUserId,
-  type EncounterEventCommand,
-} from "@/modules/encounter-state";
+import type { EncounterEventCommand } from "@/modules/encounter-state";
+import { canPlayEncounterParticipant } from "./encounter-ui";
 import { getPowerConcentrationAfflictionCommandId } from "@/modules/power-uses/domain/concentration-affliction-ledger";
 import type { EncounterDocument } from "@/services/repository/encounter-repo";
 
@@ -25,14 +23,9 @@ export function EncounterConcentrationControls({
 }>) {
   const { state } = encounter;
   const turnKey = `${state.round}:${state.activeParticipantId}`;
-  const canManage = (participantId: string) => {
-    const actor = state.participants[participantId];
-    return (
-      actor &&
-      (getEncounterParticipantUserId(actor) === userId ||
-        (isAdministrator && encounter.adminId === userId))
-    );
-  };
+  const isGm = isAdministrator && encounter.adminId === userId;
+  const canManage = (participantId: string) =>
+    canPlayEncounterParticipant(state.participants[participantId], userId, isGm);
   const entries = [
     ...(state.concentrationAfflictions ?? []).map((token) => ({
       type: "manage-affliction-concentration" as const,
@@ -73,7 +66,7 @@ export function EncounterConcentrationControls({
     return canManage(actorId) && state.participants[targetId];
   });
   const suppressed = (state.nullifySuppressions ?? []).filter(({ token }) =>
-    canManage(token.effectUserId),
+    isGm || canManage(token.effectUserId),
   );
   const visibleGroups = new Map<string, (typeof entries)[number] & { targetIds: string[] }>();
   for (const entry of entries) {
