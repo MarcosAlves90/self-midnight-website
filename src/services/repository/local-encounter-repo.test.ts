@@ -1971,7 +1971,7 @@ describe("local encounter Cloud persistence", () => {
       current = await admin.applyEvent(created.id, { type: "set-position", participantId: foe, position: { x: 3, y: 4 } });
       const owner = new LocalEncounterRepository(ownerId, false);
       const input = { mode: "static" as const, arrayId: "base", memberId: "alt", encounterVersion: current.version };
-      expect((await owner.listDamageAttackOptions(created.id)).attacks.map(({powerId}) => powerId)).toEqual(["base"]);
+      expect((await owner.listDamageAttackOptions(created.id)).attacks.map(({powerId}) => powerId)).toEqual(["scene-ordinary-unarmed", "base"]);
       await expect(new LocalEncounterRepository(foeId, false).allocateDynamicArray(created.id, input)).rejects.toThrow();
       await expect(owner.allocateDynamicArray(created.id, { ...input, encounterVersion: current.version - 1 })).rejects.toThrow(/mudou/);
       const saved = await owner.allocateDynamicArray(created.id, input);
@@ -1984,6 +1984,7 @@ describe("local encounter Cloud persistence", () => {
       const reopened = new LocalEncounterRepository(ownerId, false);
       expect((await reopened.listDynamicArrayOptions(created.id)).staticArrays[0]).toMatchObject({ activeMemberId: "alt", canSelect: false });
       expect((await reopened.listDamageAttackOptions(created.id)).attacks).toEqual([
+        expect.objectContaining({ powerId: "scene-ordinary-unarmed" }),
         expect.objectContaining({ powerId: "alt", rank: 4 }),
       ]);
       await expect(reopened.executeDamageAttack(created.id, { targetId: foe, powerId: "base", effectId: "dano" })).rejects.toThrow();
@@ -2150,7 +2151,10 @@ describe("local encounter Cloud persistence", () => {
       });
       expect(
         (await reloaded.listDamageAttackOptions(encounter.id)).attacks,
-      ).toEqual([expect.objectContaining({ powerId: "dynamic-alt", rank: 3 })]);
+      ).toEqual([
+        expect.objectContaining({ powerId: "scene-ordinary-unarmed" }),
+        expect.objectContaining({ powerId: "dynamic-alt", rank: 3 }),
+      ]);
       const resolved = await reloaded.executeDamageAttack(encounter.id, {
         targetId: foe,
         powerId: "dynamic-alt",
