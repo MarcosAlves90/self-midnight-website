@@ -421,6 +421,9 @@ function ensureStorageLoaded(): void {
   }
 }
 
+// All repository instances in this local session share the same held-hit lock.
+const resolvingLocalInterposes = new Set<string>();
+
 export class LocalEncounterRepository implements EncounterRepository {
   constructor(
     public readonly userId: string,
@@ -868,10 +871,14 @@ export class LocalEncounterRepository implements EncounterRepository {
     encounterId: string,
     updated: EncounterDocument,
     change?: ImmortalityTimelineChange,
+    consumedInterposeWindowId?: string,
   ): Promise<void> {
     const current = encountersById.get(encounterId);
     if (!current) throw new Error("encontro não encontrado");
-    assertEncounterMutationAllowed(current.state);
+    const completedHeldHit = consumedInterposeWindowId !== undefined &&
+      consumedInterposeWindowId === current.state.interposeWindow?.id &&
+      updated.state.interposeWindow === undefined;
+    if (!completedHeldHit) assertEncounterMutationAllowed(current.state);
     if (updated.version !== current.version + 1) {
       throw new Error("O encontro mudou. Recarregue antes de tentar novamente.");
     }
@@ -909,6 +916,20 @@ export class LocalEncounterRepository implements EncounterRepository {
     input: InterposeCommand,
   ): Promise<EncounterDocument> {
     const command = parseInterposeCommand(input);
+    if (resolvingLocalInterposes.has(encounterId))
+      throw new Error("A Interposição deste encontro já está sendo resolvida.");
+    resolvingLocalInterposes.add(encounterId);
+    try {
+      return await this.commitInterposeCommand(encounterId, command);
+    } finally {
+      resolvingLocalInterposes.delete(encounterId);
+    }
+  }
+
+  private async commitInterposeCommand(
+    encounterId: string,
+    command: InterposeCommand,
+  ): Promise<EncounterDocument> {
     const current = encountersById.get(encounterId);
     if (!current || current.status !== "active" || !current.session)
       throw new Error("Encontro indisponível.");
@@ -949,7 +970,8 @@ export class LocalEncounterRepository implements EncounterRepository {
       version: current.version + 1,
       updatedAt: new Date(),
     };
-    encountersById.set(encounterId, updated);
+    await this.commitEncounterMutation(encounterId, updated, undefined,
+      command.command === "configure" ? undefined : command.windowId);
     persist();
     emit();
     return clone(updated);

@@ -1643,7 +1643,7 @@ describe("local encounter Cloud persistence", () => {
     }
   });
 
-  it.each(["claim", "finish"] as const)("persists a Direct Damage Interpose %s locally after rehydrating the held hit", async (mode) => {
+  it.each(["claim", "finish", "lethal-finish"] as const)("persists a Direct Damage Interpose %s locally after rehydrating the held hit", async (mode) => {
     const storage = new Map<string, string>();
     vi.stubGlobal("window", { addEventListener: () => undefined });
     vi.stubGlobal("localStorage", {
@@ -1688,6 +1688,10 @@ describe("local encounter Cloud persistence", () => {
         value: attribute.id === "AGI" ? 1 : attribute.value,
       }));
       const allySheet = complicationCharacterData(allyId);
+      if (mode === "lethal-finish") allySheet.powers = [{
+        id: "return", name: "Immortality", rank: 19, descriptors: [], modifiers: [],
+        effects: EFFECTS.filter(({ id }) => id === "imortalidade"),
+      }];
       allySheet.attributes = allySheet.attributes.map((attribute) => ({
         ...attribute,
         value: attribute.id === "AGI" ? 2 : attribute.value,
@@ -1827,6 +1831,13 @@ describe("local encounter Cloud persistence", () => {
       expect(storage.get("midnight-local-encounters")).toBe(pendingStorage);
       expect(random).toHaveBeenCalledTimes(1);
       const persisted = JSON.parse(pendingStorage!) as EncounterDocument[];
+      if (mode === "lethal-finish") {
+        const snapshot = persisted.find(({ id }) => id === created.id)!;
+        snapshot.session = applySessionEvent(snapshot.session!, {
+          type: "apply-condition", condition: { id: "near-death", source: "damage-resistance",
+            participantId: ally, conditionId: "moribundo", label: "Moribundo", components: ["condition"] },
+        }).state;
+      }
       if (mode === "finish") {
         const snapshot = persisted.find(({ id }) => id === created.id)!;
         snapshot.session = applySessionEvent(snapshot.session!, {
@@ -1839,6 +1850,26 @@ describe("local encounter Cloud persistence", () => {
       }
       storage.set("midnight-local-encounters", JSON.stringify(persisted, null, 2));
       resetLocalEncounterRepositoryForTests();
+      if (mode === "lethal-finish") {
+        random.mockReset().mockReturnValue(0);
+        const finish = { command: "finish", version: attack.encounter.version, windowId: window.id } as const;
+        const resumedGm = new LocalEncounterRepository("interpose-gm", true);
+        const dead = await resumedGm.applyInterposeCommand(created.id, finish);
+        expect(dead.state.interposeWindow).toBeUndefined();
+        expect(dead.state.immortality?.pending).toMatchObject([{ participantId: ally, powerId: "return" }]);
+        expect(dead.session?.participants[ally].conditions.map(({ conditionId }) => conditionId)).toContain("morto");
+        await expect(resumedGm.applyInterposeCommand(created.id, finish)).rejects.toThrow();
+        const saved = JSON.parse(storage.get("midnight-local-encounters")!);
+        storage.set("midnight-local-encounters", JSON.stringify(saved, null, 2));
+        resetLocalEncounterRepositoryForTests();
+        const revived = await new LocalEncounterRepository("interpose-gm", true).applyEvent(created.id, {
+          type: "advance-immortality-scene-clock", elapsedSeconds: 6, expectedVersion: dead.version,
+        });
+        expect(revived.state.immortality?.pending).toEqual([]);
+        expect(revived.session?.participants[ally].heroPoints).toBe(0);
+        expect(revived.session?.participants[ally].conditions).toEqual([]);
+        return;
+      }
       if (mode === "finish") {
         random.mockReset().mockReturnValueOnce(0).mockReturnValueOnce(0.99);
         const finish = { command: "finish", version: attack.encounter.version, windowId: window.id } as const;
