@@ -85,6 +85,8 @@ export async function POST(request: Request, { params }: Context) {
       if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
       const current = mapStoredEncounter(snapshot.id, snapshot.data()!);
       assertTabletopCommand(current, actor.uid, command);
+      if (command.type === "add-character" && current.state.standaloneAdventure?.paused)
+        throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
       let updated;
       if (command.type === "invite" && guestId !== undefined) {
         await assertAccountsNotUnderErasure(db, [guestId], transaction);

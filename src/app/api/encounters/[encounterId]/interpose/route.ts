@@ -63,7 +63,7 @@ export async function POST(
         throw new InterposeHttpError(404, "Encontro não encontrado.");
       const current = mapStoredEncounter(snapshot.id, snapshot.data() ?? {});
       await assertAccountsNotUnderErasure(db, current.participantUserIds, transaction);
-      if (current.status !== "active" || !current.session)
+      if (current.status !== "active" || !current.session || current.state.standaloneAdventure?.paused)
         throw new InterposeHttpError(409, "Encontro indisponível.");
       const gm = user.admin === true && current.adminId === user.uid;
       try {
