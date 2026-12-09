@@ -9,7 +9,7 @@ import { EncounterGmBadge } from "./encounter-gm-badge";
 import { getEncounterParticipantRole } from "./encounter-ui";
 import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
 import type {
-  CreateEncounterInput, EncounterCharacterOption, EncounterDocument, TabletopCommand, TabletopGuest,
+  CreateEncounterInput, EncounterCharacterOption, EncounterDocument, TabletopCommand, TabletopGuest, TabletopSheetOffer,
 } from "@/services/repository/encounter-repo";
 
 export function CreateTabletopForm({
@@ -39,7 +39,7 @@ export function CreateTabletopForm({
 }
 
 export function TabletopRoster({
-  encounter, uid, host, canInvite, loadCharacters, loadGuests, update,
+  encounter, uid, host, canInvite, loadCharacters, loadGuests, loadOffers, update,
 }: {
   encounter: EncounterDocument;
   uid: string;
@@ -47,6 +47,7 @@ export function TabletopRoster({
   canInvite: boolean;
   loadCharacters: () => Promise<EncounterCharacterOption[]>;
   loadGuests: () => Promise<TabletopGuest[]>;
+  loadOffers: () => Promise<TabletopSheetOffer[]>;
   update: (command: TabletopCommand) => Promise<unknown>;
 }) {
   const [options, setOptions] = useState<EncounterCharacterOption[] | null>(null);
@@ -55,6 +56,10 @@ export function TabletopRoster({
   const [guests, setGuests] = useState<TabletopGuest[] | null>(null);
   const [guestError, setGuestError] = useState(false);
   const [guestRetry, setGuestRetry] = useState(0);
+  const [offers, setOffers] = useState<TabletopSheetOffer[] | null>(null);
+  const [offerError, setOfferError] = useState(false);
+  const [offerRetry, setOfferRetry] = useState(0);
+  const [offerChoice, setOfferChoice] = useState("");
   const [email, setEmail] = useState("");
   const [characterId, setCharacterId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
@@ -78,6 +83,16 @@ export function TabletopRoster({
     );
     return () => { active = false; };
   }, [host, canInvite, loadGuests, guestKey, guestRetry]);
+
+  useEffect(() => {
+    if (!canInvite) return;
+    let active = true;
+    void loadOffers().then(
+      (rows) => { if (active) { setOffers(rows); setOfferError(false); } },
+      () => { if (active) { setOffers(null); setOfferError(true); } },
+    );
+    return () => { active = false; };
+  }, [canInvite, loadOffers, encounter.version, offerRetry]);
 
   useEffect(() => {
     let active = true;
@@ -107,7 +122,7 @@ export function TabletopRoster({
       <div>
         <h3 className="text-sm font-semibold">Participantes e fichas</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {host ? "Convide quem vai jogar. Cada pessoa pode adicionar as próprias fichas e veículos." : "Adicione uma ficha sua e, se quiser, um veículo dela."}
+          {host ? "Convide quem vai jogar e escolha as fichas que o grupo disponibilizou para esta mesa." : "Adicione uma ficha sua ou disponibilize-a para o mestre escolher."}
         </p>
       </div>
       {started && <p className="text-sm text-muted-foreground">Novas fichas entram na cena sem interromper o combate.</p>}
@@ -199,6 +214,63 @@ export function TabletopRoster({
           )}
           {guests && !guestError && encounter.participantUserIds.every((id) => id === uid) && (
             <p className="text-sm text-muted-foreground">Só você tem acesso por enquanto.</p>
+          )}
+        </div>
+      )}
+      {canInvite && (
+        <div className="space-y-2 rounded-md border p-3">
+          <h4 className="text-sm font-medium">{host ? "Fichas disponíveis ao mestre" : "Fichas que você disponibilizou"}</h4>
+          {offerError ? (
+            <Button type="button" variant="outline" onClick={() => setOfferRetry((value) => value + 1)}>
+              Recarregar fichas compartilhadas
+            </Button>
+          ) : !offers ? <p role="status" className="text-sm text-muted-foreground">Carregando fichas compartilhadas.</p> : host ? (
+            offers.filter((offer) => offer.userId !== uid && !Object.hasOwn(encounter.state.participants,
+              createCharacterEncounterParticipantId(offer.userId, offer.characterId))).length === 0
+              ? <p className="text-sm text-muted-foreground">Nenhum jogador disponibilizou uma ficha para você ainda.</p>
+              : <ul className="space-y-2">
+                  {offers.filter((offer) => offer.userId !== uid && !Object.hasOwn(encounter.state.participants,
+                    createCharacterEncounterParticipantId(offer.userId, offer.characterId))).map((offer) => (
+                    <li key={createCharacterEncounterParticipantId(offer.userId, offer.characterId)}
+                      className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm">{offer.label} <span className="text-muted-foreground">
+                        ({guests?.find(({ userId }) => userId === offer.userId)?.label ?? "Jogador"})
+                      </span></span>
+                      <Button type="button" variant="outline" className="min-h-11" disabled={busy}
+                        aria-label={`Adicionar ${offer.label} à mesa`}
+                        onClick={() => void submit({ type: "add-offered-sheet", userId: offer.userId, characterId: offer.characterId },
+                          started ? "Ficha adicionada à cena, fora do combate." : "Ficha adicionada à mesa.")}>Adicionar ficha</Button>
+                    </li>
+                  ))}
+                </ul>
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">Só o mestre vê esta lista. Você continua sendo o titular da ficha.</p>
+              {offers.filter((offer) => offer.userId === uid).map((offer) => (
+                <div key={offer.characterId} className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm">{offer.label}</span>
+                  <Button type="button" variant="ghost" disabled={busy} aria-label={`Retirar autorização de ${offer.label}`}
+                    onClick={() => void submit({ type: "withdraw-sheet", characterId: offer.characterId }, "Autorização retirada.")}>
+                    Retirar
+                  </Button>
+                </div>
+              ))}
+              <form className="space-y-2" onSubmit={async (event) => {
+                event.preventDefault();
+                if (busy || !offerChoice || !available?.some(({ id }) => id === offerChoice)) return;
+                if (await submit({ type: "offer-sheet", characterId: offerChoice }, "Ficha disponível para o mestre nesta mesa."))
+                  setOfferChoice("");
+              }}>
+                <Label htmlFor="tabletop-sheet-offer">Disponibilizar uma ficha ao mestre</Label>
+                <NativeSelect id="tabletop-sheet-offer" className="min-h-11" value={offerChoice}
+                  onChange={(event) => setOfferChoice(event.target.value)}>
+                  <option value="">Selecione uma ficha</option>
+                  {available?.filter(({ id }) => !offers.some((offer) => offer.characterId === id)).map(({ id, label }) =>
+                    <option key={id} value={id}>{label}</option>)}
+                </NativeSelect>
+                <Button type="submit" variant="outline" className="min-h-11" disabled={busy || !offerChoice}>Disponibilizar ficha</Button>
+              </form>
+            </>
           )}
         </div>
       )}

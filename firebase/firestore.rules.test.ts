@@ -152,6 +152,26 @@ firestoreRulesDescribe("Firestore security rules", () => {
     await assertFails(getDoc(doc(player, "encounters/shared-board")));
   }, 25_000);
 
+  it("keeps table sheet offers server-only, including for site admins", async () => {
+    const path = "encounters/shared-board/sheetOffers/guest-hero";
+    await adminServer().doc("encounters/shared-board").set({ adminId: "host", participantUserIds: ["guest"] });
+    await adminServer().doc(path).set({ userId: "guest", characterId: "hero" });
+    for (const client of [
+      testEnvironment!.authenticatedContext("host").firestore(),
+      testEnvironment!.authenticatedContext("guest").firestore(),
+      testEnvironment!.authenticatedContext("outsider").firestore(),
+      testEnvironment!.unauthenticatedContext().firestore(),
+      adminClient(),
+    ]) {
+      const offer = doc(client, path);
+      await assertFails(getDoc(offer));
+      await assertFails(getDocs(collection(client, "encounters/shared-board/sheetOffers")));
+      await assertFails(setDoc(offer, { userId: "guest", characterId: "other" }));
+      await assertFails(deleteDoc(offer));
+    }
+    expect((await adminServer().doc(path).get()).data()).toEqual({ userId: "guest", characterId: "hero" });
+  });
+
   it("locks user writes during erasure without allowing an admin fallback to bypass it", async () => {
     const player = testEnvironment!.authenticatedContext("player").firestore();
     const other = testEnvironment!.authenticatedContext("other").firestore();

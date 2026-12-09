@@ -6,12 +6,18 @@ import { mapFirestoreToCharacter } from "@/lib/mappers/character-mapper";
 import { restoreAdventureEnrollment, type AdventureHeroPointBank } from "@/modules/luck/adventure-map-transfer";
 import type { AdventureLuckSession } from "@/modules/luck/adventure-session";
 import { canManageEncounter, resolveEncounterParticipantDrafts } from "@/services/repository/encounter-repo";
+import { createCharacterEncounterParticipantId } from "@/modules/encounter-state";
 import {
   addTabletopCharacter, addTabletopObject, assertTabletopCommand, inviteToTabletop, joinTabletopCombat,
   parseTabletopCommand, removeTabletop, revokeTabletopAccess, TabletopError,
 } from "@/services/repository/tabletop-roster";
 import { mapStoredEncounter, serializeEncounter } from "../../encounter-document";
 import { verifyRequest } from "../encounter-route-support";
+
+function sheetOfferLabel(id: string, data: Record<string, unknown>): string {
+  const { identity } = mapFirestoreToCharacter(id, data);
+  return (identity.heroName.trim() || identity.name.trim() || "Ficha sem nome").slice(0, 120);
+}
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ encounterId: string }> };
@@ -22,13 +28,45 @@ export async function GET(request: Request, { params }: Context) {
   try {
     const { encounterId } = await params;
     const db = getAdminDb();
-    const snapshot = await db.collection("encounters").doc(encounterId).get();
+    const ref = db.collection("encounters").doc(encounterId);
+    if (new URL(request.url).searchParams.get("sheets") === "1") {
+      // Authorize and project the offers from the same Firestore snapshot.
+      const offers = await db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
+        const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
+        if (!document.tabletop || document.status !== "active")
+          throw new TabletopError(409, "A mesa não está disponível.");
+        const canManage = canManageEncounter(document, actor.uid, actor.isAdministrator);
+        const members = new Set(document.participantUserIds);
+        if (!canManage && !members.has(actor.uid)) throw new TabletopError(403, "Você não tem acesso a esta mesa.");
+        const collection = ref.collection("sheetOffers");
+        const offers = await transaction.get((canManage ? collection : collection.where("userId", "==", actor.uid)).limit(64));
+        const visible = offers.docs.flatMap((entry) => {
+          const { userId, characterId } = entry.data();
+          return typeof userId === "string" && members.has(userId) && typeof characterId === "string" &&
+            !userId.includes("/") && !characterId.includes("/")
+            ? [{ userId, characterId }] : [];
+        });
+        const sheets = visible.length ? await transaction.getAll(...visible.map(({ userId, characterId }) =>
+          db.collection("users").doc(userId).collection("characters").doc(characterId),
+        )) : [];
+        return visible.flatMap((offer, index) => {
+          const sheet = sheets[index];
+          const data = sheet?.data();
+          return data && data.userId === offer.userId ? [{ ...offer, label: sheetOfferLabel(offer.characterId, data) }] : [];
+        });
+      }, { readOnly: true });
+      return NextResponse.json({ offers }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+    const snapshot = await ref.get();
     if (!snapshot.exists) throw new TabletopError(404, "Mesa não encontrada.");
     const document = mapStoredEncounter(snapshot.id, snapshot.data()!);
-    if (!canManageEncounter(document, actor.uid, actor.isAdministrator))
-      throw new TabletopError(403, "Somente um mestre pode gerenciar o acesso à mesa.");
+    const canManage = canManageEncounter(document, actor.uid, actor.isAdministrator);
     if (!document.tabletop || document.status !== "active")
       throw new TabletopError(409, "A mesa não está disponível.");
+    if (!canManage)
+      throw new TabletopError(403, "Somente um mestre pode gerenciar o acesso à mesa.");
     const guestIds = [...new Set(document.participantUserIds)].filter((uid) => uid !== document.adminId);
     const profiles = guestIds.length ? await db.getAll(
       ...guestIds.map((uid) => db.collection("users").doc(uid)),
@@ -92,7 +130,7 @@ export async function POST(request: Request, { params }: Context) {
       const current = mapStoredEncounter(snapshot.id, snapshot.data()!);
       assertTabletopCommand(current, actor.uid, command, actor.isAdministrator);
       const adventure = current.state.standaloneAdventure;
-      if (command.type === "add-character" && adventure?.paused)
+      if ((command.type === "add-character" || command.type === "add-offered-sheet") && adventure?.paused)
         throw new TabletopError(409, "Ative este mapa na aventura antes de adicionar uma ficha.");
       let updated;
       if (command.type === "invite" && guestId !== undefined) {
@@ -107,6 +145,8 @@ export async function POST(request: Request, { params }: Context) {
         });
       } else if (command.type === "revoke") {
         updated = revokeTabletopAccess(current, command.userId);
+        const offers = await transaction.get(ref.collection("sheetOffers").where("userId", "==", command.userId));
+        for (const offer of offers.docs) transaction.delete(offer.ref);
         transaction.update(ref, {
           participantUserIds: updated.participantUserIds,
           version: updated.version, updatedAt: updated.updatedAt,
@@ -126,17 +166,46 @@ export async function POST(request: Request, { params }: Context) {
         transaction.update(ref, {
           state: updated.state, version: updated.version, updatedAt: updated.updatedAt,
         });
-      } else if (command.type === "add-character") {
+      } else if (command.type === "offer-sheet" || command.type === "withdraw-sheet") {
+        const offers = ref.collection("sheetOffers");
+        const offerRef = offers.doc(createCharacterEncounterParticipantId(actor.uid, command.characterId));
+        if (command.type === "offer-sheet") {
+          const sheet = await transaction.get(db.collection("users").doc(actor.uid).collection("characters").doc(command.characterId));
+          const raw = sheet.data();
+          if (!sheet.exists || raw?.userId !== actor.uid)
+            throw new TabletopError(404, "Sua ficha não foi encontrada.");
+          const existing = await transaction.get(offers.limit(64));
+          if (existing.size >= 64 && !existing.docs.some((entry) => entry.id === offerRef.id))
+            throw new TabletopError(409, "Remova uma ficha compartilhada nesta mesa antes de compartilhar outra.");
+          transaction.set(offerRef, { userId: actor.uid, characterId: command.characterId });
+        } else {
+          transaction.delete(offerRef);
+        }
+        updated = { ...current, version: current.version + 1, updatedAt: new Date() };
+        transaction.update(ref, { version: updated.version, updatedAt: updated.updatedAt });
+      } else if (command.type === "add-character" || command.type === "add-offered-sheet") {
+        const ownerId = command.type === "add-offered-sheet" ? command.userId : actor.uid;
+        let claimedOffer;
+        if (command.type === "add-offered-sheet") {
+          if (!current.participantUserIds.includes(ownerId))
+            throw new TabletopError(404, "Esta conta não participa da mesa.");
+          await assertAccountsNotUnderErasure(db, [ownerId], transaction);
+          const offerRef = ref.collection("sheetOffers").doc(createCharacterEncounterParticipantId(ownerId, command.characterId));
+          const offer = await transaction.get(offerRef);
+          if (!offer.exists || offer.data()?.userId !== ownerId || offer.data()?.characterId !== command.characterId)
+            throw new TabletopError(404, "Esta ficha não está compartilhada com a mesa.");
+          claimedOffer = offerRef;
+        }
         const sheet = await transaction.get(
-          db.collection("users").doc(actor.uid).collection("characters").doc(command.characterId),
+          db.collection("users").doc(ownerId).collection("characters").doc(command.characterId),
         );
-        if (!sheet.exists || sheet.data()?.userId !== actor.uid)
-          throw new TabletopError(404, "Sua ficha não foi encontrada.");
+        if (!sheet.exists || sheet.data()?.userId !== ownerId)
+          throw new TabletopError(404, "A ficha não foi encontrada.");
         let resolved;
         try {
           [resolved] = await resolveEncounterParticipantDrafts([{
-            userId: actor.uid, characterId: command.characterId,
-            ...(command.vehicleAssetId === undefined ? {} : { vehicleAssetId: command.vehicleAssetId }),
+            userId: ownerId, characterId: command.characterId,
+            ...(command.type !== "add-character" || command.vehicleAssetId === undefined ? {} : { vehicleAssetId: command.vehicleAssetId }),
           }], async () => mapFirestoreToCharacter(sheet.id, sheet.data()!));
           updated = addTabletopCharacter(current, resolved);
         } catch (error) {
@@ -158,6 +227,7 @@ export async function POST(request: Request, { params }: Context) {
             encounter: updated.state, session: updated.session,
           }, current.state.participants, stored.bank) };
         }
+        if (claimedOffer) transaction.delete(claimedOffer);
         transaction.update(ref, {
           state: updated.state, session: updated.session,
           version: updated.version, updatedAt: updated.updatedAt,

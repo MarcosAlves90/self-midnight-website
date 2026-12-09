@@ -44,6 +44,12 @@ export function parseTabletopCommand(value: unknown): TabletopCommand {
       Object.keys(input).every((key) => key === "type" || key === "expectedVersion") &&
       typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
     return { type: "remove-table", expectedVersion: input.expectedVersion };
+  if ((input.type === "offer-sheet" || input.type === "withdraw-sheet") && id(input.characterId) &&
+      Object.keys(input).every((key) => ["type", "characterId"].includes(key)))
+    return { type: input.type, characterId: input.characterId };
+  if (input.type === "add-offered-sheet" && id(input.userId) && id(input.characterId) &&
+      Object.keys(input).every((key) => ["type", "userId", "characterId"].includes(key)))
+    return { type: input.type, userId: input.userId, characterId: input.characterId };
   if (input.type === "join-combat" && id(input.participantId) &&
       Object.keys(input).every((key) => ["type", "participantId", "expectedVersion"].includes(key)) &&
       typeof input.expectedVersion === "number" && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion > 0)
@@ -69,11 +75,14 @@ export function assertTabletopCommand(
   isSiteAdministrator = false,
 ): void {
   const host = canManageEncounter(document, uid, isSiteAdministrator);
-  if (command.type !== "add-character" ? !host : !host && !document.participantUserIds.includes(uid))
+  const member = document.participantUserIds.includes(uid);
+  const mayUpdate = command.type === "offer-sheet" || command.type === "withdraw-sheet"
+    ? member : command.type === "add-character" ? host || member : host;
+  if (!mayUpdate)
     throw new TabletopError(403, "Você não tem permissão para esta atualização.");
   if (!document.tabletop || document.status !== "active")
     throw new TabletopError(409, "A mesa não está disponível para esta atualização.");
-  if (command.type === "add-character" && !document.session)
+  if ((command.type === "add-character" || command.type === "add-offered-sheet") && !document.session)
     throw new TabletopError(409, "Esta mesa não está disponível para adicionar fichas.");
 }
 

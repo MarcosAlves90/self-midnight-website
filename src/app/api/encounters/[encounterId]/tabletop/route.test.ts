@@ -7,22 +7,54 @@ const state = vi.hoisted(() => ({
   update: vi.fn(),
   userGet: vi.fn(),
   getAll: vi.fn(),
+  txGetAll: vi.fn(),
+  txOptions: vi.fn(),
+  offers: new Map<string, { userId: string; characterId: string }>(),
+  records: new Map<string, Record<string, unknown>>(),
 }));
 
-vi.mock("@/lib/firebaseAdmin", () => ({
+vi.mock("@/lib/firebaseAdmin", () => {
+  const offerRef = (id: string) => ({
+    id, get: async () => ({ id, exists: state.offers.has(id), data: () => state.offers.get(id) }),
+  });
+  const offers = (uid?: string) => ({
+    doc: offerRef,
+    where: (_field: string, _op: string, userId: string) => offers(userId),
+    limit: () => offers(uid),
+    get: async () => {
+      const docs = Array.from(state.offers).filter(([, row]) => uid === undefined || uid === row.userId)
+        .map(([id, row]) => ({ id, ref: offerRef(id), data: () => row }));
+      return { docs, size: docs.length };
+    },
+  });
+  const sheet = (ownerId: string, id: string) => ({
+    id, path: ownerId + "/" + id,
+    get: async () => ({ id, exists: state.records.has(ownerId + "/" + id), data: () => state.records.get(ownerId + "/" + id) }),
+  });
+  return {
   verifyIdToken: vi.fn(async (token: string) => ({ uid: token === "former-host" ? "host" : token, admin: token === "host" || token === "second-admin" })),
   getAdminAuth: () => ({ getUserByEmail: state.getUserByEmail }),
   getAdminDb: () => ({
     getAll: state.getAll,
     collection: (name: string) => ({
-      doc: (id: string) => ({ id, get: name === "users" ? state.userGet : state.get }),
+      doc: (id: string) => ({
+        id, get: name === "users" ? state.userGet : state.get,
+        collection: () => name === "users" ? { doc: (key: string) => sheet(id, key) } : offers(),
+      }),
     }),
-    runTransaction: (fn: (tx: unknown) => unknown) => fn({
+    runTransaction: (fn: (tx: unknown) => unknown, options?: unknown) => {
+      state.txOptions(options);
+      return fn({
+      getAll: state.txGetAll,
       get: (ref: { get: () => unknown }) => ref.get(),
       update: state.update,
-    }),
+      set: (ref: { id: string }, value: { userId: string; characterId: string }) => state.offers.set(ref.id, value),
+      delete: (ref: { id: string }) => state.offers.delete(ref.id),
+      });
+    },
   }),
-}));
+  };
+});
 vi.mock("@/lib/account-erasure-write-guard", () => ({
   assertAccountNotUnderErasure: vi.fn(),
   assertAccountsNotUnderErasure: vi.fn(),
@@ -42,11 +74,18 @@ describe("tabletop membership", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    state.offers.clear();
+    state.records.clear();
     document = createEncounterDocument({ title: "Table", tabletop: true, participants: [] }, "table", "host");
     state.get.mockImplementation(async () => ({ id: "table", exists: true, data: () => document }));
     state.update.mockImplementation((_ref, patch) => { document = { ...document, ...patch }; });
     state.userGet.mockResolvedValue({ exists: true, data: () => ({ disabled: false }) });
-    state.getAll.mockResolvedValue([{ id: "stable-guest", data: () => ({ displayName: "Guest", email: "changed@example.test" }) }]);
+    state.txGetAll.mockImplementation((...refs: { get: () => unknown }[]) => Promise.all(refs.map((ref) => ref.get())));
+    state.getAll.mockImplementation((...refs: { path?: string; get: () => unknown }[]) =>
+      refs[0]?.path
+        ? Promise.all(refs.map((ref) => ref.get()))
+        : Promise.resolve([{ id: "stable-guest", data: () => ({ displayName: "Guest", email: "changed@example.test" }) }]),
+    );
   });
 
   it("revokes by the stored UID even after the invited email stops resolving", async () => {
@@ -81,5 +120,45 @@ describe("tabletop membership", () => {
     expect((await POST(request("host", { type: "revoke", userId: "unknown" }), context)).status).toBe(404);
     expect(state.getAll).not.toHaveBeenCalled();
     expect(state.update).not.toHaveBeenCalled();
+  });
+
+  it("lists only explicitly offered sheets and lets a current noncreator GM place one without taking ownership", async () => {
+    document.participantUserIds = ["guest", "other-guest"];
+    for (const id of ["offered", "private"]) {
+      state.records.set("guest/" + id, { userId: "guest", identity: { heroName: "Name " + id }, version: 1 });
+    }
+    const offer = { type: "offer-sheet", characterId: "offered" };
+    const add = { type: "add-offered-sheet", userId: "guest", characterId: "offered" };
+    const list = (uid: string) => GET(new Request("https://midnight.test/tabletop?sheets=1", {
+      headers: { Authorization: "Bearer " + uid },
+    }), context);
+    expect((await POST(request("outsider", offer), context)).status).toBe(403);
+    expect((await POST(request("second-admin", offer), context)).status).toBe(403);
+    expect((await POST(request("host", add), context)).status).toBe(404);
+    expect((await POST(request("other-guest", offer), context)).status).toBe(404);
+    expect((await POST(request("guest", offer), context)).status).toBe(200);
+    expect(await (await list("host")).json()).toEqual({
+      offers: [{ userId: "guest", characterId: "offered", label: "Name offered" }],
+    });
+    expect(await (await list("second-admin")).json()).toEqual({
+      offers: [{ userId: "guest", characterId: "offered", label: "Name offered" }],
+    });
+    expect(state.txOptions).toHaveBeenLastCalledWith({ readOnly: true });
+    expect(state.txGetAll).toHaveBeenCalled();
+    expect(state.getAll).not.toHaveBeenCalled();
+    expect(await (await list("other-guest")).json()).toEqual({ offers: [] });
+    expect((await list("outsider")).status).toBe(403);
+    expect((await list("former-host")).status).toBe(403);
+    expect((await POST(request("former-host", add), context)).status).toBe(403);
+    expect((await POST(request("other-guest", add), context)).status).toBe(403);
+    expect((await POST(request("host", { ...add, characterId: "private" }), context)).status).toBe(404);
+    expect((await POST(request("guest", { type: "withdraw-sheet", characterId: "offered" }), context)).status).toBe(200);
+    expect((await POST(request("host", add), context)).status).toBe(404);
+    expect((await POST(request("guest", offer), context)).status).toBe(200);
+    expect((await POST(request("second-admin", add), context)).status).toBe(200);
+    expect(Object.values(document.state.participants)).toEqual([expect.objectContaining({
+      userId: "guest", characterId: "offered", label: "Name offered",
+    })]);
+    expect(await (await list("host")).json()).toEqual({ offers: [] });
   });
 });

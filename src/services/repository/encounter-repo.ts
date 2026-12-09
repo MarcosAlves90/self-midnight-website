@@ -308,6 +308,9 @@ export interface CreateEncounterInput {
 export type TabletopCommand =
   | { type: "invite"; email: string }
   | { type: "remove-table"; expectedVersion: number }
+  | { type: "offer-sheet"; characterId: string }
+  | { type: "withdraw-sheet"; characterId: string }
+  | { type: "add-offered-sheet"; userId: string; characterId: string }
   | { type: "join-combat"; participantId: string; expectedVersion: number }
   | { type: "add-object"; label: string; material: Exclude<import("@/modules/session-state").InanimateObjectMaterial, "super-alloy"> }
   | { type: "revoke"; userId: string }
@@ -315,6 +318,12 @@ export type TabletopCommand =
 
 export interface TabletopGuest {
   userId: string;
+  label: string;
+}
+
+export interface TabletopSheetOffer {
+  userId: string;
+  characterId: string;
   label: string;
 }
 
@@ -1081,6 +1090,7 @@ export interface EncounterRepository {
   createEncounter(input: CreateEncounterInput): Promise<EncounterDocument>;
   updateTabletop(encounterId: string, command: TabletopCommand): Promise<EncounterDocument>;
   listTabletopGuests(encounterId: string): Promise<TabletopGuest[]>;
+  listTabletopSheetOffers(encounterId: string): Promise<TabletopSheetOffer[]>;
   duplicateEncounter(
     encounterId: string,
     input: DuplicateEncounterInput,
