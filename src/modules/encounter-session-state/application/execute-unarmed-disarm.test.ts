@@ -1,3 +1,4 @@
+import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { describe, expect, it, vi } from "vitest";
 import { applyEncounterEvent } from "@/modules/encounter-state";
 import { applySessionEvent } from "@/modules/session-state";
@@ -156,4 +157,23 @@ describe("unarmed disarm", () => {
     expect(run).toThrow();
     expect(roll).not.toHaveBeenCalled();
   });
+});
+
+it("keeps the weapon in hand when the approved defense retry beats the original attack", () => {
+  const { encounter, session, event, actor, holder } = disarmFixture();
+  const focus = { kind: "maneuver", maneuver: "disarm" } as const;
+  const target = { ...holder, advantages: [{
+    id: "focus", advantageId: "segunda_chance", ranks: 1, secondChanceFocuses: [focus],
+  }] };
+  const approved = setEncounterSecondChanceApproval(encounter, "holder", target, focus, true);
+  const dice = [12, 15, 3, 20];
+  const roll = vi.fn(() => {
+    const value = dice.shift();
+    if (value === undefined) throw new Error("Unexpected extra roll");
+    return value;
+  });
+  const r = executeUnarmedDisarm(approved, session, event, actor, target, roll);
+  expect(r.summary).toMatchObject({ outcome: "retained", opposedDamage: 19, opposedStrength: 22 });
+  expect(r.encounter.participants.object.heldByParticipantId).toBe("holder");
+  expect(roll).toHaveBeenCalledTimes(4);
 });

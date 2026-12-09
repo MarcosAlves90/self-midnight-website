@@ -1,3 +1,4 @@
+import { setEncounterSecondChanceApproval } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { describe, expect, it, vi } from "vitest";
 import { EFFECTS } from "@/lib/powers/effects";
 import { COMMON_EXTRAS } from "@/lib/powers/modifiers";
@@ -76,4 +77,35 @@ it("uses one frozen Fortitude check for two components and compares their indivi
   expect(affliction.resistance).toMatchObject({ outcome: "failed", check: { total: 13 } });
   expect(weaken.resistance).toMatchObject({ outcome: "resisted", check: { total: 13 } });
   expect(damage.resistance).toMatchObject({ outcome: "resisted", check: { total: 20 } });
+});
+
+it.each([17, 5])("uses one retry per shared failed defense and keeps the better check (retry %d)", (retry) => {
+  const { encounter, session, request } = setup();
+  const linked: Power = { ...power, effects: [...power.effects, EFFECTS.find(({ id }) => id === "enfraquecer")!],
+    effectOptions: {
+      aflicao: { ...power.effectOptions?.aflicao, aflicaoResistencia: "fortitude" },
+      enfraquecer: { rank: 3, enfraquecerAlvo: "VIG" },
+    },
+  };
+  const affliction = { kind: "effect", effectId: "aflicao", descriptor: "energia" } as const;
+  const weaken = { kind: "effect", effectId: "enfraquecer", descriptor: "energia" } as const;
+  const targetCharacter = { ...request.targetCharacter, advantages: [{
+    id: "sc", advantageId: "segunda_chance", ranks: 2, secondChanceFocuses: [affliction, weaken],
+  }] };
+  const approved = setEncounterSecondChanceApproval(
+    setEncounterSecondChanceApproval(encounter, "holder", targetCharacter, affliction, true),
+    "holder", targetCharacter, weaken, true,
+  );
+  const roll = vi.fn().mockReturnValueOnce(13).mockReturnValueOnce(7).mockReturnValueOnce(20)
+    .mockReturnValueOnce(retry);
+  const result = executeLinkedOffensivePower(approved, session, {
+    ...request, targetCharacter, actorCharacter: { ...request.actorCharacter, powers: [linked] },
+  }, roll);
+  const checks = result.components.map(({ resistance }) => [resistance?.check.total, resistance?.outcome]);
+  expect(checks).toEqual(retry === 17
+    ? [[17, "resisted"], [17, "resisted"], [20, "resisted"]]
+    : [[7, "failed"], [7, "failed"], [20, "resisted"]]);
+  expect(result.session.participants.holder.weakenedTraits?.length ?? 0).toBe(retry === 17 ? 0 : 1);
+  expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  expect(roll).toHaveBeenCalledTimes(4);
 });

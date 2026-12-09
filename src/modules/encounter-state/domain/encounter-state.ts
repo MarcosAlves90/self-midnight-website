@@ -2443,6 +2443,9 @@ function cloneState(state: EncounterState): EncounterState {
               state.homingMultiTargetWeakenSchedule,
             ),
         }),
+    ...(state.secondChanceApprovals === undefined ? {} : {
+      secondChanceApprovals: state.secondChanceApprovals.map((entry) => ({ ...entry, focus: { ...entry.focus } })),
+    }),
     ...(state.staticArraySelections === undefined ? {} : {
       staticArraySelections: state.staticArraySelections.map((entry) => ({ ...entry })),
     }),

@@ -1,3 +1,4 @@
+import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { canScoreEncounterCritical } from "@/modules/encounter-state/domain/takedown";
 import { getEnhancedTraitRank } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { getSessionPersonalSizeProjection } from "@/modules/power-uses/domain/personal-size-session";
@@ -249,6 +250,9 @@ export function executeGrabFromSheets(
       kind: "grab",
       actorId,
       targetId: target.id,
+      allowSecondChance: allowsEncounterSecondChance(encounter, target.id, targetSheet, {
+        kind: "maneuver", maneuver: "grab",
+      }),
       rank: grabRank,
       ...(finesse ? { grabbingFinesse: true } : {}),
       strength: rank(targetSheet, target.id, "FOR"),

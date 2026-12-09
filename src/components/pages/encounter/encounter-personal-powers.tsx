@@ -1,5 +1,6 @@
 "use client";
 
+import { SECOND_CHANCE_EFFECTS, SECOND_CHANCE_MANEUVERS, secondChanceFocusKey } from "@/modules/advantages/domain/second-chance";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { EncounterSceneConditions } from "./encounter-scene-conditions";
@@ -67,6 +68,22 @@ export function EncounterPersonalPowers({ encounter, userId, isAdmin, isApplying
         {optionsCurrent && !powers.length && !scenePowers.length && <p className="text-sm text-muted-foreground">A ficha não tem poderes pessoais compatíveis disponíveis.</p>}
         {sceneListStale && !!options.scenePowers?.length &&
           <p className="text-xs text-muted-foreground">O encontro mudou. Atualize os poderes para continuar.</p>}
+        {isGm && optionsCurrent && !sceneListStale && !!options.secondChance?.length && (
+          <section aria-label="Aprovações de Segunda Chance" className="space-y-2">
+            <h3 className="text-sm font-medium">Segunda Chance</h3>
+            {options.secondChance.map(({ focus, approved }) => (
+              <div key={secondChanceFocusKey(focus)} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs">{focus.kind === "maneuver" ? SECOND_CHANCE_MANEUVERS[focus.maneuver]
+                  : SECOND_CHANCE_EFFECTS[focus.effectId] + " (" + focus.descriptor + ")"}</span>
+                <Button type="button" size="sm" variant="outline" disabled={isApplying}
+                  onClick={() => void onApply({ type: "approve-second-chance-focus", participantId: actorId,
+                    expectedVersion: encounter.version, focus, approved: !approved })}>
+                  {approved ? "Revogar aprovação" : "Aprovar foco"}
+                </Button>
+              </div>
+            ))}
+          </section>
+        )}
         <EncounterSceneConditions encounter={encounter} actorId={actorId} isGM={isGm} />
         {scenePowers.length > 0 && <section aria-label="Poderes de cena" className="grid gap-2">
           <h3 className="text-sm font-medium">Poderes de cena</h3>

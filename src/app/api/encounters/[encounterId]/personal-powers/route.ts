@@ -1,3 +1,4 @@
+import { listEncounterSecondChanceOptions } from "@/modules/encounter-state/domain/second-chance-approvals";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
 import { listSceneControlOptions } from "@/modules/encounter-session-state/application/scene-control-options";
 import { NextResponse } from "next/server";
@@ -35,6 +36,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ enco
     const character = mapFirestoreToCharacter(sheet.id, sheet.data() ?? {});
     return NextResponse.json({
       actorId, version: encounter.version, powers: listPersonalPowerOptions(encounter.state, encounter.session, character, actorId ?? undefined),
+      ...(actorId && canManageEncounter(encounter, user.uid, user.isAdministrator) ? {
+        secondChance: listEncounterSecondChanceOptions(encounter.state, actorId, character),
+      } : {}),
       scenePowers: listSceneControlOptions(encounter.state, encounter.session, character, actorId ?? undefined,
         canManageEncounter(encounter, user.uid, user.isAdministrator), true),
     });

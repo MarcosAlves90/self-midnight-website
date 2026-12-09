@@ -1,3 +1,4 @@
+import type { SecondChanceApproval } from "./second-chance-approvals";
 import type { PerceptionAreaReceipt } from "./perception-area-receipt";
 import type { StaticArraySelection } from "../../power-uses/domain/static-alternate-effects";
 import type { NullifySuppression } from "../../power-uses/domain/nullify-suppression-ledger";
@@ -458,6 +459,7 @@ export interface EncounterState {
   interposeUsedRound?: Readonly<Record<string, number>>;
   dynamicArrayHistory?: readonly DynamicAllocationRecord[];
   staticArraySelections?: readonly StaticArraySelection[];
+  secondChanceApprovals?: readonly SecondChanceApproval[];
   lastCharge?: EncounterChargeResolution;
   moveBySequence?: import("./move-by").MoveBySequence;
   setUpFeints?: readonly import("./feint-maneuver").SetUpFeint[];

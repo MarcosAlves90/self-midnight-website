@@ -11,6 +11,8 @@ import { hasPositiveAdvantage } from "@/modules/advantages";
 import { assertEncounterActionAllowed } from "@/modules/combat-actions/domain/consume-encounter-action";
 import type { D20Roller } from "@/modules/check-resolution";
 import { resolveOpposedCheck } from "@/modules/check-resolution";
+import { retryOpposedDefense } from "@/modules/advantages/domain/second-chance-opposed";
+import { allowsEncounterSecondChance } from "@/modules/encounter-state/domain/second-chance-approvals";
 import {
   createCharacterDefenseTarget,
   resolveAttack,
@@ -372,7 +374,7 @@ export function executeUnarmedDisarm(
     },
     rollD20,
   );
-  const opposition =
+  const initialOpposition =
     attack.outcome === "hit"
       ? resolveOpposedCheck(
           {
@@ -407,6 +409,11 @@ export function executeUnarmedDisarm(
         )
       : undefined;
 
+  const opposition = initialOpposition && retryOpposedDefense(
+    initialOpposition,
+    allowsEncounterSecondChance(encounter, holder.id, holderCharacter, { kind: "maneuver", maneuver: "disarm" }),
+    rollD20,
+  );
   const outcome =
     opposition === undefined
       ? "miss"
@@ -528,7 +535,7 @@ function resolveCounterDisarm(
     )
   )
     throw new Error("A arma do desarme já não está disponível.");
-  const opposed = resolveOpposedCheck(
+  const initial = resolveOpposedCheck(
     {
       first: {
         kind: "pericia",
@@ -558,6 +565,11 @@ function resolveCounterDisarm(
         ],
       },
     },
+    roll,
+  );
+  const opposed = retryOpposedDefense(
+    initial,
+    allowsEncounterSecondChance(encounter, holder.id, holderCharacter, { kind: "maneuver", maneuver: "disarm" }),
     roll,
   );
   const dropped = opposed.winner === "first";
