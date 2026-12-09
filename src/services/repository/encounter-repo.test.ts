@@ -815,6 +815,8 @@ describe("LocalEncounterRepository", () => {
     await new LocalCharacterRepository(actorUserId).saveCharacter(
       {
         ...actorBase,
+        // A +20 attack and rank 20 effect require PL 20.
+        status: { ...actorBase.status, powerLevel: 20 },
         attributes: actorBase.attributes.map((attribute) =>
           attribute.id === "LUT" ? { ...attribute, value: 20 } : attribute,
         ),

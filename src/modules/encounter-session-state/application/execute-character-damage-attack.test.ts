@@ -13,6 +13,7 @@ import {
 } from "@/modules/encounter-state";
 import { applySessionEvent, createSessionState } from "@/modules/session-state";
 import type { Power } from "@/modules/powers";
+import { setEnhancedTraitSources } from "@/modules/power-uses/domain/enhanced-trait-session";
 import { reviewDirectDamageMember } from "../../powers/domain/static-array-readiness";
 import {
   executeCharacterDamageAttack,
@@ -1494,6 +1495,53 @@ describe("sheet specialization in the actual Damage roll", () => {
       expect(roller).not.toHaveBeenCalled();
     },
   );
+
+  it("keeps permanent and temporary modifiers separate at the exact power level cap", () => {
+    const makeRequest = (rank: number) => {
+      const actor = sheetFor(rank);
+      actor.attributes = actor.attributes.map((attribute) =>
+        attribute.id === "DES" ? { ...attribute, value: 2 } : attribute,
+      );
+      actor.advantages = [{ id: "ranged", advantageId: "ataque_a_distancia", ranks: 1 }];
+      actor.powers[0].modifiers = [{
+        id: "accurate", modifierId: "acurado",
+        modifier: {
+          id: "acurado", name: "Acurado", description: "", type: "extra",
+          costPerRank: 1, isFlat: true,
+        },
+      }];
+      return { actorId: "actor", targetId: "target", powerId: "blast", effectId: "dano",
+        actorCharacter: actor, targetCharacter: character("target") };
+    };
+    const boosted = setEnhancedTraitSources(session(), "actor", [{
+      powerId: "boost", kind: "ability", pointsPerRank: 2, maintainedRound: 1,
+      additions: [{ traitId: "DES", rank: 1 }],
+    }]);
+    const weakened = [["DES", 2], ["solar", 2]] as const;
+    const affected = weakened.reduce((state, [traitId, points]) => applySessionEvent(state, {
+      type: "apply-weakened-trait",
+      weakenedTrait: { id: "weakened:" + traitId, participantId: "actor", traitId, points, maximum: 5 },
+    }).state, boosted);
+    const aided = applySessionEvent(boosted, {
+      type: "apply-temporary-modifier",
+      modifier: { id: "aid", participantId: "actor", label: "Aid", value: 2,
+        appliesTo: ["ataque"], appliesToDescriptors: ["target"],
+        consumption: "next-applicable-check", source: "aid" },
+    }).state;
+
+    // DEX 2 + Enhanced DEX 1 + specialty 4 + advantage 1 + Accurate 2 = 10.
+    expect(executeCharacterDamageAttack(startedEncounter(), boosted, makeRequest(10), () => 11)
+      .summary.attackTotal).toBe(21);
+    expect(executeCharacterDamageAttack(startedEncounter(), affected, makeRequest(10), () => 11)
+      .summary.attackTotal).toBe(18);
+    expect(executeCharacterDamageAttack(startedEncounter(), aided, makeRequest(10), () => 11)
+      .summary.attackTotal).toBe(23);
+
+    const roll = vi.fn(() => 11);
+    expect(() => executeCharacterDamageAttack(startedEncounter(), affected, makeRequest(11), roll))
+      .toThrow(/excede 2/);
+    expect(roll).not.toHaveBeenCalled();
+  });
 
   it("preserves explicit base-only attacks without borrowing a skill", () => {
     const result = executeCharacterDamageAttack(startedEncounter(), session(), {
