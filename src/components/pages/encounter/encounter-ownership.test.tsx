@@ -70,10 +70,10 @@ describe("tabletop participant ownership", () => {
       <EncounterSpatialPosition encounter={encounter()} currentUserId="player" isAdministrator={false}
         onSelectParticipant={onSelectParticipant} onApplyEvent={onApplyEvent} />,
     );
-    expect(screen.getByRole("button", { name: "Ver Vermelha no mapa, seu personagem" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Ver Verde no mapa, seu personagem" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Ver Vermelha no mapa, seu personagem/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Ver Verde no mapa, seu personagem/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Abrir ações de Vermelha" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Abrir ações de Verde" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Abrir ações de Verde" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Abrir ações de Azul" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ver Azul no mapa" }));
     expect(onSelectParticipant).not.toHaveBeenCalled();
@@ -83,7 +83,7 @@ describe("tabletop participant ownership", () => {
       <EncounterSpatialPosition encounter={encounter(blue.id)} currentUserId="guest" isAdministrator={false}
         onSelectParticipant={onSelectParticipant} onApplyEvent={onApplyEvent} />,
     );
-    expect(screen.getByRole("button", { name: "Ver Azul no mapa, seu personagem" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Ver Azul no mapa, seu personagem/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Abrir ações de Azul" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Abrir ações de Vermelha" })).toBeNull();
   });

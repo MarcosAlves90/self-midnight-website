@@ -105,7 +105,7 @@ export interface EncounterSpatialPositionProps {
   isApplying?: boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
   onSelectParticipant?: (participantId: string) => void;
-  onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement) => void;
+  onOpenAction?: (action: EncounterActionPanel, targetId?: string, trigger?: HTMLElement, actorId?: string) => void;
 }
 
 interface PositionDraft {
@@ -505,6 +505,9 @@ function EncounterToken({
   allowGmAdjudication,
   passengerCarrierLabel,
   onAttackTarget,
+  onChoosePerspective,
+  perspectiveLabel,
+  isPerspective,
   tray = false,
 }: {
   participant: EncounterParticipant;
@@ -524,7 +527,10 @@ function EncounterToken({
   allowHeroPointRecovery: boolean;
   allowGmAdjudication: boolean;
   passengerCarrierLabel?: string;
-  onAttackTarget?: (trigger: HTMLButtonElement) => void;
+  onAttackTarget?: () => void;
+  onChoosePerspective?: () => void;
+  perspectiveLabel?: string;
+  isPerspective: boolean;
   tray?: boolean;
 }) {
   const footprint = getTokenFootprint(participant.sizeRank);
@@ -534,19 +540,30 @@ function EncounterToken({
     onOpenAction(action);
   };
 
-  const actions = createTokenActions(
-    openAction,
-    allowPlayerActions,
-    allowNaturalDamageRecovery,
-    allowComplication,
-    allowVehicleMove,
-    allowHeroPointRecovery,
-    allowGmAdjudication,
-  );
+  const actions: CardAction[] = [
+    ...(onChoosePerspective ? [{
+      id: "choose-perspective", label: "Usar esta ficha", icon: UserRound,
+      onSelect: onChoosePerspective,
+    }] : []),
+    ...(onAttackTarget && !tray ? [{
+      id: "attack-target", label: "Atacar", icon: Swords,
+      onSelect: onAttackTarget,
+    }] : []),
+    ...createTokenActions(
+      openAction,
+      allowPlayerActions,
+      allowNaturalDamageRecovery,
+      allowComplication,
+      allowVehicleMove,
+      allowHeroPointRecovery,
+      allowGmAdjudication,
+    ),
+  ];
 
+  const menuTitle = perspectiveLabel ? "Perspectiva de " + perspectiveLabel : "Ações de " + participant.label;
   return (
     <CardActionsMenu
-      title={"Ações de " + participant.label}
+      title={menuTitle}
       actions={actions}
       disabled={actions.length === 0}
       modal={false}
@@ -557,6 +574,7 @@ function EncounterToken({
         style={tray ? undefined : { width: tokenSize, height: tokenSize }}
       >
         <button
+          data-encounter-participant-id={participant.id}
           type="button"
           className={
             "relative aspect-square overflow-visible rounded-md border bg-background/95 text-left shadow-xl backdrop-blur transition focus-visible:z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " +
@@ -572,6 +590,7 @@ function EncounterToken({
               ? "Mover " + participant.label + " pelo mapa"
               : "Ver " + participant.label + " no mapa",
             isOwn ? "seu personagem" : null,
+            isPerspective ? "ficha em uso" : null,
             passengerCarrierLabel ? "a bordo de " + passengerCarrierLabel : null,
           ].filter(Boolean).join(", ")}
           aria-pressed={isSelected}
@@ -598,7 +617,7 @@ function EncounterToken({
             />
           </span>
           {isOwn && (
-            <span className="pointer-events-none absolute -bottom-1 -left-1 z-20 inline-flex size-5 items-center justify-center rounded-full border border-primary bg-primary text-primary-foreground" title="Seu personagem">
+            <span className="pointer-events-none absolute -bottom-1 -left-1 z-20 inline-flex size-5 items-center justify-center rounded-full border border-primary bg-primary text-primary-foreground" title={isPerspective ? "Ficha em uso" : "Seu personagem"}>
               <UserRound className="size-3" aria-hidden="true" />
             </span>
           )}
@@ -608,7 +627,7 @@ function EncounterToken({
             </span>
             <span className="block truncate text-[10px] text-slate-300">
               Iniciativa {participant.initiative}
-              {isOwn ? " · seu personagem" : participant.characterId ? " · ficha vinculada" : ""}
+              {isPerspective ? " · ficha em uso" : isOwn ? " · seu personagem" : participant.characterId ? " · ficha vinculada" : ""}
             </span>
             {passengerCarrierLabel && (
               <span className="block truncate text-[10px] text-amber-200">
@@ -622,17 +641,11 @@ function EncounterToken({
             </span>
           </span>
         </button>
-        {isSelected && !tray && onAttackTarget && (
-          <Button type="button" size="sm" className="absolute inset-x-auto bottom-full z-40 mb-2 min-h-11 shadow-lg"
-            disabled={isApplying} aria-label={"Atacar " + participant.label} onClick={(event) => onAttackTarget(event.currentTarget)}>
-            <Swords className="size-4" aria-hidden="true" /> Atacar
-          </Button>
-        )}
         {actions.length > 0 && (
           <span className={tray ? "shrink-0" : "absolute -right-2 -top-2 z-30"}>
             <CardActionsButton
-              menuTitle="Ações contextuais"
-              className={tray ? "size-11 sm:opacity-100" : undefined}
+              menuTitle={menuTitle}
+              className={tray ? "size-11 sm:opacity-100" : "size-9 sm:group-focus-within:opacity-100"}
               ariaLabel={"Abrir ações de " + participant.label}
               actions={actions}
               isBusy={isApplying}
@@ -663,6 +676,16 @@ export function EncounterSpatialPosition({
   const preferredParticipantId = participantIds.find((id) => isOwn(encounter.state.participants[id]))
     ?? participantIds[0]
     ?? null;
+  const [perspectiveChoice, setPerspectiveChoice] = useState<{ userId: string; participantId: string }>();
+  const ownedSheets = participantIds.filter((id) => {
+    const participant = encounter.state.participants[id];
+    return isOwn(participant) && !!participant?.characterId;
+  });
+  const eligibleTurnActor = getEncounterActorParticipantId(encounter.state, currentUserId);
+  const chosenId = perspectiveChoice?.userId === currentUserId ? perspectiveChoice.participantId : undefined;
+  const perspectiveId = chosenId && ownedSheets.includes(chosenId)
+    ? chosenId : eligibleTurnActor ?? ownedSheets[0];
+  const perspective = perspectiveId ? encounter.state.participants[perspectiveId] : undefined;
   const [drafts, setDrafts] = useState(() => draftsFromEncounter(encounter));
   const [validationError, setValidationError] = useState<string | null>(null);
   const [blockerDraft, setBlockerDraft] =
@@ -1358,7 +1381,7 @@ export function EncounterSpatialPosition({
     const activeId = encounter.state.activeParticipantId;
     const actor = activeId ? encounter.state.participants[activeId] : undefined;
     const canTarget = onOpenAction && encounter.state.started && activeId && activeId !== participant.id &&
-      selectedParticipantId === participant.id && getEncounterActorParticipantId(encounter.state, currentUserId) === activeId &&
+      perspectiveId === activeId && eligibleTurnActor === activeId &&
       !!actor?.characterId && !!participant.characterId &&
       participant.kind !== "object" && !participant.vehicleProfile &&
       encounter.session?.participants[participant.id]?.kind === "character" &&
@@ -1374,9 +1397,14 @@ export function EncounterSpatialPosition({
       isApplying,
       canDrag: isGm && !isCreatedObjectParticipant(encounter.state, participant.id),
       isOwn: isOwn(participant),
+      isPerspective: perspectiveId === participant.id,
+      perspectiveLabel: perspective?.label,
+      ...(ownedSheets.length > 1 && ownedSheets.includes(participant.id) && perspectiveId !== participant.id ? {
+        onChoosePerspective: () => setPerspectiveChoice({ userId: currentUserId, participantId: participant.id }),
+      } : {}),
       allowPlayerActions: encounter.state.started &&
         encounter.state.activeParticipantId === participant.id &&
-        canPlay(participant),
+        canPlay(participant) && (!perspectiveId || perspectiveId === participant.id),
       allowNaturalDamageRecovery: isGm,
       allowComplication: isGm,
       allowGmAdjudication: isGm,
@@ -1384,7 +1412,10 @@ export function EncounterSpatialPosition({
       allowVehicleMove: canMoveVehicle(participant),
       isDragging: tokenDragPreview?.participantId === participant.id,
       onSelect: () => selectParticipant(participant.id),
-      ...(canTarget ? { onAttackTarget: (trigger: HTMLButtonElement) => onOpenAction?.("damage", participant.id, trigger) } : {}),
+      ...(canTarget ? { onAttackTarget: () => {
+        selectParticipant(participant.id);
+        onOpenAction?.("damage", participant.id, undefined, activeId);
+      } } : {}),
       onOpenAction: (action: EncounterActionPanel) => {
         selectParticipant(participant.id);
         onOpenAction?.(action);

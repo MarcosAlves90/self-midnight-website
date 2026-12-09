@@ -56,8 +56,11 @@ it("selects the opponent on the map and rolls their damage without manual values
   }
   render(<Map />);
   expect(screen.queryByRole("button", { name: "Atacar Holder" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Ver Holder no mapa" }));
-  fireEvent.click(screen.getByRole("button", { name: "Atacar Holder" }));
+  const token = screen.getByRole("button", { name: "Ver Holder no mapa" });
+  fireEvent.click(token);
+  expect(screen.queryByRole("menuitem", { name: "Atacar" })).toBeNull();
+  fireEvent.contextMenu(token);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Atacar" }));
   const roll = await screen.findByRole("button", { name: "Rolar ataque" });
   fireEvent.click(roll);
   fireEvent.click(roll);
@@ -110,4 +113,24 @@ it("keeps advanced actions locked while the same attack request is pending", asy
   expect(onExecute).toHaveBeenCalledTimes(1);
   release();
   await waitFor(() => expect(advanced.disabled).toBe(false));
+});
+
+it("keeps the selected owned sheet separate from target and turn", async () => {
+  const encounter = fixture();
+  // Keep a second sheet under the same owner.
+  encounter.state = { ...encounter.state, participants: { ...encounter.state.participants,
+    holder: { ...encounter.state.participants.holder, userId: "actor" },
+  } };
+  const open = vi.fn();
+  render(<EncounterSpatialPosition encounter={encounter} currentUserId="actor" isAdministrator={false}
+    onApplyEvent={vi.fn()} onOpenAction={open} />);
+  const actor = screen.getByRole("button", { name: "Ver Actor no mapa, seu personagem, ficha em uso" });
+  const holder = screen.getByRole("button", { name: "Ver Holder no mapa, seu personagem" });
+  fireEvent.contextMenu(holder);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Usar esta ficha" }));
+  expect(screen.getByRole("button", { name: "Ver Holder no mapa, seu personagem, ficha em uso" })).toBeDefined();
+  fireEvent.contextMenu(actor);
+  expect(await screen.findByRole("menuitem", { name: "Usar esta ficha" })).toBeDefined();
+  expect(screen.queryByRole("menuitem", { name: "Atacar" })).toBeNull();
+  expect(open).not.toHaveBeenCalled();
 });

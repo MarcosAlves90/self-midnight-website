@@ -467,7 +467,9 @@ it("plays a complete scripted fight through the console with sheet-driven Damage
   render(<RunningTable />);
   for (const [index, [targetName, targetId]] of [["Holder", "holder"], ["Actor", "actor"], ["Holder", "holder"]].entries()) {
     fireEvent.click(screen.getByRole("button", { name: "Ver " + targetName + " no mapa" }));
-    fireEvent.click(screen.getByRole("button", { name: "Atacar " + targetName }));
+    const targetToken = screen.getByRole("button", { name: "Ver " + targetName + " no mapa" });
+    fireEvent.contextMenu(targetToken);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Atacar" }));
     const panel = await screen.findByRole("dialog", { name: "Atacar" });
     fireEvent.click(await within(panel).findByRole("button", { name: "Rolar ataque" }));
     expect(await within(panel).findByText(/sofreu as consequências/)).toBeDefined();
@@ -475,7 +477,7 @@ it("plays a complete scripted fight through the console with sheet-driven Damage
     expect(results.at(-1)).toMatchObject({ targetId, outcome: "hit", resistance: { outcome: "failed", difficultyClass: 23 } });
     fireEvent.click(within(panel).getByRole("button", { name: "Fechar ação" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Atacar " + targetName })).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("group", { name: "Área interativa do mapa" })));
+    await waitFor(() => expect(document.activeElement).toBe(targetToken));
     if (index < 2) fireEvent.click(screen.getByRole("button", { name: "Switch to next player" }));
   }
   expect(results).toHaveLength(3);
