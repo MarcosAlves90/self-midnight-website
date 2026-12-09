@@ -18,10 +18,11 @@ type Mode = keyof typeof profiles;
 const isMode = (value: string): value is Mode => Object.hasOwn(profiles, value);
 
 export function EncounterSceneObjectAction({
-  encounter, isApplying, onApply,
+  encounter, isApplying, onApply, refereeOptions = true,
 }: {
   encounter: EncounterDocument;
   isApplying: boolean;
+  refereeOptions?: boolean;
   onApply: (event: EncounterEventCommand) => Promise<void>;
 }) {
   const [selectedObject, setObject] = useState("");
@@ -47,7 +48,7 @@ export function EncounterSceneObjectAction({
     /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) >= min && Number(value) <= 60;
   const allowed = !isApplying && !!objectId && targets.some(({ id }) => id === targetId) &&
     (state.actionsByParticipant[participantId]?.standard ?? 0) > 0 &&
-    (mode === "harmless-thrown" || parses(damage, 0)) &&
+    (mode === "harmless-thrown" || !refereeOptions || parses(damage, 0)) &&
     (mode !== "thrown-weapon" || parses(range, 1));
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -57,7 +58,7 @@ export function EncounterSceneObjectAction({
     if (mode === "harmless-thrown") {
       void onApply({ ...common, mode });
     } else {
-      const attack = { ...common, baseDamageRank: Number(damage), strengthBased };
+      const attack = { ...common, baseDamageRank: refereeOptions ? Number(damage) : 0, strengthBased: !refereeOptions || strengthBased };
       void onApply(mode === "thrown-weapon" ? { ...attack, mode, baseRangeRank: Number(range) } : { ...attack, mode });
     }
   };
@@ -94,13 +95,15 @@ export function EncounterSceneObjectAction({
                 setStrengthBased(false);
               }
             }}>
-              {Object.entries(profiles).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              {Object.entries(profiles).filter(([key]) => refereeOptions || key !== "thrown-weapon").map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </NativeSelect>
           </label>
           {mode === "harmless-thrown" ? (
             <p className="text-xs text-muted-foreground">
               Exige Maestria em Arremesso. A ficha define Dano e alcance.
             </p>
+          ) : !refereeOptions ? (
+            <p className="text-xs text-muted-foreground">O Dano é calculado pela Força e pelas vantagens da ficha.</p>
           ) : (
             <>
               <label className="grid min-w-0 gap-1 text-sm">

@@ -131,6 +131,7 @@ export function executeTripManeuver(
   attackerSheet: CharacterDocument,
   defenderSheet: CharacterDocument,
   rollD20: D20Roller,
+  options?: { automaticDefense?: boolean },
 ) {
   const { participantId, targetId, landing, counterLanding, defenderSkill } = request;
   const actor = Object.hasOwn(encounter.participants, participantId) ? encounter.participants[participantId] : undefined;
@@ -162,7 +163,8 @@ export function executeTripManeuver(
 
   const improved = hasPositiveAdvantage(attackerSheet.advantages, "derrubar_aprimorado");
   if (improved
-    ? defenderSkill === undefined || !TRIP_SKILLS.includes(defenderSkill) || counterLanding !== undefined
+    ? (defenderSkill === undefined ? !options?.automaticDefense : !TRIP_SKILLS.includes(defenderSkill)) ||
+      counterLanding !== undefined
     : defenderSkill !== undefined
   ) {
     throw new Error("Só Derrubar Aprimorado escolhe a perícia do alvo e não admite contra-ataque.");

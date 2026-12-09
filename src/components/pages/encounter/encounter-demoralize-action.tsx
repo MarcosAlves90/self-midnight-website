@@ -18,9 +18,11 @@ export function EncounterDemoralizeAction({
   encounter,
   isApplying,
   onExecute,
+  refereeOptions = true,
 }: {
   encounter: EncounterDocument;
   isApplying?: boolean;
+  refereeOptions?: boolean;
   onExecute: (input: DemoralizeInput) => Promise<void>;
 }) {
   const [targetId, setTargetId] = useState("");
@@ -40,6 +42,7 @@ export function EncounterDemoralizeAction({
       characterId &&
       encounter.session?.participants[id],
   );
+  const selectedInteraction = refereeOptions ? interaction : "understands";
   const ready =
     encounter.status === "active" &&
     actorId &&
@@ -48,19 +51,19 @@ export function EncounterDemoralizeAction({
     actor.characterId &&
     (encounter.state.actionsByParticipant[actorId]?.standard ?? 0) > 0 &&
     targets.some(({ id }) => id === targetId) &&
-    interaction !== "";
+    selectedInteraction !== "";
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!ready || !actorId || !interaction || isApplying) return;
+    if (!ready || !actorId || !selectedInteraction || isApplying) return;
     setError("");
     try {
       await onExecute({
         expectedVersion: encounter.version,
         actorId,
         targetId,
-        interaction,
+        interaction: selectedInteraction,
         method,
-        leverage,
+        leverage: refereeOptions ? leverage : 0,
       });
       setInteraction("");
     } catch (cause) {
@@ -73,16 +76,16 @@ export function EncounterDemoralizeAction({
   };
   const history = encounter.session?.demoralizeHistory ?? [];
   const last = history[history.length - 1];
+  if ((!actorId || !targets.length) && !last) return null;
   return (
     <details className="rounded-lg border border-border bg-card p-4">
       <summary className="cursor-pointer font-medium">
-        Desmoralizar (GM)
+        {refereeOptions ? "Desmoralizar (GM)" : "Desmoralizar"}
       </summary>
       <form className="mt-3 space-y-2" onSubmit={(event) => void submit(event)}>
         <p className="text-sm text-muted-foreground">
-          Ação padrão de {actor ? actor.label : "quem estiver no turno"}. O GM
-          confirma a interação e o sistema rola a oposição. A tentativa usa a
-          ação mesmo sem efeito e não muda a atitude do alvo.
+          Ação padrão de {actor ? actor.label : "quem estiver no turno"}. O sistema rola a oposição.
+          {refereeOptions ? " O mestre confirma os ajustes da situação." : " Sem ajustes de circunstância."}
         </p>
         <Label htmlFor="demoralize-target">Alvo</Label>
         <NativeSelect
@@ -110,38 +113,40 @@ export function EncounterDemoralizeAction({
           <option value="intimidation">Intimidação</option>
           <option value="taunt">Enganação (requer Provocar)</option>
         </NativeSelect>
-        <Label htmlFor="demoralize-interaction">Condições da interação</Label>
-        <NativeSelect
-          id="demoralize-interaction"
-          className="block rounded border bg-background p-2"
-          value={interaction}
-          onChange={(event) =>
-            setInteraction(event.target.value as typeof interaction)
-          }
-        >
-          <option value="">O GM precisa confirmar</option>
-          <option value="understands">Alvo percebe e compreende</option>
-          <option value="cannot-understand">
-            Percebe, mas não ouve ou não compreende (−5)
-          </option>
-          <option value="unaware">Não percebe o autor</option>
-          <option value="immune">Imune a esta interação</option>
-        </NativeSelect>
-        <Label htmlFor="demoralize-leverage">Circunstância adicional</Label>
-        <NativeSelect
-          id="demoralize-leverage"
-          className="block rounded border bg-background p-2"
-          value={leverage}
-          onChange={(event) =>
-            setLeverage(Number(event.target.value) as typeof leverage)
-          }
-        >
-          <option value={-5}>Desvantagem maior (−5)</option>
-          <option value={-2}>Desvantagem menor (−2)</option>
-          <option value={0}>Nenhuma</option>
-          <option value={2}>Vantagem menor (+2)</option>
-          <option value={5}>Vantagem maior (+5)</option>
-        </NativeSelect>
+        {refereeOptions && <>
+          <Label htmlFor="demoralize-interaction">Condições da interação</Label>
+          <NativeSelect
+            id="demoralize-interaction"
+            className="block rounded border bg-background p-2"
+            value={interaction}
+            onChange={(event) =>
+              setInteraction(event.target.value as typeof interaction)
+            }
+          >
+            <option value="">O GM precisa confirmar</option>
+            <option value="understands">Alvo percebe e compreende</option>
+            <option value="cannot-understand">
+              Percebe, mas não ouve ou não compreende (−5)
+            </option>
+            <option value="unaware">Não percebe o autor</option>
+            <option value="immune">Imune a esta interação</option>
+          </NativeSelect>
+          <Label htmlFor="demoralize-leverage">Circunstância adicional</Label>
+          <NativeSelect
+            id="demoralize-leverage"
+            className="block rounded border bg-background p-2"
+            value={leverage}
+            onChange={(event) =>
+              setLeverage(Number(event.target.value) as typeof leverage)
+            }
+          >
+            <option value={-5}>Desvantagem maior (−5)</option>
+            <option value={-2}>Desvantagem menor (−2)</option>
+            <option value={0}>Nenhuma</option>
+            <option value={2}>Vantagem menor (+2)</option>
+            <option value={5}>Vantagem maior (+5)</option>
+          </NativeSelect>
+        </>}
         <Button type="submit" disabled={!ready || isApplying}>
           Resolver desmoralização
         </Button>

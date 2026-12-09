@@ -13,9 +13,11 @@ export function EncounterDisarmAction({
   isApplying,
   onApplyEvent,
   canPlayParticipant = () => true,
+  reactionOnly = false,
 }: {
   encounter: EncounterDocument;
   isApplying?: boolean;
+  reactionOnly?: boolean;
   canPlayParticipant?: (participantId: string) => boolean;
   onApplyEvent: (event: EncounterEventCommand) => Promise<void>;
 }) {
@@ -26,7 +28,7 @@ export function EncounterDisarmAction({
   const [catchOnSuccess, setCatchOnSuccess] = useState(false);
   const { state } = encounter;
   const activeId = state.activeParticipantId;
-  const actor = activeId && canPlayParticipant(activeId)
+  const actor = !reactionOnly && activeId && canPlayParticipant(activeId)
     ? state.participants[activeId]
     : undefined;
   const objects = Object.values(state.participants).filter((object) => {
@@ -89,7 +91,7 @@ export function EncounterDisarmAction({
     setHeldConfirmed(false);
   };
 
-  const last = state.lastDisarm;
+  const last = reactionOnly ? undefined : state.lastDisarm;
   const labels = {
     miss: "O ataque errou",
     retained: "O defensor manteve o objeto",
@@ -97,7 +99,7 @@ export function EncounterDisarmAction({
     caught: "O atacante pegou o objeto",
   } as const;
 
-  if (!state.started || (!actor?.characterId && !last && !pending)) return null;
+  if (!state.started || (!last && !pending && (!actor?.characterId || objects.length === 0))) return null;
   return (
     <section
       className="grid min-w-0 gap-2 rounded-md border p-2"

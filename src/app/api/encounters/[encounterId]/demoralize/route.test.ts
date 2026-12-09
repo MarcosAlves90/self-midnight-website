@@ -158,6 +158,21 @@ describe("Demoralize command POST", () => {
     expect(random).not.toHaveBeenCalled();
   });
 
+  it("lets a tabletop owner use standard Demoralize but reserves circumstance adjustments", async () => {
+    stored.tabletop = true;
+    stored.participantUserIds = ["gm", "actor", "target"];
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    expect((await send({ ...requestBody, leverage: 5 }, "actor")).status).toBe(403);
+    expect((await send({ ...requestBody, interaction: "cannot-understand" }, "actor")).status).toBe(403);
+    expect(update).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+
+    const response = await send(requestBody, "actor");
+    expect(response.status).toBe(200);
+    expect(update).toHaveBeenCalledOnce();
+    expect(random).toHaveBeenCalled();
+  });
+
   it("rejects player, stale version, off-turn actor and forged roll without writes", async () => {
     const random = vi.spyOn(Math, "random");
     expect((await send(requestBody, "actor")).status).toBe(403);

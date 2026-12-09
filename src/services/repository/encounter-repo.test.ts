@@ -2404,4 +2404,40 @@ describe("tabletop local turn ownership", () => {
     const advanced = await host.applyEvent(table.id, { type: "advance-turn" });
     expect(advanced.version).toBe(acted.version + 1);
   });
+  it("resolves an invited owner's Aid through the local engine rather than only hosted mode", async () => {
+    const owner = "aid-tabletop-owner";
+    const other = "aid-tabletop-other";
+    const hostId = "aid-tabletop-host";
+    const host = new LocalEncounterRepository(hostId, true);
+    const guest = new LocalEncounterRepository(owner, false);
+    const participantFor = (userId: string) => ({ userId, characterId: "aid-sheet-" + userId });
+    const drafts = [owner, other, hostId].map(participantFor);
+    for (const { userId, characterId } of drafts) {
+      await new LocalCharacterRepository(userId).saveCharacter(character(userId, characterId), characterId);
+    }
+    const table = await host.createEncounter({ title: "Local Aid table", tabletop: true, participants: drafts });
+    const [actorId, targetId, allyId] = drafts.map(getResolvedEncounterParticipantId);
+    for (const [participantId, x, y] of [[actorId, 0, 0], [targetId, 5, 0], [allyId, 5, 5]] as const) {
+      await host.applyEvent(table.id, { type: "set-position", participantId, position: { x, y } });
+    }
+    let active = await host.applyEvent(table.id, { type: "start-encounter" });
+    for (let turn = 0; turn < 3 && active.state.activeParticipantId !== actorId; turn++) {
+      active = await host.applyEvent(table.id, { type: "advance-turn" });
+    }
+    expect(active.state.activeParticipantId).toBe(actorId);
+
+    const event = { type: "aid-maneuver", participantId: actorId, allyId, targetId, expectedVersion: active.version, benefit: "attack" } as const;
+    const die = vi.spyOn(Math, "random").mockReturnValue(0.95);
+    try {
+      await expect(host.applyEvent(table.id, event)).rejects.toThrow(/titular/);
+      expect(die).not.toHaveBeenCalled();
+      const after = await guest.applyEvent(table.id, event);
+      expect(after.version).toBe(active.version + 1);
+      expect(after.state.actionsByParticipant[actorId].standard).toBe(0);
+      expect(die).toHaveBeenCalled();
+    } finally {
+      die.mockRestore();
+    }
+  });
+
 });

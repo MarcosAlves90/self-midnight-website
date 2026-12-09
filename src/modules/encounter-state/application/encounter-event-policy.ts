@@ -27,6 +27,7 @@ import type { ManageProtectionCommand } from "@/modules/power-uses/domain/mainta
 import type { EncounterVehicleCollisionCommand } from "../domain/vehicle-collision-types";
 import type { EncounterEvent, EncounterState } from "../domain/types";
 import type { SessionEvent } from "@/modules/session-state";
+import type { DemoralizeInput } from "@/modules/session-state/domain/demoralize";
 import type { EquipmentLifecycleEvent } from "@/modules/equipment-lifecycle";
 import {
   getActiveEncounterParticipantIdForUser,
@@ -275,6 +276,7 @@ const PARTICIPANT_EVENT_TYPES: readonly EncounterEvent["type"][] = [
 ];
 
 export interface EncounterEventAuthorizationInput {
+  tabletop?: boolean;
   actorId: string;
   isAdministrator: boolean;
   adminId: string;
@@ -284,9 +286,7 @@ export interface EncounterEventAuthorizationInput {
 }
 
 
-type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event"> & {
-  tabletop?: boolean;
-};
+type TabletopActorContext = Omit<EncounterEventAuthorizationInput, "event">;
 
 /**
  * Table ownership and character ownership are independent. Commands expressing
@@ -411,6 +411,18 @@ export function assertTabletopParticipantControl({
   }
 }
 
+export function assertTabletopDemoralizeAuthorized(
+  context: TabletopActorContext,
+  input: DemoralizeInput,
+): void {
+  if (!context.tabletop) return;
+  assertTabletopParticipantControl({ ...context, participantId: input.actorId });
+  const isReferee = context.isAdministrator && context.actorId === context.adminId;
+  if (!isReferee && (input.interaction !== "understands" || input.leverage !== 0)) {
+    throw new Error("Somente o mestre pode definir a interação e os ajustes de circunstância.");
+  }
+}
+
 export function assertEncounterCreationAuthorized(
   isAdministrator: boolean,
 ): void {
@@ -420,6 +432,7 @@ export function assertEncounterCreationAuthorized(
 }
 
 export function assertEncounterEventAuthorized({
+  tabletop,
   actorId,
   isAdministrator,
   adminId,
@@ -428,6 +441,10 @@ export function assertEncounterEventAuthorized({
   event,
 }: EncounterEventAuthorizationInput): void {
   assertEncounterMutationAllowed(state);
+  const isReferee = isAdministrator && actorId === adminId;
+  if (tabletop) {
+    assertTabletopEncounterActorAuthorized({ tabletop, actorId, isAdministrator, adminId, participantUserIds, state, event });
+  }
   if (event.type === "approve-second-chance-focus") {
     if (!isAdministrator || actorId !== adminId) throw new Error("Somente o mestre pode aprovar Segunda Chance.");
     return;
@@ -586,17 +603,29 @@ export function assertEncounterEventAuthorized({
     return;
   }
 
-  if (event.type === "aid-maneuver") {
-    if (!isAdministrator || actorId !== adminId)
-      throw new Error("Somente o mestre deste encontro pode adjudicar Auxílio.");
-    return;
-  }
-
-  if (event.type === "trip-maneuver" || event.type === "scene-object-attack") {
-    if (!isAdministrator || actorId !== adminId)
-      throw new Error(event.type === "trip-maneuver"
-        ? "Somente o mestre deste encontro pode resolver Derrubar."
-        : "Somente o mestre deste encontro pode adjudicar o uso de um objeto de cena.");
+  if (event.type === "aid-maneuver" || event.type === "trip-maneuver" || event.type === "scene-object-attack") {
+    if (tabletop) {
+      if (!state.started || state.activeParticipantId !== event.participantId) {
+        throw new Error("A manobra só pode ser executada no próprio turno.");
+      }
+      if (!isReferee && event.type === "trip-maneuver" &&
+          (event.defenderSkill !== undefined || event.counterLanding !== undefined)) {
+        throw new Error("Somente o mestre pode registrar a defesa ou a reação escolhida em Derrubar.");
+      }
+      if (!isReferee && event.type === "scene-object-attack" &&
+          !(event.mode === "harmless-thrown" ||
+            (event.mode === "improvised-close" && event.baseDamageRank === 0 && event.strengthBased === true))) {
+        throw new Error("Somente o mestre pode definir o Dano e o alcance do objeto.");
+      }
+      return;
+    }
+    if (!isReferee) {
+      throw new Error(event.type === "aid-maneuver"
+        ? "Somente o mestre deste encontro pode adjudicar Auxílio."
+        : event.type === "trip-maneuver"
+          ? "Somente o mestre deste encontro pode resolver Derrubar."
+          : "Somente o mestre deste encontro pode adjudicar o uso de um objeto de cena.");
+    }
     return;
   }
 
@@ -639,7 +668,7 @@ export function assertEncounterEventAuthorized({
   }
 
   if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
-    if (actorId !== adminId)
+    if (!tabletop && actorId !== adminId)
       throw new Error(
         "Somente o mestre deste encontro pode adjudicar o desarme.",
       );

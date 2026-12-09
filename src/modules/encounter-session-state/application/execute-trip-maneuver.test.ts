@@ -50,6 +50,19 @@ function dice(...rolls: number[]) {
 }
 
 describe("Trip in the fictional tabletop encounter", () => {
+  it("supports automatic defense for the tabletop owner default even with Improved Trip", () => {
+    const { encounter, session } = fixture();
+    const roll = dice(20, 20, 1);
+    expect(() =>
+      executeTripManeuver(encounter, session, defaultRequest, sheet("owner", true), sheet("defender"), roll),
+    ).toThrow(/Aprimorado/);
+    expect(roll).not.toHaveBeenCalled();
+    const result = executeTripManeuver(encounter, session, defaultRequest, sheet("owner", true), sheet("defender"), roll,
+      { automaticDefense: true });
+    expect(result.encounter.lastTrip?.defenderSkill).toBe("ATLETISMO");
+    expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
+  });
+
   it("spends only the attacker's one standard after a miss, with no opposition or movement", () => {
     const { encounter, session } = fixture();
     const roll = dice(5);

@@ -1111,9 +1111,13 @@ export function EncounterLiveConsole({
     (takedownWindow && (canPlayParticipant(takedownWindow.actorId))) ||
     (redirectAttackWindow && (canPlayParticipant(redirectAttackWindow.tricksterId)))
   );
+  const disarmReactionAvailable = encounter.tabletop && !isEncounterGm &&
+    encounter.state.pendingDisarmCounter?.allowedVersion === encounter.version &&
+    encounter.state.pendingDisarmCounter.round === encounter.state.round &&
+    canPlayParticipant(encounter.state.pendingDisarmCounter.defenderId);
   const attentionLabels = [
     getVisibleExtraEffortResistanceOptions(encounter, currentUserId).length > 0 && "Resistência disponível",
-    hasReactionWindow && "Reação disponível",
+    (hasReactionWindow || disarmReactionAvailable) && "Reação disponível",
     isEncounterGm && activeParticipantId && encounter.session &&
       getImposedActionConditions(encounter.session, activeParticipantId).length > 0 && "Decisão do mestre",
   ].filter(Boolean);
@@ -1742,13 +1746,44 @@ export function EncounterLiveConsole({
                     apply={onApplyEvent}
                   />
                 )}
-              {isAdministrator && currentUserId === encounter.adminId && (
+              {(encounter.tabletop || isEncounterGm) && (
                 <EncounterAidAction
                   key={encounter.id + ":" + activeParticipantId + ":aid"}
                   encounter={encounter}
                   isApplying={isApplying}
                   onApply={onApplyEvent}
                 />
+              )}
+              {encounter.tabletop && !isEncounterGm && (
+                <>
+                  <EncounterTripAction
+                    encounter={encounter}
+                    isApplying={isApplying}
+                    onApply={onApplyEvent}
+                    refereeOptions={false}
+                  />
+                  <EncounterSceneObjectAction
+                    encounter={encounter}
+                    isApplying={isApplying}
+                    onApply={onApplyEvent}
+                    refereeOptions={false}
+                  />
+                  <EncounterDisarmAction
+                    encounter={encounter}
+                    isApplying={isApplying}
+                    onApplyEvent={onApplyEvent}
+                    canPlayParticipant={canPlayParticipant}
+                  />
+                  {onExecuteDemoralize && (
+                    <EncounterDemoralizeAction
+                      key={`${encounter.id}:${activeParticipantId}:demoralize`}
+                      encounter={encounter}
+                      isApplying={isApplying}
+                      onExecute={onExecuteDemoralize}
+                      refereeOptions={false}
+                    />
+                  )}
+                </>
               )}
               <EncounterDefendAction
                 encounter={encounter}
@@ -1890,6 +1925,15 @@ export function EncounterLiveConsole({
             currentUserId={currentUserId}
             isApplying={isApplying}
             onApplyEvent={onApplyEventWithResult}
+          />
+        )}
+        {disarmReactionAvailable && (
+          <EncounterDisarmAction
+            encounter={encounter}
+            isApplying={isApplying}
+            onApplyEvent={onApplyEvent}
+            canPlayParticipant={canPlayParticipant}
+            reactionOnly
           />
         )}
         <EncounterAidReceipt encounter={encounter} />

@@ -577,11 +577,14 @@ export async function POST(
       }
 
       if (event.type === "disarm-unarmed" || event.type === "disarm-weapon" || event.type === "counter-disarm") {
-        if (user.uid !== current.adminId) {
-          throw new EncounterHttpError(
-            403,
-            "Somente o mestre deste encontro pode adjudicar o desarme.",
-          );
+        try {
+          assertEncounterEventAuthorized({
+            tabletop: current.tabletop, actorId: user.uid, isAdministrator: canReferee,
+            adminId: current.adminId, participantUserIds: current.participantUserIds,
+            state: current.state, event,
+          });
+        } catch (cause) {
+          throw new EncounterHttpError(403, cause instanceof Error ? cause.message : "Desarme não autorizado.");
         }
         if (!current.session || current.version !== event.expectedVersion) {
           throw new EncounterHttpError(
@@ -731,6 +734,7 @@ export async function POST(
                 user.uid,
               ) ?? user.uid);
         assertEncounterEventAuthorized({
+          tabletop: current.tabletop,
           actorId,
           isAdministrator: canReferee,
           adminId: current.adminId,
@@ -790,7 +794,8 @@ export async function POST(
           resolved = event.type === "aid-maneuver"
             ? executeEncounterAid(current.state, current.session, event, actor, roll)
             : event.type === "trip-maneuver"
-            ? executeTripManeuver(current.state, current.session, event, actor, target, roll)
+            ? executeTripManeuver(current.state, current.session, event, actor, target, roll,
+              { automaticDefense: current.tabletop && !canReferee })
             : event.type === "scene-object-attack"
               ? executeSceneObjectAttack(current.state, current.session, event, actor, target, roll, interpose)
               : event.type === "weapon-defense-reaction"
