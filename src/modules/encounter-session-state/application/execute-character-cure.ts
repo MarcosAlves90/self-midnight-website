@@ -15,6 +15,9 @@ import {
 import { getCharacterSkillCheckModifiers } from "@/modules/skill-resolution";
 import { getCharacterSkillAutomaticFailureDetails } from "@/modules/skill-resolution/domain/resolve-character-skill";
 import type { SessionState } from "@/modules/session-state";
+import { isLineOfEffectBlocked } from "@/modules/encounter-state/domain/area-geometry";
+import { checkDirectDamageRange } from "./check-direct-damage-range";
+import { canRecoverFromOrdinaryCure } from "@/modules/power-uses/domain/execute-power-cure";
 import type {
   EncounterCureStabilizeOption,
   EncounterCureStabilizeSummary,
@@ -236,9 +239,9 @@ export function hasUsableTreatmentSkill(
 export function listCharacterCureOptions(
   character: Pick<CharacterDocument, "powers" | "skills">,
   targets: readonly EncounterCureTargetCharacterInput[] = [],
+  context?: { encounter: EncounterState; actorId: string; session?: SessionState },
 ): EncounterCureOptions {
-  const cures = hasUsableTreatmentSkill(character)
-    ? listOrdinaryCurePowers(character)
+  const cures = listOrdinaryCurePowers(character)
         .map(({ power, profile }) => ({
           powerId: power.id,
           effectId: profile.effectId,
@@ -246,8 +249,7 @@ export function listCharacterCureOptions(
           rank: profile.rank,
           range: "close" as const,
         }))
-        .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"))
-    : [];
+        .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"));
 
   return {
     actorId: "",
@@ -265,7 +267,10 @@ export function listCharacterCureOptions(
     stabilizations: [],
     restorations: [],
     persistentRestorations: [],
-    targets: targets.map(({ participantId, label }) => ({
+    targets: targets.filter(({ participantId }) =>
+      !context || (canTouchForOrdinaryCure(context.encounter, context.actorId, participantId) &&
+        (!context.session || canRecoverFromOrdinaryCure(context.session, participantId))),
+    ).map(({ participantId, label }) => ({
       participantId,
       label,
     })),
@@ -280,6 +285,17 @@ export function listCharacterCureOptions(
     stabilizationTargets: [],
     resurrectionTargets: [],
   };
+}
+
+// Deluxe Hero's Handbook p. 162: touch or self. Use the same ordinary
+// physical reach as close Damage; unpositioned scenes retain manual reach.
+function canTouchForOrdinaryCure(encounter: EncounterState, actorId: string, targetId: string): boolean {
+  const actor = encounter.participants[actorId];
+  const target = encounter.participants[targetId];
+  if (!actor || !target || target.kind === "object" || target.vehicleAssetId) return false;
+  if (actorId === targetId || !actor.position || !target.position) return true;
+  return checkDirectDamageRange(actor.position, target.position, { range: "close", rank: 1 }).eligible
+    && !isLineOfEffectBlocked(actor.position, target.position, encounter.lineOfEffectBlockers);
 }
 
 function findPower(character: CharacterDocument, powerId: string): Power {
@@ -355,11 +371,9 @@ export function executeCharacterCure(
 
   const power = findPower(request.actorCharacter, powerId);
   const profile = getSupportedCureProfile(power, effectId);
-  const treatmentModifiers = getTreatmentModifiers(
-    request.actorCharacter,
-    session,
-    actorId,
-  );
+  if (!canTouchForOrdinaryCure(encounter, actorId, targetId)) {
+    throw new Error("Cura por toque exige um alvo ao alcance e sem barreiras.");
+  }
   const engine = executePowerCureUse(
     encounter,
     session,
@@ -368,7 +382,7 @@ export function executeCharacterCure(
       actorId,
       targetId,
       rule: { effectId: profile.effectId, actionType: "standard" },
-      modifiers: treatmentModifiers,
+      modifiers: [],
     },
     rollD20,
   );

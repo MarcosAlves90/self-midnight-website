@@ -1823,6 +1823,7 @@ export class LocalEncounterRepository implements EncounterRepository {
     const options = listCharacterCureOptions(
       actorCharacter,
       this.listCureTargets(current),
+      { encounter: current.state, actorId, session },
     );
     const empathetic = listCharacterCureEmpatheticOptions(
       actorCharacter,

@@ -216,7 +216,7 @@ describe("character Cure encounter integration", () => {
     expect(options.afflictionRecoveryCures).toEqual([]);
   });
 
-  it("derives Tratamento modifiers and delegates recovery and action consumption", () => {
+  it("rolls d20 plus the power rank, not Tratamento or INT", () => {
     const roll = vi.fn().mockReturnValue(20);
     const result = executeCharacterCure(
       startedEncounter(),
@@ -231,9 +231,9 @@ describe("character Cure encounter integration", () => {
       powerId: "cure",
       effectId: "cura",
       outcome: "success",
-      checkTotal: 35,
+      checkTotal: 25,
       difficultyClass: 10,
-      degree: 7,
+      degree: 5,
       healed: 2,
       target: { conditions: [] },
     });
@@ -280,15 +280,15 @@ describe("character Cure encounter integration", () => {
 
     expect(result.summary).toMatchObject({
       outcome: "failure",
-      checkTotal: -7,
-      degree: -4,
+      checkTotal: 2,
+      degree: -2,
       healed: 0,
     });
     expect(result.encounter.actionsByParticipant.actor.standard).toBe(0);
     expect(result.session.participants.target?.conditions).toHaveLength(2);
   });
 
-  it("rejects modified Cure powers and actors without trained Tratamento", () => {
+  it("rejects modified Cure powers in the ordinary flow but does not require Tratamento", () => {
     expect(() =>
       executeCharacterCure(
         startedEncounter(),
@@ -301,15 +301,70 @@ describe("character Cure encounter integration", () => {
       ),
     ).toThrow(/modifier.*not supported/i);
 
-    expect(() =>
-      executeCharacterCure(
+    const untrained = character("actor", [curePower()], { treatment: 0 });
+    untrained.skills = [];
+    expect(listCharacterCureOptions(untrained).cures).toHaveLength(1);
+    expect(executeCharacterCure(
         startedEncounter(),
         applyDamage(session()),
-        request({
-          actorCharacter: character("actor", [curePower()], { treatment: 0 }),
-        }),
-      ),
-    ).toThrow(/training/i);
+        request({ actorCharacter: untrained }),
+        () => 10,
+      ).summary.checkTotal).toBe(15);
+  });
+
+  it.each([
+    [3, 4, true],
+    [0, 6, false],
+    [-4, -4, false],
+    [0, 0, true],
+  ])("uses physical reach in preview and execution at (%i,%i)", (x, y, inReach) => {
+    const state = startedEncounter();
+    const encounter = {
+      ...state,
+      participants: {
+        ...state.participants,
+        actor: { ...state.participants.actor, position: { x: 0, y: 0 } },
+        target: { ...state.participants.target, position: { x, y } },
+      },
+    };
+    const input = request();
+    const targets = listCharacterCureOptions(input.actorCharacter, [
+      { participantId: "target", label: "target" },
+    ], { encounter, actorId: "actor" }).targets;
+    expect(targets).toHaveLength(inReach ? 1 : 0);
+    const roll = vi.fn(() => 10);
+    const apply = () => executeCharacterCure(encounter, applyDamage(session()), input, roll);
+    if (inReach) expect(apply().summary.healed).toBe(2);
+    else expect(apply).toThrow(/alcance/i);
+    expect(roll).toHaveBeenCalledTimes(inReach ? 1 : 0);
+  });
+
+  it("does not offer ordinary Cure for a healthy target or through a wall", () => {
+    const state = startedEncounter();
+    const positioned = {
+      ...state,
+      participants: {
+        ...state.participants,
+        actor: { ...state.participants.actor, position: { x: 0, y: 0 } },
+        target: { ...state.participants.target, position: { x: 5, y: 0 } },
+      },
+    };
+    const input = request();
+    const options = (encounter: typeof state, combat: ReturnType<typeof session>) =>
+      listCharacterCureOptions(input.actorCharacter, [{ participantId: "target", label: "target" }], {
+        encounter, actorId: "actor", session: combat,
+      });
+    expect(options(positioned, session()).targets).toHaveLength(0);
+    const injured = applyDamage(session());
+    expect(options(positioned, injured).targets).toHaveLength(1);
+    const blocked = {
+      ...positioned,
+      lineOfEffectBlockers: [{ id: "wall", start: { x: 2, y: -2 }, end: { x: 2, y: 2 } }],
+    };
+    expect(options(blocked, injured).targets).toHaveLength(0);
+    const roll = vi.fn(() => 20);
+    expect(() => executeCharacterCure(blocked, injured, input, roll)).toThrow(/barreiras/);
+    expect(roll).not.toHaveBeenCalled();
   });
 
   it("rejects an actor outside the active turn and an unlinked target", () => {
