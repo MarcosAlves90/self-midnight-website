@@ -124,7 +124,9 @@ export function canvasMountedEntries(viewport: HTMLElement): CanvasMountedEntry[
   for (const element of viewport.querySelectorAll<HTMLElement>(
     "[data-encounter-participant-id], [data-scene-marker-id], [data-map-art-object][data-map-art-id]",
   )) {
-    if (element.closest('[hidden], [aria-hidden="true"]') ||
+    const hidden = element.closest('[hidden], [aria-hidden="true"]');
+    // The modal may aria-hide the whole board; that does not unmount its entries.
+    if ((hidden && hidden !== viewport && viewport.contains(hidden)) ||
         viewport.ownerDocument.defaultView?.getComputedStyle(element).visibility === "hidden") continue;
     const data = element.dataset;
     const artKind = data.mapArtObject === "image" || data.mapArtObject === "stroke" ? data.mapArtObject : undefined;
