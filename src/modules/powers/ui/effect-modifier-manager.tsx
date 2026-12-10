@@ -479,7 +479,7 @@ const SelectedModifierRow = memo(
       getPowerModifierCostPerRankDomain(effect, effectOptions, inst) *
       modifierRank;
 
-    const handleDecrease = useCallback(() => {
+    const handleDecrease = () => {
       const nextRank = Math.max(1, modifierRank - 1);
       onUpdateModifierOptions(inst.id, {
         ...(inst.options || {}),
@@ -488,22 +488,14 @@ const SelectedModifierRow = memo(
           ? { widthRank: Math.min(lineWidthRank, Math.max(0, nextRank - 1)) }
           : {}),
       });
-    }, [
-      areaShape,
-      inst.id,
-      inst.modifierId,
-      inst.options,
-      lineWidthRank,
-      modifierRank,
-      onUpdateModifierOptions,
-    ]);
+    };
 
-    const handleIncrease = useCallback(() => {
+    const handleIncrease = () => {
       onUpdateModifierOptions(inst.id, {
         ...(inst.options || {}),
         rank: scopedRow ? Math.min(scopedRow.rank, modifierRank + 1) : modifierRank + 1,
       });
-    }, [inst.id, inst.options, modifierRank, onUpdateModifierOptions, scopedRow]);
+    };
 
     const handleRemove = useCallback(() => {
       onRemove(inst.id);

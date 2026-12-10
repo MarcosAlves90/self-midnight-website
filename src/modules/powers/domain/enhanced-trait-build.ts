@@ -18,7 +18,7 @@ const specialtySkills = new Set([
 ]);
 const specialtyAdvantages = new Set([
   "esforco_supremo",
-  "especializacao_em_pericia",
+  "maestria_em_pericia",
   "inimigo_favorito",
   "ambiente_favorito",
   "beneficio",
@@ -26,7 +26,8 @@ const specialtyAdvantages = new Set([
   "segunda_chance",
   "critico_aprimorado",
   "ataque_preciso",
-  "desmoralizar",
+  "atordoar",
+  "linguista",
 ]);
 
 export const buildTraits = [

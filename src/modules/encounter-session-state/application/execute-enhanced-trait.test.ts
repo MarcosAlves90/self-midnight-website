@@ -138,3 +138,29 @@ it("does not automate an unadjudicated Limited condition", () => {
     hint: "Aplicação manual com o mestre. Condição: Apenas à noite",
   });
 });
+
+it("checks defensive PL against the combined signed offsets, not their individual maxima", () => {
+  const { encounter, actor, session } = disarmFixture();
+  const sheet = {
+    ...actor,
+    status: { ...actor.status, powerLevel: 5 },
+    attributes: actor.attributes.map((attribute) => ({
+      ...attribute, value: attribute.id === "VIG" ? 6 : attribute.id === "LUT" ? 3 : 0,
+    })),
+    defenses: { esquiva: 0, aparar: 1, fortitude: 0, vontade: 0, resistencia: 0 },
+    skills: [], assets: [], advantages: [],
+  };
+  const form = (reductions: readonly { traitId: string; rank: number }[]) => ({
+    ...source("strength", "APARAR", 2),
+    effectOptions: { [effectId]: { rank: 2, enhancedTraitRows: [
+      { traitId: "APARAR", rank: 2, reductions },
+    ] } },
+  });
+  expect(() => executeEnhancedTrait(encounter, session, 4, activate, { ...sheet, powers: [form([])] }))
+    .toThrow(/Nível de Poder/);
+  const result = executeEnhancedTrait(encounter, session, 4, activate, {
+    ...sheet, powers: [form([{ traitId: "VIG", rank: 2 }])],
+  });
+  expect(getEnhancedTraitRank(result.session, "actor", "defense", "APARAR")).toBe(2);
+  expect(getEnhancedTraitRank(result.session, "actor", "ability", "VIG")).toBe(-2);
+});
