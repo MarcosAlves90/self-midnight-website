@@ -34,8 +34,10 @@ function Breakdown({
 
   return (
     <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 text-xs tabular-nums">
-      <dt>Valor base</dt>
-      <dd>{baseline}</dd>
+      <div className="contents">
+        <dt>Valor base</dt>
+        <dd>{baseline}</dd>
+      </div>
       {sources.map(({ id, label, delta }) => {
         const occurrence = (names.get(label) ?? 0) + 1;
         names.set(label, occurrence);
@@ -49,8 +51,10 @@ function Breakdown({
           </div>
         );
       })}
-      <dt className="font-semibold">Valor final</dt>
-      <dd className="font-semibold">{value}</dd>
+      <div className="contents">
+        <dt className="font-semibold">Valor final</dt>
+        <dd className="font-semibold">{value}</dd>
+      </div>
     </dl>
   );
 }

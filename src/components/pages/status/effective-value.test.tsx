@@ -10,6 +10,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EffectiveValue } from "./effective-value";
 
+vi.hoisted(() => {
+  // The test setup installs Web Locks by copying navigator's enumerable values.
+  if (typeof navigator.userAgent !== "string") {
+    Object.defineProperty(navigator, "userAgent", { value: "Vitest jsdom" });
+  }
+});
+
 afterEach(cleanup);
 
 describe("effective value details", () => {
