@@ -43,7 +43,7 @@ export function TablePieceTray({
   source?: TablePieceSource;
   toggleRef?: Ref<HTMLButtonElement>;
   revision: number;
-  present: readonly (TablePiece & { positioned: boolean; placeable?: boolean })[];
+  present: readonly (TablePiece & { positioned: boolean; placeable?: boolean; owned?: boolean })[];
   token: (id: string) => ReactNode;
   onSelect: (piece: TablePiece) => void;
   selected?: TablePiece;
@@ -133,10 +133,12 @@ export function TablePieceTray({
         {placed.length > 0 && (
           <div aria-label="Já na mesa">
             <p className="px-1 text-xs text-muted-foreground">Já na mesa</p>
+            {!source && <p className="px-1 py-1 text-xs">O mestre posiciona estas peças na grade.</p>}
             <ul className={currentMode === "expanded" ? "space-y-1" : "flex gap-2 overflow-x-auto py-1"}>
               {placed.map((piece) => <li key={piece.id} className="flex shrink-0 items-center gap-2">
                 {!piece.positioned && token(piece.id)}
                 <span className="max-w-36 truncate text-xs">{piece.label}</span>
+                {piece.owned && <span className="whitespace-nowrap rounded bg-primary/15 px-1 text-[11px] text-primary">Sua ficha</span>}
                 {source && piece.placeable && !piece.positioned && <Button variant="ghost" draggable={!disabled}
                   onDragStart={drag(piece)} onClick={() => pick(piece)} disabled={disabled}
                   aria-label={`Posicionar ${piece.label}`} className="min-h-11">Posicionar</Button>}
