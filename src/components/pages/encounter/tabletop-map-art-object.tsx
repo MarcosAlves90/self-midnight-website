@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { requestMapArt } from "@/lib/tabletop-map-art-client";
-import type { MapArtCommand, MapArtFrame, MapArtTarget } from "@/lib/tabletop-map-art";
+import { minMapImageWidth, type MapArtCommand, type MapArtFrame, type MapArtTarget } from "@/lib/tabletop-map-art";
 import type { MapArtView } from "./tabletop-map-art-layer";
 
 type Operation = "move" | "resize";
@@ -44,6 +44,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
   const width = display.width * view.cellSize;
   const height = display.height * view.cellSize;
   const active = editing && selected;
+  const minWidth = target.kind === "image" ? minMapImageWidth : 0.25;
   const onScreen = !view.viewport || (left < view.viewport.width && top < view.viewport.height && left + width > 0 && top + height > 0);
   const clampAnchor = (coord: number, extent?: number) => extent === undefined ? coord : Math.max(22, Math.min(extent - 22, coord));
   const xAt = (coord: number) => clampAnchor(coord, view.viewport?.width) - left - 22;
@@ -87,7 +88,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
       return { ...frame, x: frame.x + dx, y: frame.y + dy };
     }
     // Projection onto the diagonal keeps the original proportions and works for near-vertical strokes.
-    const scale = Math.max(0.25 / frame.width, Math.min(4096 / frame.width,
+    const scale = Math.max(minWidth / frame.width, Math.min(4096 / frame.width,
       1 + (dx * frame.width + dy * frame.height) / (frame.width ** 2 + frame.height ** 2)));
     return { ...frame, width: frame.width * scale, height: frame.height * scale };
   }
@@ -120,7 +121,7 @@ export function EditableMapArt({ tableId, view, target, frame, editing, selected
     if (event.repeat || request.current || preview?.revision === target.revision) return;
     select();
     const step = event.shiftKey ? 1 : 0.25;
-    const width = Math.min(4096, Math.max(0.25, frame.width + step * (dx || dy)));
+    const width = Math.min(4096, Math.max(minWidth, frame.width + step * (dx || dy)));
     const updated = operation === "move" ? { ...frame, x: frame.x + dx * step, y: frame.y + dy * step }
       : { ...frame, width, height: width * frame.height / frame.width };
     if (frame.x === updated.x && frame.y === updated.y && frame.width === updated.width) return;

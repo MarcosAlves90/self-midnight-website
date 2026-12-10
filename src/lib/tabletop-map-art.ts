@@ -2,6 +2,7 @@ export const maxMapImageBytes = 768 * 1024;
 export const maxMapStrokePoints = 96;
 export const maxMapStrokes = 100;
 export const maxMapImages = 8;
+export const minMapImageWidth = 0.01;
 export const mapPointerLifetime = 2500;
 export const minMapPointerInterval = 600;
 export type MapArtPoint = { x: number; y: number };
@@ -89,8 +90,8 @@ export function parseMapArtCommand(value: unknown): MapArtCommand | null {
     if (command.type === "delete-object") return { type: command.type, target };
     const point = parseMapArtPoint(command.placement);
     const width = (command.placement as Partial<MapArtPlacement> | null)?.width;
-    if (!point || typeof width !== "number" || !Number.isFinite(width) || width < 0.25 || width > 4096) return null;
-    return { type: command.type, target, placement: { ...point, width: Math.round(width * 100) / 100 } };
+    if (!point || typeof width !== "number" || !Number.isFinite(width) || width < (target.kind === "image" ? minMapImageWidth : 0.25) || width > 4096) return null;
+    return { type: command.type, target, placement: { ...point, width: Math.round(width * 10000) / 10000 } };
   }
   return command.type === "clear-drawing" || command.type === "remove-image" ? { type: command.type } : null;
 }
