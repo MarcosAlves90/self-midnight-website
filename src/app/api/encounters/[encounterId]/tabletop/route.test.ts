@@ -39,12 +39,17 @@ vi.mock("@/lib/firebaseAdmin", () => {
   });
   return {
   verifyIdToken: vi.fn(async (token: string) => ({ uid: token === "former-host" ? "host" : token, admin: token === "host" || token === "second-admin" })),
-  getAdminAuth: () => ({ getUserByEmail: state.getUserByEmail }),
+  getAdminAuth: () => ({
+    getUserByEmail: state.getUserByEmail,
+    getUsers: async (rows: { uid: string }[]) => ({
+      users: rows.map(({ uid }) => ({ uid, customClaims: { admin: uid === "host" || uid === "second-admin" } })),
+    }),
+  }),
   getAdminDb: () => ({
     getAll: state.getAll,
     collection: (name: string) => ({
       doc: (id: string) => ({
-        id, get: name === "users" ? state.userGet : state.get,
+        id, get: name === "users" ? state.userGet : name === "privateAccountPrivilegeMutations" ? async () => ({ exists: false }) : state.get,
         collection: () => name === "users" ? { doc: (key: string) => sheet(id, key) } : offers(),
       }),
     }),
@@ -62,11 +67,13 @@ vi.mock("@/lib/firebaseAdmin", () => {
   };
 });
 vi.mock("@/lib/account-erasure-write-guard", () => ({
+  ACCOUNT_PRIVILEGE_MUTATIONS_COLLECTION: "privateAccountPrivilegeMutations",
   assertAccountNotUnderErasure: vi.fn(),
   assertAccountsNotUnderErasure: vi.fn(),
 }));
 
-vi.mock("@/lib/tabletop-account-access", () => ({
+vi.mock("@/lib/tabletop-account-access", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/tabletop-account-access")>(),
   assertEligibleTabletopAccount: state.checkAccount,
   readTabletopOwnedSheet: state.readOwnedSheet,
   canReadTabletopOwnedSheet: async (_db: unknown, _tx: unknown, owner: string, actor: string, data: Record<string, unknown> | undefined) =>
@@ -142,6 +149,23 @@ describe("tabletop membership", () => {
     expect(JSON.stringify(document)).toBe(original);
   });
 
+  it("hides historical admin access from the roster and keeps independent GM access", async () => {
+    document = { ...document, participantUserIds: ["host", "second-admin", "guest"] };
+    const roster = await GET(request("second-admin"), context);
+    expect(await roster.json()).toEqual({ guests: [{ label: "Guest", userId: "guest" }] });
+    expect((await GET(request("outsider"), context)).status).toBe(403);
+    expect((await GET(request("guest"), context)).status).toBe(200);
+    expect((await POST(request("host", { type: "revoke", userId: "second-admin" }), context)).status).toBe(409);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects current admins in the legacy email invitation path", async () => {
+    state.getUserByEmail.mockResolvedValueOnce({ uid: "second-admin", disabled: false, emailVerified: true });
+    const rejected = await POST(request("host", { type: "invite", email: "other@example.test" }), context);
+    expect(rejected.status).toBe(409);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+
   it("revokes by the stored UID even after the invited email stops resolving", async () => {
     state.getUserByEmail.mockResolvedValueOnce({ uid: "stable-guest", disabled: false, emailVerified: true });
     const invited = await POST(request("host", { type: "invite", email: "before@example.test" }), context);
@@ -151,7 +175,7 @@ describe("tabletop membership", () => {
 
     state.getUserByEmail.mockRejectedValue({ code: "auth/user-not-found" });
     const roster = await GET(request("host"), context);
-    expect(await roster.json()).toEqual({ guests: [{ label: "Guest", userId: "stable-guest" }, { label: "Mestre", userId: "host" }] });
+    expect(await roster.json()).toEqual({ guests: [{ label: "Guest", userId: "stable-guest" }] });
     const revoked = await POST(request("host", { type: "revoke", userId: "stable-guest" }), context);
     expect(revoked.status).toBe(200);
     expect(document.participantUserIds).toEqual([]);
@@ -163,7 +187,7 @@ describe("tabletop membership", () => {
     document.participantUserIds = ["stable-guest"];
     const roster = await GET(request("stable-guest"), context);
     expect(roster.status).toBe(200);
-    expect(await roster.json()).toEqual({ guests: [{ label: "Guest", userId: "stable-guest" }, { label: "Mestre", userId: "host" }] });
+    expect(await roster.json()).toEqual({ guests: [{ label: "Guest", userId: "stable-guest" }] });
   });
 
   it("allows only a GM to remove a version-matched piece and keeps the account and sheet", async () => {

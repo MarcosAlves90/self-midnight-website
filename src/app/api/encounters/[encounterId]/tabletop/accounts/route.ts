@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { mapFirestoreToCharacter, normalizeIdentity } from "@/lib/mappers/character-mapper";
-import { assertEligibleTabletopAccount, canReadTabletopOwnedSheet, isTabletopAccountDocumentId, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
+import { assertEligibleTabletopAccount, assertTabletopPlayerInvitation, canReadTabletopOwnedSheet, isTabletopAccountDocumentId, projectTabletopInvitableAccounts, readTabletopOwnedSheet, type TabletopFolderVisibilityCache } from "@/lib/tabletop-account-access";
 import type { TabletopAccountDirectory, TabletopAccountSheet, TabletopAccountSheetView } from "@/lib/tabletop-account-contract";
 import { listTabletopSheetCatalog } from "@/lib/tabletop-sheet-catalog";
 import { getAdvantageDefinition } from "@/modules/advantages/catalog";
 import { canManageEncounter } from "@/services/repository/encounter-repo";
+import { provenTabletopPlayerIds } from "@/lib/tabletop-membership";
 import { inviteToTabletop, TabletopError } from "@/services/repository/tabletop-roster";
 import { verifyRequest } from "../../encounter-route-support";
 import { mapStoredEncounter } from "../../../encounter-document";
@@ -16,14 +17,14 @@ type Context = { params: Promise<{ encounterId: string }> };
 type Input =
   | { action: "find"; email: string }
   | { action: "piece-catalog"; query: string; cursor?: string }
-  | { action: "directory"; query: string; cursor?: string }
+  | { action: "directory" | "invite-directory"; query: string; cursor?: string }
   | { action: "add" | "sheets"; userId: string }
   | { action: "sheet"; userId: string; characterId: string };
 
 function parseInput(value: unknown): Input {
   if (typeof value !== "object" || !value || Array.isArray(value)) throw new TabletopError(400, "Consulta inválida.");
   const input = value as Record<string, unknown>, keys = Object.keys(input).length;
-  if ((input.action === "directory" || input.action === "piece-catalog") && Object.keys(input).every((key) => ["action", "query", "cursor"].includes(key)) &&
+  if ((input.action === "directory" || input.action === "invite-directory" || input.action === "piece-catalog") && Object.keys(input).every((key) => ["action", "query", "cursor"].includes(key)) &&
       typeof input.query === "string" && input.query.length <= 80 &&
       (input.cursor === undefined || (typeof input.cursor === "string" && /^[\w+/=-]{1,2048}$/.test(input.cursor)))) {
     return { action: input.action, query: input.query.trim(), ...(input.cursor ? { cursor: input.cursor } : {}) };
@@ -72,28 +73,30 @@ const MAX_EMPTY_SEARCH_PAGES = 4;
 const fold = (name: string) => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
 
 async function listEligibleAccounts(
-  db: Firestore, tx: Transaction, input: Extract<Input, { action: "directory" }>, members: ReadonlySet<string>,
+  db: Firestore, tx: Transaction, input: Extract<Input, { action: "directory" | "invite-directory" }>, members: ReadonlySet<string>,
 ): Promise<TabletopAccountDirectory> {
   const needle = fold(input.query);
   let cursor = input.cursor;
   // Search past empty Auth pages without turning a single request into an unbounded account scan.
-  for (let scanned = 0; scanned < (needle ? MAX_EMPTY_SEARCH_PAGES : 1); scanned++) {
+  for (let scanned = 0; scanned < (needle || input.action === "invite-directory" ? MAX_EMPTY_SEARCH_PAGES : 1); scanned++) {
     const { users, pageToken } = await getAdminAuth().listUsers(DIRECTORY_PAGE_SIZE, cursor).catch((error: { code?: string }) => {
       if (error.code === "auth/invalid-page-token") throw new TabletopError(400, "Página de contas inválida.");
       throw error;
     });
-    const rows = await Promise.all(users.map(async ({ uid, disabled }) => {
-      if (disabled || !isTabletopAccountDocumentId(uid)) return null;
-      try {
-        const { userId, displayName, identifier } = await assertEligibleTabletopAccount(db, tx, uid);
-        const name = displayName.includes("@") ? "Conta do MidNight" : displayName;
-        return fold(name).includes(needle) ? { userId, displayName: name, identifier, member: members.has(userId) } : null;
-      } catch (error) {
-        if (!(error instanceof TabletopError) || ![404, 409].includes(error.status)) throw error;
-        return null;
-      }
-    }));
-    const accounts = rows.filter((row) => row !== null);
+    const eligible = input.action === "invite-directory"
+      ? await projectTabletopInvitableAccounts(db, tx, users, members)
+      : (await Promise.all(users.map(async ({ uid, disabled }) => {
+          if (disabled || !isTabletopAccountDocumentId(uid)) return null;
+          try { return await assertEligibleTabletopAccount(db, tx, uid); }
+          catch (error) {
+            if (!(error instanceof TabletopError) || ![404, 409].includes(error.status)) throw error;
+            return null;
+          }
+        }))).filter((row) => row !== null);
+    const accounts = eligible.flatMap(({ userId, displayName, identifier }) => {
+      const name = displayName.includes("@") ? "Conta do MidNight" : displayName;
+      return fold(name).includes(needle) ? [{ userId, displayName: name, identifier, member: members.has(userId) }] : [];
+    });
     if (accounts.length || !pageToken) {
       accounts.sort((a, b) => a.displayName.localeCompare(b.displayName, "pt-BR") || a.identifier.localeCompare(b.identifier));
       return { accounts, ...(pageToken ? { nextCursor: pageToken } : {}) };
@@ -128,7 +131,7 @@ export async function POST(request: Request, { params }: Context) {
       if (input.action === "piece-catalog")
         return listTabletopSheetCatalog(db, transaction, table.id, currentActor, input);
 
-      if (input.action === "directory")
+      if (input.action === "directory" || input.action === "invite-directory")
         return listEligibleAccounts(db, transaction, input, new Set([table.adminId, ...table.participantUserIds]));
 
       const resolveEmail = async (email: string) => {
@@ -140,16 +143,19 @@ export async function POST(request: Request, { params }: Context) {
         }
       };
       const uid = input.action === "find" ? await resolveEmail(input.email) : input.userId;
-      const { userId, displayName, identifier } = uid === actor.uid ? currentActor :
-        await assertEligibleTabletopAccount(db, transaction, uid);
+      const target = uid === actor.uid ? currentActor : await assertEligibleTabletopAccount(db, transaction, uid);
+      const { userId, displayName, identifier } = target;
       const account = { userId, displayName, identifier };
       if (input.action === "find")
         return { account: { ...account, member: uid === table.adminId || table.participantUserIds.includes(uid) } };
       if (input.action === "add") {
+        assertTabletopPlayerInvitation(target);
         const updated = inviteToTabletop(table, uid);
         const added = updated !== table;
         if (added) transaction.update(ref, {
-          participantUserIds: updated.participantUserIds, version: updated.version, updatedAt: updated.updatedAt,
+          participantUserIds: updated.participantUserIds,
+          verifiedPlayerMemberIds: [...provenTabletopPlayerIds(snapshot.data()!), uid],
+          version: updated.version, updatedAt: updated.updatedAt,
         });
         return { added };
       }

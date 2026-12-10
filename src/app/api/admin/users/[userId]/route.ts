@@ -1,4 +1,5 @@
 import { withAccountAdministrativeFence } from "@/lib/account-erasure-write-guard";
+import { suspendUnverifiedTabletopMemberships } from "@/lib/tabletop-membership";
 import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, verifyIdToken } from "@/lib/firebaseAdmin";
 
@@ -42,6 +43,10 @@ export async function PATCH(
       if (typeof isAdmin === "boolean") {
         const userRecord = await adminAuth.getUser(userId);
         const existingClaims = userRecord.customClaims || {};
+        if (!isAdmin && existingClaims.admin === true) {
+          // Suspend historical admin rows before turning off role access.
+          await suspendUnverifiedTabletopMemberships(adminDb, userId);
+        }
         await adminAuth.setCustomUserClaims(userId, {
           ...existingClaims,
           admin: isAdmin,
